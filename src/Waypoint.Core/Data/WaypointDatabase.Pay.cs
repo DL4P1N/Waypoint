@@ -543,7 +543,7 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT MAX(posted_on) FROM checking_activity WHERE import_key NOT LIKE 'typed|%'";
+        command.CommandText = "SELECT MAX(posted_on) FROM checking_activity WHERE import_key NOT LIKE 'typed|%' AND import_key NOT LIKE 'alert|%'";
         return command.ExecuteScalar() is string posted && DateOnly.Parse(posted, CultureInfo.InvariantCulture) is var last && last > checking.UpdatedOn
             ? last
             : checking.UpdatedOn;

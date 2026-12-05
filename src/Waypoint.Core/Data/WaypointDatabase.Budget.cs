@@ -18,6 +18,11 @@ public sealed partial class WaypointDatabase
     private const string BudgetPeriodsKey = "budget_periods_separated";
     private const string CheckingKeyPrefix = "checking|";
 
+    // Money an email or a card export shows leaving checking stands in on checking until checking's own export brings
+    // the real row. Card payments are kept per card, under "alert|<card>|", and brokerage deposits under "alert|deposit|".
+    private const string StandInKeyPrefix = "alert|";
+    private const string DepositStandIn = "alert|deposit|";
+
     public IReadOnlyList<BudgetCategory> GetCategories()
     {
         using var lease = Connect(out var connection);
@@ -215,7 +220,21 @@ public sealed partial class WaypointDatabase
             command.Parameters.AddWithValue("$date", row.Date.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$description", row.Description);
             command.Parameters.AddWithValue("$cents", row.Cents);
-            command.ExecuteNonQuery();
+            if (command.ExecuteNonQuery() == 0)
+            {
+                continue;
+            }
+
+            // A new real row for money an email or a card export already took out of checking replaces its stand-in.
+            // One imported before already did, so an export imported again leaves other stand-ins alone.
+            if (row.Kind == CheckingKind.CardPayment && row.Card is not null)
+            {
+                RemoveStandIn(connection, CardStandIn(row.Card), row.Date, row.Cents, PaymentMatchDays);
+            }
+            else if (CheckingImport.IsBrokerageDeposit(row.Description))
+            {
+                RemoveStandIn(connection, DepositStandIn, row.Date, row.Cents, CushionMatchDays);
+            }
         }
 
         foreach (var payments in rows.Where(row => row.Kind == CheckingKind.CardPayment).GroupBy(row => row.Card!))
@@ -236,6 +255,115 @@ public sealed partial class WaypointDatabase
         using var transaction = Begin(connection);
         AddCardPayments(connection, account, payments);
         transaction.Commit();
+    }
+
+    /// <summary>
+    /// A card payment listed in a checking alert. The money left checking, so it lowers checking as well as the card.
+    /// On checking it stands in until a checking export brings the real row, which replaces it, and it isn't added
+    /// when checking already has that payment, so it only ever counts once there. Both are one write.
+    /// </summary>
+    public void AddCardPaymentFromChecking(string account, ImportedTransaction payment)
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        AddCardPayments(connection, account, [payment]);
+        AddStandIn(connection, CardStandIn(account), $"{payment.Date:O}|{payment.Description}|{payment.AmountCents}", payment.Date, payment.Description, -payment.AmountCents, PaymentMatchDays);
+        transaction.Commit();
+    }
+
+    /// <summary>
+    /// The payments in a card's own export that came out of checking, so checking can stand them in too. Rewards
+    /// and statement credits lower the card without any money leaving checking, so they're left out.
+    /// </summary>
+    private static void AddExportPaymentStandIns(SqliteConnection connection, string account, IReadOnlyList<ImportedTransaction> payments)
+    {
+        var repeats = new Dictionary<string, int>();
+        foreach (var payment in payments.Where(payment => !CsvImport.IsCardCredit(payment.Description)))
+        {
+            var key = $"export|{payment.Date:O}|{payment.Description}|{payment.AmountCents}";
+            repeats[key] = repeats.GetValueOrDefault(key) + 1;
+            AddStandIn(connection, CardStandIn(account), $"{key}|{repeats[key]}", payment.Date, payment.Description, -payment.AmountCents, PaymentMatchDays, repeats[key]);
+        }
+    }
+
+    /// <summary>Where the stand-ins for payments to one card are kept, so they're matched only with that card's.</summary>
+    private static string CardStandIn(string account) => $"{StandInKeyPrefix}{account}|";
+
+    /// <summary>
+    /// Takes money out of (or puts it into) checking for something an email or a card export showed before checking's
+    /// own export did. It's only added after the day checking's balance was set, since a balance set that day or
+    /// later already holds it, and only when checking doesn't already have it: an exported row of the same amount a
+    /// few days either side, or a stand-in under the same prefix. When <paramref name="occurrence"/> payments of this
+    /// amount are known nearby (identical rows in one file, or several deposit emails), it takes that many rows in
+    /// checking, real or standing in, for this one to be left out.
+    /// </summary>
+    private static void AddStandIn(SqliteConnection connection, string prefix, string key, DateOnly date, string description, long cents, int matchDays, int occurrence = 1)
+    {
+        if (ReadBudgetAccounts(connection).FirstOrDefault(account => account.Kind == AccountKind.Checking) is not { } checking
+            || date <= checking.UpdatedOn)
+        {
+            return;
+        }
+
+        // An exported row only counts when it reads like this kind of payment, so another of the same amount (rent, a
+        // payment app) can't hide it. With no wording known, the amount and the days have to do.
+        var wording = (prefix == DepositStandIn
+                ? BankProfiles.Current.Brokerage.CheckingDescriptors
+                : BankProfiles.Current.Cards.FirstOrDefault(card => CardStandIn(card.Name) == prefix)?.PaymentDescriptors ?? [])
+            .Where(text => text.Trim().Length > 0)
+            .ToList();
+        var reads = wording.Count == 0 ? "1" : string.Join(" OR ", wording.Select((_, i) => $"instr(upper(description), upper($word{i})) > 0"));
+        using (var count = connection.CreateCommand())
+        {
+            count.CommandText = $"""
+                SELECT COUNT(*) FROM checking_activity
+                WHERE cents = $cents AND posted_on BETWEEN $from AND $through AND import_key <> $key
+                  AND ((substr(import_key, 1, length($any)) <> $any AND ({reads})) OR substr(import_key, 1, length($prefix)) = $prefix)
+                """;
+            AddStandInWindow(count, prefix, date, cents, matchDays);
+            count.Parameters.AddWithValue("$key", $"{prefix}{key}");
+            for (var i = 0; i < wording.Count; i++)
+            {
+                count.Parameters.AddWithValue($"$word{i}", wording[i]);
+            }
+
+            if ((long)count.ExecuteScalar()! >= occurrence)
+            {
+                return;
+            }
+        }
+
+        using var insert = connection.CreateCommand();
+        insert.CommandText = "INSERT OR IGNORE INTO checking_activity (import_key, posted_on, description, cents) VALUES ($key, $date, $description, $cents)";
+        insert.Parameters.AddWithValue("$key", $"{prefix}{key}");
+        insert.Parameters.AddWithValue("$date", date.ToString("O", CultureInfo.InvariantCulture));
+        insert.Parameters.AddWithValue("$description", description);
+        insert.Parameters.AddWithValue("$cents", cents);
+        insert.ExecuteNonQuery();
+    }
+
+    /// <summary>Takes away the stand-in under this prefix nearest an exported checking row, if there is one.</summary>
+    private static void RemoveStandIn(SqliteConnection connection, string prefix, DateOnly date, long cents, int matchDays)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            DELETE FROM checking_activity WHERE import_key = (
+                SELECT import_key FROM checking_activity
+                WHERE cents = $cents AND posted_on BETWEEN $from AND $through AND substr(import_key, 1, length($prefix)) = $prefix
+                ORDER BY abs(julianday(posted_on) - julianday($date)) LIMIT 1)
+            """;
+        AddStandInWindow(command, prefix, date, cents, matchDays);
+        command.ExecuteNonQuery();
+    }
+
+    private static void AddStandInWindow(SqliteCommand command, string prefix, DateOnly date, long cents, int matchDays)
+    {
+        command.Parameters.AddWithValue("$cents", cents);
+        command.Parameters.AddWithValue("$date", date.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$from", date.AddDays(-matchDays).ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$through", date.AddDays(matchDays).ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$any", StandInKeyPrefix);
+        command.Parameters.AddWithValue("$prefix", prefix);
     }
 
     private static void AddCardPayments(SqliteConnection connection, string account, IReadOnlyList<ImportedTransaction> payments)
@@ -325,16 +453,52 @@ public sealed partial class WaypointDatabase
     /// it twice. The one exception is a card alert email that came in after the moment the balance was typed
     /// (<see cref="BudgetAccount.SetAt"/>), which the balance can't have held, so it counts.
     /// </remarks>
-    public IReadOnlyList<BudgetAccount> GetCurrentAccounts(DateOnly today) =>
-        GetBudgetAccounts()
+    public IReadOnlyList<BudgetAccount> GetCurrentAccounts(DateOnly today)
+    {
+        var accounts = GetBudgetAccounts();
+
+        // Transfers to savings can't say which savings account they went to, so only the first one follows them.
+        var savings = accounts.FirstOrDefault(account => account.Kind == AccountKind.Savings);
+        return accounts
             .Select(account => account.Kind switch
             {
                 AccountKind.Card => account with { BalanceCents = GetCardBalance(account, today) },
                 AccountKind.Checking => account with { BalanceCents = account.BalanceCents + CheckingActivity(account.UpdatedOn, today) },
                 AccountKind.Cushion => account with { BalanceCents = account.BalanceCents + CushionActivity(account.UpdatedOn, today) },
+                AccountKind.Savings when account == savings => account with { BalanceCents = account.BalanceCents + SavingsActivity(account.UpdatedOn, today) },
                 _ => account,
             })
             .ToList();
+    }
+
+    /// <summary>
+    /// Money moved from checking to savings after one day, through another, less what came back, from checking's export.
+    /// It's the same row checking counts, the other way round, so the move leaves net worth where it was.
+    /// </summary>
+    private long SavingsActivity(DateOnly after, DateOnly through)
+    {
+        var descriptors = BankProfiles.Current.Checking.SavingsDescriptors.Where(text => text.Trim().Length > 0).ToList();
+        if (descriptors.Count == 0)
+        {
+            return 0;
+        }
+
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        var anyDescriptor = string.Join(" OR ", descriptors.Select((_, i) => $"instr(upper(description), upper($text{i})) > 0"));
+        command.CommandText = $"""
+            SELECT COALESCE(SUM(-cents), 0) FROM checking_activity
+            WHERE posted_on > $after AND posted_on <= $through AND ({anyDescriptor}) AND import_key NOT LIKE 'alert|%' AND import_key NOT LIKE 'typed|%'
+            """;
+        command.Parameters.AddWithValue("$after", after.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$through", through.ToString("O", CultureInfo.InvariantCulture));
+        for (var i = 0; i < descriptors.Count; i++)
+        {
+            command.Parameters.AddWithValue($"$text{i}", descriptors[i]);
+        }
+
+        return (long)command.ExecuteScalar()!;
+    }
 
     /// <summary>Checking and card balances last set more than a week ago, in one line, or null.</summary>
     public string? GetStaleBalances(DateOnly today) => BudgetReport.StaleLine(GetBudgetAccounts(), today);
@@ -470,8 +634,23 @@ public sealed partial class WaypointDatabase
             SaveBudgetAccount(connection, cushion with { BalanceCents = current + cents, UpdatedOn = today > cushion.UpdatedOn ? today : cushion.UpdatedOn });
         }
 
+        // The money came out of checking, which only hears of it in its own export, so it stands in there until then.
+        // Each deposit email of this amount nearby needs its own row in checking, real or standing in.
+        AddStandIn(connection, DepositStandIn, $"{today:O}|{cents}|{(string.IsNullOrWhiteSpace(messageId) ? Guid.NewGuid().ToString("N") : messageId)}", today,
+            $"{BankProfiles.Current.Brokerage.Name} deposit (from email)", -cents, CushionMatchDays, DepositsNear(connection, today, cents));
         transaction.Commit();
         return true;
+    }
+
+    /// <summary>How many brokerage deposit emails of this amount came in within a few days of this one, itself included.</summary>
+    private static int DepositsNear(SqliteConnection connection, DateOnly day, long cents)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM brokerage_deposits WHERE cents = $cents AND received_on BETWEEN $from AND $through";
+        command.Parameters.AddWithValue("$cents", cents);
+        command.Parameters.AddWithValue("$from", day.AddDays(-CushionMatchDays).ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$through", day.AddDays(CushionMatchDays).ToString("O", CultureInfo.InvariantCulture));
+        return (int)(long)command.ExecuteScalar()!;
     }
 
     /// <summary>
@@ -491,7 +670,7 @@ public sealed partial class WaypointDatabase
         {
             var descriptors = BankProfiles.Current.Brokerage.CheckingDescriptors;
             var anyDescriptor = descriptors.Count == 0 ? "0" : string.Join(" OR ", descriptors.Select((_, i) => $"instr(description, $text{i}) > 0"));
-            command.CommandText = $"SELECT posted_on, -cents FROM checking_activity WHERE posted_on > $from AND posted_on <= $through AND ({anyDescriptor}) ORDER BY posted_on";
+            command.CommandText = $"SELECT posted_on, -cents FROM checking_activity WHERE posted_on > $from AND posted_on <= $through AND ({anyDescriptor}) AND import_key NOT LIKE 'alert|%' ORDER BY posted_on";
             command.Parameters.AddWithValue("$from", after.AddDays(-2 * CushionMatchDays).ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$through", through.ToString("O", CultureInfo.InvariantCulture));
             for (var i = 0; i < descriptors.Count; i++)

@@ -260,7 +260,8 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
             return;
         }
 
-        // The checking bank says checking's balance outright, and its daily summary lists card payments.
+        // The checking bank says checking's balance outright, and its daily summary lists card payments, which
+        // came out of checking as well as paying down the card.
         if (AlertParser.IsCheckingAlert(from))
         {
             var on = DateOnly.FromDateTime(received.DateTime);
@@ -271,7 +272,7 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
 
             foreach (var (account, payment) in AlertParser.ReadCardPayments(body, on))
             {
-                database.AddCardPayments(account, [payment]);
+                database.AddCardPaymentFromChecking(account, payment);
             }
 
             return;

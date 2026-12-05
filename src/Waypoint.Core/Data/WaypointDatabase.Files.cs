@@ -29,10 +29,12 @@ public sealed partial class WaypointDatabase
         var waiting = GetWaitList().ToList();
 
         // The purchases and the payments are one write, so a failure partway leaves neither and the file can be imported again.
+        // A payment came out of checking, so checking stands it in until its own export shows it.
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         var result = ImportTransactions(connection, account, export.Purchases, waiting);
         AddCardPayments(connection, account, export.Payments);
+        AddExportPaymentStandIns(connection, account, export.Payments);
         transaction.Commit();
         return result with { Unreadable = export.Unreadable };
     }

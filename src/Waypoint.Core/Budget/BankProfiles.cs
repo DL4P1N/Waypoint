@@ -195,6 +195,12 @@ public sealed class CheckingProfile
     /// </summary>
     public string BalanceWording { get; init; } = "available balance";
 
+    /// <summary>
+    /// How a transfer between checking and the savings account reads in a checking export, ignoring case. Money moved
+    /// to savings raises the first savings account by the same amount, and money moved back lowers it.
+    /// </summary>
+    public IReadOnlyList<string> SavingsDescriptors { get; init; } = ["NORTHWIND SAVINGS"];
+
     public Regex PurchasePrefixPattern() => _purchasePrefix ??= Compile(PurchasePrefix, nameof(PurchasePrefix), RegexOptions.IgnoreCase);
 
     public Regex ReferenceSuffixPattern() => _referenceSuffix ??= Compile(ReferenceSuffix, nameof(ReferenceSuffix), RegexOptions.None);

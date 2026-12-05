@@ -67,6 +67,13 @@ public static partial class CsvImport
         NotSpendingWords.Concat(BankProfiles.Current.Cards.SelectMany(card => card.ExportPaymentDescriptors.Concat(card.CreditDescriptors)))
             .Any(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// A rewards or statement credit in a card's export. It lowers the card like a payment, but no money left checking for it.
+    /// </summary>
+    public static bool IsCardCredit(string text) =>
+        BankProfiles.Current.Cards.SelectMany(card => card.CreditDescriptors).Append("STATEMENT CREDIT")
+            .Any(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Wording for a payment sent back, such as one returned unpaid or reversed.</summary>
     private static bool IsReversal(string text) => Reversal().IsMatch(text);
 

@@ -21,7 +21,10 @@
     "referenceSuffix": "\\s+REF\\s?\\d{6,}.*$",
     // A regular expression (case ignored) for the words just before the balance in a balance alert. The amount
     // follows after a colon or "is", as in "available balance: $40.00" or "available balance is -$150.00".
-    "balanceWording": "available balance"
+    "balanceWording": "available balance",
+    // How a transfer between checking and savings reads in the export (case ignored). Money moved to savings raises
+    // the first savings account by the same amount, and money moved back lowers it.
+    "savingsDescriptors": ["NORTHWIND SAVINGS"]
   },
 
   // The card whose alerts say "Merchant:", "Date:" and "Amount:", and whose exports have no type column.

@@ -29,6 +29,55 @@ public sealed class CushionTests : IDisposable
 
     private static CheckingRow Fabrikam(DateOnly on, long cents) => new(on, "FABRIKAM INV TRANSFER 261106", -cents, CheckingKind.Other);
 
+    private long Checking() => _database.GetCurrentAccounts(Set.AddDays(20)).Single(account => account.Kind == AccountKind.Checking).BalanceCents;
+
+    [Fact]
+    public void A_deposit_email_takes_the_money_out_of_checking_until_its_export_row_does_instead()
+    {
+        _database.AddToCushion(12000, Set.AddDays(4), "deposit-email");
+        _database.AddToCushion(12000, Set.AddDays(4), "deposit-email");
+        Assert.Equal((88000, 62000), (Checking(), Cushion()));
+
+        _database.ImportChecking([Fabrikam(Set.AddDays(5), 12000)]);
+        _database.ImportChecking([Fabrikam(Set.AddDays(5), 12000)]);
+        Assert.Equal((88000, 62000), (Checking(), Cushion()));
+    }
+
+    [Fact]
+    public void A_deposit_email_after_its_export_row_takes_nothing_more_from_checking()
+    {
+        _database.ImportChecking([Fabrikam(Set.AddDays(5), 12000)]);
+        _database.AddToCushion(12000, Set.AddDays(4));
+
+        Assert.Equal((88000, 62000), (Checking(), Cushion()));
+    }
+
+    [Fact]
+    public void Two_deposits_of_the_same_amount_both_come_out_of_checking()
+    {
+        _database.AddToCushion(12000, Set.AddDays(4), "first");
+        _database.AddToCushion(12000, Set.AddDays(5), "second");
+
+        Assert.Equal((76000, 74000), (Checking(), Cushion()));
+    }
+
+    [Fact]
+    public void Another_checking_row_of_the_same_amount_is_not_taken_for_the_deposit()
+    {
+        _database.ImportChecking([new CheckingRow(Set.AddDays(4), "RENT PAYMENT", -12000, CheckingKind.Other)]);
+        _database.AddToCushion(12000, Set.AddDays(4));
+
+        Assert.Equal(100000 - 12000 - 12000, Checking());
+    }
+
+    [Fact]
+    public void A_deposit_on_the_day_checking_was_set_is_already_in_its_balance()
+    {
+        _database.AddToCushion(12000, Set);
+
+        Assert.Equal(100000, Checking());
+    }
+
     [Fact]
     public void A_deposit_email_and_the_checking_row_a_day_later_count_once()
     {

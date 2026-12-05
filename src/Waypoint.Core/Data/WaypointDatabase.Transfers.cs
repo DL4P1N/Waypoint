@@ -69,14 +69,17 @@ public sealed partial class WaypointDatabase
         return added;
     }
 
-    /// <summary>Money leaving checking in an export, and brokerage deposits from email. A typed paycheck isn't an export.</summary>
+    /// <summary>
+    /// Money leaving checking in an export, and brokerage deposits from email. A typed paycheck isn't an export, and
+    /// neither is a card payment read off a checking alert.
+    /// </summary>
     private IReadOnlyList<TransferSighting> GetTransferSightings(DateOnly from)
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT posted_on, -cents, description, 0 FROM checking_activity
-            WHERE cents < 0 AND posted_on >= $from AND import_key NOT LIKE 'typed|%'
+            WHERE cents < 0 AND posted_on >= $from AND import_key NOT LIKE 'typed|%' AND import_key NOT LIKE 'alert|%'
             UNION ALL
             SELECT received_on, cents, $deposit, 1 FROM brokerage_deposits WHERE received_on >= $from
             """;
@@ -98,7 +101,7 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT MAX(posted_on) FROM checking_activity WHERE import_key NOT LIKE 'typed|%'";
+        command.CommandText = "SELECT MAX(posted_on) FROM checking_activity WHERE import_key NOT LIKE 'typed|%' AND import_key NOT LIKE 'alert|%'";
         return command.ExecuteScalar() is string day ? DateOnly.Parse(day, CultureInfo.InvariantCulture) : null;
     }
 
