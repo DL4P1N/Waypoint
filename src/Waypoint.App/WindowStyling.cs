@@ -6,7 +6,10 @@ using System.Windows.Media;
 
 namespace Waypoint.App;
 
-/// <summary>Turns off Windows 11's rounded corners and uses a dark title bar. Windows and menus also show acrylic behind them.</summary>
+/// <summary>
+/// Turns off Windows 11's rounded corners and its own border, and uses a dark title bar. Every window and menu is
+/// solid: nothing behind it shows through.
+/// </summary>
 public static class WindowStyling
 {
     private const int UseImmersiveDarkMode = 20;
@@ -14,16 +17,6 @@ public static class WindowStyling
     private const int BorderColor = 34;
     private const int DoNotRound = 1;
     private const uint NoBorder = 0xFFFFFFFE;
-    private const int AccentPolicyAttribute = 19;
-    private const int BlurBehind = 3;
-    private const int AcrylicBlurBehind = 4;
-
-    /// <summary>
-    /// The gray Windows lays over its acrylic, given as AABBGGRR. Windows 11's own acrylic pulls what's behind toward
-    /// a middle gray (its luminosity layer), so a white page shows as about #939393 and a black one as about #3F3F3F
-    /// rather than white and black. This gray at 58% does the same over the blur, measured on Windows 11 26H2.
-    /// </summary>
-    internal const uint AcrylicGray = 0x955E5E5E;
 
     private const int StyleIndex = -16;
     private const long ResizeFrame = 0x00040000;
@@ -42,7 +35,7 @@ public static class WindowStyling
         {
             var handle = new WindowInteropHelper(window).Handle;
             Apply(handle);
-            Blur(handle);
+            Solid(window, handle);
             if (window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip)
             {
                 ResizeWithoutFrame(window, handle);
@@ -58,51 +51,38 @@ public static class WindowStyling
     }
 
     /// <summary>
-    /// Puts acrylic behind a WPF window or menu, like the Start menu and right-click menus in dark mode: a heavy blur
-    /// with a little grain, pulled toward a middle gray so a white page behind turns soft gray. The tint on top is the
-    /// WindowBackground brush, so it's set in App.xaml with the other colors. Windows before the April 2018 update
-    /// get the plain blur.
+    /// Fills what Windows shows before WPF has drawn, such as while the window grows, with the window's own
+    /// background rather than white, and leaves off Windows 11's border so the window's own rule is the only edge.
     /// </summary>
-    /// <remarks>
-    /// Windows 11's own backdrop (DWMWA_SYSTEMBACKDROP_TYPE) isn't used: it turns solid gray whenever its window isn't
-    /// the active one, and a menu never is, so menus would never be see-through and windows only while focused.
-    /// </remarks>
-    public static void Blur(IntPtr handle)
+    private static void Solid(Window window, IntPtr handle)
     {
         if (handle == IntPtr.Zero)
         {
             return;
         }
 
-        if (HwndSource.FromHwnd(handle) is { CompositionTarget: { } target })
+        if (HwndSource.FromHwnd(handle) is { CompositionTarget: { } target } && window.Background is SolidColorBrush background)
         {
-            target.BackgroundColor = Colors.Transparent;
+            target.BackgroundColor = background.Color;
         }
 
-        var whole = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-        DwmExtendFrameIntoClientArea(handle, ref whole);
+        HideSystemBorder(handle);
+    }
+
+    /// <summary>Leaves off the thin border Windows 11 draws around windows and menus, which have their own.</summary>
+    public static void HideSystemBorder(IntPtr handle)
+    {
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
         var border = unchecked((int)NoBorder);
         DwmSetWindowAttribute(handle, BorderColor, ref border, sizeof(int));
-
-        var accent = Environment.OSVersion.Version.Build >= 17134
-            ? new AccentPolicy { State = AcrylicBlurBehind, GradientColor = AcrylicGray }
-            : new AccentPolicy { State = BlurBehind };
-        var size = Marshal.SizeOf<AccentPolicy>();
-        var pointer = Marshal.AllocHGlobal(size);
-        try
-        {
-            Marshal.StructureToPtr(accent, pointer, false);
-            var data = new CompositionAttribute { Attribute = AccentPolicyAttribute, Data = pointer, Size = size };
-            SetWindowCompositionAttribute(handle, ref data);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(pointer);
-        }
     }
 
     /// <summary>
-    /// Windows 11 paints its own solid frame color over the blur on any window with a resize frame, so this window
+    /// Windows 11 paints its own frame color, in a lighter gray, around any window with a resize frame, so this window
     /// never has one. Moving works without it. Windows' own resizing doesn't, so dragging an edge or corner is done
     /// here, and so are the resize cursors Windows only shows on windows with the frame.
     /// </summary>
@@ -227,41 +207,8 @@ public static class WindowStyling
         public int Bottom;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Margins
-    {
-        public int Left;
-        public int Right;
-        public int Top;
-        public int Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct AccentPolicy
-    {
-        public int State;
-        public int Flags;
-        public uint GradientColor;
-        public int AnimationId;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct CompositionAttribute
-    {
-        public int Attribute;
-        public IntPtr Data;
-        public int Size;
-    }
-
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
-
-    // Undocumented, but stable since Windows 10 and what third-party blur tools use.
-    [DllImport("user32.dll")]
-    private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref CompositionAttribute data);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);

@@ -95,7 +95,7 @@ public partial class PickDateWindow : Window
         {
             button.BorderThickness = new Thickness(1);
             button.FontWeight = FontWeights.Bold;
-            button.Foreground = System.Windows.Media.Brushes.Black;
+            button.SetResourceReference(ForegroundProperty, "OnAccent");
             button.SetResourceReference(BackgroundProperty, "Accent");
         }
         else if (day.Month != _month.Month)

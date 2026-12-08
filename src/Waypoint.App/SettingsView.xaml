@@ -13,14 +13,12 @@
             <Setter Property="Margin" Value="0,10,0,6" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
-            <Setter Property="Effect" Value="{StaticResource TextHalo}" />
         </Style>
         <Style x:Key="Note" TargetType="TextBlock">
             <Setter Property="Margin" Value="0,6,0,0" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
-            <Setter Property="Effect" Value="{StaticResource TextHalo}" />
         </Style>
         <Style x:Key="Line" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14" />
@@ -92,11 +90,6 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <CheckBox x:Name="LessSeeThroughOn" Margin="0,12,0,0" Checked="OnLessSeeThroughChanged" Unchecked="OnLessSeeThroughChanged">
-                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="Less see-through" Foreground="{DynamicResource PrimaryText}" />
-                        </CheckBox>
-                        <TextBlock Style="{StaticResource Note}"
-                                   Text="Makes the window background nearly solid, so what's behind it doesn't show through." />
                         <CheckBox x:Name="CardSoundOn" Margin="0,12,0,0" Checked="OnCardSoundChanged" Unchecked="OnCardSoundChanged">
                             <TextBlock Margin="10,0,0,0" FontSize="13" TextWrapping="Wrap" Text="Play a sound with reminder cards" Foreground="{DynamicResource PrimaryText}" />
                         </CheckBox>
@@ -235,7 +228,7 @@
                                 <TextBox x:Name="LatestBedtime" Style="{StaticResource FieldBox}" Tag="1:00 AM" AutomationProperties.Name="Latest bedtime" />
                             </StackPanel>
                         </Grid>
-                        <!-- The ticks save as soon as they're clicked, like Less see-through. The boxes above, the step names, and the steps keep Save. -->
+                        <!-- The ticks save as soon as they're clicked, like the card sound under Look. The boxes above, the step names, and the steps keep Save. -->
                         <TextBlock Style="{StaticResource FieldLabel}" Text="Wind-down steps, each with its own reminder. Tick to turn one on, and name it." />
                         <Grid>
                             <Grid.ColumnDefinitions>

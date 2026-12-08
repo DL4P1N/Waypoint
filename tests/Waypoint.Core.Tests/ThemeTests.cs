@@ -10,7 +10,6 @@ public sealed class ThemeTests : IDisposable
     private static readonly DateOnly Today = new(2026, 11, 2);
     private const double TextContrast = 4.5;
     private const double QuietContrast = 3;
-    private const string PrimaryText = "#FFFFFF";
 
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"waypoint-{Guid.NewGuid():N}.db");
     private readonly WaypointDatabase _database;
@@ -40,9 +39,37 @@ public sealed class ThemeTests : IDisposable
     {
         foreach (var color in new[] { palette.Accent, palette.Urgent, palette.Soon, palette.Money, palette.SecondaryText })
         {
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.Background) >= TextContrast, $"{palette.Name} {color} on black");
+            Assert.True(ThemePalette.Contrast(color, ThemePalette.Background) >= TextContrast, $"{palette.Name} {color} on the window");
             Assert.True(ThemePalette.Contrast(color, ThemePalette.Surface) >= TextContrast, $"{palette.Name} {color} on surface");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Text_stays_readable_on_a_hovered_row_or_menu_line(ThemePalette palette)
+    {
+        foreach (var color in new[] { ThemePalette.PrimaryText, palette.SecondaryText, ThemePalette.FinishedText, ThemePalette.FinishedDetail })
+        {
+            Assert.True(ThemePalette.Contrast(color, ThemePalette.SurfaceHover) >= TextContrast, $"{palette.Name} {color} on hover");
+        }
+
+        foreach (var color in new[] { palette.Accent, palette.Urgent, palette.Soon, palette.Money, palette.QuietMark })
+        {
+            Assert.True(ThemePalette.Contrast(color, ThemePalette.SurfaceHover) >= QuietContrast, $"{palette.Name} {color} mark on hover");
+        }
+    }
+
+    [Fact]
+    public void Every_background_is_solid_and_dark_with_raised_things_lighter()
+    {
+        var steps = new[] { ThemePalette.Background, ThemePalette.Surface, ThemePalette.SurfaceHover, ThemePalette.Rule };
+        Assert.All(steps, color => Assert.Matches("^#[0-9A-F]{6}$", color));
+        for (var i = 1; i < steps.Length; i++)
+        {
+            Assert.True(ThemePalette.Contrast(steps[i], ThemePalette.OnAccent) > ThemePalette.Contrast(steps[i - 1], ThemePalette.OnAccent), $"{steps[i]} is lighter than {steps[i - 1]}");
+        }
+
+        Assert.True(ThemePalette.Contrast(ThemePalette.PrimaryText, ThemePalette.Background) >= 15);
     }
 
     [Theory]
@@ -51,7 +78,8 @@ public sealed class ThemeTests : IDisposable
     {
         foreach (var color in new[] { ThemePalette.FinishedText, ThemePalette.FinishedDetail, palette.QuietMark })
         {
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.Background) >= TextContrast, $"{palette.Name} {color} on black");
+            Assert.True(ThemePalette.Contrast(color, ThemePalette.Background) >= TextContrast, $"{palette.Name} {color} on the window");
+            Assert.True(ThemePalette.Contrast(color, ThemePalette.Surface) >= TextContrast, $"{palette.Name} {color} on surface");
         }
 
         foreach (var color in new[] { ThemePalette.FinishedText, ThemePalette.FinishedDetail })
@@ -64,7 +92,7 @@ public sealed class ThemeTests : IDisposable
     [Theory]
     [MemberData(nameof(Palettes))]
     public void Black_text_on_a_hovered_button_is_readable(ThemePalette palette) =>
-        Assert.True(ThemePalette.Contrast(ThemePalette.Background, palette.Accent) >= TextContrast);
+        Assert.True(ThemePalette.Contrast(ThemePalette.OnAccent, palette.Accent) >= TextContrast);
 
     [Fact]
     public void Contrast_matches_the_known_extreme() =>
@@ -173,123 +201,14 @@ public sealed class ThemeTests : IDisposable
     }
 
     [Fact]
-    public void Less_see_through_is_kept_apart_from_the_theme_and_survives_a_theme_change()
+    public void An_old_less_see_through_setting_is_ignored()
     {
-        Assert.False(_database.GetTheme().LessSeeThrough);
-        Assert.Equal(Themes.Default.WindowTint, _database.GetTheme().Tint);
-
-        _database.SetLessSeeThrough(true);
+        _database.SetPreference("less_see_through", "yes");
         _database.SetTheme("amber");
 
-        var theme = _database.GetTheme();
-        Assert.Equal("amber", theme.Name);
-        Assert.True(theme.LessSeeThrough);
-        Assert.Equal(ThemePalette.SolidWindowTint, theme.Tint);
-        Assert.NotEqual(Themes.All.First(palette => palette.Name == "amber"), theme);
-
-        _database.SetLessSeeThrough(false);
-        Assert.Equal(Themes.All.First(palette => palette.Name == "amber").WindowTint, _database.GetTheme().Tint);
-    }
-
-    [Theory]
-    [MemberData(nameof(Palettes))]
-    public void Less_see_through_keeps_text_readable_even_over_a_white_window_behind(ThemePalette palette)
-    {
-        var behind = Over(ThemePalette.SolidWindowTint, "#FFFFFF");
-        foreach (var color in new[] { palette.Accent, palette.Urgent, palette.Soon, palette.Money, palette.SecondaryText })
-        {
-            Assert.True(ThemePalette.Contrast(color, behind) >= TextContrast, $"{palette.Name} {color} over {behind}");
-        }
-    }
-
-    [Theory]
-    [MemberData(nameof(Palettes))]
-    public void The_tint_keeps_text_readable_over_the_acrylic_of_a_white_page(ThemePalette palette)
-    {
-        var behind = Over(palette.WindowTint, AcrylicOverWhite);
-        Assert.True(ThemePalette.Contrast(PrimaryText, behind) >= TextContrast, $"{palette.Name} text over {behind}");
-        foreach (var color in ColoredText(palette))
-        {
-            Assert.True(ThemePalette.Contrast(color, behind) >= QuietContrast, $"{palette.Name} {color} over {behind}");
-        }
-
-        foreach (var color in SmallQuietText(palette))
-        {
-            Assert.True(ThemePalette.Contrast(color, behind) >= TextContrast, $"{palette.Name} {color} over {behind}");
-        }
-    }
-
-    [Theory]
-    [MemberData(nameof(Palettes))]
-    public void The_tint_keeps_every_color_readable_over_the_acrylic_of_a_black_page(ThemePalette palette)
-    {
-        var behind = Over(palette.WindowTint, AcrylicOverBlack);
-        foreach (var color in BodyText(palette).Concat(SmallQuietText(palette)))
-        {
-            Assert.True(ThemePalette.Contrast(color, behind) >= TextContrast, $"{palette.Name} {color} over {behind}");
-        }
-
-        foreach (var color in QuietText(palette))
-        {
-            Assert.True(ThemePalette.Contrast(color, behind) >= QuietContrast, $"{palette.Name} {color} over {behind}");
-        }
-    }
-
-    [Fact]
-    public void The_tint_is_the_lightest_that_keeps_every_theme_readable_over_white()
-    {
-        var tint = Themes.Default.WindowTint;
-        Assert.All(Themes.All, palette => Assert.Equal(tint, palette.WindowTint));
-
-        var lighter = $"#{Alpha(tint) - 1:X2}{tint[3..]}";
-        var behind = Over(lighter, AcrylicOverWhite);
-        Assert.Contains(Themes.All, palette =>
-            ThemePalette.Contrast(PrimaryText, behind) < TextContrast
-                || ColoredText(palette).Any(color => ThemePalette.Contrast(color, behind) < QuietContrast));
-    }
-
-    [Theory]
-    [MemberData(nameof(Palettes))]
-    public void The_default_tint_keeps_the_blur_and_the_panel_color(ThemePalette palette)
-    {
-        Assert.Equal(ThemePalette.Surface[1..], palette.WindowTint[3..]);
-        Assert.True(Alpha(palette.WindowTint) <= 0x80, $"{palette.Name} stays see-through, at half or less");
-        Assert.True(Alpha(ThemePalette.SolidWindowTint) > Alpha(palette.WindowTint), $"Less see-through is more solid than {palette.Name}");
-        Assert.Equal(palette.WindowTint, palette.Tint);
-        Assert.Equal(ThemePalette.SolidWindowTint, (palette with { LessSeeThrough = true }).Tint);
-    }
-
-    /// <summary>Plain text, links, and colored marks, which need 4.5:1.</summary>
-    private static string[] BodyText(ThemePalette palette) => [PrimaryText, palette.Accent, palette.Urgent, palette.Soon, palette.Money];
-
-    /// <summary>Small secondary and finished text, which need 4.5:1 too.</summary>
-    private static string[] SmallQuietText(ThemePalette palette) => [palette.SecondaryText, ThemePalette.FinishedText, ThemePalette.FinishedDetail];
-
-    /// <summary>The quiet gray's marks, which need 3:1.</summary>
-    private static string[] QuietText(ThemePalette palette) => [palette.QuietMark];
-
-    /// <summary>
-    /// Links and colored marks. Over a white page they need 3:1, the bar for large text and marks.
-    /// </summary>
-    private static string[] ColoredText(ThemePalette palette) => [palette.Accent, palette.Urgent, palette.Soon, palette.Money];
-
-    // What the window shows behind its text before the tint, measured from screenshots on Windows 11 26H2. The acrylic
-    // blurs what's behind so heavily that a page's text and pictures average out, then lays a middle gray over it
-    // (WindowStyling.AcrylicGray), as Windows' own acrylic does. So a plain white page filling the whole window shows
-    // as this gray, not white, and is the worst case; a busy, colorful page came out darker, at about #676061. The tint
-    // is then blended over it the way WPF draws it, which matched the screenshots to within one step.
-    private const string AcrylicOverWhite = "#939393";
-    private const string AcrylicOverBlack = "#3F3F3F";
-
-    private static int Alpha(string tint) => Convert.ToInt32(tint.Substring(1, 2), 16);
-
-    /// <summary>A #AARRGGBB tint laid over a #RRGGBB color.</summary>
-    private static string Over(string tint, string behind)
-    {
-        var alpha = Convert.ToInt32(tint.Substring(1, 2), 16) / 255.0;
-        int Channel(int index) => (int)Math.Round((Convert.ToInt32(tint.Substring(3 + (index * 2), 2), 16) * alpha)
-            + (Convert.ToInt32(behind.Substring(1 + (index * 2), 2), 16) * (1 - alpha)));
-        return $"#{Channel(0):X2}{Channel(1):X2}{Channel(2):X2}";
+        Assert.Equal(Themes.All.First(palette => palette.Name == "amber"), _database.GetTheme());
+        Assert.Null(typeof(ThemePalette).GetProperty("LessSeeThrough"));
+        Assert.Null(typeof(WaypointDatabase).GetMethod("SetLessSeeThrough"));
     }
 
     private static StoredItem Item(ItemKind kind, DateOnly? due) => new(1, kind, "Thing", due, null, false);

@@ -19,12 +19,13 @@ public sealed class TrayMenuColorsTests
     }
 
     [Fact]
-    public void The_menu_stays_on_the_app_background()
+    public void The_menu_is_on_the_same_raised_surface_as_the_app_menus()
     {
         var palette = Themes.Default;
         var colors = new TrayMenuColors(palette);
 
-        Assert.Equal(ColorTranslator.FromHtml(ThemePalette.Background).ToArgb(), colors.ToolStripDropDownBackground.ToArgb());
+        Assert.Equal(ColorTranslator.FromHtml(ThemePalette.Surface).ToArgb(), colors.ToolStripDropDownBackground.ToArgb());
+        Assert.Equal(ColorTranslator.FromHtml(ThemePalette.SurfaceHover).ToArgb(), colors.MenuItemSelected.ToArgb());
         Assert.Equal(ColorTranslator.FromHtml(palette.Accent).ToArgb(), colors.MenuItemBorder.ToArgb());
     }
 }

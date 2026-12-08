@@ -10,7 +10,7 @@ public sealed class SharedStylesTests
     [Fact]
     public void A_checked_box_shows_a_tick_and_an_empty_one_has_a_border_that_can_be_seen() => Ui.Run(ui =>
     {
-        var box = ui.Host(new CheckBox { Content = "Less see-through", IsChecked = true });
+        var box = ui.Host(new CheckBox { Content = "Play a sound with reminder cards", IsChecked = true });
         ui.Pump();
 
         var frame = UiTest.Descendants<Border>(box).First(border => border.Name == "Box");
@@ -20,7 +20,7 @@ public sealed class SharedStylesTests
         ui.Pump();
         Assert.False(tick.IsVisible);
 
-        // At least 3:1, as a control's outline needs to be, on the window's black and on a panel.
+        // At least 3:1, as a control's outline needs to be, on the window and on a panel.
         var border = ((System.Windows.Media.SolidColorBrush)frame.BorderBrush).Color.ToString()[3..];
         Assert.True(Waypoint.Core.Theme.ThemePalette.Contrast($"#{border}", Waypoint.Core.Theme.ThemePalette.Background) >= 3);
         Assert.True(Waypoint.Core.Theme.ThemePalette.Contrast($"#{border}", Waypoint.Core.Theme.ThemePalette.Surface) >= 3);
@@ -73,16 +73,61 @@ public sealed class SharedStylesTests
     });
 
     [Fact]
-    public void Headings_and_hints_keep_a_dark_edge_for_bright_content_behind_the_blur() => Ui.Run(ui =>
+    public void Headings_and_hints_are_plain_text_on_the_solid_background() => Ui.Run(ui =>
     {
         var heading = new TextBlock { Text = "Left this week", Style = (Style)Application.Current.Resources["SectionHeading"] };
         var box = new TextBox { Tag = "Search", Style = (Style)Application.Current.Resources["FieldBox"] };
         ui.Host(new StackPanel { Children = { heading, box } });
 
-        Assert.IsType<System.Windows.Media.Effects.DropShadowEffect>(heading.Effect);
+        Assert.Null(heading.Effect);
         var hint = UiTest.Descendants<TextBlock>(box).Single(found => found.Text == "Search");
-        Assert.Same(heading.Effect, hint.Effect);
+        Assert.Null(hint.Effect);
+        Assert.False(Application.Current.Resources.Contains("TextHalo"));
         Assert.Equal(System.Windows.Automation.AutomationHeadingLevel.Level2, System.Windows.Automation.AutomationProperties.GetHeadingLevel(heading));
+    });
+
+    [Theory]
+    [InlineData("WindowBackground", Waypoint.Core.Theme.ThemePalette.Background)]
+    [InlineData("Surface", Waypoint.Core.Theme.ThemePalette.Surface)]
+    [InlineData("SurfaceHover", Waypoint.Core.Theme.ThemePalette.SurfaceHover)]
+    [InlineData("Rule", Waypoint.Core.Theme.ThemePalette.Rule)]
+    [InlineData("PrimaryText", Waypoint.Core.Theme.ThemePalette.PrimaryText)]
+    [InlineData("OnAccent", Waypoint.Core.Theme.ThemePalette.OnAccent)]
+    [InlineData("ScrollThumb", Waypoint.Core.Theme.ThemePalette.ScrollThumb)]
+    [InlineData("ScrollThumbHover", Waypoint.Core.Theme.ThemePalette.ScrollThumbHover)]
+    [InlineData("FinishedText", Waypoint.Core.Theme.ThemePalette.FinishedText)]
+    [InlineData("FinishedDetail", Waypoint.Core.Theme.ThemePalette.FinishedDetail)]
+    public void The_app_colors_are_solid_and_match_the_palette_the_contrast_tests_check(string key, string hex) => Ui.Run(ui =>
+    {
+        var color = ((System.Windows.Media.SolidColorBrush)Application.Current.Resources[key]).Color;
+
+        Assert.Equal(255, color.A);
+        Assert.Equal((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex), color);
+    });
+
+    [Fact]
+    public void The_default_theme_colors_match_the_gray_theme() => Ui.Run(ui =>
+    {
+        var gray = Waypoint.Core.Theme.Themes.Default;
+        foreach (var (key, hex) in new[] { ("Accent", gray.Accent), ("Urgent", gray.Urgent), ("Soon", gray.Soon), ("MoneyMark", gray.Money), ("QuietMark", gray.QuietMark), ("SecondaryText", gray.SecondaryText) })
+        {
+            Assert.Equal((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex), ((System.Windows.Media.SolidColorBrush)Application.Current.Resources[key]).Color);
+        }
+    });
+
+    [Fact]
+    public void A_tooltip_is_dark_like_the_menus() => Ui.Run(ui =>
+    {
+        // A tooltip can't be put in a window, so this checks what the style sets rather than opening one.
+        var style = (Style)Application.Current.Resources[typeof(ToolTip)];
+        object? Set(DependencyProperty property) =>
+            style.Setters.OfType<Setter>().Single(setter => setter.Property == property).Value is DynamicResourceExtension found
+                ? Application.Current.Resources[found.ResourceKey]
+                : null;
+
+        Assert.Same(Application.Current.Resources["Surface"], Set(Control.BackgroundProperty));
+        Assert.Same(Application.Current.Resources["PrimaryText"], Set(Control.ForegroundProperty));
+        Assert.Same(Application.Current.Resources["Rule"], Set(Control.BorderBrushProperty));
     });
 
     [Fact]

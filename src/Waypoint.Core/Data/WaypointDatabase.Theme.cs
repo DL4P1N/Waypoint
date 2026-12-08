@@ -6,13 +6,12 @@ namespace Waypoint.Core.Data;
 public sealed partial class WaypointDatabase
 {
     private const string ThemeKey = "theme";
-    private const string LessSeeThroughKey = "less_see_through";
 
-    public ThemePalette GetTheme() =>
-        (Themes.Find(GetPreference(ThemeKey)) ?? Themes.Default) with { LessSeeThrough = GetPreference(LessSeeThroughKey) == "yes" };
-
-    /// <summary>Makes the window background much more solid, or back to the usual blur. Kept on this PC, like the theme.</summary>
-    public void SetLessSeeThrough(bool on) => SetPreference(LessSeeThroughKey, on ? "yes" : "no");
+    /// <summary>
+    /// The saved theme. Windows are always solid now, so an old "less_see_through" preference is left alone and
+    /// changes nothing.
+    /// </summary>
+    public ThemePalette GetTheme() => Themes.Find(GetPreference(ThemeKey)) ?? Themes.Default;
 
     public OpReply SetTheme(string? name)
     {
