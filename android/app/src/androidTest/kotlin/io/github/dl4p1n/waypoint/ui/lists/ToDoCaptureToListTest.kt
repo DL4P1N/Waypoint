@@ -36,9 +36,10 @@ class ToDoCaptureToListTest {
     val viewModel = TodoViewModel(todo, Prefs, bus, lists = lists)
 
     assertTrue(viewModel.capture("buy oat milk"))
-    assertEquals("Added oat milk to Shopping", withTimeout(5_000) { bus.messages.first() }.text)
+    // To do shows what it did on its bar at the top.
+    withTimeout(5_000) { viewModel.state.first { it.bar?.text == "Added oat milk to Shopping" } }
     assertTrue(viewModel.capture("buy a gift by friday"))
-    withTimeout(5_000) { bus.messages.first() }
+    withTimeout(5_000) { todo.observeList().first { items -> items.any { it.title == "Buy a gift" } } }
 
     assertEquals(listOf("oat milk"), lists.observeOverview().first().first { it.name == Lists.SHOPPING }.entries.map { it.text })
     assertEquals(listOf("Buy a gift"), todo.observeList().first().map { it.title })

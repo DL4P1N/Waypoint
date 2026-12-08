@@ -39,6 +39,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -81,6 +83,15 @@ class TodoScreenTest {
   private fun add(item: Item) = runBlocking { repo.add(item) }
 
   private fun find(id: Long) = runBlocking { repo.find(id)!! }
+
+  /**
+   * Presses the box's Add button through its click action, not a tap at its spot on screen: typing opens the soft
+   * keyboard, and the box slides up above it, so a tap aimed while it moves can land where the button was.
+   */
+  private fun pressSend() {
+    compose.waitForIdle()
+    compose.onNodeWithTag(TodoTags.CAPTURE_SEND).performSemanticsAction(SemanticsActions.OnClick)
+  }
 
   private fun count(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().size
 
@@ -316,7 +327,7 @@ class TodoScreenTest {
     show()
 
     compose.onNodeWithTag(TodoTags.CAPTURE).performTextInput("call the made up dentist tomorrow 3pm")
-    compose.onNodeWithTag(TodoTags.CAPTURE_SEND).performClick()
+    pressSend()
 
     compose.waitUntil(5_000) { count("Call the made up dentist") == 1 }
     compose.onNodeWithText("Tomorrow").assertExists()
@@ -333,7 +344,7 @@ class TodoScreenTest {
     show()
 
     compose.onNodeWithTag(TodoTags.CAPTURE).performTextInput("party 13/45")
-    compose.onNodeWithTag(TodoTags.CAPTURE_SEND).performClick()
+    pressSend()
 
     compose.onNodeWithText("Try a day like today, tomorrow, friday, 11/14, or 2026-11-14.").assertExists()
     compose.onNodeWithTag(TodoTags.CAPTURE).assert(typed("party 13/45"))
@@ -344,7 +355,7 @@ class TodoScreenTest {
     show()
 
     compose.onNodeWithTag(TodoTags.CAPTURE).performTextInput("buy stamps")
-    compose.onNodeWithTag(TodoTags.CAPTURE_SEND).performClick()
+    pressSend()
     compose.waitUntil(5_000) { count("Buy stamps") == 1 }
     compose.onNodeWithText("Added Buy stamps to To do, with no date").assertExists()
 
