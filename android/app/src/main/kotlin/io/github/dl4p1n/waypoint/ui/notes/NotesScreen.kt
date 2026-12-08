@@ -178,7 +178,7 @@ internal fun NotesPlaces(viewModel: NotesViewModel) {
       // The Lists page's lists, "Packing  ·  2 left", Shopping first.
       if (ui.lists.isNotEmpty()) {
         item { Rule() }
-        item { SubHeading("Lists", Modifier.padding(start = PageMargins.Start, top = 8.dp, bottom = 4.dp)) }
+        item { SubHeading("Lists", Modifier.padding(top = 4.dp)) }
         items(ui.lists, key = { "list-" + it.name }) { list -> PlaceRow(list.label, onClick = { nav?.goTo(Route.Lists) }) }
       }
       item { Rule() }
