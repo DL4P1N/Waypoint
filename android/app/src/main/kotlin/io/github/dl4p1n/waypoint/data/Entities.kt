@@ -15,7 +15,7 @@ import io.github.dl4p1n.waypoint.core.StoredReminder
  * The items table, with the PC's column names and text forms: due_date "yyyy-MM-dd", due_time "HH:mm",
  * recurrence "Unit/Interval/DayOfMonth", and moments as local "yyyy-MM-ddTHH:mm:ss".
  */
-@Entity(tableName = "items", indices = [Index("parent_item_id")])
+@Entity(tableName = "items", indices = [Index("parent_item_id"), Index(value = ["uid"], unique = true)])
 data class ItemEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
   val kind: String,
@@ -33,7 +33,11 @@ data class ItemEntity(
   @ColumnInfo(name = "usual_date") val usualDate: String? = null,
   @ColumnInfo(name = "parent_item_id") val parentItemId: Long? = null,
   @ColumnInfo(name = "remind_before") val remindBefore: Int? = null,
-) {
+  /** Lasting id for sync. Leave it "" and the database makes one; see Sync. */
+  @ColumnInfo(defaultValue = "''") override val uid: String = "",
+  /** When this row last changed, in UTC. Leave it "" and the database stamps it; see Sync. */
+  @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
+) : Synced {
   fun toItem() =
     Item(
       id = id,
@@ -78,14 +82,18 @@ data class ItemEntity(
 }
 
 /** A reminder. Message null means say the item's title. A follow-up is one Not now brought back. */
-@Entity(tableName = "reminders", indices = [Index("item_id"), Index("remind_at")])
+@Entity(tableName = "reminders", indices = [Index("item_id"), Index("remind_at"), Index(value = ["uid"], unique = true)])
 data class ReminderEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
   @ColumnInfo(name = "item_id") val itemId: Long,
   @ColumnInfo(name = "remind_at") val remindAt: String,
   val message: String? = null,
   @ColumnInfo(name = "follow_up") val followUp: Boolean = false,
-) {
+  /** Lasting id for sync. Leave it "" and the database makes one; see Sync. */
+  @ColumnInfo(defaultValue = "''") override val uid: String = "",
+  /** When this row last changed, in UTC. Leave it "" and the database stamps it; see Sync. */
+  @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
+) : Synced {
   fun toReminder() = StoredReminder(id, itemId, Formats.readMoment(remindAt)!!, message, followUp)
 
   companion object {
@@ -102,7 +110,7 @@ object HistoryAction {
   const val REOPENED = "Reopened"
 }
 
-@Entity(tableName = "item_history", indices = [Index("item_id")])
+@Entity(tableName = "item_history", indices = [Index("item_id"), Index(value = ["uid"], unique = true)])
 data class HistoryEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
   @ColumnInfo(name = "happened_at") val happenedAt: String,
@@ -117,7 +125,11 @@ data class HistoryEntity(
   @ColumnInfo(name = "undoes_id") val undoesId: Long? = null,
   val hidden: Boolean = false,
   @ColumnInfo(name = "usual_date") val usualDate: String? = null,
-) {
+  /** Lasting id for sync. Leave it "" and the database makes one; see Sync. */
+  @ColumnInfo(defaultValue = "''") override val uid: String = "",
+  /** When this row last changed, in UTC. Leave it "" and the database stamps it; see Sync. */
+  @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
+) : Synced {
   companion object {
     fun encode(reminders: List<StoredReminder>): String =
       reminders.joinToString("\n") { reminder ->

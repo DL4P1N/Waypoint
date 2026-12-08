@@ -40,6 +40,9 @@ android {
     }
   }
 
+  // The exported schemas, so migration tests can build each old version of the database.
+  sourceSets { getByName("androidTest") { assets.directories.add("$projectDir/schemas") } }
+
   testOptions {
     // The logic tests run on the JVM and never touch Android classes, so a stray call fails loudly.
     unitTests.isReturnDefaultValues = false
@@ -94,8 +97,10 @@ dependencies {
   androidTestImplementation(libs.androidx.test.rules)
   androidTestImplementation(libs.androidx.test.espresso.core)
   androidTestImplementation(libs.kotlinx.coroutines.test)
+  androidTestImplementation(libs.androidx.room.testing)
 
   // Navigation
+  implementation(libs.kotlinx.serialization.core)
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)

@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +26,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.ui.common.LinkButton
+import io.github.dl4p1n.waypoint.ui.common.PrimaryButton
 
 /** The only setup there is: asking, once and skippably, for what reminders need. */
 enum class SetupStep { Notifications, ExactAlarms }
@@ -114,8 +114,8 @@ fun SetupCard(text: String, action: String, onAction: () -> Unit, onSkip: () -> 
     Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
       Text(text, style = MaterialTheme.typography.bodyLarge)
       Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End)) {
-        TextButton(onClick = onSkip) { Text(SetupWords.SKIP) }
-        FilledTonalButton(onClick = onAction) { Text(action) }
+        LinkButton(SetupWords.SKIP, onClick = onSkip)
+        PrimaryButton(action, onClick = onAction)
       }
     }
   }

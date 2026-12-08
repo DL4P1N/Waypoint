@@ -1,0 +1,51 @@
+package io.github.dl4p1n.waypoint.data
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MigrationTest {
+  @get:Rule val migrations = MigrationTesting.helper()
+
+  private val uuid = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+  private val utc = Regex("""^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$""")
+
+  @Test
+  fun every_version_upgrades_to_the_latest() {
+    for (version in 1 until WaypointDatabase.VERSION) {
+      migrations.createDatabase("from-$version.db", version).close()
+      migrations.runMigrationsAndValidate("from-$version.db", WaypointDatabase.VERSION, true, *Migrations.ALL).close()
+    }
+  }
+
+  @Test
+  fun version_2_gives_every_existing_row_its_own_uid_and_a_change_time() {
+    val db =
+      MigrationTesting.upgrade(migrations, from = 1) { old ->
+        old.execSQL("INSERT INTO items (id, kind, title, done, canceled) VALUES (1, 'Task', 'Made up errand', 0, 0)")
+        old.execSQL("INSERT INTO items (id, kind, title, done, canceled) VALUES (2, 'Task', 'Made up chore', 1, 0)")
+        old.execSQL("INSERT INTO reminders (id, item_id, remind_at, follow_up) VALUES (1, 1, '2026-11-02T09:00:00', 0)")
+        old.execSQL(
+          "INSERT INTO item_history (id, happened_at, action, item_id, kind, title, hidden) " +
+            "VALUES (1, '2026-11-02T10:00:00', 'Done', 2, 'Task', 'Made up chore', 0)"
+        )
+      }
+
+    for (table in listOf("items", "reminders", "item_history")) {
+      val rows = MigrationTesting.rows(db, "SELECT uid, changed_at FROM $table")
+      assertTrue(table, rows.isNotEmpty())
+      rows.forEach { row ->
+        assertTrue("$table uid ${row["uid"]}", uuid.matches(row["uid"]!!))
+        assertTrue("$table changed_at ${row["changed_at"]}", utc.matches(row["changed_at"]!!))
+      }
+      assertEquals(table, rows.size, rows.map { it["uid"] }.toSet().size)
+    }
+    assertEquals(listOf("Made up errand", "Made up chore"), MigrationTesting.rows(db, "SELECT title FROM items ORDER BY id").map { it["title"] })
+    assertEquals(0, MigrationTesting.rows(db, "SELECT * FROM tombstones").size)
+    db.close()
+  }
+}

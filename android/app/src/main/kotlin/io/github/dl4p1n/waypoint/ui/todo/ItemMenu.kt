@@ -11,11 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,15 +23,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemRules
 import io.github.dl4p1n.waypoint.core.Messages
+import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PickDateDialog
+import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
+import io.github.dl4p1n.waypoint.ui.common.WaypointMenuDivider
 
 /** A row's menu, in the PC's order: doing it, changing it, copying it, and Delete last, set apart. */
 object MenuWords {
@@ -71,12 +68,10 @@ fun ItemMenu(item: Item, viewModel: TodoViewModel) {
 
   // The menu opens beside its button, which is what it's anchored to inside this box.
   Box {
-    IconButton(onClick = { expanded = true }, modifier = Modifier.testTag(TodoTags.menu(item.id))) {
-      Icon(painterResource(R.drawable.ic_more), contentDescription = "More for ${item.title}")
-    }
-    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+    MoreButton(onClick = { expanded = true }, description = "More for ${item.title}", modifier = Modifier.testTag(TodoTags.menu(item.id)))
+    WaypointMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
       for (entry in MenuWords.entries(item)) {
-        if (entry == MenuWords.DELETE) HorizontalDivider()
+        if (entry == MenuWords.DELETE) WaypointMenuDivider()
         DropdownMenuItem(
           text = { Text(entry) },
           modifier = Modifier.heightIn(min = 48.dp),
