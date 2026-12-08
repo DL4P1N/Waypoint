@@ -31,6 +31,9 @@ abstract class WaypointDatabase : RoomDatabase() {
 
   abstract fun history(): HistoryDao
 
+  /** The History page's reads, beside the history() writes. */
+  abstract fun historyPage(): HistoryPageDao
+
   abstract fun tombstones(): TombstoneDao
 
   companion object {

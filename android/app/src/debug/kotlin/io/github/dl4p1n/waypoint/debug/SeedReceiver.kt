@@ -4,10 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.RecurrenceUnit
+import io.github.dl4p1n.waypoint.data.HistoryAction
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +60,22 @@ class SeedReceiver : BroadcastReceiver() {
     repo.add(item(ItemKind.Reminder, "Pay the phone bill", 12, LocalTime.of(9, 0)).copy(recurrence = Recurrence(RecurrenceUnit.Month)))
     repo.add(item(ItemKind.Task, "Plan a weekend walk", null))
     repo.add(item(ItemKind.Task, "Pick up stamps", null))
+    history(app)
+  }
+
+  /** A few things finished on earlier days, so History has rows from more than today. */
+  private suspend fun history(app: WaypointApp) {
+    val repo = app.repository
+    val now = repo.now()
+    val log = app.database.history()
+    for ((title, daysAgo) in listOf("Wash the bike" to 2L, "Pay the water bill" to 2L, "Take vitamins" to 3L, "Sort old photos" to 4L)) {
+      val done = repo.add(Item(0, ItemKind.Task, title, now.toLocalDate().minusDays(daysAgo)))
+      repo.finish(done.id)
+      log.forItem(done.id).lastOrNull()?.let {
+        log.setAction(it.id, HistoryAction.DONE, Formats.storeMoment(now.minusDays(daysAgo).withHour(18 - daysAgo.toInt()))!!)
+      }
+      app.database.items().find(done.id)?.let { app.database.items().update(it.copy(doneAt = Formats.storeMoment(now.minusDays(daysAgo)))) }
+    }
   }
 
   private suspend fun seed(app: WaypointApp) {
@@ -76,5 +94,6 @@ class SeedReceiver : BroadcastReceiver() {
     repo.add(item(ItemKind.Exam, "Made up biology midterm", 9, LocalTime.of(10, 0)))
     repo.add(item(ItemKind.Task, "Plan a weekend walk", null))
     repo.add(item(ItemKind.Task, "Pick up stamps", null))
+    history(app)
   }
 }
