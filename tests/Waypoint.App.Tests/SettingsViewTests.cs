@@ -56,21 +56,12 @@ public sealed class SettingsViewTests
     }
 
     [Fact]
-    public void Less_see_through_is_saved_on_this_pc_and_applied_at_once() => Ui.Run(ui =>
+    public void Look_has_no_see_through_setting_since_windows_are_always_solid() => Ui.Run(ui =>
     {
-        var changes = 0;
-        var view = Open(ui, () => changes++);
-        var box = UiTest.Named<CheckBox>(view, "LessSeeThroughOn");
-        Assert.False(box.IsChecked);
+        var view = Open(ui);
 
-        box.IsChecked = true;
-
-        Assert.True(ui.Database.GetTheme().LessSeeThrough);
-        Assert.Equal(1, changes);
-
-        view.Load();
-        Assert.True(UiTest.Named<CheckBox>(view, "LessSeeThroughOn").IsChecked);
-        Assert.Equal(1, changes);
+        Assert.Null(view.FindName("LessSeeThroughOn"));
+        Assert.NotNull(view.FindName("CardSoundOn"));
     });
 
     [Fact]

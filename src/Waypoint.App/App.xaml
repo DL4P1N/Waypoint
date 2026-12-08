@@ -3,24 +3,25 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <!-- The tint over the acrylic behind every window and menu. ThemeBrushes sets it from the theme. Surfaces and rules are white over it. -->
-        <SolidColorBrush x:Key="WindowBackground" Color="#80141414" />
-        <SolidColorBrush x:Key="InputBackground" Color="#15000000" />
-        <SolidColorBrush x:Key="Surface" Color="#14FFFFFF" />
-        <SolidColorBrush x:Key="SurfaceHover" Color="#1CFFFFFF" />
+        <!-- Every color the app shows, solid and dark, so nothing behind a window or menu shows through. The same
+             values are in Waypoint.Core's ThemePalette for the contrast tests and the tray menu, and ThemeBrushes sets
+             the ones a theme changes. -->
+        <SolidColorBrush x:Key="WindowBackground" Color="#121212" />
+        <SolidColorBrush x:Key="Surface" Color="#1E1E1E" />
+        <SolidColorBrush x:Key="SurfaceHover" Color="#2A2A2A" />
+        <SolidColorBrush x:Key="Rule" Color="#333333" />
         <SolidColorBrush x:Key="PrimaryText" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="SecondaryText" Color="#D4D4D4" />
-        <SolidColorBrush x:Key="Rule" Color="#2AFFFFFF" />
+        <SolidColorBrush x:Key="SecondaryText" Color="#B8B8B8" />
+        <SolidColorBrush x:Key="OnAccent" Color="#000000" />
+        <SolidColorBrush x:Key="ScrollThumb" Color="#484848" />
+        <SolidColorBrush x:Key="ScrollThumbHover" Color="#666666" />
         <SolidColorBrush x:Key="Accent" Color="#D0D0D0" />
         <SolidColorBrush x:Key="Urgent" Color="#FF7A70" />
         <SolidColorBrush x:Key="Soon" Color="#FFC857" />
         <SolidColorBrush x:Key="MoneyMark" Color="#6FD08C" />
         <SolidColorBrush x:Key="QuietMark" Color="#8A8A8A" />
-        <SolidColorBrush x:Key="FinishedText" Color="#C8C8C8" />
-        <SolidColorBrush x:Key="FinishedDetail" Color="#C8C8C8" />
-        <!-- A soft dark edge around gray text, like desktop icon labels. It can't be seen over dark content, and keeps
-             headings, labels and hints readable when something bright is behind the blur. -->
-        <DropShadowEffect x:Key="TextHalo" ShadowDepth="0" BlurRadius="2" Color="#000000" Opacity="0.9" RenderingBias="Performance" />
+        <SolidColorBrush x:Key="FinishedText" Color="#9E9E9E" />
+        <SolidColorBrush x:Key="FinishedDetail" Color="#9E9E9E" />
 
         <Style x:Key="FocusRing">
             <Setter Property="Control.Template">
@@ -48,14 +49,13 @@
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
             <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
-            <Setter Property="Effect" Value="{StaticResource TextHalo}" />
         </Style>
 
         <Style TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
-            <Setter Property="BorderBrush" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryText}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -74,11 +74,11 @@
                             <Trigger Property="IsDefault" Value="True">
                                 <Setter Property="Background" Value="{DynamicResource Accent}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
-                                <Setter Property="Foreground" Value="#000000" />
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Background" Value="{DynamicResource Accent}" />
-                                <Setter Property="Foreground" Value="#000000" />
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
@@ -149,8 +149,7 @@
                                         Visibility="Collapsed">
                                     <TextBlock Margin="2,0,0,0"
                                                Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
-                                               Foreground="{DynamicResource SecondaryText}"
-                                               Effect="{StaticResource TextHalo}" />
+                                               Foreground="{DynamicResource SecondaryText}" />
                                 </Border>
                                 <ScrollViewer x:Name="PART_ContentHost"
                                               Focusable="False"
@@ -334,7 +333,7 @@
 
         <Style TargetType="CheckBox">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -349,7 +348,7 @@
                                     Height="15"
                                     Margin="0,3,0,0"
                                     VerticalAlignment="Top"
-                                    BorderBrush="#8A8A8A"
+                                    BorderBrush="{DynamicResource QuietMark}"
                                     BorderThickness="1"
                                     Background="Transparent">
                                 <!-- A tick, black on the accent, so a checked box reads as checked and not just filled. -->
@@ -357,7 +356,7 @@
                                       HorizontalAlignment="Center"
                                       VerticalAlignment="Center"
                                       Data="M 0 4 L 3 7 L 9 0"
-                                      Stroke="#000000"
+                                      Stroke="{DynamicResource OnAccent}"
                                       StrokeThickness="1.6"
                                       SnapsToDevicePixels="True"
                                       Visibility="Collapsed" />
@@ -397,14 +396,14 @@
                                     Height="15"
                                     Margin="0,3,0,0"
                                     VerticalAlignment="Top"
-                                    BorderBrush="#8A8A8A"
+                                    BorderBrush="{DynamicResource QuietMark}"
                                     BorderThickness="1"
                                     Background="Transparent">
                                 <Path x:Name="Cross"
                                       HorizontalAlignment="Center"
                                       VerticalAlignment="Center"
                                       Data="M 0 0 L 7 7 M 7 0 L 0 7"
-                                      Stroke="#FFFFFF"
+                                      Stroke="{DynamicResource PrimaryText}"
                                       StrokeThickness="1.4"
                                       SnapsToDevicePixels="True"
                                       Visibility="Collapsed" />
@@ -432,7 +431,7 @@
              dot that reads as picked without any color. -->
         <Style TargetType="RadioButton">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -443,7 +442,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid Width="15" Height="15" Margin="0,3,0,0" VerticalAlignment="Top">
-                                <Ellipse x:Name="Ring" Stroke="#8A8A8A" StrokeThickness="1" Fill="Transparent" />
+                                <Ellipse x:Name="Ring" Stroke="{DynamicResource QuietMark}" StrokeThickness="1" Fill="Transparent" />
                                 <Ellipse x:Name="Dot" Width="7" Height="7" Fill="{DynamicResource Accent}" Visibility="Collapsed" />
                             </Grid>
                             <ContentPresenter x:Name="Words" Grid.Column="1" Margin="10,0,0,0" />
@@ -474,10 +473,33 @@
                     <ControlTemplate TargetType="ContextMenu">
                         <Border MinWidth="190"
                                 Padding="0,4"
-                                Background="{DynamicResource WindowBackground}"
+                                Background="{DynamicResource Surface}"
                                 BorderBrush="{DynamicResource Rule}"
                                 BorderThickness="1">
                             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Hover tips match the menus, rather than Windows' light ones. -->
+        <Style TargetType="ToolTip">
+            <Setter Property="HasDropShadow" Value="False" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+            <Setter Property="Background" Value="{DynamicResource Surface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter />
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
@@ -514,7 +536,7 @@
                                           Margin="18,0,0,0"
                                           VerticalAlignment="Center"
                                           Data="M 0 0 L 4 4 L 0 8"
-                                          Stroke="#9A9A9A"
+                                          Stroke="{DynamicResource QuietMark}"
                                           StrokeThickness="1.2"
                                           Visibility="Collapsed" />
                                     <ContentPresenter ContentSource="Header" RecognizesAccessKey="False" />
@@ -528,7 +550,7 @@
                                    IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
                                 <Border MinWidth="150"
                                         Padding="0,4"
-                                        Background="{DynamicResource WindowBackground}"
+                                        Background="{DynamicResource Surface}"
                                         BorderBrush="{DynamicResource Rule}"
                                         BorderThickness="1">
                                     <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
@@ -586,7 +608,7 @@
         <Style x:Key="SectionToggle" TargetType="ToggleButton">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
@@ -602,7 +624,7 @@
                                       Margin="12,0,2,0"
                                       VerticalAlignment="Center"
                                       Data="M 0 0 L 4 4 L 8 0"
-                                      Stroke="#9A9A9A"
+                                      Stroke="{DynamicResource QuietMark}"
                                       StrokeThickness="1.2"
                                       RenderTransformOrigin="0.5,0.5">
                                     <Path.RenderTransform>
@@ -629,7 +651,7 @@
         </Style>
 
         <Style TargetType="Expander">
-            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Expander">
@@ -664,15 +686,15 @@
                                 <Thumb>
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border x:Name="Bar" Width="4" HorizontalAlignment="Right" Background="#3AFFFFFF" />
+                                            <Border x:Name="Bar" Width="4" HorizontalAlignment="Right" Background="{DynamicResource ScrollThumb}" />
                                             <ControlTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="True">
                                                     <Setter TargetName="Bar" Property="Width" Value="8" />
-                                                    <Setter TargetName="Bar" Property="Background" Value="#5AFFFFFF" />
+                                                    <Setter TargetName="Bar" Property="Background" Value="{DynamicResource ScrollThumbHover}" />
                                                 </DataTrigger>
                                                 <Trigger Property="IsDragging" Value="True">
                                                     <Setter TargetName="Bar" Property="Width" Value="8" />
-                                                    <Setter TargetName="Bar" Property="Background" Value="#5AFFFFFF" />
+                                                    <Setter TargetName="Bar" Property="Background" Value="{DynamicResource ScrollThumbHover}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>

@@ -5,26 +5,27 @@ using Waypoint.Core.Theme;
 namespace Waypoint.App;
 
 /// <summary>
-/// Flat black colors for the tray menu, with the theme's accent marking the item under the mouse,
-/// the same way the app's own menus do.
+/// The tray menu in the same solid colors as the app's own menus, with the theme's accent marking the item under
+/// the mouse the way they do.
 /// </summary>
 public sealed class TrayMenuColors(ThemePalette palette) : ProfessionalColorTable
 {
-    private static readonly Color Background = ColorTranslator.FromHtml(ThemePalette.Background);
-    private static readonly Color Hover = Color.FromArgb(51, 51, 51);
+    public static readonly Color Background = ColorTranslator.FromHtml(ThemePalette.Surface);
+    public static readonly Color Text = ColorTranslator.FromHtml(ThemePalette.PrimaryText);
+    private static readonly Color Hover = ColorTranslator.FromHtml(ThemePalette.SurfaceHover);
+    private static readonly Color Line = ColorTranslator.FromHtml(ThemePalette.Rule);
 
     private readonly Color _accent = ColorTranslator.FromHtml(palette.Accent);
-    private readonly Color _quiet = ColorTranslator.FromHtml(palette.QuietMark);
 
     public override Color ToolStripDropDownBackground => Background;
-    public override Color MenuBorder => _quiet;
+    public override Color MenuBorder => Line;
     public override Color MenuItemBorder => _accent;
     public override Color MenuItemSelected => Hover;
     public override Color ImageMarginGradientBegin => Background;
     public override Color ImageMarginGradientMiddle => Background;
     public override Color ImageMarginGradientEnd => Background;
-    public override Color SeparatorDark => Hover;
-    public override Color SeparatorLight => Hover;
+    public override Color SeparatorDark => Line;
+    public override Color SeparatorLight => Line;
     public override Color CheckBackground => _accent;
     public override Color CheckSelectedBackground => _accent;
     public override Color CheckPressedBackground => _accent;

@@ -5,28 +5,33 @@ namespace Waypoint.Core.Theme;
 /// <summary>One look. The app turns these into its brushes, so the contrast tests check what's really shown.</summary>
 public sealed record ThemePalette(string Name, string Accent, string Urgent, string Soon, string Money, string QuietMark, string SecondaryText)
 {
-    public const string Background = "#000000";
-    public const string Surface = "#141414";
+    // The solid dark colors every theme shares. Nothing behind a window or menu shows through, so these are what's
+    // really under the text. The Android app uses the same ones.
 
-    /// <summary>
-    /// The tint over the acrylic behind every window and menu, in the panels' color. The acrylic already pulls what's
-    /// behind toward a middle gray, as Windows' own does, so the tint can stay light. See <see cref="Themes"/> for how
-    /// light.
-    /// </summary>
-    public string WindowTint { get; init; } = SolidWindowTint;
+    /// <summary>Behind every window and corner card.</summary>
+    public const string Background = "#121212";
 
-    /// <summary>The tint with Less see-through on: the same black as the panels, nearly solid, so little shows through.</summary>
-    public const string SolidWindowTint = "#F2141414";
+    /// <summary>Raised things: fields, menus, tooltips, cards and the picked row.</summary>
+    public const string Surface = "#1E1E1E";
 
-    // Grayer than anything still to do, but light enough to read, at 4.5:1 or better even over the window background.
-    public const string FinishedText = "#C8C8C8";
-    public const string FinishedDetail = "#C8C8C8";
+    /// <summary>A row, choice or menu line under the mouse.</summary>
+    public const string SurfaceHover = "#2A2A2A";
 
-    /// <summary>A preference of its own, set beside the theme, so it's kept whichever theme is picked.</summary>
-    public bool LessSeeThrough { get; init; }
+    /// <summary>Thin lines: borders, dividers and empty tracks.</summary>
+    public const string Rule = "#333333";
 
-    /// <summary>The window tint this look uses.</summary>
-    public string Tint => LessSeeThrough ? SolidWindowTint : WindowTint;
+    public const string PrimaryText = "#FFFFFF";
+
+    /// <summary>Text and ticks on a fill of the accent, such as the button Enter presses.</summary>
+    public const string OnAccent = "#000000";
+
+    /// <summary>The scroll bar's thumb, and the same under the mouse or while dragged.</summary>
+    public const string ScrollThumb = "#484848";
+    public const string ScrollThumbHover = "#666666";
+
+    // Grayer than anything still to do, but light enough to read, at 4.5:1 or better even on a hovered row.
+    public const string FinishedText = "#9E9E9E";
+    public const string FinishedDetail = "#9E9E9E";
 
     /// <summary>The WCAG contrast ratio between two colors, from 1 to 21.</summary>
     public static double Contrast(string first, string second)
@@ -54,14 +59,9 @@ public static class Themes
     private const string SharedSoon = "#FFC857";
     private const string SharedMoney = "#6FD08C";
     private const string SharedQuiet = "#8A8A8A";
-    private const string SharedSecondary = "#D4D4D4";
+    private const string SharedSecondary = "#B8B8B8";
 
-    // Half the panels' black over the acrylic, the lightest that keeps every theme readable over a white page behind:
-    // 4.5:1 for plain, secondary, and finished text and 3:1 for colored text and marks. The shared red needs this much
-    // in the colored themes.
-    private const string AcrylicTint = "#80141414";
-
-    public static readonly ThemePalette Default = new("gray", "#D0D0D0", SharedUrgent, SharedSoon, SharedMoney, SharedQuiet, SharedSecondary) { WindowTint = AcrylicTint };
+    public static readonly ThemePalette Default = new("gray", "#D0D0D0", SharedUrgent, SharedSoon, SharedMoney, SharedQuiet, SharedSecondary);
 
     public static readonly IReadOnlyList<ThemePalette> All =
     [
@@ -69,7 +69,7 @@ public static class Themes
         Default with { Name = "blue", Accent = "#6CB2FF" },
         Default with { Name = "amber", Accent = "#FFB547" },
         Default with { Name = "teal", Accent = "#4FD1C5" },
-        new("mono", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#C8C8C8", SharedQuiet, SharedSecondary) { WindowTint = AcrylicTint },
+        new("mono", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#C8C8C8", SharedQuiet, SharedSecondary),
     ];
 
     public static string Names => string.Join(", ", All.Select(theme => theme.Name));

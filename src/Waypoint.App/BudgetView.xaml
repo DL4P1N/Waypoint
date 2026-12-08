@@ -114,11 +114,11 @@
                                        FontSize="48"
                                        FontWeight="Light"
                                        Foreground="{DynamicResource PrimaryText}" />
-                            <TextBlock x:Name="SafeReason" Margin="0,0,0,4" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryText}" Effect="{StaticResource TextHalo}" />
-                            <TextBlock x:Name="HeroNote" FontSize="13" Foreground="{DynamicResource SecondaryText}" Effect="{StaticResource TextHalo}" />
+                            <TextBlock x:Name="SafeReason" Margin="0,0,0,4" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryText}" />
+                            <TextBlock x:Name="HeroNote" FontSize="13" Foreground="{DynamicResource SecondaryText}" />
                         </StackPanel>
 
-                        <TextBlock x:Name="StaleNote" Margin="0,-12,0,22" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryText}" Effect="{StaticResource TextHalo}" Visibility="Collapsed" />
+                        <TextBlock x:Name="StaleNote" Margin="0,-12,0,22" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryText}" Visibility="Collapsed" />
 
                         <Border x:Name="SetupPanel" Margin="0,0,0,22" Padding="14,12" Background="{DynamicResource Surface}" Visibility="Collapsed">
                             <StackPanel>

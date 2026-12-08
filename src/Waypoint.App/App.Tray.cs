@@ -106,8 +106,8 @@ public partial class App
         var menu = new Forms.ContextMenuStrip
         {
             Renderer = new Forms.ToolStripProfessionalRenderer(new TrayMenuColors(_palette ?? Themes.Default)),
-            BackColor = Color.Black,
-            ForeColor = Color.White,
+            BackColor = TrayMenuColors.Background,
+            ForeColor = TrayMenuColors.Text,
         };
         menu.HandleCreated += (_, _) => WindowStyling.Apply(menu.Handle);
         _askItem = new Forms.ToolStripMenuItem("Ask Waypoint...", null, (_, _) => _captureWindow.ShowForCapture());

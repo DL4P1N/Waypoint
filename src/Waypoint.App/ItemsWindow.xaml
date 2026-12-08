@@ -56,8 +56,7 @@
                     <TextBlock x:Name="NextClassDetails"
                                HorizontalAlignment="Right"
                                FontSize="12"
-                               Foreground="{DynamicResource SecondaryText}"
-                               Effect="{StaticResource TextHalo}" />
+                               Foreground="{DynamicResource SecondaryText}" />
                 </StackPanel>
                 <!-- Shown the whole time a lecture records, on every page, so recording is never hidden. -->
                 <StackPanel x:Name="RecordingBar"
@@ -150,8 +149,7 @@
                            FontSize="12"
                            TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                           Foreground="{DynamicResource SecondaryText}"
-                           Effect="{StaticResource TextHalo}" />
+                           Foreground="{DynamicResource SecondaryText}" />
             </DockPanel>
         </Border>
 
@@ -320,7 +318,6 @@
                                        FontSize="14"
                                        Text="Ask anything"
                                        Foreground="{DynamicResource SecondaryText}"
-                                       Effect="{StaticResource TextHalo}"
                                        IsHitTestVisible="False" />
                             <TextBox x:Name="Input"
                                      AutomationProperties.Name="Ask"

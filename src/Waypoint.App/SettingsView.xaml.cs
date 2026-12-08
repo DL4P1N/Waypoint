@@ -38,7 +38,7 @@ public partial class SettingsView : UserControl
     /// </summary>
     public static readonly IReadOnlyList<SettingsSection> Sections =
     [
-        new("look", "Look", "theme color colour accent gray grey blue amber teal mono see-through blur transparent solid"),
+        new("look", "Look", "theme color colour accent gray grey blue amber teal mono dark see-through blur transparent solid"),
         new("work", "Work", "work hours shifts shift day off commute remote home from home hourly pay rate paycheck"),
         new("classes", "Classes", "class classes schedule course courses term semester days start end time place room travel leave"),
         new("bedtime", "Bedtime", "sleep ready dim wind-down steps name quiet evening routine"),
@@ -659,21 +659,8 @@ public partial class SettingsView : UserControl
         _loading = true;
         Swatches.ItemsSource = swatches;
         Swatches.SelectedItem = swatches.FirstOrDefault(swatch => swatch.Name == current.Name);
-        LessSeeThroughOn.IsChecked = current.LessSeeThrough;
         CardSoundOn.IsChecked = CornerCards.SoundOn(_database.GetPreference(CornerCards.SoundPreference));
         _loading = false;
-    }
-
-    /// <summary>Kept on this PC like the theme, and applied straight away.</summary>
-    private void OnLessSeeThroughChanged(object sender, RoutedEventArgs e)
-    {
-        if (_loading || _database is null)
-        {
-            return;
-        }
-
-        _database.SetLessSeeThrough(LessSeeThroughOn.IsChecked == true);
-        _changed();
     }
 
     /// <summary>Kept on this PC. On unless turned off here.</summary>
@@ -977,7 +964,7 @@ public partial class SettingsView : UserControl
     }
 
     /// <summary>
-    /// A tick saves straight away, like Less see-through, so leaving the page never drops one. It goes with the
+    /// A tick saves straight away, like the card sound, so leaving the page never drops one. It goes with the
     /// times and steps as they were saved, so anything typed above still waits for Save.
     /// </summary>
     private async void OnBedtimeTicked(object sender, RoutedEventArgs e)

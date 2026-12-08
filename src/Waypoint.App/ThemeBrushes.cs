@@ -4,12 +4,14 @@ using Waypoint.Core.Theme;
 
 namespace Waypoint.App;
 
-/// <summary>Swaps the app's color resources. Anything using them as a DynamicResource follows along.</summary>
+/// <summary>
+/// Swaps the color resources a theme changes. Anything using them as a DynamicResource follows along. The solid
+/// background, surfaces and rules are the same in every theme, so they stay as App.xaml sets them.
+/// </summary>
 internal static class ThemeBrushes
 {
     public static void Apply(ResourceDictionary resources, ThemePalette palette)
     {
-        resources["WindowBackground"] = Brush(palette.Tint);
         resources["Accent"] = Brush(palette.Accent);
         resources["Urgent"] = Brush(palette.Urgent);
         resources["Soon"] = Brush(palette.Soon);
