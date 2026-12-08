@@ -1,0 +1,1067 @@
+# Sync between the PC and the phone
+
+Status: design only, nothing built yet. Written 2026-12-08 against `main` at 0ae73d2 and the Android foundation
+merged after it (`android/CONTRIBUTING-android.md`, `data/Sync.kt`).
+
+## Decisions at a glance
+
+- **Peer to peer, no account.** The phone talks straight to the PC on the home network. An optional server (the
+  user's own box, over Tailscale) is just another peer speaking the same protocol.
+- **Transport:** one TLS connection on TCP port 5281, carrying length-prefixed JSON messages. The PC listens with
+  `TcpListener` and `SslStream`, which are in the base .NET runtime, so the PC needs no web server and no new runtime.
+  The server runs the same listener. The phone is always the client.
+- **Crypto:** TLS 1.2 or 1.3 with the PC's self-signed certificate pinned by the SHA-256 fingerprint in the QR code.
+  The QR also carries a one-time pairing key that the phone proves it holds (HMAC-SHA256). Pairing gives the phone its
+  own device key, which it uses to log in afterwards. Only platform crypto on both sides.
+- **Discovery:** mDNS (`_waypoint-sync._tcp`, Windows `DnsServiceRegister`, Android `NsdManager`), with the last
+  address that worked and the QR's addresses as fallbacks.
+- **Changes:** every synced row has a `uid`. Each device keeps a change log in the database, filled by triggers, with
+  a local sequence number for cursors and a hybrid logical clock (HLC) stamp for conflicts.
+- **Conflicts:** the newest change wins **per field group**, not per row. Groups are fields that only make sense
+  together (a date with its time and reminders). On top of that: Done beats a concurrent edit of the same occurrence,
+  Done beats Past, two closes of one occurrence become one, notes edited in two places keep both versions, and
+  same-name lists join.
+- **Reminders** travel inside their item, as one list, not as rows. That stops two devices from each making a copy
+  of the same reminder.
+- **PC schema:** a `uid` column on each synced table, filled for existing rows, plus four `sync_*` tables and
+  generated `sync_*` triggers. All of it is made the first time a phone pairs, so a PC that never pairs is unchanged.
+  The existing `stamp_*` triggers stay as they are; their pattern is reused.
+- **Hand-off:** when a reminder comes due, the phone asks the PC (3 seconds at most). If the PC has had keyboard,
+  mouse or controller input in the last 2 minutes, the PC shows its card and the phone posts a silent notice, then
+  checks again every 5 minutes. No answer, or nobody at the PC, means the phone rings.
+- **Teller** tokens and certificates never sync. Bank data does, once budget comes to the phone.
+
+---
+
+## 1. Data model
+
+### 1.1 What syncs
+
+Phase 1 is what the phone has today: To do, reminders and History. Phase 2 follows the phone pages being built now.
+Phase 3 is budget.
+
+| PC table | Android | Syncs | Phase | Notes |
+| --- | --- | --- | --- | --- |
+| `items` | `items` | Yes | 1 | Kinds Task, Deadline, Reminder, Event, Exam show on the phone. Note, Shopping and Expense are held on the phone (1.2) until its pages take them. |
+| `reminders` | `reminders` | Inside its item | 1 | The item's `schedule` group carries the full list. See 1.3. |
+| `item_history` | `item_history` | Yes | 1 | Rows. Two closes of one occurrence become one (2.7). |
+| `calendar_events` | new `calendar_events` | Yes | 2 | Its `uid` is the feed's own UID, so two devices reading one feed agree. Only the sender (4.3) reads the feed. |
+| `calendar_reminders` | inside its event | Inside its event | 2 | Same as reminders. |
+| `lists`, `list_entries` | lists branch | Yes | 2 | A list name is unique, so two lists made with one name join (2.7). Shopping is `items` kind Shopping on the PC. |
+| `note_folders` | notes branch | Yes | 2 | |
+| `items` kind Note | notes branch | Yes | 2 | Recommend the phone keeps notes as `items` kind Note, as the PC does. |
+| `todo_filters` | not yet | Yes | 2 | |
+| `activation_sessions`, `handoffs` | cards branch | Yes | 2 | The PC's `task_ref` text (`item:12`, `feed:4`) becomes a uid on the wire. |
+| `waiting_on` | not yet | Inside its item | 2 | One per item, so it's the item's `waiting` group. |
+| `dose_taken` | not yet | Yes | 2 | One per item and day: same item and day join (2.7). |
+| `reminder_answers`, `feedback` | not yet | Yes | 2 | Rows, added and rarely changed. `item_ref` becomes a uid. |
+| `work_hours`, `work_dates` | not yet | Yes | 2 | |
+| `bedtime_marks` | not yet | Yes | 2 | One per morning and step: same pair joins. |
+| `preferences` (listed keys) | phone settings | Yes, per key | 2 | Only the keys in 1.8. |
+| Budget tables (1.9) | not yet | Yes | 3 | |
+| `captures`, `capture_progress` | | No | | Where typing came from on this PC. An item from another device gets a capture made here, already sorted, with origin `Sync`. |
+| `conversation` | | No | | Ask's chat on this PC. |
+| `sent_reminders`, `discord_*` (7 tables), `sent_once`, `undelivered_notices`, `held_notices` | | No | | The sender's own delivery records. |
+| `note_files`, `pc_note_files`, `note_jobs`, `note_sources`, `note_suggestions`, `transcription_jobs`, `recordings`, `recording_marks` | | No | | Files, audio and AI jobs on this machine. `note_sources` text could sync later. |
+| `after_this`, `bedtime_sent` | `reminder_cards`, `after_this` | No | | What this device showed. |
+| `change_stamps`, `sync_*` | `tombstones`, `sync_*` | No | | Bookkeeping. |
+
+### 1.2 Records on the wire
+
+A record is one row's full state, split into **groups**. A group is a set of columns that merge as one unit, with
+one stamp. Most groups are a single column. `sync/schema.json` (new, shared by both apps, see 7) lists every synced
+table, its groups, its references, and the columns that never leave a device.
+
+```json
+{
+  "t": "items",
+  "u": "0b6f9a8e-3c1d-4e1f-9a37-2d5a8c4e7b10",
+  "born": "1765201509120-0000-3f2a9c1b",
+  "gone": null,
+  "g": {
+    "kind": { "s": "1765201509120-0000-3f2a9c1b", "v": { "kind": "Task" } },
+    "text": { "s": "1765201509120-0000-3f2a9c1b", "v": { "title": "Made up errand", "body": null, "edited_at": null } },
+    "schedule": {
+      "s": "1765203001044-0002-77d0e1aa",
+      "b": "1765201509120-0000-3f2a9c1b",
+      "v": {
+        "due_date": "2026-12-09", "due_time": "16:00", "end_time": null, "usual_date": null,
+        "recurrence": null, "repeat_minutes": null, "remind_before": 15,
+        "reminders": [ { "at": "2026-12-09T15:45:00", "message": null, "follow_up": false } ]
+      }
+    },
+    "close": { "s": "1765201509120-0000-3f2a9c1b", "v": { "done": false, "done_at": null, "canceled": false } }
+  }
+}
+```
+
+- `s` is the group's stamp (2.8). `b` is its **base**: the stamp of the last value from another device that this
+  device's own edits started from. It's left out when there is none. 2.7 uses it to tell edits made one after the
+  other from edits made at the same time.
+- A record always carries every group it has, so applying it twice changes nothing.
+- Column names are the PC's. Android already uses them. A reference column drops `_id` and holds the target's uid:
+  `parent_item_id` is sent as `parent_item`. Text that holds a PC id (`item:12`) is sent as the uid it names.
+- Values are typed by `schema.json`: text as a string, numbers as numbers, flags as `true`/`false` (both databases keep
+  0/1), dates `yyyy-MM-dd`, times `HH:mm`, moments as local wall time `yyyy-MM-ddTHH:mm:ss`, and instants as UTC
+  `...Z`. Moments stay local on purpose: a 9:00 reminder rings at 9:00 wherever each device is, as both apps already do.
+- A deleted record is `{"t", "u", "born", "gone": <stamp>}`.
+- **A column the sender doesn't have is left out**, and the receiver keeps its own value for it.
+- **Held values.** A column the receiver has no place for (Android's `remind_before` on the PC, `amount_cents` on the
+  phone) is kept in `sync_fields.held` and sent on unchanged, so nothing is lost when it passes through. A record the
+  receiver can't show yet (an Expense item on the phone, a table it doesn't have) is kept whole in `sync_held` and
+  passed on. When a later version gains the column, table or kind, it takes the held values in, with their stamps.
+
+### 1.3 `items`, field by field
+
+| Group | Wire fields | PC | Android |
+| --- | --- | --- | --- |
+| `kind` | `kind` | `kind` | `kind` |
+| `text` | `title`, `body`, `edited_at` | same. For a note, `body` is `COALESCE(items.body, captures.text)`, as the Notes page reads it | same |
+| `made` | `created_at` (UTC, never changes) | its capture's `created_at` | held for now |
+| `schedule` | `due_date`, `due_time`, `end_time`, `usual_date`, `recurrence`, `repeat_minutes`, `remind_before`, `reminders` | columns, and its `reminders` rows (`remind_before` held) | columns, and its `reminders` rows |
+| `close` | `done`, `done_at`, `canceled` | same | same |
+| `dose` | `dose` | `dose` | held until doses land |
+| `steps` | `parent_item`, `parent_event` | `parent_item_id`, `parent_event_id` | `parent_item_id` (`parent_event` held) |
+| `filter` | `filter`, `course` | `filter_id`, `course` | held |
+| `folder` | `folder` | `folder_id` | held |
+| `about` | `about` | `about` | held |
+| `money` | `amount_cents`, `category`, `one_off`, `reimbursed_cents`, `import_key` | same | held (phase 3) |
+| `waiting` | `waiting`: `{who, topic, since, follow_up_on, email, replied_at, reply_from, reply_subject}` or null | the item's `waiting_on` row | held |
+| never sent | | `id`, `capture_id`, `client_id`, `generated_at`, `generated_hash` | `id`, `changed_at` (set from the newest stamp on apply) |
+
+**Why reminders ride inside the item.** Both apps rewrite an item's reminders wholesale: Done on a repeating item,
+Reopen, Reschedule and Edit all delete them and make new ones, and firing one deletes or moves it. As rows with their
+own uids, two devices finishing the same repeating item would each make the next reminder, with different uids, and
+it would ring twice. As one sorted list in the `schedule` group, the newest list wins and there is exactly one. The
+`reminders` rows keep their uids on Android (the convention stays), but sync doesn't send them as rows. Applying a
+`schedule` group replaces the item's reminder rows. The list is sorted by `at`, then `message`, then `follow_up`,
+so equal sets compare equal.
+
+**Why the date, time and reminders are one group.** Reminders are planned from the date and time
+(`ReminderPlan`). Taking the date from one device and the reminders from another would leave reminders for a day the
+item isn't on.
+
+### 1.4 Other tables
+
+- **`item_history`**: groups `entry` (`happened_at`, `action`, `source`, `item`, `kind`, `title`, `course`, `due_date`,
+  `next_due_date`, `usual_date`, `reminders`, `undoes`) and `shown` (`hidden`). `item` points into `items`,
+  `calendar_events` or `list_entries`, picked by `source`. `undoes` is the uid of the row it undoes. **The two apps
+  write `reminders` differently**: the PC as JSON (`[{"At":..., "Message":...}]`), Android as lines
+  (`moment<TAB>message`). On the wire it's `[{"at", "message"}]` and each side converts.
+- **`lists`**: `name`, `position`, `archived` (`archived_at`), `made` (`created_at`).
+- **`list_entries`**: `list`, `text`, `check` (`done`, `done_at`), `removed` (`removed_at`), `made` (`added_at`).
+- **`note_folders`**: `name`, `parent`, `position`, `course`, `made`.
+- **`calendar_events`**: `feed` (`title`, `course`, `due_date`, `due_at`) written by the sender, and the user's own
+  groups `close` (`done`, `done_at`, `canceled`, `reopened`), `override` (`due_override`, `due_override_at`), and
+  `nudges` (`nudges` plus the embedded `calendar_reminders` list).
+- **`activation_sessions`**: one group per column, `task` as a uid. **`handoffs`**: one group per column.
+- **`dose_taken`**, **`bedtime_marks`**, **`reminder_answers`**, **`feedback`**, **`work_hours`**, **`work_dates`**:
+  one group per column. Each gets a `uid` column.
+- **Preferences**: one record per listed key, with uid `pref:<key>` and one group, `value`.
+
+### 1.5 Sync bookkeeping
+
+Both sides get the same four tables, inside the user database, made the first time sync is turned on.
+
+```sql
+CREATE TABLE sync_clock (                 -- one row: this device's clock and counters
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  device TEXT NOT NULL,                   -- 8 hex characters, from this device's id
+  wall INTEGER NOT NULL,                  -- HLC milliseconds since 1970, UTC
+  counter INTEGER NOT NULL,               -- HLC counter
+  seq INTEGER NOT NULL,                   -- the last local change number
+  applying INTEGER NOT NULL DEFAULT 0     -- 1 only inside the write that applies another device's changes
+);
+CREATE TABLE sync_rows (                  -- every synced record this device knows, live or deleted
+  table_name TEXT NOT NULL,
+  uid TEXT NOT NULL,
+  born TEXT NOT NULL,                     -- stamp of the insert, and of every group never changed since
+  hlc TEXT NOT NULL,                      -- newest stamp of anything in the record
+  gone TEXT,                              -- stamp of the delete, or NULL while it's live
+  seq INTEGER NOT NULL,                   -- this device's change number for its latest change, for cursors
+  via TEXT,                               -- the device it came from, while it's unchanged here since
+  PRIMARY KEY (table_name, uid)
+);
+CREATE INDEX sync_rows_seq ON sync_rows (seq);
+CREATE TABLE sync_fields (                -- one row per group changed since birth, or with held values
+  table_name TEXT NOT NULL,
+  uid TEXT NOT NULL,
+  grp TEXT NOT NULL,
+  stamp TEXT NOT NULL,
+  base TEXT,
+  held TEXT,                              -- JSON of the group's columns this device has no place for
+  PRIMARY KEY (table_name, uid, grp)
+);
+CREATE TABLE sync_held (                  -- whole records this device can't show yet, or waiting for a parent
+  table_name TEXT NOT NULL,
+  uid TEXT NOT NULL,
+  record TEXT NOT NULL,
+  waiting_for TEXT,                       -- the uid of a parent that hasn't arrived, if that's why
+  PRIMARY KEY (table_name, uid)
+);
+```
+
+**What does not go in the database:** the device's identity and keys, the group's members and their addresses, and
+each peer's cursor. A restore brings back an older database, and it must not un-pair the device or bring a removed
+phone back. They live in:
+
+- PC: `sync.json` in the data folder, with the device key and the TLS private key in `sync.key`, encrypted to the
+  Windows user with DPAPI (`UserProtection`, as `server.token` is). Backups copy only `waypoint.db`, so neither is in
+  them.
+- Server: the same two files, written owner-only with `FileTokenStore.WriteOwnerOnly`.
+- Phone: an app-private file left out of Auto Backup (`data_extraction_rules.xml` on API 31 and up,
+  `full_backup_content` below), with the device key encrypted by a non-exportable Android Keystore AES key that never
+  leaves the phone. A phone restored from a backup has the database but no identity, so it starts unpaired and says
+  so (2.9).
+
+Android's `tombstones` table and its triggers stay as they are, so the page rules don't change. Sync reads
+`sync_rows.gone` instead. A later migration can retire `tombstones` once nothing reads it. Android's `changed_at`
+also stays. Sync sets it to the newest stamp's time when it applies a change, so it reads the same on every device.
+
+**Why not just `changed_at`.** It's wall-clock time, so a phone a few minutes slow loses edits it made after seeing
+the PC's. It's per row, so two edits to different fields of one row can't both win. It can't tell a local edit from a
+change sync applied, which a device must pass on to its other peers but must not stamp as new. And it gives no order
+for cursors: two changes in one millisecond, or a clock set back, would be skipped.
+
+### 1.6 Triggers, and the existing `stamp_*` triggers
+
+Each synced table gets three generated triggers (insert, update, delete). Each one, unless `applying = 1`:
+
+1. ticks the clock in `sync_clock` (2.8) and takes the next `seq`;
+2. on insert: gives the row a uid if it has none (PC only, see below) and writes its `sync_rows` entry with
+   `born = hlc = stamp`;
+3. on update: for each group with a column where `OLD.c IS NOT NEW.c`, writes `sync_fields` with the new stamp and
+   the base (the old base if the group's last stamp was this device's, otherwise the last stamp), keeping `held`;
+   then moves `sync_rows.hlc` and `seq` and clears `via`;
+4. on delete: sets `sync_rows.gone`, `hlc` and `seq`.
+
+Embedded children (`reminders`, `calendar_reminders`, `waiting_on`) get triggers that stamp their parent's group
+instead. The column list comes from `PRAGMA table_info` and `schema.json`. A column a page adds later syncs in a
+group of its own until it's listed, so nothing is silently lost, and `SyncSchemaTest` (7) fails until `schema.json`
+lists it in a group or as never sent, so someone decides on purpose.
+
+```sql
+-- PC, items, the text group only. Other groups add one INSERT each. {stamp} and {base} are expressions on sync_clock.
+CREATE TRIGGER sync_3be1f0a2_items_update AFTER UPDATE ON items
+WHEN (SELECT applying FROM sync_clock) = 0 AND OLD.uid IS NOT NULL
+ AND (OLD.title IS NOT NEW.title OR OLD.body IS NOT NEW.body OR OLD.edited_at IS NOT NEW.edited_at OR ...)
+BEGIN
+  UPDATE sync_clock SET counter = CASE WHEN {now_ms} > wall THEN 0 ELSE counter + 1 END,
+                        wall = max(wall, {now_ms}), seq = seq + 1;
+  INSERT OR REPLACE INTO sync_fields (table_name, uid, grp, stamp, base, held)
+    SELECT 'items', NEW.uid, 'text', {stamp}, {base}, (SELECT held FROM sync_fields
+           WHERE table_name = 'items' AND uid = NEW.uid AND grp = 'text')
+    FROM sync_clock WHERE OLD.title IS NOT NEW.title OR OLD.body IS NOT NEW.body OR OLD.edited_at IS NOT NEW.edited_at;
+  UPDATE sync_rows SET hlc = {stamp}, seq = (SELECT seq FROM sync_clock), via = NULL
+    WHERE table_name = 'items' AND uid = NEW.uid;
+END;
+```
+
+`{now_ms}` is `CAST(strftime('%s','now') AS INTEGER) * 1000 + CAST(substr(strftime('%f','now'), 4) AS INTEGER)` and a
+stamp is `printf('%013d-%04x-%s', wall, counter, device)`. The triggers use nothing newer than SQLite 3.18, which
+Android 8 (API 26) ships: no UPSERT, no `RETURNING`, no window functions, and no JSON functions inside triggers.
+
+Platform details:
+
+- **PC.** `ALTER TABLE ADD COLUMN` can't take a random default, so the insert trigger gives the uid:
+  `UPDATE items SET uid = <uuid SQL> WHERE rowid = NEW.rowid AND uid IS NULL`. That update fires the update trigger,
+  which ignores it because `OLD.uid` is null. Microsoft.Data.Sqlite leaves recursive triggers off.
+- **Android.** The existing `sync_<table>_new_uid` trigger already gives the uid, and Room turns recursive triggers
+  on, so the order the triggers fire in can't be relied on. The sync insert trigger logs the birth only
+  `WHEN NEW.uid <> ''`. The update trigger logs a birth when `OLD.uid = '' AND NEW.uid <> ''`. The `changed_at`
+  stamping update changes no synced group, so it logs nothing. The sync triggers go in `Sync.installTriggers`, which
+  already rebuilds every trigger on each open.
+- **Applying another device's changes** happens in one write: set `applying = 1`, write rows and the `sync_*` tables
+  directly with the incoming stamps and new local `seq` numbers, set `applying = 0`, commit. SQLite has one writer at
+  a time, so nothing else is written in between, and a crash rolls the flag back with the rest.
+
+**Can the `stamp_*` triggers be reused?** Not as the change log. They move one shared count, `notes`, for anything a
+note's file or forum post shows. They carry no row identity and no clock, can't tell a local change from an applied
+one, and fire on tables that never sync (`pc_note_files`, `discord_posts`, `preferences`). What is reused is how they're
+managed. `CreateChangeStamps` names each trigger with a hash of all their SQL, drops stale ones and makes missing ones
+in one write. The sync triggers do the same through a shared helper, under the prefix `sync_`. They **must not** start
+with `stamp_`, because `CreateChangeStamps` drops every `stamp_` trigger it doesn't know. The `_stampEpoch` idea, a
+new id after a restore, is also reused for the change feed's epoch (2.6). The notes stamp itself keeps working and
+also moves when sync applies a note change, so the notes folder and the Discord notes forum pick up phone edits.
+
+### 1.7 Giving existing PC rows uids
+
+Done once, in one write, the first time a phone pairs (or a server joins):
+
+1. `AddColumnIfMissing(table, "uid", "TEXT")` for each synced table that has none.
+2. `UPDATE <table> SET uid = <uuid SQL> WHERE uid IS NULL`, using the same random v4 SQL as `Sync.NEW_UID_SQL` on
+   Android, then `CREATE UNIQUE INDEX IF NOT EXISTS <table>_uid ON <table> (uid)`.
+3. Make the four `sync_*` tables. Write `sync_rows` for every row, all with one birth stamp and increasing `seq`.
+4. Install the triggers.
+
+`calendar_events` keeps its feed `uid`. Preferences use `pref:<key>`. A PC with years of History takes a few seconds,
+behind "Getting ready to sync...". Waiting until pairing means a PC that never pairs runs exactly as today, and a
+trigger mistake can't reach anyone who isn't syncing. Once on, the log stays on even after un-pairing, so pairing
+again later merges cleanly.
+
+### 1.8 What stays on one device
+
+- **PC `settings.json`**: the calendar feed address, the Discord and alert email setup, server settings. Classes and
+  bedtime have a base in it with the Settings page's choices laid over it in `preferences`. When sync is turned on,
+  the PC writes the classes and bedtime in use into those preferences, so the phone gets them even if they were only
+  ever in the file.
+- **Synced preference keys**: `class_schedule`, `bedtime_choices`, `work_commute_minutes`, `hourly_rate`,
+  `wait_hours`, and in phase 3 `monthly_budget_cents` and the `savings_goal_*` keys. Each key is a whole value, newest
+  wins.
+- **Device preferences** (never sync): `theme`, the reminder card sound, the notes folder roots, every `discord_*`
+  key, `pc_last_mode`, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
+- **Secrets** (never sync, never in the database): the server pairing token, the Discord token, the alert email
+  sign-in, Teller tokens and certificate, the sync device key and TLS key, and pairing codes.
+
+### 1.9 Budget later, and Teller
+
+The budget tables sync in phase 3 with the same rules. Tables keyed by name (`budget_categories`, `budget_accounts`,
+`merchant_rules`) get a `uid` column so a rename is an edit, and the name joins like a list name. Imported rows
+(`checking_activity`, `card_payments`, `import_matches`) are made with **uid `imp:<import_key>`**, so the same bank
+transaction imported twice, by two devices or after a restore, is one row. `pay_deposits` joins by label and due date.
+Expenses are already `items` kind Expense with the `money` group.
+
+**Teller access tokens and the Teller certificate and private key never sync.**
+
+- The certificate and key are the user's Teller app credentials. With them and a token, anyone can read every
+  connected account. A copy on each device multiplies the ways to lose them, and the phone would gain internet use
+  it doesn't need.
+- Only one device should fetch from Teller. Two would double the requests and race each other's imports.
+- So one device holds the **bank fetcher** role, a group setting like the sender (4.3): the server when there is one,
+  otherwise the PC, never the phone. Its credentials stay in that device's secret store (DPAPI on the PC, owner-only
+  files on the server). The phone gets balances and transactions through sync, as data.
+- Moving the fetcher to the server means setting Teller up on the server (copy the certificate there, connect the
+  bank again). The PC then stops fetching. Sync never carries the credentials, so a lost phone or a leaked sync key
+  can never reach the bank.
+
+---
+
+## 2. Protocol
+
+### 2.1 Transport
+
+| Option | PC needs | Server | Android | Verdict |
+| --- | --- | --- | --- | --- |
+| HTTP with Kestrel in the PC app | The ASP.NET Core runtime on every PC. `install.ps1` only asks for the Desktop runtime today. | Already Kestrel | `HttpsURLConnection` | One more runtime for every user to install |
+| HTTP with `HttpListener` | Admin rights for a URL reservation on LAN addresses (`netsh http add urlacl`), and `netsh` again to attach a TLS certificate | Separate code | `HttpsURLConnection` | Admin prompts, two code paths |
+| **TLS socket with JSON messages** | Nothing new: `TcpListener`, `SslStream` | The same listener code from Waypoint.Core | `SSLSocket` | **Chosen** |
+
+- **Messages.** Each one is a 4-byte big-endian length, then that many bytes of UTF-8 JSON with a `type`. At most
+  8 MiB. The client sends, the listener answers, in turn.
+- **Port.** TCP 5281 on the PC and the server. The server's existing API stays on 5280. If 5281 is taken on the
+  PC, it uses any free port and says which in mDNS, the QR and the member list.
+- **Limits.** 4 sessions at once, 10 seconds to finish the TLS handshake and `hello`, 30 seconds idle, 10 minutes per
+  session. After 10 failed logins in a minute from one address, that address waits a minute.
+- **Why not HTTP anyway.** HTTP's tooling (curl) is little help here, since every request needs a pinned
+  certificate and a device key. The only thing kept from HTTP would be its parser, which is the riskiest code to write
+  by hand. A length-prefixed message is a few lines on each side.
+
+### 2.2 Discovery
+
+- **PC.** While paired, registers `_waypoint-sync._tcp` with `DnsServiceRegister` (dnsapi.dll, Windows 10 and up,
+  desktop apps; no extra package). The instance name is `Waypoint 3f2a`, never the PC's or user's name. TXT:
+  `v=1`, and `g=` the first 8 hex characters of `SHA-256("waypoint group v1" || group id)`, so a phone can find its
+  own PC among several in one house without the group id being broadcast.
+- **Phone.** `NsdManager.discoverServices("_waypoint-sync._tcp")`, resolved with `registerServiceInfoCallback`
+  (API 34 and up) or `resolveService` (below), keeping only services whose `g` matches. No permission or multicast
+  lock is needed on API 26 to 36 (6.3).
+- **Order of tries,** first success wins, 1.5 seconds per connect:
+  1. the address that worked last;
+  2. addresses found by mDNS just now;
+  3. the addresses from the QR and the member list (LAN, then Tailscale `100.64.0.0/10`).
+
+  LAN addresses are only tried on Wi-Fi or Ethernet, and Tailscale addresses only while a VPN is up, so the phone
+  doesn't wait on dead routes over mobile data.
+- **Trust.** Discovery only finds an address. The TLS pin (2.4) decides whether it's the real PC, so a spoofed mDNS
+  answer only costs one failed try.
+
+### 2.3 Pairing
+
+**The QR**, shown in PC Settings, Sync, Pair a phone:
+
+```text
+waypoint://pair?v=1&g=<group id>&d=<PC device id>&n=<PC name>&f=<certificate SHA-256>
+               &k=<pairing key>&i=<pairing id>&a=192.168.1.20,100.101.102.103&p=5281&e=<expiry, unix seconds>
+```
+
+Binary values are base64url without padding. The pairing key `k` is 32 random bytes and the pairing id `i` is 8. The
+whole thing is about 250 characters, small enough for a code read off a screen. **The code works once, for 10
+minutes**, and closing the window cancels it. A key that's used once and expires means a photo of the screen taken
+later is useless.
+
+**Flow:**
+
+1. The phone reads the QR and shows "Pair with Desk PC?".
+2. It makes its own device key `D`, 32 random bytes, and stores it as 1.5 says.
+3. It connects to an address from the QR and checks that the certificate's SHA-256 equals `f`.
+4. It sends `pair`: its device id, name, kind (`phone`), its verifier `V = SHA-256("waypoint device v1" || D)`, and
+   `proof = HMAC-SHA256(k, "waypoint pair v1 phone" || i || g || f || device id || V)`. The fields are joined with
+   length prefixes, defined in the vectors.
+5. The PC checks the proof in constant time and that `i` is live and unused. It burns `i` (also after 5 wrong
+   proofs), adds the phone to the members, and answers `paired`: the member list plus
+   `HMAC-SHA256(k, "waypoint pair v1 pc" || the same fields)`. The phone checks it, which also proves the PC saw this
+   QR.
+6. The session goes on as a normal sync, and the first exchange merges both sides' data (2.6).
+
+The key in the QR does exactly one job: it shows the phone scanned this code, in time. Every later session is
+encrypted by TLS, the PC is proved by its pinned certificate, and the phone logs in with its own key. That gives
+forward secrecy, lets one phone be removed without re-pairing the rest, and means a leaked QR expires on its own.
+
+**The member list** belongs to the PC that made the group (the **admin**). It lists each device's id, name, kind,
+verifier, certificate fingerprints (listeners only), addresses and port, and whether it's removed, with a version
+number. Listeners take changes to it only from the admin's own session. A phone takes it from any listener it has
+pinned. A phone never sends changes to it, so a stolen phone can't add a device.
+
+**Un-pair.** On the phone, "Stop syncing" tells the PC if it can be reached (`leave`), then forgets its key and the
+member list. Its data stays. On the PC, "Remove" marks the device removed and drops its verifier. The change reaches
+the server on its next sync, and a removed phone that connects again is told so and forgets its key.
+
+**Pair again.** Same as the first time. The phone gets a new device id. Rows it already shares with the PC have the
+same uids, so nothing doubles.
+
+**Start over** (PC, behind a confirmation): a new group id, a new TLS certificate, every member removed. Every device
+pairs again. This is for "someone else may have been in".
+
+**A tapped link.** If the phone's own camera app offers to open the `waypoint://pair` link, the app opens its pairing
+screen too. It only takes such a link within 10 minutes of the user opening "Pair with your PC" in the app, so another
+app can't start a pairing.
+
+### 2.4 Encryption and authentication
+
+| Option | Standard | .NET 10 | Android 8 to 16 | Forward secrecy | Notes |
+| --- | --- | --- | --- | --- | --- |
+| **TLS with the PC's self-signed certificate pinned by fingerprint, plus a device key login** | TLS 1.2 and 1.3 | `SslStream`, `CertificateRequest` | `SSLSocket`, own `X509TrustManager` | Yes | **Chosen** |
+| Pre-shared key: AES-256-GCM messages with keys from HKDF, over plain HTTP | The parts are standard, the protocol would be ours | `AesGcm`, `HKDF` | `Cipher` AES/GCM, HKDF written by hand | Only with an ECDH handshake we'd design | Replay, nonces and the handshake would be ours to get right. Android would have to allow plain HTTP. |
+| TLS-PSK | Yes | Not offered by `SslStream` | `PSKKeyManager`, deprecated in Android 10, no TLS 1.3 PSK | | Not available on both |
+| Mutual TLS with a phone certificate from Android Keystore | Yes | Client certificate check | `KeyManager` with a Keystore key | Yes | Sound, but more parts than a key inside TLS. A possible later step. |
+
+Details of the chosen option:
+
+- **The PC's certificate**: ECDSA P-256, self-signed, made with `CertificateRequest` the first time sync is turned
+  on, valid for 100 years. The pin is the only trust, so dates and names aren't checked: a phone with a wrong clock
+  still connects. It's stored as PFX bytes inside `sync.key`. On Windows, SChannel can't serve a certificate whose key
+  is ephemeral, so it's loaded with `X509CertificateLoader.LoadPkcs12(..., X509KeyStorageFlags.UserKeySet)`, not
+  `EphemeralKeySet`. The server's certificate is made the same way and is loaded through OpenSSL on Linux.
+- **The listener** offers TLS 1.2 and 1.3 and asks for no client certificate.
+- **The phone's trust manager** throws unless the SHA-256 of the leaf certificate is one of the pins for that member.
+  Because it checks the pin and uses a raw `SSLSocket`, no host name check is skipped and there is no
+  "accept all" trust manager, which Play's scanner would flag. API 26 to 28 get TLS 1.2 with ECDHE-ECDSA-AES-GCM;
+  API 29 and up get TLS 1.3.
+- **Login**: the `hello` message carries the device id and `D`, inside TLS. The listener compares
+  `SHA-256("waypoint device v1" || D)` with that member's verifier using `CryptographicOperations.FixedTimeEquals`,
+  as `ServerToken` does. A key sent inside a pinned TLS connection can't be seen or replayed by anyone else on the
+  network.
+- **Group trust**: every member can read and write all the data. A member that goes bad is beyond what any shared
+  sync can stop. It still can't add members (2.3) or reach Teller (1.9).
+
+### 2.5 A session
+
+| Client sends | Listener answers | Purpose |
+| --- | --- | --- |
+| `hello` {protocol, schema, device, key, epoch, clock, yours: {epoch, seq}, app} | `welcome` {protocol, schema, device, epoch, clock, yours: {epoch, seq}, members_version, presence, sender} or `refused` {reason} | Login, versions, clocks, cursors. `yours` is how far each side has merged the other's feed. |
+| `members` (admin only) | `ok` | A new member list |
+| `push` {records, through, more} | `took` {through, merged} | The client's changes, in pages |
+| `pull` {since, epoch, max} | `changes` {records, through, more, reset} | The listener's changes, in pages |
+| `ring` {reminders: [{item, at, record}]} | `ring` {answer: `pc` or `phone`, in_use, idle_seconds} | Hand-off (3) |
+| `check` {reminders: [{item, at}]} | `check` {each: `answered`, `showing` or `not_showing`, in_use} | Hand-off follow-up (3) |
+| `leave` | `ok` | Un-pair |
+| `bye` | | |
+
+`presence` is `{in_use, idle_seconds, showing: [{item, at}]}`, so every session reports whether the PC is in use, as
+asked. A newer member list comes with the `welcome` when `members_version` differs. Refusal reasons are `unknown`,
+`removed`, `clocks` (2.8), and `update` (protocol too old or too new), each with plain words on screen (6.4).
+
+### 2.6 Change exchange
+
+- **Feed.** Each device's changes form a feed ordered by `sync_rows.seq`. Every local change and every applied
+  change gets a new `seq`, so changes pass through a device to its other peers (phone to PC to server).
+- **Epoch.** The feed has an epoch, a random id made when sync is turned on and again after a restore. A cursor is
+  `{epoch, seq}`. A cursor with an old epoch gets `reset: true`, and the client reads the whole feed again from 0.
+- **Cursors.** The receiver keeps how far it has merged each peer's feed and tells the peer in `hello` or `welcome`,
+  so a sender always starts where the receiver really is. A cursor only moves after the merge has committed.
+- **Pages.** At most 500 records or 1 MiB per page, in `seq` order. A record is sent as it is now, not as each change
+  was made, so a row changed ten times is sent once.
+- **No echo.** A merge sets `via` to the sending peer only when the result is exactly what that peer sent. A record
+  whose `via` is the peer being sent to, and that hasn't changed here since, isn't sent back. If any local group won,
+  `via` stays empty and the record goes back, so the sender learns the result.
+- **Staging.** The receiver stages every page of a pull or push, in memory or a staging table, and merges them all in
+  one write once the last page is in. Merging needs the whole set: a parent and its child, an item and the History
+  row that closed it, two lists to join. A session that breaks before the end merges nothing, and the next one starts
+  again from the same cursor.
+- **Merge order.** Parent tables first, in `schema.json` order (`calendar_events`, `todo_filters`, `note_folders`,
+  `lists`, `items`, `list_entries`, `item_history`, ...). Items that point at items go in two passes. Deletes go in
+  reverse order, children first, since the PC's foreign keys never cascade.
+- **Missing parents.** A record whose parent hasn't arrived waits in `sync_held` (`waiting_for`) and is tried again
+  after each merge.
+- **Idempotency.** Merging the same record again changes nothing: equal stamps are a no-op. A push whose answer was
+  lost is just sent again. The once-keys (`X-Waypoint-Once`) that server mode needs for its one-off actions aren't
+  needed for data. `ring` and `check` are questions, so asking twice is harmless.
+- **When sessions run.**
+  - Phone: when the app opens, 5 seconds after a change, every 15 minutes via WorkManager while paired, and when Wi-Fi
+    comes back with changes waiting (a one-time WorkManager job with a network constraint). It tries the PC first,
+    then the server.
+  - PC as the server's client: every minute, and 5 seconds after a change.
+- **The first sync** after pairing is a union. Each side sends everything, and rows with different uids are all kept.
+  The same task typed on both devices before pairing shows twice, and Delete fixes that.
+- **Retention.** Deleted records stay in `sync_rows` for 400 days, then go. A peer that hasn't synced for longer
+  than that starts over: it reads the whole feed, drops its own rows that the other side had already merged from it
+  but no longer has (deleted while it was away), then pushes only what changed here since its last sync. So an old
+  delete can't be undone by a device that missed it.
+
+### 2.7 Conflict rules
+
+**The general rule**: for each group, the higher stamp wins. Stamps are compared as strings, which orders them by
+time, then counter, then device, so every device picks the same winner. When the two values are equal, only the stamp
+moves up to the higher one, and the row itself isn't written. The rules below refine this.
+
+**Concurrent** means neither change saw the other. Two values of a group are concurrent when their stamps differ,
+they were stamped by different devices, the incoming base isn't the local stamp, and the local base isn't the
+incoming stamp. A device's own edits are never concurrent with each other, however its syncs fell between them. Only
+rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
+
+1. **Edits to different groups never conflict.** A rename on the phone and a new date on the PC both stay.
+2. **Done and an edit.** Done is the `close` group (`done`, `done_at`, `canceled` together), so edits to the title,
+   date or anything else don't undo it, whatever their stamps. Only a newer Reopen or Undo, which writes `close`,
+   brings the item back. This is why `canceled` sits in `close` with `done`: a later Done after a Delete reads as
+   done, not as done and deleted.
+3. **Done beats a concurrent change to the same occurrence.** On a repeating item, Done moves the `schedule` group on
+   to the next date and logs a History close whose `next_due_date` is that date. If the other device changed the
+   schedule at the same time, its change was made to an occurrence that is already finished. When the two `schedule`
+   values are concurrent, the one whose `due_date` equals the `next_due_date` of
+   a current close of this item wins, whatever the stamps. If both or neither do, the newer stamp wins.
+
+   Why Done should win: finishing is the user's last word on that occurrence, and the edit can't matter any more. Doing
+   it the other way brings back an occurrence the user has already finished, with no sign of why.
+4. **Two closes of one occurrence become one.** Two current History closes (Done, Past, Canceled) of the same item
+   for the same `due_date`, neither undone, are one close made twice. Done beats Past, since Past only means it moved
+   on with no answer. Otherwise the newer stamp stays. The other row is deleted, with that delete synced like any
+   other, and anything that `undoes` it is pointed at the row that stayed. Every device picks the same row.
+5. **Deletes.** A delete wins over every change stamped before it. A change stamped after it brings the row back, as
+   Undo does when it puts a row back with its uid. When a delete reaches a parent that still has live children here,
+   the children go too, unless one is newer than the delete, which keeps the parent. Most deletes in Waypoint are soft
+   (`canceled`, `hidden`, `archived_at`, `removed_at`), so they're ordinary groups.
+6. **Notes edited in two places keep both.** This matches what server mode does today for notes typed while the
+   server was away. If a note's `text` group changed on two devices at the same time and the bodies differ, the newer
+   stays in the note, and the other becomes a new note with "(from your phone)" or "(from your PC)" after its title.
+   Its uid comes from the losing stamp, so every device makes the same copy and it can't appear twice.
+7. **Same name, same thing.** Two live lists with the same name (case ignored, as the PC's unique index does) join.
+   The one with the lower uid stays, the other's entries move to it, and the other is deleted. The same goes for
+   budget categories and accounts by name, `dose_taken` by item and day, `bedtime_marks` by morning and step, and
+   imported transactions by import key.
+8. **Reminder answers.** Not now moves a reminder inside `schedule`. Done writes `close`. So Done on one device and Not
+   now on the other ends done, and nothing rings, because both apps only ring for items that aren't done.
+9. **Feed events.** The sender writes `feed`. Users write `close`, `override` and `nudges`. A new feed download never
+   undoes a Done.
+10. **Settings values** (classes, bedtime choices): the whole value, newest wins.
+
+| Example (both offline, then they sync) | Result |
+| --- | --- |
+| Phone renames "Made up errand" at 10:05, PC moves it to Friday at 10:10 | Renamed, and on Friday |
+| Phone marks it Done at 10:05, PC moves it to Friday at 10:10 | Done, dated Friday |
+| Phone marks it Done at 10:05. The PC syncs, then Reopens it at 10:20 | Open (the Reopen saw the Done) |
+| "Water plants" repeats weekly, due Dec 8. Phone Done at 10:05 (now Dec 15). PC moves Dec 8 to Dec 9 at 10:10 | Due Dec 15, with one Done for Dec 8 |
+| Both mark "Water plants" Done, PC at 10:05 and phone at 10:07 | Due Dec 15, one Done in History (the phone's) |
+| The PC marks the Dec 8 occurrence Past just after midnight. The phone marked it Done at 11:55 PM | One Done |
+| PC Deletes at 10:10, phone marks it Done at 10:05 | Deleted |
+| PC Deletes at 10:05, phone marks it Done at 10:10 | Done, and in History |
+| Phone Not now (reminder moves to 9:15) at 9:00, PC moves the item to tomorrow at 9:05 | Tomorrow, with tomorrow's reminders |
+| Both type a new list "Packing" | One "Packing" with every entry |
+| "Milk" checked on the phone at 6:00 PM, unchecked on the PC at 6:02 PM | Unchecked |
+| One note edited on both | The newer text in the note, the other in a copy |
+| Classes saved on both | The newer schedule |
+| Both press Took it for the Dec 8 dose | One record for Dec 8 |
+
+### 2.8 Clocks
+
+A **stamp** is a hybrid logical clock value written as `<13-digit ms since 1970 UTC>-<4 hex counter>-<8 hex device>`,
+for example `1765201509120-0000-3f2a9c1b`. Fixed widths make string order equal to clock order.
+
+- **A local change** (in the triggers): `wall = max(wall, now)`. The counter goes to 0 if `now` was larger, or up by
+  one if not. A counter past `ffff` moves `wall` on by 1 ms.
+- **Receiving** (in the merge, before applying): `wall = max(wall, incoming wall, now)`, with the counter set by the
+  usual HLC rule. So a change made after seeing another always stamps higher, even on a device whose clock is behind.
+  This is what lets "the newest change wins" survive a phone a few minutes slow.
+- **Clock checks** in `hello` and `welcome`:
+  - More than 2 minutes apart: both sync, and both show the clock note (6.4). Edits made one after the other are
+    still ordered right. Only truly simultaneous edits might pick the wrong winner.
+  - More than 24 hours apart: refused with `clocks`, because one far-future stamp would pull every device's clock
+    forward for good.
+  - Any single record stamped more than 24 hours ahead of the receiver's clock stops the merge the same way. A
+    device that finds its own clock row more than a day ahead of its real clock (its clock was wrong and has been
+    fixed) re-stamps its unsent changes to now, once, and says so.
+- Stamps are only for ordering. Values the user sees (`done_at`, `happened_at`, reminder times) stay local wall time,
+  as today.
+
+### 2.9 Restores, reinstalls and starting over
+
+**A restore on the PC or the server** (`RestoreBackup`, which both use):
+
+1. Just before copying the backup in, it reads the live `sync_clock` and the set of live uids per table.
+2. After the copy, `sync_clock` gets this device's id, a `wall`, `counter` and `seq` at least as high as before, and a
+   new epoch. This sits next to the existing `ForgetChangeStamps()`.
+3. Every live restored row gets one fresh stamp for every group (its `born` is set to it, and its `sync_fields` rows
+   keep only their held values, with the same stamp), so the restored values win on every device.
+4. Every uid that was live before and is missing now is marked deleted, so it goes from the other devices too.
+   Rows made on the phone that never reached this device aren't in that set, so they stay.
+5. Every peer cursor goes back to 0.
+
+If the backup is from before sync, step 2 first turns sync on for it (1.7), which gives its rows new uids. Steps 3
+and 4 then replace the old uids everywhere with the new ones, so nothing doubles.
+
+The rule for the user: **a restore puts everything the backup holds back as it was, on every device.** Changes made
+on the phone that hadn't reached the PC before the restore are kept only for rows the backup doesn't have.
+
+**A phone restored from Auto Backup, or a database copied in.** The database's `sync_clock.device` differs from the
+identity file's, or the identity can't be decrypted. The phone treats this as a restore with steps 2 and 5 only (no
+re-stamping, since it may be behind) and asks to pair again: "This phone was restored from a backup, so pair it with
+your PC again." Its rows then merge by uid, and anything deleted elsewhere since goes, because those deletes are
+newer.
+
+**Trial runs on the PC** (`TrialRun`) never listen or sync, the same way they don't start alerts.
+
+---
+
+## 3. Reminder hand-off
+
+**In use** means the PC has had keyboard, mouse or game controller input in the last 2 minutes
+(`MinimumIdle(WindowsIdle, ControllerIdle)`, already used for late-night check-ins) and the session isn't locked
+(tracked with `SessionSwitch`). The idle time is read on demand and kept nowhere, as now.
+
+**When a reminder comes due on the phone** while it's paired with a PC:
+
+1. The alarm fires (`setExactAndAllowWhileIdle`). Android puts the app on its temporary allowlist for about 10
+   seconds, which lets it use the network even in Doze. `ReminderReceiver` uses `goAsync()`.
+2. The phone opens a session to the PC (last good address first, LAN or Tailscale) and sends `ring` with the due
+   reminders. Each one carries its item's record, so the PC can show a reminder the phone made a minute ago that
+   hasn't synced yet. The whole try is limited to 3 seconds.
+3. The PC:
+   - If it's in use: merges the records, shows the cards now (not waiting for its next check), and answers `pc`.
+   - If not: answers `phone`.
+4. The phone:
+   - On `pc`: posts a **silent** notification on a low-importance channel, "Reminders shown on your PC", with the
+     title and "Showing on your PC.". Done and Not now still work from it. It sets an exact alarm for 5 minutes
+     later.
+   - On `phone`, an error, a refusal or no answer in 3 seconds: **rings as usual**.
+5. **The 5-minute check** sends `check`:
+   - `answered`: the silent notification goes. The answer itself arrives by sync.
+   - `showing` and the PC is in use: stays quiet and checks again in 5 minutes. After 2 hours it stops checking, and
+     the silent notification stays.
+   - Anything else (the card was closed without an answer, nobody is at the PC, or the PC can't be reached): **rings
+     now**.
+
+**The PC's own side:**
+
+- The PC still checks reminders from its own database on its own timer. With a phone paired, its card plays a sound
+  only while it's in use. Shown while nobody is there, it's quiet, so the phone is the one that rings.
+- When sync brings an answer from the phone (the item done, or the reminder moved or gone), the PC closes that card.
+  That is the same "answered elsewhere" path `UnansweredCard.StillDue` already uses for Discord and To do.
+- An answer on the PC card syncs to the phone at its next session, and the phone clears its notification.
+
+**Timing:**
+
+| What | Value |
+| --- | --- |
+| In use | Last input under 2 minutes ago, and the session not locked |
+| The phone's ask | 3 seconds in all, 1.5 seconds per connect |
+| Check while the PC shows it | Every 5 minutes, up to 2 hours |
+| A phone answer reaches the PC | At once if the PC can be reached (a session starts right after the answer), else at the next session |
+
+**When they lose each other:**
+
+- PC off, asleep, on another network, or blocked by its firewall: the phone rings.
+- The phone off its home Wi-Fi, so the user is likely away from the PC too: it rings, and the PC card, if any, is
+  quiet.
+- The connection drops after `pc`: the 5-minute check can't reach the PC, so the phone rings then.
+- At worst both alert. A reminder is never silenced without a PC that answered "in use" and keeps answering.
+
+**Discord.** A PC that sends reminders to Discord keeps doing so. Once a phone pairs, the PC asks once: "Your phone
+will ring for reminders now. Keep sending them to Discord too?" with **Keep Discord** and **Phone only**. It can be
+changed later in Settings.
+
+Class and bedtime alerts can use the same `ring` and `check` once the phone has them, keyed by the alert's own id.
+With two PCs in a group, the phone asks each one it can reach and stays quiet if any says `pc`.
+
+---
+
+## 4. The server as a peer
+
+### 4.1 What it is
+
+The server becomes one more member of the group. It holds all the data, always on, reachable over Tailscale. The
+phone syncs with it whenever it can't reach the PC, so changes made away from home reach the PC through it, and the
+other way round. It never rings anyone and isn't part of the hand-off.
+
+### 4.2 What's reused
+
+| Existing piece | Use |
+| --- | --- |
+| `WaypointDatabase` | The same schema, triggers, merge and restore rules as the PC, from Waypoint.Core |
+| `SyncListener` | The PC's listener, hosted as a `BackgroundService` (`SyncHost`) |
+| `ServerOptions` | A new `SyncListen` (for example `100.101.102.103:5281`, off when empty), checked like `Listen`: no wildcard address or host name without `AllowAllInterfaces`. The plain-HTTP rule doesn't apply, since sync is always TLS. |
+| `FileTokenStore.WriteOwnerOnly` | `sync.key` and the join code file |
+| `WaypointWorker` | Runs the sender's jobs (4.3) |
+| `BackupRoutes`, `RestoreBackup`, the backup timer | Unchanged. The restore rule (2.9) is inside `RestoreBackup`. |
+| `ReportedIdle`, `/api/idle` | Unchanged, for late-night check-ins |
+| systemd unit, `install.sh`, `waypoint.env.example` | Add `Waypoint__SyncListen` and a line about the port |
+
+**Joining.** With `SyncListen` set and no group yet, the server writes `sync-join.txt` (owner-only) and logs its path,
+like `pairing-token.txt` today:
+
+```text
+waypoint-join:v=1&d=<server device id>&f=<certificate SHA-256>&k=<one-time key>&i=<id>&a=100.101.102.103&p=5281&e=<expiry>
+```
+
+It works once, for 24 hours. The user copies it over SSH and pastes it into PC Settings, Sync, Add your server. The
+PC pairs as the client, like the phone does in 2.3, then sends the member list and every record. The phone learns the
+server's address and pin from the member list at its next sync with the PC. A server in server mode can also hand
+out a join code through a new `POST /api/sync/join` on its existing API, so a PC already paired with it needs no SSH.
+
+**Existing data.** A server joins empty, or the PC joins it empty. If both have data, Add your server asks:
+
+- "Your server already has Waypoint data. Use the server's data on this PC? This PC's data is kept as a backup."
+- or "Clear the server and fill it from this PC. The server's data is kept as a backup there."
+
+A union of two copies that once came from one database would double every row, so this is never done quietly.
+
+### 4.3 Roles
+
+Some work must happen on exactly one device. The **sender** sends to Discord and alert email, reads the calendar
+feed, handles the payment app inbox, runs late-night check-ins and sorts Discord captures. The **bank fetcher** reads
+Teller (1.9).
+
+Each role is a group setting the admin owns. A server takes both by default when it joins. Otherwise the PC has them.
+`PcMode.Sends(run)` becomes "Local, and this device is the sender". A sender that hasn't been reached for a while
+doesn't hand its role over by itself, since that could send things twice. The PC says "Your server hasn't synced since
+Tuesday at 3:15 PM, so Discord and email are waiting for it." Reminders don't need the sender: the PC and the phone
+ring from their own data.
+
+Captures typed on the PC are sorted on the PC, as in Local mode, and the items they make sync. Only Discord captures
+need the sender.
+
+### 4.4 What changes for server mode on the PC
+
+Today server mode makes the PC a thin client. Its pages read and write through `ServerClient` and the `/api` routes,
+with no data of its own, and once-keys guard its one-off changes. Peer sync makes that unnecessary: a Local PC that
+syncs with the server has everything, works offline, and gets the server's always-on sending.
+
+- **Phase A (this work):** server mode is left exactly as it is. A PC in server mode can't pair a phone itself, since
+  it has no local data. It can get a join code for the phone through `POST /api/sync/join` and show it as a QR, so
+  the phone pairs with the server, which it then reaches over Tailscale, at home too. The server is then the group's
+  admin. Without a local PC peer there is no hand-off in that setup: the phone rings.
+- **Phase B:** "Switch to syncing with your server" in Settings. The PC sets its current `waypoint.db` aside as a
+  backup, starts an empty one, joins the server's group (getting the join code through the existing token), pulls
+  everything, and runs Local with the server as sender. `ServerClient`, the `Server*Data` classes, the offline notes
+  queue and the thin-client parts of the `/api` routes can then be retired a release later. That's a large cut in
+  code. See open question 2.
+
+---
+
+## 5. Security
+
+**Someone on the same Wi-Fi can:**
+
+- see that a Waypoint PC is there (the mDNS name and the group hash, never a name or the group id);
+- see when sessions happen and roughly how much is sent;
+- open TLS connections to port 5281 and get the PC's public certificate;
+- try logins, which the per-address wait slows to 10 a minute, against a 256-bit key;
+- answer mDNS falsely or drop traffic, which only makes a sync fail. The phone then rings for itself, since a failed
+  ask always means ring.
+
+**They can't:**
+
+- read or change anything synced. It's TLS with a pinned certificate, and the session keys give forward secrecy.
+- pretend to be the PC (no private key) or the phone (no device key, which only ever travels inside pinned TLS);
+- replay a session (TLS);
+- pair a device of their own without seeing the QR during its 10 minutes and using it before the phone does. Even
+  then, "Paired with ..." on the PC shows who paired, and Remove takes it away;
+- reach the bank, since no Teller credential is in sync.
+
+**A lost phone.** Remove it in PC Settings, Sync. Its key stops working on the PC at once, and on the server at the
+server's next sync. What's already on the phone stays there, protected by the phone's lock and Android's file
+encryption. The app doesn't add database encryption of its own, and can't wipe a phone it can't reach. If the phone
+connects again, it's told it was removed and forgets its key.
+
+**A lost PC.** Its database and keys are encrypted to the Windows user, as other sign-ins are. Start over on another
+PC, or remove the old PC's id on the server with `waypoint-server sync-remove <device>`, a small command for this.
+
+**Key rotation.**
+
+- Pairing keys are used once.
+- Device keys change with Remove and pair again. Nothing needs them rotated on a timer, since they never cross the
+  network outside TLS, and forward secrecy protects past sessions if one leaks.
+- A listener can change certificate without re-pairing: the admin adds the new fingerprint to its member entry, both
+  are accepted until every device has seen the list, then the old one is dropped.
+- Start over replaces everything.
+
+**At rest.**
+
+| Device | Keys | Verifiers |
+| --- | --- | --- |
+| PC | DPAPI (`sync.key`) | SHA-256 only |
+| Server | Owner-only files in `/var/lib/waypoint` | SHA-256 only |
+| Phone | Encrypted with a non-exportable Keystore key, left out of backups | |
+
+**Parsing.** Every message is length-checked before reading. JSON is parsed strictly against `schema.json` types.
+References are checked and text lengths capped. A held value is only data, never code. A session over its limits is
+closed.
+
+**Logs.** Never a key, QR, join code or record's contents: only counts, device ids and errors. The server already
+keeps the pairing token out of the journal, and sync keeps to the same rule.
+
+---
+
+## 6. Firewall, permissions and wording
+
+### 6.1 Windows Firewall
+
+Windows asks the first time the PC app listens on the network, which happens when Pair a phone is opened (the
+listener only runs while paired or pairing).
+
+- The prompt is "Windows Firewall has blocked some features of this app", with **Private networks** ticked and
+  **Public networks** not, and **Allow access**.
+- On an account without admin rights, it needs an admin password. Cancel makes Windows add block rules.
+- Before the listener starts, the pairing window says: "Windows may ask whether Waypoint can use your network. Choose
+  Allow access, with Private networks ticked, so your phone can reach this PC at home."
+- Leaving Public unticked is right: on a café's Wi-Fi the PC can't be reached at all.
+- If no phone has connected two minutes after the QR was shown, the PC checks its firewall rules
+  (`HNetCfg.FwPolicy2`) and the network's category (`NetworkListManager`) and says one of:
+  - "Windows Firewall is blocking Waypoint. Open Windows Security, then Firewall & network protection, then Allow an
+    app through firewall, and tick Private for Waypoint."
+  - "Windows treats this Wi-Fi as a public network, so it blocks your phone. If this is your home Wi-Fi, set it to
+    Private in Settings, then Network & internet."
+
+`install.ps1` doesn't add a rule, since that would need it to run as admin.
+
+### 6.2 The server's firewall
+
+Ubuntu Server's `ufw` is off by default. If it's on: `sudo ufw allow in on tailscale0 to any port 5281 proto tcp`.
+`install.sh` prints that line.
+
+### 6.3 Android permissions, API 33 to 36
+
+| Permission | Why | Prompt |
+| --- | --- | --- |
+| `INTERNET` | Sync sockets | None (install time). No socket is opened until the phone is paired, and a test checks that. |
+| `ACCESS_NETWORK_STATE` | Wi-Fi or VPN checks, WorkManager constraints | None |
+| `POST_NOTIFICATIONS` | Already asked for reminders | Already asked |
+| `SCHEDULE_EXACT_ALARM` | Already used for reminders. The 5-minute check uses it too. | Already handled |
+| `CAMERA` | Only if the app reads the QR itself (open question 1). Google's code scanner needs none. | When scanning |
+| Local network | On API 33 to 36, with the app targeting 36, `INTERNET` covers the home network and NSD with **no prompt**. Don't declare or ask for `ACCESS_LOCAL_NETWORK` while targeting 36. | None |
+
+- `NEARBY_WIFI_DEVICES` isn't needed (no Wi-Fi scanning), and nothing reads the Wi-Fi name, which would need location.
+- **Android 16** devices can test the coming restriction with `adb shell am compat enable RESTRICT_LOCAL_NETWORK
+  io.github.dl4p1n.waypoint` and a reboot. Run the sync tests that way too.
+- **When the app targets 37 (Android 17)**, local network access becomes a runtime permission,
+  `ACCESS_LOCAL_NETWORK`, in the Nearby devices group. Declare it, and ask for it on the "Pair with Desk PC?" screen
+  with: "To reach your PC, Android will ask to let Waypoint find nearby devices. Waypoint only talks to the PC you
+  pair." A refusal leaves sync off and says why.
+- NSD's system picker (`FLAG_SHOW_PICKER`) can find a device without the permission, but background syncs to a known
+  address need it anyway. Whether Tailscale's `100.x` addresses count as local needs checking then.
+- No foreground service and no battery exemption are needed.
+
+### 6.4 Wording
+
+Plain, kind, no em dashes. "Done" for finished, "Delete" for removing (and "Remove" only for taking a device off).
+
+**PC, Settings, Sync:**
+
+- Off: "Sync is off. Waypoint keeps everything on this PC." Button: **Pair a phone**.
+- Pair a phone window: "On your phone, open Waypoint, go to Settings, then Sync with your PC, and scan this code.",
+  then "This code works once, for the next 10 minutes." Button: **Cancel**.
+- Paired: "Paired with Pixel. Your phone and this PC now keep the same To do list, reminders and History."
+- Device row: "Pixel · Synced at 3:15 PM" with **Remove**. Confirm: "Remove Pixel? It stops syncing with this PC right
+  away. What's already on the phone stays there. If the phone is lost, this is the way to cut it off." Buttons:
+  **Cancel**, **Remove**.
+- Server: **Add your server**, with a box: "Paste the join code from your server's sync-join.txt."
+- Clocks: "This PC's clock and Pixel's are 7 minutes apart. Sync still works, but which change is newest may come out
+  wrong until they agree. Turn on Set time automatically on both."
+- Refused for clocks: "This PC's clock and Pixel's are more than a day apart, so they won't sync until the clocks are
+  right."
+- Start over: "Start over? Every paired phone and server stops syncing until you pair it again. Nothing is deleted."
+
+**Phone, Settings, Sync with your PC:**
+
+- Off: "Sync is off. Everything stays on this phone." Button: **Pair with your PC**.
+- Before scanning: "On your PC, open Waypoint, go to Settings, then Sync, and choose Pair a phone. Then scan the code
+  it shows." Button: **Scan the code**.
+- Confirm: "Pair with Desk PC? Your phone and this PC will keep the same To do list, reminders and History. They talk
+  only to each other, over your Wi-Fi, encrypted. Nothing goes to an account or anyone else's server." Buttons:
+  **Cancel**, **Pair**.
+- Working: "Pairing with Desk PC..." then "Paired with Desk PC. Your lists are being put together. The first time can
+  take a minute."
+- Problems:
+  - "Couldn't reach your PC. Make sure Waypoint is open on it and both are on the same Wi-Fi, then try again."
+  - "That code has run out. Show a new one on your PC and scan it again."
+  - "That code was already used. Show a new one on your PC."
+  - "This isn't the PC that made the code, so nothing was sent."
+  - "This phone was removed on your PC. Pair it again to sync."
+  - "Update Waypoint on your PC so they can sync again." (or "on this phone")
+- Status: "Synced with Desk PC at 3:15 PM." or "Not near your PC. Changes wait here and sync when you're back on its
+  Wi-Fi." With a server: "Synced through your server at 3:15 PM."
+- Stop: **Stop syncing with Desk PC**. Confirm: "Stop syncing? Everything stays on this phone and on your PC. They just
+  stop sharing changes. You can pair again any time." Buttons: **Cancel**, **Stop syncing**.
+- Silent reminder: the title, then "Showing on your PC." Channel name: "Reminders shown on your PC".
+
+---
+
+## 7. Build plan
+
+### 7.1 Shared contract first
+
+Everything hangs on files both apps read, at the repo root:
+
+- `sync/schema.json`: synced tables in merge order, groups, columns and types, references, embedded children, same-name
+  keys, columns that never leave a device, the kinds each app shows, and a `schema` version.
+- `sync/vectors/`: golden JSON cases that both test suites run, read straight from the repo (C# copies them to the
+  test output; Gradle adds the folder to `src/test` resources).
+
+| Vector set | Each case gives | Checks |
+| --- | --- | --- |
+| `hlc/*.json` | Clock state, `now`, an event or an incoming stamp | The next clock and stamp, counter overflow, the 24-hour guard |
+| `wire/*.json` | A row as each database holds it | The canonical record, and back. History `reminders` both ways. Booleans, null against left out, sorted reminder lists. |
+| `merge/*.json` | Local records with group stamps and bases, plus an incoming set | The resulting records, what's sent back, copies, joins, held values. One case per rule in 2.7, every row of its examples table, and the concurrency edge cases (one device's edits on both sides of a sync, a change relayed through a third device). |
+| `crypto.json` | Keys and fields | Verifier, both pairing proofs (exact byte layout), certificate fingerprint, group hash, the uid for a note copy |
+| `qr.json` | Payloads | Parse and format of `waypoint://pair` and `waypoint-join:`, including expired and malformed |
+| `session/*.json` | A starting state and the client's messages | The listener's exact answers (C# runs the listener side, Kotlin the client side) |
+
+Merge vectors describe state as records, not SQL, so each side runs them through a test adapter onto its real
+database: the C# tests against `WaypointDatabase` on a temp file, the Kotlin ones against Room in memory
+(instrumented) and against a pure model (JVM).
+
+### 7.2 Tasks
+
+Each task is its own worktree and branch. T0 comes first, then the rest run in parallel as far as this table allows.
+
+| Task | Needs |
+| --- | --- |
+| T0 Contract | nothing |
+| T1 PC data layer, T4 Android data layer | T0 |
+| T2 PC listener and pairing | T1 |
+| T5 Android network and pairing | T4 (and T2 for the end-to-end run only) |
+| T3 PC app | T2 |
+| T6 Android hand-off | T5 |
+| T7 Across both apps | T1, T2, T4, T5 |
+| T8 Server peer | T1, T2 |
+| T9 Leaving server mode | T8, open question 2 |
+
+**T0. Contract** (small, first). `sync/schema.json` for phase 1 and 2 tables, the vector sets above with every
+expected value worked out by hand, and the shared interfaces: `ISyncStore` (read the feed, stage, merge, cursors) in
+Waypoint.Core and its Kotlin twin. *Accept:* both test projects load every vector, and they fail as "not built" rather
+than crash. Every phase 1 column on both sides is in `schema.json` (`SyncSchemaTest` on both).
+
+**T1. PC data layer** (`src/Waypoint.Core/Sync/`, `Data/WaypointDatabase.Sync.cs`): turning sync on (1.7), the
+`sync_*` tables, the generated `sync_` triggers through a helper shared with `CreateChangeStamps`, HLC, feed reading,
+staging and merge with every rule in 2.7, embedded reminders, held values and records, the made capture with origin
+`Sync`, the restore rule, and the `Changed` event the app refreshes from. *Accept:*
+
+- every `hlc`, `wire` and `merge` vector passes;
+- the whole existing test suite passes unchanged, with sync on and with it off;
+- turning sync on for a made-up database of 10,000 items and 20,000 History rows takes under 3 seconds;
+- a trigger test per table: insert, each group's update, delete, and nothing logged while applying;
+- restore tests: restored values win, missing uids are deleted, cursors reset, and a pre-sync backup doesn't double;
+- no trigger name starts with `stamp_`, and `ChangeStampTests` still pass.
+
+**T2. PC listener and pairing** (`src/Waypoint.Core/Sync/Net/`): message framing, `SyncListener`, the certificate and
+`sync.key` (behind an interface: DPAPI in the app, owner-only file on the server), the identity file, the member list,
+pairing codes, login, the session state machine with `ring` and `check` calling an `IPresence`, limits and waits.
+*Accept:*
+
+- every `crypto`, `qr` and `session` vector passes;
+- an in-process client: a wrong pin fails before anything is sent, a wrong key gets `refused`, a used or expired code
+  fails, and 5 wrong proofs burn the code;
+- an oversized length, bad JSON, a slow sender and an idle connection each close the session cleanly;
+- 4 sessions at once and a fifth turned away.
+
+**T3. PC app** (`src/Waypoint.App`): the Settings Sync section, the Pair a phone window with its QR, the mDNS
+advertiser (`DnsServiceRegister`), the firewall and network checks (6.1), the presence source (idle and lock), the
+reminder card changes in 3 (quiet when not in use, shown on `ring`, closed when answered elsewhere), the Discord
+question, status lines, and the client loop to the server. *Accept:*
+
+- UI tests in the style of `SettingsViewTests` for each screen and its words;
+- with a fake idle, `ring` answers `pc` under 2 minutes and `phone` over, and the locked state counts as not in use;
+- a card closes when a merged change answers it;
+- trial runs neither listen nor advertise;
+- the firewall help shows when a block rule is found (faked).
+
+**T4. Android data layer** (`data/sync/`): a Room migration for the `sync_*` tables, sync triggers added to
+`Sync.installTriggers` once paired, HLC, feed, staging and merge on the same vectors, held kinds (Note, Shopping,
+Expense), applying a `schedule` group to reminder rows, setting `changed_at` from stamps, and calling
+`ReminderSync.rearm()` and clearing notifications after a merge. *Accept:*
+
+- JVM tests run every `hlc`, `wire` and `merge` vector on the pure model;
+- instrumented tests run the `merge` vectors on Room and check every table in `Sync.TABLES` for birth (uid given and
+  uid left empty), group update, delete, and nothing logged while applying;
+- the same instrumented tests pass on an **API 26 emulator**, for the old SQLite;
+- the migration test still upgrades every version.
+
+**T5. Android network, pairing and background** (`sync/`): framing, the pinned `SSLSocket`, the session client, NSD
+and the order of tries, the identity file with its Keystore key and backup rules, WorkManager jobs, QR reading (after
+open question 1), and the Settings section and pairing screens. *Accept:*
+
+- the client side of the `session`, `crypto` and `qr` vectors passes;
+- Compose tests for each screen and message in 6.4;
+- a test that no socket or `NsdManager` is made while unpaired;
+- a restored identity that can't be decrypted shows "pair again";
+- runs with `RESTRICT_LOCAL_NETWORK` on an Android 16 emulator.
+
+**T6. Android hand-off** (`alarms/`): `ring` before notifying, the quiet channel, the 5-minute check alarm, ringing on
+any failure. *Accept:*
+
+- JVM tests with a fake client and clock: unreachable rings, `phone` rings, `pc` posts quietly and sets the check,
+  `answered` clears it, `not_showing` rings, the 2-hour stop, and several reminders in one ask;
+- the whole ask is cut off at 3 seconds;
+- on the emulator in forced Doze (`adb shell dumpsys deviceidle force-idle`), the ask still reaches a test listener.
+
+**T7. Across both apps** (after T1, T2, T4, T5):
+
+- *C# to C#:* two `WaypointDatabase` files with a `SyncListener` between them, in xUnit. Scripted edits on both,
+  random edit orders with a fixed seed, and the assertion that both end with the same records.
+- *C# to Android:* a small `tools/SyncPeer` console host runs the real C# listener on a temp database with a fixed
+  certificate. An instrumented test on the emulator pairs with it (reaching the host as `10.0.2.2`), runs the scripted
+  edits on both, syncs, and compares the records.
+- *Convergence check* after every scenario: same uids, same group values, same deletes on every device.
+
+**T8. Server peer** (`src/Waypoint.Server`): `SyncHost`, `SyncListen` options and checks, `sync-join.txt`, the
+`/api/sync/join` route, the roles (4.3), the empty-join choice, `sync-remove`, and the deploy file changes. *Accept:*
+
+- xUnit with `InMemoryServer`: a PC joins, the phone (a C# test client) syncs through the server while the PC is
+  away, and all three agree;
+- a restore on the server re-stamps;
+- only one device sends to Discord when a server is in the group;
+- a wildcard `SyncListen` is refused without `AllowAllInterfaces`.
+
+**T9. Leaving server mode** (later, after open question 2): Switch to syncing with your server, then retiring the
+thin-client code.
+
+### 7.3 Order of landing
+
+1. T0.
+2. T1 and T4 together.
+3. T2 and T5.
+4. T3 and T6.
+5. T7.
+6. T8.
+
+The phone can ship pairing with only phase 1 tables in `schema.json`. Each later page adds its tables to
+`schema.json`, with vectors, in the same branch as the page.
+
+---
+
+## 8. Open questions
+
+1. **Reading the QR on the phone.** Android has no QR reader an app can call. The options:
+   - Google's code scanner (`play-services-code-scanner`): small, needs no camera permission, but it's Google Play
+     services, not AndroidX, so it needs your OK, and it won't work on phones without Play services.
+   - A QR decoder of our own with CameraX: no outside library, but much more work.
+   - Showing the code as text too, to paste.
+
+   The PC also has to draw the QR. A small encoder of our own is reasonable, with golden matrices in the vectors, or
+   it could use QRCoder (MIT, one NuGet package). The recommendation is Google's scanner on the phone with the text as
+   a fallback, and our own encoder on the PC. Is that all right?
+2. **Can thin-client server mode be retired** once peer sync works, rather than kept beside it (4.4)? If nobody relies
+   on it yet, T9 can skip the switch-over screen and the `ServerClient` stack can go.
+
+## Decisions (2026-12-08)
+
+1. **Pairing on the phone:** Google's code scanner (Play services, no camera permission), plus a short typed code for phones without Google services. The PC draws the QR with a small encoder written in Waypoint.
+2. **Server mode:** thin-client server mode will be retired once peer sync is proven, and the server becomes another sync partner (T9).
