@@ -7,13 +7,10 @@ import android.os.Build
 import android.provider.Settings as SystemSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,8 +23,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.ui.common.LinkButton
-import io.github.dl4p1n.waypoint.ui.common.PrimaryButton
+import io.github.dl4p1n.waypoint.ui.common.ButtonPair
+import io.github.dl4p1n.waypoint.ui.todo.TodoCard
 
 /** The only setup there is: asking, once and skippably, for what reminders need. */
 enum class SetupStep { Notifications, ExactAlarms }
@@ -108,15 +105,13 @@ fun SetupNote(say: (String) -> Unit) {
   }
 }
 
+/** A card at the top of To do in the PC's card look: the surface, square, a 2 dp accent bar, then Skip and the main action. */
 @Composable
 fun SetupCard(text: String, action: String, onAction: () -> Unit, onSkip: () -> Unit) {
-  OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-    Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+  TodoCard {
+    Column(Modifier.padding(top = 14.dp, bottom = 10.dp, end = 8.dp)) {
       Text(text, style = MaterialTheme.typography.bodyLarge)
-      Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End)) {
-        LinkButton(SetupWords.SKIP, onClick = onSkip)
-        PrimaryButton(action, onClick = onAction)
-      }
+      ButtonPair(confirm = action, onConfirm = onAction, dismiss = SetupWords.SKIP, onDismiss = onSkip, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
     }
   }
 }

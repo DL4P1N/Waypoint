@@ -5,6 +5,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.dl4p1n.waypoint.Edit
 import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.data.FilterRepository
+import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.setup.SetupNote
 
@@ -13,13 +15,12 @@ import io.github.dl4p1n.waypoint.ui.setup.SetupNote
 fun TodoPage() {
   val app = WaypointApp.of(LocalContext.current)
   val nav = LocalAppNav.current
-  val todo = viewModel { TodoViewModel(app.repository, app.settings, app.messages) }
+  val todo = viewModel { TodoViewModel(app.repository, app.settings, app.messages, FilterRepository(app.database, TodoRepository.systemNow)) }
   TodoRoute(
     todo,
     onOpen = { nav?.open(Edit(it.id)) },
     bottomBar = { CaptureBar(onAdd = todo::capture) },
     topNote = { SetupNote(say = { todo.say(UiMessage(it)) }) },
-    menu = { ItemMenu(it, todo) },
     onAdd = { nav?.open(Edit()) },
   )
 }

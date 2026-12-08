@@ -1,65 +1,101 @@
 package io.github.dl4p1n.waypoint.ui.todo
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.R
+import io.github.dl4p1n.waypoint.core.TodoPageWords
+import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 
 /**
- * The box at the bottom: type a line, and it's read for its day, time and repeat on the phone. [onAdd] returns true
- * when the line was used, which clears the box; a line it couldn't read stays to be fixed.
+ * The box at the bottom, as the PC's Ask box: square, the surface fill, no frame until it's typed in, then a 1 dp
+ * accent frame. A line is read on the phone for its day, time and repeat. The keyboard's Send adds it, and so does the
+ * square button beside it, filled with the accent once there's something to add. [onAdd] returns true when the line
+ * was used, which clears the box; a line it couldn't read stays to be fixed.
  */
 @Composable
 fun CaptureBar(onAdd: (String) -> Boolean, modifier: Modifier = Modifier) {
+  val colors = WaypointTheme.colors
   var text by rememberSaveable { mutableStateOf("") }
+  var focused by remember { mutableStateOf(false) }
   val send = { if (onAdd(text)) text = "" }
+  val canSend = text.isNotBlank()
 
-  Surface(tonalElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
-    Row(
-      Modifier.navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      OutlinedTextField(
+  Column(modifier.fillMaxWidth().background(colors.background).navigationBarsPadding().imePadding()) {
+    HorizontalDivider(color = colors.rule)
+    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+      BasicTextField(
         value = text,
         onValueChange = { text = it },
-        placeholder = { Text("Add something, like call mom at 4") },
         maxLines = 4,
-        shape = MaterialTheme.shapes.extraLarge,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
+        cursorBrush = SolidColor(colors.accent),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
         keyboardActions = KeyboardActions(onSend = { send() }),
-        modifier = Modifier.weight(1f).testTag(TodoTags.CAPTURE).semantics { contentDescription = "Add to To do" },
+        modifier =
+          Modifier.weight(1f)
+            .onFocusChanged { focused = it.isFocused }
+            .testTag(TodoTags.CAPTURE)
+            .semantics { contentDescription = "Add to To do" },
+        decorationBox = { field ->
+          Box(
+            Modifier.fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .background(colors.surface)
+              .border(1.dp, if (focused) colors.accent else colors.surface)
+              .padding(horizontal = 14.dp, vertical = 12.dp),
+            contentAlignment = Alignment.CenterStart,
+          ) {
+            if (text.isEmpty()) Text(TodoPageWords.CAPTURE_HINT, style = MaterialTheme.typography.bodyLarge, color = colors.secondaryText)
+            field()
+          }
+        },
       )
-      FilledIconButton(
-        onClick = send,
-        enabled = text.isNotBlank(),
-        modifier = Modifier.padding(start = 8.dp).size(56.dp).testTag(TodoTags.CAPTURE_SEND),
+      Box(
+        Modifier.padding(start = 8.dp)
+          .size(48.dp)
+          .background(if (canSend) colors.accent else colors.background)
+          .border(1.dp, if (canSend) colors.accent else colors.rule)
+          .clickable(enabled = canSend, role = Role.Button, onClickLabel = "Add") { send() }
+          .semantics { contentDescription = "Add" }
+          .testTag(TodoTags.CAPTURE_SEND),
+        contentAlignment = Alignment.Center,
       ) {
-        Icon(painterResource(R.drawable.ic_send), contentDescription = "Add")
+        Icon(painterResource(R.drawable.ic_send), contentDescription = null, tint = if (canSend) colors.onAccent else colors.quiet, modifier = Modifier.size(22.dp))
       }
     }
   }

@@ -13,7 +13,10 @@ import io.github.dl4p1n.waypoint.ui.todo.UiMessage
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -27,6 +30,9 @@ data class EditUiState(
   val closed: Boolean = false,
 ) {
   val isNew: Boolean get() = original == null
+
+  /** Only a saved item that isn't a step itself can have steps added. */
+  val canHaveSteps: Boolean get() = original != null && original.parentItemId == null && !original.done
 }
 
 /** The add and edit screen. A new item starts as a task with no date, as on the PC. */
@@ -48,6 +54,20 @@ class EditViewModel(private val repository: TodoRepository, private val bus: Mes
   }
 
   fun today(): LocalDate = repository.now().toLocalDate()
+
+  /** The item's steps, in the order they were added. */
+  val steps: StateFlow<List<Item>> =
+    repository
+      .observeList()
+      .map { items -> items.filter { it.parentItemId == itemId && itemId != 0L }.sortedBy { it.id } }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+  /** Adds a step by hand: a task under this item, with no date of its own, kept as soon as it's added. */
+  fun addStep(title: String) {
+    val clean = title.trim()
+    if (clean.isEmpty() || itemId == 0L) return
+    viewModelScope.launch { repository.add(Item(0, ItemKind.Task, clean, parentItemId = itemId)) }
+  }
 
   fun edit(change: (ItemDraft) -> ItemDraft) = mutableState.update { it.copy(draft = change(it.draft), problem = null) }
 

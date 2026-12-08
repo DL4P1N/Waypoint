@@ -48,6 +48,16 @@ class Settings(private val prefs: SharedPreferences) : ListPrefs {
     get() = prefs.getBoolean("hide_done", false)
     set(value) = prefs.edit().putBoolean("hide_done", value).apply()
 
+  /** To do's filter picked last, by its id, or null for All. */
+  override var filterId: Long?
+    get() = prefs.getLong("todo_filter", 0L).takeIf { it != 0L }
+    set(value) = prefs.edit().putLong("todo_filter", value ?: 0L).apply()
+
+  /** The setup card: null until To do first opens, then "showing" or "done". */
+  override var setupCard: String?
+    get() = prefs.getString("todo_setup_card", null)
+    set(value) = prefs.edit().putString("todo_setup_card", value).apply()
+
   /** Set once the note asking to allow notifications has been answered or skipped. */
   var notificationsAnswered: Boolean
     get() = prefs.getBoolean("notifications_answered", false)

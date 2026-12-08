@@ -8,6 +8,8 @@ import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.RecurrenceUnit
+import io.github.dl4p1n.waypoint.data.FilterRepository
+import io.github.dl4p1n.waypoint.data.TodoRepository
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +60,37 @@ class SeedReceiver : BroadcastReceiver() {
     repo.add(item(ItemKind.Reminder, "Pay the phone bill", 12, LocalTime.of(9, 0)).copy(recurrence = Recurrence(RecurrenceUnit.Month)))
     repo.add(item(ItemKind.Task, "Plan a weekend walk", null))
     repo.add(item(ItemKind.Task, "Pick up stamps", null))
+    todoExtras(app)
+  }
+
+  /**
+   * What the To do page shows beyond plain rows: an event and a weekly call today, an exam in two days, an essay
+   * with steps, a long capture with its whole text, and a filter of the user's own with two things in it.
+   */
+  private suspend fun todoExtras(app: WaypointApp) {
+    val repo = app.repository
+    val today = repo.now().toLocalDate()
+    repo.add(Item(0, ItemKind.Event, "Made up dentist appointment", today, LocalTime.of(14, 0), LocalTime.of(15, 0)))
+    repo.add(Item(0, ItemKind.Reminder, "Call home", today, LocalTime.of(18, 0), recurrence = Recurrence(RecurrenceUnit.Week)))
+    repo.add(Item(0, ItemKind.Exam, "Made up chemistry quiz", today.plusDays(2), LocalTime.of(9, 0)))
+    val essay = repo.add(Item(0, ItemKind.Deadline, "History essay", today.plusDays(1), LocalTime.of(17, 0)))
+    val outline = repo.add(Item(0, ItemKind.Task, "Make an outline", parentItemId = essay.id))
+    repo.finish(outline.id)
+    for (step in listOf("Write the first draft", "Find two more sources", "Read it out loud")) repo.add(Item(0, ItemKind.Task, step, parentItemId = essay.id))
+    repo.add(
+      Item(
+        0,
+        ItemKind.Task,
+        "Ask the made up landlord about the sink…",
+        today,
+        body = "Ask the made up landlord about the sink. It drips at night, and the cabinet under it is getting damp, so it may need a plumber before the weekend.",
+      )
+    )
+    val filters = FilterRepository(app.database, TodoRepository.systemNow)
+    filters.ensurePersonal()
+    val work = filters.create("Work").filter ?: return
+    repo.add(Item(0, ItemKind.Task, "Send the made up weekly report", today.plusDays(1), filterId = work.id))
+    repo.add(Item(0, ItemKind.Task, "Book the team room", null, filterId = work.id))
   }
 
   private suspend fun seed(app: WaypointApp) {
@@ -76,5 +109,6 @@ class SeedReceiver : BroadcastReceiver() {
     repo.add(item(ItemKind.Exam, "Made up biology midterm", 9, LocalTime.of(10, 0)))
     repo.add(item(ItemKind.Task, "Plan a weekend walk", null))
     repo.add(item(ItemKind.Task, "Pick up stamps", null))
+    todoExtras(app)
   }
 }
