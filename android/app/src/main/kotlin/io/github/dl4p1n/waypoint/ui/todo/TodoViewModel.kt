@@ -6,8 +6,10 @@ import io.github.dl4p1n.waypoint.core.CaptureResult
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemGroup
 import io.github.dl4p1n.waypoint.core.ItemGroups
+import io.github.dl4p1n.waypoint.core.ListCaptureRules
 import io.github.dl4p1n.waypoint.core.Messages
 import io.github.dl4p1n.waypoint.core.QuickCapture
+import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
@@ -61,7 +63,11 @@ class TodoViewModel(
   private val repository: TodoRepository,
   private val prefs: ListPrefs,
   private val bus: MessageBus = MessageBus(),
+  private val lists: ListsRepository? = null,
 ) : ViewModel() {
+  /** The user's lists' names, so "add sunscreen to packing" can go on Packing. */
+  private val listNames: StateFlow<List<String>>? = lists?.observeNames()?.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
   private val hideDone = MutableStateFlow(prefs.hideDone)
 
   /** Today, checked each minute so the groups move on at midnight. */
@@ -144,8 +150,18 @@ class TodoViewModel(
    * Quick capture: reads the line on the phone and adds what it makes, saying so in the PC's words. Returns false
    * when the line can't be used yet, so it stays in the box with a hint.
    */
-  fun capture(text: String): Boolean =
-    when (val result = QuickCapture.parse(text, repository.now())) {
+  fun capture(text: String): Boolean {
+    if (lists != null) {
+      // "buy milk" and "add milk to shopping" go on the list, as the PC's sorter sends them.
+      ListCaptureRules.read(text, listNames?.value.orEmpty(), repository.now())?.let { toList ->
+        viewModelScope.launch {
+          val added = lists.addFromCapture(toList)
+          say(UiMessage(added.message, if (added.added.isEmpty()) null else ({ lists.undoAdd(added) })))
+        }
+        return true
+      }
+    }
+    return when (val result = QuickCapture.parse(text, repository.now())) {
       CaptureResult.Empty -> false
       is CaptureResult.Hint -> {
         say(UiMessage(result.message))
@@ -159,6 +175,7 @@ class TodoViewModel(
         true
       }
     }
+  }
 
   /** Runs a message's Undo. */
   fun undo(message: UiMessage) {

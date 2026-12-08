@@ -13,7 +13,7 @@ import io.github.dl4p1n.waypoint.ui.setup.SetupNote
 fun TodoPage() {
   val app = WaypointApp.of(LocalContext.current)
   val nav = LocalAppNav.current
-  val todo = viewModel { TodoViewModel(app.repository, app.settings, app.messages) }
+  val todo = viewModel { TodoViewModel(app.repository, app.settings, app.messages, app.lists) }
   TodoRoute(
     todo,
     onOpen = { nav?.open(Edit(it.id)) },
