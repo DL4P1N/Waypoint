@@ -380,6 +380,100 @@
                                    Text="A few rarer options, such as the briefing time, are kept in the setup file in the Waypoint data folder. Changes there take effect the next time Waypoint starts." />
                     </StackPanel>
 
+                    <StackPanel x:Name="BudgetSection" Visibility="Collapsed">
+                        <!-- Budget: bank sync with Teller -->
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="Bank sync with Teller" />
+                        <TextBlock x:Name="BankSyncState" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryText}" />
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="Waypoint can read your bank and card balances and purchases through Teller, with a free Teller account of your own. Alert email and CSV import keep working too, and a purchase that comes in more than one way counts once." />
+
+                        <StackPanel x:Name="BankSyncSteps">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="1. Make a free Teller account" />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8"
+                                       Text="Sign up at teller.io and use the development environment. It's free, reads real banks, and allows 100 bank logins." />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Padding="14,6" Content="Open teller.io" AutomationProperties.Name="Open teller.io in your browser" Click="OnTellerSiteOpened" />
+                            </StackPanel>
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="2. Copy your application ID" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TellerAppId" Style="{StaticResource FieldBox}" Tag="Paste it here, like app_..." AutomationProperties.Name="Teller application ID" />
+                                <Button Grid.Column="1" Margin="8,0,0,0" Padding="14,6" Content="Save" AutomationProperties.Name="Save Teller application ID" Click="OnTellerAppIdSaved" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource Note}" Text="It's on the Teller dashboard's Application page, and starts with app_." />
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="3. Pick the teller.zip you downloaded" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Padding="14,6" Content="Pick teller.zip..." AutomationProperties.Name="Pick the teller.zip you downloaded" Click="OnTellerZipPicked" />
+                            </StackPanel>
+                            <TextBlock x:Name="TellerCertificateState" Style="{StaticResource Note}" />
+                            <TextBlock Style="{StaticResource Note}"
+                                       Text="On the Teller dashboard, make a certificate under Certificates and download teller.zip. Its certificate and private key are kept encrypted to your Windows user. Never share them." />
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="4. Link a bank" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="TellerLink" Padding="14,6" Content="Link a bank" AutomationProperties.Name="Link a bank in your browser" Click="OnTellerLinkClicked" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Note}"
+                                       Text="Teller Connect opens in your web browser. Log in to your bank there. Your bank password goes to Teller and your bank. Waypoint never sees it." />
+                        </StackPanel>
+
+                        <TextBlock x:Name="TellerLinksLabel" Style="{StaticResource FieldLabel}" Text="Linked banks" />
+                        <TextBlock x:Name="NoTellerLinks" Style="{StaticResource Note}" Margin="0,0,0,6" Text="No banks linked yet." />
+                        <ItemsControl x:Name="TellerLinks" AutomationProperties.Name="Linked banks">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,12">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right"
+                                                    Style="{StaticResource SmallButton}"
+                                                    Content="Remove"
+                                                    ToolTip="{Binding RemoveLabel}"
+                                                    AutomationProperties.Name="{Binding RemoveLabel}"
+                                                    Click="OnTellerRemoved" />
+                                            <Button DockPanel.Dock="Right"
+                                                    Style="{StaticResource SmallButton}"
+                                                    Content="Link again"
+                                                    ToolTip="{Binding AgainLabel}"
+                                                    AutomationProperties.Name="{Binding AgainLabel}"
+                                                    Click="OnTellerLinkedAgain" />
+                                            <TextBlock Style="{StaticResource Line}" TextWrapping="Wrap" Text="{Binding Institution}" />
+                                        </DockPanel>
+                                        <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding State}" Foreground="{DynamicResource SecondaryText}" />
+                                        <ItemsControl ItemsSource="{Binding Accounts}" Margin="12,4,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,2,0,0">
+                                                        <Button DockPanel.Dock="Right"
+                                                                Style="{StaticResource SmallButton}"
+                                                                Content="Change"
+                                                                ToolTip="{Binding ChangeLabel}"
+                                                                AutomationProperties.Name="{Binding ChangeLabel}"
+                                                                Click="OnTellerAccountChange" />
+                                                        <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Line}" Foreground="{DynamicResource PrimaryText}" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Margin="0,6,0,0" Orientation="Horizontal">
+                            <Button x:Name="TellerSyncNow" Padding="14,6" Content="Sync now" AutomationProperties.Name="Sync linked banks now" Click="OnTellerSyncNow" />
+                        </StackPanel>
+                        <TextBlock x:Name="TellerNote" Style="{StaticResource Note}" Visibility="Collapsed" />
+                        <TextBlock x:Name="TellerLogins" Style="{StaticResource Note}" />
+                        <TextBlock x:Name="TellerPrivacy"
+                                   Style="{StaticResource Note}"
+                                   Margin="0,12,0,0"
+                                   Text="Your bank data goes only between this PC and Teller, with your own certificate. Teller's terms are for your own internal business purposes, so each person uses their own Teller account." />
+                    </StackPanel>
+
                     <StackPanel x:Name="FeedbackSection" Visibility="Collapsed">
                         <!-- Feedback -->
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Feedback" />

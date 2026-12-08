@@ -45,6 +45,7 @@ public partial class SettingsView : UserControl
         new("notes", "Notes and recording", "notes folder obsidian markdown files record recording class lecture"),
         new("discord", "Discord", "bot token user id channel capture alerts budget test message phone"),
         new("connections", "Connections", "calendar feed ics course link alert email outlook app id payment app repayment forwarded"),
+        new("budget", "Budget", "bank sync teller link bank card checking savings balance certificate teller.zip application id"),
         new("feedback", "Feedback", "this didn't help didnt feedback notes clear"),
     ];
 
@@ -140,6 +141,7 @@ public partial class SettingsView : UserControl
         NotesSection.Visibility = Shown("notes");
         DiscordSection.Visibility = Shown("discord");
         ConnectionsSection.Visibility = Shown("connections");
+        BudgetSection.Visibility = Shown("budget");
         FeedbackSection.Visibility = Shown("feedback");
         Scroll.ScrollToTop();
 
@@ -317,7 +319,7 @@ public partial class SettingsView : UserControl
     /// </summary>
     private void ShowNote(TextBlock note, string text)
     {
-        foreach (var other in new[] { WeeklyStatus, ShiftStatus, WorkStatus, ClassesStatus, BedtimeNote, DiscordNote, CalendarStatus, EmailNote })
+        foreach (var other in new[] { WeeklyStatus, ShiftStatus, WorkStatus, ClassesStatus, BedtimeNote, DiscordNote, CalendarStatus, EmailNote, TellerNote })
         {
             if (!ReferenceEquals(other, note))
             {
@@ -391,6 +393,7 @@ public partial class SettingsView : UserControl
         NotesFolderPath.Text = _notesFolder();
         ShowTheme();
         ShowFeedback();
+        ShowBankSync();
     }
 
     /// <summary>Where This didn't help is kept. The window sets it: the server's in server mode, or this PC's.</summary>

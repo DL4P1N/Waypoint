@@ -238,6 +238,9 @@ public partial class ItemsWindow : Window
 
     public void ConnectNotesFolder(Func<string> current, Action<string> move) => SettingsPage.ConnectNotesFolder(current, move);
 
+    /// <summary>Bank sync for Settings, Budget, or null in server mode, where it says it needs this PC's own data.</summary>
+    public void ConnectBankSync(Waypoint.Core.Budget.Teller.TellerSync? sync) => SettingsPage.ConnectBankSync(sync);
+
     /// <summary>For the cards above Ask, which read the session after a page changed something.</summary>
     private readonly PageWork _askWork;
 
