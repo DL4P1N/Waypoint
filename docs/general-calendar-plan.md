@@ -865,3 +865,10 @@ P4 and A1 don't touch the same files as P1 to P3, so they run at the same time.
 2. **Calendar work shifts and pay.** A shift found in a calendar link sets bedtime and shows on Week. Should it also count toward the pay estimate, or should pay stay only from Work hours in Settings (the plan's default)?
 3. **School tools.** The plan shows practice questions, study windows, class folders and the record-at-class-start offer only when there is a class or an exam. Is that right, or would you rather have one "School tools" switch in Settings?
 4. **AI help on the PC.** Sorting unsure calendar events with Claude is off by default and sends only titles, times and calendar names. Keep it off by default?
+
+## Decisions (2026-12-08)
+
+1. **Android packages:** kotlinx-serialization-json and WorkManager are approved. Both are first-party Kotlin and AndroidX.
+2. **Shifts and pay:** shifts found in a calendar don't count toward pay unless the user marks them "Count toward pay".
+3. **School tools:** they show automatically when there's a class or an exam. There's no switch.
+4. **AI help with unsure guesses:** off by default. It can be turned on in Settings > AI.
