@@ -41,6 +41,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.onAllNodesWithTag
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -99,6 +100,7 @@ class TodoScreenTest {
   fun the_page_is_up_next_under_todays_date() {
     show()
 
+    compose.waitUntil(5_000) { compose.onAllNodesWithTag(TodoTags.TOP_DATE).fetchSemanticsNodes().isNotEmpty() }
     compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Up next")
     compose.onNodeWithTag(TodoTags.TOP_DATE).assertTextEquals("Monday, November 2")
   }
@@ -107,7 +109,7 @@ class TodoScreenTest {
   fun an_empty_list_says_where_to_start() {
     show()
 
-    compose.onNodeWithText("Nothing on To do yet. Type anything in the box below, or press +.").assertExists()
+    compose.waitUntil(5_000) { count("Nothing on To do yet. Type anything in the box below, or press +.") == 1 }
   }
 
   @Test
