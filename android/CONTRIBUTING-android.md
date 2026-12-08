@@ -61,6 +61,10 @@ the PC's dark palette, so they can be changed in one place.
 | `boxFrame` | An open check box's frame |
 | `scrollThumb`, `scrollThumbActive`, `scrim` | Scroll bars, behind dialogs |
 
+The accent follows Settings, Look (the PC's gray, blue, amber, teal and mono, in `ui/theme/Accents.kt`):
+`MainActivity` passes it to `WaypointTheme(accent)`, and every token and Material slot changes with it. So read
+`WaypointTheme.colors.accent` each time, never keep a copy of it.
+
 Plain Material parts already follow the palette: `MaterialTheme.colorScheme.primary` is the accent,
 `surfaceContainer` is the surface, `outlineVariant` is the rule, and `error` is secondary text (the PC shows
 mistakes in grey, never red).
@@ -176,6 +180,12 @@ The triggers that do all this are in `data/Sync.kt` and are put in place each ti
   ```
 
   `MigrationTest.every_version_upgrades_to_the_latest` already checks every old version reaches the latest.
+
+### Backups
+
+Settings, Backup copies every table into one SQLite file, so a new table is backed up by itself. Restore replaces
+the tables in `Sync.TABLES` and `tombstones`, so registering a table there is all it needs. The file's format is in
+`docs/backup-format.md`.
 
 ## Debug seeder
 
