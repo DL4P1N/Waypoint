@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.backup
 
+import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
@@ -63,9 +64,40 @@ class BackupRoundTripTest {
   }
 
   private fun rows(table: String): List<Map<String, String?>> =
-    MigrationTesting.rows(db.openHelper.readableDatabase, "SELECT * FROM `$table` ORDER BY id")
+    MigrationTesting.rows(db.openHelper.readableDatabase, "SELECT * FROM `$table` ORDER BY rowid")
 
-  private fun everything() = Sync.TABLES.associateWith(::rows)
+  /** Every table a restore puts back, apart from the tombstones, which a restore adds to. */
+  private fun everything() = (DatabaseCopy.restoredTables(tableNames()) - "tombstones").associateWith(::rows)
+
+  private fun tableNames(): Set<String> =
+    MigrationTesting.rows(db.openHelper.readableDatabase, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'android_metadata'")
+      .mapNotNull { it["name"] }
+      .toSet()
+
+  /**
+   * Gives every table that's still empty one made-up row, so each table, the ones added later included, is really
+   * round-tripped. A new uid and changed_at come from the triggers, as for any new row.
+   */
+  private fun fillEveryTable() {
+    val sql = db.openHelper.writableDatabase
+    for (table in everything().filterValues { it.isEmpty() }.keys) {
+      val row = ContentValues()
+      val columns = MigrationTesting.rows(sql, "PRAGMA table_info(`$table`)")
+      for (column in columns) {
+        val name = column["name"]!!
+        val type = column["type"].orEmpty().uppercase()
+        when {
+          column["pk"] != "0" && type == "INTEGER" -> Unit
+          name == "uid" || name == "changed_at" -> row.put(name, "")
+          column["notnull"] == "0" -> Unit
+          type == "INTEGER" -> row.put(name, 1L)
+          type == "REAL" -> row.put(name, 1.5)
+          else -> row.put(name, "Made up $name")
+        }
+      }
+      if (row.size() == 0) sql.execSQL("INSERT INTO `$table` DEFAULT VALUES") else sql.insert("`$table`", SQLiteDatabase.CONFLICT_ABORT, row)
+    }
+  }
 
   private suspend fun fillIn() {
     val call = repo.add(Item(0, ItemKind.Reminder, "Call the made up dentist", today, LocalTime.of(15, 0)))
@@ -74,6 +106,7 @@ class BackupRoundTripTest {
     repo.finish(plants.id)
     repo.finish(laundry.id)
     repo.rename(call.id, "Call the made up dentist back")
+    fillEveryTable()
   }
 
   /** Writes a copy into the phone's copies, as the daily one does, and returns it. */
@@ -96,9 +129,10 @@ class BackupRoundTripTest {
   fun a_restore_brings_back_every_row_with_its_uid_and_changed_at() = runTest {
     fillIn()
     val before = everything()
-    // Every table of the user's data has rows, so each one is really checked. A new table needs a row in fillIn().
-    for ((table, tableRows) in before) assertTrue("$table has no rows; add one in fillIn()", tableRows.isNotEmpty())
-    assertTrue(before.values.flatten().all { !it["uid"].isNullOrEmpty() && !it["changed_at"].isNullOrEmpty() })
+    // Every table has rows, so each one is really checked, and every synced row has its uid and changed_at.
+    for (table in Sync.TABLES + "reminder_cards" + "after_this") assertTrue("$table is restored", table in before)
+    for ((table, tableRows) in before) assertTrue("$table has no rows", tableRows.isNotEmpty())
+    assertTrue(Sync.TABLES.flatMap(before::getValue).all { !it["uid"].isNullOrEmpty() && !it["changed_at"].isNullOrEmpty() })
     val copy = copyNow()
 
     // Change things after the copy: add one, and delete another.

@@ -79,9 +79,11 @@ Uninstalling the app removes them, so "Back up now" is the way to keep one somew
 2. The app asks: "Replace everything in Waypoint with the backup from {day and time}?"
 3. How things are right now is saved as a before-restore copy, which shows under "Copies on this phone".
 4. An older file is brought up to date with the app's migrations.
-5. In one transaction, every table in `Sync.TABLES`, and `tombstones`, is emptied and filled from the file, each row
-   keeping its id, uid and changed_at. The rows that went leave tombstones, as any delete does, so a later sync
-   knows they're gone. If anything fails, nothing changes.
+5. In one transaction, every table of the app is emptied and filled from the file, each row keeping its id, uid and
+   changed_at: `tombstones` first, then the tables in `Sync.TABLES`, then the ones kept on the phone only (such as
+   `Sync.LOCAL_ONLY`'s reminder cards and "after this"), as the PC puts its whole file back. Only Room's
+   `room_master_table` stays as it is. The rows that went leave tombstones, as any delete does, so a later sync knows
+   they're gone. If anything fails, nothing changes.
 6. The alarms are set again for the restored reminders.
 
 Settings, such as the accent theme, are kept in Android's preferences and aren't in the file yet.

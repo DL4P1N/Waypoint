@@ -30,8 +30,20 @@ object DatabaseCopy {
   const val FORMAT_VERSION = 1
   const val INFO_TABLE = "backup_info"
 
-  /** The tables a restore replaces: every table of the user's data, and the tombstones beside them. */
-  val RESTORED_TABLES: List<String> get() = Sync.TABLES + "tombstones"
+  /**
+   * The tables a restore replaces, in order: the tombstones, then every table that syncs, then the ones kept on the
+   * phone only (such as the reminder cards that are up), since those point at the restored rows by their ids. Room's
+   * own record of the schema stays as it is. This is every table the app has, as on the PC, where a restore puts the
+   * whole file back.
+   */
+  fun restoredTables(tables: Collection<String>): List<String> {
+    val synced = Sync.TABLES.filter { it in tables }
+    val phoneOnly = tables.filter { it != TOMBSTONES && it != ROOM_MASTER && it !in Sync.TABLES }.sorted()
+    return listOfNotNull(TOMBSTONES.takeIf { it in tables }) + synced + phoneOnly
+  }
+
+  private const val TOMBSTONES = "tombstones"
+  private const val ROOM_MASTER = "room_master_table"
 
   /**
    * Writes a copy of [live] to [target]. It's written to a partial file first and renamed at the end, so a copy cut
@@ -118,20 +130,20 @@ object DatabaseCopy {
    * Replaces the data in [live] with the rows of [backup], which must already be at the app's own schema version, in
    * one transaction: anything that fails leaves everything as it was. Each row keeps its uid and changed_at. Rows that
    * aren't in the backup leave tombstones, as any delete does, and the backup's own tombstones come back with it.
+   * Tombstones go first, so the ones the deletes leave for rows that are going stay.
    */
   fun replace(live: WaypointDatabase, backup: SupportSQLiteDatabase) {
     live.runInTransaction(Runnable {
       val target = live.openHelper.writableDatabase
-      val backupTables = schema(backup).filter { it.first == "table" }.map { tableName(it.second) }.toSet()
-      // Tombstones first, so the ones the deletes below leave for rows that are going stay.
-      target.execSQL("DELETE FROM tombstones")
-      if ("tombstones" in backupTables) copyRows(backup, target, "tombstones")
-      for (table in Sync.TABLES) {
+      val backupTables = tables(backup)
+      for (table in restoredTables(tables(target))) {
         target.execSQL("DELETE FROM `$table`")
         if (table in backupTables) copyRows(backup, target, table)
       }
     })
   }
+
+  private fun tables(db: SupportSQLiteDatabase): Set<String> = schema(db).filter { it.first == "table" }.map { tableName(it.second) }.toSet()
 
   private fun copyRows(from: SupportSQLiteDatabase, to: SupportSQLiteDatabase, table: String) {
     val columns = columns(to, table)

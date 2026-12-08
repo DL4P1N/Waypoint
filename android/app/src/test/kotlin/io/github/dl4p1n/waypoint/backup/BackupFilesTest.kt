@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.backup
 
+import io.github.dl4p1n.waypoint.data.Sync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import java.time.Instant
 import java.time.LocalDateTime
@@ -114,5 +115,11 @@ class BackupFilesTest {
     assertEquals("items", DatabaseCopy.tableName("CREATE TABLE IF NOT EXISTS `items` (`id` INTEGER)"))
     assertEquals("room_master_table", DatabaseCopy.tableName("CREATE TABLE room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)"))
     assertEquals("item_history", DatabaseCopy.tableName("CREATE TABLE \"item_history\"(x)"))
+  }
+
+  @Test
+  fun a_restore_replaces_tombstones_first_then_synced_tables_then_the_phone_only_ones() {
+    val tables = setOf("room_master_table", "zeta_cards", "tombstones", "alpha_cards") + Sync.TABLES
+    assertEquals(listOf("tombstones") + Sync.TABLES + listOf("alpha_cards", "zeta_cards"), DatabaseCopy.restoredTables(tables))
   }
 }

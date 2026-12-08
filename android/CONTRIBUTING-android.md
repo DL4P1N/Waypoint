@@ -187,9 +187,9 @@ needs no uid or changed_at.
 
 ### Backups
 
-Settings, Backup copies every table into one SQLite file, so a new table is backed up by itself. Restore replaces
-the tables in `Sync.TABLES` and `tombstones`, so registering a table there is all it needs. The file's format is in
-`docs/backup-format.md`.
+Settings, Backup copies every table into one SQLite file, and Restore puts every table back (`DatabaseCopy.restoredTables`),
+so a new table, synced or phone-only, is backed up and restored by itself. `BackupRoundTripTest` gives every table a
+row and checks it comes back. The file's format is in `docs/backup-format.md`.
 
 ## Debug seeder
 
