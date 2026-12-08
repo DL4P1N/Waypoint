@@ -12,6 +12,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Calendar rules and zone names shared with the Android app. Read with SharedCalendarFiles.Read. -->
+    <EmbeddedResource Include="..\..\shared\calendar\runtime\*.json" LogicalName="Waypoint.Calendar.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Waypoint.Core.Tests" />
   </ItemGroup>
 

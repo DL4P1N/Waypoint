@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The shared calendar rules, vectors and ICS fixtures, also read by the Android tests. -->
+    <None Include="..\..\shared\calendar\**\*" LinkBase="shared\calendar" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Waypoint.Core\Waypoint.Core.csproj" />
   </ItemGroup>
 

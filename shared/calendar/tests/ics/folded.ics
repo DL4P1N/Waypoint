@@ -1,0 +1,26 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Waypoint//Made-up test calendar//EN
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+DTSTAMP:20261201T120000Z
+UID:folded-1@example.com
+DTSTART:20261215T190000
+DTEND:20261215T203000
+SUMMARY:Board games\, snacks\; and a long title that goes on for quite a whi
+ le so it has to fold [CLUB 101]
+LOCATION:Room 4\, Community Center
+DESCRIPTION:Bring a game.\nBackslash: \\ and a comma\, too.\nJoin: https://zo
+ om.us/j/3333333333
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261201T120000Z
+UID:folded-2@example.com
+DTSTART;TZID="America/Chicago":20261217T120000
+DTEND;TZID="America/Chicago":20261217T130000
+SUMMARY;LANGUAGE=en-US:Lunch\N with Sam at the café
+LOCATION;ALTREP="http://example.com/map?q=1:2":12 Main St
+DESCRIPTION:Tab-folded
+	line
+END:VEVENT
+END:VCALENDAR
