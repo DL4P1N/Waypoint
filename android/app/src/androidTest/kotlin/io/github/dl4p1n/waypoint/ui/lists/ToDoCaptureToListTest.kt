@@ -33,7 +33,7 @@ class ToDoCaptureToListTest {
     val todo = TodoRepository(db, now)
     val lists = ListsRepository(db, todo, now)
     val bus = MessageBus()
-    val viewModel = TodoViewModel(todo, Prefs, bus, lists)
+    val viewModel = TodoViewModel(todo, Prefs, bus, lists = lists)
 
     assertTrue(viewModel.capture("buy oat milk"))
     assertEquals("Added oat milk to Shopping", withTimeout(5_000) { bus.messages.first() }.text)

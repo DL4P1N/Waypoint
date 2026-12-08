@@ -30,7 +30,7 @@ object Migrations {
   val CARDS_AND_SESSIONS =
     object : Migration(2, 3) {
       override fun migrate(db: SupportSQLiteDatabase) {
-        val reminders = columns(db, "reminders")
+        val reminders = columnsOf(db, "reminders")
         if ("came_back" !in reminders) db.execSQL("ALTER TABLE `reminders` ADD COLUMN `came_back` INTEGER NOT NULL DEFAULT 0")
         if ("due_on" !in reminders) db.execSQL("ALTER TABLE `reminders` ADD COLUMN `due_on` TEXT")
         listOf(
@@ -79,9 +79,27 @@ object Migrations {
       }
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS)
+  /**
+   * Version 5: To do's filters, as on the PC: the todo_filters table, and items.filter_id for the filter an item is
+   * filed under. It checks before adding the column, so it can be renumbered.
+   */
+  val TODO_FILTERS =
+    object : Migration(4, 5) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          "CREATE TABLE IF NOT EXISTS `todo_filters` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+            "`source` TEXT NOT NULL, `position` INTEGER NOT NULL DEFAULT 0, `removed_at` TEXT, `uid` TEXT NOT NULL DEFAULT '', " +
+            "`changed_at` TEXT NOT NULL DEFAULT '')"
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_todo_filters_uid` ON `todo_filters` (`uid`)")
+        if ("filter_id" !in columnsOf(db, "items")) db.execSQL("ALTER TABLE `items` ADD COLUMN `filter_id` INTEGER")
+      }
+    }
 
-  private fun columns(db: SupportSQLiteDatabase, table: String): Set<String> =
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS)
+
+  /** A table's column names. */
+  fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =
     db.query("PRAGMA table_info(`$table`)").use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) } }
 
   /**
@@ -89,7 +107,7 @@ object Migrations {
    * migration that brings an older table into sync; a new table gets both columns in its CREATE TABLE.
    */
   fun addSyncColumns(db: SupportSQLiteDatabase, table: String) {
-    val columns = columns(db, table)
+    val columns = columnsOf(db, table)
     if ("uid" !in columns) db.execSQL("ALTER TABLE `$table` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''")
     if ("changed_at" !in columns) db.execSQL("ALTER TABLE `$table` ADD COLUMN `changed_at` TEXT NOT NULL DEFAULT ''")
     db.execSQL("UPDATE `$table` SET uid = ${Sync.NEW_UID_SQL} WHERE uid = ''")

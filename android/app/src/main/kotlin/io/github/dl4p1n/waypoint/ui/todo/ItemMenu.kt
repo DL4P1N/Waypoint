@@ -4,90 +4,138 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.core.Item
-import io.github.dl4p1n.waypoint.core.ItemRules
 import io.github.dl4p1n.waypoint.core.Messages
+import io.github.dl4p1n.waypoint.core.PickDate
+import io.github.dl4p1n.waypoint.core.Reschedule
+import io.github.dl4p1n.waypoint.core.RescheduleChoice
+import io.github.dl4p1n.waypoint.core.RowAction
+import io.github.dl4p1n.waypoint.core.RowActionGroup
+import io.github.dl4p1n.waypoint.core.RowActions
+import io.github.dl4p1n.waypoint.core.TodoFilter
+import io.github.dl4p1n.waypoint.core.TodoFilters
+import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
-import io.github.dl4p1n.waypoint.ui.common.PickDateDialog
+import io.github.dl4p1n.waypoint.ui.common.PickDayDialog
+import io.github.dl4p1n.waypoint.ui.common.WaypointField
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuDivider
+import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import kotlinx.coroutines.launch
 
-/** A row's menu, in the PC's order: doing it, changing it, copying it, and Delete last, set apart. */
-object MenuWords {
-  const val DONE = "Done"
-  const val REOPEN = "Reopen"
-  const val RESCHEDULE = "Reschedule"
-  const val RENAME = "Rename"
-  const val STOP_REMINDERS = "Stop reminders"
-  const val COPY = "Copy"
-  const val DELETE = "Delete"
-  const val TODAY = "Today"
-  const val TOMORROW = "Tomorrow"
-  const val NEXT_WEEK = "Next week"
-  const val PICK_A_DATE = "Pick a date..."
-  const val CANCEL = "Cancel"
+/** Which list a menu is showing: its own lines, or one of its submenus. */
+private enum class MenuPage { Main, Reschedule, Filters }
 
-  /** What an open item's menu offers, and what a done one's does. */
-  fun entries(item: Item): List<String> =
-    if (item.done) {
-      listOf(REOPEN, COPY, DELETE)
-    } else {
-      listOfNotNull(DONE, RESCHEDULE, RENAME, STOP_REMINDERS.takeIf { ItemRules.mayHaveReminders(item) }, COPY, DELETE)
-    }
-}
+private enum class OpenDialog { None, PickDate, Rename }
 
-private enum class OpenDialog { None, Reschedule, PickDate, Rename }
-
+/**
+ * A row's ⋯ and its menu, in the PC's order and words: doing it, changing it, copying it, and Delete last, each part
+ * set apart by a rule. Reschedule and Move to filter open their own short lists in the same menu. When the row is one
+ * of several selected, the menu is the selection's instead.
+ */
 @Composable
-fun ItemMenu(item: Item, viewModel: TodoViewModel) {
+fun ItemMenu(item: Item, viewModel: TodoViewModel, onEdit: (Item) -> Unit = {}) {
+  val state by viewModel.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   var expanded by remember { mutableStateOf(false) }
+  var page by remember { mutableStateOf(MenuPage.Main) }
   var dialog by remember { mutableStateOf(OpenDialog.None) }
+  val several = state.selection.isSeveral(item.id)
+  val close = {
+    expanded = false
+    page = MenuPage.Main
+  }
 
-  // The menu opens beside its button, which is what it's anchored to inside this box.
   Box {
-    MoreButton(onClick = { expanded = true }, description = "More for ${item.title}", modifier = Modifier.testTag(TodoTags.menu(item.id)))
-    WaypointMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-      for (entry in MenuWords.entries(item)) {
-        if (entry == MenuWords.DELETE) WaypointMenuDivider()
-        DropdownMenuItem(
-          text = { Text(entry) },
-          modifier = Modifier.heightIn(min = 48.dp),
-          onClick = {
-            expanded = false
-            when (entry) {
-              MenuWords.DONE -> viewModel.finish(item)
-              MenuWords.REOPEN -> viewModel.reopen(item)
-              MenuWords.RESCHEDULE -> dialog = OpenDialog.Reschedule
-              MenuWords.RENAME -> dialog = OpenDialog.Rename
-              MenuWords.STOP_REMINDERS -> viewModel.stopReminders(item)
-              MenuWords.COPY -> copy(context, item, viewModel)
-              MenuWords.DELETE -> viewModel.delete(item)
+    MoreButton(
+      onClick = {
+        // A row outside the selection means this row on its own.
+        if (!several) viewModel.clearSelection()
+        expanded = true
+      },
+      description = "More for ${item.title}",
+      modifier = Modifier.testTag(TodoTags.menu(item.id)),
+    )
+    if (several) {
+      SeveralMenu(viewModel, expanded, onClose = close)
+    } else {
+      WaypointMenu(expanded = expanded, onDismissRequest = close) {
+        when (page) {
+          MenuPage.Main -> {
+            var last: RowActionGroup? = null
+            for (action in RowActions.forItem(item, state.canMove(item))) {
+              val group = RowActions.groupOf(action)
+              if (last != null && group != last) WaypointMenuDivider()
+              last = group
+              MenuLine(RowActions.label(action, expanded = item.id in state.expanded), submenu = RowActions.hasSubmenu(action)) {
+                when (action) {
+                  RowAction.Reschedule -> page = MenuPage.Reschedule
+                  RowAction.MoveToFilter -> page = MenuPage.Filters
+                  else -> {
+                    close()
+                    when (action) {
+                      RowAction.Done -> viewModel.finish(item)
+                      RowAction.Reopen -> viewModel.reopen(item)
+                      RowAction.Rename -> dialog = OpenDialog.Rename
+                      RowAction.Edit -> onEdit(item)
+                      RowAction.StopReminders -> viewModel.stopReminders(item)
+                      RowAction.FullText -> viewModel.toggleFullText(item)
+                      RowAction.Copy -> copy(context, item, viewModel)
+                      RowAction.Delete -> viewModel.delete(item)
+                      else -> Unit
+                    }
+                  }
+                }
+              }
             }
-          },
-        )
+          }
+          MenuPage.Reschedule ->
+            RescheduleLines { choice ->
+              close()
+              val date = RowActions.dateFor(choice, viewModel.today())
+              if (date == null) dialog = OpenDialog.PickDate else viewModel.reschedule(item, date)
+            }
+          MenuPage.Filters ->
+            TodoFilters.moveChoices(item, state.allFilters).forEach { filter ->
+              MenuLine(filter.name) {
+                close()
+                viewModel.moveToFilter(item, filter)
+              }
+            }
+        }
       }
     }
   }
@@ -95,70 +143,190 @@ fun ItemMenu(item: Item, viewModel: TodoViewModel) {
   val today = viewModel.today()
   when (dialog) {
     OpenDialog.None -> Unit
-    OpenDialog.Reschedule ->
-      AlertDialog(
-        onDismissRequest = { dialog = OpenDialog.None },
-        title = { Text("${MenuWords.RESCHEDULE} ${item.title}") },
-        text = {
-          Column {
-            listOf(MenuWords.TODAY to today, MenuWords.TOMORROW to today.plusDays(1), MenuWords.NEXT_WEEK to today.plusDays(7)).forEach { (label, date) ->
-              TextButton(
-                onClick = {
-                  dialog = OpenDialog.None
-                  viewModel.reschedule(item, date)
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-              ) {
-                Text(label)
-              }
-            }
-            TextButton(onClick = { dialog = OpenDialog.PickDate }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-              Text(MenuWords.PICK_A_DATE)
-            }
-          }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = { dialog = OpenDialog.None }) { Text(MenuWords.CANCEL) } },
-      )
     OpenDialog.PickDate ->
-      PickDateDialog(
+      PickDayDialog(
+        title = item.title,
         initial = item.dueDate ?: today,
-        onPicked = { viewModel.reschedule(item, it) },
+        today = today,
+        initialTime = item.dueTime,
+        asksForTime = Reschedule.asksForTime(item),
+        onPicked = { date, time -> viewModel.reschedule(item, date, time) },
         onDismiss = { dialog = OpenDialog.None },
-        confirm = "Move",
       )
     OpenDialog.Rename -> RenameDialog(item, onRename = { viewModel.rename(item, it) }, onDismiss = { dialog = OpenDialog.None })
   }
 }
 
+/**
+ * The menu for several selected rows: Mark N done, Reschedule N, Delete N, and Clear selection, each running every
+ * row through its own path, with one Undo for all of them.
+ */
 @Composable
-private fun RenameDialog(item: Item, onRename: (String) -> Unit, onDismiss: () -> Unit) {
-  var title by remember { mutableStateOf(item.title) }
-  val save = {
-    onRename(title)
-    onDismiss()
+fun SeveralMenu(viewModel: TodoViewModel, expanded: Boolean, onClose: () -> Unit) {
+  val state by viewModel.state.collectAsStateWithLifecycle()
+  var page by remember { mutableStateOf(MenuPage.Main) }
+  var picking by remember { mutableStateOf<List<Item>?>(null) }
+  val items = state.selectedItems
+  val close = {
+    page = MenuPage.Main
+    onClose()
   }
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(MenuWords.RENAME) },
-    text = {
-      OutlinedTextField(
-        value = title,
-        onValueChange = { title = it },
-        label = { Text("Title") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { if (title.isNotBlank()) save() }),
-        modifier = Modifier.fillMaxWidth(),
-      )
-    },
-    confirmButton = { TextButton(onClick = save, enabled = title.isNotBlank()) { Text(MenuWords.RENAME) } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text(MenuWords.CANCEL) } },
+  WaypointMenu(expanded = expanded, onDismissRequest = close) {
+    if (page == MenuPage.Reschedule) {
+      RescheduleLines { choice ->
+        close()
+        val date = RowActions.dateFor(choice, viewModel.today())
+        if (date == null) picking = items else viewModel.rescheduleSeveral(date)
+      }
+    } else {
+      RowActions.forSeveral(items).forEach { action ->
+        MenuLine(RowActions.labelForSeveral(action, items.size), submenu = action == RowAction.Reschedule) {
+          when (action) {
+            RowAction.Done -> {
+              close()
+              viewModel.finishSeveral()
+            }
+            RowAction.Reschedule -> page = MenuPage.Reschedule
+            else -> {
+              close()
+              viewModel.deleteSeveral()
+            }
+          }
+        }
+      }
+      WaypointMenuDivider()
+      MenuLine(RowActions.CLEAR_SELECTION) {
+        close()
+        viewModel.clearSelection()
+      }
+    }
+  }
+  picking?.let { moving ->
+    val today = viewModel.today()
+    PickDayDialog(
+      title = PickDate.severalTitle(moving.size),
+      // No time box, so each one keeps its own time.
+      initial = moving.mapNotNull { it.dueDate }.minOrNull() ?: today,
+      today = today,
+      asksForTime = false,
+      onPicked = { date, _ -> viewModel.rescheduleSeveral(date) },
+      onDismiss = { picking = null },
+    )
+  }
+}
+
+@Composable
+private fun RescheduleLines(onPick: (RescheduleChoice) -> Unit) {
+  RescheduleChoice.entries.forEach { choice -> MenuLine(choice.label) { onPick(choice) } }
+}
+
+/** One line of a menu, 48 dp tall, with the PC's › when it opens a list of its own. */
+@Composable
+fun MenuLine(text: String, submenu: Boolean = false, onClick: () -> Unit) {
+  val colors = WaypointTheme.colors
+  DropdownMenuItem(
+    text = { Text(text, style = MaterialTheme.typography.bodyLarge) },
+    onClick = onClick,
+    trailingIcon = if (submenu) ({ Text("›", style = MaterialTheme.typography.titleLarge, color = colors.quiet) }) else null,
+    colors = MenuDefaults.itemColors(textColor = colors.text, trailingIconColor = colors.quiet),
+    contentPadding = PaddingValues(horizontal = 16.dp),
+    modifier = Modifier.heightIn(min = 48.dp),
   )
 }
 
-/** Copies the title. Android 13 and up shows its own note when something is copied, so the bar only speaks before that. */
+/** The PC's small one-field window: a title, a box, and Cancel then the main action, square and flat. */
+@Composable
+fun OneFieldDialog(
+  title: String,
+  initial: String,
+  placeholder: String,
+  confirm: String,
+  onConfirm: (String) -> Unit,
+  onDismiss: () -> Unit,
+  problemOf: (String) -> String? = { null },
+) {
+  val colors = WaypointTheme.colors
+  var text by remember { mutableStateOf(initial) }
+  var problem by remember { mutableStateOf<String?>(null) }
+  val go = {
+    problem = problemOf(text)
+    if (problem == null && text.isNotBlank()) onConfirm(text)
+  }
+  Dialog(onDismissRequest = onDismiss) {
+    Surface(color = colors.background, contentColor = colors.text, shape = RectangleShape, modifier = Modifier.border(1.dp, colors.rule)) {
+      Column(Modifier.widthIn(max = 400.dp).padding(18.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
+        WaypointField(
+          value = text,
+          onValueChange = {
+            text = it
+            problem = null
+          },
+          placeholder = placeholder,
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+          keyboardActions = KeyboardActions(onDone = { go() }),
+          modifier = Modifier.fillMaxWidth().testTag(TodoTags.DIALOG_FIELD),
+        )
+        problem?.let {
+          Text(
+            it,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.secondaryText,
+            modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+          )
+        }
+        ButtonPair(confirm = confirm, onConfirm = go, onDismiss = onDismiss, confirmEnabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+      }
+    }
+  }
+}
+
+@Composable
+private fun RenameDialog(item: Item, onRename: (String) -> Unit, onDismiss: () -> Unit) {
+  OneFieldDialog(
+    title = RowActions.RENAME,
+    initial = item.title,
+    placeholder = "Title",
+    confirm = RowActions.RENAME,
+    onConfirm = {
+      onRename(it)
+      onDismiss()
+    },
+    onDismiss = onDismiss,
+  )
+}
+
+/** The PC's New filter window: a name such as Work, and Add. A name already used is said under the box. */
+@Composable
+fun NewFilterDialog(viewModel: TodoViewModel, onDismiss: () -> Unit) {
+  val scope = rememberCoroutineScope()
+  OneFieldDialog(
+    title = TodoFilters.NEW_FILTER,
+    initial = "",
+    placeholder = TodoFilters.NAME_HINT,
+    confirm = TodoFilters.ADD,
+    problemOf = viewModel::filterProblem,
+    onConfirm = { name -> scope.launch { if (viewModel.createFilter(name) == null) onDismiss() } },
+    onDismiss = onDismiss,
+  )
+}
+
+/** A filter's own menu, from a long press on it: Remove filter, for one of the user's own. */
+@Composable
+fun FilterMenu(expanded: Boolean, onRemove: () -> Unit, onDismiss: () -> Unit) {
+  WaypointMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    MenuLine(TodoFilters.REMOVE_FILTER) {
+      onDismiss()
+      onRemove()
+    }
+  }
+}
+
+/** Copies the title, as the PC's Copy title does. Android 13 and up shows its own note, so the bar only speaks before that. */
 private fun copy(context: Context, item: Item, viewModel: TodoViewModel) {
-  context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(item.title, item.body ?: item.title))
+  context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(item.title, item.title))
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) viewModel.say(UiMessage(Messages.copied(item.title)))
 }
+
+/** For a filter's chip: what [TodoFilter] it is, for tests. */
+internal fun TodoFilter?.tagKey(): String = this?.id?.toString() ?: "all"

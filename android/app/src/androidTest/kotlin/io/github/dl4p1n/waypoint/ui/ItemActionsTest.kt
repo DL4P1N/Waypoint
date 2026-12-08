@@ -22,6 +22,8 @@ import io.github.dl4p1n.waypoint.ui.edit.EditTags
 import io.github.dl4p1n.waypoint.ui.edit.EditViewModel
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.ui.todo.ItemMenu
+import io.github.dl4p1n.waypoint.ui.common.PickDayTags
+import kotlinx.coroutines.flow.first
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
 import io.github.dl4p1n.waypoint.ui.todo.TodoRoute
@@ -110,8 +112,8 @@ class ItemActionsTest {
 
     compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
     compose.onNodeWithText("Rename").performClick()
-    compose.onNode(hasText("Made up errnd") and androidx.compose.ui.test.hasSetTextAction()).performTextClearance()
-    compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Made up errand")
+    compose.onNodeWithTag(TodoTags.DIALOG_FIELD).performTextClearance()
+    compose.onNodeWithTag(TodoTags.DIALOG_FIELD).performTextInput("Made up errand")
     compose.onNode(hasText("Rename") and hasClickAction()).performClick()
 
     compose.waitUntil(5_000) { count("Renamed to Made up errand") == 1 }
@@ -131,14 +133,14 @@ class ItemActionsTest {
   }
 
   @Test
-  fun a_done_item_offers_reopen_copy_and_delete() {
+  fun a_done_item_offers_reopen_copy_title_and_delete() {
     val item = runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errand", today)).also { repo.finish(it.id) } }
     showList()
 
     compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
 
     compose.onNodeWithText("Reopen").assertExists()
-    compose.onNodeWithText("Copy").assertExists()
+    compose.onNodeWithText("Copy title").assertExists()
     compose.onNodeWithText("Delete").assertExists()
     compose.onNodeWithText("Reschedule").assertDoesNotExist()
     compose.onNodeWithText("Reopen").performClick()
@@ -209,5 +211,52 @@ class ItemActionsTest {
 
     // With no time it's due at 9:00, so an hour before was 8:00, and it's 10:00 now.
     compose.onNodeWithText("That reminder time has already passed.").assertExists()
+  }
+
+  @Test
+  fun an_open_item_offers_the_pcs_menu_words() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errand", today)) }
+    showList()
+
+    compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
+
+    for (word in listOf("Mark done", "Reschedule", "Rename", "Edit", "Stop reminders", "Copy title", "Delete")) compose.onNodeWithText(word).assertExists()
+    compose.onNodeWithText("Mark done").performClick()
+    compose.waitUntil(5_000) { find(item.id).done }
+  }
+
+  @Test
+  fun pick_a_date_moves_an_item_to_the_day_and_time_picked() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errand", today)) }
+    showList()
+
+    compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
+    compose.onNodeWithText("Reschedule").performClick()
+    compose.onNodeWithText("Pick a date...").performClick()
+    compose.onNodeWithTag(PickDayTags.day(today.plusDays(4))).performClick()
+    compose.onNodeWithTag(PickDayTags.TIME).performTextInput("half past")
+    compose.onNode(hasText("Move") and hasClickAction()).performClick()
+    compose.onNodeWithText("Try a time like 5:30 PM.").assertExists()
+
+    compose.onNodeWithTag(PickDayTags.TIME).performTextClearance()
+    compose.onNodeWithTag(PickDayTags.TIME).performTextInput("5:30 pm")
+    compose.onNode(hasText("Move") and hasClickAction()).performClick()
+
+    compose.waitUntil(5_000) { find(item.id).dueDate == today.plusDays(4) }
+    assertEquals(LocalTime.of(17, 30), find(item.id).dueTime)
+    compose.waitUntil(5_000) { count("Moved Made up errand to Fri, Nov 6 5:30 PM") == 1 }
+  }
+
+  @Test
+  fun the_edit_screen_adds_steps_by_hand() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Deadline, "Made up essay", today)) }
+    val viewModel = EditViewModel(repo, bus, item.id)
+    compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = {}) } }
+
+    compose.onNodeWithTag(EditTags.STEP).performScrollTo().performTextInput("Make an outline")
+    compose.onNodeWithTag(EditTags.ADD_STEP).performClick()
+
+    compose.waitUntil(5_000) { runBlocking { repo.observeList().first() }.any { it.parentItemId == item.id && it.title == "Make an outline" } }
+    compose.waitUntil(5_000) { count("Make an outline") == 1 }
   }
 }

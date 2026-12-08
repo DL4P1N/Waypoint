@@ -5,11 +5,31 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
-/** A day's heading on To do and the rows under it. Steps are listed under their parent, not on their own. */
-data class ItemGroup(val label: String, val rows: List<ItemRow>)
+/**
+ * A day's heading on To do and the rows under it, split as on the PC: first what happens at a time (Scheduled), then
+ * what's to do. Steps are listed under their parent, not on their own.
+ */
+data class ItemGroup(val label: String, val scheduled: List<ItemRow>, val todo: List<ItemRow>) {
+  /** Every row of the day, scheduled first. */
+  val rows: List<ItemRow> get() = scheduled + todo
 
-/** A row on To do, with its steps indented under it. */
-data class ItemRow(val item: Item, val steps: List<Item> = emptyList())
+  /** "Scheduled" shows over the day's scheduled rows whenever there are any. */
+  val showsScheduledHeading: Boolean get() = scheduled.isNotEmpty()
+
+  /** "To do" only earns its place when there's a schedule to tell it apart from. */
+  val showsTodoHeading: Boolean get() = scheduled.isNotEmpty() && todo.isNotEmpty()
+}
+
+/** A row on To do, with its steps indented under it. [steps] is all of them, in the order they were added. */
+data class ItemRow(val item: Item, val steps: List<Item> = emptyList()) {
+  private val openSteps: List<Item> get() = steps.filter { !it.done }
+
+  /** Only the next open step shows, so a big item stays one small thing. Done ones stay, to be unchecked. */
+  val shownSteps: List<Item> get() = steps.filter { it.done } + openSteps.take(1)
+
+  /** "2 more after this", under the next step, or null when it's the last one. */
+  val moreSteps: String? get() = (openSteps.size - 1).takeIf { it > 0 }?.let { "$it more after this" }
+}
 
 /** How To do is ordered and grouped, ported from the PC's ItemGroups. */
 object ItemGroups {
@@ -59,23 +79,48 @@ object ItemGroups {
   /** "Hide 2 done", or "Hide done" when there are none. */
   fun hideDoneLabel(count: Int): String = if (count > 0) "Hide $count done" else "Hide done"
 
-  /** Groups items by day in [order], keeping steps with their parent. */
+  /**
+   * Whether something happens at a time rather than being due: a reminder, an exam or an event. These go under the
+   * day's "Scheduled" heading, before its to-dos.
+   */
+  fun isScheduled(item: Item): Boolean = item.kind == ItemKind.Reminder || item.kind == ItemKind.Exam || item.kind == ItemKind.Event
+
+  /** Scheduled rows: open before done, then by when they happen. */
+  private val scheduledOrder: Comparator<Item> =
+    compareBy<Item> { it.done }.thenBy { it.dueDate == null }.thenBy { it.dueDate }.thenBy { it.dueTime ?: LocalTime.MAX }.thenBy { it.dueTime == null }.thenBy { it.id }
+
+  /** Groups items by day in [order], scheduled ones first in each day, keeping steps with their parent. */
   fun byDay(items: List<Item>, today: LocalDate): List<ItemGroup> {
     val steps = items.filter { it.parentItemId != null }.groupBy { it.parentItemId }
     return items
       .filter { it.parentItemId == null }
       .sortedWith(order)
       .groupBy { dayLabel(it.dueDate, today) }
-      .map { (label, list) -> ItemGroup(label, list.map { ItemRow(it, steps[it.id].orEmpty().sortedBy(Item::id)) }) }
+      .map { (label, list) ->
+        val rows = list.map { ItemRow(it, steps[it.id].orEmpty().sortedBy(Item::id)) }
+        ItemGroup(label, rows.filter { isScheduled(it.item) }.sortedWith(compareBy(scheduledOrder) { it.item }), rows.filterNot { isScheduled(it.item) })
+      }
   }
 
-  /** The line under a row's title: its time, how often it comes back, and whether it keeps reminding. */
+  /**
+   * The line under a row's title, as on the PC: the kind for anything but a task or deadline, then its time (with
+   * when it ends), then how often it comes back. "Event  ·  2:00 PM to 3:00 PM".
+   */
   fun rowDetail(item: Item): String =
     listOfNotNull(
+      item.kind.name.takeIf { item.kind != ItemKind.Task && item.kind != ItemKind.Deadline },
       item.dueTime?.let { start -> item.endTime?.let { "${Formats.time(start)} to ${Formats.time(it)}" } ?: Formats.time(start) },
       item.recurrence?.label,
-      item.repeatMinutes?.let { "Keeps reminding until done" },
     ).joinToString("  ·  ")
+
+  /**
+   * What TalkBack says for a row: its title, what's under it, and Overdue for something open from before today,
+   * which the eye gets from the group's heading.
+   */
+  fun spokenName(item: Item, today: LocalDate): String {
+    val overdue = if (!item.done && item.dueDate != null && item.dueDate.isBefore(today)) dayLabel(item.dueDate, today) else null
+    return listOfNotNull(item.title, rowDetail(item).replace("  ·  ", ", ").ifEmpty { null }, overdue).joinToString(", ")
+  }
 
   /** When an item is due, using the default time if it has none. */
   fun dueMoment(date: LocalDate, time: LocalTime?): LocalDateTime = date.atTime(time ?: ReminderPlan.DEFAULT_TIME)
