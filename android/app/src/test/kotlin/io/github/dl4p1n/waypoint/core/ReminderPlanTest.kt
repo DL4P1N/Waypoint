@@ -104,14 +104,14 @@ class ReminderPlanTest {
   }
 
   @Test
-  fun the_card_offers_done_except_on_an_exam() {
+  fun the_card_offers_done_on_what_can_be_finished_or_keeps_reminding_as_on_the_pc() {
     assertTrue(ItemRules.cardHasDone(Item(1, ItemKind.Reminder, "a")))
     assertTrue(ItemRules.cardHasDone(Item(1, ItemKind.Task, "a")))
     assertTrue(ItemRules.cardHasDone(Item(1, ItemKind.Deadline, "a")))
     assertFalse(ItemRules.cardHasDone(Item(1, ItemKind.Event, "a")))
-    assertTrue(ItemRules.cardHasDone(Item(1, ItemKind.Event, "a", recurrence = Recurrence(RecurrenceUnit.Week))))
+    assertFalse(ItemRules.cardHasDone(Item(1, ItemKind.Event, "a", recurrence = Recurrence(RecurrenceUnit.Week))))
     assertFalse(ItemRules.cardHasDone(Item(1, ItemKind.Exam, "a")))
-    assertFalse(ItemRules.cardHasDone(Item(1, ItemKind.Exam, "a", repeatMinutes = 30)))
+    assertTrue(ItemRules.cardHasDone(Item(1, ItemKind.Exam, "a", repeatMinutes = 30)))
   }
 
   @Test

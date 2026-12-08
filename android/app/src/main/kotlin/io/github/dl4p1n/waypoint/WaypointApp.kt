@@ -7,19 +7,31 @@ import io.github.dl4p1n.waypoint.alarms.ReminderAlarms
 import io.github.dl4p1n.waypoint.alarms.ReminderNotifier
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.cards.CardRepository
+import io.github.dl4p1n.waypoint.data.session.SessionRepository
+import java.time.LocalDateTime
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Holds the one database and repository the app, its alarms and its notifications share. */
 class WaypointApp : Application() {
   val database: WaypointDatabase by lazy { WaypointDatabase.open(this) }
 
-  val alarms: ReminderAlarms by lazy { ReminderAlarms(this) { repository.nextReminderAt() } }
+  val alarms: ReminderAlarms by lazy {
+    ReminderAlarms(this, nextReminder = { nextWake() }, onCleared = { ids -> scope.launch { cards.closed(ids) } })
+  }
 
   val repository: TodoRepository by lazy { TodoRepository(database, TodoRepository.systemNow, alarms) }
+
+  /** Start sessions and saved spots. Start them from anywhere with ui.session.Sessions. */
+  val sessions: SessionRepository by lazy { SessionRepository(database, TodoRepository.systemNow, repository, alarms) }
+
+  /** What reminder cards' buttons do. */
+  val cards: CardRepository by lazy { CardRepository(database, TodoRepository.systemNow, repository, sessions, alarms) }
 
   val notifier: ReminderNotifier by lazy { ReminderNotifier(this) }
 
@@ -31,11 +43,22 @@ class WaypointApp : Application() {
   /** Work that outlives a screen or a broadcast, such as sending reminders. */
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-  /** Sends any reminders that are due, missed ones included. Firing them sets the alarm for the next. */
+  /**
+   * Sends any reminders that are due, missed ones included, holds cards with Start that were left up for half an
+   * hour, and says when a two-minute try is up. Then the alarm is set for whichever comes next.
+   */
   suspend fun catchUp() {
     val fired = repository.fireDue()
-    notifier.show(fired, repository.now().toLocalDate())
+    fired.forEach { cards.shown(it) }
+    notifier.show(fired, repository.now())
+    cards.holdUnanswered()
+    sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
+    alarms.rearm()
   }
+
+  /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
+  private suspend fun nextWake(): LocalDateTime? =
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt()).minOrNull()
 
   companion object {
     fun of(context: Context): WaypointApp = context.applicationContext as WaypointApp

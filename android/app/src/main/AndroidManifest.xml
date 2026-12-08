@@ -26,6 +26,25 @@
             </intent-filter>
         </activity>
 
+        <!-- A reminder's whole card, opened from its notification. It stands apart from the To do screens, so
+             answering it goes back to whatever was open. -->
+        <activity
+            android:name=".ui.card.ReminderCardActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="" />
+
+        <activity
+            android:name=".ui.session.SessionActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <activity
+            android:name=".ui.session.SaveSpotActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".alarms.ReminderReceiver"
             android:exported="false" />
