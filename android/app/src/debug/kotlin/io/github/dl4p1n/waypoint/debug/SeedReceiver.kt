@@ -11,6 +11,8 @@ import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.RecurrenceUnit
 import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
+import io.github.dl4p1n.waypoint.data.Now
+import io.github.dl4p1n.waypoint.data.NotesRepository
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Debug builds only. Fills To do with made-up items for screenshots, or empties it:
+ * Debug builds only. Fills To do (and, in demo, Notes) with made-up items for screenshots, or empties it:
  * adb shell am broadcast -n io.github.dl4p1n.waypoint/.debug.SeedReceiver --es mode seed|clear
  */
 class SeedReceiver : BroadcastReceiver() {
@@ -64,6 +66,7 @@ class SeedReceiver : BroadcastReceiver() {
     repo.add(item(ItemKind.Task, "Pick up stamps", null))
     lists(app)
     todoExtras(app)
+    notes(app)
   }
 
   /**
@@ -95,6 +98,29 @@ class SeedReceiver : BroadcastReceiver() {
     repo.add(Item(0, ItemKind.Task, "Send the made up weekly report", today.plusDays(1), filterId = work.id))
     repo.add(Item(0, ItemKind.Task, "Book the team room", null, filterId = work.id))
   }
+
+  /** A few made-up notes, one in a folder inside another. */
+  private suspend fun notes(app: WaypointApp) {
+    val notes = NotesRepository(app.database, Now { app.repository.now() })
+    val school = notes.createFolder("School", null).id
+    val psych = notes.createFolder("Psych 101", school).id
+    notes.create(
+      "Chapter 6 reading",
+      lines(
+        "## Memory", "", "Three stages:", "", "1. Encoding", "2. Storage", "3. Retrieval", "",
+        "> Sleep helps **storage** more than cramming.", "", "- [ ] Make flash cards", "- [ ] Ask about the *spacing effect* in class",
+      ),
+      psych,
+    )
+    notes.create("Soup to try", lines("Lentils, carrots, an onion and some cumin. Simmer about 30 minutes."), null)
+    notes.create(
+      "Hike packing ideas",
+      lines("# Hike packing ideas", "", "- Water, two bottles", "- Trail mix", "- Rain jacket", "", "- [ ] Charge the phone", "- [x] Find the map"),
+      null,
+    )
+  }
+
+  private fun lines(vararg text: String) = text.joinToString("\n", postfix = "\n")
 
   private suspend fun seed(app: WaypointApp) {
     val repo = app.repository

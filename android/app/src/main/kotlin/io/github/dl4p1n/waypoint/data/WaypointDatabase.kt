@@ -32,6 +32,8 @@ import io.github.dl4p1n.waypoint.data.session.SessionEntity
       ListEntity::class,
       ListEntryEntity::class,
       TodoFilterEntity::class,
+      NoteEntity::class,
+      NoteFolderEntity::class,
       // Keep tombstones last, so clearing every table doesn't leave the others' tombstones behind.
       TombstoneEntity::class,
     ],
@@ -57,8 +59,12 @@ abstract class WaypointDatabase : RoomDatabase() {
 
   abstract fun tombstones(): TombstoneDao
 
+  abstract fun notes(): NoteDao
+
+  abstract fun noteFolders(): NoteFolderDao
+
   companion object {
-    const val VERSION = 5
+    const val VERSION = 6
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =
