@@ -137,12 +137,19 @@ fun DeleteFolderDialog(folder: String, notes: Int, parent: String?, onChoice: (N
     onDismissRequest = onDismiss,
     shape = RectangleShape,
     containerColor = WaypointTheme.colors.surface,
-    title = { Text("Delete $folder?", style = MaterialTheme.typography.titleMedium) },
+    title = { Text("Delete folder", style = MaterialTheme.typography.titleMedium) },
     text = {
-      Text(
-        if (one) "Delete $folder? It has 1 note. Where should it go?" else "Delete $folder? It has $notes notes. Where should they go?",
-        style = MaterialTheme.typography.bodyLarge,
-      )
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          if (one) "Delete $folder? It has 1 note. Where should it go?" else "Delete $folder? It has $notes notes. Where should they go?",
+          style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+          "Notes are never deleted with a folder. Folders inside it move up a level.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = WaypointTheme.colors.secondaryText,
+        )
+      }
     },
     confirmButton = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
