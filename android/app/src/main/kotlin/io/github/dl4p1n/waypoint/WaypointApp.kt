@@ -7,6 +7,7 @@ import io.github.dl4p1n.waypoint.alarms.ReminderAlarms
 import io.github.dl4p1n.waypoint.alarms.ReminderNotifier
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.ui.settings.LookStore
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,9 @@ class WaypointApp : Application() {
   val notifier: ReminderNotifier by lazy { ReminderNotifier(this) }
 
   val settings: Settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
+
+  /** The accent theme, which the whole app follows as soon as it changes. */
+  val look: LookStore by lazy { LookStore(getSharedPreferences("settings", MODE_PRIVATE)) }
 
   /** The messages every screen shows on To do's bar. */
   val messages = MessageBus()

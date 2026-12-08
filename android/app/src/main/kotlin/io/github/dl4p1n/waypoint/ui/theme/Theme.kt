@@ -7,16 +7,15 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-
-private val colors = WaypointColors()
 
 /**
  * Material's colour slots, filled from the palette so plain Material parts look like the PC: the main button is the
  * accent with black text, cards and menus are the flat surface, and nothing gets a tinted shadow.
  */
-private val WaypointColorScheme =
+private fun waypointColorScheme(colors: WaypointColors) =
   darkColorScheme(
     primary = colors.accent,
     onPrimary = colors.onAccent,
@@ -73,11 +72,16 @@ val WaypointShapes =
 /** The PC's one rounded corner: the ⋯ button's press fill and a selected row's fill. */
 val PressShape = RoundedCornerShape(4.dp)
 
-/** Dark only, like the PC: there's no light theme and no wallpaper colours. */
+/**
+ * Dark only, like the PC: there's no light theme and no wallpaper colours. [accent] is the PC's accent theme, picked
+ * in Settings, Look; changing it recolours everything at once. Gray is the default.
+ */
 @Composable
-fun WaypointTheme(content: @Composable () -> Unit) {
+fun WaypointTheme(accent: AccentTheme = AccentTheme.Default, content: @Composable () -> Unit) {
+  val colors = remember(accent) { accent.colors() }
+  val scheme = remember(colors) { waypointColorScheme(colors) }
   CompositionLocalProvider(LocalWaypointColors provides colors) {
-    MaterialTheme(colorScheme = WaypointColorScheme, typography = Typography, shapes = WaypointShapes, content = content)
+    MaterialTheme(colorScheme = scheme, typography = Typography, shapes = WaypointShapes, content = content)
   }
 }
 
