@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.github.dl4p1n.waypoint.alarms.ReminderAlarms
 import io.github.dl4p1n.waypoint.alarms.ReminderNotifier
+import io.github.dl4p1n.waypoint.backup.Backups
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.ui.settings.LookStore
@@ -29,6 +30,9 @@ class WaypointApp : Application() {
   /** The accent theme, which the whole app follows as soon as it changes. */
   val look: LookStore by lazy { LookStore(getSharedPreferences("settings", MODE_PRIVATE)) }
 
+  /** Back up now, Restore, and the daily copies kept on the phone. */
+  val backups: Backups by lazy { Backups(this, database, TodoRepository.systemNow, afterRestore = { alarms.rearm() }) }
+
   /** The messages every screen shows on To do's bar. */
   val messages = MessageBus()
 
@@ -39,6 +43,7 @@ class WaypointApp : Application() {
   suspend fun catchUp() {
     val fired = repository.fireDue()
     notifier.show(fired, repository.now().toLocalDate())
+    backups.backUpIfDue()
   }
 
   companion object {

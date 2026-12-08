@@ -20,7 +20,8 @@ object SettingsTags {
 
 /**
  * The PC's Settings sections that have a place on the phone, in the PC's order, with About last. Each section is its
- * own file in this package, so several people can add rows at once without touching each other's work. The PC's
+ * own file in this package, so several people can add rows at once without touching each other's work. Backup sits
+ * before About: the PC has Back up now and Restore in its tray menu, and the phone has no tray. The PC's
  * Notes folder, Discord and Connections sections aren't here: the phone keeps notes inside the app and never goes
  * online.
  */
@@ -31,6 +32,7 @@ private val sections: List<@Composable () -> Unit> =
     { ClassesSection() },
     { BedtimeSection() },
     { FeedbackSection() },
+    { BackupSection() },
     { AboutSection() },
   )
 
