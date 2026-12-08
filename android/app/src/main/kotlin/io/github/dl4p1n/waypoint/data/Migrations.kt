@@ -55,7 +55,31 @@ object Migrations {
       }
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS)
+  /**
+   * Version 4: the Lists page's own lists and their entries, with the PC's columns. Shopping needs no table: its
+   * entries are items of kind Shopping.
+   */
+  val LISTS =
+    object : Migration(3, 4) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          "CREATE TABLE IF NOT EXISTS `lists` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL COLLATE NOCASE, " +
+            "`created_at` TEXT NOT NULL, `archived_at` TEXT, `position` INTEGER, `uid` TEXT NOT NULL DEFAULT '', " +
+            "`changed_at` TEXT NOT NULL DEFAULT '')"
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_lists_name` ON `lists` (`name`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_lists_uid` ON `lists` (`uid`)")
+        db.execSQL(
+          "CREATE TABLE IF NOT EXISTS `list_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `list_id` INTEGER NOT NULL, " +
+            "`text` TEXT NOT NULL, `done` INTEGER NOT NULL, `done_at` TEXT, `added_at` TEXT NOT NULL, `removed_at` TEXT, " +
+            "`position` INTEGER, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_list_entries_list_id` ON `list_entries` (`list_id`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_list_entries_uid` ON `list_entries` (`uid`)")
+      }
+    }
+
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS)
 
   private fun columns(db: SupportSQLiteDatabase, table: String): Set<String> =
     db.query("PRAGMA table_info(`$table`)").use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) } }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.github.dl4p1n.waypoint.alarms.ReminderAlarms
 import io.github.dl4p1n.waypoint.alarms.ReminderNotifier
+import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.cards.CardRepository
@@ -32,6 +33,9 @@ class WaypointApp : Application() {
 
   /** What reminder cards' buttons do. */
   val cards: CardRepository by lazy { CardRepository(database, TodoRepository.systemNow, repository, sessions, alarms) }
+
+  /** The Lists page's data: Shopping and the user's own lists. Other pages can read observeSummaries() from it. */
+  val lists: ListsRepository by lazy { ListsRepository(database, repository, TodoRepository.systemNow) }
 
   val notifier: ReminderNotifier by lazy { ReminderNotifier(this) }
 

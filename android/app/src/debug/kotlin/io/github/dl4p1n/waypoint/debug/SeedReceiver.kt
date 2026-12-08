@@ -6,11 +6,13 @@ import android.content.Intent
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.Lists
 import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.RecurrenceUnit
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -58,6 +60,7 @@ class SeedReceiver : BroadcastReceiver() {
     repo.add(item(ItemKind.Reminder, "Pay the phone bill", 12, LocalTime.of(9, 0)).copy(recurrence = Recurrence(RecurrenceUnit.Month)))
     repo.add(item(ItemKind.Task, "Plan a weekend walk", null))
     repo.add(item(ItemKind.Task, "Pick up stamps", null))
+    lists(app)
   }
 
   private suspend fun seed(app: WaypointApp) {
@@ -76,5 +79,16 @@ class SeedReceiver : BroadcastReceiver() {
     repo.add(item(ItemKind.Exam, "Made up biology midterm", 9, LocalTime.of(10, 0)))
     repo.add(item(ItemKind.Task, "Plan a weekend walk", null))
     repo.add(item(ItemKind.Task, "Pick up stamps", null))
+    lists(app)
+  }
+
+  /** Shopping and two made-up lists, one with things checked, so Start over shows. */
+  private suspend fun lists(app: WaypointApp) {
+    val lists = app.lists
+    lists.addToList(Lists.SHOPPING, listOf("Oat milk", "Bananas", "Dish soap"))
+    lists.addToList("Packing", listOf("Sunscreen", "Phone charger", "Rain jacket", "Water bottle"))
+    lists.addToList("Morning routine", listOf("Make the bed", "Drink a glass of water", "Stretch for five minutes"))
+    val packing = lists.observeOverview().first().first { it.name == "Packing" }
+    packing.entries.take(2).forEach { lists.setDone(it, true) }
   }
 }
