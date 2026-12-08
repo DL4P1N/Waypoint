@@ -41,7 +41,13 @@ android {
   }
 
   // The exported schemas, so migration tests can build each old version of the database.
-  sourceSets { getByName("androidTest") { assets.directories.add("$projectDir/schemas") } }
+  sourceSets {
+    getByName("androidTest") { assets.directories.add("$projectDir/schemas") }
+    // The calendar rules shared with the PC app, packed as assets: rules.json and windows-zones.json.
+    getByName("main") { assets.directories.add(rootDir.resolve("../shared/calendar/runtime").canonicalPath) }
+    // JVM tests read the very same shared files the PC tests read, from the repo, not a copy.
+    getByName("test") { resources.directories.add(rootDir.resolve("../shared/calendar").canonicalPath) }
+  }
 
   testOptions {
     // The logic tests run on the JVM and never touch Android classes, so a stray call fails loudly.
@@ -101,6 +107,8 @@ dependencies {
 
   // Navigation
   implementation(libs.kotlinx.serialization.core)
+  // Reads the shared calendar rules (approved in docs/general-calendar-plan.md, decision 1)
+  implementation(libs.kotlinx.serialization.json)
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
