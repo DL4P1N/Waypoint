@@ -52,6 +52,9 @@ class NoteEditorViewModel(
   private var saving: Job? = null
   private val writes = Mutex()
 
+  /** Set once the note is deleted, so nothing typed or still waiting saves it again as a new note. */
+  private var deleted = false
+
   init {
     viewModelScope.launch {
       val note = if (noteId > 0) repo.find(noteId) else null
@@ -86,6 +89,7 @@ class NoteEditorViewModel(
 
   private suspend fun write(title: String, body: String) {
     writes.withLock {
+      if (deleted) return
       if (title == savedTitle && body == savedBody) {
         if (id != 0L) saved = true
         return
@@ -116,11 +120,8 @@ class NoteEditorViewModel(
       saving?.cancel()
       save()
       val note = if (id != 0L) repo.delete(id) else null
+      deleted = true
       if (note != null) bus.say(NoteMessage("Deleted ${note.title}") { repo.restore(note) })
-      id = 0
-      savedTitle = ""
-      savedBody = ""
-      editor = EditorState("", raw = raw, onEdited = {})
       then()
     }
   }
@@ -149,6 +150,7 @@ class NoteEditorViewModel(
 
   override fun onCleared() {
     saving?.cancel()
+    if (deleted) return
     val body = editor?.markdown ?: return
     val title = title
     outlive.launch { write(title, body) }

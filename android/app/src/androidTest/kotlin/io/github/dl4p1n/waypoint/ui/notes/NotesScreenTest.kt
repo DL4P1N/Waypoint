@@ -14,7 +14,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.NotesRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
@@ -161,5 +165,29 @@ class NotesScreenTest {
     compose.onNodeWithText("Show formatted").performClick()
     compose.onNodeWithText("Show Markdown").assertIsDisplayed()
     assertEquals("Some **bold** words", body(id))
+  }
+
+  @Test
+  fun a_deleted_note_stays_deleted_when_its_editor_closes() {
+    val id = note("Made up errands", "Stamps")
+    val store = ViewModelStore()
+    val factory =
+      object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+          NoteEditorViewModel(repo, bus, id, null, CoroutineScope(SupervisorJob() + Dispatchers.Main), pause = 50) as T
+      }
+    lateinit var viewModel: NoteEditorViewModel
+    InstrumentationRegistry.getInstrumentation().runOnMainSync { viewModel = ViewModelProvider(store, factory)[NoteEditorViewModel::class.java] }
+    compose.waitUntil(5_000) { viewModel.editor != null }
+
+    var closed = false
+    InstrumentationRegistry.getInstrumentation().runOnMainSync { viewModel.delete { closed = true } }
+    compose.waitUntil(5_000) { closed }
+    InstrumentationRegistry.getInstrumentation().runOnMainSync { store.clear() }
+    compose.waitForIdle()
+    Thread.sleep(300)
+
+    assertEquals(emptyList<String>(), runBlocking { repo.observeRows().first().map { it.title } })
   }
 }
