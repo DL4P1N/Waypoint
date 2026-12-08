@@ -48,4 +48,22 @@ class MigrationTest {
     assertEquals(0, MigrationTesting.rows(db, "SELECT * FROM tombstones").size)
     db.close()
   }
+
+  @Test
+  fun version_3_adds_notes_and_folders_ready_for_sync_and_keeps_items() {
+    val db = MigrationTesting.upgrade(migrations, from = 2) { old ->
+      old.execSQL("INSERT INTO items (id, kind, title, done, canceled, uid, changed_at) VALUES (1, 'Task', 'Made up errand', 0, 0, 'u1', 't1')")
+    }
+    // The app puts the sync triggers in place each time it opens the database.
+    Sync.installTriggers(db)
+    db.execSQL("INSERT INTO note_folders (name, position, created_at) VALUES ('Made up class', 0, '2026-12-08T09:00:00')")
+    db.execSQL("INSERT INTO notes (title, body, folder_id, created_at) VALUES ('Made up note', 'Line one', 1, '2026-12-08T09:00:00')")
+    for (table in listOf("notes", "note_folders")) {
+      val row = MigrationTesting.rows(db, "SELECT uid, changed_at FROM $table").single()
+      assertTrue("$table uid ${row["uid"]}", uuid.matches(row["uid"]!!))
+      assertTrue("$table changed_at ${row["changed_at"]}", utc.matches(row["changed_at"]!!))
+    }
+    assertEquals(listOf("Made up errand"), MigrationTesting.rows(db, "SELECT title FROM items").map { it["title"] })
+    db.close()
+  }
 }

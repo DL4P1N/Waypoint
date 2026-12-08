@@ -22,7 +22,28 @@ object Migrations {
       }
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY)
+  /** Version 3: notes and their folders, kept as the PC keeps them, ready for sync. */
+  val NOTES =
+    object : Migration(2, 3) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          "CREATE TABLE IF NOT EXISTS `notes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, " +
+            "`body` TEXT NOT NULL, `folder_id` INTEGER, `created_at` TEXT NOT NULL, `edited_at` TEXT, " +
+            "`uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_folder_id` ON `notes` (`folder_id`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_notes_uid` ON `notes` (`uid`)")
+        db.execSQL(
+          "CREATE TABLE IF NOT EXISTS `note_folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+            "`parent_id` INTEGER, `position` INTEGER NOT NULL, `created_at` TEXT NOT NULL, " +
+            "`uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_folders_parent_id` ON `note_folders` (`parent_id`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_note_folders_uid` ON `note_folders` (`uid`)")
+      }
+    }
+
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, NOTES)
 
   /**
    * Adds uid and changed_at to a table that has rows already, giving each row its own new uid. Use it in the

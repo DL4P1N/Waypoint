@@ -23,7 +23,7 @@ import java.util.UUID
  */
 object Sync {
   /** Every table of the user's data. Each one gets the triggers below when the database opens. */
-  val TABLES: List<String> = listOf("items", "reminders", "item_history")
+  val TABLES: List<String> = listOf("items", "reminders", "item_history", "notes", "note_folders")
 
   /** A uid made in Kotlin, for code that needs to know a new row's uid before it's saved. */
   fun newUid(): String = UUID.randomUUID().toString()
