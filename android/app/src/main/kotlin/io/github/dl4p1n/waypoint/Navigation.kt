@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import io.github.dl4p1n.waypoint.ui.todo.CaptureBar
 import io.github.dl4p1n.waypoint.ui.todo.TodoRoute
 import io.github.dl4p1n.waypoint.ui.todo.TodoViewModel
 
@@ -21,7 +22,7 @@ fun MainNavigation() {
       entryProvider {
         entry<Main> {
           val todo = viewModel { TodoViewModel(app.repository, app.settings) }
-          TodoRoute(todo, onOpen = {})
+          TodoRoute(todo, onOpen = {}, bottomBar = { CaptureBar(onAdd = todo::capture) })
         }
       },
   )

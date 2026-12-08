@@ -2,10 +2,12 @@ package io.github.dl4p1n.waypoint.ui.todo
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.dl4p1n.waypoint.core.CaptureResult
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemGroup
 import io.github.dl4p1n.waypoint.core.ItemGroups
 import io.github.dl4p1n.waypoint.core.Messages
+import io.github.dl4p1n.waypoint.core.QuickCapture
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
@@ -93,6 +95,26 @@ class TodoViewModel(private val repository: TodoRepository, private val prefs: L
     viewModelScope.launch {
       if (repository.reopen(item.id)) {
         say(UiMessage(Messages.reopened(item.title)) { repository.finish(item.id) })
+      }
+    }
+
+  /**
+   * Quick capture: reads the line on the phone and adds what it makes, saying so in the PC's words. Returns false
+   * when the line can't be used yet, so it stays in the box with a hint.
+   */
+  fun capture(text: String): Boolean =
+    when (val result = QuickCapture.parse(text, repository.now())) {
+      CaptureResult.Empty -> false
+      is CaptureResult.Hint -> {
+        say(UiMessage(result.message))
+        false
+      }
+      is CaptureResult.Added -> {
+        viewModelScope.launch {
+          val added = repository.add(result.capture.toItem())
+          say(UiMessage(result.capture.confirmation) { repository.delete(added.id) })
+        }
+        true
       }
     }
 
