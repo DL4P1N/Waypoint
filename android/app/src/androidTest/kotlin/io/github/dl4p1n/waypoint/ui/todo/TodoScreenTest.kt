@@ -8,7 +8,9 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -267,7 +269,7 @@ class TodoScreenTest {
     compose.onNodeWithTag(TodoTags.filter("all")).performClick()
     compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
     compose.onNodeWithText("Move to filter").performClick()
-    compose.onNodeWithText("personal stuff").performClick()
+    compose.onNode(hasText("personal stuff") and hasAnyAncestor(isPopup())).performClick()
 
     compose.waitUntil(5_000) { find(item.id).filterId != null }
     compose.waitUntil(5_000) { count("Moved Made up report to personal stuff") == 1 }
