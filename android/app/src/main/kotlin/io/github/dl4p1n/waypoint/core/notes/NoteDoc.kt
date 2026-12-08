@@ -52,8 +52,10 @@ data class LineChange(val start: Int, val removed: Int, val inserted: List<Edito
  * The formatted note editor's document, without any screen: its lines, the caret, and every edit the PC's editor
  * makes (MarkdownBox.Editing.cs). Typing, Enter and Backspace, the typed Markdown shortcuts, the toolbar's commands,
  * check boxes, links, and undo. [markdown] writes the note back, each untouched line exactly as it was read.
+ *
+ * With [raw], it's Show Markdown instead: each line of the note is a line of plain text, typed and kept as it is.
  */
-class NoteDoc(markdown: String) {
+class NoteDoc(markdown: String, val raw: Boolean = false) {
   private var nextId = 1L
   private val all = ArrayList<EditorLine>()
   val lines: List<EditorLine>
@@ -89,12 +91,25 @@ class NoteDoc(markdown: String) {
     private set
 
   init {
-    val loaded = MarkdownLines.parse(markdown)
-    newline = loaded.newline
-    for (block in loaded.blocks) {
-      val line = EditorLine(nextId++, block.info, block.segments, block.text)
-      line.markdown = block.info.source
-      all.add(line)
+    if (raw) {
+      val pieces = markdown.split('\n')
+      newline = if (pieces.size > 1 && pieces[0].endsWith('\r')) "\r\n" else "\n"
+      for ((i, piece) in pieces.withIndex()) {
+        val last = i == pieces.size - 1
+        val text = if (!last && piece.endsWith('\r')) piece.dropLast(1) else piece
+        val ending = if (last) "" else if (piece.endsWith('\r')) "\r\n" else "\n"
+        val line = EditorLine(nextId++, LineInfo(kind = LineKind.Text, verbatim = true, source = text, ending = ending), listOf(Segment(text)))
+        line.markdown = text
+        all.add(line)
+      }
+    } else {
+      val loaded = MarkdownLines.parse(markdown)
+      newline = loaded.newline
+      for (block in loaded.blocks) {
+        val line = EditorLine(nextId++, block.info, block.segments, block.text)
+        line.markdown = block.info.source
+        all.add(line)
+      }
     }
   }
 
@@ -123,7 +138,7 @@ class NoteDoc(markdown: String) {
       if (i > 0) {
         val previous = all[i - 1]
         out.append(previous.info.ending?.takeIf { it.isNotEmpty() } ?: newline)
-        if (previousMarkdown.isNotBlank() && written.isNotBlank() &&
+        if (!raw && previousMarkdown.isNotBlank() && written.isNotBlank() &&
           (MarkdownLines.needsBlank(previous.info, line.info, written) || MarkdownLines.needsBlankAbove(previous.info, line.info))
         ) {
           out.append(previous.info.hiddenBlank?.takeIf { it.isNotEmpty() } ?: newline)
@@ -139,6 +154,7 @@ class NoteDoc(markdown: String) {
     val line = all[index]
     line.markdown?.let { return it }
     linesWritten++
+    if (raw) return line.text.also { line.markdown = it }
     val info = line.info
     val written = MarkdownLines.write(info, line.segments, line.code) { level -> parentItem(index, level) }
     var markdown = if (info.source != null && written == info.fresh) info.source else written
@@ -381,6 +397,7 @@ class NoteDoc(markdown: String) {
     val from = start.coerceIn(0, line.text.length)
     val to = end.coerceIn(from, line.text.length)
     when {
+      raw -> typeRaw(index, from, to, text)
       line.info.kind == LineKind.Code -> typeCode(index, from, to, text)
       !line.info.kind.isTextLike -> return
       text == "\n" -> {
@@ -389,6 +406,29 @@ class NoteDoc(markdown: String) {
       }
       text.contains('\n') -> paste(index, from, to, text)
       else -> type(index, from, to, text)
+    }
+  }
+
+  /** Typing in Show Markdown: plain text, and a new line splits the line. */
+  private fun typeRaw(index: Int, start: Int, end: Int, text: String) {
+    val line = all[index]
+    if (!text.contains('\n')) {
+      val typed = line.text.substring(0, start) + text + line.text.substring(end)
+      replaceLine(index, line.with(segments = listOf(Segment(typed))), Caret(index, start + text.length))
+      return
+    }
+    edit {
+      val parts = text.split('\n')
+      val after = line.text.substring(end)
+      var at = index
+      all[at] = line.with(info = line.info.copy(ending = null), segments = listOf(Segment(line.text.substring(0, start) + parts[0])))
+      for (k in 1 until parts.size) {
+        val last = k == parts.size - 1
+        at++
+        val info = LineInfo(kind = LineKind.Text, verbatim = true, ending = if (last) line.info.ending else null)
+        all.add(at, newLine(info, listOf(Segment(parts[k] + if (last) after else ""))))
+      }
+      caret = Caret(at, parts.last().length)
     }
   }
 
@@ -472,6 +512,10 @@ class NoteDoc(markdown: String) {
     val index = caret.line
     val line = all.getOrNull(index) ?: return
     val info = line.info
+    if (raw) {
+      typeRaw(index, caret.start, caret.end, "\n")
+      return
+    }
     if (info.kind == LineKind.Code) {
       typeCode(index, caret.start, caret.end, "\n")
       return
@@ -532,6 +576,7 @@ class NoteDoc(markdown: String) {
     caret = Caret(index, 0)
     pending = null
     when {
+      raw -> if (index > 0) join(index)
       info.kind == LineKind.Item ->
         edit { all[index] = convert(line) { it.copy(kind = if (it.level > 0) LineKind.More else LineKind.Text, level = maxOf(0, it.level - 1)) } }
       info.kind == LineKind.Quote -> edit { all[index] = convert(line) { it.copy(kind = LineKind.Text) } }
@@ -571,7 +616,9 @@ class NoteDoc(markdown: String) {
     val line = all[index]
     val previous = all[index - 1]
     edit {
-      all[index - 1] = previous.with(segments = previous.segments + line.segments)
+      all[index - 1] =
+        if (raw) previous.with(info = previous.info.copy(ending = line.info.ending), segments = listOf(Segment(previous.text + line.text)))
+        else previous.with(segments = previous.segments + line.segments)
       all.removeAt(index)
       caret = Caret(index - 1, previous.text.length)
     }
@@ -597,7 +644,7 @@ class NoteDoc(markdown: String) {
     return line.with(info = info)
   }
 
-  private fun textLine(): Int? = caret.line.takeIf { it in all.indices && all[it].info.kind.isTextLike }
+  private fun textLine(): Int? = caret.line.takeIf { !raw && it in all.indices && all[it].info.kind.isTextLike }
 
   /** Headings 1 to 3, or 0 for normal text. Normal text leaves list items and quotes as they are. */
   fun setHeading(level: Int) {

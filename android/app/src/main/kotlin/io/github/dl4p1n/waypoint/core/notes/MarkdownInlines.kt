@@ -63,7 +63,7 @@ internal object MarkdownInlines {
   private val named =
     mapOf(
       "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to " ", "copy" to "©",
-      "reg" to "®", "trade" to "™", "hellip" to "…", "mdash" to "—", "ndash" to "–", "lsquo" to "‘", "rsquo" to "’",
+      "reg" to "®", "trade" to "™", "hellip" to "…", "mdash" to "\u2014", "ndash" to "\u2013", "lsquo" to "‘", "rsquo" to "’",
       "ldquo" to "“", "rdquo" to "”", "bull" to "•", "middot" to "·", "deg" to "°", "times" to "×", "divide" to "÷",
       "plusmn" to "±", "frac12" to "½", "frac14" to "¼", "frac34" to "¾", "euro" to "€", "pound" to "£", "yen" to "¥",
       "cent" to "¢", "sect" to "§", "para" to "¶", "laquo" to "«", "raquo" to "»", "larr" to "←", "rarr" to "→",
