@@ -100,3 +100,7 @@ dependencies {
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 }
+
+// The quick-capture cases are shared with the PC at the repo root, outside android/. The JVM tests read them there,
+// so a change to them reruns the tests.
+tasks.withType<Test>().configureEach { inputs.dir(rootDir.resolve("../tests/vectors").normalize()).withPathSensitivity(PathSensitivity.RELATIVE) }
