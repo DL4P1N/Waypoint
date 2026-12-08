@@ -33,6 +33,8 @@ data class ItemEntity(
   @ColumnInfo(name = "usual_date") val usualDate: String? = null,
   @ColumnInfo(name = "parent_item_id") val parentItemId: Long? = null,
   @ColumnInfo(name = "remind_before") val remindBefore: Int? = null,
+  /** The user's own To do filter it's filed under (todo_filters.id), or null for Personal. */
+  @ColumnInfo(name = "filter_id") val filterId: Long? = null,
   /** Lasting id for sync. Leave it "" and the database makes one; see Sync. */
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   /** When this row last changed, in UTC. Leave it "" and the database stamps it; see Sync. */
@@ -56,6 +58,7 @@ data class ItemEntity(
       usualDate = Formats.readDate(usualDate),
       parentItemId = parentItemId,
       remindBeforeMinutes = remindBefore,
+      filterId = filterId,
     )
 
   companion object {
@@ -77,6 +80,7 @@ data class ItemEntity(
         usualDate = Formats.storeDate(item.usualDate),
         parentItemId = item.parentItemId,
         remindBefore = item.remindBeforeMinutes,
+        filterId = item.filterId,
       )
   }
 }

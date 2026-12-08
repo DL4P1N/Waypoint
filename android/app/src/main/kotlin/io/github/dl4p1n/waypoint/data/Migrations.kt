@@ -22,7 +22,28 @@ object Migrations {
       }
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY)
+  /**
+   * Version 3: To do's filters, as on the PC: the todo_filters table, and items.filter_id for the filter an item is
+   * filed under. It checks before adding the column, so it can be renumbered.
+   */
+  val TODO_FILTERS =
+    object : Migration(2, 3) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          "CREATE TABLE IF NOT EXISTS `todo_filters` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+            "`source` TEXT NOT NULL, `position` INTEGER NOT NULL DEFAULT 0, `removed_at` TEXT, `uid` TEXT NOT NULL DEFAULT '', " +
+            "`changed_at` TEXT NOT NULL DEFAULT '')"
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_todo_filters_uid` ON `todo_filters` (`uid`)")
+        if ("filter_id" !in columnsOf(db, "items")) db.execSQL("ALTER TABLE `items` ADD COLUMN `filter_id` INTEGER")
+      }
+    }
+
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, TODO_FILTERS)
+
+  /** A table's column names. */
+  fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =
+    db.query("PRAGMA table_info(`$table`)").use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) } }
 
   /**
    * Adds uid and changed_at to a table that has rows already, giving each row its own new uid. Use it in the

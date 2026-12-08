@@ -18,6 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
       ItemEntity::class,
       ReminderEntity::class,
       HistoryEntity::class,
+      TodoFilterEntity::class,
       // Keep tombstones last, so clearing every table doesn't leave the others' tombstones behind.
       TombstoneEntity::class,
     ],
@@ -31,10 +32,12 @@ abstract class WaypointDatabase : RoomDatabase() {
 
   abstract fun history(): HistoryDao
 
+  abstract fun todoFilters(): TodoFilterDao
+
   abstract fun tombstones(): TombstoneDao
 
   companion object {
-    const val VERSION = 2
+    const val VERSION = 3
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =
