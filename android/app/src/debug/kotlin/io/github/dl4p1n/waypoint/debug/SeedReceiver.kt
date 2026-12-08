@@ -1,0 +1,51 @@
+package io.github.dl4p1n.waypoint.debug
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.core.Item
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.Recurrence
+import io.github.dl4p1n.waypoint.core.RecurrenceUnit
+import java.time.LocalTime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * Debug builds only. Fills To do with made-up items for screenshots, or empties it:
+ * adb shell am broadcast -n io.github.dl4p1n.waypoint/.debug.SeedReceiver --es mode seed|clear
+ */
+class SeedReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    val app = WaypointApp.of(context)
+    val pending = goAsync()
+    CoroutineScope(Dispatchers.IO).launch {
+      try {
+        app.database.clearAllTables()
+        if (intent.getStringExtra("mode") != "clear") seed(app)
+      } finally {
+        pending.finish()
+      }
+    }
+  }
+
+  private suspend fun seed(app: WaypointApp) {
+    val repo = app.repository
+    val today = repo.now().toLocalDate()
+    fun item(kind: ItemKind, title: String, days: Long?, time: LocalTime? = null) =
+      Item(0, kind, title, days?.let { today.plusDays(it) }, time)
+
+    repo.add(item(ItemKind.Task, "Return the made up library book", -2))
+    repo.add(item(ItemKind.Reminder, "Call the made up dentist", 0, LocalTime.of(15, 0)))
+    repo.add(item(ItemKind.Task, "Water the plants", 0).copy(recurrence = Recurrence(RecurrenceUnit.Day)))
+    val done = repo.add(item(ItemKind.Task, "Fold the laundry", 0))
+    repo.finish(done.id)
+    repo.add(item(ItemKind.Deadline, "Lab report for Chem 101", 1, LocalTime.of(23, 59)))
+    repo.add(item(ItemKind.Event, "Study group at the library", 3, LocalTime.of(18, 0)).copy(endTime = LocalTime.of(19, 30)))
+    repo.add(item(ItemKind.Exam, "Made up biology midterm", 9, LocalTime.of(10, 0)))
+    repo.add(item(ItemKind.Task, "Plan a weekend walk", null))
+    repo.add(item(ItemKind.Task, "Pick up stamps", null))
+  }
+}

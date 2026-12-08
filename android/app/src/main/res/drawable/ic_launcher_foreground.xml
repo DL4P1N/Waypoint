@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A waypoint pin with a check in it: somewhere to get to, and done once you're there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,30C43.5,30 35,38.5 35,49C35,62.5 54,80 54,80C54,80 73,62.5 73,49C73,38.5 64.5,30 54,30Z" />
+    <path
+        android:pathData="M45.5,49L51.5,55L62.5,44"
+        android:strokeWidth="5"
+        android:strokeColor="#29676B"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

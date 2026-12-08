@@ -1,0 +1,73 @@
+package io.github.dl4p1n.waypoint.core
+
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class RecurrenceTest {
+  private val day = LocalDate.of(2026, 11, 1)
+
+  @Test
+  fun labels_say_how_often() {
+    assertEquals("Every day", Recurrence(RecurrenceUnit.Day).label)
+    assertEquals("Every week", Recurrence(RecurrenceUnit.Week).label)
+    assertEquals("Every 2 weeks", Recurrence(RecurrenceUnit.Week, 2).label)
+    assertEquals("Every 3 months", Recurrence(RecurrenceUnit.Month, 3, 5).label)
+  }
+
+  @Test
+  fun stores_and_reads_back_in_the_pc_form() {
+    assertEquals("Month/1/31", Recurrence(RecurrenceUnit.Month, 1, 31).format())
+    assertEquals("Week/2/", Recurrence(RecurrenceUnit.Week, 2).format())
+    assertEquals(Recurrence(RecurrenceUnit.Month, 1, 31), Recurrence.parse("Month/1/31"))
+    assertEquals(Recurrence(RecurrenceUnit.Week, 2), Recurrence.parse("Week/2/"))
+    assertNull(Recurrence.parse(null))
+  }
+
+  @Test
+  fun steps_by_days_and_weeks() {
+    assertEquals(day.plusDays(1), Recurrence(RecurrenceUnit.Day).next(day, day))
+    assertEquals(day.plusDays(3), Recurrence(RecurrenceUnit.Day, 3).next(day, day))
+    assertEquals(day.plusDays(7), Recurrence(RecurrenceUnit.Week).next(day, day))
+    assertEquals(day.plusDays(14), Recurrence(RecurrenceUnit.Week, 2).next(day, day))
+  }
+
+  @Test
+  fun missed_ones_do_not_pile_up() {
+    val longAgo = day.minusDays(10)
+
+    assertEquals(day.plusDays(1), Recurrence(RecurrenceUnit.Day).next(longAgo, day))
+    assertEquals(LocalDate.of(2026, 11, 3), Recurrence(RecurrenceUnit.Week).next(LocalDate.of(2026, 10, 20), day))
+  }
+
+  @Test
+  fun the_31st_does_not_drift_after_a_short_month() {
+    val monthly = Recurrence(RecurrenceUnit.Month, 1, 31)
+    val jan31 = LocalDate.of(2027, 1, 31)
+
+    val feb = monthly.next(jan31, jan31)
+    val march = monthly.next(feb, feb)
+
+    assertEquals(LocalDate.of(2027, 2, 28), feb)
+    assertEquals(LocalDate.of(2027, 3, 31), march)
+  }
+
+  @Test
+  fun a_leap_february_keeps_its_29th() {
+    val monthly = Recurrence(RecurrenceUnit.Month, 1, 30)
+
+    assertEquals(LocalDate.of(2028, 2, 29), monthly.next(LocalDate.of(2028, 1, 30), LocalDate.of(2028, 1, 30)))
+  }
+
+  @Test
+  fun an_interval_below_one_counts_as_one() {
+    assertEquals(day.plusDays(1), Recurrence(RecurrenceUnit.Day, 0).next(day, day))
+  }
+
+  @Test
+  fun starting_on_keeps_the_day_of_the_month_only_for_months() {
+    assertEquals(Recurrence(RecurrenceUnit.Month, 1, 31), Recurrence.startingOn(RecurrenceUnit.Month, 1, LocalDate.of(2026, 12, 31)))
+    assertEquals(Recurrence(RecurrenceUnit.Week, 1), Recurrence.startingOn(RecurrenceUnit.Week, 0, day))
+  }
+}

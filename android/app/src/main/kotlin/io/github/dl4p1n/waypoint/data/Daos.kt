@@ -1,0 +1,116 @@
+package io.github.dl4p1n.waypoint.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ItemDao {
+  /**
+   * Open items, and done ones recent enough that they might still show crossed out. The exact rule needs today's
+   * date, so it's applied after reading (see ItemGroups.visible).
+   */
+  @Query(
+    """
+    SELECT * FROM items
+    WHERE canceled = 0 AND (done = 0 OR due_date >= :sinceDate OR done_at >= :sinceMoment)
+    ORDER BY id
+    """
+  )
+  fun observeList(sinceDate: String, sinceMoment: String): Flow<List<ItemEntity>>
+
+  @Query("SELECT * FROM items WHERE id = :id") suspend fun find(id: Long): ItemEntity?
+
+  @Query("SELECT * FROM items WHERE id = :id") fun observe(id: Long): Flow<ItemEntity?>
+
+  @Insert suspend fun insert(item: ItemEntity): Long
+
+  @Update suspend fun update(item: ItemEntity)
+
+  @Query("UPDATE items SET done = 1, done_at = :now WHERE done = 0 AND parent_item_id = :parentId")
+  suspend fun closeSteps(parentId: Long, now: String)
+}
+
+@Dao
+interface ReminderDao {
+  @Query("SELECT * FROM reminders WHERE item_id = :itemId ORDER BY remind_at, id")
+  suspend fun forItem(itemId: Long): List<ReminderEntity>
+
+  @Query("SELECT * FROM reminders WHERE id = :id") suspend fun find(id: Long): ReminderEntity?
+
+  @Insert suspend fun insert(reminder: ReminderEntity): Long
+
+  @Insert suspend fun insertAll(reminders: List<ReminderEntity>)
+
+  @Query("UPDATE reminders SET remind_at = :at WHERE id = :id") suspend fun move(id: Long, at: String)
+
+  @Query("DELETE FROM reminders WHERE id = :id") suspend fun delete(id: Long)
+
+  @Query("DELETE FROM reminders WHERE item_id = :itemId") suspend fun deleteForItem(itemId: Long)
+
+  /** Stops an item's reminders, and its steps' too, since they count as its reminders. */
+  @Query("DELETE FROM reminders WHERE item_id = :itemId OR item_id IN (SELECT id FROM items WHERE parent_item_id = :itemId)")
+  suspend fun stopForItem(itemId: Long)
+
+  /** Clears what came due while an item was closed, so reopening doesn't fire a backlog. A Reminder's missed one still fires. */
+  @Query(
+    """
+    DELETE FROM reminders WHERE item_id = :itemId AND remind_at <= :now
+      AND (SELECT kind <> 'Reminder' AND repeat_minutes IS NULL FROM items WHERE id = :itemId)
+    """
+  )
+  suspend fun dropMissed(itemId: Long, now: String)
+
+  /** Reminders due by now for items that are still open, oldest first. */
+  @Query(
+    """
+    SELECT r.* FROM reminders r JOIN items i ON i.id = r.item_id
+    WHERE i.done = 0 AND i.canceled = 0 AND r.remind_at <= :now
+    ORDER BY r.remind_at, r.id
+    """
+  )
+  suspend fun due(now: String): List<ReminderEntity>
+
+  /** When the next reminder is due, for the alarm. */
+  @Query(
+    """
+    SELECT MIN(r.remind_at) FROM reminders r JOIN items i ON i.id = r.item_id
+    WHERE i.done = 0 AND i.canceled = 0
+    """
+  )
+  suspend fun next(): String?
+}
+
+@Dao
+interface HistoryDao {
+  @Insert suspend fun insert(entry: HistoryEntity): Long
+
+  @Query("SELECT * FROM item_history WHERE item_id = :itemId ORDER BY id")
+  suspend fun forItem(itemId: Long): List<HistoryEntity>
+
+  /** The item's latest close that's still standing: not hidden, and not since undone by a reopen. */
+  @Query(
+    """
+    SELECT * FROM item_history
+    WHERE item_id = :itemId AND action IN ('Done', 'Past', 'Canceled') AND hidden = 0
+      AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
+    ORDER BY id DESC LIMIT 1
+    """
+  )
+  suspend fun latestClose(itemId: Long): HistoryEntity?
+
+  /** The Past entry a repeating item's notification was about, so its Done can be kept as Done. */
+  @Query("SELECT * FROM item_history WHERE item_id = :itemId AND action = 'Past' AND due_date = :dueDate ORDER BY id DESC LIMIT 1")
+  suspend fun latestPast(itemId: Long, dueDate: String): HistoryEntity?
+
+  @Query("UPDATE item_history SET action = :action, happened_at = :at WHERE id = :id")
+  suspend fun setAction(id: Long, action: String, at: String)
+
+  @Query("SELECT id FROM item_history WHERE hidden = 0 AND (item_id = :itemId OR item_id IN (SELECT id FROM items WHERE parent_item_id = :itemId))")
+  suspend fun shownFor(itemId: Long): List<Long>
+
+  @Query("UPDATE item_history SET hidden = :hidden WHERE id IN (:ids)")
+  suspend fun setHidden(ids: List<Long>, hidden: Boolean)
+}
