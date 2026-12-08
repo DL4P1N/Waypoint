@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,5 +19,12 @@ class MainActivity : ComponentActivity() {
     setContent {
       WaypointTheme { Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { MainNavigation() } }
     }
+  }
+
+  /** Each time the app is opened, anything that came due while it couldn't run goes out, and the alarm is set again. */
+  override fun onStart() {
+    super.onStart()
+    val app = WaypointApp.of(this)
+    app.scope.launch { app.catchUp() }
   }
 }
