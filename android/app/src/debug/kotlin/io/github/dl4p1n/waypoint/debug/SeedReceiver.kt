@@ -24,11 +24,40 @@ class SeedReceiver : BroadcastReceiver() {
     CoroutineScope(Dispatchers.IO).launch {
       try {
         app.database.clearAllTables()
-        if (intent.getStringExtra("mode") != "clear") seed(app)
+        when (intent.getStringExtra("mode")) {
+          "clear" -> Unit
+          "demo" -> demo(app)
+          else -> seed(app)
+        }
+        app.alarms.rearm()
       } finally {
         pending.finish()
       }
     }
+  }
+
+  /** A made-up student's week to try the app with, and a reminder that rings two minutes from now. */
+  private suspend fun demo(app: WaypointApp) {
+    val repo = app.repository
+    val now = repo.now()
+    val today = now.toLocalDate()
+    fun item(kind: ItemKind, title: String, days: Long?, time: LocalTime? = null) =
+      Item(0, kind, title, days?.let { today.plusDays(it) }, time)
+
+    val soon = now.plusMinutes(2)
+    repo.add(Item(0, ItemKind.Reminder, "Stretch and get some water", soon.toLocalDate(), soon.toLocalTime().withSecond(0).withNano(0)))
+    repo.add(item(ItemKind.Task, "Email the advisor about next term", -1))
+    repo.add(item(ItemKind.Task, "Take out the recycling", 0).copy(recurrence = Recurrence(RecurrenceUnit.Week)))
+    repo.add(item(ItemKind.Reminder, "Call the pharmacy", 0, LocalTime.of(16, 30)))
+    val done = repo.add(item(ItemKind.Task, "Do the dishes", 0))
+    repo.finish(done.id)
+    repo.add(item(ItemKind.Deadline, "Essay draft for English 102", 1, LocalTime.of(23, 59)).copy(remindBeforeMinutes = 24 * 60))
+    repo.add(item(ItemKind.Task, "Read chapter 6 for psych", 2))
+    repo.add(item(ItemKind.Event, "Study group at the library", 3, LocalTime.of(18, 0)).copy(endTime = LocalTime.of(19, 30)))
+    repo.add(item(ItemKind.Exam, "Statistics midterm", 8, LocalTime.of(10, 0)))
+    repo.add(item(ItemKind.Reminder, "Pay the phone bill", 12, LocalTime.of(9, 0)).copy(recurrence = Recurrence(RecurrenceUnit.Month)))
+    repo.add(item(ItemKind.Task, "Plan a weekend walk", null))
+    repo.add(item(ItemKind.Task, "Pick up stamps", null))
   }
 
   private suspend fun seed(app: WaypointApp) {
