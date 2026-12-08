@@ -65,16 +65,19 @@ object ReminderCards {
    * The title is the reminder's own message or the item's title. The line under it says when ("Today 3:00 PM") and
    * how often it comes back, and names the item first when the title shows a message instead.
    */
-  fun of(item: Item, reminder: StoredReminder?, today: LocalDate): ReminderCard {
+  fun of(item: Item, reminder: StoredReminder?, today: LocalDate): ReminderCard = of(item, reminder?.message, today)
+
+  /** The same, for a reminder's own message, or null to say the item's title. */
+  fun of(item: Item, message: String?, today: LocalDate): ReminderCard {
     val day = item.dueDate?.let { ItemGroups.dayLabel(it, today) }
     val time = item.dueTime?.let(Formats::time)
     val whenText = listOfNotNull(day, time).joinToString(" ")
     val detail =
       listOfNotNull(
-        reminder?.message?.let { item.title },
+        message?.let { item.title },
         whenText.ifEmpty { null },
         item.recurrence?.label,
       ).joinToString("  ·  ")
-    return ReminderCard(reminder?.message ?: item.title, detail, ItemRules.cardHasDone(item), ReminderPlan.notNowMinutes(item))
+    return ReminderCard(message ?: item.title, detail, ItemRules.cardHasDone(item), ReminderPlan.notNowMinutes(item))
   }
 }

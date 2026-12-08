@@ -46,11 +46,16 @@ data class Item(
 /** A reminder to be made: when it fires, and what it says, or null to say the item's title. */
 data class PlannedReminder(val at: LocalDateTime, val message: String? = null)
 
-/** A stored reminder. A follow-up is one that Not now brought back, so firing it never moves the item on. */
+/**
+ * A stored reminder. A follow-up is one that Not now or 10 more minutes brought back, so firing it never moves the
+ * item on. CameBack marks a card that was swiped away and comes back once; DueOn is the date that card was for.
+ */
 data class StoredReminder(
   val id: Long,
   val itemId: Long,
   val at: LocalDateTime,
   val message: String? = null,
   val followUp: Boolean = false,
+  val cameBack: Boolean = false,
+  val dueOn: java.time.LocalDate? = null,
 )

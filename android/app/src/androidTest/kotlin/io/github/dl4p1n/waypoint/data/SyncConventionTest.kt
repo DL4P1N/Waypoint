@@ -38,7 +38,7 @@ class SyncConventionTest {
     val tables =
       rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'room_%'")
         .map { it["name"]!! }
-        .filter { it !in internal }
+        .filter { it !in internal && it !in Sync.LOCAL_ONLY }
     assertEquals("Sync.TABLES lists every data table", tables.toSet(), Sync.TABLES.toSet())
 
     val triggers = rows("SELECT name FROM sqlite_master WHERE type = 'trigger'").map { it["name"]!! }.toSet()

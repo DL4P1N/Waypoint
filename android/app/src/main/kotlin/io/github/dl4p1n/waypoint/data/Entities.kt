@@ -81,7 +81,10 @@ data class ItemEntity(
   }
 }
 
-/** A reminder. Message null means say the item's title. A follow-up is one Not now brought back. */
+/**
+ * A reminder. Message null means say the item's title. A follow-up is one Not now or 10 more minutes brought back.
+ * CameBack is a card that was swiped away and comes back once, and DueOn is the date that card was for.
+ */
 @Entity(tableName = "reminders", indices = [Index("item_id"), Index("remind_at"), Index(value = ["uid"], unique = true)])
 data class ReminderEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -89,12 +92,14 @@ data class ReminderEntity(
   @ColumnInfo(name = "remind_at") val remindAt: String,
   val message: String? = null,
   @ColumnInfo(name = "follow_up") val followUp: Boolean = false,
+  @ColumnInfo(name = "came_back", defaultValue = "0") val cameBack: Boolean = false,
+  @ColumnInfo(name = "due_on") val dueOn: String? = null,
   /** Lasting id for sync. Leave it "" and the database makes one; see Sync. */
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   /** When this row last changed, in UTC. Leave it "" and the database stamps it; see Sync. */
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
 ) : Synced {
-  fun toReminder() = StoredReminder(id, itemId, Formats.readMoment(remindAt)!!, message, followUp)
+  fun toReminder() = StoredReminder(id, itemId, Formats.readMoment(remindAt)!!, message, followUp, cameBack, Formats.readDate(dueOn))
 
   companion object {
     fun of(itemId: Long, planned: PlannedReminder, followUp: Boolean = false) =

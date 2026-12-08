@@ -40,13 +40,14 @@ object ItemRules {
   }
 
   /**
-   * A reminder that keeps reminding comes back after its repeat. A follow-up from Not now has said its piece. A
+   * A card that came back after being swiped away has had its one return. A reminder that keeps reminding comes back after its repeat. A follow-up from Not now has said its piece. A
    * repeating item moves on to its next date, so it isn't stuck if nobody answers. Anything else stays on the list
    * without popping up again.
    */
   fun afterFired(item: Item, reminder: StoredReminder, now: LocalDateTime): AfterFired {
     val minutes = ReminderPlan.repeatMinutes(item.repeatMinutes)
     return when {
+      reminder.cameBack -> AfterFired.Dismiss
       minutes != null -> AfterFired.Again(now.plusMinutes(minutes.toLong()))
       reminder.followUp -> AfterFired.Dismiss
       item.recurrence != null -> AfterFired.MoveOn(finish(item, now) as FinishOutcome.MovedOn)
@@ -61,7 +62,9 @@ object ItemRules {
         item.remindBeforeMinutes != null ||
         (item.dueDate != null && (item.kind == ItemKind.Reminder || item.kind == ItemKind.Exam)))
 
-  /** Whether a reminder card offers Done: a Reminder, Task or Deadline, or anything that repeats. An exam never does. */
-  fun cardHasDone(item: Item): Boolean =
-    item.kind != ItemKind.Exam && (item.kind in setOf(ItemKind.Reminder, ItemKind.Task, ItemKind.Deadline) || item.repeats)
+  /**
+   * Whether a reminder card's main button is Done: one that keeps reminding, or a Reminder, Task or Deadline. An
+   * exam's or an event's says Got it instead. The PC's Activation.CardFinishes.
+   */
+  fun cardHasDone(item: Item): Boolean = io.github.dl4p1n.waypoint.core.cards.CardRules.cardFinishes(item)
 }

@@ -128,25 +128,53 @@ class ReminderAlarmsTest {
     repo.sync = ReminderSync.None
     val item = repo.add(Item(0, ItemKind.Reminder, "Made up call", now.toLocalDate(), now.toLocalTime().minusMinutes(1)))
 
-    ReminderNotifier(context).show(repo.fireDue(), now.toLocalDate())
+    ReminderNotifier(context).show(repo.fireDue(), now)
 
     val shown = active(item.id)
     assertNotNull(shown)
     assertEquals("Made up call", shown!!.extras.getString(Notification.EXTRA_TITLE))
     assertEquals(listOf("Done", "Not now"), shown.actions.map { it.title.toString() })
+    assertEquals("Reminder", shown.extras.getString(Notification.EXTRA_SUB_TEXT))
+    assertNotNull(shown.deleteIntent)
   }
 
   @Test
-  fun an_exam_reminder_has_no_done() = runTest {
+  fun an_exam_reminder_offers_start_more_time_and_skip_as_on_the_pc() = runTest {
     // These only post notifications. Without alarms, a reminder already due can't set one in the past, which the
     // system would fire into the app itself, where its own empty list would clear the alarm the other tests check.
     repo.sync = ReminderSync.None
     val exam = repo.add(Item(0, ItemKind.Exam, "Made up exam", now.toLocalDate().plusDays(1), now.toLocalTime().plusMinutes(30)))
     // Half an hour on, the day-before reminder is due.
     clock = now.plusMinutes(31)
-    ReminderNotifier(context).show(repo.fireDue(), now.toLocalDate())
+    ReminderNotifier(context).show(repo.fireDue(), clock)
 
-    assertEquals(listOf("Not now"), active(exam.id)!!.actions.map { it.title.toString() })
+    val shown = active(exam.id)!!
+    assertEquals(listOf("Start", "10 more minutes", "Skip"), shown.actions.map { it.title.toString() })
+    assertEquals("Exam", shown.extras.getString(Notification.EXTRA_SUB_TEXT))
+  }
+
+  @Test
+  fun a_task_reminder_is_the_pc_card_with_start_done_and_more_time_and_comes_back_when_swiped() = runTest {
+    repo.sync = ReminderSync.None
+    val task = repo.add(Item(0, ItemKind.Task, "Made up essay", now.toLocalDate(), now.toLocalTime().plusMinutes(1), remindBeforeMinutes = 0))
+    clock = now.plusMinutes(1)
+
+    ReminderNotifier(context).show(repo.fireDue(), clock)
+
+    val shown = active(task.id)!!
+    assertEquals("Task", shown.extras.getString(Notification.EXTRA_SUB_TEXT))
+    assertEquals(listOf("Start", "Done", "10 more minutes"), shown.actions.map { it.title.toString() })
+    assertNotNull(shown.deleteIntent)
+    assertNotNull(shown.contentIntent)
+    assertFalse(shown.flags and Notification.FLAG_AUTO_CANCEL != 0)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      // Start opens the session card, the rest are answered in the background, and tapping opens the whole card.
+      assertTrue(shown.actions[0].actionIntent.isActivity)
+      assertTrue(shown.actions[1].actionIntent.isBroadcast)
+      assertTrue(shown.actions[2].actionIntent.isBroadcast)
+      assertTrue(shown.deleteIntent.isBroadcast)
+      assertTrue(shown.contentIntent.isActivity)
+    }
   }
 
   /** The item's notification once the system has it. Posting is handed to the system, so it can take a moment. */

@@ -22,14 +22,50 @@ object Migrations {
       }
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY)
+  /**
+   * Version 3: reminder cards, Start sessions and Save my spot. Sessions (activation_sessions) and saved spots
+   * (handoffs) sync, as on the PC. reminder_cards and after_this are this phone's own short-lived state and never
+   * sync. Reminders gain came_back and due_on, for a card that was swiped away and comes back once.
+   */
+  val CARDS_AND_SESSIONS =
+    object : Migration(2, 3) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        val reminders = columns(db, "reminders")
+        if ("came_back" !in reminders) db.execSQL("ALTER TABLE `reminders` ADD COLUMN `came_back` INTEGER NOT NULL DEFAULT 0")
+        if ("due_on" !in reminders) db.execSQL("ALTER TABLE `reminders` ADD COLUMN `due_on` TEXT")
+        listOf(
+            "CREATE TABLE IF NOT EXISTS `activation_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `item_id` INTEGER, " +
+              "`task_title` TEXT NOT NULL, `action` TEXT NOT NULL, `status` TEXT NOT NULL, `started_at` TEXT NOT NULL, `begun_at` TEXT, " +
+              "`ended_at` TEXT, `stopping_note` TEXT, `resource` TEXT, `method` TEXT NOT NULL, `step_id` INTEGER, `queue` TEXT NOT NULL, " +
+              "`prompt_at` TEXT, `prompt_kind` TEXT, `smaller_count` INTEGER NOT NULL, `touched_at` TEXT, `went_stale` INTEGER NOT NULL, " +
+              "`uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_activation_sessions_uid` ON `activation_sessions` (`uid`)",
+            "CREATE INDEX IF NOT EXISTS `index_activation_sessions_item_id` ON `activation_sessions` (`item_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_activation_sessions_status` ON `activation_sessions` (`status`)",
+            "CREATE TABLE IF NOT EXISTS `handoffs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `project` TEXT NOT NULL, `stopped` TEXT, " +
+              "`next` TEXT, `links` TEXT NOT NULL, `thoughts` TEXT NOT NULL, `created_at` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', " +
+              "`changed_at` TEXT NOT NULL DEFAULT '')",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_handoffs_uid` ON `handoffs` (`uid`)",
+            "CREATE TABLE IF NOT EXISTS `reminder_cards` (`item_id` INTEGER NOT NULL, `shown_at` TEXT NOT NULL, `startable` INTEGER NOT NULL, " +
+              "`held` INTEGER NOT NULL, PRIMARY KEY(`item_id`))",
+            "CREATE TABLE IF NOT EXISTS `after_this` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `item_id` INTEGER NOT NULL, " +
+              "`held_at` TEXT NOT NULL)",
+          )
+          .forEach(db::execSQL)
+      }
+    }
+
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS)
+
+  private fun columns(db: SupportSQLiteDatabase, table: String): Set<String> =
+    db.query("PRAGMA table_info(`$table`)").use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) } }
 
   /**
    * Adds uid and changed_at to a table that has rows already, giving each row its own new uid. Use it in the
    * migration that brings an older table into sync; a new table gets both columns in its CREATE TABLE.
    */
   fun addSyncColumns(db: SupportSQLiteDatabase, table: String) {
-    val columns = db.query("PRAGMA table_info(`$table`)").use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) } }
+    val columns = columns(db, table)
     if ("uid" !in columns) db.execSQL("ALTER TABLE `$table` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''")
     if ("changed_at" !in columns) db.execSQL("ALTER TABLE `$table` ADD COLUMN `changed_at` TEXT NOT NULL DEFAULT ''")
     db.execSQL("UPDATE `$table` SET uid = ${Sync.NEW_UID_SQL} WHERE uid = ''")

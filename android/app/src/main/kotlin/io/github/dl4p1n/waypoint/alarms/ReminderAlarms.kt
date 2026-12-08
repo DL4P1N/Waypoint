@@ -13,8 +13,8 @@ import java.time.ZoneId
 data class ScheduledAlarm(val at: LocalDateTime, val exact: Boolean)
 
 /**
- * Keeps one alarm set, for the earliest reminder still to come. When it goes off, every reminder that's due is sent
- * (see ReminderReceiver) and the alarm is set again for the next one.
+ * Keeps one alarm set, for the earliest reminder still to come, or the earliest check a reminder card or a session
+ * has waiting. When it goes off, everything that's due is sent (see WaypointApp.catchUp) and the alarm is set again.
  *
  * It uses setExactAndAllowWhileIdle rather than setAlarmClock. Both ring on time through Doze, but setAlarmClock is
  * meant for alarm clocks: it puts an alarm icon in the status bar and shows each reminder as the "next alarm" on the
@@ -24,7 +24,11 @@ data class ScheduledAlarm(val at: LocalDateTime, val exact: Boolean)
  * Reminder times are kept as wall-clock times, so after the time zone changes a 9:00 reminder still rings at 9:00
  * where the phone is now.
  */
-class ReminderAlarms(private val context: Context, private val nextReminder: suspend () -> LocalDateTime?) : ReminderSync {
+class ReminderAlarms(
+  private val context: Context,
+  private val onCleared: (Collection<Long>) -> Unit = {},
+  private val nextReminder: suspend () -> LocalDateTime?,
+) : ReminderSync {
   private val alarms = context.getSystemService(AlarmManager::class.java)
   private val notifier by lazy { ReminderNotifier(context) }
 
@@ -59,7 +63,10 @@ class ReminderAlarms(private val context: Context, private val nextReminder: sus
     scheduled = ScheduledAlarm(next, exact)
   }
 
-  override fun clear(itemIds: Collection<Long>) = notifier.cancel(itemIds)
+  override fun clear(itemIds: Collection<Long>) {
+    notifier.cancel(itemIds)
+    onCleared(itemIds)
+  }
 
   companion object {
     /** The one alarm's intent. Setting it again replaces the one before. */

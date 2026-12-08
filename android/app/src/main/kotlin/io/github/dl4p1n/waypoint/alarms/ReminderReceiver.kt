@@ -4,28 +4,32 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import io.github.dl4p1n.waypoint.WaypointApp
-import java.time.LocalDate
+import io.github.dl4p1n.waypoint.core.cards.CardButton
 import kotlinx.coroutines.launch
 
-/** The alarm going off, and the Done and Not now buttons on a reminder. Only this app can send these. */
+/**
+ * The alarm going off, a reminder card's buttons other than Start, and a card swiped away. Only this app can send
+ * these. Start opens the session card instead, so it goes straight to SessionActivity.
+ */
 class ReminderReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val app = WaypointApp.of(context)
     val pending = goAsync()
     app.scope.launch {
       try {
-        val itemId = intent.getLongExtra(EXTRA_ITEM, -1)
-        when (intent.action) {
-          ACTION_FIRE -> app.catchUp()
-          ACTION_DONE -> {
-            val dueOn = intent.getStringExtra(EXTRA_DUE_ON)?.let(LocalDate::parse)
-            app.repository.doneFromNotification(itemId, dueOn)?.let { app.notifier.reply(itemId, it) } ?: app.notifier.cancel(listOf(itemId))
-          }
-          ACTION_NOT_NOW -> {
-            val reminderId = intent.getLongExtra(EXTRA_REMINDER, -1).takeIf { it >= 0 }
-            app.repository.notNow(itemId, reminderId)?.let { app.notifier.reply(itemId, it) } ?: app.notifier.cancel(listOf(itemId))
-          }
+        val action = intent.action
+        if (action == ACTION_FIRE) {
+          app.catchUp()
+          return@launch
         }
+        val card = CardIntents.read(intent) ?: return@launch
+        if (action == ACTION_DISMISSED) {
+          app.cards.dismissed(card)
+          return@launch
+        }
+        val button = buttons[action] ?: return@launch
+        val reply = app.cards.answer(card, button)
+        if (reply != null) app.notifier.reply(card.itemId, reply) else app.notifier.cancel(listOf(card.itemId))
       } finally {
         pending.finish()
       }
@@ -35,10 +39,22 @@ class ReminderReceiver : BroadcastReceiver() {
   companion object {
     const val ACTION_FIRE = "io.github.dl4p1n.waypoint.action.FIRE"
     const val ACTION_DONE = "io.github.dl4p1n.waypoint.action.DONE"
+    const val ACTION_GOT_IT = "io.github.dl4p1n.waypoint.action.GOT_IT"
     const val ACTION_NOT_NOW = "io.github.dl4p1n.waypoint.action.NOT_NOW"
-    const val EXTRA_ITEM = "item_id"
-    const val EXTRA_REMINDER = "reminder_id"
-    const val EXTRA_DUE_ON = "due_on"
+    const val ACTION_MORE_TIME = "io.github.dl4p1n.waypoint.action.MORE_TIME"
+    const val ACTION_SKIP = "io.github.dl4p1n.waypoint.action.SKIP"
+    const val ACTION_DISMISSED = "io.github.dl4p1n.waypoint.action.DISMISSED"
+
+    private val buttons =
+      mapOf(
+        ACTION_DONE to CardButton.Done,
+        ACTION_GOT_IT to CardButton.GotIt,
+        ACTION_NOT_NOW to CardButton.NotNow,
+        ACTION_MORE_TIME to CardButton.MoreTime,
+        ACTION_SKIP to CardButton.Skip,
+      )
+
+    fun actionFor(button: CardButton): String = buttons.entries.first { it.value == button }.key
   }
 }
 

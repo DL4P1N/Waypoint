@@ -7,5 +7,10 @@
             android:exported="true"
             tools:ignore="ExportedReceiver"
             xmlns:tools="http://schemas.android.com/tools" />
+        <receiver
+            android:name=".debug.CardsDemoReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver"
+            xmlns:tools="http://schemas.android.com/tools" />
     </application>
 </manifest>
