@@ -14,10 +14,11 @@ import androidx.test.rule.GrantPermissionRule
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.data.Now
+import io.github.dl4p1n.waypoint.data.ReminderSync
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -39,7 +40,8 @@ class ReminderAlarmsTest {
     else GrantPermissionRule.grant()
 
   private val context: Context = ApplicationProvider.getApplicationContext()
-  private val now: LocalDateTime = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
+  /** Noon today, so nothing here depends on the time of day the tests happen to run at. */
+  private val now: LocalDateTime = LocalDate.now().atTime(12, 0)
   private var clock: LocalDateTime = now
   private lateinit var db: WaypointDatabase
   private lateinit var repo: TodoRepository
@@ -121,6 +123,9 @@ class ReminderAlarmsTest {
 
   @Test
   fun a_due_reminder_shows_a_notification_with_done_then_not_now() = runTest {
+    // These only post notifications. Without alarms, a reminder already due can't set one in the past, which the
+    // system would fire into the app itself, where its own empty list would clear the alarm the other tests check.
+    repo.sync = ReminderSync.None
     val item = repo.add(Item(0, ItemKind.Reminder, "Made up call", now.toLocalDate(), now.toLocalTime().minusMinutes(1)))
 
     ReminderNotifier(context).show(repo.fireDue(), now.toLocalDate())
@@ -133,6 +138,9 @@ class ReminderAlarmsTest {
 
   @Test
   fun an_exam_reminder_has_no_done() = runTest {
+    // These only post notifications. Without alarms, a reminder already due can't set one in the past, which the
+    // system would fire into the app itself, where its own empty list would clear the alarm the other tests check.
+    repo.sync = ReminderSync.None
     val exam = repo.add(Item(0, ItemKind.Exam, "Made up exam", now.toLocalDate().plusDays(1), now.toLocalTime().plusMinutes(30)))
     // Half an hour on, the day-before reminder is due.
     clock = now.plusMinutes(31)
@@ -141,6 +149,13 @@ class ReminderAlarmsTest {
     assertEquals(listOf("Not now"), active(exam.id)!!.actions.map { it.title.toString() })
   }
 
-  private fun active(itemId: Long): Notification? =
-    context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.id == itemId.toInt() }?.notification
+  /** The item's notification once the system has it. Posting is handed to the system, so it can take a moment. */
+  private fun active(itemId: Long): Notification? {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    repeat(50) {
+      manager.activeNotifications.firstOrNull { it.id == itemId.toInt() }?.let { return it.notification }
+      Thread.sleep(100)
+    }
+    return null
+  }
 }

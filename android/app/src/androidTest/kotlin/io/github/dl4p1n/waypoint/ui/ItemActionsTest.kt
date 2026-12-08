@@ -1,0 +1,213 @@
+package io.github.dl4p1n.waypoint.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.dl4p1n.waypoint.core.Item
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.data.Now
+import io.github.dl4p1n.waypoint.data.TodoRepository
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.ui.edit.EditRoute
+import io.github.dl4p1n.waypoint.ui.edit.EditTags
+import io.github.dl4p1n.waypoint.ui.edit.EditViewModel
+import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.ui.todo.ItemMenu
+import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
+import io.github.dl4p1n.waypoint.ui.todo.MessageBus
+import io.github.dl4p1n.waypoint.ui.todo.TodoRoute
+import io.github.dl4p1n.waypoint.ui.todo.TodoTags
+import io.github.dl4p1n.waypoint.ui.todo.TodoViewModel
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The row menu's actions with their Undo, and the add and edit screen. */
+@RunWith(AndroidJUnit4::class)
+class ItemActionsTest {
+  @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+  private val today = LocalDate.of(2026, 11, 2)
+  private lateinit var db: WaypointDatabase
+  private lateinit var repo: TodoRepository
+  private val bus = MessageBus()
+
+  private object MemoryPrefs : ListPrefs {
+    override var hideDone = false
+  }
+
+  @Before
+  fun open() {
+    db = WaypointDatabase.inMemory(ApplicationProvider.getApplicationContext())
+    repo = TodoRepository(db, Now { today.atTime(10, 0) })
+  }
+
+  // The in-memory database isn't closed here: the screen and its ViewModel outlive @After until the rule tears the
+  // activity down, and closing it under them fails their last reads. It goes away with the test.
+
+  private fun showList() {
+    val viewModel = TodoViewModel(repo, MemoryPrefs, bus)
+    compose.setContent { WaypointTheme { TodoRoute(viewModel, onOpen = {}, menu = { ItemMenu(it, viewModel) }) } }
+  }
+
+  private fun count(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().size
+
+  private fun find(id: Long) = runBlocking { repo.find(id)!! }
+
+  @Test
+  fun delete_from_the_menu_and_undo_brings_it_back() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errand", today)) }
+    showList()
+
+    compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
+    compose.onNodeWithText("Delete").performClick()
+
+    compose.waitUntil(5_000) { count("Deleted Made up errand") == 1 }
+    compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag(TodoTags.checkbox(item.id))).fetchSemanticsNodes().isEmpty() }
+    assertTrue(find(item.id).canceled)
+
+    compose.onNodeWithText("Undo").performClick()
+
+    compose.waitUntil(5_000) { !find(item.id).canceled }
+    compose.waitUntil(5_000) { count("Made up errand") == 1 }
+  }
+
+  @Test
+  fun reschedule_to_tomorrow_says_where_it_went_and_undo_moves_it_back() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Reminder, "Made up call", today, LocalTime.of(15, 30))) }
+    showList()
+
+    compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
+    compose.onNodeWithText("Reschedule").performClick()
+    compose.onNodeWithText("Tomorrow").performClick()
+
+    compose.waitUntil(5_000) { count("Moved Made up call to Tue, Nov 3 3:30 PM") == 1 }
+    assertEquals(today.plusDays(1), find(item.id).dueDate)
+
+    compose.onNodeWithText("Undo").performClick()
+    compose.waitUntil(5_000) { find(item.id).dueDate == today }
+  }
+
+  @Test
+  fun rename_from_the_menu() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errnd")) }
+    showList()
+
+    compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
+    compose.onNodeWithText("Rename").performClick()
+    compose.onNode(hasText("Made up errnd") and androidx.compose.ui.test.hasSetTextAction()).performTextClearance()
+    compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Made up errand")
+    compose.onNode(hasText("Rename") and hasClickAction()).performClick()
+
+    compose.waitUntil(5_000) { count("Renamed to Made up errand") == 1 }
+    assertEquals("Made up errand", find(item.id).title)
+  }
+
+  @Test
+  fun stop_reminders_from_the_menu() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Reminder, "Made up call", today, LocalTime.of(15, 0), repeatMinutes = 30)) }
+    showList()
+
+    compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
+    compose.onNodeWithText("Stop reminders").performClick()
+
+    compose.waitUntil(5_000) { count("No more reminders for Made up call") == 1 }
+    assertTrue(runBlocking { repo.remindersFor(item.id) }.isEmpty())
+  }
+
+  @Test
+  fun a_done_item_offers_reopen_copy_and_delete() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errand", today)).also { repo.finish(it.id) } }
+    showList()
+
+    compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
+
+    compose.onNodeWithText("Reopen").assertExists()
+    compose.onNodeWithText("Copy").assertExists()
+    compose.onNodeWithText("Delete").assertExists()
+    compose.onNodeWithText("Reschedule").assertDoesNotExist()
+    compose.onNodeWithText("Reopen").performClick()
+
+    compose.waitUntil(5_000) { count("Made up errand is back on the list") == 1 }
+    assertTrue(!find(item.id).done)
+  }
+
+  @Test
+  fun the_add_screen_says_what_is_missing_in_the_pcs_words() {
+    var closed = false
+    val viewModel = EditViewModel(repo, bus, 0)
+    compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = { closed = true }) } }
+
+    compose.onNodeWithTag(EditTags.SAVE).performClick()
+
+    compose.onNodeWithText("It needs a title.").assertExists()
+    assertTrue(!closed)
+  }
+
+  @Test
+  fun the_add_screen_adds_a_reminder_for_today_with_a_reminder_before() {
+    var closed = false
+    val viewModel = EditViewModel(repo, bus, 0)
+    compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = { closed = true }) } }
+
+    compose.onNodeWithTag(EditTags.TITLE).performTextInput("Made up call")
+    compose.onNodeWithText("Reminder").performClick()
+    compose.onNodeWithText("Tomorrow").performClick()
+    compose.onNodeWithText("Keep reminding me until done").performScrollTo().performClick()
+    compose.onNodeWithTag(EditTags.SAVE).performClick()
+
+    compose.waitUntil(5_000) { closed }
+    val item = runBlocking { db.items().find(1)!!.toItem() }
+    assertEquals(ItemKind.Reminder, item.kind)
+    assertEquals(today.plusDays(1), item.dueDate)
+    assertEquals(30, item.repeatMinutes)
+    assertEquals(listOf(today.plusDays(1).atTime(9, 0)), runBlocking { repo.remindersFor(item.id) }.map { it.at })
+  }
+
+  @Test
+  fun the_edit_screen_saves_changes() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errand")) }
+    var closed = false
+    val viewModel = EditViewModel(repo, bus, item.id)
+    compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = { closed = true }) } }
+
+    compose.onNodeWithText("Deadline").performClick()
+    compose.onNodeWithText("Weeks").performScrollTo().performClick()
+    compose.onNodeWithTag(EditTags.SAVE).performClick()
+
+    compose.waitUntil(5_000) { closed }
+    val saved = find(item.id)
+    assertEquals(ItemKind.Deadline, saved.kind)
+    assertEquals(today, saved.dueDate)
+    assertEquals("Every week", saved.recurrence?.label)
+  }
+
+  @Test
+  fun a_reminder_time_already_gone_is_refused() {
+    val viewModel = EditViewModel(repo, bus, 0)
+    compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = {}) } }
+
+    compose.onNodeWithTag(EditTags.TITLE).performTextInput("Made up call")
+    compose.onNodeWithText("Today").performClick()
+    compose.onNodeWithText("1 hour before").performScrollTo().performClick()
+    compose.onNodeWithTag(EditTags.SAVE).performClick()
+
+    // With no time it's due at 9:00, so an hour before was 8:00, and it's 10:00 now.
+    compose.onNodeWithText("That reminder time has already passed.").assertExists()
+  }
+}

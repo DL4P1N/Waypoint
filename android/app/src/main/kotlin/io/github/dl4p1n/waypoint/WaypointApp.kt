@@ -8,6 +8,7 @@ import io.github.dl4p1n.waypoint.alarms.ReminderNotifier
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
+import io.github.dl4p1n.waypoint.ui.todo.MessageBus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +24,9 @@ class WaypointApp : Application() {
   val notifier: ReminderNotifier by lazy { ReminderNotifier(this) }
 
   val settings: Settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
+
+  /** The messages every screen shows on To do's bar. */
+  val messages = MessageBus()
 
   /** Work that outlives a screen or a broadcast, such as sending reminders. */
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

@@ -47,7 +47,21 @@ class UiMessage(val text: String, val undo: (suspend () -> Unit)? = null) {
   }
 }
 
-class TodoViewModel(private val repository: TodoRepository, private val prefs: ListPrefs) : ViewModel() {
+/** Where every screen's messages go, so one bar on To do shows them, such as after saving on the edit screen. */
+class MessageBus {
+  private val channel = Channel<UiMessage>(Channel.BUFFERED)
+  val messages: Flow<UiMessage> = channel.receiveAsFlow()
+
+  fun say(message: UiMessage) {
+    channel.trySend(message)
+  }
+}
+
+class TodoViewModel(
+  private val repository: TodoRepository,
+  private val prefs: ListPrefs,
+  private val bus: MessageBus = MessageBus(),
+) : ViewModel() {
   private val hideDone = MutableStateFlow(prefs.hideDone)
 
   /** Today, checked each minute so the groups move on at midnight. */
@@ -67,12 +81,11 @@ class TodoViewModel(private val repository: TodoRepository, private val prefs: L
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodoUiState())
 
-  private val messageChannel = Channel<UiMessage>(Channel.BUFFERED)
-  val messages: Flow<UiMessage> = messageChannel.receiveAsFlow()
+  val messages: Flow<UiMessage> = bus.messages
 
-  fun say(message: UiMessage) {
-    messageChannel.trySend(message)
-  }
+  fun today(): LocalDate = repository.now().toLocalDate()
+
+  fun say(message: UiMessage) = bus.say(message)
 
   fun setHideDone(hide: Boolean) {
     prefs.hideDone = hide
@@ -96,6 +109,35 @@ class TodoViewModel(private val repository: TodoRepository, private val prefs: L
       if (repository.reopen(item.id)) {
         say(UiMessage(Messages.reopened(item.title)) { repository.finish(item.id) })
       }
+    }
+
+  fun reschedule(item: Item, date: LocalDate) =
+    viewModelScope.launch {
+      val before = repository.snapshot(item.id) ?: return@launch
+      val moved = repository.reschedule(item.id, date) ?: return@launch
+      say(UiMessage(Messages.moved(moved.title, date, moved.dueTime)) { repository.restore(before) })
+    }
+
+  fun rename(item: Item, title: String) {
+    if (title.isBlank() || title.trim() == item.title) return
+    viewModelScope.launch {
+      val before = repository.snapshot(item.id) ?: return@launch
+      val renamed = repository.rename(item.id, title) ?: return@launch
+      say(UiMessage(Messages.renamed(renamed.title)) { repository.restore(before) })
+    }
+  }
+
+  fun stopReminders(item: Item) =
+    viewModelScope.launch {
+      val before = repository.snapshot(item.id) ?: return@launch
+      repository.stopReminders(item.id) ?: return@launch
+      say(UiMessage(Messages.noMoreReminders(item.title)) { repository.restore(before) })
+    }
+
+  fun delete(item: Item) =
+    viewModelScope.launch {
+      val deleted = repository.delete(item.id) ?: return@launch
+      say(UiMessage(Messages.deleted(item.title)) { repository.undoDelete(deleted) })
     }
 
   /**

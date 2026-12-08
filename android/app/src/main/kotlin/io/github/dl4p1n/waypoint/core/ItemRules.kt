@@ -54,6 +54,13 @@ object ItemRules {
     }
   }
 
+  /** Whether an item could have reminders to stop, so the menu only offers Stop reminders where it means something. */
+  fun mayHaveReminders(item: Item): Boolean =
+    !item.done &&
+      (item.repeatMinutes != null ||
+        item.remindBeforeMinutes != null ||
+        (item.dueDate != null && (item.kind == ItemKind.Reminder || item.kind == ItemKind.Exam)))
+
   /** Whether a reminder card offers Done: a Reminder, Task or Deadline, or anything that repeats. An exam never does. */
   fun cardHasDone(item: Item): Boolean =
     item.kind != ItemKind.Exam && (item.kind in setOf(ItemKind.Reminder, ItemKind.Task, ItemKind.Deadline) || item.repeats)

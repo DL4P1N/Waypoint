@@ -18,6 +18,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -44,6 +47,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemGroup
 import io.github.dl4p1n.waypoint.core.ItemGroups
@@ -55,6 +59,7 @@ object TodoTags {
   const val LIST = "todo-list"
   const val CAPTURE = "quick-capture"
   const val CAPTURE_SEND = "quick-capture-send"
+  const val ADD = "add-with-details"
 
   fun checkbox(id: Long) = "done-$id"
 
@@ -75,6 +80,7 @@ fun TodoRoute(
   bottomBar: @Composable () -> Unit = {},
   topNote: @Composable () -> Unit = {},
   menu: @Composable (Item) -> Unit = {},
+  onAdd: (() -> Unit)? = null,
   snackbarHost: SnackbarHostState = remember { SnackbarHostState() },
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -100,6 +106,7 @@ fun TodoRoute(
     snackbarHost = snackbarHost,
     bottomBar = bottomBar,
     topNote = topNote,
+    onAdd = onAdd,
   )
 }
 
@@ -112,9 +119,21 @@ fun TodoScreen(
   snackbarHost: SnackbarHostState,
   bottomBar: @Composable () -> Unit = {},
   topNote: @Composable () -> Unit = {},
+  onAdd: (() -> Unit)? = null,
 ) {
   Scaffold(
-    topBar = { TopAppBar(title = { Text("To do", modifier = Modifier.semantics { heading() }) }) },
+    topBar = {
+      TopAppBar(
+        title = { Text("To do", modifier = Modifier.semantics { heading() }) },
+        actions = {
+          if (onAdd != null) {
+            IconButton(onClick = onAdd, modifier = Modifier.testTag(TodoTags.ADD)) {
+              Icon(painterResource(R.drawable.ic_add), contentDescription = "Add with details")
+            }
+          }
+        },
+      )
+    },
     bottomBar = bottomBar,
     snackbarHost = { SnackbarHost(snackbarHost) },
   ) { padding ->

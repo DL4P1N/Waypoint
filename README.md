@@ -20,6 +20,7 @@ A personal daily assistant for Windows. It sits in the system tray, keeps everyt
 - [Discord](#discord)
 - [Settings, data, and backups](#settings-data-and-backups)
 - [Running it on a server](#running-it-on-a-server)
+- [Android app](#android-app)
 - [Project layout](#project-layout)
 
 ## Install
@@ -637,6 +638,24 @@ What lives where:
 
 **A phone token that can only read.** Today the one pairing token can do everything, so a phone holding it would be as trusted as the PC. A second token could be made beside it, say with a tray item **Make a phone token...**, and kept the same way, only its hash on the server, in a file of its own. Requests with it would get the `GET` routes for the day's pages and nothing else: no captures, edits, settings, restores, or backups, and no `/api/notes` writes. The check would sit in the same place the pairing token is checked, before routing, as a short list of allowed method and path pairs, so a new route is closed to the phone until it's added on purpose. It could be withdrawn on its own by deleting its file, without pairing the PC again. A later step could let it mark a reminder done, as its own allowed route.
 
+## Android app
+
+`android/` holds a native Android app for To do and reminders that works entirely on the phone: no account, no server, no internet permission, and no AI. Everything is kept in a local SQLite database.
+
+- **To do**, grouped as on the PC: No date, Overdue, Today, Tomorrow, then weekdays and dates. The big checkbox finishes an item, and done items stay crossed out until Hide done hides them.
+- **Quick capture** at the bottom reads the day, time and repeat on the phone: "call mom at 4", "tomorrow 3pm", "11/14", "2026-11-14", "every monday", "daily at 8", "1st of each month", "in 20 minutes", and "keep reminding me".
+- **Add and edit** with Task, Deadline, Reminder, Event and Exam, a repeat, "Remind me", and "keep reminding me until done".
+- **Item actions**: Done, Reschedule, Rename, Stop reminders, Copy and Delete, each with Undo.
+- **Reminders** are real notifications with Done and Not now. They're set with exact alarms when allowed, come back after a restart or a time zone change, and a missed one still goes out.
+
+Build it with Android Studio's JDK (the system Java may be too new):
+
+```bash
+cd android
+JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew assembleDebug testDebugUnitTest
+JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew connectedDebugAndroidTest   # with a device or emulator running
+```
+
 ## Project layout
 
 | Path | What's there |
@@ -648,5 +667,6 @@ What lives where:
 | `tests/Waypoint.Core.Tests` | Core library tests |
 | `tests/Waypoint.App.Tests` | In-process WPF tests, with no real input |
 | `tests/Waypoint.Server.Tests` | API tests against an in-memory server |
+| `android` | The Android app for To do and reminders, with its own tests |
 
 Run the tests with `dotnet test`.

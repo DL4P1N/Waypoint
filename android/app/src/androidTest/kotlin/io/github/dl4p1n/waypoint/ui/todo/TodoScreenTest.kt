@@ -22,7 +22,6 @@ import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,7 +49,8 @@ class TodoScreenTest {
     MemoryPrefs.hideDone = false
   }
 
-  @After fun close() = db.close()
+  // The in-memory database isn't closed here: the screen and its ViewModel outlive @After until the rule tears the
+  // activity down, and closing it under them fails their last reads. It goes away with the test.
 
   private fun show() {
     val viewModel = TodoViewModel(repo, MemoryPrefs)

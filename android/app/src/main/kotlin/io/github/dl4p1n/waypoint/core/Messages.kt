@@ -25,6 +25,9 @@ object Messages {
 
   fun copied(title: String) = "Copied $title"
 
+  /** After the edit screen saves an item. */
+  fun saved(title: String) = "Saved $title"
+
   /** "Moved Pay rent to Fri, Nov 14", with the time when it has one. */
   fun moved(title: String, date: LocalDate, time: LocalTime?) =
     "Moved $title to ${Formats.day(date)}${time?.let { " " + Formats.time(it) } ?: ""}"
