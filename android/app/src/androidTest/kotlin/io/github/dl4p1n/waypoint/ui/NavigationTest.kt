@@ -17,6 +17,7 @@ import io.github.dl4p1n.waypoint.Pages
 import io.github.dl4p1n.waypoint.Route
 import io.github.dl4p1n.waypoint.ui.common.PageTags
 import io.github.dl4p1n.waypoint.ui.settings.AboutTags
+import io.github.dl4p1n.waypoint.ui.history.HistoryTags
 import io.github.dl4p1n.waypoint.ui.settings.SettingsTags
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import org.junit.Assert.assertEquals
@@ -60,7 +61,8 @@ class NavigationTest {
 
     goTo(Route.History)
     compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("History")
-    compose.onNodeWithText("Nothing here yet.").assertExists()
+    // History has its own page now: its search is there, whatever it holds.
+    compose.onNodeWithTag(HistoryTags.SEARCH).assertExists()
 
     goTo(Route.Week)
     compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Week")
@@ -77,7 +79,7 @@ class NavigationTest {
     show()
     goTo(Route.Settings)
 
-    for (section in listOf("Look", "Work", "Classes", "Bedtime", "Feedback", "About")) {
+    for (section in listOf("Look", "Work", "Classes", "Bedtime", "Feedback", "Backup", "About")) {
       compose.onNodeWithTag(SettingsTags.LIST).performScrollToNode(androidx.compose.ui.test.hasText(section))
       compose.onNodeWithText(section).assertExists()
     }
