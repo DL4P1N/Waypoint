@@ -1,12 +1,18 @@
 package io.github.dl4p1n.waypoint.ui.notes
 
 import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.core.Formats
+import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.NotesRepository
+import io.github.dl4p1n.waypoint.data.session.SavedSpotDao
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.Serializable
 
@@ -31,21 +37,19 @@ object NotesData {
   @Volatile private var repository: NotesRepository? = null
   val bus = NotesBus()
 
-  /** The lists shown under "Lists". The Lists page sets this; see [ListSummary]. */
-  @Volatile var lists: ListSummaries = ListSummaries.None
+  /** The lists shown under "Lists": the Lists page's own, Shopping first. */
+  fun lists(app: WaypointApp): ListSummaries = ListSummaries.from(app.lists)
 
-  /** The spots kept by Save my spot. The reminder cards set this; see [SavedSpotRow]. */
-  @Volatile var savedSpots: SavedSpots = SavedSpots.None
+  /** The spots kept by Save my spot, newest first. */
+  fun savedSpots(app: WaypointApp): SavedSpots = SavedSpots.from(app.database.savedSpots())
 
   fun repository(app: WaypointApp): NotesRepository =
     repository ?: synchronized(this) { repository ?: NotesRepository(app.database, Now { LocalDateTime.now() }).also { repository = it } }
 }
 
 /**
- * LISTS GO HERE. A list as the Notes page shows it under "Lists", as on the PC: "Packing  ·  2 left".
- *
- * The Lists agent exposes a list summary function; wire it into [NotesData.lists] (or pass it to [NotesScreen]) and
- * the rows appear under a "Lists" heading, Shopping first. Until then there are none and the heading stays hidden.
+ * A list as the Notes page shows it under "Lists", as on the PC: "Packing  ·  2 left". With no lists the heading
+ * stays hidden.
  */
 data class ListSummary(val name: String, val entries: Int, val left: Int) {
   /** "Packing  ·  2 left", or just the name for a list with nothing in it, as the PC's column writes it. */
@@ -53,26 +57,42 @@ data class ListSummary(val name: String, val entries: Int, val left: Int) {
     get() = if (entries == 0) name else "$name  ·  $left left"
 }
 
-/** Where the Notes page reads the lists from. Nothing until the Lists page provides it. */
+/** Where the Notes page reads the lists from. */
 fun interface ListSummaries {
   fun observe(): Flow<List<ListSummary>>
 
   companion object {
     val None = ListSummaries { flowOf(emptyList()) }
+
+    /** The Lists page's lists, Shopping first, each with how much is left. */
+    fun from(lists: ListsRepository) =
+      ListSummaries { lists.observeSummaries().map { all -> all.map { ListSummary(it.name, entries = it.total, left = it.openCount) } } }
   }
 }
 
-/**
- * SAVED SPOTS GO HERE. A saved spot from Save my spot, as the Notes page lists it: the project, and "Dec 8  ·  stopped
- * at". The reminder cards agent is adding a saved_spots table; read it through [SavedSpots] and the list fills in.
- */
-data class SavedSpotRow(val id: Long, val project: String, val line: String)
+/** A saved spot from Save my spot, as the Notes page lists it: the project, and "Dec 8  ·  stopped at". */
+data class SavedSpotRow(val id: Long, val project: String, val line: String) {
+  companion object {
+    private val day = DateTimeFormatter.ofPattern("MMM d", Locale.US)
 
+    /** "Dec 8  ·  page 2", or just "Dec 8" when where it stopped wasn't written down, as the PC's Notes column. */
+    fun line(savedAt: LocalDateTime, stopped: String?): String {
+      val date = savedAt.format(day)
+      return if (stopped.isNullOrEmpty()) date else "$date  ·  $stopped"
+    }
+  }
+}
+
+/** Where the Saved spots page reads the spots from. */
 fun interface SavedSpots {
   fun observe(): Flow<List<SavedSpotRow>>
 
   companion object {
     val None = SavedSpots { flowOf(emptyList()) }
+
+    /** The spots Save my spot kept (the handoffs table), newest first. */
+    fun from(dao: SavedSpotDao) =
+      SavedSpots { dao.observeAll().map { rows -> rows.map { SavedSpotRow(it.id, it.project, SavedSpotRow.line(Formats.readMoment(it.createdAt)!!, it.stopped)) } } }
   }
 }
 
