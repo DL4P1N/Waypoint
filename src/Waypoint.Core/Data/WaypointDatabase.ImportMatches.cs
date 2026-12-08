@@ -6,7 +6,7 @@ using Waypoint.Core.Capture;
 namespace Waypoint.Core.Data;
 
 /// <summary>
-/// One real purchase can arrive from an alert email, a card or checking CSV, and typing. Every imported row is kept,
+/// One real purchase can arrive from an alert email, a card or checking CSV, bank sync, and typing. Every imported row is kept,
 /// and one that turned out to be a purchase already counted gets a match, which keeps it out of the budget. Nothing is
 /// deleted, so a match can be let go: when the typed purchase it matched is deleted, the imported row counts again.
 /// </summary>
@@ -51,28 +51,41 @@ public sealed partial class WaypointDatabase
         return (long)command.ExecuteScalar()! > 0;
     }
 
+    /// <summary>Where an imported row came from: a CSV file, an alert email, or bank sync.</summary>
+    internal enum ImportSource
+    {
+        File,
+        Alert,
+        Bank,
+    }
+
     /// <summary>
-    /// A row from a file has a key made from its account, or from checking, and its fields. Any other key is an
-    /// alert email's message ID.
+    /// A row from a file has a key made from its account, or from checking, and its fields. A row from bank sync has
+    /// a key that starts with teller|. Any other key is an alert email's message ID.
     /// </summary>
-    private static bool IsFileKey(string account, string key) =>
-        key.StartsWith($"{account}|", StringComparison.Ordinal) || key.StartsWith(CheckingKeyPrefix, StringComparison.Ordinal);
+    internal static ImportSource SourceOf(string account, string key) =>
+        key.StartsWith(BankKeyPrefix, StringComparison.Ordinal) ? ImportSource.Bank
+        : key.StartsWith($"{account}|", StringComparison.Ordinal) || key.StartsWith(CheckingKeyPrefix, StringComparison.Ordinal) ? ImportSource.File
+        : ImportSource.Alert;
 
     /// <summary>
     /// Matches a stored imported row to a purchase already counted. It looks first at older rows on the same account
-    /// from the other source, an alert email for a CSV row or a CSV row for an alert, then at typed purchases. Each
-    /// counted purchase stands in for at most one row, and one whose merchant name matches is picked first.
+    /// from another source (an alert email, a CSV row, or bank sync), then at typed purchases. A counted row stands in
+    /// for at most one row from each other source, and one whose merchant name matches is picked first. A row that a
+    /// typed purchase stands in for still moves its card, so a third copy of it hangs off that row instead of the
+    /// typed purchase, and the card is moved only once.
     /// </summary>
     private static bool Absorb(SqliteConnection connection, string account, ImportedTransaction row, string importKey, long ownId, bool merchantOnly, bool backfill)
     {
-        var fromFile = IsFileKey(account, importKey);
+        var source = SourceOf(account, importKey);
         var imported = Candidates(connection, """
             SELECT i.id, i.title, i.due_date, i.import_key FROM items i JOIN captures c ON c.id = i.capture_id
             WHERE i.kind = 'Expense' AND i.canceled = 0 AND i.import_key IS NOT NULL AND c.text = $extra AND i.id < $own
               AND i.amount_cents = $amount AND i.due_date BETWEEN $from AND $through
-              AND NOT EXISTS (SELECT 1 FROM import_matches m WHERE m.item_id = i.id OR m.import_key = i.import_key)
+              AND NOT EXISTS (SELECT 1 FROM import_matches m WHERE m.import_key = i.import_key AND m.typed = 0)
             """, row, AlertMatchDays, $"{SpendingRow.ImportedPrefix}{account}", ownId)
-            .Where(found => IsFileKey(account, found.Key!) != fromFile)
+            .Where(found => SourceOf(account, found.Key!) != source
+                && StandsInFor(connection, found.Id).All(key => SourceOf(account, key) != source))
             .ToList();
         var typed = Candidates(connection, $"""
             SELECT i.id, i.title, {SpendDay}, NULL FROM items i JOIN captures c ON c.id = i.capture_id
@@ -107,6 +120,22 @@ public sealed partial class WaypointDatabase
         }
 
         return false;
+    }
+
+    /// <summary>The keys of the imported rows a purchase stands in for.</summary>
+    private static List<string> StandsInFor(SqliteConnection connection, long itemId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT import_key FROM import_matches WHERE item_id = $id";
+        command.Parameters.AddWithValue("$id", itemId);
+        var keys = new List<string>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            keys.Add(reader.GetString(0));
+        }
+
+        return keys;
     }
 
     /// <summary>Purchases at a row's amount near its date, by a query that takes one more value as $extra and the row's own id as $own.</summary>
