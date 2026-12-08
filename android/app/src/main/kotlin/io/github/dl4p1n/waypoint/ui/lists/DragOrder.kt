@@ -1,0 +1,129 @@
+package io.github.dl4p1n.waypoint.ui.lists
+
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
+
+/**
+ * Hold a row and drag it to put the rows in a new order, as the PC's lists are dragged. The rows sit in a plain
+ * Column, drawn in the order [shown] gives; while one is held that's [keys], and on letting go the new order goes
+ * to onDrop. A row only
+ * passes rows [canSwap] allows, such as an open entry past other open ones.
+ */
+@Stable
+class DragOrder<K>(private val onDrop: (List<K>) -> Unit, private val canSwap: (K, K) -> Boolean) {
+  var keys by mutableStateOf<List<K>>(emptyList())
+    private set
+
+  var dragging by mutableStateOf<K?>(null)
+    private set
+
+  var offset by mutableFloatStateOf(0f)
+    private set
+
+  private val heights = mutableMapOf<K, Int>()
+
+  /** The order the data last gave. */
+  private var latest: List<K> = emptyList()
+
+  /** An order dropped and not yet saved, kept on show so the rows don't jump back for a moment. */
+  private var dropped: List<K>? = null
+
+  /** The order to show: the data's [fresh] order, unless a row is held or a drop is still being saved. */
+  fun shown(fresh: List<K>): List<K> {
+    latest = fresh
+    if (dragging != null) return keys
+    val waiting = dropped
+    if (waiting != null && waiting != fresh && waiting.toSet() == fresh.toSet()) return waiting
+    dropped = null
+    return fresh
+  }
+
+  internal fun measured(key: K, height: Int) {
+    heights[key] = height
+  }
+
+  internal fun start(key: K) {
+    keys = dropped ?: latest
+    dragging = key
+    offset = 0f
+  }
+
+  internal fun drag(by: Float) {
+    val key = dragging ?: return
+    offset += by
+    val at = keys.indexOf(key)
+    if (offset > 0 && at < keys.lastIndex) {
+      val next = keys[at + 1]
+      val height = heights[next] ?: return
+      if (offset > height / 2f && canSwap(key, next)) {
+        keys = keys.toMutableList().apply { add(at + 1, removeAt(at)) }
+        offset -= height
+      }
+    } else if (offset < 0 && at > 0) {
+      val before = keys[at - 1]
+      val height = heights[before] ?: return
+      if (-offset > height / 2f && canSwap(key, before)) {
+        keys = keys.toMutableList().apply { add(at - 1, removeAt(at)) }
+        offset += height
+      }
+    }
+  }
+
+  internal fun end() {
+    if (dragging == null) return
+    val original = dropped ?: latest
+    if (keys != original) {
+      dropped = keys
+      onDrop(keys)
+    }
+    dragging = null
+    offset = 0f
+  }
+}
+
+@Composable
+fun <K> rememberDragOrder(onDrop: (List<K>) -> Unit, canSwap: (K, K) -> Boolean = { _, _ -> true }): DragOrder<K> {
+  val drop by rememberUpdatedState(onDrop)
+  val swap by rememberUpdatedState(canSwap)
+  return remember { DragOrder<K>({ drop(it) }, { a, b -> swap(a, b) }) }
+}
+
+/** Makes a row one that can be held and dragged in [order]. */
+fun <K> Modifier.dragToReorder(order: DragOrder<K>, key: K, haptics: (() -> Unit)? = null): Modifier =
+  this.onSizeChanged { order.measured(key, it.height) }
+    .zIndex(if (order.dragging == key) 1f else 0f)
+    .graphicsLayer { translationY = if (order.dragging == key) order.offset else 0f }
+    .pointerInput(key) {
+      detectDragGesturesAfterLongPress(
+        onDragStart = {
+          haptics?.invoke()
+          order.start(key)
+        },
+        onDragEnd = { order.end() },
+        onDragCancel = { order.end() },
+      ) { change, amount ->
+        change.consume()
+        order.drag(amount.y)
+      }
+    }
+
+/** The long-press buzz for picking a row up. */
+@Composable
+fun dragHaptics(): () -> Unit {
+  val haptic = LocalHapticFeedback.current
+  return { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+}
