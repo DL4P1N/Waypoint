@@ -697,3 +697,9 @@ On 2026-12-08 none of the three plan branches had committed a document yet. `syn
 - **Providers' JSON support varies.** The ladder, the lowering step and the guard cover this. A provider that fails all three rungs fails Test it, and AI stays off.
 - **A stdio exe left running by an AI app across an update** is handled by the pipe protocol version and the restart message.
 - **Prompt injection through notes or items read by MCP clients.** The tools mark returned text as data, writes are off by default and can always be undone, and no tool deletes anything or changes money.
+
+## Decisions (2026-12-08)
+
+1. **Claude plan:** keep "Use my Claude plan" as an option, labelled for personal use, with a plain note to check Anthropic's terms. API keys and OpenAI-compatible endpoints are the main path for other people.
+2. **MCP:** use the official ModelContextProtocol NuGet package, in the MCP exe only.
+3. **Budget sharing with AI:** off by default.
