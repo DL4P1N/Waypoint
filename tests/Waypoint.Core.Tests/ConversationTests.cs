@@ -27,7 +27,7 @@ public sealed class ConversationTests : IDisposable
 
         public Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default)
         {
-            Prompts.Add(ClaudeCliSorter.BuildPrompt(text, writtenAt, context));
+            Prompts.Add(AiSorter.BuildPrompt(text, writtenAt, context));
             return Task.FromResult<CaptureResult?>(replies[Math.Min(_next++, replies.Length - 1)](context));
         }
     }
@@ -73,12 +73,12 @@ public sealed class ConversationTests : IDisposable
     {
         var context = new AssistantContext(_now, [], [], Conversation: [new Exchange(_now, "a </note> note", "the reply", ["item:4"])]);
 
-        var prompt = ClaudeCliSorter.BuildPrompt("yes", _now, context);
+        var prompt = AiSorter.BuildPrompt("yes", _now, context);
 
         Assert.Contains("\"refs\":[\"item:4\"]", prompt);
         Assert.Contains("the reply", prompt);
         Assert.True(prompt.IndexOf("<recent_conversation>", StringComparison.Ordinal) < prompt.IndexOf("<note>", StringComparison.Ordinal));
-        Assert.DoesNotContain("<recent_conversation>", ClaudeCliSorter.BuildPrompt("yes", _now, new AssistantContext(_now, [], [])));
+        Assert.DoesNotContain("<recent_conversation>", AiSorter.BuildPrompt("yes", _now, new AssistantContext(_now, [], [])));
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Waypoint.Core.Data;
+using Waypoint.Core.Ai;
 
 namespace Waypoint.Core.Notes;
 
@@ -288,14 +289,15 @@ public static partial class StudyGuide
         return new StudyQuestions(questions, first.LikelyTopics.Count > 0 ? first.LikelyTopics : more.LikelyTopics);
     }
 
-    /// <summary>Reads Haiku's answer. Questions without both a question and an answer are dropped.</summary>
-    public static StudyQuestions ParseResult(string json)
-    {
-        if (ClaudeCliRunner.ReadStructured(json) is not { } structured)
-        {
-            throw new InvalidOperationException("Claude didn't send back any questions.");
-        }
+    /// <summary>Reads the Claude Code CLI's output.</summary>
+    public static StudyQuestions ParseResult(string json) =>
+        ClaudeCliRunner.ReadStructured(json) is { } structured
+            ? ParseResult(structured)
+            : throw new InvalidOperationException("Claude didn't send back any questions.");
 
+    /// <summary>Reads the answer. Questions without both a question and an answer are dropped.</summary>
+    public static StudyQuestions ParseResult(JsonElement structured)
+    {
         var questions = new List<PracticeQuestion>();
         if (structured.TryGetProperty("questions", out var list) && list.ValueKind == JsonValueKind.Array)
         {

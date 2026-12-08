@@ -1,0 +1,87 @@
+using Waypoint.Core.Remote;
+
+namespace Waypoint.Core.Ai;
+
+/// <summary>
+/// Answers whether a feature may use AI, and with which runner. Every AI touchpoint asks here first, and a null
+/// answer means the feature uses its fallback. It reads the settings fresh on each question, so a change on the
+/// Settings page applies to the next call without a restart. This is the only place that knows the settings.
+/// </summary>
+public sealed class AiGate(IPreferences preferences, IAiRunnerFactory runners, Func<DateTime>? clock = null)
+{
+    /// <summary>A gate that never opens, for places that have no settings to read.</summary>
+    public static AiGate Closed { get; } = new(new NoPreferences(), new NoRunners());
+
+    public AiSettings Settings => AiSettingsStore.Load(preferences);
+
+    /// <summary>
+    /// The runner for <paramref name="feature"/>, or null when AI is off, no provider is picked, the feature isn't
+    /// ticked, or the provider can't be made (such as a key that isn't saved). Calls through it are counted for
+    /// "This month".
+    /// </summary>
+    public IAiRunner? For(AiFeature feature)
+    {
+        var settings = Settings;
+        return settings.Allows(feature) && runners.Create(settings) is { } runner ? new Counted(runner, preferences, clock) : null;
+    }
+
+    public bool IsOn(AiFeature feature) => For(feature) is not null;
+
+    /// <summary>Whether balances, accounts, safe to spend and recent spending may go to AI. Off unless ticked.</summary>
+    public bool SharesBudgetNumbers => Settings is { Enabled: true, ShareBudgetNumbers: true };
+
+    /// <summary>
+    /// A runner to hand to code that takes one up front, such as <see cref="Notes.NoteWriter"/>. Each call asks the
+    /// gate for the request's feature, and throws <see cref="AiOffException"/> when the gate is closed, which that
+    /// code treats as a failure. Code with a fallback asks <see cref="For"/> instead.
+    /// </summary>
+    public IAiRunner Runner => new Gated(this);
+
+    private sealed class Gated(AiGate gate) : IAiRunner
+    {
+        public AiProviderKind Kind => gate.Settings.Provider ?? AiProviderKind.ClaudeCli;
+
+        public Task<AiReply> RunAsync(AiRequest request, CancellationToken cancellationToken) =>
+            gate.For(request.Feature) is { } runner
+                ? runner.RunAsync(request, cancellationToken)
+                : throw new AiOffException(request.Feature);
+    }
+
+    /// <summary>Adds each reply's tokens to this month's count.</summary>
+    private sealed class Counted(IAiRunner inner, IPreferences preferences, Func<DateTime>? clock) : IAiRunner
+    {
+        public AiProviderKind Kind => inner.Kind;
+
+        public async Task<AiReply> RunAsync(AiRequest request, CancellationToken cancellationToken)
+        {
+            var reply = await inner.RunAsync(request, cancellationToken);
+            if (reply.Usage is { } usage)
+            {
+                try
+                {
+                    AiSettingsStore.AddUsage(preferences, inner.Kind, usage, clock?.Invoke() ?? DateTime.Now);
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    // The count is only a guide. Losing one is better than losing the answer.
+                }
+            }
+
+            return reply;
+        }
+    }
+
+    private sealed class NoPreferences : IPreferences
+    {
+        public string? GetPreference(string key) => null;
+
+        public void SetPreference(string key, string value)
+        {
+        }
+    }
+
+    private sealed class NoRunners : IAiRunnerFactory
+    {
+        public IAiRunner? Create(AiSettings settings) => null;
+    }
+}

@@ -5,6 +5,7 @@ using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
+using Waypoint.Core.Ai;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Files;
@@ -608,7 +609,7 @@ public sealed class NotesFromFilesTests : IDisposable
     }
 
     /// <summary>Stands in for <c>claude -p</c>, answering in the CLI's JSON shape and keeping every call it gets.</summary>
-    private sealed class FakeRunner : IClaudeRunner
+    private sealed class FakeRunner : IAiRunner
     {
         public List<(string SystemPrompt, string Input)> Calls { get; } = [];
 
@@ -620,6 +621,12 @@ public sealed class NotesFromFilesTests : IDisposable
 
         /// <summary>Runs while the call is under way, as if the user typed during it.</summary>
         public Action? During { get; set; }
+
+        public AiProviderKind Kind => AiProviderKind.ClaudeCli;
+
+        /// <summary>Answers in the CLI's JSON shape, read the way the real runner reads it.</summary>
+        public async Task<AiReply> RunAsync(AiRequest request, CancellationToken cancellationToken) =>
+            ClaudeCliRunner.ReadReply(await RunAsync(request.SystemPrompt, request.Schema, request.Input, cancellationToken));
 
         public Task<string> RunAsync(string systemPrompt, string schema, string input, CancellationToken cancellationToken)
         {

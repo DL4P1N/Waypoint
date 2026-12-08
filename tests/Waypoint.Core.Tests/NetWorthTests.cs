@@ -194,6 +194,6 @@ public sealed class NetWorthTests : IDisposable
 
         Assert.StartsWith("September:", september.Text);
         Assert.Contains("hasn't happened", future.Text);
-        Assert.Contains("monthly_summary", ClaudeCliSorter.Schema);
+        Assert.Contains("monthly_summary", AiSorter.Schema);
     }
 }

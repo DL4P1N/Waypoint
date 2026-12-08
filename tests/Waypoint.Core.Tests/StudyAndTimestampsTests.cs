@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Waypoint.Core.Ai;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Notes;
@@ -490,7 +491,7 @@ public sealed class StudyAndTimestampsTests : IDisposable
         Assert.DoesNotContain(RowAction.Study, RowActions.For(new StoredItem(1, ItemKind.Exam, "Midterm 1", today, null, true), today, false));
     }
 
-    private sealed class FakeRunner : IClaudeRunner
+    private sealed class FakeRunner : IAiRunner
     {
         public List<(string SystemPrompt, string Input)> Calls { get; } = [];
 
@@ -514,6 +515,12 @@ public sealed class StudyAndTimestampsTests : IDisposable
                 questions = questions.Select(found => new { question = found.Question, answer = found.Answer }),
                 likely_topics = topics,
             }) + "}";
+
+        public AiProviderKind Kind => AiProviderKind.ClaudeCli;
+
+        /// <summary>Answers in the CLI's JSON shape, read the way the real runner reads it.</summary>
+        public async Task<AiReply> RunAsync(AiRequest request, CancellationToken cancellationToken) =>
+            ClaudeCliRunner.ReadReply(await RunAsync(request.SystemPrompt, request.Schema, request.Input, cancellationToken));
 
         public Task<string> RunAsync(string systemPrompt, string schema, string input, CancellationToken cancellationToken)
         {

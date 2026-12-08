@@ -1,29 +1,16 @@
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Waypoint.Core.Ai;
 using Waypoint.Core.Schedule;
 
 namespace Waypoint.Core.Capture;
 
 /// <summary>
-/// Sorts captures with the Claude Code CLI, which uses the Claude plan it's signed in to.
+/// Sorts captures and plans assignment nudges with whichever AI provider is chosen, through <see cref="AiGate"/>.
+/// When the gate is closed for a feature, it declines, which leaves the capture pending or the events for later.
 /// </summary>
-public sealed class ClaudeCliSorter(string workingDirectory) : ICaptureSorter, INudgePlanner
+public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
 {
-    private const string Model = "claude-haiku-5-5";
-
-    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(2);
-
-    // Removed so the CLI always uses the signed-in plan and can't bill an API key. CLAUDE_CODE_OAUTH_TOKEN, from
-    // claude setup-token, is that plan's sign-in, so it stays for a server that runs unattended.
-    private static readonly string[] ClearedEnvironmentVariables =
-    [
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_AUTH_TOKEN",
-        "CLAUDECODE",
-        "CLAUDE_CODE_ENTRYPOINT",
-    ];
-
     public const string SystemPrompt = """
         You sort quick notes that a student jots down into a personal assistant.
         One note may hold several unrelated things, so split it into separate items.
@@ -267,11 +254,39 @@ public sealed class ClaudeCliSorter(string workingDirectory) : ICaptureSorter, I
         {"type":"object","additionalProperties":false,"required":["plans"],"properties":{"plans":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["ref","reminders"],"properties":{"ref":{"type":"string"},"reminders":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["at","message"],"properties":{"at":{"type":"string","description":"YYYY-MM-DDTHH:mm"},"message":{"type":"string"}}}}}}}}}
         """;
 
-    public async Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default) =>
-        ParseResult(await RunAsync(SystemPrompt, Schema, BuildPrompt(text, writtenAt, context), cancellationToken));
+    public async Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default)
+    {
+        var feature = FeatureFor(text, context);
+        if (gate.For(feature) is not { } runner)
+        {
+            return null;
+        }
 
-    public async Task<IReadOnlyList<EventNudges>?> PlanAsync(IReadOnlyList<StoredItem> events, DateTime now, ClassSchedule? schedule, CancellationToken cancellationToken = default) =>
-        ParseNudgeResult(await RunAsync(NudgePrompt, NudgeSchema, BuildNudgePrompt(events, now, schedule), cancellationToken));
+        var request = new AiRequest(feature, SystemPrompt, BuildPrompt(text, writtenAt, context), Schema, AiSize.Quick);
+        return await AiJson.RunAsync(runner, request, SortedItemParser.ParseResult, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<EventNudges>?> PlanAsync(IReadOnlyList<StoredItem> events, DateTime now, ClassSchedule? schedule, CancellationToken cancellationToken = default)
+    {
+        if (gate.For(AiFeature.Nudges) is not { } runner)
+        {
+            return null;
+        }
+
+        var request = new AiRequest(AiFeature.Nudges, NudgePrompt, BuildNudgePrompt(events, now, schedule), NudgeSchema, AiSize.Quick);
+        return await AiJson.RunAsync(runner, request, SortedItemParser.ParseNudges, cancellationToken);
+    }
+
+    /// <summary>
+    /// Which tick a capture falls under. Break down, Make it smaller and Start with me are sessions. Everything else,
+    /// money by text included, is Ask, since one call reads it all.
+    /// </summary>
+    public static AiFeature FeatureFor(string text, AssistantContext context)
+    {
+        var smaller = context.Activation is not null && Activation.ParseWord(text) == SessionWord.Smaller;
+        var breakDown = text.TrimStart().StartsWith("break down", StringComparison.OrdinalIgnoreCase);
+        return smaller || breakDown || Activation.AsksToStart(text) ? AiFeature.Sessions : AiFeature.Ask;
+    }
 
     public static string BuildPrompt(string text, DateTime writtenAt, AssistantContext context)
     {
@@ -406,70 +421,8 @@ public sealed class ClaudeCliSorter(string workingDirectory) : ICaptureSorter, I
             account = item.Account,
         }));
 
-    private Task<string> RunAsync(string systemPrompt, string schema, string input, CancellationToken cancellationToken)
-    {
-        return Notes.ClaudeCliProcess.RunAsync(CreateStartInfo(systemPrompt, schema), input, Timeout, cancellationToken);
-    }
+    /// <summary>Reads the Claude Code CLI's JSON output. Returns null if it finished without a structured result.</summary>
+    public static CaptureResult? ParseResult(string json) => ClaudeCliRunner.ReadStructured(json) is { } structured ? SortedItemParser.ParseResult(structured) : null;
 
-    /// <summary>Reads the CLI's JSON output. Returns null if it finished without a structured result.</summary>
-    public static CaptureResult? ParseResult(string json) => ReadStructured(json, SortedItemParser.ParseResult);
-
-    public static IReadOnlyList<EventNudges>? ParseNudgeResult(string json) => ReadStructured(json, SortedItemParser.ParseNudges);
-
-    private static T? ReadStructured<T>(string json, Func<JsonElement, T> parse)
-        where T : class
-    {
-        using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
-
-        if (root.TryGetProperty("is_error", out var isError) && isError.GetBoolean())
-        {
-            var message = root.TryGetProperty("result", out var result) ? result.GetString() : null;
-            throw new InvalidOperationException(message ?? "Claude Code reported an error.");
-        }
-
-        return root.TryGetProperty("structured_output", out var structured) && structured.ValueKind == JsonValueKind.Object
-            ? parse(structured)
-            : null;
-    }
-
-    public ProcessStartInfo CreateStartInfo(string systemPrompt, string schema)
-    {
-        var startInfo = new ProcessStartInfo(Platform.ClaudeCliPath.Find())
-        {
-            WorkingDirectory = workingDirectory,
-            CreateNoWindow = true,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-
-        foreach (var argument in new[]
-        {
-            "-p",
-            "--model", Model,
-            "--effort", "low",
-            "--tools", "",
-            "--setting-sources", "",
-            "--strict-mcp-config",
-            "--no-session-persistence",
-            "--output-format", "json",
-            "--system-prompt", systemPrompt,
-            "--json-schema", schema,
-        })
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        foreach (var name in ClearedEnvironmentVariables)
-        {
-            startInfo.Environment.Remove(name);
-        }
-
-        return startInfo;
-    }
+    public static IReadOnlyList<EventNudges>? ParseNudgeResult(string json) => ClaudeCliRunner.ReadStructured(json) is { } structured ? SortedItemParser.ParseNudges(structured) : null;
 }
