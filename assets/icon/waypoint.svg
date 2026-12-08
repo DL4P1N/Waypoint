@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- The single source for Waypoint's icon. tools/IconGen makes the PC and Android icons from it.
+       Head: circle at (128, 102.5), radius 67.75. Hole: circle at (128, 102.5), radius 28.4.
+       Tip: (128, 222.8). The sides are straight lines from the tip, tangent to the head. -->
+  <rect id="background" width="256" height="256" fill="#000000" />
+  <path id="pin" fill="#FFFFFF" fill-rule="evenodd"
+        d="M128,222.8 L72.0156,140.6551 A67.75,67.75 0 1 1 183.9844,140.6551 Z M128,74.1 A28.4,28.4 0 1 0 128,130.9 A28.4,28.4 0 1 0 128,74.1 Z" />
+</svg>

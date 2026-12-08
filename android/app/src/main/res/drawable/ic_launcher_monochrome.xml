@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The map pin as one color, for themed icons. -->
+<!-- The map pin as one color, for themed icons. Made from assets/icon/waypoint.svg by tools/IconGen. Don't edit by hand. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -8,5 +8,5 @@
     <path
         android:fillColor="#FFFFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M54,84L36.1,58.3A21.8,21.8 0 1 1 71.9,58.3Z M54,36.8A9,9 0 1 0 54,54.8A9,9 0 1 0 54,36.8Z" />
+        android:pathData="M54,80.662L38.254,57.559A19.055,19.055 0 1 1 69.746,57.559ZM54,38.841A7.988,7.988 0 1 0 54,54.816A7.988,7.988 0 1 0 54,38.841Z" />
 </vector>

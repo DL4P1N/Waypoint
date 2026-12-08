@@ -668,5 +668,7 @@ JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew connectedDebug
 | `tests/Waypoint.App.Tests` | In-process WPF tests, with no real input |
 | `tests/Waypoint.Server.Tests` | API tests against an in-memory server |
 | `android` | The Android app for To do and reminders, with its own tests |
+| `assets/icon` | `waypoint.svg`, the one source for the PC and Android icons. `dotnet run --project tools/IconGen` makes them from it |
+| `tools/IconGen` | Draws the icon PNG and ICO files and writes the Android icon drawables from the SVG |
 
 Run the tests with `dotnet test`.
