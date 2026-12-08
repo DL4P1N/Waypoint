@@ -139,6 +139,10 @@ The app will sync with the PC later, as an option. Nothing syncs now, but every 
 The triggers that do all this are in `data/Sync.kt` and are put in place each time the database opens.
 `SyncConventionTest` fails if a table misses a rule.
 
+A table of short-lived state that's only about this phone (a reminder card showing now, `reminder_cards`, or an item
+held for "after this", `after_this`) doesn't sync: list it in `Sync.LOCAL_ONLY` instead of `Sync.TABLES`, and it
+needs no uid or changed_at.
+
 ### Adding a table
 
 1. Write the entity in your own file, with the two sync columns:

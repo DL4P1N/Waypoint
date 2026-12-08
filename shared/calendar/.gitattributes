@@ -1,0 +1,2 @@
+# Keep the calendar fixtures byte for byte, with the CRLF line endings calendars use.
+*.ics -text

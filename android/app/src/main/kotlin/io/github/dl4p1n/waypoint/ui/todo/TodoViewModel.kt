@@ -3,13 +3,28 @@ package io.github.dl4p1n.waypoint.ui.todo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.core.CaptureResult
+import io.github.dl4p1n.waypoint.core.FilterSource
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemGroup
 import io.github.dl4p1n.waypoint.core.ItemGroups
+import io.github.dl4p1n.waypoint.core.ListCaptureRules
 import io.github.dl4p1n.waypoint.core.Messages
 import io.github.dl4p1n.waypoint.core.QuickCapture
+import io.github.dl4p1n.waypoint.data.ListsRepository
+import io.github.dl4p1n.waypoint.core.Reschedule
+import io.github.dl4p1n.waypoint.core.RowActions
+import io.github.dl4p1n.waypoint.core.RowSelection
+import io.github.dl4p1n.waypoint.core.SetupCard
+import io.github.dl4p1n.waypoint.core.SetupLine
+import io.github.dl4p1n.waypoint.core.TodoFilter
+import io.github.dl4p1n.waypoint.core.TodoFilters
+import io.github.dl4p1n.waypoint.core.TodoPageWords
+import io.github.dl4p1n.waypoint.data.DeletedItem
+import io.github.dl4p1n.waypoint.data.FilterRepository
+import io.github.dl4p1n.waypoint.data.Snapshot
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -19,26 +34,71 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Whether done items are hidden, remembered between visits. */
+/** The choices To do remembers between visits. */
 interface ListPrefs {
   var hideDone: Boolean
+
+  /** The filter picked last, or null for All. */
+  var filterId: Long?
+    get() = null
+    set(_) {}
+
+  /** The setup card: null until the first visit decides, then SetupCard.SHOWING or SetupCard.DONE. */
+  var setupCard: String?
+    get() = SetupCard.DONE
+    set(_) {}
 }
+
+/** One of To do's filters, with its words: "Personal  ·  10". Null [filter] is All. */
+data class FilterChoice(val filter: TodoFilter?, val label: String)
 
 data class TodoUiState(
   val groups: List<ItemGroup> = emptyList(),
   val doneCount: Int = 0,
   val hideDone: Boolean = false,
   val loaded: Boolean = false,
+  val today: LocalDate = LocalDate.MIN,
+  val filters: List<FilterChoice> = emptyList(),
+  /** Every filter there is, Personal first, for the menu's Move to filter. */
+  val allFilters: List<TodoFilter> = emptyList(),
+  val filter: TodoFilter? = null,
+  val search: String = "",
+  val selection: RowSelection = RowSelection.None,
+  /** Rows whose full text was opened from the menu. */
+  val expanded: Set<Long> = emptySet(),
+  val setupLines: List<SetupLine> = emptyList(),
+  /** What the bar at the top says, with Undo when there's a way back. */
+  val bar: UiMessage? = null,
 ) {
   val isEmpty: Boolean get() = loaded && groups.isEmpty()
+
+  /** "Up next", or the filter's name while one is picked. */
+  val title: String get() = filter?.name ?: TodoPageWords.UP_NEXT
+
+  val emptyText: String get() = TodoPageWords.empty(search, filter, setupLines.any { it.key == SetupCard.FIRST_TASK })
+
+  /** Every row on screen, steps included, in the order they're shown. */
+  val shown: List<Item> by lazy { groups.flatMap { group -> group.rows.flatMap { listOf(it.item) + it.shownSteps } } }
+
+  /** The selected rows, in the order they're shown. */
+  val selectedItems: List<Item> get() = shown.filter { it.id in selection }
+
+  /** Whether a row's full text shows under it: while it's selected, or opened from the menu. */
+  fun showsFullText(item: Item): Boolean = !item.body.isNullOrBlank() && (item.id in selection || item.id in expanded)
+
+  /** Whether Move to filter has anywhere to go. */
+  fun canMove(item: Item): Boolean = TodoFilters.canMove(item, allFilters)
 }
 
-/** A line for the bar at the bottom, with Undo when the change can be taken back. */
+/** A line for the bar, with Undo when the change can be taken back. */
 class UiMessage(val text: String, val undo: (suspend () -> Unit)? = null) {
   val id: Long = ids.incrementAndGet()
 
@@ -47,7 +107,7 @@ class UiMessage(val text: String, val undo: (suspend () -> Unit)? = null) {
   }
 }
 
-/** Where every screen's messages go, so one bar on To do shows them, such as after saving on the edit screen. */
+/** Where every screen's messages go, so the one bar on To do shows them, such as after saving on the edit screen. */
 class MessageBus {
   private val channel = Channel<UiMessage>(Channel.BUFFERED)
   val messages: Flow<UiMessage> = channel.receiveAsFlow()
@@ -57,12 +117,32 @@ class MessageBus {
   }
 }
 
+/** What only this screen knows: what's picked, typed and open. */
+private data class LocalState(
+  val filterId: Long? = null,
+  val search: String = "",
+  val selection: RowSelection = RowSelection.None,
+  val expanded: Set<Long> = emptySet(),
+  val setup: String? = null,
+  val bar: UiMessage? = null,
+)
+
+/**
+ * To do. [filterStore] is null where filters aren't wanted, such as a test of the rows on their own. Every change says
+ * what it did on the bar at the top, with one Undo, and the bar stays until the next change or its ✕, as on the PC.
+ */
 class TodoViewModel(
   private val repository: TodoRepository,
   private val prefs: ListPrefs,
   private val bus: MessageBus = MessageBus(),
+  private val filterStore: FilterRepository? = null,
+  private val lists: ListsRepository? = null,
 ) : ViewModel() {
+  /** The user's lists' names, so "add sunscreen to packing" can go on Packing. */
+  private val listNames: StateFlow<List<String>>? = lists?.observeNames()?.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
   private val hideDone = MutableStateFlow(prefs.hideDone)
+  private val local = MutableStateFlow(LocalState(filterId = prefs.filterId))
 
   /** Today, checked each minute so the groups move on at midnight. */
   private val today: Flow<LocalDate> =
@@ -74,17 +154,57 @@ class TodoViewModel(
       }
       .distinctUntilChanged()
 
+  private val filterList: Flow<List<TodoFilter>> = filterStore?.observe() ?: flowOf(emptyList())
+
   val state: StateFlow<TodoUiState> =
-    combine(repository.observeList(), hideDone, today) { items, hide, today ->
-        val shown = ItemGroups.visible(items, today, hide)
-        TodoUiState(ItemGroups.byDay(shown, today), ItemGroups.doneCount(items, today), hide, loaded = true)
-      }
+    combine(repository.observeList(), filterList, hideDone, today, local) { items, filters, hide, today, local -> build(items, filters, hide, today, local) }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodoUiState())
 
-  val messages: Flow<UiMessage> = bus.messages
+  init {
+    viewModelScope.launch { bus.messages.collect { message -> local.update { it.copy(bar = message) } } }
+    viewModelScope.launch {
+      filterStore?.ensurePersonal()
+      val decided = SetupCard.decide(prefs.setupCard, repository.observeList().first().isNotEmpty())
+      prefs.setupCard = decided
+      local.update { it.copy(setup = decided) }
+    }
+  }
+
+  private fun build(items: List<Item>, filters: List<TodoFilter>, hide: Boolean, today: LocalDate, local: LocalState): TodoUiState {
+    val filter = filters.firstOrNull { it.id == local.filterId }
+    val shown = ItemGroups.visible(items, today, hide)
+    val stepsOf = shown.filter { it.parentItemId != null }.groupBy { it.parentItemId }
+    fun passes(item: Item) = TodoFilters.matches(filter, item, filters) && TodoFilters.matchesSearch(local.search, item, stepsOf[item.id].orEmpty())
+    val tops = shown.filter { it.parentItemId == null && passes(it) }
+    val topIds = tops.map { it.id }.toSet()
+    val groups = ItemGroups.byDay(tops + shown.filter { it.parentItemId in topIds }, today)
+    val doneCount = items.count { it.parentItemId == null && ItemGroups.showsWhenDone(it, today) && passes(it) }
+    val counts = TodoFilters.counts(filters, items)
+    val choices = listOf(FilterChoice(null, TodoFilters.ALL)) + filters.map { FilterChoice(it, TodoFilters.label(it, counts[it.id] ?: 0)) }
+    val shownIds = groups.flatMap { group -> group.rows.flatMap { row -> listOf(row.item.id) + row.shownSteps.map { it.id } } }.toSet()
+    val lines = SetupCard.lines(local.setup, items.isNotEmpty())
+    // Once every line is done, the card is gone for good.
+    if (local.setup == SetupCard.SHOWING && lines.isEmpty() && prefs.setupCard != SetupCard.DONE) prefs.setupCard = SetupCard.DONE
+    return TodoUiState(
+      groups = groups,
+      doneCount = doneCount,
+      hideDone = hide,
+      loaded = true,
+      today = today,
+      filters = choices,
+      allFilters = filters,
+      filter = filter,
+      search = local.search,
+      selection = local.selection.keep(shownIds),
+      expanded = local.expanded intersect shownIds,
+      setupLines = lines,
+      bar = local.bar,
+    )
+  }
 
   fun today(): LocalDate = repository.now().toLocalDate()
 
+  /** Shows a line on the bar, replacing what was there. */
   fun say(message: UiMessage) = bus.say(message)
 
   fun setHideDone(hide: Boolean) {
@@ -92,7 +212,81 @@ class TodoViewModel(
     hideDone.value = hide
   }
 
-  /** The checkbox: an open item is done, and a done one is open again. Both can be undone from the bar. */
+  // The bar.
+
+  /** The bar's Undo: puts the change back, and the bar goes. */
+  fun undo(message: UiMessage) {
+    val undo = message.undo
+    local.update { if (it.bar?.id == message.id) it.copy(bar = null) else it }
+    if (undo != null) viewModelScope.launch { undo() }
+  }
+
+  /** The bar's ✕. */
+  fun closeBar() = local.update { it.copy(bar = null) }
+
+  /** Looking around, such as picking a filter: a plain message goes, and a way back stays, since nothing changed. */
+  private fun lookedAround() = local.update { if (it.bar?.undo == null) it.copy(bar = null) else it }
+
+  // Filters and search.
+
+  fun pickFilter(filter: TodoFilter?) {
+    prefs.filterId = filter?.id
+    local.update { it.copy(filterId = filter?.id, selection = RowSelection.None) }
+    lookedAround()
+  }
+
+  fun setSearch(text: String) = local.update { it.copy(search = text) }
+
+  /** What's wrong with a new filter's name, said as it's typed, or null. */
+  fun filterProblem(name: String): String? = TodoFilters.problem(name, state.value.allFilters)
+
+  /** Makes a filter of the user's own and opens it. Returns what's wrong with the name, or null once it's made. */
+  suspend fun createFilter(name: String): String? {
+    val store = filterStore ?: return null
+    val made = store.create(name)
+    made.filter?.let {
+      pickFilter(it)
+      // Something changed, so an older message's Undo may no longer hold.
+      closeBar()
+    }
+    return made.problem
+  }
+
+  fun removeFilter(filter: TodoFilter) {
+    val store = filterStore ?: return
+    viewModelScope.launch {
+      if (!store.remove(filter.id)) return@launch
+      if (local.value.filterId == filter.id) pickFilter(null)
+      val personal = state.value.allFilters.firstOrNull { it.source == FilterSource.Personal }?.name ?: TodoFilters.PERSONAL
+      say(UiMessage(TodoFilters.removed(filter, personal)) { store.restore(filter.id) })
+    }
+  }
+
+  /** Files a row under another filter, or back under Personal. */
+  fun moveToFilter(item: Item, filter: TodoFilter) {
+    val store = filterStore ?: return
+    viewModelScope.launch {
+      if (store.file(item, filter.id.takeIf { filter.source == FilterSource.Custom })) say(UiMessage(TodoFilters.moved(item.title, filter)))
+    }
+  }
+
+  // Picking rows.
+
+  /** A tap on a row's words. */
+  fun tapRow(item: Item) = local.update { it.copy(selection = state.value.selection.tap(item.id)) }
+
+  /** A long press on a row. */
+  fun longPressRow(item: Item) = local.update { it.copy(selection = state.value.selection.longPress(item.id)) }
+
+  fun clearSelection() = local.update { it.copy(selection = RowSelection.None) }
+
+  /** Show full text and Hide full text, from the menu. */
+  fun toggleFullText(item: Item) =
+    local.update { it.copy(expanded = if (item.id in it.expanded) it.expanded - item.id else it.expanded + item.id) }
+
+  // One row.
+
+  /** The box: an open item is done, and a done one is open again. Both can be undone from the bar. */
   fun toggleDone(item: Item) {
     if (item.done) reopen(item) else finish(item)
   }
@@ -111,10 +305,16 @@ class TodoViewModel(
       }
     }
 
-  fun reschedule(item: Item, date: LocalDate) =
+  /** Moves a row to a new day, and to [time] when one was picked. Undo puts it back as it was. */
+  fun reschedule(item: Item, date: LocalDate, time: LocalTime? = null) =
     viewModelScope.launch {
       val before = repository.snapshot(item.id) ?: return@launch
-      val moved = repository.reschedule(item.id, date) ?: return@launch
+      val moved =
+        if (time == null || !Reschedule.asksForTime(before.item)) {
+          repository.reschedule(item.id, date) ?: return@launch
+        } else {
+          repository.update(Reschedule.moved(before.item, date, time))
+        }
       say(UiMessage(Messages.moved(moved.title, date, moved.dueTime)) { repository.restore(before) })
     }
 
@@ -140,29 +340,77 @@ class TodoViewModel(
       say(UiMessage(Messages.deleted(item.title)) { repository.undoDelete(deleted) })
     }
 
+  // Several rows, each through the same path as its own menu, with one Undo for all of them.
+
+  fun finishSeveral() {
+    val items = state.value.selectedItems.filter { !it.done }
+    clearSelection()
+    viewModelScope.launch {
+      val finished = items.filter { repository.finish(it.id) != null }
+      if (finished.isEmpty()) return@launch
+      say(UiMessage(RowActions.markedSeveral(finished.size)) { finished.forEach { repository.reopen(it.id) } })
+    }
+  }
+
+  fun deleteSeveral() {
+    val items = state.value.selectedItems
+    clearSelection()
+    viewModelScope.launch {
+      val deleted: List<DeletedItem> = items.mapNotNull { repository.delete(it.id) }
+      if (deleted.isEmpty()) return@launch
+      say(UiMessage(RowActions.deletedSeveral(deleted.size)) { deleted.forEach { repository.undoDelete(it) } })
+    }
+  }
+
+  /** Moves every selected row to [date], each keeping its own time. */
+  fun rescheduleSeveral(date: LocalDate) {
+    val items = state.value.selectedItems.filter { !it.done }
+    clearSelection()
+    viewModelScope.launch {
+      val before: List<Snapshot> = items.mapNotNull { repository.snapshot(it.id) }
+      val moved = before.filter { repository.reschedule(it.item.id, date) != null }
+      if (moved.isEmpty()) return@launch
+      say(UiMessage(RowActions.movedSeveral(moved.size, date)) { moved.forEach { repository.restore(it) } })
+    }
+  }
+
+  // The setup card.
+
+  fun hideSetup() {
+    prefs.setupCard = SetupCard.DONE
+    local.update { it.copy(setup = SetupCard.DONE) }
+  }
+
   /**
    * Quick capture: reads the line on the phone and adds what it makes, saying so in the PC's words. Returns false
-   * when the line can't be used yet, so it stays in the box with a hint.
+   * when the line can't be used yet, so it stays in the box with a hint. Something added while one of the user's own
+   * filters is open is filed there, so it lands where it's being looked for.
    */
-  fun capture(text: String): Boolean =
-    when (val result = QuickCapture.parse(text, repository.now())) {
+  fun capture(text: String): Boolean {
+    if (lists != null) {
+      // "buy milk" and "add milk to shopping" go on the list, as the PC's sorter sends them.
+      ListCaptureRules.read(text, listNames?.value.orEmpty(), repository.now())?.let { toList ->
+        viewModelScope.launch {
+          val added = lists.addFromCapture(toList)
+          say(UiMessage(added.message, if (added.added.isEmpty()) null else ({ lists.undoAdd(added) })))
+        }
+        return true
+      }
+    }
+    return when (val result = QuickCapture.parse(text, repository.now())) {
       CaptureResult.Empty -> false
       is CaptureResult.Hint -> {
         say(UiMessage(result.message))
         false
       }
       is CaptureResult.Added -> {
+        val filed = state.value.filter?.takeIf { it.source == FilterSource.Custom }?.id
         viewModelScope.launch {
-          val added = repository.add(result.capture.toItem())
+          val added = repository.add(result.capture.toItem().copy(filterId = filed))
           say(UiMessage(result.capture.confirmation) { repository.delete(added.id) })
         }
         true
       }
     }
-
-  /** Runs a message's Undo. */
-  fun undo(message: UiMessage) {
-    val undo = message.undo ?: return
-    viewModelScope.launch { undo() }
   }
 }

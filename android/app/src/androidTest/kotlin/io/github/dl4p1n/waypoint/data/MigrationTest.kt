@@ -48,4 +48,65 @@ class MigrationTest {
     assertEquals(0, MigrationTesting.rows(db, "SELECT * FROM tombstones").size)
     db.close()
   }
+
+  @Test
+  fun version_3_from_1_adds_cards_and_sessions_and_keeps_reminders() {
+    val db =
+      MigrationTesting.upgrade(migrations, from = 1) { old ->
+        old.execSQL("INSERT INTO items (id, kind, title, due_date, done, canceled) VALUES (1, 'Task', 'Made up task', '2026-11-02', 0, 0)")
+        old.execSQL("INSERT INTO reminders (id, item_id, remind_at, follow_up) VALUES (1, 1, '2026-11-02T09:00:00', 1)")
+      }
+
+    val reminder = MigrationTesting.rows(db, "SELECT follow_up, came_back, due_on, uid FROM reminders").single()
+    assertEquals("1", reminder["follow_up"])
+    assertEquals("0", reminder["came_back"])
+    assertEquals(null, reminder["due_on"])
+    assertTrue(uuid.matches(reminder["uid"]!!))
+    for (table in listOf("activation_sessions", "handoffs", "reminder_cards", "after_this")) {
+      assertEquals(table, 0, MigrationTesting.rows(db, "SELECT * FROM $table").size)
+    }
+    db.close()
+  }
+
+  @Test
+  fun version_3_from_2_keeps_rows_and_their_uids() {
+    val uid = "0b7d1c2e-1111-4222-8333-444455556666"
+    val db =
+      MigrationTesting.upgrade(migrations, from = 2) { old ->
+        old.execSQL(
+          "INSERT INTO items (id, kind, title, done, canceled, uid, changed_at) " +
+            "VALUES (1, 'Task', 'Made up errand', 0, 0, 'a7d1c2e0-1111-4222-8333-444455556666', '2026-11-02T09:00:00.000Z')"
+        )
+        old.execSQL(
+          "INSERT INTO reminders (id, item_id, remind_at, follow_up, uid, changed_at) " +
+            "VALUES (1, 1, '2026-11-02T09:00:00', 0, '$uid', '2026-11-02T09:00:00.000Z')"
+        )
+      }
+
+    val reminder = MigrationTesting.rows(db, "SELECT uid, changed_at, came_back, due_on FROM reminders").single()
+    assertEquals(uid, reminder["uid"])
+    assertEquals("2026-11-02T09:00:00.000Z", reminder["changed_at"])
+    assertEquals("0", reminder["came_back"])
+    assertEquals(null, reminder["due_on"])
+    assertEquals(listOf("Made up errand"), MigrationTesting.rows(db, "SELECT title FROM items").map { it["title"] })
+    db.close()
+  }
+
+  @Test
+  fun version_6_adds_notes_and_folders_ready_for_sync_and_keeps_items() {
+    val db = MigrationTesting.upgrade(migrations, from = 5) { old ->
+      old.execSQL("INSERT INTO items (id, kind, title, done, canceled, uid, changed_at) VALUES (1, 'Task', 'Made up errand', 0, 0, 'u1', 't1')")
+    }
+    // The app puts the sync triggers in place each time it opens the database.
+    Sync.installTriggers(db)
+    db.execSQL("INSERT INTO note_folders (name, position, created_at) VALUES ('Made up class', 0, '2026-12-08T09:00:00')")
+    db.execSQL("INSERT INTO notes (title, body, folder_id, created_at) VALUES ('Made up note', 'Line one', 1, '2026-12-08T09:00:00')")
+    for (table in listOf("notes", "note_folders")) {
+      val row = MigrationTesting.rows(db, "SELECT uid, changed_at FROM $table").single()
+      assertTrue("$table uid ${row["uid"]}", uuid.matches(row["uid"]!!))
+      assertTrue("$table changed_at ${row["changed_at"]}", utc.matches(row["changed_at"]!!))
+    }
+    assertEquals(listOf("Made up errand"), MigrationTesting.rows(db, "SELECT title FROM items").map { it["title"] })
+    db.close()
+  }
 }

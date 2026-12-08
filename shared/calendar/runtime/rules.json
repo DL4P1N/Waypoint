@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "about": "Rules for guessing what kind of event a calendar event is. Read by the PC and Android apps. See shared/calendar/README.md for what each part means.",
+  "types": ["Exam", "Deadline", "Class", "Shift", "Appointment", "Event"],
+  "threshold": 60,
+  "confidencePerPoint": 20,
+  "userRules": {
+    "series": 100,
+    "title": 90
+  },
+  "fallback": "Event",
+  "groupSuffix": "^(?<title>.*?)[ \\t]*\\[(?<group>[^\\]]+)\\][ \\t]*$",
+  "phrases": [
+    {
+      "type": "Event",
+      "weight": 5,
+      "match": [
+        "review session", "help session", "study session", "study group", "office hours",
+        "exam review", "midterm review", "final review", "no class", "no school",
+        "spring break", "fall break", "winter break", "reading day", "open house"
+      ]
+    },
+    {
+      "type": "Deadline",
+      "weight": 5,
+      "match": ["sign up", "signup", "turn in", "last day to", "payment due", "rent due", "due date"]
+    },
+    {
+      "type": "Exam",
+      "weight": 6,
+      "match": ["final exam", "midterm exam"]
+    },
+    {
+      "type": "Appointment",
+      "weight": 6,
+      "match": ["eye exam", "eye doctor", "blood test"]
+    },
+    {
+      "type": "Shift",
+      "weight": 5,
+      "match": ["on call", "clock in"]
+    }
+  ],
+  "words": [
+    {
+      "type": "Exam",
+      "weight": 5,
+      "match": ["exam", "exams", "midterm", "midterms", "quiz", "quizzes", "finals", "mcat", "lsat", "gre"]
+    },
+    {
+      "type": "Exam",
+      "weight": 4,
+      "match": ["final"],
+      "unlessTitleHas": ["project", "paper", "draft", "presentation", "report", "essay", "grades"]
+    },
+    {
+      "type": "Exam",
+      "weight": 3,
+      "match": ["test", "tests"]
+    },
+    {
+      "type": "Deadline",
+      "weight": 5,
+      "match": ["due", "deadline"]
+    },
+    {
+      "type": "Deadline",
+      "weight": 4,
+      "match": [
+        "submit", "submission", "assignment", "homework", "hw", "essay", "renew", "renewal",
+        "expires", "application", "bill"
+      ]
+    },
+    {
+      "type": "Deadline",
+      "weight": 3,
+      "match": ["paper", "taxes"]
+    },
+    {
+      "type": "Deadline",
+      "weight": 2,
+      "match": ["project", "report"]
+    },
+    {
+      "type": "Class",
+      "weight": 4,
+      "match": ["lecture", "lec", "lab", "seminar", "recitation", "tutorial", "discussion", "class"]
+    },
+    {
+      "type": "Shift",
+      "weight": 4,
+      "match": ["shift", "work"]
+    },
+    {
+      "type": "Shift",
+      "weight": 3,
+      "match": ["training"]
+    },
+    {
+      "type": "Appointment",
+      "weight": 4,
+      "match": [
+        "appointment", "appt", "dentist", "dental", "doctor", "dr", "therapy", "therapist",
+        "counseling", "checkup", "haircut", "vet", "clinic", "physio", "orthodontist", "interview", "flight"
+      ]
+    },
+    {
+      "type": "Event",
+      "weight": 3,
+      "match": [
+        "party", "birthday", "concert", "wedding", "festival", "holiday", "game", "dinner", "lunch",
+        "meetup", "practice", "meeting", "webinar", "trip"
+      ]
+    }
+  ],
+  "courseCode": {
+    "pattern": "\\b[A-Z]{2,5}[ -]?[0-9]{3,4}[A-Z]?\\b",
+    "datedTypes": ["Exam", "Deadline"],
+    "datedPoints": 1,
+    "classPoints": 2
+  },
+  "shape": {
+    "deadlineLike": { "type": "Deadline", "points": 2, "lateTime": "23:59" },
+    "weeklyMeeting": { "type": "Class", "minMinutes": 40, "maxMinutes": 200, "points": 1, "pointsWithCourseCode": 2 },
+    "longBlock": { "type": "Shift", "minMinutes": 180, "maxMinutes": 720, "points": 2 },
+    "allDay": { "type": "Event", "points": 2, "multiDayPoints": 3 },
+    "address": { "type": "Appointment", "points": 1, "pattern": "^[0-9]+[A-Za-z]?[ \\t]+[A-Za-z]" },
+    "videoLink": {
+      "type": "Event",
+      "points": 1,
+      "descriptionChars": 500,
+      "hosts": ["zoom.us", "meet.google.com", "teams.microsoft.com"]
+    }
+  },
+  "calendar": {
+    "usuallyPoints": 3,
+    "workCalendar": {
+      "type": "Shift",
+      "points": 3,
+      "nameWords": ["work", "shift", "job"],
+      "hostContains": ["homebase", "wheniwork", "deputy", "7shifts", "getsling"]
+    },
+    "holidayCalendar": {
+      "type": "Event",
+      "points": 3,
+      "nameWords": ["holiday", "holidays"]
+    }
+  },
+  "base": { "type": "Event", "points": 1 }
+}

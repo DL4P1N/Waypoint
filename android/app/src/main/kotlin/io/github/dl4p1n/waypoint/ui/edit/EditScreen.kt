@@ -61,9 +61,17 @@ import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ItemRules
 import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.RecurrenceUnit
-import io.github.dl4p1n.waypoint.ui.common.PickDateDialog
+import io.github.dl4p1n.waypoint.ui.common.PickDayDialog
+import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
+import io.github.dl4p1n.waypoint.ui.common.WaypointField
+import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import io.github.dl4p1n.waypoint.core.PickDate
+import io.github.dl4p1n.waypoint.core.RescheduleChoice
+import io.github.dl4p1n.waypoint.core.RowActions
 import io.github.dl4p1n.waypoint.ui.common.PickTimeDialog
-import io.github.dl4p1n.waypoint.ui.todo.MenuWords
 import java.time.LocalDate
 
 object EditTags {
@@ -71,6 +79,8 @@ object EditTags {
   const val SAVE = "edit-save"
   const val PROBLEM = "edit-problem"
   const val INTERVAL = "edit-interval"
+  const val STEP = "edit-step"
+  const val ADD_STEP = "edit-add-step"
 }
 
 @Composable
@@ -152,6 +162,8 @@ private fun EditScreen(state: EditUiState, viewModel: EditViewModel, onClose: ()
         Switch(checked = draft.keepReminding, onCheckedChange = null)
       }
 
+      if (state.canHaveSteps) Steps(viewModel)
+
       state.problem?.let {
         Text(
           it,
@@ -208,11 +220,11 @@ private fun DateChoices(draft: ItemDraft, viewModel: EditViewModel) {
     FilterChip(
       selected = other != null,
       onClick = { picking = true },
-      label = { Text(other?.let(Formats::day) ?: MenuWords.PICK_A_DATE) },
+      label = { Text(other?.let(Formats::day) ?: RescheduleChoice.PickADate.label) },
       modifier = Modifier.heightIn(min = 48.dp).semantics { if (other != null) contentDescription = "${Formats.day(other)}, pick another date" },
     )
   }
-  if (picking) PickDateDialog(draft.date ?: today, onPicked = viewModel::setDate, onDismiss = { picking = false })
+  if (picking) PickDayDialog(title = draft.title, initial = draft.date ?: today, today = today, asksForTime = false, confirm = PickDate.CHOOSE, onPicked = { date, _ -> viewModel.setDate(date) }, onDismiss = { picking = false })
 }
 
 @Composable
@@ -263,7 +275,7 @@ private fun EditMenu(state: EditUiState, viewModel: EditViewModel) {
     IconButton(onClick = { expanded = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = "More for ${item.title}") }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
       DropdownMenuItem(
-        text = { Text(if (item.done) MenuWords.REOPEN else MenuWords.DONE) },
+        text = { Text(if (item.done) RowActions.REOPEN else RowActions.MARK_DONE) },
         onClick = {
           expanded = false
           viewModel.finishOrReopen()
@@ -271,7 +283,7 @@ private fun EditMenu(state: EditUiState, viewModel: EditViewModel) {
       )
       if (ItemRules.mayHaveReminders(item)) {
         DropdownMenuItem(
-          text = { Text(MenuWords.STOP_REMINDERS) },
+          text = { Text(RowActions.STOP_REMINDERS) },
           onClick = {
             expanded = false
             viewModel.stopReminders()
@@ -280,7 +292,7 @@ private fun EditMenu(state: EditUiState, viewModel: EditViewModel) {
       }
       HorizontalDivider()
       DropdownMenuItem(
-        text = { Text(MenuWords.DELETE) },
+        text = { Text(RowActions.DELETE) },
         onClick = {
           expanded = false
           viewModel.delete()
@@ -288,4 +300,47 @@ private fun EditMenu(state: EditUiState, viewModel: EditViewModel) {
       )
     }
   }
+}
+
+/**
+ * An item's steps, and a box to add one by hand. The PC makes steps only with Break down, which asks Claude; on the
+ * phone they're typed. To do shows the next open one under the item.
+ */
+@Composable
+private fun Steps(viewModel: EditViewModel) {
+  val steps by viewModel.steps.collectAsStateWithLifecycle()
+  var typed by remember { mutableStateOf("") }
+  val add = {
+    if (typed.isNotBlank()) {
+      viewModel.addStep(typed)
+      typed = ""
+    }
+  }
+  Section(StepWords.STEPS)
+  steps.forEach { step ->
+    Text(
+      step.title,
+      style = MaterialTheme.typography.bodyLarge,
+      color = if (step.done) WaypointTheme.colors.finished else WaypointTheme.colors.text,
+      textDecoration = if (step.done) TextDecoration.LineThrough else null,
+      modifier = Modifier.padding(vertical = 6.dp),
+    )
+  }
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    WaypointField(
+      value = typed,
+      onValueChange = { typed = it },
+      placeholder = StepWords.ADD_A_STEP,
+      keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+      keyboardActions = KeyboardActions(onDone = { add() }),
+      modifier = Modifier.weight(1f).testTag(EditTags.STEP),
+    )
+    SecondaryButton(StepWords.ADD, onClick = add, enabled = typed.isNotBlank(), modifier = Modifier.testTag(EditTags.ADD_STEP))
+  }
+}
+
+object StepWords {
+  const val STEPS = "Steps"
+  const val ADD_A_STEP = "Add a step"
+  const val ADD = "Add"
 }

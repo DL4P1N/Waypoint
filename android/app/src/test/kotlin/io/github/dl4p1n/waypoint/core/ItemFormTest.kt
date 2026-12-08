@@ -1,6 +1,5 @@
 package io.github.dl4p1n.waypoint.core
 
-import io.github.dl4p1n.waypoint.ui.todo.MenuWords
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
@@ -127,16 +126,6 @@ class ItemFormTest {
 
     assertEquals(ItemDraft(ItemKind.Event, "Made up club night", today, LocalTime.of(18, 0), LocalTime.of(19, 30), RecurrenceUnit.Week, 2, 15, true), draft)
     assertEquals(item, ItemForm.toItem(draft, item, today))
-  }
-
-  @Test
-  fun the_menus_offer_what_the_pc_does_with_delete_last() {
-    val open = Item(1, ItemKind.Reminder, "a", today, LocalTime.of(15, 0))
-    val task = Item(2, ItemKind.Task, "b")
-
-    assertEquals(listOf("Done", "Reschedule", "Rename", "Stop reminders", "Copy", "Delete"), MenuWords.entries(open))
-    assertEquals(listOf("Done", "Reschedule", "Rename", "Copy", "Delete"), MenuWords.entries(task))
-    assertEquals(listOf("Reopen", "Copy", "Delete"), MenuWords.entries(open.copy(done = true)))
   }
 
   @Test

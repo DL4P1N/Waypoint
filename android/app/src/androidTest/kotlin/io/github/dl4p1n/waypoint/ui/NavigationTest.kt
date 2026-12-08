@@ -46,7 +46,7 @@ class NavigationTest {
   @Test
   fun the_app_opens_on_to_do_and_the_page_list_shows_every_page() {
     show()
-    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("To do")
+    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Up next")
 
     compose.onNodeWithTag(PageTags.PAGE_LIST_BUTTON).performClick()
 
@@ -69,7 +69,7 @@ class NavigationTest {
 
     Espresso.pressBack()
     compose.waitForIdle()
-    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("To do")
+    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Up next")
     compose.onNodeWithTag(PageTags.PAGE_LIST_BUTTON).performClick()
     compose.onNodeWithTag(NavTags.page(Route.Todo)).assertIsSelected()
   }

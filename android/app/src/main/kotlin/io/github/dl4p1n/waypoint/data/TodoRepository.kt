@@ -148,7 +148,16 @@ class TodoRepository(
       items.update(ItemEntity.of(snapshot.item))
       reminders.deleteForItem(snapshot.item.id)
       reminders.insertAll(
-        snapshot.reminders.map { ReminderEntity(itemId = it.itemId, remindAt = Formats.storeMoment(it.at)!!, message = it.message, followUp = it.followUp) }
+        snapshot.reminders.map {
+          ReminderEntity(
+            itemId = it.itemId,
+            remindAt = Formats.storeMoment(it.at)!!,
+            message = it.message,
+            followUp = it.followUp,
+            cameBack = it.cameBack,
+            dueOn = Formats.storeDate(it.dueOn),
+          )
+        }
       )
     }
     sync.rearm()
@@ -229,7 +238,7 @@ class TodoRepository(
             is AfterFired.Again -> reminders.move(reminder.id, Formats.storeMoment(after.at)!!)
             is AfterFired.MoveOn -> moveOn(item, after.outcome, now, HistoryAction.PAST)
           }
-          FiredReminder(item, reminder, item.dueDate)
+          FiredReminder(item, reminder, reminder.dueOn ?: item.dueDate)
         }
       }
     sync.rearm()
@@ -323,9 +332,12 @@ class TodoRepository(
     return true
   }
 
-  /** New reminders for an item's new date or choices. A Not now that's still waiting is kept. */
+  /**
+   * New reminders for an item's new date or choices. A Not now that's still waiting is kept. A card that was swiped
+   * away and would come back once doesn't: the change answered it.
+   */
   private suspend fun replanReminders(item: Item, now: LocalDateTime) {
-    val kept = reminders.forItem(item.id).filter { it.followUp && Formats.readMoment(it.remindAt)!!.isAfter(now) }
+    val kept = reminders.forItem(item.id).filter { it.followUp && !it.cameBack && Formats.readMoment(it.remindAt)!!.isAfter(now) }
     reminders.deleteForItem(item.id)
     reminders.insertAll(kept.map { it.copy(id = 0) })
     reminders.insertAll(ReminderPlan.build(item, now).map { ReminderEntity.of(item.id, it) })

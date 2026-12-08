@@ -10,12 +10,12 @@ import kotlinx.coroutines.flow.Flow
 interface ItemDao {
   /**
    * Open items, and done ones recent enough that they might still show crossed out. The exact rule needs today's
-   * date, so it's applied after reading (see ItemGroups.visible).
+   * date, so it's applied after reading (see ItemGroups.visible). Shopping items are the Lists page's, as on the PC.
    */
   @Query(
     """
     SELECT * FROM items
-    WHERE canceled = 0 AND (done = 0 OR due_date >= :sinceDate OR done_at >= :sinceMoment)
+    WHERE canceled = 0 AND kind <> 'Shopping' AND (done = 0 OR due_date >= :sinceDate OR done_at >= :sinceMoment)
     ORDER BY id
     """
   )

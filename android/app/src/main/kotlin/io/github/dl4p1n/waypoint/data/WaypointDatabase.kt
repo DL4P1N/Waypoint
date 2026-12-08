@@ -5,6 +5,13 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.dl4p1n.waypoint.data.cards.AfterThisEntity
+import io.github.dl4p1n.waypoint.data.cards.CardDao
+import io.github.dl4p1n.waypoint.data.cards.ReminderCardEntity
+import io.github.dl4p1n.waypoint.data.session.SavedSpotDao
+import io.github.dl4p1n.waypoint.data.session.SavedSpotEntity
+import io.github.dl4p1n.waypoint.data.session.SessionDao
+import io.github.dl4p1n.waypoint.data.session.SessionEntity
 
 /**
  * Everything the app keeps, in one SQLite file on the phone. Nothing leaves it.
@@ -18,6 +25,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
       ItemEntity::class,
       ReminderEntity::class,
       HistoryEntity::class,
+      SessionEntity::class,
+      SavedSpotEntity::class,
+      ReminderCardEntity::class,
+      AfterThisEntity::class,
+      ListEntity::class,
+      ListEntryEntity::class,
+      TodoFilterEntity::class,
+      NoteEntity::class,
+      NoteFolderEntity::class,
       // Keep tombstones last, so clearing every table doesn't leave the others' tombstones behind.
       TombstoneEntity::class,
     ],
@@ -34,10 +50,24 @@ abstract class WaypointDatabase : RoomDatabase() {
   /** The History page's reads, beside the history() writes. */
   abstract fun historyPage(): HistoryPageDao
 
+  abstract fun sessions(): SessionDao
+
+  abstract fun savedSpots(): SavedSpotDao
+
+  abstract fun cards(): CardDao
+
+  abstract fun lists(): ListDao
+
+  abstract fun todoFilters(): TodoFilterDao
+
   abstract fun tombstones(): TombstoneDao
 
+  abstract fun notes(): NoteDao
+
+  abstract fun noteFolders(): NoteFolderDao
+
   companion object {
-    const val VERSION = 2
+    const val VERSION = 6
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =

@@ -6,22 +6,38 @@ import android.content.SharedPreferences
 import io.github.dl4p1n.waypoint.alarms.ReminderAlarms
 import io.github.dl4p1n.waypoint.alarms.ReminderNotifier
 import io.github.dl4p1n.waypoint.backup.Backups
+import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.cards.CardRepository
+import io.github.dl4p1n.waypoint.data.session.SessionRepository
 import io.github.dl4p1n.waypoint.ui.settings.LookStore
+import java.time.LocalDateTime
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Holds the one database and repository the app, its alarms and its notifications share. */
 class WaypointApp : Application() {
   val database: WaypointDatabase by lazy { WaypointDatabase.open(this) }
 
-  val alarms: ReminderAlarms by lazy { ReminderAlarms(this) { repository.nextReminderAt() } }
+  val alarms: ReminderAlarms by lazy {
+    ReminderAlarms(this, nextReminder = { nextWake() }, onCleared = { ids -> scope.launch { cards.closed(ids) } })
+  }
 
   val repository: TodoRepository by lazy { TodoRepository(database, TodoRepository.systemNow, alarms) }
+
+  /** Start sessions and saved spots. Start them from anywhere with ui.session.Sessions. */
+  val sessions: SessionRepository by lazy { SessionRepository(database, TodoRepository.systemNow, repository, alarms) }
+
+  /** What reminder cards' buttons do. */
+  val cards: CardRepository by lazy { CardRepository(database, TodoRepository.systemNow, repository, sessions, alarms) }
+
+  /** The Lists page's data: Shopping and the user's own lists. Other pages can read observeSummaries() from it. */
+  val lists: ListsRepository by lazy { ListsRepository(database, repository, TodoRepository.systemNow) }
 
   val notifier: ReminderNotifier by lazy { ReminderNotifier(this) }
 
@@ -39,12 +55,23 @@ class WaypointApp : Application() {
   /** Work that outlives a screen or a broadcast, such as sending reminders. */
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-  /** Sends any reminders that are due, missed ones included. Firing them sets the alarm for the next. */
+  /**
+   * Sends any reminders that are due, missed ones included, holds cards with Start that were left up for half an
+   * hour, and says when a two-minute try is up. Then the alarm is set for whichever comes next.
+   */
   suspend fun catchUp() {
     val fired = repository.fireDue()
-    notifier.show(fired, repository.now().toLocalDate())
+    fired.forEach { cards.shown(it) }
+    notifier.show(fired, repository.now())
+    cards.holdUnanswered()
+    sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
+    alarms.rearm()
     backups.backUpIfDue()
   }
+
+  /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
+  private suspend fun nextWake(): LocalDateTime? =
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt()).minOrNull()
 
   companion object {
     fun of(context: Context): WaypointApp = context.applicationContext as WaypointApp
@@ -56,6 +83,16 @@ class Settings(private val prefs: SharedPreferences) : ListPrefs {
   override var hideDone: Boolean
     get() = prefs.getBoolean("hide_done", false)
     set(value) = prefs.edit().putBoolean("hide_done", value).apply()
+
+  /** To do's filter picked last, by its id, or null for All. */
+  override var filterId: Long?
+    get() = prefs.getLong("todo_filter", 0L).takeIf { it != 0L }
+    set(value) = prefs.edit().putLong("todo_filter", value ?: 0L).apply()
+
+  /** The setup card: null until To do first opens, then "showing" or "done". */
+  override var setupCard: String?
+    get() = prefs.getString("todo_setup_card", null)
+    set(value) = prefs.edit().putString("todo_setup_card", value).apply()
 
   /** Set once the note asking to allow notifications has been answered or skipped. */
   var notificationsAnswered: Boolean

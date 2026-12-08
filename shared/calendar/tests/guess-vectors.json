@@ -1,0 +1,633 @@
+{
+  "version": 1,
+  "about": "Made-up calendar events with the type the guesser must give. The first 44 are the table in docs/general-calendar-plan.md section 3.6. Each note shows the points by hand.",
+  "timeZone": "America/Chicago",
+  "calendars": {
+    "canvas": {"name": "Canvas", "host": "school.instructure.com", "usually": "Deadline"},
+    "personal": {"name": "Personal", "host": "calendar.google.com"},
+    "family": {"name": "Family", "host": "p42-caldav.icloud.com"},
+    "work": {"name": "Work", "host": "outlook.office365.com"},
+    "homebase": {"name": "Homebase", "host": "app.joinhomebase.com"},
+    "holidays": {"name": "Holidays in United States", "host": "calendar.google.com"},
+    "rota": {"name": "Rota", "host": "api.wheniwork.com"},
+    "timetable": {"name": "Timetable", "host": "calendar.google.com", "usually": "Class"}
+  },
+  "cases": [
+    {
+      "id": "p01-paper-outline", "planRow": 1, "calendar": "canvas",
+      "note": "Deadline: paper 3 + course code 1 + S1 no end 2 + C1 Usually 3 = 9. Event: base 1. Margin 8.",
+      "event": {"uid": "p01-paper-outline", "title": "Paper 2 outline [ENGL 101]", "start": "2026-12-11T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p02-canvas-quiz", "planRow": 2, "calendar": "canvas",
+      "note": "Exam: quiz 5 + course code 1 = 6. Deadline: S1 2 + C1 3 = 5. Margin 1, unsure, so Canvas's Usually (Deadline) is used.",
+      "event": {"uid": "p02-canvas-quiz", "title": "Quiz 4 [CHEM 110]", "start": "2026-12-10T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Exam", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "p03-lecture", "planRow": 3, "calendar": "personal",
+      "note": "Class: lecture 4 + course code 2 + S2 weekly 50 min with a code 2 = 8. Event 1. 'ABC 100' isn't an address.",
+      "event": {"uid": "p03-lecture", "title": "CS 220 Lecture", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:50:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=MO,WE,FR", "location": "ABC 100"},
+      "rules": [],
+      "expect": {"type": "Class", "guess": "Class", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p04-lab", "planRow": 4, "calendar": "personal",
+      "note": "Class: lab 4 + course code 2 + S2 170 min 2 = 8. Event 1. 170 min is under S3's 180.",
+      "event": {"uid": "p04-lab", "title": "CHEM 110 Lab", "start": "2026-12-08T14:00:00", "end": "2026-12-08T16:50:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=TU", "location": null},
+      "rules": [],
+      "expect": {"type": "Class", "guess": "Class", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p05-midterm", "planRow": 5, "calendar": "personal",
+      "note": "Exam: midterm 5 + course code 1 = 6. Event 1. Margin 5.",
+      "event": {"uid": "p05-midterm", "title": "MATH 221 Midterm", "start": "2026-12-14T18:00:00", "end": "2026-12-14T19:30:00", "allDay": false, "rrule": null, "location": "Room 120"},
+      "rules": [],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p06-final-exam", "planRow": 6, "calendar": "personal",
+      "note": "Exam: phrase 'final exam' 6 (covers 'final' and 'exam') + course code 1 = 7. Event 1.",
+      "event": {"uid": "p06-final-exam", "title": "Final Exam: BIO 150", "start": "2026-12-16T08:00:00", "end": "2026-12-16T10:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p07-final-project", "planRow": 7, "calendar": "canvas",
+      "note": "'final' skipped because the title has 'project'. Deadline: due 5 + code 1 + S1 2 + C1 3 = 11. Event 1.",
+      "event": {"uid": "p07-final-project", "title": "Final Project Due [ART 101]", "start": "2026-12-12T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p08-office-hours", "planRow": 8, "calendar": "personal",
+      "note": "Event: phrase 'office hours' 5 + base 1 = 6. Class: S2 weekly 60 min, no code, 1. Margin 5.",
+      "event": {"uid": "p08-office-hours", "title": "Office Hours with Prof. Lee", "start": "2026-12-10T15:00:00", "end": "2026-12-10T16:00:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=TH", "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p09-midterm-review", "planRow": 9, "calendar": "canvas",
+      "note": "Phrases 'midterm review' and 'review session' both 5, covering every word. Event 5 + base 1 = 6. Course code: Exam and Deadline have nothing yet, so Class 2. Deadline: C1 3. Margin 6 - 3 = 3.",
+      "event": {"uid": "p09-midterm-review", "title": "Midterm Review Session [CS 220]", "start": "2026-12-09T17:00:00", "end": "2026-12-09T18:30:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p10-dentist", "planRow": 10, "calendar": "personal",
+      "note": "Appointment: dentist 4 + S5 address 1 = 5. Event 1. Margin 4.",
+      "event": {"uid": "p10-dentist", "title": "Dentist", "start": "2026-12-15T10:00:00", "end": "2026-12-15T11:00:00", "allDay": false, "rrule": null, "location": "412 Oak Ave"},
+      "rules": [],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "p11-checkup", "planRow": 11, "calendar": "personal",
+      "note": "Appointment: best of dr and checkup, 4. Event 1. Margin 3.",
+      "event": {"uid": "p11-checkup", "title": "Dr. Patel checkup", "start": "2026-12-17T09:30:00", "end": "2026-12-17T10:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p12-haircut", "planRow": 12, "calendar": "personal",
+      "note": "Appointment: haircut 4. Event 1.",
+      "event": {"uid": "p12-haircut", "title": "Haircut", "start": "2026-12-19T13:00:00", "end": "2026-12-19T13:30:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p13-eye-exam", "planRow": 13, "calendar": "personal",
+      "note": "Appointment: phrase 'eye exam' 6, which covers 'exam', so no Exam points. Event 1. Margin 5.",
+      "event": {"uid": "p13-eye-exam", "title": "Eye exam", "start": "2026-12-21T09:00:00", "end": "2026-12-21T09:45:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p14-opening", "planRow": 14, "calendar": "work",
+      "note": "Shift: S3 8 hours 2 + C2 calendar named Work 3 = 5. Event 1. Margin 4.",
+      "event": {"uid": "p14-opening", "title": "Opening", "start": "2026-12-12T06:00:00", "end": "2026-12-12T14:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Shift", "guess": "Shift", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "p15-front-desk", "planRow": 15, "calendar": "homebase",
+      "note": "Shift: shift 4 + S3 6 hours 2 + C2 host has 'homebase' 3 = 9. Event 1.",
+      "event": {"uid": "p15-front-desk", "title": "Shift: Front desk", "start": "2026-12-13T16:00:00", "end": "2026-12-13T22:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Shift", "guess": "Shift", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p16-work", "planRow": 16, "calendar": "personal",
+      "note": "Shift: work 4 + S3 8 hours 2 = 6. S2 doesn't apply (480 min is over 200). Event 1. Margin 5.",
+      "event": {"uid": "p16-work", "title": "Work", "start": "2026-12-07T09:00:00", "end": "2026-12-07T17:00:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "location": null},
+      "rules": [],
+      "expect": {"type": "Shift", "guess": "Shift", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p17-team-meeting", "planRow": 17, "calendar": "work",
+      "note": "Event: meeting 3 + S6 Zoom link 1 + base 1 = 5. Shift: C2 3. Margin 2, unsure, and Work has no Usually, so Event.",
+      "event": {"uid": "p17-team-meeting", "title": "Team meeting", "start": "2026-12-08T10:00:00", "end": "2026-12-08T10:30:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=TU", "location": null, "description": "Join the call: https://zoom.us/j/0000000000"},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 40, "source": "guess"}
+    },
+    {
+      "id": "p18-birthday", "planRow": 18, "calendar": "family",
+      "note": "'mom s birthday'. Event: birthday 3 + S4 one day 2 + base 1 = 6. Nothing else.",
+      "event": {"uid": "p18-birthday", "title": "Mom's birthday", "start": "2026-12-20", "end": "2026-12-21", "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p19-thanksgiving", "planRow": 19, "calendar": "holidays",
+      "note": "Event: S4 one day 2 + C3 'holidays' in the name 3 + base 1 = 6.",
+      "event": {"uid": "p19-thanksgiving", "title": "Thanksgiving", "start": "2026-11-26", "end": "2026-11-27", "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p20-spring-break", "planRow": 20, "calendar": "personal",
+      "note": "Event: phrase 'spring break' 5 + S4 five days 3 + base 1 = 9.",
+      "event": {"uid": "p20-spring-break", "title": "Spring Break", "start": "2027-03-15", "end": "2027-03-20", "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p21-rent", "planRow": 21, "calendar": "personal",
+      "note": "Deadline: phrase 'rent due' 5, which covers 'due'. No S4, since Deadline has points. Event 1. Margin 4.",
+      "event": {"uid": "p21-rent", "title": "Rent due", "start": "2027-01-01", "end": null, "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "p22-registration", "planRow": 22, "calendar": "personal",
+      "note": "Deadline: expires 4. Event 1.",
+      "event": {"uid": "p22-registration", "title": "Car registration expires", "start": "2027-01-31", "end": null, "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p23-fafsa", "planRow": 23, "calendar": "personal",
+      "note": "Deadline: submit 4. 'FAFSA' has no digits, so no course code. Event 1.",
+      "event": {"uid": "p23-fafsa", "title": "Submit FAFSA", "start": "2027-01-15", "end": null, "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p24-electric-bill", "planRow": 24, "calendar": "personal",
+      "note": "Deadline: bill 4. Event 1.",
+      "event": {"uid": "p24-electric-bill", "title": "Pay electric bill", "start": "2026-12-18", "end": null, "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p25-soccer", "planRow": 25, "calendar": "family",
+      "note": "Event: practice 3 + base 1 = 4. Class: S2 weekly 90 min, no code, 1. Margin 3.",
+      "event": {"uid": "p25-soccer", "title": "Soccer practice", "start": "2026-12-12T10:00:00", "end": "2026-12-12T11:30:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=SA", "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p26-lunch", "planRow": 26, "calendar": "personal",
+      "note": "Event: lunch 3 + base 1 = 4. Nothing else.",
+      "event": {"uid": "p26-lunch", "title": "Lunch with Sam", "start": "2026-12-10T12:00:00", "end": "2026-12-10T13:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "p27-interview", "planRow": 27, "calendar": "personal",
+      "note": "Appointment: interview 4 + S5 address 1 = 5. 'job' in a title isn't C2. Event 1.",
+      "event": {"uid": "p27-interview", "title": "Job interview at Acme", "start": "2026-12-11T14:00:00", "end": "2026-12-11T15:00:00", "allDay": false, "rrule": null, "location": "200 Market St"},
+      "rules": [],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "p28-therapy", "planRow": 28, "calendar": "personal",
+      "note": "Appointment: therapy 4. Class: S2 1. Event 1. Margin 3.",
+      "event": {"uid": "p28-therapy", "title": "Therapy", "start": "2026-12-09T16:00:00", "end": "2026-12-09T16:50:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=WE", "location": null},
+      "rules": [],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p29-engl-101", "planRow": 29, "calendar": "personal",
+      "note": "Class: course code 2 + S2 75 min with a code 2 = 4. Event 1.",
+      "event": {"uid": "p29-engl-101", "title": "ENGL 101", "start": "2026-12-08T11:00:00", "end": "2026-12-08T12:15:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=TU,TH", "location": "HUM 210"},
+      "rules": [],
+      "expect": {"type": "Class", "guess": "Class", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p30-hw", "planRow": 30, "calendar": "canvas",
+      "note": "Deadline: hw 4 + code 1 + S1 2 + C1 3 = 10. Event 1.",
+      "event": {"uid": "p30-hw", "title": "HW 7 [MATH 221]", "start": "2026-12-09T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p31-group-project", "planRow": 31, "calendar": "personal",
+      "note": "Event: meeting 3 + S6 Zoom link 1 + base 1 = 5. Deadline: project 2. Margin 3.",
+      "event": {"uid": "p31-group-project", "title": "Group project meeting", "start": "2026-12-09T19:00:00", "end": "2026-12-09T20:00:00", "allDay": false, "rrule": null, "location": "https://zoom.us/j/1111111111"},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p32-chem-test", "planRow": 32, "calendar": "personal",
+      "note": "Exam: test 3. Event 1. Margin 2, unsure, and Personal has no Usually, so Event.",
+      "event": {"uid": "p32-chem-test", "title": "Chem test", "start": "2026-12-10T10:00:00", "end": "2026-12-10T11:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Exam", "confidence": 40, "source": "guess"}
+    },
+    {
+      "id": "p33-calc-final", "planRow": 33, "calendar": "personal",
+      "note": "Exam: final 4 (no project, paper, draft, presentation, report, essay or grades). Event 1.",
+      "event": {"uid": "p33-calc-final", "title": "Calc final", "start": "2026-12-16T08:00:00", "end": "2026-12-16T10:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p34-training", "planRow": 34, "calendar": "work",
+      "note": "Shift: training 3 + S3 exactly 3 hours 2 + C2 3 = 8. Event 1.",
+      "event": {"uid": "p34-training", "title": "Training", "start": "2026-12-14T09:00:00", "end": "2026-12-14T12:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Shift", "guess": "Shift", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p35-flight", "planRow": 35, "calendar": "personal",
+      "note": "Appointment: flight 4. 170 min is under S3. Event 1.",
+      "event": {"uid": "p35-flight", "title": "Flight to Denver", "start": "2026-12-22T07:15:00", "end": "2026-12-22T10:05:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p36-payday", "planRow": 36, "calendar": "work",
+      "note": "Event: S4 one day 2 + base 1 = 3. C2 is for timed events only, and S2 too. Nothing else.",
+      "event": {"uid": "p36-payday", "title": "Payday", "start": "2026-12-11", "end": null, "allDay": true, "rrule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR", "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p37-holiday-party", "planRow": 37, "calendar": "work",
+      "note": "Shift: S3 3 hours 2 + C2 3 = 5. Event: best of holiday and party 3 + base 1 = 4. Margin 1, unsure, so Event.",
+      "event": {"uid": "p37-holiday-party", "title": "Holiday party", "start": "2026-12-18T18:00:00", "end": "2026-12-18T21:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Shift", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "p38-canvas-exam", "planRow": 38, "calendar": "canvas",
+      "note": "Exam: exam 5 + code 1 = 6. Deadline: C1 3. Event 1. Margin 3.",
+      "event": {"uid": "p38-canvas-exam", "title": "Exam 2 [PSYC 100]", "start": "2026-12-15T10:00:00", "end": "2026-12-15T10:50:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p39-lab-report", "planRow": 39, "calendar": "canvas",
+      "note": "Deadline: best of due and report 5 + code 1 + S1 2 + C1 3 = 11. Class: lab 4. Margin 7.",
+      "event": {"uid": "p39-lab-report", "title": "Lab report due [CHEM 110]", "start": "2026-12-11T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p40-closing", "planRow": 40, "calendar": "work",
+      "note": "Shift: shift 4 + S3 6 hours 2 + C2 3 = 9. Ending at 11:00 PM isn't 11:59 PM. Event 1.",
+      "event": {"uid": "p40-closing", "title": "Closing shift", "start": "2026-12-19T17:00:00", "end": "2026-12-19T23:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Shift", "guess": "Shift", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "p41-book-club", "planRow": 41, "calendar": "family",
+      "note": "Event: base 1. Monthly isn't weekly, so no S2. Margin 1, unsure, and Family has no Usually, so Event.",
+      "event": {"uid": "p41-book-club", "title": "Book club", "start": "2026-12-10T19:00:00", "end": "2026-12-10T20:30:00", "allDay": false, "rrule": "FREQ=MONTHLY;BYDAY=2TH", "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "p42-mcat", "planRow": 42, "calendar": "personal",
+      "note": "Exam: mcat 5. Shift: S3 7.5 hours 2. Event 1. Margin 3.",
+      "event": {"uid": "p42-mcat", "title": "MCAT", "start": "2027-01-09T07:30:00", "end": "2027-01-09T15:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "p43-series-rule", "planRow": 43, "calendar": "personal",
+      "note": "A series rule for this UID says Event, so the words never count.",
+      "event": {"uid": "p43-series-rule", "title": "CS 220 Lecture", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:50:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=MO,WE,FR", "location": "ABC 100"},
+      "rules": [{"scope": "series", "key": "p43-series-rule", "type": "Event"}],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 100, "source": "user"}
+    },
+    {
+      "id": "p44-title-rule", "planRow": 44, "calendar": "canvas",
+      "note": "The title stem is 'quiz #', and a title rule says Exam.",
+      "event": {"uid": "p44-title-rule", "title": "Quiz 5 [CHEM 110]", "start": "2026-12-17T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [{"scope": "title", "key": "quiz #", "type": "Exam"}],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 90, "source": "title"}
+    },
+    {
+      "id": "e01-tie-exam-deadline", "calendar": "personal",
+      "note": "Exam: quiz 5. Deadline: due 5. Event 1. Exam wins the tie by order, margin 0, so Event is used.",
+      "event": {"uid": "e01-tie-exam-deadline", "title": "Quiz due", "start": "2026-12-10T10:00:00", "end": "2026-12-10T10:30:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Exam", "confidence": 0, "source": "guess"}
+    },
+    {
+      "id": "e02-code-tie-goes-to-exam", "calendar": "personal",
+      "note": "Exam: quiz 5. Deadline: due 5. Course code on a tie goes to Exam: 6. Then S1 gives Deadline 2: 7. Event 1. Margin 1.",
+      "event": {"uid": "e02-code-tie-goes-to-exam", "title": "BIO 150 quiz due", "start": "2026-12-10T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Deadline", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e03-canvas-all-day-tie", "calendar": "canvas",
+      "note": "No words. Code with no dated points: Class 2. S4: Event 2. C1: Deadline 3. Base: Event 3. Deadline and Event tie at 3, Deadline first by order. Margin 0, so the Usually type is used.",
+      "event": {"uid": "e03-canvas-all-day-tie", "title": "Reading response [ENGL 101]", "start": "2026-12-14", "end": "2026-12-15", "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 0, "source": "guess"}
+    },
+    {
+      "id": "e04-final-paper-draft", "calendar": "personal",
+      "note": "'final' skipped ('paper', 'draft'). Deadline: paper 3. S4 doesn't apply since Deadline has points. Event 1. Margin 2.",
+      "event": {"uid": "e04-final-paper-draft", "title": "Final paper draft", "start": "2026-12-15", "end": null, "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Deadline", "confidence": 40, "source": "guess"}
+    },
+    {
+      "id": "e05-final-grades", "calendar": "personal",
+      "note": "'final' skipped ('grades'). Event: S4 2 + base 1 = 3. Nothing else.",
+      "event": {"uid": "e05-final-grades", "title": "Final grades posted", "start": "2026-12-22", "end": null, "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "e06-phrase-removes-by-position", "calendar": "personal",
+      "note": "'exam review' covers words 1 and 2 only. The last 'exam' still counts: Exam 5. Event 5 + base 1 = 6. Margin 1.",
+      "event": {"uid": "e06-phrase-removes-by-position", "title": "Exam review before the exam", "start": "2026-12-13T18:00:00", "end": "2026-12-13T19:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e07-phrase-and-word-add", "calendar": "canvas",
+      "note": "Event: phrase 'office hours' 5 + word lunch 3 + base 1 = 9. The phrase and word steps add up. Deadline: C1 3. Margin 6.",
+      "event": {"uid": "e07-phrase-and-word-add", "title": "Office hours and lunch", "start": "2026-12-10T12:00:00", "end": "2026-12-10T13:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "e08-lowercase-code-is-not-a-code", "calendar": "personal",
+      "note": "The course code pattern is read as typed, so lowercase isn't a code. Class: lecture 4 + S2 without a code 1 = 5. Event 1.",
+      "event": {"uid": "e08-lowercase-code-is-not-a-code", "title": "cs 220 lecture", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:50:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=MO,WE,FR", "location": null},
+      "rules": [],
+      "expect": {"type": "Class", "guess": "Class", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "e09-hyphen-code", "calendar": "personal",
+      "note": "'CS-220' is a course code. Class: lecture 4 + code 2 + S2 with a code 2 = 8. Event 1.",
+      "event": {"uid": "e09-hyphen-code", "title": "CS-220 lecture", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:50:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=MO,WE,FR", "location": null},
+      "rules": [],
+      "expect": {"type": "Class", "guess": "Class", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "e10-joined-code", "calendar": "personal",
+      "note": "'MATH221' is a course code. Exam: quiz 5 + code 1 = 6. Event 1.",
+      "event": {"uid": "e10-joined-code", "title": "MATH221 quiz", "start": "2026-12-11T13:00:00", "end": "2026-12-11T13:30:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "e11-six-letters-no-code", "calendar": "personal",
+      "note": "Six capital letters aren't a course code (the pattern needs a word start). Event: meetup 3 + base 1 = 4. Nothing else.",
+      "event": {"uid": "e11-six-letters-no-code", "title": "ABCDEF 100 meetup", "start": "2026-12-12T10:00:00", "end": "2026-12-12T11:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "e12-ends-at-1159", "calendar": "personal",
+      "note": "Deadline: project 2 + S1 ends at 11:59 PM 2 = 4. Event 1.",
+      "event": {"uid": "e12-ends-at-1159", "title": "Project", "start": "2026-12-15T22:00:00", "end": "2026-12-15T23:59:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "e13-zero-length", "calendar": "personal",
+      "note": "Deadline: S1 end equals start 2. Event 1. Margin 1.",
+      "event": {"uid": "e13-zero-length", "title": "Library books", "start": "2026-12-16T17:00:00", "end": "2026-12-16T17:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Deadline", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e14-twelve-hours-counts", "calendar": "personal",
+      "note": "Exactly 12 hours is inside S3: Shift 2. Event 1. Margin 1.",
+      "event": {"uid": "e14-twelve-hours-counts", "title": "Overnight", "start": "2026-12-12T20:00:00", "end": "2026-12-13T08:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Shift", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e15-over-twelve-hours", "calendar": "personal",
+      "note": "12 hours 1 minute is past S3. Event: base 1. Margin 1.",
+      "event": {"uid": "e15-over-twelve-hours", "title": "Long day", "start": "2026-12-12T08:00:00", "end": "2026-12-12T20:01:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e16-forty-minutes-counts", "calendar": "personal",
+      "note": "Exactly 40 min weekly is inside S2: Class 1. Event 1. Class wins the tie by order, margin 0.",
+      "event": {"uid": "e16-forty-minutes-counts", "title": "Choir", "start": "2026-12-08T19:00:00", "end": "2026-12-08T19:40:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=TU", "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Class", "confidence": 0, "source": "guess"}
+    },
+    {
+      "id": "e17-under-forty-minutes", "calendar": "personal",
+      "note": "39 min is under S2. Event: base 1.",
+      "event": {"uid": "e17-under-forty-minutes", "title": "Choir", "start": "2026-12-08T19:00:00", "end": "2026-12-08T19:39:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=TU", "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e18-daily-is-not-weekly", "calendar": "work",
+      "note": "Daily isn't weekly, so no S2. Shift: C2 3. Event 1. Margin 2.",
+      "event": {"uid": "e18-daily-is-not-weekly", "title": "Standup", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:45:00", "allDay": false, "rrule": "FREQ=DAILY", "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Shift", "confidence": 40, "source": "guess"}
+    },
+    {
+      "id": "e19-seen-weekly", "calendar": "personal",
+      "note": "No RRULE, but the app saw this series weekly 3 or more times. Class: discussion 4 + S2 1 = 5. Event 1.",
+      "event": {"uid": "e19-seen-weekly", "title": "Discussion section", "start": "2026-12-08T13:00:00", "end": "2026-12-08T13:50:00", "allDay": false, "rrule": null, "location": null, "seenWeekly": true},
+      "rules": [],
+      "expect": {"type": "Class", "guess": "Class", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "e20-address-but-repeats", "calendar": "personal",
+      "note": "Appointment: physio 4. S5 needs a one-off, so no address point. Class: S2 1. Event 1. Margin 3.",
+      "event": {"uid": "e20-address-but-repeats", "title": "Physio", "start": "2026-12-07T08:00:00", "end": "2026-12-07T08:45:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=MO", "location": "18 Elm Rd"},
+      "rules": [],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "e21-meet-link-in-location", "calendar": "personal",
+      "note": "Event: S6 Meet link 1 + base 1 = 2. Nothing else.",
+      "event": {"uid": "e21-meet-link-in-location", "title": "Sync", "start": "2026-12-11T15:00:00", "end": "2026-12-11T15:30:00", "allDay": false, "rrule": null, "location": "https://meet.google.com/aaa-bbbb-ccc"},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 40, "source": "guess"}
+    },
+    {
+      "id": "e22-link-after-500-chars", "calendar": "personal",
+      "note": "The Zoom link starts at character 500, past the first 500 characters read, so no S6. Event: base 1.",
+      "event": {"uid": "e22-link-after-500-chars", "title": "Sync", "start": "2026-12-11T15:00:00", "end": "2026-12-11T15:30:00", "allDay": false, "rrule": null, "location": null, "description": "Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. Notes for the sync. https://zoom.us/j/2222222222"},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e23-rota-host", "calendar": "rota",
+      "note": "Shift: S3 8 hours 2 + C2 host has 'wheniwork' 3 = 5. Event 1.",
+      "event": {"uid": "e23-rota-host", "title": "Front of house", "start": "2026-12-12T07:00:00", "end": "2026-12-12T15:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Shift", "guess": "Shift", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "e24-rota-all-day", "calendar": "rota",
+      "note": "C2 is timed only. Event: S4 2 + base 1 = 3.",
+      "event": {"uid": "e24-rota-all-day", "title": "Time off", "start": "2026-12-24", "end": null, "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "e25-usually-class", "calendar": "timetable",
+      "note": "Class: S2 without a code 1 + C1 Usually Class 3 = 4. Event 1.",
+      "event": {"uid": "e25-usually-class", "title": "Biology", "start": "2026-12-07T10:00:00", "end": "2026-12-07T10:50:00", "allDay": false, "rrule": "FREQ=WEEKLY;BYDAY=MO", "location": null},
+      "rules": [],
+      "expect": {"type": "Class", "guess": "Class", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "e26-finals-week", "calendar": "personal",
+      "note": "Exam: finals 5. No S4, since Exam has points. Event 1.",
+      "event": {"uid": "e26-finals-week", "title": "Finals week", "start": "2026-12-14", "end": "2026-12-19", "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "e27-sign-up-hyphen", "calendar": "personal",
+      "note": "'sign up for classes'. Deadline: phrase 'sign up' 5. 'classes' isn't a Class word. Event 1.",
+      "event": {"uid": "e27-sign-up-hyphen", "title": "Sign-up for classes", "start": "2026-12-01", "end": null, "allDay": true, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "e28-hash-punctuation", "calendar": "canvas",
+      "note": "'hw 3'. Deadline: hw 4 + S1 2 + C1 3 = 9. No group and no code. Event 1.",
+      "event": {"uid": "e28-hash-punctuation", "title": "HW#3", "start": "2026-12-10T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "e29-empty-title", "calendar": "personal",
+      "note": "Event: base 1.",
+      "event": {"uid": "e29-empty-title", "title": "", "start": "2026-12-12T10:00:00", "end": "2026-12-12T11:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e30-only-a-group", "calendar": "personal",
+      "note": "The title is empty and the group is 'CS 220'. Class: code 2. Event 1. Margin 1.",
+      "event": {"uid": "e30-only-a-group", "title": "[CS 220]", "start": "2026-12-11T10:00:00", "end": "2026-12-11T10:50:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Class", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e31-bracket-not-at-end", "calendar": "personal",
+      "note": "Not a suffix, so no group, but the pattern finds 'CS 220'. Exam: quiz 5 + code 1 = 6. Event 1.",
+      "event": {"uid": "e31-bracket-not-at-end", "title": "Quiz [CS 220] retake", "start": "2026-12-14T10:00:00", "end": "2026-12-14T10:30:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "e32-hide-only-rule", "calendar": "family",
+      "note": "A rule with no type only hides the series, so the guess goes ahead as in p41.",
+      "event": {"uid": "e32-hide-only-rule", "title": "Book club", "start": "2026-12-10T19:00:00", "end": "2026-12-10T20:30:00", "allDay": false, "rrule": "FREQ=MONTHLY;BYDAY=2TH", "location": null},
+      "rules": [{"scope": "series", "key": "e32-hide-only-rule", "type": null, "hidden": true}],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e33-title-rule-other-stem", "calendar": "canvas",
+      "note": "The stem 'quiz #' doesn't match 'lab #', so the guess goes ahead as in p02.",
+      "event": {"uid": "e33-title-rule-other-stem", "title": "Quiz 6 [CHEM 110]", "start": "2026-12-10T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [{"scope": "title", "key": "lab #", "type": "Class"}],
+      "expect": {"type": "Deadline", "guess": "Exam", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e34-series-beats-title", "calendar": "canvas",
+      "note": "Both rules match. The series rule wins.",
+      "event": {"uid": "e34-series-beats-title", "title": "Quiz 7 [CHEM 110]", "start": "2026-12-10T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [{"scope": "title", "key": "quiz #", "type": "Exam"}, {"scope": "series", "key": "e34-series-beats-title", "type": "Deadline"}],
+      "expect": {"type": "Deadline", "guess": "Deadline", "confidence": 100, "source": "user"}
+    },
+    {
+      "id": "e35-series-rule-other-uid", "calendar": "personal",
+      "note": "The rule is for another UID, so the guess goes ahead as in p12.",
+      "event": {"uid": "e35-series-rule-other-uid", "title": "Haircut", "start": "2026-12-19T13:00:00", "end": "2026-12-19T13:30:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [{"scope": "series", "key": "some-other-uid", "type": "Event"}],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 60, "source": "guess"}
+    },
+    {
+      "id": "e36-title-stem-punctuation", "calendar": "canvas",
+      "note": "Stem: lowercase, suffix off, digit runs to #, spaces collapsed, punctuation kept: 'quiz #: ch. #'.",
+      "event": {"uid": "e36-title-stem-punctuation", "title": "Quiz  12: Ch. 3 [CHEM 110]", "start": "2026-12-10T23:59:00", "end": null, "allDay": false, "rrule": null, "location": null},
+      "rules": [{"scope": "title", "key": "quiz #: ch. #", "type": "Exam"}],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 90, "source": "title"}
+    },
+    {
+      "id": "e37-holiday-calendar-timed", "calendar": "holidays",
+      "note": "C3 counts for timed events too. Event: C3 3 + base 1 = 4. Shift: S3 8 hours 2. Margin 2.",
+      "event": {"uid": "e37-holiday-calendar-timed", "title": "Office closed", "start": "2026-12-24T09:00:00", "end": "2026-12-24T17:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 40, "source": "guess"}
+    },
+    {
+      "id": "e38-real-length-across-dst", "calendar": "personal",
+      "note": "Clocks go back at 2:00 AM on Nov 1, so this lasts 12.5 hours, not 11.5. That's past S3. Event: base 1.",
+      "event": {"uid": "e38-real-length-across-dst", "title": "Overnight", "start": "2026-10-31T21:30:00", "end": "2026-11-01T09:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e39-uppercase-words", "calendar": "personal",
+      "note": "Words are matched lowercased: midterm 5. 'MIDTERM 2' isn't a course code. Event 1.",
+      "event": {"uid": "e39-uppercase-words", "title": "MIDTERM 2", "start": "2026-12-15T18:00:00", "end": "2026-12-15T19:30:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Exam", "guess": "Exam", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "e40-phrase-then-word", "calendar": "personal",
+      "note": "Event: phrase 'study group' 5 + base 1 = 6. Deadline: project 2. Margin 4.",
+      "event": {"uid": "e40-phrase-then-word", "title": "Study group project", "start": "2026-12-12T14:00:00", "end": "2026-12-12T15:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "e41-usually-wins-when-unsure", "calendar": "canvas",
+      "note": "Event: lunch 3 + base 1 = 4. Deadline: C1 3. Event is ahead but only by 1, so Canvas's Usually (Deadline) is used.",
+      "event": {"uid": "e41-usually-wins-when-unsure", "title": "Lunch with the TA", "start": "2026-12-11T12:00:00", "end": "2026-12-11T13:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Deadline", "guess": "Event", "confidence": 20, "source": "guess"}
+    },
+    {
+      "id": "e42-address-with-unit-letter", "calendar": "personal",
+      "note": "'12B Pine Ct' starts with a number and a word. Appointment: vet 4 + S5 1 = 5. Event 1.",
+      "event": {"uid": "e42-address-with-unit-letter", "title": "Vet", "start": "2026-12-18T09:00:00", "end": "2026-12-18T09:30:00", "allDay": false, "rrule": null, "location": "12B Pine Ct"},
+      "rules": [],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "e43-shift-phrase", "calendar": "personal",
+      "note": "Shift: phrase 'on call' 5. 24 hours is past S3. Event 1. Margin 4.",
+      "event": {"uid": "e43-shift-phrase", "title": "On call", "start": "2026-12-12T08:00:00", "end": "2026-12-13T08:00:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Shift", "guess": "Shift", "confidence": 80, "source": "guess"}
+    },
+    {
+      "id": "e44-phrase-hides-exam-word", "calendar": "personal",
+      "note": "Appointment: phrase 'blood test' 6, which covers 'test', so no Exam points. Event 1. Margin 5.",
+      "event": {"uid": "e44-phrase-hides-exam-word", "title": "Blood test", "start": "2026-12-17T08:00:00", "end": "2026-12-17T08:15:00", "allDay": false, "rrule": null, "location": null},
+      "rules": [],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 100, "source": "guess"}
+    }
+  ]
+}
