@@ -9,6 +9,7 @@ import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.Lists
 import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.RecurrenceUnit
+import io.github.dl4p1n.waypoint.core.session.SpotForm
 import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.Now
@@ -67,6 +68,7 @@ class SeedReceiver : BroadcastReceiver() {
     lists(app)
     todoExtras(app)
     notes(app)
+    app.sessions.saveSpot(SpotForm("Made up history essay", "the second paragraph", "Find a quote for the intro", "", ""))
   }
 
   /**
