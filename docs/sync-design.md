@@ -1060,3 +1060,8 @@ The phone can ship pairing with only phase 1 tables in `schema.json`. Each later
    a fallback, and our own encoder on the PC. Is that all right?
 2. **Can thin-client server mode be retired** once peer sync works, rather than kept beside it (4.4)? If nobody relies
    on it yet, T9 can skip the switch-over screen and the `ServerClient` stack can go.
+
+## Decisions (2026-12-08)
+
+1. **Pairing on the phone:** Google's code scanner (Play services, no camera permission), plus a short typed code for phones without Google services. The PC draws the QR with a small encoder written in Waypoint.
+2. **Server mode:** thin-client server mode will be retired once peer sync is proven, and the server becomes another sync partner (T9).
