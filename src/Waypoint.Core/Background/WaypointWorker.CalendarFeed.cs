@@ -101,7 +101,7 @@ public sealed partial class WaypointWorker
             return;
         }
 
-        var calendar = new CalendarFeedSync(_http(), _database, link);
+        var calendar = new CalendarFeedSync(_calendarHttp(), _database, link);
         var nudges = new AssignmentNudges(_database, _nudgePlanner, Schedule);
         nudges.Changed += _host.Changed;
         calendar.Changed += () =>

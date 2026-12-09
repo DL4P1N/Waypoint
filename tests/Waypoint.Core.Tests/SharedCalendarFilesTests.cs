@@ -9,7 +9,7 @@ namespace Waypoint.Core.Tests;
 /// <summary>
 /// The files in shared/calendar, which the Android app reads too. These check that every file has the shape
 /// shared/calendar/README.md describes, and run the C# guesser over every guess vector. The ICS vectors are checked
-/// for shape here; the parser that must read them comes later.
+/// for shape here, and <see cref="IcsVectorTests"/> runs the C# parser over them.
 /// </summary>
 public class SharedCalendarFilesTests
 {
