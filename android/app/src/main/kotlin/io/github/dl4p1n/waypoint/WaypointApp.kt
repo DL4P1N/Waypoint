@@ -17,6 +17,11 @@ import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.cards.CardRepository
+import io.github.dl4p1n.waypoint.alarms.EveningNotifier
+import io.github.dl4p1n.waypoint.data.evening.Evening
+import io.github.dl4p1n.waypoint.data.evening.EveningLocal
+import io.github.dl4p1n.waypoint.data.evening.EveningRepository
+import io.github.dl4p1n.waypoint.data.evening.ScheduleSource
 import io.github.dl4p1n.waypoint.data.session.SessionRepository
 import io.github.dl4p1n.waypoint.ui.settings.LookStore
 import java.time.LocalDateTime
@@ -151,6 +156,31 @@ class WaypointApp : Application() {
     })
   }
 
+  /** Work hours, bedtime and the summaries' data. Bedtime reads the regular schedule from [schedule] once it's built. */
+  val eveningData: EveningRepository by lazy {
+    EveningRepository(database, TodoRepository.systemNow, EveningLocal(getSharedPreferences("evening", MODE_PRIVATE)), schedule = { schedule.commitments(it) })
+  }
+
+  /**
+   * Where bedtime and the briefing read the regular schedule and calendar: main's Commitments. The schedule pages are
+   * built on another branch; until they plug in here, it has nothing, and bedtime runs from work hours alone.
+   */
+  var schedule: ScheduleSource = ScheduleSource { null }
+
+  val eveningNotifier: EveningNotifier by lazy { EveningNotifier(this) }
+
+  /** Bedtime, the morning briefing and the Sunday summary. A paired phone asks the PC before a bedtime stage buzzes. */
+  val evening: Evening by lazy {
+    Evening(
+      eveningData,
+      eveningNotifier,
+      lastSpotSaved = { sessions.lastSpotSaved() },
+      working = { sessions.activeTaskTitle() },
+      paired = { sync.pairState() == PairState.PAIRED },
+      pcInUse = { sync.pcInUse() },
+    )
+  }
+
   /** A waypoint://pair link the phone's camera app opened, waiting for the pairing screen to take it. */
   val pairLink = MutableStateFlow<String?>(null)
 
@@ -209,13 +239,14 @@ class WaypointApp : Application() {
     handOff.checkDue(repository.now())
     cards.holdUnanswered()
     sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
+    runCatching { evening.checkDue() }
     alarms.rearm()
     backups.backUpIfDue()
   }
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
   private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt()).minOrNull()
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), runCatching { evening.nextAt() }.getOrNull()).minOrNull()
 
   companion object {
     fun of(context: Context): WaypointApp = context.applicationContext as WaypointApp

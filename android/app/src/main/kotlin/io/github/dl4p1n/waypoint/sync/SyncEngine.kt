@@ -196,6 +196,23 @@ class SyncEngine(
   }
 
   /**
+   * Whether a paired PC says it's in use, asked the hand-off's way: a ring that carries no reminders, so the PC only
+   * answers (docs/sync-design.md 3). Bedtime asks it, since the PC shows its own bedtime stages from the same synced
+   * settings. False when unpaired, unanswered within [withinMs], or nobody is at the PC.
+   */
+  suspend fun pcInUse(withinMs: Long = ASK_MS): Boolean {
+    val question = SyncMessages.ring(emptyList())
+    return within(withinMs) { opened ->
+      val paired = askable() ?: return@within false
+      for (listener in paired.listeners) {
+        val answer = askOne(paired, listener, question, opened) as? Answer.Rang ?: continue
+        if (answer.answer == "pc") return@within true
+      }
+      false
+    } ?: false
+  }
+
+  /**
    * The 5-minute check: asks the PC that took the reminders what became of each card. Null when it can't be asked,
    * so the phone rings.
    */
