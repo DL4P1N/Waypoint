@@ -1,0 +1,123 @@
+package io.github.dl4p1n.waypoint.core.budget
+
+/*
+ * The budget's rows as the phone keeps them, one class per table, with the PC's column names in camelCase
+ * (src/Waypoint.Core/Data/WaypointDatabase.Schema.cs). Dates are "yyyy-MM-dd" text and moments local wall time, as
+ * both databases keep them, so the math reads them exactly as the PC's SQL does. The Room entities in data/budget are
+ * turned into these, so the math runs the same in the JVM tests.
+ */
+
+/** A purchase: the PC's items row of kind Expense, as the phone's expenses table keeps it. */
+data class ExpenseRow(
+  val id: Long,
+  val title: String,
+  val dueDate: String?,
+  val amountCents: Long?,
+  val category: String? = null,
+  val oneOff: Boolean = false,
+  val reimbursedCents: Long = 0,
+  val importKey: String? = null,
+  /** The budget account it was read from (the PC's capture text after "Imported: "), or null when typed. */
+  val account: String? = null,
+  /** When it was written down, local wall time "yyyy-MM-ddTHH:mm:ss" (the PC's capture created_at). */
+  val createdAt: String,
+  val canceled: Boolean = false,
+  val uid: String = "",
+)
+
+data class CategoryRow(val name: String, val monthlyCents: Long?, val period: String = "Month", val position: Int = 0, val id: Long = 0)
+
+data class AccountRow(
+  val name: String,
+  val kind: String,
+  val balanceCents: Long,
+  val updatedOn: String,
+  val limitCents: Long? = null,
+  val closeDay: Int? = null,
+  val autopayDay: Int? = null,
+  val alertCents: Long? = null,
+  /** The moment the balance was typed, as the PC writes a DateTimeOffset ("2026-12-08T09:15:00.0000000-06:00"). */
+  val setAt: String? = null,
+  val position: Int = 0,
+  val id: Long = 0,
+)
+
+data class MerchantRuleRow(val match: String, val category: String, val id: Long = 0)
+
+data class WaitRow(
+  val id: Long,
+  val description: String,
+  val priceCents: Long,
+  /** Local wall time "yyyy-MM-ddTHH:mm:ss". */
+  val addedAt: String,
+  val hours: Int = 48,
+  val reason: String? = null,
+  val decision: String? = null,
+  val checkedIn: Boolean = false,
+)
+
+data class OtherIncomeRow(val id: Long, val receivedOn: String, val source: String, val amountCents: Long)
+
+data class CheckingActivityRow(val importKey: String, val postedOn: String, val description: String, val cents: Long, val id: Long = 0)
+
+data class CardPaymentRow(val importKey: String, val account: String, val paidOn: String, val cents: Long, val id: Long = 0)
+
+/** A paycheck (positive) or bill (negative) on the budget schedule. days is "1,15"; pattern a PayPattern name. */
+data class ScheduleRow(
+  val id: Long,
+  val label: String,
+  val amountCents: Long,
+  val days: String,
+  val earlierOnWeekend: Boolean = false,
+  val pattern: String = "MonthDays",
+  val anchor: String? = null,
+  val account: String? = null,
+  val addedOn: String? = null,
+)
+
+/** A pay date read from a work calendar, for the schedule row [scheduleId]. */
+data class PayCalendarRow(val scheduleId: Long, val payOn: String)
+
+data class PayDepositRow(val label: String, val dueOn: String, val receivedOn: String, val cents: Long, val typedKey: String? = null)
+
+data class CreditScoreRow(val id: Long, val onDate: String, val score: Int, val source: String? = null, val note: String? = null, val addedAt: String)
+
+data class NetWorthSnapshotRow(val day: String, val assetsCents: Long, val owedCents: Long, val parts: String)
+
+data class BrokerageDepositRow(val id: Long, val receivedOn: String, val cents: Long, val messageId: String? = null)
+
+/** An imported row matched to another purchase. [itemUid] is the purchase it matched (an ExpenseRow's uid). */
+data class ImportMatchRow(val importKey: String, val itemUid: String, val typed: Boolean, val backfilled: Boolean = false)
+
+/** A weekly shift: day is a DayOfWeek name as the PC writes it ("Monday"), times "HH:mm". */
+data class WorkHourRow(val day: String, val startTime: String, val endTime: String)
+
+/** A shift on one date, overriding that weekday's usual hours. Null times mean no work that day. */
+data class WorkDateRow(val workDate: String, val startTime: String?, val endTime: String?)
+
+/**
+ * Everything the budget reads, at one moment. [workHours] and [workDates] are the PC's work tables, which pay
+ * estimates read shifts from (GetShifts). [preferences] holds the synced keys by name (monthly_budget_cents,
+ * savings_goal_cents, savings_goal_by, savings_goal_set_on, savings_goal_start_cents, wait_hours, hourly_rate,
+ * work_commute_minutes), the same text values the PC keeps.
+ */
+data class BudgetData(
+  val expenses: List<ExpenseRow> = emptyList(),
+  val categories: List<CategoryRow> = emptyList(),
+  val accounts: List<AccountRow> = emptyList(),
+  val merchantRules: List<MerchantRuleRow> = emptyList(),
+  val waitList: List<WaitRow> = emptyList(),
+  val otherIncome: List<OtherIncomeRow> = emptyList(),
+  val checkingActivity: List<CheckingActivityRow> = emptyList(),
+  val cardPayments: List<CardPaymentRow> = emptyList(),
+  val schedule: List<ScheduleRow> = emptyList(),
+  val payCalendar: List<PayCalendarRow> = emptyList(),
+  val payDeposits: List<PayDepositRow> = emptyList(),
+  val creditScores: List<CreditScoreRow> = emptyList(),
+  val netWorthSnapshots: List<NetWorthSnapshotRow> = emptyList(),
+  val brokerageDeposits: List<BrokerageDepositRow> = emptyList(),
+  val importMatches: List<ImportMatchRow> = emptyList(),
+  val workHours: List<WorkHourRow> = emptyList(),
+  val workDates: List<WorkDateRow> = emptyList(),
+  val preferences: Map<String, String> = emptyMap(),
+)
