@@ -133,6 +133,33 @@ public sealed class SyncRestoreTests : IDisposable
     }
 
     [Fact]
+    public void ASyncedBackupRestoredWhereSyncIsOffTakesANewDeviceAndWins()
+    {
+        if (Environment.GetEnvironmentVariable(WaypointDatabase.SyncAlwaysOnSwitch) == "1")
+        {
+            // With sync on at every open there's no copy with sync off to restore into.
+            return;
+        }
+
+        using var other = new TempDatabase();
+        other.Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        other.Database.CompleteCapture(other.Database.AddCapture("Made up errand"), [new SortedItem(ItemKind.Task, "Made up errand", new DateOnly(2026, 12, 10), null)]);
+        var backup = other.Database.BackUpNow(Now);
+        var old = other.Database.SyncClock;
+
+        Assert.False(Database.SyncIsOn);
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+
+        var uid = ItemUid("Made up errand")!;
+        var clock = Database.SyncClock;
+        Assert.NotEqual(Device[..8], clock.Device);
+        Assert.NotEqual(old.Epoch, clock.Epoch);
+        var record = Database.ReadSyncRecord("items", uid)!;
+        Assert.Equal(clock.Device, HlcStamp.DeviceOf(record.Born));
+        Assert.All(record.Groups.Values, group => Assert.Equal(record.Born, group.Stamp));
+    }
+
+    [Fact]
     public void TurningSyncOnForTenThousandItemsAndTwentyThousandHistoryRowsTakesUnderThreeSeconds()
     {
         using (var connection = new SqliteConnection($"Data Source={_place.Path_}"))

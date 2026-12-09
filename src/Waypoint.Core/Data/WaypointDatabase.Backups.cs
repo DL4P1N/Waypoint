@@ -141,7 +141,7 @@ public sealed partial class WaypointDatabase
         });
 
         // With sync on, the restored data wins on every device, and what the backup doesn't have goes from them too.
-        var synced = syncBefore is null || Then(() => RestoreSync(syncBefore));
+        var synced = Then(() => RestoreSync(syncBefore));
 
         // The notes folder still holds the notes from before. Its next sync writes the restored ones over it.
         ForgetChangeStamps();

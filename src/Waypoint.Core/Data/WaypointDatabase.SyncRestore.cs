@@ -34,15 +34,25 @@ public sealed partial class WaypointDatabase
         return new SyncBeforeRestore(device, clock, seq, live);
     }
 
-    /// <summary>Run once the backup is in, in one write. A backup from before sync is turned on first, with new uids.</summary>
-    private void RestoreSync(SyncBeforeRestore before)
+    /// <summary>
+    /// Run once the backup is in, in one write. A backup from before sync is turned on first, with new uids. With sync
+    /// off before but on in the backup, the restored copy takes a new device id, as on the phone, so it never reuses
+    /// stamps the backup's device already sent.
+    /// </summary>
+    private void RestoreSync(SyncBeforeRestore? before)
     {
         using var lease = Connect(out var connection);
+        if (before is null && !SyncIsOnIn(connection))
+        {
+            return;
+        }
+
         using var transaction = Begin(connection);
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var device = before?.Device ?? NewSyncDevice()[..8];
         if (!SyncIsOnIn(connection))
         {
-            TurnSyncOn(connection, before.Device, nowMs);
+            TurnSyncOn(connection, device, nowMs);
         }
         else
         {
@@ -52,16 +62,16 @@ public sealed partial class WaypointDatabase
 
         // This device's id, and a clock and change number at least as far on as before, with a new epoch.
         var restored = ReadSyncClock(connection);
-        var clock = before.Clock.Wall > restored.Clock.Wall || (before.Clock.Wall == restored.Clock.Wall && before.Clock.Counter > restored.Clock.Counter)
+        var clock = before is not null && (before.Clock.Wall > restored.Clock.Wall || (before.Clock.Wall == restored.Clock.Wall && before.Clock.Counter > restored.Clock.Counter))
             ? before.Clock
             : restored.Clock;
         using (var set = connection.CreateCommand())
         {
             set.CommandText = "UPDATE sync_clock SET device = $device, wall = $wall, counter = $counter, seq = $seq, applying = 0, epoch = $epoch";
-            set.Parameters.AddWithValue("$device", before.Device);
+            set.Parameters.AddWithValue("$device", device);
             set.Parameters.AddWithValue("$wall", clock.Wall);
             set.Parameters.AddWithValue("$counter", clock.Counter);
-            set.Parameters.AddWithValue("$seq", Math.Max(before.Seq, restored.Seq));
+            set.Parameters.AddWithValue("$seq", Math.Max(before?.Seq ?? 0, restored.Seq));
             set.Parameters.AddWithValue("$epoch", NewEpoch());
             set.ExecuteNonQuery();
         }
@@ -92,7 +102,7 @@ public sealed partial class WaypointDatabase
             }
         }
 
-        var missing = before.Live.Where(row => !live.Contains((row.Table, row.Uid))).ToList();
+        var missing = (before?.Live ?? []).Where(row => !live.Contains((row.Table, row.Uid))).ToList();
         if (missing.Count > 0)
         {
             var (gone, _) = TickSyncClock(connection);

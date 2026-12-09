@@ -179,7 +179,7 @@ public sealed partial class WaypointDatabase
     {
         if (Environment.GetEnvironmentVariable(SyncAlwaysOnSwitch) == "1" && !SyncIsOn)
         {
-            TurnSyncOn(Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), DateTimeOffset.UtcNow);
+            TurnSyncOn(NewSyncDevice(), DateTimeOffset.UtcNow);
         }
 
         using var lease = Connect(out var connection);
@@ -194,6 +194,10 @@ public sealed partial class WaypointDatabase
         RunSql(connection, TriggerSwap(connection, SyncTriggerPrefix, SyncTriggerBodies()) ?? "");
         transaction.Commit();
     }
+
+    /// <summary>A new random 32 hex device id.</summary>
+    private static string NewSyncDevice() =>
+        Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
     /// <summary>The uid of a row: its uid column, or pref:&lt;key&gt; for preferences.</summary>
     private static string UidOf(SyncTableSpec table, string row) =>
