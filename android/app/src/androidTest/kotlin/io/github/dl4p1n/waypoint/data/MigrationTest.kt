@@ -109,4 +109,23 @@ class MigrationTest {
     assertEquals(listOf("Made up errand"), MigrationTesting.rows(db, "SELECT title FROM items").map { it["title"] })
     db.close()
   }
+
+  @Test
+  fun version_8_adds_doses_waits_and_feedback_ready_for_sync_and_keeps_items() {
+    val db = MigrationTesting.upgrade(migrations, from = 7) { old ->
+      old.execSQL("INSERT INTO items (id, kind, title, done, canceled, uid, changed_at) VALUES (1, 'Reminder', 'Made up vitamin', 0, 0, 'u1', 't1')")
+    }
+    Sync.installTriggers(db)
+    assertEquals(listOf("0"), MigrationTesting.rows(db, "SELECT dose FROM items").map { it["dose"] })
+    db.execSQL("INSERT INTO dose_taken (item_id, due_on, taken_at) VALUES (1, '2026-12-08', '2026-12-08T08:12:00')")
+    db.execSQL("INSERT INTO waiting_on (item_id, who, since, follow_up_on) VALUES (1, 'Prof. Ash', '2026-12-08T10:05:00', '2026-12-11')")
+    db.execSQL("INSERT INTO feedback (at, feature, item_id, item_title) VALUES ('2026-12-08T10:06:00', 'reminder', 1, 'Made up vitamin')")
+    for (table in listOf("dose_taken", "waiting_on", "feedback")) {
+      val row = MigrationTesting.rows(db, "SELECT uid, changed_at FROM $table").single()
+      assertTrue("$table uid ${row["uid"]}", uuid.matches(row["uid"]!!))
+      assertTrue("$table changed_at ${row["changed_at"]}", utc.matches(row["changed_at"]!!))
+    }
+    assertEquals(listOf("Made up vitamin"), MigrationTesting.rows(db, "SELECT title FROM items").map { it["title"] })
+    db.close()
+  }
 }

@@ -8,6 +8,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.dl4p1n.waypoint.data.cards.AfterThisEntity
 import io.github.dl4p1n.waypoint.data.cards.CardDao
 import io.github.dl4p1n.waypoint.data.cards.ReminderCardEntity
+import io.github.dl4p1n.waypoint.data.extras.DoseDao
+import io.github.dl4p1n.waypoint.data.extras.DoseTakenEntity
+import io.github.dl4p1n.waypoint.data.extras.FeedbackDao
+import io.github.dl4p1n.waypoint.data.extras.FeedbackEntity
+import io.github.dl4p1n.waypoint.data.extras.WaitingDao
+import io.github.dl4p1n.waypoint.data.extras.WaitingOnEntity
 import io.github.dl4p1n.waypoint.data.session.SavedSpotDao
 import io.github.dl4p1n.waypoint.data.session.SavedSpotEntity
 import io.github.dl4p1n.waypoint.data.session.SessionDao
@@ -40,6 +46,9 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
       TodoFilterEntity::class,
       NoteEntity::class,
       NoteFolderEntity::class,
+      DoseTakenEntity::class,
+      WaitingOnEntity::class,
+      FeedbackEntity::class,
       SyncClockEntity::class,
       SyncRowEntity::class,
       SyncFieldEntity::class,
@@ -76,8 +85,14 @@ abstract class WaypointDatabase : RoomDatabase() {
 
   abstract fun noteFolders(): NoteFolderDao
 
+  abstract fun doses(): DoseDao
+
+  abstract fun waiting(): WaitingDao
+
+  abstract fun feedback(): FeedbackDao
+
   companion object {
-    const val VERSION = 7
+    const val VERSION = 8
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =
