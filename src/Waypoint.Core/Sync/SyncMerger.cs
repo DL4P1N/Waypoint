@@ -1,0 +1,1019 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace Waypoint.Core.Sync;
+
+/// <summary>One record while a merge works on it: mutable, with the peer it came from while unchanged here.</summary>
+public sealed class MergeRecord
+{
+    public required string Table { get; init; }
+    public required string Uid { get; init; }
+    public required string Born { get; set; }
+    public string? Gone { get; set; }
+    public Dictionary<string, MergeGroup> Groups { get; set; } = new(StringComparer.Ordinal);
+    public string? Via { get; set; }
+
+    public string Key => SyncMerger.KeyOf(Table, Uid);
+
+    public bool Live => Gone is null;
+
+    /// <summary>The newest stamp of anything in the record.</summary>
+    public string Hlc
+    {
+        get
+        {
+            var newest = HlcStamp.Max(Born, Gone)!;
+            foreach (var group in Groups.Values)
+            {
+                newest = HlcStamp.Max(newest, group.Stamp)!;
+            }
+
+            return newest;
+        }
+    }
+
+    public IEnumerable<string> Stamps()
+    {
+        yield return Born;
+        if (Gone is not null)
+        {
+            yield return Gone;
+        }
+
+        foreach (var group in Groups.Values)
+        {
+            yield return group.Stamp;
+            if (group.Base is not null)
+            {
+                yield return group.Base;
+            }
+        }
+    }
+
+    /// <summary>The value of a field in whichever group holds it, or null.</summary>
+    public JsonNode? Field(string name)
+    {
+        foreach (var group in Groups.Values)
+        {
+            if (group.Value.TryGetPropertyValue(name, out var value))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    public string? Text(string name) => Field(name) is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    public MergeRecord Clone() => new()
+    {
+        Table = Table,
+        Uid = Uid,
+        Born = Born,
+        Gone = Gone,
+        Via = Via,
+        Groups = Groups.ToDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal),
+    };
+
+    /// <summary>The same record: born, gone, and every group's stamp, base and value. Via isn't compared.</summary>
+    public bool SameAs(MergeRecord? other)
+    {
+        if (other is null || other.Born != Born || other.Gone != Gone || other.Groups.Count != Groups.Count)
+        {
+            return false;
+        }
+
+        foreach (var (name, group) in Groups)
+        {
+            if (!other.Groups.TryGetValue(name, out var theirs) || !group.SameAs(theirs))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static MergeRecord From(SyncRecord record, string? via = null) => new()
+    {
+        Table = record.Table,
+        Uid = record.Uid,
+        Born = record.Born,
+        Gone = record.Gone,
+        Via = via,
+        Groups = record.Gone is not null
+            ? new Dictionary<string, MergeGroup>(StringComparer.Ordinal)
+            : record.Groups.ToDictionary(pair => pair.Key, pair => new MergeGroup(pair.Value.Stamp, pair.Value.Base, pair.Value.Value.DeepClone().AsObject()), StringComparer.Ordinal),
+    };
+
+    public SyncRecord ToRecord() => new(Table, Uid, Born, Gone,
+        Gone is not null
+            ? new Dictionary<string, SyncGroup>()
+            : Groups.ToDictionary(pair => pair.Key, pair => new SyncGroup(pair.Value.Stamp, pair.Value.Base, pair.Value.Value.DeepClone().AsObject()), StringComparer.Ordinal));
+
+    public override string ToString() => Key;
+}
+
+public sealed class MergeGroup(string stamp, string? @base, JsonObject value)
+{
+    public string Stamp { get; set; } = stamp;
+    public string? Base { get; set; } = @base;
+    public JsonObject Value { get; set; } = value;
+
+    public MergeGroup Clone() => new(Stamp, Base, Value.DeepClone().AsObject());
+
+    public bool SameAs(MergeGroup other) => Stamp == other.Stamp && Base == other.Base && JsonNode.DeepEquals(Value, other.Value);
+}
+
+/// <summary>A record kept in sync_held: one this device can't show yet (WaitingFor null), or one waiting for a parent.</summary>
+public sealed record HeldRecord(string Table, string Uid, string? WaitingFor, SyncRecord Record, string? Via = null)
+{
+    public string Key => SyncMerger.KeyOf(Table, Uid);
+}
+
+/// <summary>What the merge reads of the device's own records. Lookups may return more than asked; the merge checks.</summary>
+public interface IMergeSource
+{
+    /// <summary>The record as this device knows it, live or deleted, or null if it doesn't.</summary>
+    MergeRecord? Get(string table, string uid);
+
+    /// <summary>Uids in <paramref name="table"/> whose <paramref name="field"/> may equal <paramref name="value"/>.</summary>
+    IEnumerable<string> Find(string table, string field, string value, bool noCase);
+
+    /// <summary>Everything in sync_held.</summary>
+    IReadOnlyList<HeldRecord> Held();
+}
+
+/// <summary>What one device can show and where it keeps each field, from sync/schema.json.</summary>
+public sealed class MergeProfile(SyncSchema schema, string side)
+{
+    public SyncSchema Schema { get; } = schema;
+    public string Side { get; } = side;
+
+    public static MergeProfile Pc(SyncSchema schema) => new(schema, SyncSides.Pc);
+
+    public static MergeProfile Android(SyncSchema schema) => new(schema, SyncSides.Android);
+
+    /// <summary>Whether this device keeps the record in its own tables, rather than whole in sync_held.</summary>
+    public bool Shows(MergeRecord record)
+    {
+        var table = Schema.Table(record.Table);
+        if (table is null || (Side == SyncSides.Pc ? table.Pc : table.Android) is null)
+        {
+            return false;
+        }
+
+        if (Side == SyncSides.Android && table.AndroidWhenField is { } field && record.Live)
+        {
+            var value = record.Text(field) ?? FieldDefault(table, field);
+            return value is null || table.AndroidWhen.Contains(value) || (field == "kind" && table.AndroidRoutes.ContainsKey(value));
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether this device has a place for the field, so a change to it changes a row here.</summary>
+    public bool HasPlace(SyncTableSpec table, SyncFieldSpec field, MergeRecord record)
+    {
+        var place = field.On(Side);
+        if (place.Kind == SyncPlaceKind.Embedded)
+        {
+            var child = table.Embedded.FirstOrDefault(embedded => embedded.Name == place.Column);
+            return child is not null && (Side == SyncSides.Pc ? child.PcParentKey : child.AndroidParentKey) is not null;
+        }
+
+        if (!place.HasPlace)
+        {
+            return false;
+        }
+
+        if (Side == SyncSides.Android && record.Text("kind") is { } kind && table.AndroidRoutes.TryGetValue(kind, out var columns))
+        {
+            return columns.Contains(field.Name);
+        }
+
+        return true;
+    }
+
+    private static string? FieldDefault(SyncTableSpec table, string field) =>
+        table.FindField(field) is { } found && found.Field.Default is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+}
+
+/// <summary>Everything a merge decided, for the store to write in one go.</summary>
+public sealed class MergeOutcome
+{
+    /// <summary>Null when the merge went ahead, or why it didn't ("clocks").</summary>
+    public string? Refused { get; init; }
+
+    public HlcClock Clock { get; init; }
+
+    /// <summary>Each record the merge read, as it was before (null when unknown here).</summary>
+    public IReadOnlyDictionary<string, MergeRecord?> Before { get; init; } = new Dictionary<string, MergeRecord?>();
+
+    /// <summary>Each record the merge read, as it is now (null when it waits in sync_held).</summary>
+    public IReadOnlyDictionary<string, MergeRecord?> After { get; init; } = new Dictionary<string, MergeRecord?>();
+
+    /// <summary>sync_held changes: entries to put (by key) and keys to take out.</summary>
+    public IReadOnlyDictionary<string, HeldRecord> HeldPut { get; init; } = new Dictionary<string, HeldRecord>();
+    public IReadOnlySet<string> HeldRemoved { get; init; } = new HashSet<string>();
+
+    public IReadOnlyList<string> SendBack { get; init; } = [];
+    public IReadOnlyList<string> Written { get; init; } = [];
+    public int Merged { get; init; }
+}
+
+/// <summary>
+/// The merge, with every rule in docs/sync-design.md 2.7, worked out on records so the PC and the phone's pure model
+/// run the very same steps. The store reads what it needs through <see cref="IMergeSource"/> and writes the outcome.
+/// </summary>
+public sealed class SyncMerger
+{
+    private static readonly string[] CloseActions = ["Done", "Past", "Canceled"];
+
+    private readonly MergeProfile _profile;
+    private readonly IMergeSource _source;
+    private readonly string _peer;
+    private readonly Func<string, string?> _deviceKind;
+
+    private readonly Dictionary<string, MergeRecord?> _before = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MergeRecord?> _now = new(StringComparer.Ordinal);
+
+    /// <summary>What the peer sent (or what sync_held kept) for each record, to tell whether the result goes back.</summary>
+    private readonly Dictionary<string, (MergeRecord Record, string Via)> _origin = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, HeldRecord> _heldPut = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _heldRemoved = new(StringComparer.Ordinal);
+    private readonly List<(string Key, MergeGroup Local, MergeGroup Incoming)> _rule3 = [];
+    private readonly HashSet<string> _touched = new(StringComparer.Ordinal);
+
+    public SyncMerger(MergeProfile profile, IMergeSource source, string peer, Func<string, string?>? deviceKind = null)
+    {
+        _profile = profile;
+        _source = source;
+        _peer = peer;
+        _deviceKind = deviceKind ?? (_ => null);
+    }
+
+    private SyncSchema Schema => _profile.Schema;
+
+    public static string KeyOf(string table, string uid) => $"{table}/{uid}";
+
+    /// <summary>Merges <paramref name="incoming"/> from the peer, all in one go, as of <paramref name="nowMs"/>.</summary>
+    public MergeOutcome Merge(IReadOnlyList<SyncRecord> incoming, HlcClock clock, long nowMs)
+    {
+        // A record stamped more than a day ahead would pull every clock forward for good, so nothing is taken.
+        var stamps = incoming.SelectMany(AllStamps).ToList();
+        if (stamps.Any(stamp => HlcStamp.Parse(stamp) is null || HlcClock.TooFarAhead(stamp, nowMs)))
+        {
+            return new MergeOutcome { Refused = "clocks", Clock = clock };
+        }
+
+        var received = clock.MergeReceive(stamps, nowMs);
+        var taken = incoming.Where(Fits).Select(record => MergeRecord.From(record)).ToList();
+
+        // Records waiting for a parent are tried again with the rest, after the records of their table that came in.
+        var waiting = _source.Held().Where(held => held.WaitingFor is not null).ToList();
+        var order = taken.Select(record => (Record: record, Held: (HeldRecord?)null))
+            .Concat(waiting.Select(held => (Record: MergeRecord.From(held.Record), Held: (HeldRecord?)held)))
+            .OrderBy(pair => Schema.Order(pair.Record.Table))
+            .ThenBy(pair => pair.Held is null ? 0 : 1)
+            .ToList();
+        var incomingKeys = taken.Select(record => record.Key).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var (record, held) in order)
+        {
+            if (held is not null && incomingKeys.Contains(record.Key))
+            {
+                // A newer copy came in; the held one is replaced by whatever that gives.
+                _heldRemoved.Add(record.Key);
+                continue;
+            }
+
+            _origin[record.Key] = (record, held is null ? _peer : held.Via ?? _peer);
+            MergeOne(record, incomingKeys, held);
+        }
+
+        ResolveRule3();
+        JoinCloses();
+        RepointUndoes();
+        CascadeDeletes();
+        JoinSameKeys();
+        return Finish(received, taken.Count);
+    }
+
+    private static IEnumerable<string> AllStamps(SyncRecord record)
+    {
+        yield return record.Born;
+        if (record.Gone is not null)
+        {
+            yield return record.Gone;
+        }
+
+        foreach (var group in record.Groups.Values)
+        {
+            yield return group.Stamp;
+        }
+    }
+
+    /// <summary>A record whose values don't fit sync/schema.json isn't taken in.</summary>
+    private bool Fits(SyncRecord record)
+    {
+        if (Schema.Table(record.Table) is not { } table || !SyncValues.ValidUid(record.Uid))
+        {
+            return false;
+        }
+
+        foreach (var (name, group) in record.Groups)
+        {
+            if (group.Base is not null && !HlcStamp.IsStamp(group.Base))
+            {
+                return false;
+            }
+
+            if (table.Group(name) is not { } spec)
+            {
+                continue;
+            }
+
+            foreach (var field in spec.Fields)
+            {
+                if (group.Value.TryGetPropertyValue(field.Name, out var value) && !SyncValues.Valid(field.Type, value, field.Required))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>The record as the merge sees it now, read from the device the first time it's asked for.</summary>
+    private MergeRecord? Get(string table, string uid)
+    {
+        var key = KeyOf(table, uid);
+        if (_now.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        var stored = _source.Get(table, uid);
+        _before[key] = stored;
+        _now[key] = stored?.Clone();
+        return _now[key];
+    }
+
+    private void Set(MergeRecord record)
+    {
+        if (!_now.ContainsKey(record.Key))
+        {
+            Get(record.Table, record.Uid);
+        }
+
+        _now[record.Key] = record;
+        _touched.Add(record.Key);
+    }
+
+    /// <summary>Records in the merge's view whose field may equal the value: what the device has, plus what came in.</summary>
+    private IEnumerable<MergeRecord> Where(string table, string field, string value, bool noCase = false)
+    {
+        foreach (var uid in _source.Find(table, field, value, noCase))
+        {
+            Get(table, uid);
+        }
+
+        foreach (var record in _now.Values.ToList())
+        {
+            if (record is { Live: true } && record.Table == table && Equal(record.Text(field), value, noCase))
+            {
+                yield return record;
+            }
+        }
+    }
+
+    private static bool Equal(string? a, string? b, bool noCase) =>
+        noCase ? a is not null && b is not null && FoldAscii(a) == FoldAscii(b) : a == b;
+
+    /// <summary>Case folded as SQLite's NOCASE does: ASCII letters only.</summary>
+    private static string FoldAscii(string text) =>
+        string.Create(text.Length, text, (span, source) =>
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                span[i] = source[i] is >= 'A' and <= 'Z' ? (char)(source[i] + 32) : source[i];
+            }
+        });
+
+    private void MergeOne(MergeRecord incoming, HashSet<string> incomingKeys, HeldRecord? held)
+    {
+        var local = Get(incoming.Table, incoming.Uid);
+        var result = Combine(local, incoming);
+        if (held is not null)
+        {
+            _heldRemoved.Add(incoming.Key);
+        }
+
+        // A row going in needs its parents. One whose parent isn't known here yet waits for it.
+        if (result.Live && _profile.Shows(result) && MissingParent(result, local, incomingKeys) is { } parent)
+        {
+            _heldPut[incoming.Key] = new HeldRecord(incoming.Table, incoming.Uid, parent, incoming.ToRecord(), held?.Via ?? _peer);
+            _heldRemoved.Remove(incoming.Key);
+            _origin.Remove(incoming.Key);
+            return;
+        }
+
+        Set(result);
+    }
+
+    /// <summary>The general rule, with deletes (rule 5) and the parts of rules 3 and 6 that need both values.</summary>
+    private MergeRecord Combine(MergeRecord? local, MergeRecord incoming)
+    {
+        if (local is null)
+        {
+            return incoming.Clone();
+        }
+
+        var born = HlcStamp.Max(local.Born, incoming.Born)!;
+        if (!local.Live && !incoming.Live)
+        {
+            var gone = local.Clone();
+            gone.Born = born;
+            gone.Gone = HlcStamp.Max(local.Gone, incoming.Gone);
+            return gone;
+        }
+
+        if (!local.Live)
+        {
+            // A change stamped after the delete brings the row back, whole, as it was sent.
+            if (HlcStamp.Compare(incoming.Hlc, local.Gone) > 0)
+            {
+                var back = incoming.Clone();
+                back.Born = born;
+                return back;
+            }
+
+            return local.Clone();
+        }
+
+        if (!incoming.Live)
+        {
+            if (HlcStamp.Compare(incoming.Gone, local.Hlc) > 0)
+            {
+                return new MergeRecord { Table = local.Table, Uid = local.Uid, Born = born, Gone = incoming.Gone };
+            }
+
+            return local.Clone();
+        }
+
+        var result = local.Clone();
+        result.Born = born;
+        MergeGroup? noteLoser = null;
+        foreach (var (name, theirs) in incoming.Groups)
+        {
+            if (!local.Groups.TryGetValue(name, out var ours))
+            {
+                result.Groups[name] = theirs.Clone();
+                continue;
+            }
+
+            var incomingNewer = HlcStamp.Compare(theirs.Stamp, ours.Stamp) > 0;
+            if (Concurrent(ours, theirs) && !JsonNode.DeepEquals(ours.Value, theirs.Value))
+            {
+                if (local.Table == "items" && name == "schedule")
+                {
+                    _rule3.Add((local.Key, ours, theirs));
+                }
+                else if (local.Table == "items" && name == "text" && IsNote(local, incoming)
+                    && !JsonNode.DeepEquals(ours.Value["body"], theirs.Value["body"]))
+                {
+                    noteLoser = incomingNewer ? ours : theirs;
+                }
+            }
+
+            result.Groups[name] = incomingNewer ? Overlay(ours, theirs) : ours.Clone();
+        }
+
+        if (noteLoser is not null)
+        {
+            CopyNote(result, noteLoser);
+        }
+
+        return result;
+    }
+
+    private static bool IsNote(MergeRecord local, MergeRecord incoming) =>
+        (local.Text("kind") ?? incoming.Text("kind")) == "Note";
+
+    /// <summary>The winning group, keeping this device's value for any field the sender doesn't have.</summary>
+    private static MergeGroup Overlay(MergeGroup ours, MergeGroup theirs)
+    {
+        var value = ours.Value.DeepClone().AsObject();
+        foreach (var (field, node) in theirs.Value)
+        {
+            value[field] = node?.DeepClone();
+        }
+
+        return new MergeGroup(theirs.Stamp, theirs.Base, value);
+    }
+
+    /// <summary>Neither change saw the other: different devices, and neither's base is the other's stamp.</summary>
+    public static bool Concurrent(MergeGroup local, MergeGroup incoming) =>
+        local.Stamp != incoming.Stamp
+        && HlcStamp.DeviceOf(local.Stamp) != HlcStamp.DeviceOf(incoming.Stamp)
+        && incoming.Base != local.Stamp
+        && local.Base != incoming.Stamp;
+
+    /// <summary>
+    /// Rule 6: a note's text changed in two places keeps both. The newer stays; the other becomes a new note named for
+    /// the device that wrote it, with a uid made from the losing stamp, so every device makes the same copy once.
+    /// </summary>
+    private void CopyNote(MergeRecord note, MergeGroup loser)
+    {
+        var uid = NoteCopyUid(note.Uid, loser.Stamp);
+        var copy = new MergeRecord { Table = note.Table, Uid = uid, Born = loser.Stamp };
+        foreach (var (name, group) in note.Groups)
+        {
+            copy.Groups[name] = new MergeGroup(loser.Stamp, null, (name == "text" ? loser.Value : group.Value).DeepClone().AsObject());
+        }
+
+        var title = copy.Groups["text"].Value["title"]?.GetValue<string>() ?? "";
+        copy.Groups["text"].Value["title"] = $"{title} ({FromWhere(HlcStamp.DeviceOf(loser.Stamp))})";
+        var existing = Get(copy.Table, copy.Uid);
+        Set(existing is null ? copy : Combine(existing, copy));
+    }
+
+    private string FromWhere(string device) => _deviceKind(device) switch
+    {
+        "pc" => "from your PC",
+        "phone" => "from your phone",
+        "server" => "from your server",
+        _ => "from another device",
+    };
+
+    /// <summary>
+    /// The uid of a note's copy (crypto.json noteCopyUid): the first 16 bytes of SHA-256 over the length-prefixed
+    /// "waypoint note copy v1", note uid and losing stamp, as a version 8 UUID.
+    /// </summary>
+    public static string NoteCopyUid(string noteUid, string losingStamp)
+    {
+        using var data = new MemoryStream();
+        var length = new byte[4];
+        foreach (var part in new[] { "waypoint note copy v1", noteUid, losingStamp })
+        {
+            var bytes = Encoding.UTF8.GetBytes(part);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(length, bytes.Length);
+            data.Write(length);
+            data.Write(bytes);
+        }
+
+        var hash = SHA256.HashData(data.ToArray());
+        hash[6] = (byte)((hash[6] & 0x0f) | 0x80);
+        hash[8] = (byte)((hash[8] & 0x3f) | 0x80);
+        var hex = Convert.ToHexString(hash, 0, 16).ToLowerInvariant();
+        return $"{hex[..8]}-{hex[8..12]}-{hex[12..16]}-{hex[16..20]}-{hex[20..32]}";
+    }
+
+    /// <summary>The first parent this record points at that this device doesn't know, or null.</summary>
+    private string? MissingParent(MergeRecord record, MergeRecord? local, HashSet<string> incomingKeys)
+    {
+        var table = Schema.Table(record.Table)!;
+        foreach (var (_, field) in table.AllFields())
+        {
+            if (!field.IsReference || field.Name == "undoes" || !_profile.HasPlace(table, field, record))
+            {
+                continue;
+            }
+
+            if (record.Text(field.Name) is not { } target || (local is { Live: true } && local.Text(field.Name) == target))
+            {
+                continue;
+            }
+
+            var tables = field.TargetTables(name => record.Text(name)).ToList();
+            if (tables.Count == 0)
+            {
+                continue;
+            }
+
+            var known = tables.Any(parent => incomingKeys.Contains(KeyOf(parent, target)) || Get(parent, target) is not null
+                || _heldPut.ContainsKey(KeyOf(parent, target)));
+            if (!known)
+            {
+                return target;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>History rows that close this occurrence and still stand: live, shown, and undone by no live row.</summary>
+    private List<MergeRecord> CurrentCloses(string source, string item)
+    {
+        var closes = new List<MergeRecord>();
+        foreach (var row in Where("item_history", "item", item).ToList())
+        {
+            if (row.Text("source") == source && CloseActions.Contains(row.Text("action"))
+                && !(row.Field("hidden") is JsonValue hidden && hidden.GetValue<bool>())
+                && !Where("item_history", "undoes", row.Uid).Any())
+            {
+                closes.Add(row);
+            }
+        }
+
+        return closes;
+    }
+
+    /// <summary>
+    /// Rule 3: of two concurrent schedules, the one whose due date is the next due date of a current close of the
+    /// item wins, whatever the stamps. If both or neither are, the newer stamp stays, as already chosen.
+    /// </summary>
+    private void ResolveRule3()
+    {
+        foreach (var (key, ours, theirs) in _rule3)
+        {
+            if (_now.GetValueOrDefault(key) is not { Live: true } item)
+            {
+                continue;
+            }
+
+            var next = CurrentCloses("Capture", item.Uid).Select(close => close.Text("next_due_date")).Where(date => date is not null).ToHashSet();
+            var oursMatch = ours.Value["due_date"]?.GetValue<string>() is { } a && next.Contains(a);
+            var theirsMatch = theirs.Value["due_date"]?.GetValue<string>() is { } b && next.Contains(b);
+            if (oursMatch == theirsMatch)
+            {
+                continue;
+            }
+
+            var result = item.Clone();
+            result.Groups["schedule"] = oursMatch ? ours.Clone() : Overlay(ours, theirs);
+            Set(result);
+        }
+    }
+
+    /// <summary>
+    /// Rule 4: two current closes of one occurrence are one close made twice. Done beats Past, otherwise the newer
+    /// entry stays. The others are deleted with the merge's own stamp.
+    /// </summary>
+    private void JoinCloses()
+    {
+        var items = _touched.Select(key => _now.GetValueOrDefault(key))
+            .Where(row => row is { Live: true, Table: "item_history" } && CloseActions.Contains(row.Text("action")))
+            .Select(row => (Source: row!.Text("source") ?? "Capture", Item: row.Text("item")))
+            .Where(pair => pair.Item is not null)
+            .Distinct()
+            .ToList();
+        foreach (var (source, item) in items)
+        {
+            foreach (var occurrence in CurrentCloses(source, item!).GroupBy(close => close.Text("due_date") ?? "").Where(group => group.Count() > 1))
+            {
+                var closes = occurrence.OrderBy(close => close.Uid, StringComparer.Ordinal).ToList();
+                var stays = closes.Aggregate(Better);
+                var stamp = HlcStamp.DerivedFrom(closes.SelectMany(close => close.Stamps()));
+                foreach (var close in closes.Where(close => close != stays))
+                {
+                    Set(new MergeRecord { Table = close.Table, Uid = close.Uid, Born = close.Born, Gone = stamp });
+                }
+            }
+        }
+    }
+
+    private static MergeRecord Better(MergeRecord a, MergeRecord b)
+    {
+        var (actionA, actionB) = (a.Text("action"), b.Text("action"));
+        if (actionA == "Done" && actionB == "Past")
+        {
+            return a;
+        }
+
+        if (actionB == "Done" && actionA == "Past")
+        {
+            return b;
+        }
+
+        var order = HlcStamp.Compare(a.Groups.GetValueOrDefault("entry")?.Stamp ?? a.Born, b.Groups.GetValueOrDefault("entry")?.Stamp ?? b.Born);
+        return order > 0 || (order == 0 && string.CompareOrdinal(a.Uid, b.Uid) <= 0) ? a : b;
+    }
+
+    /// <summary>
+    /// Rule 4's last part: a row that undoes a close the merge deleted as a duplicate is pointed at the close that
+    /// stayed. That's the current close of the same item and due date; with more than one, the lowest uid.
+    /// </summary>
+    private void RepointUndoes()
+    {
+        var undoers = new List<MergeRecord>();
+        foreach (var key in _touched.ToList())
+        {
+            if (_now.GetValueOrDefault(key) is not { Table: "item_history" } row)
+            {
+                continue;
+            }
+
+            if (row.Live && row.Text("undoes") is { } target)
+            {
+                undoers.Add(row);
+            }
+            else if (!row.Live && HlcStamp.DeviceOf(row.Gone!) == HlcStamp.Derived)
+            {
+                undoers.AddRange(Where("item_history", "undoes", row.Uid));
+            }
+        }
+
+        foreach (var row in undoers.DistinctBy(row => row.Key).ToList())
+        {
+            var target = row.Text("undoes")!;
+            if (Get("item_history", target) is not { Live: false } gone || HlcStamp.DeviceOf(gone.Gone!) != HlcStamp.Derived
+                || row.Text("item") is not { } item)
+            {
+                continue;
+            }
+
+            var due = row.Text("due_date");
+            var stays = CurrentCloses(row.Text("source") ?? "Capture", item)
+                .Where(close => close.Text("due_date") == due && close.Uid != row.Uid)
+                .OrderBy(close => close.Uid, StringComparer.Ordinal)
+                .FirstOrDefault();
+            if (stays is null || row.Groups.GetValueOrDefault("entry") is not { } entry)
+            {
+                continue;
+            }
+
+            var stamp = HlcStamp.DerivedFrom(row.Stamps().Concat(gone.Stamps()).Concat(stays.Stamps()));
+            var moved = row.Clone();
+            var value = entry.Value.DeepClone().AsObject();
+            value["undoes"] = stays.Uid;
+            moved.Groups["entry"] = new MergeGroup(stamp, null, value);
+            Set(moved);
+        }
+    }
+
+    /// <summary>
+    /// Rule 5: when a parent is deleted, its live children go too, each with the merge's own stamp, unless one is
+    /// newer than the delete. Then the parent stays, every group stamped again with its base the delete, or, when
+    /// this device no longer has the parent's values, the newer child waits in sync_held for it.
+    /// </summary>
+    private void CascadeDeletes()
+    {
+        var queue = new Queue<MergeRecord>(_now.Values.Where(record => record is { Live: false }).Cast<MergeRecord>()
+            .OrderBy(record => Schema.Order(record.Table)).ThenBy(record => record.Uid, StringComparer.Ordinal));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        while (queue.TryDequeue(out var parent))
+        {
+            if (!seen.Add(parent.Key) || _now.GetValueOrDefault(parent.Key) is not { Live: false } current)
+            {
+                continue;
+            }
+
+            var children = Children(current).ToList();
+            if (children.Count == 0)
+            {
+                continue;
+            }
+
+            var newer = children.Where(child => HlcStamp.Compare(child.Hlc, current.Gone) > 0).ToList();
+            if (newer.Count > 0)
+            {
+                if (_before.GetValueOrDefault(current.Key) is { Live: true } values)
+                {
+                    var stamp = HlcStamp.DerivedFrom(values.Stamps().Append(current.Gone!).Concat(children.SelectMany(child => child.Stamps())));
+                    var kept = values.Clone();
+                    kept.Born = current.Born;
+                    kept.Via = null;
+                    foreach (var group in kept.Groups.Values)
+                    {
+                        group.Stamp = stamp;
+                        group.Base = current.Gone;
+                    }
+
+                    Set(kept);
+                    continue;
+                }
+
+                foreach (var child in newer.Where(child => _origin.ContainsKey(child.Key)))
+                {
+                    _heldPut[child.Key] = new HeldRecord(child.Table, child.Uid, current.Uid, _origin[child.Key].Record.ToRecord(), _origin[child.Key].Via);
+                    _heldRemoved.Remove(child.Key);
+                    _origin.Remove(child.Key);
+                    _now[child.Key] = _before.GetValueOrDefault(child.Key)?.Clone();
+                    _touched.Remove(child.Key);
+                }
+
+                children = children.Except(newer).ToList();
+            }
+
+            foreach (var child in children)
+            {
+                var stamp = HlcStamp.DerivedFrom(current.Stamps().Concat(child.Stamps()));
+                var gone = new MergeRecord { Table = child.Table, Uid = child.Uid, Born = child.Born, Gone = stamp };
+                Set(gone);
+                queue.Enqueue(gone);
+            }
+        }
+    }
+
+    /// <summary>Live records that point at <paramref name="parent"/> through a reference other than undoes.</summary>
+    private IEnumerable<MergeRecord> Children(MergeRecord parent)
+    {
+        var found = new Dictionary<string, MergeRecord>(StringComparer.Ordinal);
+        foreach (var (table, field) in Schema.ReferencesTo(parent.Table))
+        {
+            if (field.Name == "undoes")
+            {
+                continue;
+            }
+
+            foreach (var child in Where(table.Name, field.Name, parent.Uid))
+            {
+                if (field.TargetTables(name => child.Text(name)).Contains(parent.Table) && _profile.Shows(child))
+                {
+                    found[child.Key] = child;
+                }
+            }
+        }
+
+        return found.Values.OrderBy(child => Schema.Order(child.Table)).ThenBy(child => child.Uid, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Rule 7: live records with the same key are one thing. They join group by group into the lowest uid; the others
+    /// are deleted and whatever pointed at them moves, all with the merge's own stamp.
+    /// </summary>
+    private void JoinSameKeys()
+    {
+        foreach (var key in _touched.ToList())
+        {
+            if (_now.GetValueOrDefault(key) is not { Live: true } record || Schema.Table(record.Table) is not { Joins.Count: > 0 } table
+                || JoinFor(table, record) is not { } join)
+            {
+                continue;
+            }
+
+            var first = record.Text(join.Key[0]);
+            if (first is null)
+            {
+                continue;
+            }
+
+            var same = Where(table.Name, join.Key[0], first, join.NoCase)
+                .Where(other => JoinFor(table, other) == join && join.Key.All(field => Equal(other.Text(field), record.Text(field), join.NoCase)
+                    || (other.Text(field) is null && record.Text(field) is null)))
+                .OrderBy(other => other.Uid, StringComparer.Ordinal)
+                .ToList();
+            if (same.Count < 2)
+            {
+                continue;
+            }
+
+            var stays = same[0];
+            var others = same.Skip(1).ToList();
+            var children = others.SelectMany(Children).Concat(Children(stays)).DistinctBy(child => child.Key).ToList();
+            var stamp = HlcStamp.DerivedFrom(same.SelectMany(member => member.Stamps()).Concat(children.SelectMany(child => child.Stamps())));
+
+            var joined = stays.Clone();
+            foreach (var member in others)
+            {
+                foreach (var (name, group) in member.Groups)
+                {
+                    if (!joined.Groups.TryGetValue(name, out var ours) || HlcStamp.Compare(group.Stamp, ours.Stamp) > 0)
+                    {
+                        joined.Groups[name] = group.Clone();
+                    }
+                }
+            }
+
+            Set(joined);
+            foreach (var member in others)
+            {
+                foreach (var child in Children(member))
+                {
+                    var moved = child.Clone();
+                    foreach (var (_, field) in Schema.Table(child.Table)!.AllFields().Where(pair => pair.Field.Refs.Contains(table.Name)))
+                    {
+                        foreach (var (name, group) in moved.Groups)
+                        {
+                            if (group.Value[field.Name]?.GetValue<string>() == member.Uid)
+                            {
+                                var value = group.Value.DeepClone().AsObject();
+                                value[field.Name] = stays.Uid;
+                                moved.Groups[name] = new MergeGroup(stamp, null, value);
+                            }
+                        }
+                    }
+
+                    Set(moved);
+                }
+
+                Set(new MergeRecord { Table = member.Table, Uid = member.Uid, Born = member.Born, Gone = stamp });
+            }
+        }
+    }
+
+    private static SyncJoinSpec? JoinFor(SyncTableSpec table, MergeRecord record) =>
+        table.Joins.FirstOrDefault(join => join.When.All(pair => record.Text(pair.Key) == pair.Value));
+
+    private MergeOutcome Finish(HlcClock clock, int merged)
+    {
+        var sendBack = new List<string>();
+        var written = new List<string>();
+        foreach (var (key, after) in _now)
+        {
+            if (after is null)
+            {
+                continue;
+            }
+
+            var before = _before.GetValueOrDefault(key);
+            var changed = !after.SameAs(before);
+            var origin = _origin.TryGetValue(key, out var sent) ? sent : default;
+            if (origin.Record is not null && after.SameAs(origin.Record))
+            {
+                after.Via = origin.Via;
+            }
+            else if (changed)
+            {
+                after.Via = null;
+            }
+            else
+            {
+                after.Via = before?.Via;
+            }
+
+            if ((origin.Record is not null || changed) && !after.SameAs(origin.Record))
+            {
+                sendBack.Add(key);
+            }
+
+            if (RowChanged(before, after))
+            {
+                written.Add(key);
+            }
+
+            // A record this device can't show is kept whole in sync_held, and passed on from there.
+            if (_profile.Shows(after))
+            {
+                if (before is not null && !_profile.Shows(before) && !_heldPut.ContainsKey(key))
+                {
+                    _heldRemoved.Add(key);
+                }
+            }
+            else if (changed || origin.Record is not null)
+            {
+                _heldPut[key] = new HeldRecord(after.Table, after.Uid, null, after.ToRecord());
+                _heldRemoved.Remove(key);
+            }
+        }
+
+        sendBack.Sort(StringComparer.Ordinal);
+        written.Sort(StringComparer.Ordinal);
+        return new MergeOutcome
+        {
+            Clock = clock,
+            Before = new Dictionary<string, MergeRecord?>(_before, StringComparer.Ordinal),
+            After = new Dictionary<string, MergeRecord?>(_now, StringComparer.Ordinal),
+            HeldPut = new Dictionary<string, HeldRecord>(_heldPut, StringComparer.Ordinal),
+            HeldRemoved = new HashSet<string>(_heldRemoved.Where(key => !_heldPut.ContainsKey(key)), StringComparer.Ordinal),
+            SendBack = sendBack,
+            Written = written,
+            Merged = merged,
+        };
+    }
+
+    /// <summary>Whether a row in the device's own tables went in, came out, or changed a value it has a place for.</summary>
+    private bool RowChanged(MergeRecord? before, MergeRecord after)
+    {
+        var had = before is { Live: true } && _profile.Shows(before);
+        var has = after.Live && _profile.Shows(after);
+        if (had != has)
+        {
+            return true;
+        }
+
+        if (!has)
+        {
+            return false;
+        }
+
+        var table = Schema.Table(after.Table)!;
+        foreach (var (group, field) in table.AllFields())
+        {
+            if (!_profile.HasPlace(table, field, after))
+            {
+                continue;
+            }
+
+            var ours = before!.Groups.GetValueOrDefault(group.Name)?.Value;
+            var theirs = after.Groups.GetValueOrDefault(group.Name)?.Value;
+            if (ours is null || theirs is null)
+            {
+                continue;
+            }
+
+            if (ours.ContainsKey(field.Name) && theirs.ContainsKey(field.Name) && !JsonNode.DeepEquals(ours[field.Name], theirs[field.Name]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
