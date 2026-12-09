@@ -851,6 +851,11 @@ Ubuntu Server's `ufw` is off by default. If it's on: `sudo ufw allow in on tails
 - `NEARBY_WIFI_DEVICES` isn't needed (no Wi-Fi scanning), and nothing reads the Wi-Fi name, which would need location.
 - **Android 16** devices can test the coming restriction with `adb shell am compat enable RESTRICT_LOCAL_NETWORK
   io.github.dl4p1n.waypoint` and a reboot. Run the sync tests that way too.
+  - Tried on the API 36 emulator (2026-12-09): the flag only bites after the reboot. Then a session to the host at
+    `10.0.2.2` was blocked and the phone said "Not near your PC", with no crash. Loopback and the phone's own NSD still
+    worked, so the in-process tests pass either way. Granting `NEARBY_WIFI_DEVICES` (with `neverForLocation`) lifted
+    the block; there is no `ACCESS_LOCAL_NETWORK` on that image. Nothing is declared for it yet, since the
+    restriction is opt-in while the app targets 36.
 - **When the app targets 37 (Android 17)**, local network access becomes a runtime permission,
   `ACCESS_LOCAL_NETWORK`, in the Nearby devices group. Declare it, and ask for it on the "Pair with Desk PC?" screen
   with: "To reach your PC, Android will ask to let Waypoint find nearby devices. Waypoint only talks to the PC you
