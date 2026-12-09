@@ -1,6 +1,7 @@
 using Waypoint.Core.Background;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Schedule;
+using System.Text.Json.Nodes;
 using Waypoint.Core.Sync;
 
 namespace Waypoint.Core.Tests;
@@ -97,4 +98,31 @@ public sealed class SyncHandoffDataTests : IDisposable
     [Fact]
     public void Phone_only_keeps_reminders_off_discord_by_a_device_preference() =>
         Assert.StartsWith("discord_", WaypointWorker.PhoneOnlyPreference);
+    [Fact]
+    public void A_phone_history_row_without_a_source_points_at_its_item()
+    {
+        // The phone has no source column, so its History rows leave it out (sync/schema.json default Capture).
+        _place.Database.TurnSyncOn(new string('a', 32), DateTimeOffset.UtcNow);
+        var store = new PcSyncStore(_place.Database, new string('a', 32), Path.Combine(_place.Folder, "sync-cursors.json"));
+        var stamp = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds():D13}-0001-2f7ae4ac";
+        var item = JsonNode.Parse("""
+            {"t":"items","u":"af477c52-c0d0-4ba3-b108-a8bf9b8f8ac0","born":"STAMP","gone":null,"g":{
+              "kind":{"s":"STAMP","v":{"kind":"Task"}},
+              "text":{"s":"STAMP","v":{"title":"Made up dishes","body":null,"edited_at":null}},
+              "close":{"s":"STAMP","v":{"done":true,"done_at":"2026-12-09T02:57:50","canceled":false}}}}
+            """.Replace("STAMP", stamp, StringComparison.Ordinal))!.AsObject();
+        var history = JsonNode.Parse("""
+            {"t":"item_history","u":"6ea0270f-9f8c-4bb9-a7c3-7403b2bac659","born":"STAMP","gone":null,"g":{
+              "entry":{"s":"STAMP","v":{"happened_at":"2026-12-09T02:57:50","action":"Done","item":"af477c52-c0d0-4ba3-b108-a8bf9b8f8ac0",
+                "kind":"Task","title":"Made up dishes","due_date":"2026-12-09","next_due_date":null,"usual_date":null,"reminders":null,"undoes":null}},
+              "shown":{"s":"STAMP","v":{"hidden":false}}}}
+            """.Replace("STAMP", stamp, StringComparison.Ordinal))!.AsObject();
+
+        store.Stage("2f7ae4ac" + new string('0', 24), [SyncJson.FromJson(item), SyncJson.FromJson(history)]);
+        var merged = store.MergeStaged("2f7ae4ac" + new string('0', 24), new SyncCursor("UFFSU1RVVldYWVpbXF1eXw", 2), DateTimeOffset.UtcNow);
+
+        Assert.Null(merged.Refused);
+        Assert.Equal(2, merged.Merged);
+        Assert.Contains(_place.Database.GetHistory(), entry => entry.Title == "Made up dishes");
+    }
 }

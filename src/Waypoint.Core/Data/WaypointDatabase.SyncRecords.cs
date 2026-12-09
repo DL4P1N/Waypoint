@@ -637,7 +637,8 @@ public sealed partial class WaypointDatabase
             return UidToTextRef(connection, uid);
         }
 
-        foreach (var target in field.TargetTables(name => record.Text(name)))
+        // A field the sender doesn't have, such as the phone's History source, picks the table by its default.
+        foreach (var target in field.TargetTables(name => record.Text(name) ?? DefaultText(record.Table, name)))
         {
             if (IdOfUid(connection, target, uid) is { } id)
             {
@@ -647,6 +648,10 @@ public sealed partial class WaypointDatabase
 
         return null;
     }
+
+    private static string? DefaultText(string table, string field) =>
+        Sync.Table(table)?.AllFields().FirstOrDefault(pair => pair.Field.Name == field).Field?.Default is JsonValue value
+            && value.TryGetValue<string>(out var text) ? text : null;
 
     private static void WriteReference(SqliteConnection connection, MergeRecord record, SyncFieldSpec field)
     {
