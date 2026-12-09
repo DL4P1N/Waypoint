@@ -13,8 +13,18 @@ enum class RowAction {
   Edit,
   MoveToFilter,
   StopReminders,
+  /** Mark as a dose, or Not a dose. */
+  Dose,
+  /** Waiting on someone..., for an open task or deadline. */
+  WaitOn,
+  /** A wait's own lines: Copy follow-up draft, Still waiting, Not waiting anymore. */
+  CopyDraft,
+  StillWaiting,
+  NotWaiting,
   FullText,
   Copy,
+  /** This didn't help..., which keeps a note for Settings. */
+  DidntHelp,
   Delete,
 }
 
@@ -22,7 +32,9 @@ enum class RowAction {
 enum class RowActionGroup {
   Do,
   Change,
+  FollowUp,
   Copy,
+  Feedback,
   Remove,
 }
 
@@ -53,8 +65,11 @@ object RowActions {
   const val DELETE = "Delete"
   const val CLEAR_SELECTION = "Clear selection"
 
-  /** [canMove] is true when there's a filter of the user's own to put it in. */
-  fun forItem(item: Item, canMove: Boolean = false): List<RowAction> {
+  /**
+   * [canMove] is true when there's a filter of the user's own to put it in. [waiting] is true when the item is waiting
+   * on someone, and [feedback] adds This didn't help..., as To do's own menu does.
+   */
+  fun forItem(item: Item, canMove: Boolean = false, waiting: Boolean = false, feedback: Boolean = false): List<RowAction> {
     val fullText = listOfNotNull(RowAction.FullText.takeIf { !item.body.isNullOrBlank() })
     if (item.done) return listOf(RowAction.Reopen) + fullText + listOf(RowAction.Copy, RowAction.Delete)
     return buildList {
@@ -62,10 +77,15 @@ object RowActions {
       add(RowAction.Reschedule)
       add(RowAction.Rename)
       add(RowAction.Edit)
+      if (Doses.canMark(item)) add(RowAction.Dose)
       if (canMove && item.parentItemId == null) add(RowAction.MoveToFilter)
       add(RowAction.StopReminders)
+      // "Waiting on someone..." is one more way to change it. A wait's own follow-up lines get a part of their own.
+      if (waiting && item.parentItemId == null) addAll(listOf(RowAction.CopyDraft, RowAction.StillWaiting, RowAction.NotWaiting))
+      else if (WaitingOn.canWait(item)) add(RowAction.WaitOn)
       addAll(fullText)
       add(RowAction.Copy)
+      if (feedback) add(RowAction.DidntHelp)
       add(RowAction.Delete)
     }
   }
@@ -84,14 +104,16 @@ object RowActions {
     when (action) {
       RowAction.Done, RowAction.Reopen -> RowActionGroup.Do
       RowAction.FullText, RowAction.Copy -> RowActionGroup.Copy
+      RowAction.CopyDraft, RowAction.StillWaiting, RowAction.NotWaiting -> RowActionGroup.FollowUp
+      RowAction.DidntHelp -> RowActionGroup.Feedback
       RowAction.Delete -> RowActionGroup.Remove
       else -> RowActionGroup.Change
     }
 
-  /** The menu's word for an action on one row. [expanded] is whether its full text is showing. */
-  fun label(action: RowAction, expanded: Boolean = false): String =
+  /** The menu's word for an action on one row. [expanded] is whether its full text is showing, and [dose] whether it's a dose. */
+  fun label(action: RowAction, expanded: Boolean = false, dose: Boolean = false): String =
     when (action) {
-      RowAction.Done -> MARK_DONE
+      RowAction.Done -> if (dose) Doses.TOOK_IT else MARK_DONE
       RowAction.Reopen -> REOPEN
       RowAction.Reschedule -> RESCHEDULE
       RowAction.Rename -> RENAME
@@ -100,6 +122,12 @@ object RowActions {
       RowAction.StopReminders -> STOP_REMINDERS
       RowAction.FullText -> if (expanded) HIDE_FULL_TEXT else SHOW_FULL_TEXT
       RowAction.Copy -> COPY_TITLE
+      RowAction.Dose -> if (dose) Doses.NOT_A_DOSE else Doses.MARK_AS_DOSE
+      RowAction.WaitOn -> WaitingOn.WAITING_ON_SOMEONE
+      RowAction.CopyDraft -> WaitingOn.COPY_DRAFT
+      RowAction.StillWaiting -> WaitingOn.STILL_WAITING
+      RowAction.NotWaiting -> WaitingOn.NOT_WAITING
+      RowAction.DidntHelp -> Feedback.MENU_LABEL
       RowAction.Delete -> DELETE
     }
 
@@ -112,7 +140,7 @@ object RowActions {
     }
 
   /** Whether the action opens a list of its own, shown with a chevron. */
-  fun hasSubmenu(action: RowAction): Boolean = action == RowAction.Reschedule || action == RowAction.MoveToFilter
+  fun hasSubmenu(action: RowAction): Boolean = action == RowAction.Reschedule || action == RowAction.MoveToFilter || action == RowAction.StillWaiting
 
   /** The day each Reschedule choice means. Pick a date has none. */
   fun dateFor(choice: RescheduleChoice, today: LocalDate): LocalDate? =

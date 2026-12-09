@@ -20,7 +20,14 @@ fun TodoPage() {
   val nav = LocalAppNav.current
   val todo =
     viewModel {
-      TodoViewModel(app.repository, app.settings, app.messages, filterStore = FilterRepository(app.database, TodoRepository.systemNow), lists = app.lists)
+      TodoViewModel(
+        app.repository,
+        app.settings,
+        app.messages,
+        filterStore = FilterRepository(app.database, TodoRepository.systemNow),
+        lists = app.lists,
+        extras = TodoExtras(app.doses, app.waiting, app.feedback),
+      )
     }
   val suggestion = viewModel { SuggestionViewModel(app.repository, app.suggestion, app.messages, sessionGoing = { app.sessions.active() != null }) }
   val context = LocalContext.current

@@ -212,7 +212,9 @@ class TodoRepository(
   suspend fun update(changed: Item): Item {
     val now = clock.now()
     db.withTransaction {
-      val stamped = changed.copy(editedAt = now)
+      // Only a repeating item can be a dose, and a dose comes back once after Not now rather than over and over.
+      val dose = changed.dose && changed.recurrence != null
+      val stamped = changed.copy(editedAt = now, dose = dose, repeatMinutes = if (dose) null else changed.repeatMinutes)
       items.update(ItemEntity.of(stamped))
       replanReminders(stamped, now)
     }
@@ -294,8 +296,9 @@ class TodoRepository(
     sync.rearm()
   }
 
-  private suspend fun finishIn(item: Item, now: LocalDateTime, action: String) {
-    when (val outcome = ItemRules.finish(item, now)) {
+  /** Done, or a repeating item on to its next date, logged in History as [action]. Doses use it for Took it and Skip. */
+  internal suspend fun finishIn(item: Item, now: LocalDateTime, action: String, keepToday: Boolean = false) {
+    when (val outcome = ItemRules.finish(item, now, keepToday)) {
       is FinishOutcome.Closed -> {
         items.update(ItemEntity.of(item.copy(done = true, doneAt = outcome.doneAt)))
         log(action, item, now)
@@ -324,6 +327,8 @@ class TodoRepository(
       items.update(ItemEntity.of(reopened))
       reminders.deleteForItem(item.id)
       reminders.insertAll(HistoryEntity.decode(entry.reminders).map { ReminderEntity.of(item.id, it) })
+      // Undoing a dose's Took it takes back the time it kept, so the record stays right.
+      if (item.dose && entry.dueDate != null) db.doses().forget(item.id, entry.dueDate)
     } else {
       items.update(ItemEntity.of(reopened))
       reminders.dropMissed(item.id, Formats.storeMoment(now)!!)

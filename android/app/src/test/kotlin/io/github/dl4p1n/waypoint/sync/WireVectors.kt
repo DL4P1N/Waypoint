@@ -128,7 +128,13 @@ object WireVectors {
       "note_folders" to mapOf("parent_id" to "note_folders"),
       "notes" to mapOf("folder_id" to "note_folders"),
       "reminder_answers" to mapOf("item_id" to "items"),
+      "dose_taken" to mapOf("item_id" to "items"),
+      "waiting_on" to mapOf("item_id" to "items"),
+      "feedback" to mapOf("item_id" to "items"),
     )
+
+  /** Embedded child tables, whose rows the codec makes afresh with their own uid, so uid and changed_at aren't compared. */
+  private val CHILDREN = setOf("reminders", "waiting_on")
 
   fun run(case: SyncVectorCase) {
     if (case.file.endsWith("values.json")) values(case) else records(case)
@@ -236,7 +242,7 @@ object WireVectors {
       .filterNot { table == "reminders" && it["came_back"] == 1L }
       .map { row ->
         row
-          .filterKeys { it != "id" && !(table == "reminders" && (it == "uid" || it == "changed_at")) }
+          .filterKeys { it != "id" && !(table in CHILDREN && (it == "uid" || it == "changed_at")) }
           .mapValues { (c, v) -> refs[c]?.let { t -> (v as Long?)?.let { id -> ids[t]?.get(id) ?: "missing $t $id" } } ?: v }
           .toSortedMap()
           .toString()

@@ -23,7 +23,7 @@ import java.util.UUID
  */
 object Sync {
   /** Every table of the user's data. Each one gets the triggers below when the database opens. */
-  val TABLES: List<String> = listOf("items", "reminders", "item_history", "activation_sessions", "handoffs", "lists", "list_entries", "todo_filters", "notes", "note_folders", "reminder_answers")
+  val TABLES: List<String> = listOf("items", "reminders", "item_history", "activation_sessions", "handoffs", "lists", "list_entries", "todo_filters", "notes", "note_folders", "dose_taken", "waiting_on", "feedback", "reminder_answers")
 
   /**
    * Tables that stay on this phone and never sync: what a reminder card showing now, or an item held for "after

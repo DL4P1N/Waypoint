@@ -155,7 +155,7 @@
           { "name": "done", "type": "bool", "required": true, "default": false },
           { "name": "done_at", "type": "moment" },
           { "name": "canceled", "type": "bool", "required": true, "default": false } ] },
-        { "name": "dose", "phase": 2, "fields": [ { "name": "dose", "type": "bool", "required": true, "default": false, "android": null } ] },
+        { "name": "dose", "phase": 2, "fields": [ { "name": "dose", "type": "bool", "required": true, "default": false } ] },
         { "name": "steps", "fields": [
           { "name": "parent_item", "type": "uid", "ref": "items", "pc": "parent_item_id", "android": "parent_item_id" },
           { "name": "parent_event", "type": "uid", "ref": "calendar_events", "pc": "parent_event_id", "android": null } ] },
@@ -180,7 +180,7 @@
             { "name": "follow_up", "type": "bool", "default": false } ],
           "android_local_rows": { "came_back": 1, "note": "A card swiped away that comes back once is this phone's own: it's left out of the list, and applying a schedule group leaves it alone." },
           "never_sent": { "pc": ["id"], "android": ["id", "came_back", "due_on", "uid", "changed_at"] } },
-        { "name": "waiting_on", "field": "waiting", "parent_key": { "pc": "item_id" }, "single": true,
+        { "name": "waiting_on", "field": "waiting", "parent_key": { "pc": "item_id", "android": "item_id" }, "single": true,
           "element": [
             { "name": "who", "type": "text", "required": true },
             { "name": "topic", "type": "text" },
@@ -190,7 +190,7 @@
             { "name": "replied_at", "type": "moment" },
             { "name": "reply_from", "type": "text" },
             { "name": "reply_subject", "type": "text" } ],
-          "never_sent": { "pc": ["reminder_id"] } }
+          "never_sent": { "pc": ["reminder_id"], "android": ["id", "uid", "changed_at"] } }
       ],
       "kinds_note": "Every record carries all its groups. A side keeps the groups it has no columns for in sync_fields.held.",
       "never_sent": {
@@ -287,14 +287,14 @@
       "name": "dose_taken",
       "phase": 2,
       "pc": "dose_taken",
-      "android": null,
+      "android": "dose_taken",
       "groups": [
-        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": "items", "required": true, "pc": "item_id" } ] },
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": "items", "required": true, "pc": "item_id", "android": "item_id" } ] },
         { "name": "due_on", "fields": [ { "name": "due_on", "type": "date", "required": true } ] },
         { "name": "taken_at", "fields": [ { "name": "taken_at", "type": "moment", "required": true } ] }
       ],
       "join": [ { "key": ["item", "due_on"] } ],
-      "never_sent": { "pc": [] }
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
     },
     {
       "name": "reminder_answers",
@@ -314,15 +314,16 @@
       "name": "feedback",
       "phase": 2,
       "pc": "feedback",
-      "android": null,
+      "android": "feedback",
       "groups": [
         { "name": "at", "fields": [ { "name": "at", "type": "moment", "required": true } ] },
         { "name": "feature", "fields": [ { "name": "feature", "type": "text", "required": true } ] },
-        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": ["items", "calendar_events"], "pc": { "column": "item_ref", "form": "item:<id> or feed:<id>" } } ] },
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": ["items", "calendar_events"], "pc": { "column": "item_ref", "form": "item:<id> or feed:<id>" }, "android": "item_id",
+          "note": "On the phone item_id only points into items. A calendar event's is held there, as for activation_sessions." } ] },
         { "name": "item_title", "fields": [ { "name": "item_title", "type": "text" } ] },
         { "name": "note", "fields": [ { "name": "note", "type": "text" } ] }
       ],
-      "never_sent": { "pc": ["id"] }
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     },
     {
       "name": "work_hours",
