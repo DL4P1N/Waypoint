@@ -40,7 +40,7 @@ interface PhoneDb {
  * sync_held. Ids become uids on the way out and back again on the way in. [zone] is the phone's own, for
  * notes.created_at. [device] is this phone's 8 hex stamp device: a field only the phone has (pc: null) is sent while it
  * holds a value or when this phone made the group's latest change, so a PC that never had it isn't sent a null it
- * didn't ask for.
+ * didn't ask for. One the PC sent back empty is marked in held, so it reads back as it came.
  */
 class PhoneCodec(private val schema: SyncSchema, private val zone: ZoneId, private val db: PhoneDb, private val device: String?) {
 
@@ -97,7 +97,7 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: ZoneId, priva
         when {
           column != null -> {
             val stamp = f?.get("stamp") as String? ?: born
-            if (field.pcHasNone && row[column] == null && stamp.substringAfterLast('-') != device) continue
+            if (field.pcHasNone && row[column] == null && stamp.substringAfterLast('-') != device && field.name !in held) continue
             val wire = toWire(spec, route, field, row[column], heldAll)
             values[field.name] = if (field.isReference && wire is JsonNull && field.name in held) held.getValue(field.name) else wire
             fromRow = true
@@ -154,6 +154,11 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: ZoneId, priva
           embedded != null -> if (present) embeddedList = embedded to (wire as? JsonArray ?: JsonArray(emptyList()))
           column == null -> if (present) heldByGroup.getOrPut(g.name) { LinkedHashMap() }[field.name] = wire!!
           !present -> if (existing == null) defaultFor(field, columns.getValue(column))?.let { values[column] = it.value }
+          field.pcHasNone && wire is JsonNull && group.stamp.substringAfterLast('-') != device -> {
+            // The PC sent the phone's own field back empty: say so, so it reads back as sent.
+            heldByGroup.getOrPut(g.name) { LinkedHashMap() }[field.name] = JsonNull
+            values[column] = null
+          }
           field.isReference -> {
             val id = resolve(field, wire, flat)
             if (id == null && wire !is JsonNull) heldByGroup.getOrPut(g.name) { LinkedHashMap() }[field.name] = wire!!

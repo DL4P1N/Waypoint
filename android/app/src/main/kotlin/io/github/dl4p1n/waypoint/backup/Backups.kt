@@ -8,6 +8,7 @@ import androidx.room.Room
 import io.github.dl4p1n.waypoint.data.Migrations
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import java.io.File
 import java.io.FileNotFoundException
 import java.time.Instant
@@ -45,6 +46,8 @@ class Backups(
   private val zone: () -> ZoneId = ZoneId::systemDefault,
   /** Runs after a restore, so the alarms follow the restored reminders. */
   var afterRestore: suspend () -> Unit = {},
+  /** sync/schema.json, for the sync restore rule; null leaves sync's tables as the backup has them. */
+  private val syncSchema: () -> SyncSchema? = { null },
 ) {
   private val lock = Mutex()
   private val listed = MutableStateFlow(list())
@@ -135,7 +138,7 @@ class Backups(
         val backup =
           Room.databaseBuilder(context, WaypointDatabase::class.java, pending.file.absolutePath).addMigrations(*Migrations.ALL).build()
         try {
-          DatabaseCopy.replace(db, backup.openHelper.writableDatabase)
+          DatabaseCopy.replace(db, backup.openHelper.writableDatabase, syncSchema(), instant().toEpochMilli())
         } finally {
           backup.close()
         }

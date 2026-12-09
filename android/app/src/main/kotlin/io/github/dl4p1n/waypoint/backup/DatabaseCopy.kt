@@ -7,6 +7,8 @@ import android.database.sqlite.SQLiteException
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.dl4p1n.waypoint.data.Sync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.sync.SyncRestore
+import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import java.io.File
 import java.time.Instant
 
@@ -37,9 +39,11 @@ object DatabaseCopy {
    * whole file back.
    */
   fun restoredTables(tables: Collection<String>): List<String> {
+    // Sync's bookkeeping goes first: with sync_clock empty, the sync triggers log nothing while the rows go back.
+    val bookkeeping = Sync.BOOKKEEPING.filter { it in tables }
     val synced = Sync.TABLES.filter { it in tables }
-    val phoneOnly = tables.filter { it != TOMBSTONES && it != ROOM_MASTER && it !in Sync.TABLES }.sorted()
-    return listOfNotNull(TOMBSTONES.takeIf { it in tables }) + synced + phoneOnly
+    val phoneOnly = tables.filter { it != TOMBSTONES && it != ROOM_MASTER && it !in Sync.TABLES && it !in Sync.BOOKKEEPING }.sorted()
+    return bookkeeping + listOfNotNull(TOMBSTONES.takeIf { it in tables }) + synced + phoneOnly
   }
 
   private const val TOMBSTONES = "tombstones"
@@ -132,14 +136,17 @@ object DatabaseCopy {
    * aren't in the backup leave tombstones, as any delete does, and the backup's own tombstones come back with it.
    * Tombstones go first, so the ones the deletes leave for rows that are going stay.
    */
-  fun replace(live: WaypointDatabase, backup: SupportSQLiteDatabase) {
+  fun replace(live: WaypointDatabase, backup: SupportSQLiteDatabase, syncSchema: SyncSchema? = null, nowMs: Long = System.currentTimeMillis()) {
     live.runInTransaction(Runnable {
       val target = live.openHelper.writableDatabase
+      val syncBefore = SyncRestore.before(target)
       val backupTables = tables(backup)
       for (table in restoredTables(tables(target))) {
         target.execSQL("DELETE FROM `$table`")
         if (table in backupTables) copyRows(backup, target, table)
       }
+      // docs/sync-design.md 2.9: what the backup holds wins on every device, and what it doesn't have is deleted.
+      if (syncSchema != null) SyncRestore.after(target, syncSchema, syncBefore, nowMs)
     })
   }
 
