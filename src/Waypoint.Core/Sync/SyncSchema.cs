@@ -20,6 +20,12 @@ public enum SyncPlaceKind
 
     /// <summary>The item's capture's created_at, through capture_id.</summary>
     CaptureCreated,
+
+    /// <summary>
+    /// The budget account a purchase was read from: its capture's text after <see cref="Budget.SpendingRow.ImportedPrefix"/>,
+    /// through capture_id, or null when the text doesn't start with it.
+    /// </summary>
+    CaptureAccount,
 }
 
 /// <summary>Where a field lives on one side.</summary>
@@ -320,7 +326,10 @@ public sealed class SyncSchema
             null => new SyncPlace(SyncPlaceKind.Held),
             JsonValue column => new SyncPlace(SyncPlaceKind.Column, column.GetValue<string>()),
             JsonObject spec when spec["column"] is JsonValue column => new SyncPlace(SyncPlaceKind.TextRef, column.GetValue<string>()),
-            JsonObject spec when spec["via"] is JsonValue via => new SyncPlace(SyncPlaceKind.CaptureCreated, via.GetValue<string>()),
+            JsonObject spec when spec["via"] is JsonValue via && spec["from"]?.GetValue<string>() == "captures.text" =>
+                new SyncPlace(SyncPlaceKind.CaptureAccount, via.GetValue<string>()),
+            JsonObject spec when spec["via"] is JsonValue via && spec["from"]?.GetValue<string>() == "captures.created_at" =>
+                new SyncPlace(SyncPlaceKind.CaptureCreated, via.GetValue<string>()),
             _ => new SyncPlace(SyncPlaceKind.Held),
         };
     }

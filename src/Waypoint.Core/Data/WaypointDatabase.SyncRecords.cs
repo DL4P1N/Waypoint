@@ -130,6 +130,8 @@ public sealed partial class WaypointDatabase
             case SyncPlaceKind.CaptureCreated:
                 var created = ScalarText(connection, "SELECT created_at FROM captures WHERE id = $id", row.GetValueOrDefault(field.Pc.Column!));
                 return (true, created is null ? null : SyncValues.InstantFromCapture(created));
+            case SyncPlaceKind.CaptureAccount:
+                return (true, AccountOf(ScalarText(connection, "SELECT text FROM captures WHERE id = $id", row.GetValueOrDefault(field.Pc.Column!))));
             case SyncPlaceKind.TextRef:
                 return (true, TextRefToUid(connection, row.GetValueOrDefault(field.Pc.Column!) as string));
             case SyncPlaceKind.Embedded:
@@ -190,6 +192,12 @@ public sealed partial class WaypointDatabase
 
         return SyncValues.SortReminders(list);
     }
+
+    /// <summary>The budget account a capture's text names, after "Imported: ", or null for anything else.</summary>
+    private static string? AccountOf(string? captureText) =>
+        captureText is not null && captureText.StartsWith(Budget.SpendingRow.ImportedPrefix, StringComparison.Ordinal)
+            ? captureText[Budget.SpendingRow.ImportedPrefix.Length..]
+            : null;
 
     private static string? ScalarText(SqliteConnection connection, string sql, object? id)
     {
@@ -578,6 +586,7 @@ public sealed partial class WaypointDatabase
         var columns = new Dictionary<string, object>(StringComparer.Ordinal);
         var embedded = new List<(SyncEmbeddedSpec Child, JsonNode? Value)>();
         string? createdAt = null;
+        (bool Given, string? Name) account = (false, null);
         foreach (var group in spec.Groups)
         {
             if (!record.Groups.TryGetValue(group.Name, out var value))
@@ -624,6 +633,9 @@ public sealed partial class WaypointDatabase
                     case SyncPlaceKind.CaptureCreated:
                         createdAt = node?.GetValue<string>();
                         break;
+                    case SyncPlaceKind.CaptureAccount:
+                        account = (true, node?.GetValue<string>());
+                        break;
                 }
             }
         }
@@ -641,7 +653,7 @@ public sealed partial class WaypointDatabase
             columns[spec.PcUidColumn] = record.Uid;
             if (spec.Name == "items")
             {
-                columns["capture_id"] = MakeCapture(connection, record, createdAt, zone);
+                columns["capture_id"] = MakeCapture(connection, record, createdAt, account.Name, zone);
             }
 
             foreach (var (group, field) in spec.AllFields().Where(pair => pair.Field.Pc.Kind == SyncPlaceKind.Column && pair.Field.HasDefault))
@@ -674,6 +686,11 @@ public sealed partial class WaypointDatabase
                 made.Parameters.AddWithValue("$at", SyncValues.CaptureFromInstant(createdAt, zone));
                 made.Parameters.AddWithValue("$rowid", id);
                 made.ExecuteNonQuery();
+            }
+
+            if (spec.Name == "items" && account.Given)
+            {
+                WriteAccount(connection, id.Value, account.Name);
             }
         }
 
@@ -711,19 +728,71 @@ public sealed partial class WaypointDatabase
         return (long)command.ExecuteScalar()!;
     }
 
-    /// <summary>An item from another device gets a capture made here, already sorted, with origin Sync.</summary>
-    private static long MakeCapture(SqliteConnection connection, MergeRecord record, string? createdAt, TimeZoneInfo zone)
+    /// <summary>
+    /// An item from another device gets a capture made here, already sorted, with origin Sync. A purchase read from a
+    /// budget account gets "Imported: &lt;account&gt;" as its text, as an import here would give it.
+    /// </summary>
+    private static long MakeCapture(SqliteConnection connection, MergeRecord record, string? createdAt, string? account, TimeZoneInfo zone)
     {
         var at = createdAt is not null
             ? SyncValues.CaptureFromInstant(createdAt, zone)
             : SyncValues.CaptureFromUtc(DateTimeOffset.FromUnixTimeMilliseconds(HlcStamp.WallOf(record.Born)).UtcDateTime, zone);
         var text = record.Groups.GetValueOrDefault("text")?.Value;
-        var words = (record.Text("kind") == "Note" ? text?["body"]?.GetValue<string>() : null) ?? text?["title"]?.GetValue<string>() ?? "";
+        var words = account is not null
+            ? Budget.SpendingRow.ImportedPrefix + account
+            : (record.Text("kind") == "Note" ? text?["body"]?.GetValue<string>() : null) ?? text?["title"]?.GetValue<string>() ?? "";
         using var command = connection.CreateCommand();
         command.CommandText = "INSERT INTO captures (text, created_at, sorted_at, origin) VALUES ($text, $at, $at, 'Sync') RETURNING id";
         command.Parameters.AddWithValue("$text", words);
         command.Parameters.AddWithValue("$at", at);
         return (long)command.ExecuteScalar()!;
+    }
+
+    /// <summary>
+    /// A purchase's account from another device, kept in its capture's text: "Imported: &lt;account&gt;", or the item's
+    /// title once it has none. One import's purchases share a capture, so one whose account moves away from the others
+    /// gets a capture of its own, with the same times, and theirs is left as it was.
+    /// </summary>
+    private static void WriteAccount(SqliteConnection connection, long rowid, string? account)
+    {
+        var captureId = ScalarObject(connection, "SELECT capture_id FROM items WHERE rowid = $id", rowid);
+        if (captureId is null)
+        {
+            return;
+        }
+
+        var current = ScalarText(connection, "SELECT text FROM captures WHERE id = $id", captureId);
+        if (AccountOf(current) == account)
+        {
+            return;
+        }
+
+        var text = account is not null
+            ? Budget.SpendingRow.ImportedPrefix + account
+            : ScalarText(connection, "SELECT title FROM items WHERE rowid = $id", rowid) ?? "";
+        if (ScalarObject(connection, "SELECT COUNT(*) FROM items WHERE capture_id = $id", captureId) is long shared && shared > 1)
+        {
+            using var own = connection.CreateCommand();
+            own.CommandText = """
+                INSERT INTO captures (text, created_at, sorted_at, origin)
+                SELECT $text, created_at, sorted_at, origin FROM captures WHERE id = $capture RETURNING id
+                """;
+            own.Parameters.AddWithValue("$text", text);
+            own.Parameters.AddWithValue("$capture", captureId);
+            var ownId = (long)own.ExecuteScalar()!;
+            using var move = connection.CreateCommand();
+            move.CommandText = "UPDATE items SET capture_id = $capture WHERE rowid = $id";
+            move.Parameters.AddWithValue("$capture", ownId);
+            move.Parameters.AddWithValue("$id", rowid);
+            move.ExecuteNonQuery();
+            return;
+        }
+
+        using var update = connection.CreateCommand();
+        update.CommandText = "UPDATE captures SET text = $text WHERE id = $capture";
+        update.Parameters.AddWithValue("$text", text);
+        update.Parameters.AddWithValue("$capture", captureId);
+        update.ExecuteNonQuery();
     }
 
     /// <summary>The id or item:/feed: text a uid names here, or null when that row isn't here yet.</summary>

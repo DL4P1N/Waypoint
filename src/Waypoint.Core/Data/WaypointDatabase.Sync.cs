@@ -335,9 +335,11 @@ public sealed partial class WaypointDatabase
             }
         }
 
-        // A note's body is its capture's text until it's edited, and an item's made time is its capture's.
+        // A note's body is its capture's text until it's edited, an item's made time is its capture's, and a
+        // purchase's account is its capture's text after "Imported: ".
         var notes = "(SELECT uid FROM items WHERE capture_id = NEW.id AND kind = 'Note' AND body IS NULL)";
         var made = "(SELECT uid FROM items WHERE capture_id = NEW.id)";
+        var purchases = "(SELECT uid FROM items WHERE capture_id = NEW.id AND kind = 'Expense')";
         bodies.Add(("captures_update", $"""
             AFTER UPDATE OF text, created_at ON captures
             WHEN {NotApplying} AND (OLD.text IS NOT NEW.text OR OLD.created_at IS NOT NEW.created_at)
@@ -345,6 +347,7 @@ public sealed partial class WaypointDatabase
             BEGIN
               {TouchSql("items", "text", notes, "OLD.text IS NOT NEW.text")}
               {TouchSql("items", "made", made, "OLD.created_at IS NOT NEW.created_at")}
+              {TouchSql("items", "money", purchases, "OLD.text IS NOT NEW.text")}
             END
             """));
         return bodies;
