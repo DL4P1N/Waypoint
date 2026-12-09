@@ -343,8 +343,15 @@ public sealed partial class DiscordPhoneTests : IDisposable
     {
         var worker = Worker(toDo, lists);
         await worker.RefreshDiscordViewsAsync();
-        await Task.Delay(50);
+        await Settled(worker);
         return worker;
+    }
+
+    /// <summary>Waits for any round of views a start or a change set off, and the posts after it, instead of guessing a pause.</summary>
+    private static async Task Settled(WaypointWorker worker)
+    {
+        await worker.ViewsSettledAsync();
+        await worker.ThreadsSettledAsync();
     }
 
     private StoredItem AddTask(string title, DateOnly? date) =>
@@ -391,7 +398,7 @@ public sealed partial class DiscordPhoneTests : IDisposable
         var worker = Worker();
 
         await worker.RefreshDiscordViewsAsync();
-        await Task.Delay(50);
+        await Settled(worker);
 
         // To do and Waiting on in one channel, then Shopping and Groceries in the lists channel.
         var posts = _discord.Of(HttpMethod.Post).ToList();
@@ -487,12 +494,14 @@ public sealed partial class DiscordPhoneTests : IDisposable
         Assert.True(pinned.Private);
         _now = _now.AddMinutes(2);
         await worker.RefreshDiscordViewsAsync();
+        await Settled(worker);
         var budget = Assert.Single(_discord.Of(HttpMethod.Post), post => post.Url.Contains("/channels/money-ch/"));
         Assert.Contains("Budget", budget.Body);
 
         worker.OnDiscordCommand(new SlashCommand("unpin", Options(("view", "budget"))));
         _now = _now.AddMinutes(2);
         await worker.RefreshDiscordViewsAsync();
+        await Settled(worker);
         Assert.Contains(_discord.Of(HttpMethod.Delete), delete => delete.Url.Contains("/channels/money-ch/messages/"));
     }
 
