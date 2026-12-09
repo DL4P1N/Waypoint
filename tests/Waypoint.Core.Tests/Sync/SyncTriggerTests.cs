@@ -34,6 +34,20 @@ public sealed class SyncTriggerTests : IDisposable
         ["work_dates"] = "INSERT INTO work_dates (work_date) VALUES ('2026-12-09')",
         ["bedtime_marks"] = "INSERT INTO bedtime_marks (morning, step) VALUES ('2026-12-09', 'Teeth')",
         ["preferences"] = "INSERT INTO preferences (key, value) VALUES ('wait_hours', '48')",
+        ["budget_categories"] = "INSERT INTO budget_categories (name, monthly_cents) VALUES ('Made up snacks', 5000)",
+        ["budget_accounts"] = "INSERT INTO budget_accounts (name, kind, balance_cents, updated_on) VALUES ('Made up Checking', 'Checking', 120000, '2026-12-08')",
+        ["merchant_rules"] = "INSERT INTO merchant_rules (match, category) VALUES ('MADE UP CAFE', 'Food')",
+        ["wait_list"] = "INSERT INTO wait_list (description, price_cents, added_at) VALUES ('Made up lamp', 4500, '2026-12-08T09:00:00')",
+        ["other_income"] = "INSERT INTO other_income (received_on, source, amount_cents) VALUES ('2026-12-08', 'Made up sale', 2000)",
+        ["checking_activity"] = "INSERT INTO checking_activity (import_key, posted_on, description, cents) VALUES ('made-up-key-1', '2026-12-08', 'MADE UP DEPOSIT', 50000)",
+        ["card_payments"] = "INSERT INTO card_payments (import_key, account, paid_on, cents) VALUES ('made-up-pay-1', 'Made up Card', '2026-12-08', 3000)",
+        ["budget_schedule"] = "INSERT INTO budget_schedule (label, amount_cents, days) VALUES ('Made up rent', 90000, '1')",
+        ["pay_calendar"] = "INSERT INTO pay_calendar (schedule_id, pay_on) VALUES (1, '2026-12-15')",
+        ["pay_deposits"] = "INSERT INTO pay_deposits (label, due_on, received_on, cents) VALUES ('Made up pay', '2026-12-15', '2026-12-15', 100000)",
+        ["credit_scores"] = "INSERT INTO credit_scores (on_date, score, added_at) VALUES ('2026-12-08', 700, '2026-12-08T09:00:00.0000000-06:00')",
+        ["net_worth_snapshots"] = "INSERT INTO net_worth_snapshots (day, assets_cents, owed_cents, parts) VALUES ('2026-12-08', 100, 50, '[]')",
+        ["brokerage_deposits"] = "INSERT INTO brokerage_deposits (received_on, cents) VALUES ('2026-12-08', 2500)",
+        ["import_matches"] = "INSERT INTO import_matches (import_key, item_id, typed) VALUES ('made-up-key-2', 1, 1)",
     };
 
     private readonly TempDatabase _place = new();
@@ -52,6 +66,7 @@ public sealed class SyncTriggerTests : IDisposable
             INSERT INTO todo_filters (id, name, source) VALUES (1, 'Personal', 'Personal'), (2, 'Home', 'Custom');
             INSERT INTO note_folders (id, name, created_at) VALUES (1, 'Garden', '2026-12-08T09:00:00'), (2, 'School', '2026-12-08T09:00:00');
             INSERT INTO lists (id, name, created_at) VALUES (1, 'Packing', '2026-12-08T09:00:00'), (2, 'Groceries', '2026-12-08T09:00:00');
+            INSERT INTO budget_schedule (id, label, amount_cents, days) VALUES (1, 'Made up phone bill', 4000, '5'), (2, 'Made up paycheck', 100000, '15');
             """);
     }
 
