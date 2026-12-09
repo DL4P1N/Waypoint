@@ -30,6 +30,18 @@ class RoomPhoneDb(private val db: SupportSQLiteDatabase) : PhoneDb {
     db.insert(table, SQLiteDatabase.CONFLICT_REPLACE, content(values))
   }
 
+  override fun savepoint(block: () -> Unit) {
+    db.execSQL("SAVEPOINT sync_record")
+    try {
+      block()
+    } catch (e: Throwable) {
+      db.execSQL("ROLLBACK TO sync_record")
+      db.execSQL("RELEASE sync_record")
+      throw e
+    }
+    db.execSQL("RELEASE sync_record")
+  }
+
   override fun columns(table: String): List<PhoneColumn> =
     columnCache.getOrPut(table) {
       db.query("PRAGMA table_info(`$table`)").use { c ->

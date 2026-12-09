@@ -1,7 +1,10 @@
 package io.github.dl4p1n.waypoint.data.sync
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import android.database.sqlite.SQLiteDatatypeMismatchException
 import android.util.Base64
+import android.util.Log
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import java.security.SecureRandom
@@ -27,6 +30,7 @@ class RoomSyncStore(
   private val schema: SyncSchema,
   private val identity: SyncIdentity,
   private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+  private val log: (String) -> Unit = { Log.w("WaypointSync", it) },
   private val afterMerge: suspend (MergeSummary) -> Unit = {},
 ) : SyncStore {
   private val staged = HashMap<String, MutableList<SyncRecord>>()
@@ -114,20 +118,12 @@ class RoomSyncStore(
       if (outcome.refused != null) return@io SyncMergeResult(0, emptyList(), outcome.refused)
       sql.execSQL("UPDATE sync_clock SET applying = 1")
       val closed = itemsClosed(phoneDb, outcome)
-      var seq = start.seq
-      val changed = outcome.records.filter { (k, v) -> known[k] != v }
-      val find = { k: String -> outcome.records[k]?.record }
-      // Deletes go first, children before parents, so a joined list's name is free before the one that stays is written.
-      for ((_, v) in changed.filter { it.value.record.gone != null }.entries.sortedByDescending { schema.order(it.value.record.table) }) codec.write(v.record, ++seq, v.via, false)
-      val live = changed.filter { it.value.record.gone == null }.entries.sortedBy { schema.order(it.value.record.table) }
-      val seqs = live.associate { it.key to ++seq }
-      // Twice, so a reference to a row written later in the same set (a step and its task) finds it.
-      repeat(2) { for ((k, v) in live) codec.write(v.record, seqs.getValue(k), v.via, merger.shows(v.record, find)) }
-      for ((k, h) in held) if (h.waitingFor != null && k !in outcome.held && k !in outcome.records) codec.dropHeld(h.record.table, h.record.uid)
-      for ((_, h) in outcome.held) h.waitingFor?.let { codec.writeWaiting(h.record, it) }
-      sql.execSQL("UPDATE sync_clock SET applying = 0, wall = ?, counter = ?, seq = ?", arrayOf<Any?>(outcome.clock.wall, outcome.clock.counter, seq))
-      summary = MergeSummary(outcome.written.toList(), closed)
-      SyncMergeResult(incoming.size, outcome.written.toList(), null)
+      // A record the database won't take waits in sync_held, and the rest of the merge still lands.
+      val applied = SyncApply(schema, phoneDb, codec, merger, ::refusal, log).write(known, held, outcome, start.seq)
+      sql.execSQL("UPDATE sync_clock SET applying = 0, wall = ?, counter = ?, seq = ?", arrayOf<Any?>(outcome.clock.wall, outcome.clock.counter, applied.seq))
+      val written = outcome.written.filter { it !in applied.left }
+      summary = MergeSummary(written, closed)
+      SyncMergeResult(incoming.size, written, null)
     }
     if (result.refused == null) {
       identity.setCursor(peer, through)
@@ -158,6 +154,14 @@ class RoomSyncStore(
         r == null || r.gone != null || (r.groups["close"]?.value?.get("done") as? JsonPrimitive)?.booleanOrNull == true
       }
       .mapNotNull { k -> phoneDb.select("items", mapOf("uid" to k.substringAfter('/'))).firstOrNull()?.get("id") as Long? }
+
+  /** What a record the database wouldn't take waits for: write:<SQLite error code>, or null when the failure isn't the record's. */
+  private fun refusal(e: Throwable): String? =
+    when (e) {
+      is SQLiteConstraintException -> "write:19"
+      is SQLiteDatatypeMismatchException -> "write:20"
+      else -> null
+    }
 
   private suspend fun <T> io(block: (SupportSQLiteDatabase) -> T): T =
     withContext(Dispatchers.IO) { db.runInTransaction(Callable { block(db.openHelper.writableDatabase) }) }

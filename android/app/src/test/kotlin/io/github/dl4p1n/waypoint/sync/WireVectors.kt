@@ -59,6 +59,20 @@ class MemoryPhoneDb : PhoneDb {
     insert(table, values)
   }
 
+  override fun savepoint(block: () -> Unit) {
+    val tablesBefore = tables.mapValues { (_, rows) -> rows.map { LinkedHashMap(it) } }
+    val idsBefore = HashMap(ids)
+    try {
+      block()
+    } catch (e: Throwable) {
+      tables.clear()
+      for ((name, rows) in tablesBefore) tables[name] = rows.toMutableList<MutableMap<String, Any?>>()
+      ids.clear()
+      ids.putAll(idsBefore)
+      throw e
+    }
+  }
+
   override fun columns(table: String): List<PhoneColumn> =
     entity(table).getValue("fields").jsonArray.map {
       val f = it.jsonObject

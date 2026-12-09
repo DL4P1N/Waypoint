@@ -32,6 +32,9 @@ interface PhoneDb {
   fun replace(table: String, values: Map<String, Any?>)
 
   fun columns(table: String): List<PhoneColumn>
+
+  /** Runs [block] so that, if it throws, nothing it changed stays. */
+  fun savepoint(block: () -> Unit)
 }
 
 /**

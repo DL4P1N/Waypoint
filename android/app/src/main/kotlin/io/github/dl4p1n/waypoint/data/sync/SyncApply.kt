@@ -1,0 +1,74 @@
+package io.github.dl4p1n.waypoint.data.sync
+
+import java.time.DateTimeException
+
+/** What writing a merge left out: each record's table/uid, with what it waits for, or null when it was skipped. */
+data class Applied(val seq: Long, val left: Map<String, String?>)
+
+/**
+ * Writes a merge's outcome onto the phone's tables (docs/sync-design.md 2.6), each record in its own savepoint, so
+ * one record the database won't take never stops the rest. That record waits in sync_held with the merge's result,
+ * stamps and all, and is tried again after each merge; [refused] says what it waits for (write:<why>), or null when
+ * the failure isn't the record's. One with a value that can't be read is skipped. [log] hears of each by table and
+ * uid only, so nothing of the person's reaches it.
+ */
+class SyncApply(
+  private val schema: SyncSchema,
+  private val db: PhoneDb,
+  private val codec: PhoneCodec,
+  private val merger: SyncMerger,
+  private val refused: (Throwable) -> String?,
+  private val log: (String) -> Unit,
+) {
+  fun write(known: Map<String, KnownRecord>, held: Map<String, HeldRecord>, outcome: MergeOutcome, startSeq: Long): Applied {
+    var seq = startSeq
+    val left = LinkedHashMap<String, String?>()
+    val changed = outcome.records.filter { (k, v) -> known[k] != v }
+    val find = { k: String -> outcome.records[k]?.record }
+    // Deletes go first, children before parents, so a joined list's name is free before the one that stays is written.
+    for ((k, v) in changed.filter { it.value.record.gone != null }.entries.sortedByDescending { schema.order(it.value.record.table) }) {
+      val s = ++seq
+      guarded(k, left) { codec.write(v.record, s, v.via, false) }
+    }
+    val live = changed.filter { it.value.record.gone == null }.entries.sortedBy { schema.order(it.value.record.table) }
+    val seqs = live.associate { it.key to ++seq }
+    // Twice, so a reference to a row written later in the same set (a step and its task) finds it.
+    repeat(2) { for ((k, v) in live) guarded(k, left) { codec.write(v.record, seqs.getValue(k), v.via, merger.shows(v.record, find)) } }
+    for ((k, h) in held) if (h.waitingFor != null && k !in outcome.held && k !in outcome.records) codec.dropHeld(h.record.table, h.record.uid)
+    for ((k, h) in outcome.held) if (k !in left) h.waitingFor?.let { codec.writeWaiting(h.record, it) }
+    for ((k, why) in left) {
+      val record = outcome.records.getValue(k).record
+      if (why != null) codec.writeWaiting(record, why) else codec.dropHeld(record.table, record.uid)
+    }
+    return Applied(seq, left)
+  }
+
+  private fun guarded(k: String, left: MutableMap<String, String?>, block: () -> Unit) {
+    if (k in left) return
+    try {
+      db.savepoint(block)
+    } catch (e: RuntimeException) {
+      val why = refused(e)
+      if (why == null && !unreadable(e)) throw e
+      left[k] = why
+      val named = forLog(k)
+      log(
+        if (why == null) "Sync skipped a record from another device ($named), since it has a value that can't be read."
+        else "Sync couldn't write a record from another device here yet ($named, $why), so it waits and is tried again after each merge."
+      )
+    }
+  }
+
+  private fun unreadable(e: Throwable): Boolean = e is IllegalArgumentException || e is DateTimeException || e is ClassCastException
+
+  companion object {
+    private val UUID = Regex("""^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$""")
+
+    /** table/uid for a random uid, or only the table for one made from something else, such as a feed's own UID. */
+    fun forLog(key: String): String {
+      val table = key.substringBefore('/')
+      val uid = key.substringAfter('/')
+      return if (UUID.matches(uid)) "$table/$uid" else table
+    }
+  }
+}

@@ -1,0 +1,105 @@
+package io.github.dl4p1n.waypoint.sync
+
+import io.github.dl4p1n.waypoint.data.sync.HlcClock
+import io.github.dl4p1n.waypoint.data.sync.PhoneCodec
+import io.github.dl4p1n.waypoint.data.sync.PhoneDb
+import io.github.dl4p1n.waypoint.data.sync.SyncApp
+import io.github.dl4p1n.waypoint.data.sync.SyncApply
+import io.github.dl4p1n.waypoint.data.sync.SyncJson
+import io.github.dl4p1n.waypoint.data.sync.SyncMerger
+import io.github.dl4p1n.waypoint.data.sync.SyncRecord
+import io.github.dl4p1n.waypoint.data.sync.SyncSchema
+import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * One record the phone's database won't take never stops a merge (docs/sync-design.md 2.6): it waits in sync_held
+ * with its stamps and is tried again after the next merge, or is skipped when a value can't be read, while the rest
+ * lands. All the data is made up.
+ */
+class SyncApplyTest {
+  private class Refusal : RuntimeException("made up refusal")
+
+  /** The phone's tables in memory, refusing the item titled Made up refused while [refusing] is on. */
+  private class RefusingDb(private val inner: MemoryPhoneDb) : PhoneDb by inner {
+    var refusing = true
+
+    override fun insert(table: String, values: Map<String, Any?>): Long {
+      if (refusing && table == "items" && values["title"] == "Made up refused") throw Refusal()
+      return inner.insert(table, values)
+    }
+  }
+
+  private val schema = SyncSchema(SyncFiles.schema)
+  private val db = RefusingDb(MemoryPhoneDb())
+  private val codec = PhoneCodec(schema, ZoneOffset.UTC, db, "77d0e1aa")
+  private val merger = SyncMerger(schema, SyncApp.PHONE) { null }
+  private val logs = ArrayList<String>()
+  private var seq = 0L
+
+  private fun stamp(second: Int) = "%013d-0000-3f2a9c1b".format(BASE + second * 1000L)
+
+  private fun item(uid: String, title: String, extra: String = ""): SyncRecord =
+    SyncJson.parse(
+      """{"t":"items","u":"$uid","born":"${stamp(1)}","gone":null,"g":{
+        "kind":{"s":"${stamp(1)}","v":{"kind":"Task"}},
+        "text":{"s":"${stamp(1)}","v":{"title":"$title","body":null,"edited_at":null}}$extra}}"""
+    )
+
+  private fun merge(vararg incoming: SyncRecord): Map<String, String?> {
+    val (known, held) = codec.readAll()
+    val outcome = merger.merge(PC, BASE + 60_000, HlcClock(BASE, 0), known, held, incoming.toList())
+    val applied = SyncApply(schema, db, codec, merger, { if (it is Refusal) "write:19" else null }, logs::add).write(known, held, outcome, seq)
+    seq = applied.seq
+    return applied.left
+  }
+
+  private fun titles() = db.select("items", emptyMap()).map { it["title"] }.sortedBy { it as String }
+
+  private fun waiting() = db.select("sync_held", emptyMap()).associate { it["uid"] to it["waiting_for"] }
+
+  @Test
+  fun aRecordTheDatabaseRefusesWaitsAndTheRestLands() {
+    val left = merge(item(A, "Made up refused"), item(C, "Made up laundry"))
+
+    assertEquals(mapOf("items/$A" to "write:19"), left)
+    assertEquals(listOf("Made up laundry"), titles())
+    assertEquals(mapOf(A to "write:19"), waiting())
+    assertTrue(db.select("sync_rows", mapOf("uid" to A)).isEmpty())
+    assertTrue(logs.single().contains("items/$A"))
+    assertFalse(logs.single().contains("Made up"))
+
+    // Tried again after the next merge, even one with nothing new in it.
+    db.refusing = false
+    assertEquals(emptyMap<String, String?>(), merge())
+    assertEquals(listOf("Made up laundry", "Made up refused"), titles())
+    assertEquals(emptyMap<Any?, Any?>(), waiting())
+    assertEquals(stamp(1), db.select("sync_rows", mapOf("uid" to A)).single()["born"])
+  }
+
+  @Test
+  fun aRecordWithAValueThatCantBeReadIsSkippedAndLoggedWithoutIt() {
+    val bad = item(B, "Made up private words", """,
+        "schedule":{"s":"${stamp(1)}","v":{"due_date":"not a date"}}""")
+
+    val left = merge(bad, item(C, "Made up laundry"))
+
+    assertEquals(mapOf<String, String?>("items/$B" to null), left)
+    assertEquals(listOf("Made up laundry"), titles())
+    assertEquals(emptyMap<Any?, Any?>(), waiting())
+    assertTrue(db.select("sync_rows", mapOf("uid" to B)).isEmpty())
+    assertTrue(logs.single().contains("items/$B"))
+    assertFalse(logs.single().contains("Made up") || logs.single().contains("not a date"))
+  }
+
+  companion object {
+    private const val BASE = 1796754600000L
+    private const val PC = "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+    private const val A = "1a000000-0000-4000-8000-0000000000a1"
+    private const val B = "1a000000-0000-4000-8000-0000000000b2"
+    private const val C = "1a000000-0000-4000-8000-0000000000c3"
+  }
+}
