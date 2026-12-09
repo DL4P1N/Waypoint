@@ -16,6 +16,7 @@ import io.github.dl4p1n.waypoint.backup.Backups
 import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.budget.BankProfilesSource
 import io.github.dl4p1n.waypoint.data.budget.BudgetRepository
 import io.github.dl4p1n.waypoint.data.cards.CardRepository
 import io.github.dl4p1n.waypoint.alarms.EveningNotifier
@@ -36,6 +37,7 @@ import io.github.dl4p1n.waypoint.widget.WidgetUpdates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import io.github.dl4p1n.waypoint.data.sync.PrivateSyncRows
 import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import java.io.File
@@ -97,7 +99,7 @@ class WaypointApp : Application() {
   }
 
   /** The Budget page's data and changes. To do's money line and Find anywhere read it too. */
-  val budget: BudgetRepository by lazy { BudgetRepository(database, TodoRepository.systemNow) }
+  val budget: BudgetRepository by lazy { BudgetRepository(database, TodoRepository.systemNow, profiles = bankProfiles.profiles) }
 
   /** The Lists page's data: Shopping and the user's own lists. Other pages can read observeSummaries() from it. */
   val lists: ListsRepository by lazy { ListsRepository(database, repository, TodoRepository.systemNow) }
@@ -123,9 +125,15 @@ class WaypointApp : Application() {
    */
   val syncIdentity: SyncIdentityFile by lazy { SyncIdentityFile(File(noBackupFilesDir, "sync-identity.json"), KeystoreBox()) }
 
+  /** Synced values kept out of the database and out of backups: the PC's bank profiles. */
+  val syncPrivate: PrivateSyncRows by lazy { PrivateSyncRows.open(this) }
+
+  /** The PC's bank profiles, which Budget reads. */
+  val bankProfiles: BankProfilesSource by lazy { BankProfilesSource(syncPrivate) }
+
   /** The phone's side of PC sync. After a merge, alarms follow the merged reminders and finished items' notices go. */
   val syncStore: RoomSyncStore by lazy {
-    RoomSyncStore(database, syncSchema, syncIdentity) { summary ->
+    RoomSyncStore(database, syncSchema, syncIdentity, privateRows = syncPrivate) { summary ->
       alarms.rearm()
       notifier.cancel(summary.itemsClosed)
     }
@@ -242,6 +250,8 @@ class WaypointApp : Application() {
 
   override fun onCreate() {
     super.onCreate()
+    // Budget reads the bank profiles the PC sent, and the new ones each sync brings.
+    bankProfiles.follow(scope)
     // Only a paired phone schedules anything; an unpaired one just reads its own file.
     scope.launch {
       if (sync.refresh().state == PairState.PAIRED) SyncWork.schedule(this@WaypointApp)

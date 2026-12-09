@@ -35,11 +35,6 @@ data class SavingsGoalStatus(
 object SavingsPlan {
   private const val LONGEST_PLAN_DAYS = 800
 
-  /**
-   * Words that make a scheduled bill a savings transfer or investing purchase. The PC adds its brokerage profile's
-   * name; the phone has no bank profiles, and "brokerage" is already here.
-   */
-  private val savingWords = Regex("\\b(sav(e|es|ing|ings)|transfer\\w*|invest\\w*|cushion|brokerage|roth|ira|etf|index fund)\\b", setOf(RegexOption.IGNORE_CASE))
   private val investingWords = Regex("\\b(invest\\w*|brokerage|roth|ira|etf|index fund|stocks?|shares)\\b", setOf(RegexOption.IGNORE_CASE))
 
   /** Money set aside: savings, cushion, and invested accounts. Checking and cards don't count. */
@@ -48,7 +43,8 @@ object SavingsPlan {
   fun isSavings(account: BudgetAccount): Boolean = account.kind == AccountKind.Savings || account.kind == AccountKind.Cushion || account.kind == AccountKind.Invested
 
   /** A scheduled item that moves money into savings or investing rather than paying a bill, by its name. */
-  fun isTransfer(label: String): Boolean = savingWords.containsMatchIn(label)
+  /** Words come from the bank profiles' SavingWords, which name the brokerage too. */
+  fun isTransfer(label: String): Boolean = BankProfiles.current.savingWords.containsMatchIn(label)
 
   /** A transfer that buys investments, as opposed to one that only moves money into savings. */
   fun isInvesting(label: String): Boolean = investingWords.containsMatchIn(label)

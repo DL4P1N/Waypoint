@@ -13,12 +13,12 @@ data class TransferStatus(val label: String, val due: LocalDate, val cents: Long
 
 /**
  * Checks past scheduled savings transfers and investing purchases against what's been seen: checking exports and
- * brokerage deposit emails. Ported from the PC's TransferCheck. The PC names its brokerage profile; the phone has no
- * bank profiles, so it says [BROKERAGE_NAME] where the PC says the brokerage's name.
+ * brokerage deposit emails. Ported from the PC's TransferCheck. It names the brokerage from the bank profiles, which
+ * call it "brokerage" until the PC has sent its own.
  */
 object TransferCheck {
-  /** Stands in for the PC's brokerage profile name. The PC test for the shared vectors uses the same. */
-  const val BROKERAGE_NAME = "brokerage"
+  /** The brokerage's name in the bank profiles in use. */
+  val brokerageName: String get() = BankProfiles.current.brokerageName
 
   /** Days a transfer gets to show up before it counts as missed. */
   const val GRACE_DAYS = 4
@@ -27,9 +27,6 @@ object TransferCheck {
   private const val EARLY_DAYS = 3
   private const val LATE_DAYS = 7
   private const val CLOSE_CENTS = 100L
-
-  /** Wording in a checking row that says money moved to savings or investing. */
-  private val transferWording = Regex(listOf("TRANSFER", "SAVINGS", "INVEST", "BROKERAGE", BROKERAGE_NAME).joinToString("|") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
 
   /** Each scheduled transfer that fell in the last few weeks, oldest first. */
   fun check(today: LocalDate, schedule: List<ScheduledItem>, addedOn: Map<Long, LocalDate>, sightings: List<TransferSighting>, checkingThrough: LocalDate?): List<TransferStatus> {
@@ -52,7 +49,7 @@ object TransferCheck {
       val seen = unused.filter { fits(it, item.label, day, cents) }.minByOrNull { abs(it.date.toEpochDay() - day.toEpochDay()) }
       if (seen != null) {
         unused.remove(seen)
-        val where = if (seen.fromEmail) "a $BROKERAGE_NAME deposit email" else "the checking export"
+        val where = if (seen.fromEmail) "a $brokerageName deposit email" else "the checking export"
         statuses += TransferStatus(item.label, day, cents, TransferState.Confirmed, "Seen in $where ${BudgetText.short(seen.date)}", investing)
         continue
       }
@@ -66,7 +63,7 @@ object TransferCheck {
           val note = if (checkingThrough != null) {
             "Checking exports only go through ${BudgetText.short(checkingThrough)}, so I can't tell yet"
           } else {
-            "No checking export or $BROKERAGE_NAME deposit email shows it, so I can't tell"
+            "No checking export or $brokerageName deposit email shows it, so I can't tell"
           }
           TransferStatus(item.label, day, cents, TransferState.NotSeenYet, note, investing)
         }
@@ -85,14 +82,14 @@ object TransferCheck {
 
     val sources = mutableListOf<String>()
     checkingThrough?.let { sources += "checking exports through ${BudgetText.short(it)}" }
-    if (hasDepositEmails) sources += "$BROKERAGE_NAME deposit emails"
+    if (hasDepositEmails) sources += "$brokerageName deposit emails"
 
     rows += ReportRow(if (sources.isNotEmpty()) {
       "Checked against ${sources.joinToString(" and ")}."
     } else {
-      "Nothing to check these against yet. Import a checking CSV, or connect email for $BROKERAGE_NAME deposit alerts."
+      "Nothing to check these against yet. Import a checking CSV, or connect email for $brokerageName deposit alerts."
     }, "")
-    if (statuses.any { it.investing }) rows += ReportRow("For investing, this shows the money moving. Purchases inside $BROKERAGE_NAME aren't read.", "")
+    if (statuses.any { it.investing }) rows += ReportRow("For investing, this shows the money moving. Purchases inside $brokerageName aren't read.", "")
     return ReportSection("TRANSFERS", rows)
   }
 
@@ -106,7 +103,7 @@ object TransferCheck {
   private fun fits(sighting: TransferSighting, label: String, day: LocalDate, cents: Long): Boolean {
     if (abs(sighting.cents - cents) > maxOf(CLOSE_CENTS, cents / 100) || sighting.date < day.minusDays(EARLY_DAYS.toLong()) || sighting.date > day.plusDays(LATE_DAYS.toLong())) return false
     return sighting.fromEmail ||
-      transferWording.containsMatchIn(sighting.description) ||
+      BankProfiles.current.transferWording.containsMatchIn(sighting.description) ||
       SearchWords.words(label).any { it.length >= 4 && sighting.description.contains(it, ignoreCase = true) }
   }
 }

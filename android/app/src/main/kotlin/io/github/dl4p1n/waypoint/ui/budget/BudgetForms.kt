@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.budget
 
 import io.github.dl4p1n.waypoint.core.budget.AccountKind
+import io.github.dl4p1n.waypoint.core.budget.BankProfiles
 import io.github.dl4p1n.waypoint.core.budget.BudgetCategory
 import io.github.dl4p1n.waypoint.core.budget.BudgetOps
 import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
@@ -255,7 +256,7 @@ class BudgetForms(private val state: BudgetUiState, private val vm: BudgetViewMo
       "Save",
       listOf(
         ChoiceBox("account", "Account", accounts.map { FormChoice("${it.name}  ·  ${Briefing.money(it.balanceCents)}", it.name) } + FormChoice("A new account", NEW_ACCOUNT)),
-        TextBox("name", "Name, such as Checking", visibleWhen = ::isNew),
+        TextBox("name", "Name, such as ${BankProfiles.current.checkingName ?: "Checking"}", visibleWhen = ::isNew),
         ChoiceBox(
           "kind",
           "Kind",

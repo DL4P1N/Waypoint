@@ -2,8 +2,8 @@ package io.github.dl4p1n.waypoint.core.budget
 
 /**
  * Turns a card statement's merchant text into a readable name, so one store groups as one. Ported from the PC's
- * MerchantName. The PC also tries a bank profile's merchant names first; the phone has no bank profiles, so only the
- * built-in chains and the clean-up rules apply.
+ * MerchantName: the bank profiles' merchant names come first (once the PC has sent them), then the built-in chains,
+ * then the clean-up rules.
  */
 object MerchantName {
   /** Big national chains whose statement text varies by store. */
@@ -20,6 +20,7 @@ object MerchantName {
   private val prefix = Regex("^(?:TST\\*|SQ\\s?\\*|PRC\\*|PAYPAL\\s?\\*|PP\\*|SP\\s)\\s*")
 
   fun clean(raw: String): String {
+    for ((match, name) in BankProfiles.current.merchantNames) if (raw.contains(match, ignoreCase = true)) return name
     for ((match, name) in known) if (raw.contains(match, ignoreCase = true)) return name
 
     val text = prefix.replace(tail.replace(columnGap.split(raw.trim())[0], ""), "").trim()

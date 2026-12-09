@@ -124,4 +124,22 @@ class SyncStoreRoomTest {
       backup.close()
     }
   }
+
+  @Test
+  fun the_pcs_bank_profiles_stay_out_of_the_database() = runTest {
+    val kept = MemoryPrivateRows()
+    val privateStore = RoomSyncStore(db, SyncRoomTesting.schema, identity, zone = { ZoneOffset.UTC }, privateRows = kept)
+    privateStore.turnOn(now)
+    val text = """{ "checking": { "name": "Northwind Bank checking" }, "brokerage": { "name": "Fabrikam" } }"""
+    val stamp = "1796745960000-0000-3f2a9c1b"
+    val profiles = SyncRecord("preferences", "pref:bank_profiles", stamp, null, mapOf("value" to SyncGroup(stamp, null, JsonObject(mapOf("value" to JsonPrimitive(text))))))
+    privateStore.stage(pc, listOf(profiles))
+
+    assertNull(privateStore.mergeStaged(pc, SyncCursor("pc-epoch", 1), now).refused)
+    assertEquals(text, kept.rows.getValue("preferences/pref:bank_profiles")["value"])
+    assertEquals("0", one("SELECT count(*) FROM preferences"))
+    assertEquals("0", one("SELECT count(*) FROM preferences WHERE value LIKE '%Northwind%'"))
+    assertEquals(stamp, one("SELECT born FROM sync_rows WHERE uid = 'pref:bank_profiles'"))
+    assertEquals("The PC's record isn't sent back to it", 0, privateStore.readFeed(pc, SyncCursor(privateStore.epoch(), 0), 10, 1_000_000).records.count { it.uid == "pref:bank_profiles" })
+  }
 }

@@ -1,9 +1,11 @@
 package io.github.dl4p1n.waypoint.sync
 
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.sync.MemoryPrivateRows
 import io.github.dl4p1n.waypoint.data.sync.PhoneCodec
 import io.github.dl4p1n.waypoint.data.sync.PhoneColumn
 import io.github.dl4p1n.waypoint.data.sync.PhoneDb
+import io.github.dl4p1n.waypoint.data.sync.PrivatePhoneDb
 import io.github.dl4p1n.waypoint.data.sync.SyncApp
 import io.github.dl4p1n.waypoint.data.sync.SyncJson
 import io.github.dl4p1n.waypoint.data.sync.SyncMerger
@@ -172,9 +174,14 @@ object WireVectors {
     if (direction != "to_record") fromRecord(case, android, records)
   }
 
+  /** What the phone keeps apart from its database (schema.json's android_private), keyed table/uid. */
+  private fun privateRows(rows: JsonElement?): MemoryPrivateRows =
+    MemoryPrivateRows().also { kept -> (rows as? JsonObject).orEmpty().forEach { (key, row) -> kept.rows[key] = row.jsonObject.mapValues { value(it.value) } } }
+
   private fun toRecord(case: SyncVectorCase, android: JsonObject, expected: List<SyncRecord>) {
-    val db = MemoryPhoneDb()
-    load(db, android.getValue("rows").jsonObject)
+    val memory = MemoryPhoneDb()
+    val db = PrivatePhoneDb(memory, MergeVectors.schema, privateRows(android["private"]))
+    load(memory, android.getValue("rows").jsonObject)
     for ((key, s) in (android["sync"] as? JsonObject).orEmpty()) {
       val (table, uid) = key.split('/', limit = 2)
       val o = s.jsonObject
@@ -195,11 +202,18 @@ object WireVectors {
   private fun fromRecord(case: SyncVectorCase, android: JsonObject, records: List<SyncRecord>) {
     val db = MemoryPhoneDb()
     (android["before"] as? JsonObject)?.let { load(db, it) }
-    val codec = PhoneCodec(MergeVectors.schema, zone, db, PHONE)
+    val kept = privateRows(android["private_before"])
+    val privateDb = PrivatePhoneDb(db, MergeVectors.schema, kept)
+    val codec = PhoneCodec(MergeVectors.schema, zone, privateDb, PHONE)
     val merger = SyncMerger(MergeVectors.schema, SyncApp.PHONE) { null }
     val byKey = records.associateBy { "${it.table}/${it.uid}" }
     val ordered = records.sortedBy { MergeVectors.schema.order(it.table) }
     repeat(2) { for (r in ordered) codec.write(r, 1, null, r.gone == null && merger.shows(r) { byKey[it] }) }
+    privateDb.commit()
+    if ("private" in android) {
+      val want = (android["private"] as JsonObject).mapValues { (_, row) -> row.jsonObject.mapValues { value(it.value) }.toSortedMap().toString() }.toSortedMap()
+      assertEquals("$case: from_record private", want, kept.rows.mapValues { it.value.toSortedMap().toString() }.toSortedMap())
+    }
     val rows = android.getValue("rows").jsonObject
     for ((table, expected) in rows) {
       val want = normalize(table, expected.jsonArray.map { row -> row.jsonObject.mapValues { value(it.value) } }, expectedIds(rows))

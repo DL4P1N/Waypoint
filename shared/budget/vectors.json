@@ -10,9 +10,11 @@
   "today and month are what Read is asked for. Neither is the real today, so the wait list is read as of today's midnight.",
   "searches are run through SearchPurchases (PC) and PurchaseSearch.search (phone), limit 50.",
   "expected: sections are {title, rows}, a row is [label, value, flagged, note]; a purchase row is",
-  "[date, title, amount_cents, category, one_off, reimbursed_cents, source, at]. The phone has no bank profiles, so the PC",
+  "[date, title, amount_cents, category, one_off, reimbursed_cents, source, at]. A case without profiles is a phone the PC hasn't sent its bank profiles to: the PC",
   "test runs with checking and brokerage wording turned off and the brokerage named 'brokerage', which the phone also says.",
-  "All names, places and amounts are made up."
+  "All names, places and amounts are made up.",
+  "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it.",
+  "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it."
  ],
  "cases": [
   {
@@ -7534,6 +7536,1360 @@
         0,
         "Typed",
         "17:15:00"
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "bank_profiles_names_savings_and_cushion",
+   "about": "The PC's bank profiles, sent to the phone: purchases show each account's short name, merchant names from the profiles come first, checking rows that read as the savings descriptor move the first savings account (case ignored, alert rows left out), and rows that read as the brokerage's checking descriptor move the cushion (case kept), unless a deposit email already did. Scheduled transfers named for the brokerage count as transfers and are checked by its name.",
+   "profiles": "// Made-up banks for the shared budget cases. Comments and trailing commas are fine, as in bank-profiles.json.\n{\n  \"checking\": {\n    \"name\": \"Northwind Bank checking\",\n    \"shortName\": \"Checking\",\n    \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"],\n  },\n  \"card\": { \"name\": \"Contoso Card\", \"shortName\": \"Contoso\" },\n  \"rewardsCard\": { \"name\": \"Northwind Rewards Card\", \"shortName\": \"Rewards\" },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n  \"merchantNames\": [\n    [\"BLUEPLATE*\", \"Blue Plate\"],\n    [\"OAKHAVEN COF\", \"Oakhaven Coffee\"],\n  ],\n}\n",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Meals out",
+      "monthly_cents": 20000,
+      "period": "Month",
+      "position": 1
+     },
+     {
+      "name": "Groceries",
+      "monthly_cents": 40000,
+      "period": "Month",
+      "position": 2
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 120000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Northwind Savings",
+      "kind": "Savings",
+      "balance_cents": 50000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Rainy Day Jar",
+      "kind": "Savings",
+      "balance_cents": 10000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     },
+     {
+      "name": "Fabrikam",
+      "kind": "Cushion",
+      "balance_cents": 200000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 4
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-11-30",
+      "limit_cents": 100000,
+      "close_day": 20,
+      "autopay_day": 15,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 5
+     },
+     {
+      "name": "Northwind Rewards Card",
+      "kind": "Card",
+      "balance_cents": 5000,
+      "updated_on": "2026-11-30",
+      "limit_cents": 50000,
+      "close_day": 10,
+      "autopay_day": 5,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 6
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 150000,
+      "days": "1,15",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-01"
+     },
+     {
+      "id": 2,
+      "label": "Move to savings",
+      "amount_cents": -25000,
+      "days": "2",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-01"
+     },
+     {
+      "id": 3,
+      "label": "Fabrikam deposit",
+      "amount_cents": -10000,
+      "days": "4",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-01"
+     }
+    ],
+    "checking_activity": [
+     {
+      "import_key": "checking|2026-11-29|NORTHWIND SAVINGS TRANSFER|-9999|1",
+      "posted_on": "2026-11-29",
+      "description": "NORTHWIND SAVINGS TRANSFER",
+      "cents": -9999
+     },
+     {
+      "import_key": "alert|2026-12-01|northwind|1",
+      "posted_on": "2026-12-01",
+      "description": "NORTHWIND SAVINGS TRANSFER",
+      "cents": -1000
+     },
+     {
+      "import_key": "checking|2026-12-02|NORTHWIND SAVINGS TRANSFER|-25000|1",
+      "posted_on": "2026-12-02",
+      "description": "NORTHWIND SAVINGS TRANSFER",
+      "cents": -25000
+     },
+     {
+      "import_key": "checking|2026-12-03|Northwind Savings to checking|5000|1",
+      "posted_on": "2026-12-03",
+      "description": "Northwind Savings to checking",
+      "cents": 5000
+     },
+     {
+      "import_key": "checking|2026-12-04|FABRIKAM INV 1234|-10000|1",
+      "posted_on": "2026-12-04",
+      "description": "FABRIKAM INV 1234",
+      "cents": -10000
+     },
+     {
+      "import_key": "checking|2026-12-05|FABRIKAM INV 5678|-7500|1",
+      "posted_on": "2026-12-05",
+      "description": "FABRIKAM INV 5678",
+      "cents": -7500
+     },
+     {
+      "import_key": "checking|2026-12-05|fabrikam inv lower case|-3000|1",
+      "posted_on": "2026-12-05",
+      "description": "fabrikam inv lower case",
+      "cents": -3000
+     },
+     {
+      "import_key": "checking|2026-12-06|CITY WATER|-4200|1",
+      "posted_on": "2026-12-06",
+      "description": "CITY WATER",
+      "cents": -4200
+     }
+    ],
+    "brokerage_deposits": [
+     {
+      "id": 1,
+      "received_on": "2026-12-06",
+      "cents": 7500
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "BLUEPLATE*DOWNTOWN 42",
+      "due_date": "2026-12-03",
+      "amount_cents": 1850,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-03|BLUEPLATE*DOWNTOWN 42|1850|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-04T08:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "OAKHAVEN COFFEE 0099",
+      "due_date": "2026-12-04",
+      "amount_cents": 650,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "checking|2026-12-04|OAKHAVEN COFFEE 0099|-650|1",
+      "account": "Northwind Bank checking",
+      "created_at": "2026-12-05T08:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Expense",
+      "title": "HARBOR MARKET",
+      "due_date": "2026-12-05",
+      "amount_cents": 5400,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Northwind Rewards Card|2026-12-05|HARBOR MARKET|5400|1",
+      "account": "Northwind Rewards Card",
+      "created_at": "2026-12-06T08:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Expense",
+      "title": "Blue Plate",
+      "due_date": "2026-12-07",
+      "amount_cents": 1200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-12-07T12:30:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 5,
+      "kind": "Expense",
+      "title": "CORNER BAKERY",
+      "due_date": "2026-12-07",
+      "amount_cents": 900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Old Store Card|2026-12-07|CORNER BAKERY|900|1",
+      "account": "Old Store Card",
+      "created_at": "2026-12-08T08:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "200000",
+     "savings_goal_cents": "100000",
+     "savings_goal_set_on": "2026-11-15",
+     "savings_goal_start_cents": "0",
+     "savings_goal_by": "2027-03-01"
+    }
+   },
+   "searches": [
+    "blue plate",
+    "oakhaven"
+   ],
+   "expected": {
+    "safe_to_spend": 7916,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $500.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 50000,
+    "categories": [
+     [
+      "Meals out",
+      20000,
+      "Month"
+     ],
+     [
+      "Groceries",
+      40000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 4600,
+      "week_cap": null,
+      "week_cents": 2100,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "BLUEPLATE*DOWNTOWN 42",
+        1850,
+        "Meals out",
+        false,
+        0,
+        "Contoso",
+        null
+       ],
+       [
+        "2026-12-04",
+        "OAKHAVEN COFFEE 0099",
+        650,
+        "Meals out",
+        false,
+        0,
+        "Checking",
+        null
+       ],
+       [
+        "2026-12-07",
+        "Blue Plate",
+        1200,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:30:00"
+       ],
+       [
+        "2026-12-07",
+        "CORNER BAKERY",
+        900,
+        "Meals out",
+        false,
+        0,
+        "Old Store Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 5400,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-05",
+        "HARBOR MARKET",
+        5400,
+        "Groceries",
+        false,
+        0,
+        "Rewards",
+        null
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 4600,
+      "week_cap": null,
+      "week_cents": 2100,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "BLUEPLATE*DOWNTOWN 42",
+        1850,
+        "Meals out",
+        false,
+        0,
+        "Contoso",
+        null
+       ],
+       [
+        "2026-12-04",
+        "OAKHAVEN COFFEE 0099",
+        650,
+        "Meals out",
+        false,
+        0,
+        "Checking",
+        null
+       ],
+       [
+        "2026-12-07",
+        "Blue Plate",
+        1200,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:30:00"
+       ],
+       [
+        "2026-12-07",
+        "CORNER BAKERY",
+        900,
+        "Meals out",
+        false,
+        0,
+        "Old Store Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 5400,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-05",
+        "HARBOR MARKET",
+        5400,
+        "Groceries",
+        false,
+        0,
+        "Rewards",
+        null
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Meals out",
+        "$46.00 of $200.00, $154.00 left",
+        false,
+        "Meals out is -$154.00 over this month's $200.00 budget."
+       ],
+       [
+        "Groceries",
+        "$54.00 of $400.00, $346.00 left",
+        false,
+        "Groceries is -$346.00 over this month's $400.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Nov 30)",
+        "$318.50 of $1,000.00, 32%",
+        true,
+        "Contoso Card is at 32%. Paying $18.50 brings it down to 30%."
+       ],
+       [
+        "  Closes Dec 20, in 12 days",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $18.50 to get down to 30%",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $218.50 to get down to 10%",
+        "",
+        false,
+        null
+       ],
+       [
+        "Northwind Rewards Card (confirmed Nov 30)",
+        "$104.00 of $500.00, 21%",
+        false,
+        "Northwind Rewards Card is at 21%."
+       ],
+       [
+        "  Closes Dec 10, in 2 days",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $54.00 to get down to 10%",
+        "",
+        false,
+        null
+       ],
+       [
+        "All cards",
+        "$422.50 of $1,500.00, 28%",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Nov 30)",
+        "$743.00",
+        false,
+        "Northwind Bank checking is at $743.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Dec 15",
+        "$1,924.50",
+        false,
+        "Checking dips to $1,924.50 on Dec 15, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$2,970.50",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Dec 15",
+        "$1,500.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Dec 8",
+        "$743.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Fabrikam (as of Nov 30)",
+        "$2,100.00",
+        false,
+        "Cushion is -$1,600.00 short of $500.00."
+       ],
+       [
+        "$500.00 cushion goal",
+        "Met",
+        false,
+        null
+       ],
+       [
+        "Past $600.00, ready to invest",
+        "$1,500.00",
+        true,
+        "Cushion has $1,500.00 more than $600.00, ready to invest when you're ready."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$3,643.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$422.50",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$3,220.50",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Paycheck, expected Dec 15",
+        "$1,500.00",
+        false,
+        null
+       ],
+       [
+        "Move to savings, Jan 2 (last one, Dec 2: confirmed)",
+        "-$250.00",
+        false,
+        null
+       ],
+       [
+        "Fabrikam deposit, Jan 4 (last one, Dec 4: confirmed)",
+        "-$100.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": [
+       [
+        "Fabrikam deposit, Dec 4: Confirmed. Seen in the checking export Dec 4.",
+        "$100.00",
+        false,
+        null
+       ],
+       [
+        "Move to savings, Dec 2: Confirmed. Seen in the checking export Dec 2.",
+        "$250.00",
+        false,
+        null
+       ],
+       [
+        "Fabrikam deposit, Nov 4: Not seen yet. Not in the checking export through Dec 6.",
+        "$100.00",
+        false,
+        null
+       ],
+       [
+        "Checked against checking exports through Dec 6 and Fabrikam deposit emails.",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "attention": [
+     "Contoso Card is at 32%. Paying $18.50 brings it down to 30%.",
+     "Cushion has $1,500.00 more than $600.00, ready to invest when you're ready."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Harbor Market",
+       "$54.00",
+       false,
+       null
+      ],
+      [
+       "Blue Plate (2)",
+       "$30.50",
+       false,
+       null
+      ],
+      [
+       "Corner Bakery",
+       "$9.00",
+       false,
+       null
+      ],
+      [
+       "Oakhaven Coffee",
+       "$6.50",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $1,500.00 on Tue, Dec 15.\n\nPaid on the 1st and 15th of each month.",
+    "pay_form": {
+     "pattern": "twice_monthly",
+     "days": [
+      1,
+      15
+     ],
+     "next": "2026-12-15",
+     "cents": 150000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      74300
+     ],
+     [
+      "Northwind Savings",
+      "Savings",
+      70000
+     ],
+     [
+      "Rainy Day Jar",
+      "Savings",
+      10000
+     ],
+     [
+      "Fabrikam",
+      "Cushion",
+      210000
+     ],
+     [
+      "Contoso Card",
+      "Card",
+      31850
+     ],
+     [
+      "Northwind Rewards Card",
+      "Card",
+      10400
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$318.50"
+     ],
+     [
+      "Northwind Rewards Card",
+      "$104.00"
+     ]
+    ],
+    "stale_balances": "Checking last set 8 days ago, Contoso Card 8 days ago, Northwind Rewards Card 8 days ago",
+    "goal": {
+     "saved_cents": 290000,
+     "set_aside_cents": 0,
+     "per_paycheck_cents": null,
+     "per_month_cents": null,
+     "next_payday": null,
+     "has_savings_account": true
+    },
+    "goal_line": "Savings goal: $2,900.00 of $1,000.00 by Mar 1, counting from Nov 15. You've reached it.",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Meals out",
+        "$46.00  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Groceries",
+        "$54.00  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$100.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Move to savings",
+     "Fabrikam deposit"
+    ],
+    "bills_line": "Move to savings: $250.00 on the 2nd of each month, next Jan 2\nFabrikam deposit: $100.00 on the 4th of each month, next Jan 4",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [
+     {
+      "query": "blue plate",
+      "rows": [
+       [
+        "2026-12-07",
+        "Blue Plate",
+        1200,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:30:00"
+       ],
+       [
+        "2026-12-03",
+        "BLUEPLATE*DOWNTOWN 42",
+        1850,
+        "Meals out",
+        false,
+        0,
+        "Contoso",
+        null
+       ]
+      ]
+     },
+     {
+      "query": "oakhaven",
+      "rows": [
+       [
+        "2026-12-04",
+        "OAKHAVEN COFFEE 0099",
+        650,
+        "Meals out",
+        false,
+        0,
+        "Checking",
+        null
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "bank_profiles_left_mostly_built_in",
+   "about": "A profile file that names only checking, with its short name set to null and its keys in another case. Everything left out keeps the built-in value: the built-in card's purchases show its full name, savings follows the built-in savings wording, and the cushion the built-in brokerage's.",
+   "profiles": "{\n  \"CHECKING\": { \"Name\": \"Contoso Everyday\", \"ShortName\": null },\n  \"merchantNames\": [],\n}\n",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Meals out",
+      "monthly_cents": 20000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Contoso Everyday",
+      "kind": "Checking",
+      "balance_cents": 80000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Everyday Savings",
+      "kind": "Savings",
+      "balance_cents": 20000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Cushion",
+      "kind": "Cushion",
+      "balance_cents": 40000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 12000,
+      "updated_on": "2026-11-30",
+      "limit_cents": 60000,
+      "close_day": 20,
+      "autopay_day": 15,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 4
+     }
+    ],
+    "checking_activity": [
+     {
+      "import_key": "checking|2026-12-02|NORTHWIND SAVINGS|-3000|1",
+      "posted_on": "2026-12-02",
+      "description": "NORTHWIND SAVINGS",
+      "cents": -3000
+     },
+     {
+      "import_key": "checking|2026-12-03|FABRIKAM INV|-2000|1",
+      "posted_on": "2026-12-03",
+      "description": "FABRIKAM INV",
+      "cents": -2000
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "TACO BELL #123",
+      "due_date": "2026-12-03",
+      "amount_cents": 950,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-03|TACO BELL #123|950|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-04T08:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "HILLTOP CAFE",
+      "due_date": "2026-12-04",
+      "amount_cents": 700,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "checking|2026-12-04|HILLTOP CAFE|-700|1",
+      "account": "Contoso Everyday",
+      "created_at": "2026-12-05T08:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "120000"
+    }
+   },
+   "searches": [
+    "taco"
+   ],
+   "expected": {
+    "safe_to_spend": 4931,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $183.50 left this month",
+    "left_this_week": 0,
+    "left_this_month": 18350,
+    "categories": [
+     [
+      "Meals out",
+      20000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 1650,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "TACO BELL #123",
+        950,
+        "Meals out",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-04",
+        "HILLTOP CAFE",
+        700,
+        "Meals out",
+        false,
+        0,
+        "Contoso Everyday",
+        null
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 1650,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "TACO BELL #123",
+        950,
+        "Meals out",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-04",
+        "HILLTOP CAFE",
+        700,
+        "Meals out",
+        false,
+        0,
+        "Contoso Everyday",
+        null
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Meals out",
+        "$16.50 of $200.00, $183.50 left",
+        false,
+        "Meals out is -$183.50 over this month's $200.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Nov 30)",
+        "$129.50 of $600.00, 22%",
+        false,
+        "Contoso Card is at 22%."
+       ],
+       [
+        "  Closes Dec 20, in 12 days",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $69.50 to get down to 10%",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Contoso Everyday (as of Nov 30)",
+        "$750.00",
+        false,
+        "Contoso Everyday is at $750.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Dec 15",
+        "$620.50",
+        false,
+        "Checking dips to $620.50 on Dec 15, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$620.50",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Cushion (as of Nov 30)",
+        "$420.00",
+        true,
+        "Cushion is $80.00 short of $500.00."
+       ],
+       [
+        "$500.00 cushion goal",
+        "$80.00 to go",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,400.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$129.50",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,270.50",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Cushion is $80.00 short of $500.00."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Taco Bell",
+       "$9.50",
+       false,
+       null
+      ],
+      [
+       "Hilltop Cafe",
+       "$7.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Contoso Everyday",
+      "Checking",
+      75000
+     ],
+     [
+      "Everyday Savings",
+      "Savings",
+      23000
+     ],
+     [
+      "Cushion",
+      "Cushion",
+      42000
+     ],
+     [
+      "Contoso Card",
+      "Card",
+      12950
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$129.50"
+     ]
+    ],
+    "stale_balances": "Checking last set 8 days ago, Contoso Card 8 days ago",
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Meals out",
+        "$16.50  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$16.50  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [
+     {
+      "query": "taco",
+      "rows": [
+       [
+        "2026-12-03",
+        "TACO BELL #123",
+        950,
+        "Meals out",
+        false,
+        0,
+        "Contoso Card",
+        null
        ]
       ]
      }

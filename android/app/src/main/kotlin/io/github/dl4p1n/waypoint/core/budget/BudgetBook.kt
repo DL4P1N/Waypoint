@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import kotlin.math.abs
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -15,9 +16,10 @@ import kotlinx.serialization.json.long
  * .CreditScores.cs, .NetWorth.cs, .Transfers.cs, .Outcomes.cs, .ImportMatches.cs), done over [BudgetData] instead of
  * SQL, with the same filters and the same order.
  *
- * The phone has no bank profiles (bank-profiles.json stays on the PC), so: a purchase's source is its account name as
- * it stands; checking has no savings descriptors, so savings never moves with checking rows (SavingsActivity is 0);
- * and the brokerage has no checking descriptors, so the cushion never moves with them either (CushionActivity is 0).
+ * The bank profiles are the PC's, as it sent them ([BankProfiles.current]): a purchase's source is its account's short
+ * name, checking rows that read as a savings descriptor move the first savings account (SavingsActivity), and rows
+ * that read as the brokerage's checking descriptor move the cushion (CushionActivity). Until the PC sends them, no
+ * wording ties checking rows to either, and accounts show their own names.
  *
  * [now] is the time of day when [BudgetPage.read] is asked for today. The PC then keeps today's net worth, which the
  * trend and summary read back, so it's added here the same way without writing anything.
@@ -85,7 +87,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
     else rows.sortedWith(compareBy<Pair<LocalDate, ExpenseRow>> { it.first }.thenBy { it.second.id })
 
     return ordered.map { (date, row) ->
-      val source = row.account ?: SpendingRow.TYPED_SOURCE
+      val source = row.account?.let { BankProfiles.current.shortNameOf(it) } ?: SpendingRow.TYPED_SOURCE
       val written = BudgetText.wallTime(row.createdAt, zone)
       SpendingRow(
         date,
@@ -166,15 +168,74 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
     if (day != null && day > after && day <= through) row.cents else 0L
   }
 
-  /** Accounts as they stand today, with card and checking balances brought up to date. */
-  fun currentAccounts(today: LocalDate): List<BudgetAccount> = accounts().map { account ->
-    when (account.kind) {
-      AccountKind.Card -> account.copy(balanceCents = cardBalance(account, today))
-      AccountKind.Checking -> account.copy(balanceCents = account.balanceCents + checkingActivity(account.updatedOn, today))
-      // With no bank profiles there's no wording that marks a checking row as a move to the cushion or savings.
-      else -> account
+  /**
+   * Accounts as they stand today, with card, checking, cushion and savings balances brought up to date. Transfers to
+   * savings can't say which savings account they went to, so only the first one follows them.
+   */
+  fun currentAccounts(today: LocalDate): List<BudgetAccount> {
+    val accounts = accounts()
+    val savings = accounts.firstOrNull { it.kind == AccountKind.Savings }
+    return accounts.map { account ->
+      when {
+        account.kind == AccountKind.Card -> account.copy(balanceCents = cardBalance(account, today))
+        account.kind == AccountKind.Checking -> account.copy(balanceCents = account.balanceCents + checkingActivity(account.updatedOn, today))
+        account.kind == AccountKind.Cushion -> account.copy(balanceCents = account.balanceCents + cushionActivity(account.updatedOn, today))
+        account.kind == AccountKind.Savings && account == savings -> account.copy(balanceCents = account.balanceCents + savingsActivity(account.updatedOn, today))
+        else -> account
+      }
     }
   }
+
+  /**
+   * Money moved from checking to savings after one day, through another, less what came back, from checking's export
+   * (SavingsActivity). It's the same row checking counts, the other way round, so the move leaves net worth where it was.
+   * The wording is matched ignoring case as SQLite's upper() does, which only folds A to Z.
+   */
+  private fun savingsActivity(after: LocalDate, through: LocalDate): Long {
+    val descriptors = BankProfiles.current.savingsDescriptors.filter { it.trim().isNotEmpty() }.map(::asciiUpper)
+    if (descriptors.isEmpty()) return 0
+    return data.checkingActivity.sumOf { row ->
+      val day = BudgetText.date(row.postedOn)
+      val description = asciiUpper(row.description)
+      if (day != null && day > after && day <= through && descriptors.any { description.contains(it) } &&
+        !row.importKey.startsWith("alert|", ignoreCase = true) && !row.importKey.startsWith("typed|", ignoreCase = true)
+      ) -row.cents else 0L
+    }
+  }
+
+  /**
+   * Money moved to the brokerage in checking after one day, through another (CushionActivity). A transfer whose deposit
+   * email was already added to the cushion is left out, each email standing in for one checking row of the same amount
+   * a few days apart. The wording is matched with its case, as SQLite's instr() does.
+   */
+  private fun cushionActivity(after: LocalDate, through: LocalDate): Long {
+    val descriptors = BankProfiles.current.brokerageCheckingDescriptors
+    if (descriptors.isEmpty()) return 0
+    val rowsFrom = after.minusDays(2L * CUSHION_MATCH_DAYS)
+    val rows = data.checkingActivity.mapNotNull { row ->
+      val day = BudgetText.date(row.postedOn) ?: return@mapNotNull null
+      if (day > rowsFrom && day <= through && descriptors.any { row.description.contains(it) } && !row.importKey.startsWith("alert|", ignoreCase = true)) Triple(day, -row.cents, row.id) else null
+    }.sortedWith(compareBy<Triple<LocalDate, Long, Long>> { it.first }.thenBy { it.third })
+
+    val emailsFrom = after.minusDays(3L * CUSHION_MATCH_DAYS)
+    val emailsThrough = through.plusDays(CUSHION_MATCH_DAYS.toLong())
+    val emails = data.brokerageDeposits.mapNotNull { row ->
+      val day = BudgetText.date(row.receivedOn) ?: return@mapNotNull null
+      if (day >= emailsFrom && day <= emailsThrough) Triple(day, row.cents, row.id) else null
+    }.sortedWith(compareBy<Triple<LocalDate, Long, Long>> { it.first }.thenBy { it.third }).map { it.first to it.second }.toMutableList()
+
+    var total = 0L
+    for ((day, cents) in rows) {
+      val match = emails.filter { it.second == cents && abs(it.first.toEpochDay() - day.toEpochDay()) <= CUSHION_MATCH_DAYS }
+        .minByOrNull { abs(it.first.toEpochDay() - day.toEpochDay()) }
+      if (match != null) emails.remove(match)
+      else if (day > after) total += cents
+    }
+    return total
+  }
+
+  /** Upper case as SQLite's upper() makes it: only a to z change. */
+  private fun asciiUpper(text: String): String = buildString(text.length) { for (c in text) append(if (c in 'a'..'z') c - 32 else c) }
 
   fun staleBalances(today: LocalDate): String? = BudgetReport.staleLine(accounts(), today)
 
@@ -429,7 +490,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
     }
     val emails = data.brokerageDeposits.sortedBy { it.id }.mapNotNull { row ->
       val day = BudgetText.date(row.receivedOn) ?: return@mapNotNull null
-      if (day >= from) TransferSighting(day, row.cents, "${TransferCheck.BROKERAGE_NAME} deposit", true) else null
+      if (day >= from) TransferSighting(day, row.cents, "${TransferCheck.brokerageName} deposit", true) else null
     }
     return exported + emails
   }
@@ -458,6 +519,9 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
     const val GOAL_START_KEY = "savings_goal_start_cents"
     const val CHECKING_KEY_PREFIX = "checking|"
     const val CREDIT_SCORES_SHOWN = 6
+
+    /** How many days apart a brokerage deposit email and its checking row can be and still be one transfer. */
+    const val CUSHION_MATCH_DAYS = 4
 
     /** What Until payday says before there's a schedule, with the two ways to add one. */
     const val NO_PAY_SCHEDULE = "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about \$850\" in Ask."

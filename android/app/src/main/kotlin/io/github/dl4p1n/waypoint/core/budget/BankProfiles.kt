@@ -1,0 +1,157 @@
+package io.github.dl4p1n.waypoint.core.budget
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * The parts of the PC's bank profiles (src/Waypoint.Core/Budget/BankProfiles.cs) that the Budget page reads: the short
+ * name a purchase's account is shown by, the checking wording that moves money to savings or the brokerage, the
+ * brokerage's name, and readable merchant names. The PC sends its bank-profiles.json text through sync, and [parse]
+ * reads it as the PC does, built-in values and all. Until a phone has been sent one, it uses [NONE]: no wording ties
+ * checking rows to savings or the brokerage, which it calls "brokerage", and accounts show their own names.
+ *
+ * [current] is the one in use, as the PC's BankProfiles.Current is. Nothing here is ever logged.
+ */
+class BankProfiles(
+  /** The checking account's name, or null when there's no profile for it. */
+  val checkingName: String?,
+  val checkingShortName: String?,
+  /** How a transfer between checking and savings reads in a checking export, ignoring case. */
+  val savingsDescriptors: List<String>,
+  /** The cards by account name, alert card first, each with the short name its purchases show, or null for the name. */
+  val cards: List<Pair<String, String?>>,
+  val brokerageName: String,
+  /** How money moved to the brokerage appears in a checking export. Case matters, as the PC's SQL instr() has it. */
+  val brokerageCheckingDescriptors: List<String>,
+  /** Statement text (case ignored) to the name to show, tried before the built-in ones, in order. */
+  val merchantNames: List<Pair<String, String>>,
+) {
+  /** The short name a purchase's source is shown by, from the account it was imported to (ShortNameOf). */
+  fun shortNameOf(account: String): String {
+    if (checkingName != null && account.equals(checkingName, ignoreCase = true)) return checkingShortName ?: account
+    return cards.firstOrNull { account.equals(it.first, ignoreCase = true) }?.second ?: account
+  }
+
+  /** Wording in a checking row that says money moved to savings or investing (TransferWording). */
+  val transferWording: Regex by lazy {
+    Regex((listOf("TRANSFER", "SAVINGS", "INVEST", "BROKERAGE", brokerageName) + brokerageCheckingDescriptors).joinToString("|") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
+  }
+
+  /** Words that make a scheduled bill a savings transfer or investing purchase (SavingWords). */
+  val savingWords: Regex by lazy {
+    Regex("\\b(sav(e|es|ing|ings)|transfer\\w*|invest\\w*|${Regex.escape(brokerageName)}|cushion|brokerage|roth|ira|etf|index fund)\\b", RegexOption.IGNORE_CASE)
+  }
+
+  companion object {
+    const val FILE_NAME = "bank-profiles.json"
+
+    /** A phone the PC hasn't sent its bank profiles to. */
+    val NONE = BankProfiles(null, null, emptyList(), emptyList(), "brokerage", emptyList(), emptyList())
+
+    /** The PC's built-in profiles, which a profile file's left-out values keep. Made-up banks. */
+    private const val CHECKING = "Northwind Bank checking"
+    private const val CARD = "Contoso Card"
+    private const val REWARDS_CARD = "Lucerne Card"
+    private const val BROKERAGE = "Fabrikam"
+    private const val PAYMENT_APP = "Tailspin Pay"
+
+    @Volatile private var loaded: BankProfiles = NONE
+    private val scoped = ThreadLocal<BankProfiles?>()
+
+    /** The profiles in use: those the PC sent, or [NONE]. */
+    val current: BankProfiles get() = scoped.get() ?: loaded
+
+    /** Uses these profiles from now on. */
+    fun adopt(profiles: BankProfiles) {
+      loaded = profiles
+    }
+
+    /** Uses [profiles] on this thread only while [block] runs. For tests. */
+    fun <T> use(profiles: BankProfiles, block: () -> T): T {
+      val before = scoped.get()
+      scoped.set(profiles)
+      try {
+        return block()
+      } finally {
+        scoped.set(before)
+      }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private val lenient = Json {
+      allowComments = true
+      allowTrailingComma = true
+    }
+
+    /**
+     * A bank-profiles.json text as the PC reads it: property names in any case, comments and trailing commas allowed,
+     * and anything left out keeps its built-in value. Null when it can't be read, or the PC wouldn't take it.
+     */
+    fun parse(text: String): BankProfiles? = runCatching { from(lenient.parseToJsonElement(text) as? JsonObject ?: return null) }.getOrNull()
+
+    private fun from(root: JsonObject): BankProfiles? {
+      val checking = root.section("checking")
+      val card = root.section("card")
+      val rewards = root.section("rewardsCard")
+      val brokerage = root.section("brokerage")
+      val paymentApp = root.section("paymentApp")
+
+      val checkingName = checking.text("name", CHECKING)
+      val cardName = card.text("name", CARD)
+      val rewardsName = rewards.text("name", REWARDS_CARD)
+      val brokerageName = brokerage.text("name", BROKERAGE)
+      val names = listOf(checkingName, cardName, rewardsName, brokerageName, paymentApp.text("name", PAYMENT_APP))
+      if (names.any { it.isNullOrBlank() }) return null
+      val accounts = listOf(checkingName!!, cardName!!, rewardsName!!)
+      if (accounts.map { it.lowercase() }.distinct().size != accounts.size) return null
+
+      val merchants = root.field("merchantNames")
+      val merchantNames = when (merchants) {
+        null -> emptyList()
+        is JsonArray -> merchants.map { pair ->
+          val parts = (pair as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+          if (parts == null || parts.size != 2 || parts.any { it.isNullOrBlank() }) return null
+          parts[0]!! to parts[1]!!
+        }
+        else -> return null
+      }
+
+      return BankProfiles(
+        checkingName = checkingName,
+        checkingShortName = checking.text("shortName", "Checking"),
+        savingsDescriptors = checking.list("savingsDescriptors", listOf("NORTHWIND SAVINGS")),
+        cards = listOf(cardName to card.text("shortName", null), rewardsName to rewards.text("shortName", REWARDS_CARD)),
+        brokerageName = brokerageName!!,
+        brokerageCheckingDescriptors = brokerage.list("checkingDescriptors", listOf("FABRIKAM INV")),
+        merchantNames = merchantNames,
+      )
+    }
+
+    /** A property by name, case ignored. The last one wins, as System.Text.Json reads it. */
+    private fun JsonObject.field(name: String): JsonElement? = entries.lastOrNull { it.key.equals(name, ignoreCase = true) }?.value
+
+    private fun JsonObject.section(name: String): JsonObject? = field(name) as? JsonObject
+
+    /** A text setting: its built-in value when left out, null when it's null. */
+    private fun JsonObject?.text(name: String, builtIn: String?): String? =
+      when (val value = this?.field(name)) {
+        null -> builtIn
+        is JsonNull -> null
+        is JsonPrimitive -> if (value.isString) value.content else throw IllegalArgumentException("$name isn't text")
+        else -> throw IllegalArgumentException("$name isn't text")
+      }
+
+    private fun JsonObject?.list(name: String, builtIn: List<String>): List<String> =
+      when (val value = this?.field(name)) {
+        null -> builtIn
+        is JsonNull -> emptyList()
+        is JsonArray -> value.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: throw IllegalArgumentException("$name holds something that isn't text") }
+        else -> throw IllegalArgumentException("$name isn't a list")
+      }
+  }
+}

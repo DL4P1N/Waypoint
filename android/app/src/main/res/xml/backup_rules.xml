@@ -4,7 +4,9 @@
      never backed up, and its Keystore key never leaves the phone. So a restored phone starts unpaired and asks to pair
      again (docs/sync-design.md 1.5 and 2.9). Calendar links are secrets: they live in calendar_links.xml, which is left
      out, so a restored phone keeps the calendars' names and asks for their links again
-     (docs/general-calendar-plan.md 2.8). -->
+     (docs/general-calendar-plan.md 2.8). The PC's bank profiles (sync_private.xml) never go either: a
+     restored phone gets them again at its next sync (docs/sync-design.md 1.9). -->
 <full-backup-content>
     <exclude domain="sharedpref" path="calendar_links.xml" />
+    <exclude domain="sharedpref" path="sync_private.xml" />
 </full-backup-content>

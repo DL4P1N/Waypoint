@@ -44,6 +44,12 @@ class SyncTable(json: JsonObject) {
   /** Values a record must have for the phone to show it in [android]; null means every record. */
   val androidWhen: Map<String, Set<String>>? = (json["android_when"] as? JsonObject)?.mapValues { (_, v) -> v.jsonArray.map { it.jsonPrimitive.content }.toSet() }
 
+  /**
+   * Uids whose values the phone keeps out of its database, in app-private storage Android's backups leave out (the PC's
+   * bank profiles). Only their stamps are in sync_rows and sync_fields. See [PrivatePhoneDb].
+   */
+  val androidPrivate: Set<String> = (json["android_private"] as? JsonObject)?.keys.orEmpty()
+
   /** Records that land in another phone table, such as a Note in notes. */
   val androidRoutes: List<Route> = (json["android_routes"] as? JsonArray).orEmpty().map { Route(it.jsonObject) }
 

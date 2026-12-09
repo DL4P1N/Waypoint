@@ -311,8 +311,8 @@ again later merges cleanly.
   the PC writes the classes and bedtime in use into those preferences, so the phone gets them even if they were only
   ever in the file.
 - **Synced preference keys**: `class_schedule`, `bedtime_choices`, `work_commute_minutes`, `hourly_rate`,
-  `wait_hours`, and in phase 3 `monthly_budget_cents` and the `savings_goal_*` keys. Each key is a whole value, newest
-  wins.
+  `wait_hours`, and in phase 3 `monthly_budget_cents`, the `savings_goal_*` keys and `bank_profiles` (the PC's
+  bank-profiles.json, sent one way, see 1.9). Each key is a whole value, newest wins.
 - **Device preferences** (never sync): `theme`, the reminder card sound, the notes folder roots, every `discord_*`
   key, `pc_last_mode`, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the server pairing token, the Discord token, the alert email
@@ -353,9 +353,34 @@ Expenses are already `items` kind Expense with the `money` group.
   `items`. A reference column of type TEXT holds a uid.
 - The synced preference keys gained `monthly_budget_cents` and the four `savings_goal_` keys. `teller_setup` and
   `pay_proposal` never sync.
-- `repayments`, the payment app's emails, stay on the PC, and so does `bank-profiles.json`. Without it the phone
-  shows an account's own name as a purchase's source and moves no savings from checking rows.
+- `repayments`, the payment app's emails, stay on the PC.
 - The phone's Budget math is a port of the PC's, checked by `shared/budget/vectors.json`, which both apps run.
+
+**Bank profiles (2026-12-09).** `bank-profiles.json` holds the user's own bank names and statement wording, so it
+syncs too, one way:
+
+- **The PC's file is the source.** When sync is on, the PC copies the file's text, comments and all, into the
+  synced preference `bank_profiles` at startup, when sync is turned on, and whenever the file changes (a file
+  watcher), and starts using the new profiles itself without a restart. It keeps the SHA-256 of the text it last
+  copied in `bank_profiles_copied`, which never syncs, so only a change to its own file is sent, and a value that
+  arrived from another device isn't sent back over and over. A file that can't be read as profiles isn't copied and
+  the profiles in use stay as they were. Taking the file away deletes the preference. Nothing from sync is ever
+  written to the file (`BankProfilesSync`).
+- **The phone only reads it.** schema.json lists `pref:bank_profiles` under the preferences table's
+  `android_private`, so the phone keeps that record's value out of its database, in `sync_private.xml`, which
+  Android's backups leave out, as calendar links are. Only its stamps are in `sync_rows` and `sync_fields`.
+  `PrivatePhoneDb` sits in front of the database for the codec and writes the value once the merge has committed. A
+  phone restored from a backup has the stamps but not the value, so it reads the record as unknown and takes it again
+  at the next sync. Nothing on the phone changes it, so it never goes back. It's never logged.
+- **The phone's Budget uses it as the PC does:** a purchase's source is its account's short name, the profiles'
+  merchant names come first, checking rows that read as a savings descriptor move the first savings account,
+  rows that read as the brokerage's checking descriptor move the cushion unless a deposit email already did, and the
+  brokerage's name counts in transfer names and is said in the transfer check. Until the PC has sent profiles, the
+  phone uses none: accounts show their own names, no checking row moves savings or the cushion, and the brokerage is
+  called "brokerage". `shared/budget/vectors.json` has cases with profiles and without, and
+  `sync/vectors/wire/bank-profiles.json` has the record.
+- Teller's tokens, certificate and setup still never sync. The profiles hold no secret: names, sender domains and
+  wording.
 
 ---
 

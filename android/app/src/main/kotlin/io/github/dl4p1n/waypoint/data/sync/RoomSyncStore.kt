@@ -23,7 +23,8 @@ data class MergeSummary(val written: List<String>, val itemsClosed: List<Long>)
  * The phone's synced data on Room (docs/sync-design.md 2.6): the feed is sync_rows in seq order, staged pages wait in
  * memory, and a merge runs [SyncMerger] on what the phone knows and writes back only what changed, in one
  * transaction with applying = 1, so the triggers log nothing of it. [afterMerge] runs once it's committed: the app
- * sets its reminder alarms again and takes down notifications for items that are done or gone.
+ * sets its reminder alarms again and takes down notifications for items that are done or gone. Rows schema.json keeps
+ * out of the database (the PC's bank profiles) go to [privateRows], written once the transaction has committed.
  */
 class RoomSyncStore(
   private val db: WaypointDatabase,
@@ -31,8 +32,11 @@ class RoomSyncStore(
   private val identity: SyncIdentity,
   private val zone: () -> ZoneId = { ZoneId.systemDefault() },
   private val log: (String) -> Unit = { Log.w("WaypointSync", it) },
+  private val privateRows: PrivateRows = MemoryPrivateRows(),
   private val afterMerge: suspend (MergeSummary) -> Unit = {},
 ) : SyncStore {
+  private fun phoneDb(sql: SupportSQLiteDatabase) = PrivatePhoneDb(RoomPhoneDb(sql), schema, privateRows)
+
   private val staged = HashMap<String, MutableList<SyncRecord>>()
 
   private val device8: String get() = (identity.device ?: error("This phone isn't paired")).take(8)
@@ -74,7 +78,7 @@ class RoomSyncStore(
     val clock = clock(sql) ?: error("Sync is off")
     val reset = since.epoch != clock.epoch
     val from = if (reset) 0L else since.seq
-    val codec = PhoneCodec(schema, zone(), RoomPhoneDb(sql), device8)
+    val codec = PhoneCodec(schema, zone(), phoneDb(sql), device8)
     val records = ArrayList<SyncRecord>()
     var bytes = 0
     var through = from
@@ -108,9 +112,10 @@ class RoomSyncStore(
   override suspend fun mergeStaged(peer: String, through: SyncCursor, now: Instant): SyncMergeResult {
     val incoming = synchronized(staged) { staged.remove(peer).orEmpty() }
     var summary: MergeSummary? = null
+    var privateDb: PrivatePhoneDb? = null
     val result = io { sql ->
       val start = clock(sql) ?: error("Sync is off")
-      val phoneDb = RoomPhoneDb(sql)
+      val phoneDb = phoneDb(sql).also { privateDb = it }
       val codec = PhoneCodec(schema, zone(), phoneDb, device8)
       // Values held from before this version had a place for them are taken in first (doses, waits, feedback).
       sql.execSQL("UPDATE sync_clock SET applying = 1")
@@ -130,6 +135,8 @@ class RoomSyncStore(
       SyncMergeResult(incoming.size, written, null)
     }
     if (result.refused == null) {
+      // The database's part has committed, so the rows kept apart from it follow.
+      withContext(Dispatchers.IO) { privateDb?.commit() }
       identity.setCursor(peer, through)
       summary?.let { afterMerge(it) }
     }
@@ -146,7 +153,7 @@ class RoomSyncStore(
     if (clock(sql) == null) return@io null
     val uid = sql.query("SELECT uid FROM items WHERE id = ?", arrayOf<Any?>(itemId)).use { c -> if (c.moveToFirst()) c.getString(0) else null }
     if (uid.isNullOrEmpty()) return@io null
-    PhoneCodec(schema, zone(), RoomPhoneDb(sql), device8).read("items", uid)?.takeIf { !it.isGone }?.let { uid to it }
+    PhoneCodec(schema, zone(), phoneDb(sql), device8).read("items", uid)?.takeIf { !it.isGone }?.let { uid to it }
   }
 
   /** The local ids of To do items the merge finished or took away, so their notifications can go. */

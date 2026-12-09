@@ -51,7 +51,13 @@ class BudgetVectorsTest {
     if (failures.isNotEmpty()) fail("${failures.size} differences:\n" + failures.joinToString("\n"))
   }
 
+  /** A case with profiles is read with the bank profiles the PC would send; one without, as a phone it hasn't sent any to. */
   private fun run(case: JsonObject): JsonObject {
+    val profiles = case.string("profiles")?.let { BankProfiles.parse(it) ?: error("${case.string("name")}: its profiles can't be read") } ?: BankProfiles.NONE
+    return BankProfiles.use(profiles) { read(case) }
+  }
+
+  private fun read(case: JsonObject): JsonObject {
     val data = data(case.getValue("tables").jsonObject)
     val today = LocalDate.parse(case.string("today"))
     val month = LocalDate.parse(case.string("month"))

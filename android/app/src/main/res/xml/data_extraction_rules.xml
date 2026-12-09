@@ -3,12 +3,15 @@
      go, and sync's identity never does. It lives in the no-backup folder, which neither copies, and its Keystore key
      never leaves the phone, so a restored or transferred phone starts unpaired and asks to pair again
      (docs/sync-design.md 1.5 and 2.9). Calendar links (calendar_links.xml) never go either: they're secrets
-     (docs/general-calendar-plan.md 2.8). -->
+     (docs/general-calendar-plan.md 2.8). The PC's bank profiles (sync_private.xml) never go either: a
+     restored phone gets them again at its next sync (docs/sync-design.md 1.9). -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="calendar_links.xml" />
+        <exclude domain="sharedpref" path="sync_private.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="calendar_links.xml" />
+        <exclude domain="sharedpref" path="sync_private.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.data.budget
 
 import androidx.room.withTransaction
 import io.github.dl4p1n.waypoint.core.budget.AccountRow
+import io.github.dl4p1n.waypoint.core.budget.BankProfiles
 import io.github.dl4p1n.waypoint.core.budget.BrokerageDepositRow
 import io.github.dl4p1n.waypoint.core.budget.BudgetData
 import io.github.dl4p1n.waypoint.core.budget.BudgetOps
@@ -31,6 +32,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /**
@@ -38,14 +40,20 @@ import kotlinx.coroutines.flow.map
  * setting or the work hours change, and its changes. Each change reads the data, asks [BudgetOps] what to write, and
  * writes it in one transaction as plain Room writes, so the sync triggers log them and fill in uid and changed_at.
  */
-class BudgetRepository(private val db: WaypointDatabase, private val now: Now, val zone: ZoneId = ZoneId.systemDefault()) {
+class BudgetRepository(
+  private val db: WaypointDatabase,
+  private val now: Now,
+  val zone: ZoneId = ZoneId.systemDefault(),
+  /** The bank profiles the PC sent, which change how purchases and balances read. */
+  private val profiles: Flow<BankProfiles> = flowOf(BankProfiles.NONE),
+) {
   private val dao = db.budget()
 
   fun now() = now.now()
 
-  /** The budget as it is, again after every change to it. */
+  /** The budget as it is, again after every change to it or to the bank profiles. */
   fun observe(): Flow<BudgetData> =
-    combine(dao.observeChanges(), db.evening().observeWeekly()) { changes, _ -> changes }.conflate().map { snapshot() }
+    combine(dao.observeChanges(), db.evening().observeWeekly(), profiles) { changes, _, _ -> changes }.conflate().map { snapshot() }
 
   /** Everything the budget reads, at one moment. */
   suspend fun snapshot(): BudgetData = db.withTransaction {
