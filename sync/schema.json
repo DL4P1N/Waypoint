@@ -326,51 +326,51 @@
       "name": "work_hours",
       "phase": 2,
       "pc": "work_hours",
-      "android": null,
+      "android": "work_hours",
       "groups": [
         { "name": "day", "fields": [ { "name": "day", "type": "text", "required": true } ] },
         { "name": "start_time", "fields": [ { "name": "start_time", "type": "time", "required": true } ] },
         { "name": "end_time", "fields": [ { "name": "end_time", "type": "time", "required": true } ] }
       ],
-      "never_sent": { "pc": ["id"] }
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     },
     {
       "name": "work_dates",
       "phase": 2,
       "pc": "work_dates",
-      "android": null,
+      "android": "work_dates",
       "groups": [
         { "name": "work_date", "fields": [ { "name": "work_date", "type": "date", "required": true } ] },
         { "name": "start_time", "fields": [ { "name": "start_time", "type": "time" } ] },
         { "name": "end_time", "fields": [ { "name": "end_time", "type": "time" } ] }
       ],
-      "never_sent": { "pc": ["id"] }
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     },
     {
       "name": "bedtime_marks",
       "phase": 2,
       "pc": "bedtime_marks",
-      "android": null,
+      "android": "bedtime_marks",
       "groups": [
         { "name": "morning", "fields": [ { "name": "morning", "type": "date", "required": true } ] },
         { "name": "step", "fields": [ { "name": "step", "type": "text", "required": true } ] }
       ],
       "join": [ { "key": ["morning", "step"] } ],
-      "never_sent": { "pc": [] }
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
     },
     {
       "name": "preferences",
       "phase": 2,
       "pc": "preferences",
-      "android": null,
-      "uid": { "pc": { "from": "key", "form": "pref:<key>" } },
+      "android": "preferences",
+      "uid": { "pc": { "from": "key", "form": "pref:<key>" }, "android": "uid" },
       "only_keys": ["class_schedule", "bedtime_choices", "work_commute_minutes", "hourly_rate", "wait_hours"],
       "only_keys_phase_3": ["monthly_budget_cents", "savings_goal_*"],
       "groups": [
         { "name": "value", "fields": [ { "name": "value", "type": "text", "required": true } ] }
       ],
-      "never_sent": { "pc": ["key"] },
-      "note": "The phone keeps settings outside Room, so it holds these records until its settings take them."
+      "never_sent": { "pc": ["key"], "android": ["id", "changed_at"] },
+      "note": "The phone keeps these rows in its own preferences table, with the uid pref:<key> itself as the row's uid, and only the listed keys. Settings that stay on one device are never in it."
     }
   ],
   "local_only": {
