@@ -232,6 +232,12 @@ public sealed class SyncMerger
 {
     private static readonly string[] CloseActions = ["Done", "Past", "Canceled"];
 
+    /// <summary>
+    /// sync_held's waiting_for for a record that has no value for a field this device needs: value:&lt;field&gt;. A parent
+    /// it waits for is named by its uid, and one this device couldn't write by write:&lt;why&gt;.
+    /// </summary>
+    public const string WaitingForValue = "value:";
+
     private readonly MergeProfile _profile;
     private readonly IMergeSource _source;
     private readonly string _peer;
@@ -258,6 +264,9 @@ public sealed class SyncMerger
 
     private SyncSchema Schema => _profile.Schema;
 
+    /// <summary>Hears of each record that doesn't fit sync/schema.json and is skipped, by table and uid only.</summary>
+    public Action<string>? Log { get; init; }
+
     public static string KeyOf(string table, string uid) => $"{table}/{uid}";
 
     /// <summary>Merges <paramref name="incoming"/> from the peer, all in one go, as of <paramref name="nowMs"/>.</summary>
@@ -273,8 +282,14 @@ public sealed class SyncMerger
         var received = clock.MergeReceive(stamps, nowMs);
         var taken = incoming.Where(Fits).Select(record => MergeRecord.From(record)).ToList();
 
-        // Records waiting for a parent are tried again with the rest, after the records of their table that came in.
+        // Records waiting for a parent or a value are tried again with the rest, after the records of their table that
+        // came in. One that came in again is taken with the copy it waited as, group by group, so the newer stamp still
+        // wins whichever copy holds it.
         var waiting = _source.Held().Where(held => held.WaitingFor is not null).ToList();
+        var waitingByKey = waiting.ToDictionary(held => held.Key, StringComparer.Ordinal);
+        taken = taken.Select(record => waitingByKey.TryGetValue(record.Key, out var held)
+            ? Combine(MergeRecord.From(held.Record), record, collect: false)
+            : record).ToList();
         var order = taken.Select(record => (Record: record, Held: (HeldRecord?)null))
             .Concat(waiting.Select(held => (Record: MergeRecord.From(held.Record), Held: (HeldRecord?)held)))
             .OrderBy(pair => Schema.Order(pair.Record.Table))
@@ -286,7 +301,7 @@ public sealed class SyncMerger
         {
             if (held is not null && incomingKeys.Contains(record.Key))
             {
-                // A newer copy came in; the held one is replaced by whatever that gives.
+                // Another copy came in, already taken together with this one.
                 _heldRemoved.Add(record.Key);
                 continue;
             }
@@ -319,8 +334,19 @@ public sealed class SyncMerger
         }
     }
 
-    /// <summary>A record whose values don't fit sync/schema.json isn't taken in.</summary>
+    /// <summary>A record whose values don't fit sync/schema.json isn't taken in, and the log hears of it without its values.</summary>
     private bool Fits(SyncRecord record)
+    {
+        if (FitsSchema(record))
+        {
+            return true;
+        }
+
+        Log?.Invoke($"Sync skipped a record from another device ({SyncValues.ForLog(record.Table, record.Uid)}), since it doesn't fit the shared schema.");
+        return false;
+    }
+
+    private bool FitsSchema(SyncRecord record)
     {
         if (Schema.Table(record.Table) is not { } table || !SyncValues.ValidUid(record.Uid))
         {
@@ -397,6 +423,31 @@ public sealed class SyncMerger
     private static bool Equal(string? a, string? b, bool noCase) =>
         noCase ? a is not null && b is not null && FoldAscii(a) == FoldAscii(b) : a == b;
 
+    /// <summary>
+    /// A field's text, or its default from sync/schema.json when the sender has no column for it, as the phone's History
+    /// rows have no source. The table a reference points into is picked by this.
+    /// </summary>
+    private string? FieldText(MergeRecord record, string name) =>
+        record.Text(name) ?? (Schema.Table(record.Table)?.FindField(name)?.Field.Default is JsonValue value && value.TryGetValue<string>(out var text) ? text : null);
+
+    /// <summary>
+    /// The first field this device needs to keep the record in its own table that the record has no value for: one
+    /// sync/schema.json says is required, with no default to fall back on.
+    /// </summary>
+    private string? MissingValue(MergeRecord record)
+    {
+        var table = Schema.Table(record.Table)!;
+        foreach (var (_, field) in table.AllFields())
+        {
+            if (field.Required && !field.HasDefault && _profile.HasPlace(table, field, record) && record.Field(field.Name) is null)
+            {
+                return field.Name;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Case folded as SQLite's NOCASE does: ASCII letters only.</summary>
     private static string FoldAscii(string text) =>
         string.Create(text.Length, text, (span, source) =>
@@ -416,10 +467,12 @@ public sealed class SyncMerger
             _heldRemoved.Add(incoming.Key);
         }
 
-        // A row going in needs its parents. One whose parent isn't known here yet waits for it.
-        if (result.Live && _profile.Shows(result) && MissingParent(result, local, incomingKeys) is { } parent)
+        // A row going in needs its parents and its required values. One whose parent isn't known here yet waits for it,
+        // and one without a value this device needs waits for a copy that has it, keeping its stamps either way.
+        if (result.Live && _profile.Shows(result)
+            && (MissingParent(result, local, incomingKeys) ?? (MissingValue(result) is { } field ? WaitingForValue + field : null)) is { } waitingFor)
         {
-            _heldPut[incoming.Key] = new HeldRecord(incoming.Table, incoming.Uid, parent, incoming.ToRecord(), held?.Via ?? _peer);
+            _heldPut[incoming.Key] = new HeldRecord(incoming.Table, incoming.Uid, waitingFor, incoming.ToRecord(), held?.Via ?? _peer);
             _heldRemoved.Remove(incoming.Key);
             _origin.Remove(incoming.Key);
             return;
@@ -429,7 +482,8 @@ public sealed class SyncMerger
     }
 
     /// <summary>The general rule, with deletes (rule 5) and the parts of rules 3 and 6 that need both values.</summary>
-    private MergeRecord Combine(MergeRecord? local, MergeRecord incoming)
+    /// <param name="collect">False when only two copies of one record are put together, so no rule acts on them yet.</param>
+    private MergeRecord Combine(MergeRecord? local, MergeRecord incoming, bool collect = true)
     {
         if (local is null)
         {
@@ -480,7 +534,7 @@ public sealed class SyncMerger
             }
 
             var incomingNewer = HlcStamp.Compare(theirs.Stamp, ours.Stamp) > 0;
-            if (Concurrent(ours, theirs) && !JsonNode.DeepEquals(ours.Value, theirs.Value))
+            if (collect && Concurrent(ours, theirs) && !JsonNode.DeepEquals(ours.Value, theirs.Value))
             {
                 if (local.Table == "items" && name == "schedule")
                 {
@@ -592,7 +646,7 @@ public sealed class SyncMerger
                 continue;
             }
 
-            var tables = field.TargetTables(name => record.Text(name)).ToList();
+            var tables = field.TargetTables(name => FieldText(record, name)).ToList();
             if (tables.Count == 0)
             {
                 continue;
@@ -615,7 +669,7 @@ public sealed class SyncMerger
         var closes = new List<MergeRecord>();
         foreach (var row in Where("item_history", "item", item).ToList())
         {
-            if (row.Text("source") == source && CloseActions.Contains(row.Text("action"))
+            if (FieldText(row, "source") == source && CloseActions.Contains(row.Text("action"))
                 && !(row.Field("hidden") is JsonValue hidden && hidden.GetValue<bool>())
                 && !Where("item_history", "undoes", row.Uid).Any())
             {
@@ -661,7 +715,7 @@ public sealed class SyncMerger
     {
         var items = _touched.Select(key => _now.GetValueOrDefault(key))
             .Where(row => row is { Live: true, Table: "item_history" } && CloseActions.Contains(row.Text("action")))
-            .Select(row => (Source: row!.Text("source") ?? "Capture", Item: row.Text("item")))
+            .Select(row => (Source: FieldText(row!, "source") ?? "Capture", Item: row!.Text("item")))
             .Where(pair => pair.Item is not null)
             .Distinct()
             .ToList();
@@ -731,7 +785,7 @@ public sealed class SyncMerger
             }
 
             var due = row.Text("due_date");
-            var stays = CurrentCloses(row.Text("source") ?? "Capture", item)
+            var stays = CurrentCloses(FieldText(row, "source") ?? "Capture", item)
                 .Where(close => close.Text("due_date") == due && close.Uid != row.Uid)
                 .OrderBy(close => close.Uid, StringComparer.Ordinal)
                 .FirstOrDefault();
@@ -826,7 +880,7 @@ public sealed class SyncMerger
 
             foreach (var child in Where(table.Name, field.Name, parent.Uid))
             {
-                if (field.TargetTables(name => child.Text(name)).Contains(parent.Table) && _profile.Shows(child))
+                if (field.TargetTables(name => FieldText(child, name)).Contains(parent.Table) && _profile.Shows(child))
                 {
                     found[child.Key] = child;
                 }

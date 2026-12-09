@@ -46,6 +46,14 @@ public static partial class SyncValues
     public static bool ValidUid(string uid) =>
         uid.Length > 0 && (!UuidPattern().IsMatch(uid) || uid.Equals(uid.ToLowerInvariant(), StringComparison.Ordinal));
 
+    /// <summary>
+    /// A record named for a log line, with nothing of the person's in it: table/uid for a random uid, or only the table
+    /// for one made from something else, such as a calendar feed's own UID. A table sync/schema.json doesn't list is
+    /// named unknown.
+    /// </summary>
+    public static string ForLog(string table, string uid) =>
+        (SyncSchema.Shared.Table(table) is null ? "unknown" : table) + (UuidPattern().IsMatch(uid) ? "/" + uid : "");
+
     /// <summary>A database value (long, double, string or null) as its wire value.</summary>
     public static JsonNode? ToWire(string type, object? db) => db switch
     {
@@ -213,6 +221,21 @@ public static class SyncJson
         }
 
         return json;
+    }
+
+    /// <summary>A record from the wire, or false when it isn't one: a missing or mistyped table, uid, stamp or group.</summary>
+    public static bool TryFromJson(JsonObject json, out SyncRecord record)
+    {
+        try
+        {
+            record = FromJson(json);
+            return true;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or FormatException or NullReferenceException or ArgumentException)
+        {
+            record = null!;
+            return false;
+        }
     }
 
     public static SyncRecord FromJson(JsonObject json)
