@@ -28,7 +28,7 @@ public sealed class SyncVectorTheoryAttribute : TheoryAttribute
 /// </summary>
 public static class SyncVectorRunner
 {
-    public static readonly IReadOnlySet<string> Built = new HashSet<string> { "hlc", "wire", "merge" };
+    public static readonly IReadOnlySet<string> Built = new HashSet<string> { "hlc", "wire", "merge", "crypto", "qr", "session" };
 
     public static void Run(SyncVectorCase vector)
     {
@@ -42,6 +42,15 @@ public static class SyncVectorRunner
                 break;
             case "merge":
                 MergeVectorChecks.Run(vector);
+                break;
+            case "crypto":
+                CryptoVectorChecks.Run(vector);
+                break;
+            case "qr":
+                QrVectorChecks.Run(vector);
+                break;
+            case "session":
+                SessionVectorChecks.Run(vector);
                 break;
             default:
                 throw new NotImplementedException(

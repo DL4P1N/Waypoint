@@ -1,0 +1,471 @@
+using System.Text.Json.Nodes;
+
+namespace Waypoint.Core.Sync.Net;
+
+/// <summary>What the listener does with one message: answer it (or not), and whether the session ends.</summary>
+/// <param name="FailedLogin">A wrong key, an unknown device or a refused pairing code, for the per-address wait.</param>
+public readonly record struct SessionStep(JsonObject? Answer, bool Close, bool FailedLogin = false)
+{
+    public static SessionStep Reply(JsonObject answer) => new(answer, false);
+
+    /// <summary>Closes the session without an answer: a message out of turn, or one that doesn't follow the protocol.</summary>
+    public static SessionStep Drop => new(null, true);
+
+    public static SessionStep Refuse(JsonObject refusal, bool failedLogin = false) => new(refusal, true, failedLogin);
+}
+
+/// <summary>
+/// The listener's side of one session (docs/sync-design.md 2.3 to 2.6, 3), apart from the connection: login or pairing
+/// first, then members, push, pull, ring, check and leave in any order, until bye. Anything out of turn or badly
+/// formed closes the session without an answer. Answers are exactly those in sync/vectors/session/listener.json.
+/// </summary>
+public sealed class SyncSession(SyncListenerState state)
+{
+    public const int PageRecords = 500;
+    public const int PageBytes = 1024 * 1024;
+    private const long DayMs = 24L * 60 * 60 * 1000;
+    private const long ClockNoteMs = 2L * 60 * 1000;
+    private const int MaxNameLength = 64;
+    private const int MaxReminders = 100;
+
+    private enum Stage
+    {
+        Start,
+        Paired,
+        LoggedIn,
+        Left,
+        Closed,
+    }
+
+    private Stage _stage = Stage.Start;
+    private string? _device;
+    private string? _peerEpoch;
+    private bool _holdsStaging;
+    private int _merged;
+    private int _sent;
+    private long? _clockApart;
+    private string? _refused;
+
+    /// <summary>The device that logged in, once one has.</summary>
+    public string? Device => _stage is Stage.LoggedIn or Stage.Left ? _device : null;
+
+    public bool Closed => _stage == Stage.Closed;
+
+    private long NowMs => state.Time.GetUtcNow().ToUnixTimeMilliseconds();
+
+    /// <summary>Handles one message. After a step that closes, the session takes nothing more.</summary>
+    public SessionStep Handle(JsonObject message)
+    {
+        if (_stage == Stage.Closed)
+        {
+            return SessionStep.Drop;
+        }
+
+        SessionStep step;
+        try
+        {
+            step = (Text(message, "type"), _stage) switch
+            {
+                ("pair", Stage.Start) => Pair(message),
+                ("hello", Stage.Start or Stage.Paired) => Hello(message),
+                ("members", Stage.LoggedIn) => Members(message),
+                ("push", Stage.LoggedIn) => Push(message),
+                ("pull", Stage.LoggedIn) => Pull(message),
+                ("ring", Stage.LoggedIn) => Ring(message),
+                ("check", Stage.LoggedIn) => Check(message),
+                ("leave", Stage.LoggedIn) => Leave(),
+                _ => SessionStep.Drop,
+            };
+        }
+        catch (Exception exception) when (exception is FormatException or InvalidOperationException or NullReferenceException or KeyNotFoundException or ArgumentException)
+        {
+            // A message that doesn't follow the protocol.
+            step = SessionStep.Drop;
+        }
+
+        if (step.Close)
+        {
+            End();
+        }
+
+        return step;
+    }
+
+    /// <summary>
+    /// Ends the session: pages staged before the last one are dropped, so the next session starts again from the same
+    /// cursor. Safe to call more than once.
+    /// </summary>
+    public void End()
+    {
+        if (_stage == Stage.Closed)
+        {
+            return;
+        }
+
+        _stage = Stage.Closed;
+        if (_holdsStaging && _device is not null)
+        {
+            state.Store.DropStaged(_device);
+            state.ReleaseStaging(_device);
+            _holdsStaging = false;
+        }
+
+        state.RaiseEnded(new SyncSessionReport(_device, _merged, _sent, _clockApart, _refused));
+    }
+
+    private SessionStep Pair(JsonObject message)
+    {
+        if (Int(message, "protocol") != SyncListenerState.Protocol)
+        {
+            return Refused("update", new JsonObject { ["protocol"] = SyncListenerState.Protocol });
+        }
+
+        var identity = state.Identity;
+        var device = Text(message, "device");
+        var deviceBytes = SyncCrypto.DeviceIdBytesOf(device);
+        var verifier = Base64Url.Decode(Text(message, "verifier"), 32);
+        var id = Base64Url.Decode(Text(message, "pairing"), SyncCrypto.PairingIdBytes);
+        var proof = Base64Url.Decode(Text(message, "proof"), 32);
+        var kind = Text(message, "kind");
+        var name = Clean(Text(message, "name"));
+        if (deviceBytes is null || verifier is null || id is null || proof is null || device == identity.Device
+            || kind is not ("phone" or "pc" or "server") || name is null)
+        {
+            return SessionStep.Drop;
+        }
+
+        var group = Base64Url.Decode(identity.Group)!;
+        var refusal = state.Pairing.Check(
+            id,
+            proof,
+            state.Time.GetUtcNow().ToUnixTimeSeconds(),
+            code => SyncCrypto.PhoneProof(code.Key, code.Id, code.Typed ? [] : group, state.Fingerprint, deviceBytes, verifier),
+            out var code);
+        if (refusal is not null)
+        {
+            return Refused(refusal, failedLogin: true);
+        }
+
+        var member = new SyncMember(device!, name.Length == 0 ? "Phone" : name, kind, Base64Url.Encode(verifier), [], [], null, Removed: false);
+        identity = state.Update(current => current with { Members = current.Members.With(member) });
+        state.RaisePaired(member);
+        _stage = Stage.Paired;
+        return SessionStep.Reply(new JsonObject
+        {
+            ["type"] = "paired",
+            ["group"] = identity.Group,
+            ["members"] = identity.Members.ToJson(),
+            ["answer"] = Base64Url.Encode(SyncCrypto.PcAnswer(code!.Key, code.Id, code.Typed ? [] : group, state.Fingerprint, deviceBytes, verifier)),
+        });
+    }
+
+    private SessionStep Hello(JsonObject message)
+    {
+        if (Int(message, "protocol") is not { } protocol)
+        {
+            return SessionStep.Drop;
+        }
+
+        if (protocol != SyncListenerState.Protocol)
+        {
+            return Refused("update", new JsonObject { ["protocol"] = SyncListenerState.Protocol });
+        }
+
+        var device = Text(message, "device");
+        var key = Text(message, "key");
+        var epoch = Text(message, "epoch");
+        var clock = Long(message, "clock");
+        var membersVersion = Int(message, "members_version");
+        if (!SyncCrypto.IsDeviceId(device) || key is null || epoch is null || clock is null || membersVersion is null
+            || message["yours"] is not JsonObject yours || Text(yours, "epoch") is null || Long(yours, "seq") is null)
+        {
+            return SessionStep.Drop;
+        }
+
+        var identity = state.Identity;
+        var member = device == identity.Device ? null : identity.Members.Find(device!);
+        if (member is { Removed: true })
+        {
+            return Refused("removed");
+        }
+
+        var keyBytes = Base64Url.Decode(key, SyncCrypto.DeviceKeyBytes);
+        var verifier = Base64Url.Decode(member?.Verifier, 32);
+        if (member is null || keyBytes is null || verifier is null || !SyncCrypto.Same(SyncCrypto.Verifier(keyBytes), verifier))
+        {
+            // A wrong key reads the same as an unknown device, so a guess learns nothing.
+            return Refused("unknown", failedLogin: true);
+        }
+
+        var now = NowMs;
+        var apart = Math.Abs(clock.Value - now);
+        if (apart > DayMs)
+        {
+            return Refused("clocks", new JsonObject { ["clock"] = now });
+        }
+
+        _device = device;
+        _peerEpoch = epoch;
+        _stage = Stage.LoggedIn;
+        _clockApart = apart > ClockNoteMs ? (long)Math.Round(apart / 60_000.0) : null;
+
+        var cursor = state.Store.CursorFor(device!);
+        var welcome = new JsonObject
+        {
+            ["type"] = "welcome",
+            ["protocol"] = SyncListenerState.Protocol,
+            ["schema"] = SyncListenerState.Schema,
+            ["device"] = identity.Device,
+            ["epoch"] = state.Store.Epoch,
+            ["clock"] = now,
+            ["yours"] = Cursor(new SyncCursor(epoch, cursor is { } known && known.Epoch == epoch ? known.Seq : 0)),
+            ["members_version"] = identity.Members.Version,
+            ["presence"] = PresenceJson(state.Presence.Read()),
+            ["sender"] = identity.Sender,
+        };
+        if (membersVersion != identity.Members.Version)
+        {
+            welcome["members"] = identity.Members.ToJson();
+        }
+
+        return SessionStep.Reply(welcome);
+    }
+
+    /// <summary>A new member list, taken only from the admin's own session, and only when it's newer.</summary>
+    private SessionStep Members(JsonObject message)
+    {
+        var identity = state.Identity;
+        if (_device != identity.Members.Admin || message["members"] is not JsonObject json)
+        {
+            return SessionStep.Drop;
+        }
+
+        var members = SyncMemberList.FromJson(json);
+        if (members.Admin != identity.Members.Admin)
+        {
+            return SessionStep.Drop;
+        }
+
+        state.Update(current => members.Version > current.Members.Version ? current with { Members = members } : current);
+        return SessionStep.Reply(new JsonObject { ["type"] = "ok" });
+    }
+
+    /// <summary>A page of the client's changes, staged until the last one is in, then merged in one write.</summary>
+    private SessionStep Push(JsonObject message)
+    {
+        if (message["records"] is not JsonArray list || list.Count > PageRecords || Long(message, "through") is not { } through
+            || Bool(message, "more") is not { } more)
+        {
+            return SessionStep.Drop;
+        }
+
+        var records = list.Select(item => SyncJson.FromJson(item!.AsObject())).ToList();
+        var device = _device!;
+        if (!_holdsStaging)
+        {
+            if (!state.TryTakeStaging(device))
+            {
+                // Another session from this device is in the middle of a push.
+                return SessionStep.Drop;
+            }
+
+            _holdsStaging = true;
+        }
+
+        state.Store.Stage(device, records);
+        if (more)
+        {
+            return SessionStep.Reply(Took(through, 0));
+        }
+
+        var result = state.Store.MergeStaged(device, new SyncCursor(_peerEpoch!, through), state.Time.GetUtcNow());
+        state.Store.DropStaged(device);
+        state.ReleaseStaging(device);
+        _holdsStaging = false;
+        if (result.Refused is not null)
+        {
+            return Refused(result.Refused, new JsonObject { ["clock"] = NowMs });
+        }
+
+        _merged += result.Merged;
+        return SessionStep.Reply(Took(through, result.Merged));
+    }
+
+    /// <summary>A page of this device's feed, leaving out what came from the asking device and hasn't changed here since.</summary>
+    private SessionStep Pull(JsonObject message)
+    {
+        if (Long(message, "since") is not { } since || Text(message, "epoch") is not { } epoch || Int(message, "max") is not { } max)
+        {
+            return SessionStep.Drop;
+        }
+
+        var page = state.Store.ReadFeed(_device!, new SyncCursor(epoch, since), Math.Clamp(max, 1, PageRecords), PageBytes);
+        _sent += page.Records.Count;
+        return SessionStep.Reply(new JsonObject
+        {
+            ["type"] = "changes",
+            ["records"] = new JsonArray(page.Records.Select(record => (JsonNode?)SyncJson.ToJson(record)).ToArray()),
+            ["through"] = page.Through,
+            ["more"] = page.More,
+            ["reset"] = page.Reset,
+        });
+    }
+
+    /// <summary>
+    /// A reminder came due on the phone (docs/sync-design.md 3). With someone at the PC, the records are merged, the
+    /// cards shown now, and the answer is pc. Otherwise phone, and the phone rings.
+    /// </summary>
+    private SessionStep Ring(JsonObject message)
+    {
+        if (message["reminders"] is not JsonArray list || list.Count > MaxReminders)
+        {
+            return SessionStep.Drop;
+        }
+
+        var requests = new List<RingRequest>();
+        foreach (var node in list)
+        {
+            var item = node!.AsObject();
+            if (Reminder(item) is not { } reminder)
+            {
+                return SessionStep.Drop;
+            }
+
+            requests.Add(new RingRequest(reminder.Item, reminder.At, item["record"] is JsonObject record ? SyncJson.FromJson(record) : null));
+        }
+
+        var presence = state.Presence.Read();
+        if (presence.InUse)
+        {
+            MergeRingRecords(requests.Select(request => request.Record).OfType<SyncRecord>().ToList());
+            state.Presence.Show(requests);
+        }
+
+        return SessionStep.Reply(new JsonObject
+        {
+            ["type"] = "ring",
+            ["answer"] = presence.InUse ? "pc" : "phone",
+            ["in_use"] = presence.InUse,
+            ["idle_seconds"] = presence.IdleSeconds,
+        });
+    }
+
+    /// <summary>
+    /// Takes in the records a ring carried, so a reminder the phone made a minute ago can be answered here. The cursor
+    /// stays where it was. Skipped while this device has a push half staged; the card still shows from item and at.
+    /// </summary>
+    private void MergeRingRecords(IReadOnlyList<SyncRecord> records)
+    {
+        var device = _device!;
+        if (records.Count == 0 || _holdsStaging || !state.TryTakeStaging(device))
+        {
+            return;
+        }
+
+        try
+        {
+            var cursor = state.Store.CursorFor(device) ?? new SyncCursor(_peerEpoch!, 0);
+            state.Store.Stage(device, records);
+            var result = state.Store.MergeStaged(device, cursor, state.Time.GetUtcNow());
+            _merged += result.Merged;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // The card still shows from item and at; the record comes with the next sync.
+        }
+        finally
+        {
+            state.Store.DropStaged(device);
+            state.ReleaseStaging(device);
+        }
+    }
+
+    /// <summary>The 5-minute check: one word per reminder, in the order asked.</summary>
+    private SessionStep Check(JsonObject message)
+    {
+        if (message["reminders"] is not JsonArray list || list.Count > MaxReminders)
+        {
+            return SessionStep.Drop;
+        }
+
+        var reminders = list.Select(node => Reminder(node!.AsObject())).ToList();
+        if (reminders.Any(reminder => reminder is null))
+        {
+            return SessionStep.Drop;
+        }
+
+        var presence = state.Presence.Read();
+        return SessionStep.Reply(new JsonObject
+        {
+            ["type"] = "check",
+            ["each"] = new JsonArray(reminders.Select(reminder => (JsonNode?)(state.Presence.StateOf(reminder!) switch
+            {
+                ReminderState.Answered => "answered",
+                ReminderState.Showing => "showing",
+                _ => "not_showing",
+            })).ToArray()),
+            ["in_use"] = presence.InUse,
+        });
+    }
+
+    /// <summary>Stop syncing on the phone: it's marked removed and its verifier dropped, so its key stops working.</summary>
+    private SessionStep Leave()
+    {
+        var device = _device!;
+        state.Update(current => current with { Members = current.Members.Without(device) });
+        _stage = Stage.Left;
+        return SessionStep.Reply(new JsonObject { ["type"] = "ok" });
+    }
+
+    private SessionStep Refused(string reason, JsonObject? more = null, bool failedLogin = false)
+    {
+        _refused = reason;
+        var refusal = new JsonObject { ["type"] = "refused", ["reason"] = reason };
+        foreach (var (key, value) in more ?? [])
+        {
+            refusal[key] = value?.DeepClone();
+        }
+
+        return SessionStep.Refuse(refusal, failedLogin);
+    }
+
+    private SessionStep Refused(string reason, bool failedLogin) => Refused(reason, null, failedLogin);
+
+    private static JsonObject Took(long through, int merged) => new() { ["type"] = "took", ["through"] = through, ["merged"] = merged };
+
+    private static JsonObject Cursor(SyncCursor cursor) => new() { ["epoch"] = cursor.Epoch, ["seq"] = cursor.Seq };
+
+    private static JsonObject PresenceJson(PresenceReading presence) => new()
+    {
+        ["in_use"] = presence.InUse,
+        ["idle_seconds"] = presence.IdleSeconds,
+        ["showing"] = new JsonArray(presence.Showing.Select(reminder => (JsonNode?)new JsonObject { ["item"] = reminder.Item, ["at"] = reminder.At }).ToArray()),
+    };
+
+    private static RingReminder? Reminder(JsonObject json) =>
+        Text(json, "item") is { Length: > 0 and <= 128 } item && Text(json, "at") is { Length: > 0 and <= 32 } at ? new RingReminder(item, at) : null;
+
+    /// <summary>A device's name with control characters taken out, at most 64 characters, or null when it isn't text.</summary>
+    private static string? Clean(string? name)
+    {
+        if (name is null)
+        {
+            return null;
+        }
+
+        var kept = new string(name.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return kept.Length > MaxNameLength ? kept[..MaxNameLength] : kept;
+    }
+
+    private static string? Text(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static long? Long(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<long>(out var number) ? number : null;
+
+    private static int? Int(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<int>(out var number) ? number : null;
+
+    private static bool? Bool(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : null;
+}
