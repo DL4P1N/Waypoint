@@ -259,7 +259,20 @@ public sealed class SyncSession(SyncListenerState state)
             return SessionStep.Drop;
         }
 
-        var records = list.Select(item => SyncJson.FromJson(item!.AsObject())).ToList();
+        // A record that can't be read is skipped, so one bad record can't hold back the rest of the page.
+        var records = new List<SyncRecord>();
+        foreach (var item in list)
+        {
+            if (item is JsonObject json && SyncJson.TryFromJson(json, out var record))
+            {
+                records.Add(record);
+            }
+            else
+            {
+                state.Log?.Invoke("Sync skipped a record from another device that can't be read.");
+            }
+        }
+
         var device = _device!;
         if (!_holdsStaging)
         {

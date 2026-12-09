@@ -50,6 +50,9 @@ public sealed class SyncListenerState
 
     public TimeProvider Time { get; }
 
+    /// <summary>Hears of a record a session skipped because it can't be read, without its values.</summary>
+    public Action<string>? Log { get; init; }
+
     public SyncIdentity Identity
     {
         get

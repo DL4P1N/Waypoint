@@ -185,7 +185,10 @@ public sealed class SyncService : IAsyncDisposable
     private SyncListenerState MakeState(SyncIdentity identity)
     {
         var state = new SyncListenerState(identity, changed => changed.Save(_identityPath), _store, _presence, new SyncPairing(),
-            SyncCertificate.FingerprintOf(_certificate), _time);
+            SyncCertificate.FingerprintOf(_certificate), _time)
+        {
+            Log = _log,
+        };
         state.Paired += (_, member) => Paired?.Invoke(this, member);
         state.MembersChanged += (_, members) => MembersChanged?.Invoke(this, members);
         state.SessionEnded += (_, report) => SessionEnded?.Invoke(this, report);
