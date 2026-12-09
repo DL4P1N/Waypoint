@@ -22,6 +22,7 @@
     <!-- The shared calendar rules, vectors and ICS fixtures, also read by the Android tests. -->
     <None Include="..\..\shared\calendar\**\*" LinkBase="shared\calendar" CopyToOutputDirectory="PreserveNewest" />
     <None Include="CalendarFixtures\*.ics" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="QrGolden.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
