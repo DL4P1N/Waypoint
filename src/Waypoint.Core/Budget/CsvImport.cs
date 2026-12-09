@@ -102,6 +102,12 @@ public static partial class CsvImport
         .ToDictionary(pair => pair.bank, pair => pair.Here, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// A bank's category as the names it might go by here, best first, or null when it isn't one of the known
+    /// groups. Bank sync uses the same groups as card exports.
+    /// </summary>
+    public static IReadOnlyList<string>? SuggestedCategories(string? bank) => bank is null ? null : BankCategories.GetValueOrDefault(bank.Trim());
+
+    /// <summary>
     /// The rewards card profile's type column is how that card's exports differ from the other card's.
     /// </summary>
     public static bool IsTypeColumnExport(string csv) => HasTypeColumn(Headers(csv));

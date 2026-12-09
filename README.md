@@ -291,6 +291,21 @@ The Budget overview's **Worth a look** says what's going on and what would help:
 
 Money that leaves checking shows up in checking right away, even before a checking export has it: a card payment listed in the checking bank's alert email or in the card's own export (but not a rewards or statement credit), and a brokerage deposit confirmation email. Each lowers checking as well as raising or paying down the other account. When a checking export later brings the same payment or transfer, its row takes the stand-in's place, so the money only comes out of checking once. A transfer to savings in a checking export raises the first savings account by the same amount; the checking profile's `savingsDescriptors` says how those transfers read.
 
+### Bank sync with Teller
+
+Waypoint can read your bank and card accounts through [Teller](https://teller.io), using a free Teller developer account of your own. Alert email and CSV import keep working beside it. Set it up under **Settings**, **Budget**, **Bank sync with Teller**:
+
+1. **Make a free Teller account** at teller.io, and use its development environment: it's free, reads real banks, and allows 100 bank logins.
+2. **Copy your application ID** (it starts with `app_`) from the Teller dashboard into the box, and **Save**.
+3. **Pick the teller.zip you downloaded** after making a certificate in the dashboard. It holds `certificate.pem` and `private_key.pem`.
+4. **Link a bank.** Teller Connect opens in your default browser, on a page Waypoint serves only on this PC (`http://127.0.0.1` at a random port, under a one-time address). Log in to your bank there. Your bank password goes to Teller and your bank, never to Waypoint.
+
+Each linked bank shows its accounts, what each counts as in the budget (**Change** picks another account of the same kind), **Link again** for when the bank wants you to log in again, and **Remove**. It syncs when Waypoint opens, every few hours after, and on **Sync now**. Card and checking purchases land like imported ones, pending ones straight away. A card's own balance and checking's available balance are set from the bank. A purchase that also came by alert email, a CSV, or typing counts once, and a pending charge that posts, even under a new ID or with a tip added, stays one purchase. Problems are said in plain words on the same page and under Connections: a bank that wants you to log in again, a certificate Teller turned down, being offline, and running out of the 100 free logins. Bank sync runs only when the PC keeps its own data, not in server mode.
+
+**Privacy.** Your bank data goes only between your PC and Teller, using your own certificate. There's no Waypoint server and no shared key. The certificate, private key, and each bank's access token are kept in `teller.token` in the data folder, encrypted to your Windows user, and never in `settings.json` or the database. Teller's terms say never to share or distribute your private key, so don't.
+
+**Terms.** Teller's developer terms are for your own internal business purposes, so each person uses their own Teller account rather than sharing one.
+
 ### Savings goal
 
 Set one goal: "I want to save $500 by March", or **+** then **Savings goal**. A date is optional. Progress counts money added to savings, cushion, and invested balances since you set it. "Can I spend $65?" then also says whether the purchase would push the goal back. Use "how's my savings goal?" to check and "drop my savings goal" to remove it.
@@ -396,7 +411,7 @@ If one recent food purchase clearly fits, it's marked repaid. Otherwise a card i
 
 ### Settings page
 
-Settings has sections for Look, Work, Bedtime, Classes, Notes and recording, Discord, and Connections, and a search box. Under **Look**, pick a theme (gray, blue, amber, teal, or mono), which sets the accent and mark colors. Every window, menu, tooltip and corner card is solid dark whatever the theme, so nothing behind it shows through and it reads the same over any desktop. Under **Bedtime**, the reminder and check-in ticks save as soon as you click them; the times and routine steps keep their **Save** button.
+Settings has sections for Look, Work, Bedtime, Classes, Notes and recording, Discord, Connections, Budget (bank sync), and Feedback, and a search box. Under **Look**, pick a theme (gray, blue, amber, teal, or mono), which sets the accent and mark colors. Every window, menu, tooltip and corner card is solid dark whatever the theme, so nothing behind it shows through and it reads the same over any desktop. Under **Bedtime**, the reminder and check-in ticks save as soon as you click them; the times and routine steps keep their **Save** button.
 
 ### settings.json
 
@@ -469,7 +484,7 @@ Data lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a d
 | Variable | Does |
 | --- | --- |
 | `WAYPOINT_DATA_DIR` | Use a different data folder. A copy with its own folder runs beside the installed one. |
-| `WAYPOINT_TRIAL=1` | With its own data folder, a rehearsal: notes stay in that folder, the start-with-Windows entry is left alone, and no reminders, alerts, Discord, email, calendar, or record offers start. Settings says "Trial run: alerts and connections are off." |
+| `WAYPOINT_TRIAL=1` | With its own data folder, a rehearsal: notes stay in that folder, the start-with-Windows entry is left alone, and no reminders, alerts, Discord, email, calendar, bank sync, or record offers start. Settings says "Trial run: alerts and connections are off." |
 | `WAYPOINT_TRIAL_ALERTS=1` | In a trial run, turns reminders and alerts back on, and nothing else |
 
 ## Running it on a server

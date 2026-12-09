@@ -1,0 +1,458 @@
+using System.Net;
+using System.Text;
+using Microsoft.Data.Sqlite;
+using Waypoint.Core.Budget;
+using Waypoint.Core.Budget.Teller;
+using Waypoint.Core.Capture;
+using Waypoint.Core.Data;
+
+namespace Waypoint.Core.Tests;
+
+/// <summary>
+/// Bank sync from setup to the budget, against a made-up Teller: what lands where, that it's idempotent, that a
+/// purchase also read from email or a CSV counts once, pending and posted, and the problems it says plainly.
+/// </summary>
+public sealed class TellerSyncTests : IDisposable
+{
+    private const string Bank = "Harborview Credit Union";
+    private const string Card = "Harborview Card";
+    private const string Token = "token_madeup_harborview";
+    private static readonly DateTimeOffset Now = new(2026, 11, 20, 9, 30, 0, TimeSpan.FromHours(-6));
+    private static readonly DateOnly Today = new(2026, 11, 20);
+
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"waypoint-test-{Guid.NewGuid()}.db");
+    private readonly WaypointDatabase _database;
+    private readonly FakeTeller _teller = new();
+    private readonly MemoryTokens _secrets = new();
+    private readonly TellerSync _sync;
+    private readonly List<object> _cardTransactions = [];
+    private readonly List<object> _checkingTransactions = [];
+
+    public TellerSyncTests()
+    {
+        _database = new WaypointDatabase(_path);
+        _database.SaveBudgetAccount(new BudgetAccount(Card, AccountKind.Card, 10000, Today.AddDays(-30), 250000, 9, 3));
+        _sync = new TellerSync(_database, _secrets, () => _teller, () => Now);
+        _teller.Json("/accounts", new[]
+        {
+            FakeTeller.Account("acc_card", "enr_1", Bank, "Rewards Visa", "credit", "credit_card", "9876"),
+            FakeTeller.Account("acc_chk", "enr_1", Bank, "Everyday Checking", "depository", "checking", "4321"),
+            FakeTeller.Account("acc_sav", "enr_1", Bank, "Rainy Day Savings", "depository", "savings", "5555"),
+        });
+        _teller.Routes["/accounts/acc_card/transactions"] = _ => FakeTeller.Answer(HttpStatusCode.OK, System.Text.Json.JsonSerializer.Serialize(_cardTransactions));
+        _teller.Routes["/accounts/acc_chk/transactions"] = _ => FakeTeller.Answer(HttpStatusCode.OK, System.Text.Json.JsonSerializer.Serialize(_checkingTransactions));
+        _teller.Json("/accounts/acc_card/balances", FakeTeller.Balance("acc_card", "432.10", "1567.90"));
+        _teller.Json("/accounts/acc_chk/balances", FakeTeller.Balance("acc_chk", "900.00", "875.25"));
+        _teller.Json("/accounts/acc_sav/balances", FakeTeller.Balance("acc_sav", "3000.00", "3000.00"));
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        File.Delete(_path);
+    }
+
+    private void SetUp()
+    {
+        Assert.Equal("Saved.", _sync.SaveApplicationId("app_madeup42"));
+        using var zip = TestCertificate.Zip();
+        Assert.StartsWith("Saved.", _sync.UseZip(zip));
+    }
+
+    private Task<string> Link() => _sync.FinishLinkAsync(new TellerEnrollment(Token, "enr_1", Bank));
+
+    private List<SpendingRow> Spending() => _database.GetSpending(Today.AddDays(-40), Today.AddDays(5)).ToList();
+
+    private void Card_(string id, string date, string amount, string description, string status = "posted", string type = "card_payment", string? category = null) =>
+        _cardTransactions.Add(FakeTeller.Transaction(id, "acc_card", date, amount, description, status, type, category));
+
+    [Fact]
+    public async Task Linking_a_bank_syncs_its_cards_checking_and_savings_into_the_budget()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO", category: "dining");
+        Card_("txn_2", "2026-11-19", "-61.07", "SUNFIELD MARKET #4", "pending", category: "groceries");
+        Card_("txn_3", "2026-11-15", "200.00", "PAYMENT THANK YOU", type: "payment");
+        Card_("txn_4", "2026-11-16", "15.00", "BRIGHTWATER BISTRO REFUND", type: "card_payment");
+        _checkingTransactions.Add(FakeTeller.Transaction("txn_c1", "acc_chk", "2026-11-17", "-8.25", "LANTERN BOOKS", type: "card_payment"));
+        _checkingTransactions.Add(FakeTeller.Transaction("txn_c2", "acc_chk", "2026-11-14", "1200.00", "MADE UP EMPLOYER PAYROLL", type: "ach"));
+
+        var reply = await Link();
+
+        Assert.StartsWith($"Linked {Bank}. Synced. 4 new purchases.", reply);
+        var spending = Spending();
+        Assert.Equal(2350 + 6107 - 1500 + 825, spending.Sum(row => row.AmountCents));
+        Assert.Contains(spending, row => row.Title == "LANTERN BOOKS");
+
+        var accounts = _database.GetBudgetAccounts();
+        var card = accounts.Single(account => account.Name == Card);
+        Assert.Equal((43210L, Today, 250000L), (card.BalanceCents, card.UpdatedOn, card.LimitCents!.Value));
+        Assert.Equal(87525, accounts.Single(account => account.Kind == AccountKind.Checking).BalanceCents);
+        Assert.Equal(300000, accounts.Single(account => account.Kind == AccountKind.Savings).BalanceCents);
+
+        var link = Assert.Single(_sync.State.Links);
+        Assert.Equal(1, _sync.State.LoginsUsed);
+        Assert.Equal([Card, $"{Bank} Everyday Checking", $"{Bank} Rainy Day Savings"], link.Accounts.Select(account => account.BudgetName));
+    }
+
+    [Fact]
+    public async Task Syncing_again_adds_nothing_twice()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO");
+        Card_("txn_2", "2026-11-19", "-61.07", "SUNFIELD MARKET #4", "pending");
+        Card_("txn_3", "2026-11-15", "200.00", "PAYMENT THANK YOU", type: "payment");
+        await Link();
+
+        Assert.Equal("Synced. Nothing new.", await _sync.SyncAsync());
+        Assert.Equal("Synced. Nothing new.", await _sync.SyncAsync());
+
+        Assert.Equal(2350 + 6107, Spending().Sum(row => row.AmountCents));
+        Assert.Equal(43210, _database.GetCurrentAccounts(Today).Single(account => account.Name == Card).BalanceCents);
+    }
+
+    [Fact]
+    public async Task A_purchase_already_read_from_an_alert_email_counts_once()
+    {
+        SetUp();
+        _database.ImportTransactions(Card, [new(new DateOnly(2026, 11, 18), "BRIGHTWATER BISTRO", 2350, "AAMkAD-madeup-message-1")]);
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO #22 HARBORVIEW ZZ");
+
+        await Link();
+
+        Assert.Equal(2350, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public async Task A_purchase_from_email_csv_and_bank_sync_counts_once_whichever_comes_first()
+    {
+        SetUp();
+        var day = new DateOnly(2026, 11, 18);
+        _database.ImportTransactions(Card, [new(day, "BRIGHTWATER BISTRO #22", 2350)]);
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO #22 HARBORVIEW ZZ");
+        await Link();
+
+        _database.ImportTransactions(Card, [new(day, "BRIGHTWATER BISTRO", 2350, "AAMkAD-madeup-message-1")]);
+
+        Assert.Equal(2350, Spending().Sum(row => row.AmountCents));
+        Assert.Single(Spending());
+    }
+
+    [Fact]
+    public async Task A_typed_purchase_then_an_alert_then_bank_sync_counts_once_and_moves_the_card_once()
+    {
+        SetUp();
+        var day = new DateOnly(2026, 11, 18);
+        _database.CompleteCapture(_database.AddCapture("bistro 23.50"), [new SortedItem(ItemKind.Expense, "Bistro", day, 2350)]);
+        _database.ImportTransactions(Card, [new(day, "BRIGHTWATER BISTRO", 2350, "AAMkAD-madeup-message-1")]);
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO #22");
+        _teller.Json("/accounts/acc_card/balances", FakeTeller.Balance("acc_card", null, "1567.90"));
+
+        await Link();
+
+        Assert.Equal(2350, Spending().Sum(row => row.AmountCents));
+        Assert.Equal(10000 + 2350, _database.GetCurrentAccounts(Today).Single(account => account.Name == Card).BalanceCents);
+    }
+
+    [Fact]
+    public async Task A_bank_purchase_then_the_same_purchase_in_a_card_csv_counts_once()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO #22");
+        await Link();
+
+        Assert.Equal(0, _database.ImportTransactions(Card, [new(new DateOnly(2026, 11, 19), "BRIGHTWATER BISTRO #22 HARBORVIEW", 2350)]).Added);
+
+        Assert.Equal(2350, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public async Task A_pending_charge_that_posts_under_the_same_id_keeps_one_row_at_the_posted_amount()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-18", "-40.00", "BRIGHTWATER BISTRO", "pending");
+        await Link();
+
+        _cardTransactions.Clear();
+        Card_("txn_1", "2026-11-19", "-48.00", "BRIGHTWATER BISTRO");
+        await _sync.SyncAsync();
+
+        var row = Assert.Single(Spending());
+        Assert.Equal((4800L, new DateOnly(2026, 11, 18)), (row.AmountCents, row.Date));
+    }
+
+    [Fact]
+    public async Task A_pending_charge_that_posts_under_a_new_id_is_moved_over_not_added_again()
+    {
+        SetUp();
+        Card_("txn_p", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO", "pending");
+        await Link();
+
+        _cardTransactions.Clear();
+        Card_("txn_q", "2026-11-19", "-23.50", "BRIGHTWATER BISTRO");
+        await _sync.SyncAsync();
+        await _sync.SyncAsync();
+
+        Assert.Equal(2350, Assert.Single(Spending()).AmountCents);
+    }
+
+    [Fact]
+    public async Task A_pending_hold_the_bank_drops_comes_off_the_budget()
+    {
+        SetUp();
+        Card_("txn_hold", "2026-11-18", "-1.00", "QUICKFUEL 0042", "pending");
+        Card_("txn_1", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        await Link();
+
+        _cardTransactions.RemoveAt(0);
+        Card_("txn_fuel", "2026-11-19", "-45.33", "QUICKFUEL 0042");
+        await _sync.SyncAsync();
+
+        Assert.Equal(2350 + 4533, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public async Task An_empty_answer_drops_no_pending_charges()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO", "pending");
+        await Link();
+
+        _cardTransactions.Clear();
+        await _sync.SyncAsync();
+
+        Assert.Equal(2350, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public async Task A_card_payment_seen_from_both_checking_and_the_card_lowers_the_card_once()
+    {
+        using var profiles = BankProfiles.Use(BankProfiles.Parse("""{ "card": { "name": "Harborview Card", "paymentDescriptors": ["HARBORVIEW CARD PMT"] } }"""));
+        SetUp();
+        Card_("txn_pay", "2026-11-15", "200.00", "PAYMENT THANK YOU", type: "payment");
+        _checkingTransactions.Add(FakeTeller.Transaction("txn_cp", "acc_chk", "2026-11-14", "-200.00", "HARBORVIEW CARD PMT 1234", type: "ach"));
+        _teller.Json("/accounts/acc_card/balances", FakeTeller.Balance("acc_card", null, "1567.90"));
+
+        await Link();
+
+        Assert.Equal(10000 - 20000, _database.GetCurrentAccounts(Today).Single(account => account.Name == Card).BalanceCents);
+        Assert.Empty(Spending());
+    }
+
+    [Fact]
+    public async Task Bank_categories_find_the_budget_categories_that_go_by_them()
+    {
+        _database.SaveCategory(new BudgetCategory("Groceries", 40000));
+        _database.SaveCategory(new BudgetCategory("Meals out", 15000));
+        SetUp();
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO", category: "dining");
+        Card_("txn_2", "2026-11-18", "-61.07", "SUNFIELD MARKET #4", category: "groceries");
+
+        await Link();
+
+        var spending = Spending();
+        Assert.Equal("Meals out", spending.Single(row => row.Title == "BRIGHTWATER BISTRO").Category);
+        Assert.Equal("Groceries", spending.Single(row => row.Title == "SUNFIELD MARKET #4").Category);
+    }
+
+    [Fact]
+    public async Task A_bank_that_wants_a_security_code_asks_for_link_again_and_the_rest_carries_on()
+    {
+        SetUp();
+        await Link();
+        _teller.Error("/accounts", HttpStatusCode.NotFound, "enrollment.disconnected.user_action.mfa_required", "User MFA is required.");
+
+        var reply = await _sync.SyncAsync();
+
+        Assert.Contains("security code", reply);
+        Assert.Equal(TellerProblemKind.LinkAgain, Assert.Single(_sync.State.Links).Problem);
+        Assert.Contains("Link again", _sync.Describe());
+        Assert.Null(_sync.BeginLink("enr_1").Problem);
+
+        _teller.Json("/accounts", Array.Empty<object>());
+        var again = await _sync.FinishLinkAsync(new TellerEnrollment(Token, "enr_1", Bank));
+        Assert.StartsWith($"{Bank} is linked again.", again);
+        Assert.Null(Assert.Single(_sync.State.Links).Problem);
+        Assert.Equal(1, _sync.State.LoginsUsed);
+    }
+
+    [Fact]
+    public async Task Being_offline_is_said_plainly_and_nothing_is_marked_on_the_bank()
+    {
+        SetUp();
+        await Link();
+        _teller.Throw = new HttpRequestException("No such host is known.");
+
+        Assert.Equal(TellerProblems.Offline, await _sync.SyncAsync());
+        Assert.Equal(TellerProblems.Offline, _sync.Describe());
+        Assert.Null(Assert.Single(_sync.State.Links).Problem);
+
+        _teller.Throw = null;
+        Assert.StartsWith("Synced.", await _sync.SyncAsync());
+        Assert.StartsWith("Linked to 1 bank.", _sync.Describe());
+    }
+
+    [Fact]
+    public async Task A_certificate_teller_turns_down_asks_for_a_new_teller_zip()
+    {
+        SetUp();
+        await Link();
+        _teller.Error("/accounts", HttpStatusCode.BadRequest, "bad_request", "Missing certificate: Retry request using your Teller client certificate.");
+
+        Assert.Equal(TellerProblems.CertificateTurnedDown, await _sync.SyncAsync());
+        Assert.True(_sync.State.CertificateTurnedDown);
+
+        using var zip = TestCertificate.Zip();
+        _sync.UseZip(zip);
+        Assert.False(_sync.State.CertificateTurnedDown);
+    }
+
+    [Fact]
+    public void After_100_bank_logins_a_new_bank_is_turned_away_but_link_again_still_works()
+    {
+        SetUp();
+        _database.SetPreference(TellerSync.StateKey, _database.GetPreference(TellerSync.StateKey)!.Replace("\"LoginsUsed\":0", "\"LoginsUsed\":100"));
+
+        Assert.Equal(TellerProblems.LoginLimitReached, _sync.BeginLink().Problem);
+        Assert.Null(_sync.BeginLink("enr_1").Problem);
+    }
+
+    [Fact]
+    public void Linking_waits_for_each_step_in_turn()
+    {
+        Assert.Equal("Save your application ID first.", _sync.BeginLink().Problem);
+        _sync.SaveApplicationId("app_madeup42");
+        Assert.Equal("Pick your teller.zip first.", _sync.BeginLink().Problem);
+        using var zip = TestCertificate.Zip();
+        _sync.UseZip(zip);
+
+        Assert.Equal(new TellerLinkStart("app_madeup42", null, null), _sync.BeginLink());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not an id")]
+    [InlineData("app_<script>")]
+    public void Only_a_real_looking_application_id_is_saved(string id)
+    {
+        Assert.NotEqual("Saved.", _sync.SaveApplicationId(id));
+        Assert.Null(_sync.State.ApplicationId);
+    }
+
+    [Fact]
+    public async Task Secrets_never_land_in_the_database_or_its_preferences()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO");
+        await Link();
+
+        var state = _database.GetPreference(TellerSync.StateKey)!;
+        Assert.DoesNotContain(Token, state);
+        Assert.DoesNotContain("PRIVATE KEY", state);
+        Assert.DoesNotContain("CERTIFICATE", state);
+
+        SqliteConnection.ClearAllPools();
+        var bytes = Encoding.UTF8.GetString(File.ReadAllBytes(_path)) + (File.Exists(_path + "-wal") ? Encoding.UTF8.GetString(File.ReadAllBytes(_path + "-wal")) : "");
+        Assert.DoesNotContain(Token, bytes);
+        Assert.DoesNotContain("PRIVATE KEY", bytes);
+
+        Assert.Contains(Token, _secrets.Value);
+        Assert.Contains("PRIVATE KEY", _secrets.Value);
+    }
+
+    [Fact]
+    public async Task Removing_a_bank_tells_teller_forgets_its_token_and_keeps_what_it_added()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO");
+        await Link();
+        foreach (var account in new[] { "acc_card", "acc_chk", "acc_sav" })
+        {
+            _teller.Routes[$"DELETE /accounts/{account}"] = _ => new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
+
+        var reply = await _sync.RemoveLinkAsync("enr_1");
+
+        Assert.StartsWith($"Removed {Bank}.", reply);
+        Assert.Equal(3, _teller.Requests.Count(request => request.Method == HttpMethod.Delete));
+        Assert.Empty(_sync.State.Links);
+        Assert.DoesNotContain(Token, _secrets.Value);
+        Assert.Equal(2350, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public async Task Removing_a_bank_while_offline_still_takes_it_off_here()
+    {
+        SetUp();
+        await Link();
+        _teller.Throw = new HttpRequestException("No such host is known.");
+
+        Assert.Contains("Teller dashboard", await _sync.RemoveLinkAsync("enr_1"));
+        Assert.Empty(_sync.State.Links);
+    }
+
+    [Fact]
+    public async Task An_account_can_be_set_to_count_as_another_budget_account()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Lantern Street Checking", AccountKind.Checking, 0, Today.AddDays(-5)));
+        SetUp();
+        await Link();
+
+        Assert.Contains("Lantern Street Checking", _sync.BudgetNamesFor(AccountKind.Checking));
+        Assert.StartsWith("Saved.", _sync.SetBudgetName("acc_chk", "Lantern Street Checking"));
+        _checkingTransactions.Add(FakeTeller.Transaction("txn_c1", "acc_chk", "2026-11-19", "-8.25", "LANTERN BOOKS", type: "card_payment"));
+        await _sync.SyncAsync();
+
+        Assert.Equal(87525, _database.GetBudgetAccounts().Single(account => account.Name == "Lantern Street Checking").BalanceCents);
+        Assert.Equal(825, Spending().Single(row => row.Title == "LANTERN BOOKS").AmountCents);
+    }
+
+    [Fact]
+    public void A_zip_without_both_files_or_with_a_key_that_does_not_fit_is_turned_away_plainly()
+    {
+        var (certificate, key) = TestCertificate.Pem();
+        var (_, otherKey) = TestCertificate.Pem();
+
+        using (var missing = TestCertificate.Zip(certificate, null))
+        {
+            Assert.Contains("certificate.pem and private_key.pem", _sync.UseZip(missing));
+        }
+
+        using (var mismatched = TestCertificate.Zip(certificate, otherKey))
+        {
+            Assert.Contains("couldn't be read together", _sync.UseZip(mismatched));
+        }
+
+        using (var notZip = new MemoryStream(Encoding.UTF8.GetBytes("not a zip")))
+        {
+            Assert.Contains("isn't a zip", _sync.UseZip(notZip));
+        }
+
+        var (old, oldKey) = TestCertificate.Pem(new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2021, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        using (var expired = TestCertificate.Zip(old, oldKey))
+        {
+            Assert.Contains("ran out", _sync.UseZip(expired));
+        }
+
+        Assert.False(_sync.HasCertificate);
+        using (var nested = TestCertificate.Zip(certificate, key, "teller/"))
+        {
+            Assert.StartsWith("Saved.", _sync.UseZip(nested));
+        }
+
+        Assert.True(_sync.HasCertificate);
+    }
+
+    [Fact]
+    public void A_teller_account_finds_the_budget_account_it_already_is()
+    {
+        var account = new TellerAccount("acc_1", "enr_1", "The Harborview Credit Union", "Rewards Visa", "credit", "credit_card", "9876", true);
+        (string, AccountKind)[] existing = [("Harborview Card", AccountKind.Card), ("Lantern Street Card", AccountKind.Card), ("Harborview Checking", AccountKind.Checking)];
+
+        Assert.Equal("Harborview Card", TellerMapping.DefaultName(account, AccountKind.Card, existing, []));
+        Assert.Equal("Lantern Street Card", TellerMapping.DefaultName(account with { Institution = "Lantern Street Bank", LastFour = "0000" }, AccountKind.Card, existing, []));
+        Assert.Equal("Card 9876 Plus", TellerMapping.DefaultName(account with { Institution = "Quillon Bank" }, AccountKind.Card, [("Card 9876 Plus", AccountKind.Card)], []));
+        Assert.Equal("Quillon Bank Rewards Visa", TellerMapping.DefaultName(account with { Institution = "Quillon Bank", LastFour = "1111" }, AccountKind.Card, existing, []));
+        Assert.Equal("Quillon Bank Rewards Visa 1111", TellerMapping.DefaultName(account with { Institution = "Quillon Bank", LastFour = "1111" }, AccountKind.Card, existing, ["Quillon Bank Rewards Visa"]));
+    }
+}

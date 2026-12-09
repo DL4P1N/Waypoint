@@ -99,7 +99,7 @@ public partial class App
 
     private void StopTimers()
     {
-        foreach (var timer in new[] { _alertTimer, _calendarTimer, _discordTimer, _claimTimer, _emailTimer, _statusTimer, _serverTimer, _idleTimer })
+        foreach (var timer in new[] { _alertTimer, _calendarTimer, _discordTimer, _claimTimer, _emailTimer, _bankTimer, _statusTimer, _serverTimer, _idleTimer })
         {
             timer?.Stop();
         }

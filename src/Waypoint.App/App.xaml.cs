@@ -48,6 +48,10 @@ public partial class App : System.Windows.Application
     private bool _started;
     private DispatcherTimer? _discordTimer;
     private DispatcherTimer? _emailTimer;
+    private DispatcherTimer? _bankTimer;
+
+    /// <summary>Bank sync with Teller. Its secrets stay on this PC, so it's only set up in local mode.</summary>
+    private Waypoint.Core.Budget.Teller.TellerSync? _bank;
     private NoteFileSync? _noteSync;
 
     // Set in server mode, when the server runs reminders, Discord, and email and this PC only shows and captures.
@@ -354,13 +358,35 @@ public partial class App : System.Windows.Application
             _captures.CheckEmail = _ => System.Threading.Tasks.TaskExtensions.Unwrap(Dispatcher.InvokeAsync(_worker.CheckEmailNowAsync).Task);
         }
 
+        // Bank sync keeps its certificate, key, and tokens on this PC, encrypted to the Windows user, and talks to
+        // Teller from here. In server mode the budget is the server's, so it isn't set up. It syncs when Waypoint
+        // opens and every few hours after, off the window's thread. A trial run sets it up but doesn't sync on its own.
+        if (_server is null)
+        {
+            var bank = new Waypoint.Core.Budget.Teller.TellerSync(
+                _database, new ProtectedTokenStore(Path.Combine(dataDirectory, Waypoint.Core.Budget.Teller.TellerSecrets.FileName)), log: LogError);
+            bank.Changed += () => Dispatcher.BeginInvoke(RefreshStatus);
+            _bank = bank;
+            if (_sends && Trial.StartsConnections)
+            {
+                _bankTimer = new DispatcherTimer { Interval = Waypoint.Core.Budget.Teller.TellerSync.Interval };
+                _bankTimer.Tick += (_, _) => _ = System.Threading.Tasks.Task.Run(() => bank.SyncAsync());
+                _later.Add(() =>
+                {
+                    _bankTimer.Start();
+                    _ = System.Threading.Tasks.Task.Run(() => bank.SyncAsync());
+                });
+            }
+        }
+
         _itemsWindow.ConnectSettings(
             (ISettingsData?)_server?.Settings ?? new LocalSettingsData(_database, _worker),
             _bedtimeSchedule,
             fileBedtime,
             () => Trial.Describe(_sends
-                ? _server?.Client.LastStatus?.Connections ?? _worker.DescribeConnections()
+                ? _server?.Client.LastStatus?.Connections ?? WithBankSync(_worker.DescribeConnections())
                 : [new ConnectionStatus("Server", PcMode.NeedsAddressNotice)]));
+        _itemsWindow.ConnectBankSync(_bank);
 
         _statusTimer = new DispatcherTimer { Interval = StatusRefreshInterval };
         _statusTimer.Tick += async (_, _) => await RefreshStatusAheadAsync();
@@ -531,6 +557,10 @@ public partial class App : System.Windows.Application
     private static readonly TrialRun Trial = TrialRun.From(ChosenDataDirectory, Environment.GetEnvironmentVariable);
 
     private static bool IsTrialRun => Trial.Active;
+
+    /// <summary>The worker's connections, with bank sync's line after them when it's set up here.</summary>
+    private IReadOnlyList<ConnectionStatus> WithBankSync(IReadOnlyList<ConnectionStatus> connections) =>
+        _bank is { } bank ? [.. connections, new ConnectionStatus("Bank sync", bank.Describe())] : connections;
 
     private async System.Threading.Tasks.Task ConnectEmailAsync()
     {
