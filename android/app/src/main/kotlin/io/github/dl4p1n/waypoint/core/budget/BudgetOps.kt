@@ -1,0 +1,533 @@
+package io.github.dl4p1n.waypoint.core.budget
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * What a change said, as the PC's OpReply: [isAnswer] keeps a form open to show it (a question back, or an answer
+ * such as "Can I afford this?"), and [itemId] is the purchase it added, so the page can offer to take it back.
+ */
+data class OpReply(val text: String, val isAnswer: Boolean = false, val itemId: Long? = null)
+
+/**
+ * One write a change makes, in the PC's terms. BudgetRepository turns each into a plain Room write, so the sync
+ * triggers log it. Names are matched the way the PC's SQL matches them.
+ */
+sealed interface BudgetWrite {
+  /** A purchase typed on the Budget page. [category] is "" for Uncategorized. */
+  data class AddExpense(val title: String, val dueDate: LocalDate, val amountCents: Long, val category: String, val createdAt: String) : BudgetWrite
+
+  data class SetExpenseCategory(val id: Long, val category: String) : BudgetWrite
+
+  /** Every purchase whose title holds [match] (lower case) moves to [category]. */
+  data class CategorizeMatching(val match: String, val category: String) : BudgetWrite
+
+  data class SetOneOff(val id: Long, val oneOff: Boolean) : BudgetWrite
+
+  data class SetReimbursed(val id: Long, val cents: Long) : BudgetWrite
+
+  /** Deleting a purchase cancels it, as the PC deletes any item, so Undo brings it back. */
+  data class SetCanceled(val id: Long, val canceled: Boolean) : BudgetWrite
+
+  /** A category by its exact name: added at the end, or its cap and period changed. */
+  data class SaveCategory(val name: String, val monthlyCents: Long?, val period: BudgetPeriod) : BudgetWrite
+
+  /** The PC's MoveCategory: purchases and rules follow, and an existing [to] merges with its own cap winning. */
+  data class MoveCategory(val from: String, val to: String) : BudgetWrite
+
+  /** An account by its exact name: added at the end, or everything but its place changed. */
+  data class SaveAccount(val account: AccountRow) : BudgetWrite
+
+  data class SaveMerchantRule(val match: String, val category: String) : BudgetWrite
+
+  data class AddWait(val description: String, val priceCents: Long, val addedAt: String, val hours: Int, val reason: String?) : BudgetWrite
+
+  data class SetWaitDecision(val id: Long, val decision: String) : BudgetWrite
+
+  data class AddIncome(val receivedOn: LocalDate, val source: String, val amountCents: Long) : BudgetWrite
+
+  /** A synced setting, kept as the row with uid pref:<key>. */
+  data class SetPreference(val key: String, val value: String) : BudgetWrite
+
+  /** A new schedule row; its id is ignored. */
+  data class AddSchedule(val row: ScheduleRow) : BudgetWrite
+
+  /** The main paycheck changed in place: amount, days, pattern and anchor, as the PC's SavePaycheck. */
+  data class UpdatePaycheck(val id: Long, val amountCents: Long, val days: String, val pattern: PayPattern, val anchor: LocalDate?) : BudgetWrite
+
+  /** A bill changed in place, its card too, as the PC's UpdateBill. */
+  data class UpdateBill(val id: Long, val amountCents: Long, val days: String, val pattern: PayPattern, val anchor: LocalDate?, val account: String?) : BudgetWrite
+
+  /** A bill taken off the schedule. Only rows with a negative amount go. */
+  data class DeleteBill(val id: Long) : BudgetWrite
+
+  /** A pay calendar's dates for one schedule row, which a new schedule replaces. */
+  data class ClearPayCalendar(val scheduleId: Long) : BudgetWrite
+
+  /** Kept only when no row has its import key yet (INSERT OR IGNORE). */
+  data class AddCheckingActivity(val row: CheckingActivityRow) : BudgetWrite
+
+  /** A paycheck that came in, replacing any for the same label and due day. */
+  data class RecordDeposit(val row: PayDepositRow) : BudgetWrite
+
+  data class AddCreditScore(val onDate: LocalDate, val score: Int, val source: String?, val note: String?, val addedAt: String) : BudgetWrite
+}
+
+/** A change's reply and the writes that make it. A question back has no writes. */
+data class OpResult(val reply: OpReply, val writes: List<BudgetWrite> = emptyList()) {
+  constructor(text: String, isAnswer: Boolean = false) : this(OpReply(text, isAnswer))
+}
+
+/**
+ * The Budget page's changes, ported from the PC (WaypointDatabase.Budget.cs, .Pay.cs, .Bills.cs, .Savings.cs,
+ * .CreditScores.cs and the forms in BudgetView.xaml.cs), with the same checks and the same words. Each reads [data]
+ * as it is and says what to write, so nothing here touches a database. [now] is local wall time and [today] the day
+ * the page is on; [zone] gives a balance or score its offset, the way the PC writes a DateTimeOffset.
+ */
+class BudgetOps(private val data: BudgetData, private val today: LocalDate, private val now: LocalDateTime, private val zone: ZoneId = ZoneId.systemDefault()) {
+  private val book = BudgetBook(data, zone, null)
+
+  // ---- Purchases ----
+
+  /**
+   * A purchase typed into the Budget page's form. A category picked wins; with none, the merchant's rule places it,
+   * and one no rule places is left under Uncategorized so the page asks for a category.
+   */
+  fun addExpense(title: String, cents: Long?, category: String?, date: LocalDate): OpResult {
+    val clean = title.trim()
+    if (clean.isEmpty()) return OpResult("What was it for?", true)
+    if (cents == null || cents <= 0) return OpResult("How much was it?", true)
+    val chosen = if (category.isNullOrBlank()) null else data.categories.firstOrNull { same(it.name, category) }?.name
+    val placed = chosen ?: matchCategory(clean) ?: BudgetMath.UNCATEGORIZED
+    return OpResult(OpReply("Added ${money(cents)} for $clean"), listOf(BudgetWrite.AddExpense(clean, date, cents, placed, wallTime(now))))
+  }
+
+  /** Takes one purchase off the budget. Null when there's no such purchase, or it's already gone. */
+  fun deletePurchase(id: Long): OpResult? {
+    val purchase = data.expenses.firstOrNull { it.id == id && !it.canceled } ?: return null
+    return OpResult(OpReply("Deleted ${money(purchase.amountCents ?: 0)} for ${MerchantName.clean(purchase.title)}"), listOf(BudgetWrite.SetCanceled(purchase.id, true)))
+  }
+
+  /** Undo for a delete: the purchase counts again. */
+  fun undoDeletePurchase(id: Long): OpResult = OpResult(OpReply(""), listOf(BudgetWrite.SetCanceled(id, false)))
+
+  /** Undo for a purchase just added: "Took it back off the budget", or that it's already gone. */
+  fun takeBack(id: Long): OpResult = deletePurchase(id)?.copy(reply = OpReply("Took it back off the budget")) ?: OpResult("That purchase is already gone")
+
+  /**
+   * Moves one purchase to a category and teaches the merchant, the same as typing "Target was groceries". The rule
+   * uses the merchant's clean name when the raw name holds it, so later charges with new store numbers still match.
+   */
+  fun categorizePurchase(id: Long, category: String): OpResult {
+    val target = data.categories.firstOrNull { same(it.name, category) } ?: return OpResult("There's no ${category.trim()} category")
+    val title = data.expenses.firstOrNull { it.id == id }?.title ?: return OpResult("Couldn't find that purchase")
+    val clean = MerchantName.clean(title)
+    val match = if (title.contains(clean, ignoreCase = true)) clean else title
+    val rule = match.trim().lowercase()
+    return OpResult(
+      OpReply("$clean now counts as ${target.name}"),
+      listOf(BudgetWrite.SaveMerchantRule(match.lowercase(), target.name), BudgetWrite.CategorizeMatching(rule, target.name), BudgetWrite.SetExpenseCategory(id, target.name)),
+    )
+  }
+
+  /** A one-off doesn't count against the caps. Turning it off counts it again. */
+  fun markPurchaseOneOff(id: Long, oneOff: Boolean = true): OpResult {
+    val purchase = data.expenses.firstOrNull { it.id == id && !it.canceled } ?: return OpResult("Couldn't find that purchase")
+    val name = MerchantName.clean(purchase.title)
+    return OpResult(OpReply(if (oneOff) "$name won't count against your budgets" else "$name counts against your budgets again"), listOf(BudgetWrite.SetOneOff(id, oneOff)))
+  }
+
+  /** Money paid back on one purchase, never past what it cost. */
+  fun recordRepayment(id: Long, cents: Long?): OpResult {
+    if (cents == null || cents <= 0) return OpResult("How much was paid back?", true)
+    val purchase = data.expenses.firstOrNull { it.id == id && !it.canceled } ?: return OpResult("Couldn't find that purchase")
+    val repaid = (purchase.reimbursedCents + cents).let { total -> purchase.amountCents?.let { minOf(it, total) } ?: total }
+    return OpResult(OpReply("Marked ${money(cents)} repaid on ${MerchantName.clean(purchase.title)}"), listOf(BudgetWrite.SetReimbursed(id, repaid)))
+  }
+
+  // ---- Categories ----
+
+  /** A new category. A cap is optional, and a weekly one keeps its monthly amount. */
+  fun addCategory(name: String, monthlyCents: Long?, period: BudgetPeriod): OpResult {
+    val clean = name.trim()
+    if (clean.isEmpty()) return OpResult("It needs a name.", true)
+    if (data.categories.any { same(it.name, clean) }) return OpResult("There's already a $clean category.", true)
+    val cap = monthlyCents?.let { " with ${money(it)} a month" } ?: ""
+    return OpResult(OpReply("Added $clean$cap"), listOf(BudgetWrite.SaveCategory(clean, monthlyCents, period)))
+  }
+
+  /** Set a budget. A new name becomes a monthly category. [cents] null is the form's "How much a month?". */
+  fun setCap(name: String?, cents: Long?): OpResult {
+    if (cents == null || name == null) return OpResult("How much a month?", true)
+    val existing = data.categories.firstOrNull { same(it.name, name) }
+    val named = existing?.name ?: name
+    return OpResult(
+      OpReply("$named budget is now ${money(cents)} a month"),
+      listOf(BudgetWrite.SaveCategory(named, cents, existing?.let { BudgetPeriod.valueOf(it.period) } ?: BudgetPeriod.Month)),
+    )
+  }
+
+  /** Watch by the week or by the month: [period] is "week" or "month". */
+  fun setPeriod(name: String, period: String?): OpResult {
+    val category = data.categories.firstOrNull { same(it.name, name) } ?: return OpResult("Couldn't update $name")
+    val chosen = when (period?.trim()?.lowercase()) {
+      "week", "weekly" -> BudgetPeriod.Week
+      "month", "monthly" -> BudgetPeriod.Month
+      else -> return OpResult("Couldn't update ${category.name}")
+    }
+    return OpResult(
+      OpReply("${category.name} is now ${if (chosen == BudgetPeriod.Week) "weekly" else "monthly"}"),
+      listOf(BudgetWrite.SaveCategory(category.name, category.monthlyCents, chosen)),
+    )
+  }
+
+  /** A new name, which its purchases and merchant rules move to. A name already there merges the two. */
+  fun renameCategory(from: String, to: String): OpResult {
+    val category = data.categories.firstOrNull { same(it.name, from) } ?: return OpResult("Couldn't update $from")
+    val target = data.categories.firstOrNull { it.name.lowercase() == to.trim().lowercase() }?.name ?: to.trim()
+    return OpResult(OpReply("${category.name} is now ${to.trim()}"), listOf(BudgetWrite.MoveCategory(category.name, target)))
+  }
+
+  // ---- Balances ----
+
+  /** Sets an account's balance as of today. The account is the first whose name holds [name]. */
+  fun setBalance(name: String, cents: Long): OpResult {
+    val account = findAccount(name) ?: return OpResult("Couldn't update $name")
+    return OpResult(OpReply("${account.name} is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(account.copy(balanceCents = cents, updatedOn = today.toString(), setAt = setMoment()))))
+  }
+
+  /** A new account and its balance. The same name again sets that account's balance instead. */
+  fun addAccount(name: String, kind: AccountKind, cents: Long): OpResult {
+    val trimmed = name.trim()
+    if (trimmed.isEmpty()) return OpResult("What's the account called?")
+    data.accounts.sortedWith(accountOrder).firstOrNull { same(it.name, trimmed) }?.let { existing ->
+      return OpResult(OpReply("${existing.name} is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(existing.copy(balanceCents = cents, updatedOn = today.toString(), setAt = setMoment()))))
+    }
+    return OpResult(OpReply("Added $trimmed at ${money(cents)}"), listOf(BudgetWrite.SaveAccount(AccountRow(trimmed, kind.name, cents, today.toString(), setAt = setMoment()))))
+  }
+
+  /** The Set a balance form: an account picked, or [newAccount] with its name and kind. */
+  fun setBalanceForm(account: String?, newAccount: Boolean, name: String, kind: AccountKind?, cents: Long?): OpResult = when {
+    cents == null -> OpResult("What's the balance now?", true)
+    account == null && !newAccount -> OpResult("Which account?", true)
+    !newAccount -> setBalance(account!!, cents)
+    name.isEmpty() -> OpResult("What's the account called?", true)
+    else -> addAccount(name, kind ?: AccountKind.Checking, cents)
+  }
+
+  // ---- Income and the wait list ----
+
+  /** The New income form: money outside the paycheck, with a quarter set aside for taxes. */
+  fun addIncome(source: String, cents: Long?): OpResult {
+    if (source.isEmpty()) return OpResult("Where did it come from?", true)
+    if (cents == null || cents <= 0) return OpResult("How much was it?", true)
+    val taxes = BigDecimal.valueOf(cents).multiply(FREELANCE_TAX_SHARE).setScale(0, RoundingMode.DOWN).toLong()
+    return OpResult(OpReply("Logged ${money(cents)} from $source. Set aside about ${money(taxes)} for taxes"), listOf(BudgetWrite.AddIncome(today, source, cents)))
+  }
+
+  /** The New waiting purchase form. [hoursText] must be a whole number of hours. */
+  fun addWait(name: String, cents: Long?, hoursText: String, reason: String): OpResult {
+    if (name.isEmpty()) return OpResult("What is it?", true)
+    if (cents == null || cents <= 0) return OpResult("About how much is it?", true)
+    val hours = hoursText.takeIf { digitsOnly.matches(it) }?.toIntOrNull()?.takeIf { it > 0 } ?: return OpResult("How many hours should it wait?", true)
+    return OpResult(OpReply("$name is on the wait list for $hours hours"), listOf(BudgetWrite.AddWait(name, cents, wallTime(now), hours, reason.ifEmpty { null })))
+  }
+
+  /** Bought it ("bought") or Let it go ("skipped"). */
+  fun resolveWaitItem(id: Long, decision: String): OpResult {
+    val wait = data.waitList.firstOrNull { it.id == id && it.decision == null } ?: return OpResult("That's already off the wait list")
+    return OpResult(OpReply("${wait.description} is off the wait list"), listOf(BudgetWrite.SetWaitDecision(id, decision)))
+  }
+
+  fun setDefaultWaitHours(text: String?): OpResult {
+    val hours = text?.trim()?.takeIf { signedDigits.matches(it) }?.toIntOrNull()?.takeIf { it > 0 } ?: return OpResult("How many hours should the wait list wait?", true)
+    return OpResult(OpReply("New wait list items will wait $hours hours"), listOf(BudgetWrite.SetPreference(BudgetBook.WAIT_HOURS_KEY, hours.toString())))
+  }
+
+  // ---- Pay ----
+
+  /** [pattern] is the form's choice: weekly, biweekly, twice_monthly or monthly. */
+  fun setPaySchedule(pattern: String?, days: List<String>, cents: Long?, next: LocalDate?): OpResult {
+    val current = mainPaycheck()
+    var anchor = next
+    var dayNumbers = days.mapNotNull { it.toIntOrNull() }.filter { it in 1..31 }
+    val kind: PayPattern
+    when (pattern?.trim()?.lowercase()) {
+      "weekly", "biweekly" -> {
+        kind = if (pattern.trim().equals("weekly", ignoreCase = true)) PayPattern.Weekly else PayPattern.Biweekly
+        if (anchor == null) return OpResult("What date is your next payday?", true)
+        dayNumbers = emptyList()
+      }
+      "twice_monthly" -> {
+        kind = PayPattern.MonthDays
+        if (dayNumbers.size != 2) return OpResult("Which two days of the month do you get paid?", true)
+        anchor = null
+      }
+      "monthly" -> {
+        kind = PayPattern.MonthDays
+        dayNumbers = if (dayNumbers.size == 1) dayNumbers else anchor?.let { listOf(it.dayOfMonth) } ?: emptyList()
+        if (dayNumbers.size != 1) return OpResult("Which day of the month do you get paid?", true)
+        anchor = null
+      }
+      else -> return OpResult("How often do you get paid: weekly, every other week, twice a month, or monthly?", true)
+    }
+    val amount = cents ?: current?.amountCents ?: return OpResult("About how much is each paycheck?", true)
+
+    val item = ScheduledItem(current?.label ?: MAIN_PAY_LABEL, amount, dayNumbers, current?.earlierOnWeekend ?: true, kind, anchor, current?.id ?: 0)
+    val writes = if (current == null) {
+      listOf(BudgetWrite.AddSchedule(ScheduleRow(0, item.label, amount, dayNumbers.joinToString(","), item.earlierOnWeekend, kind.name, anchor?.toString(), null, today.toString())))
+    } else {
+      listOf(BudgetWrite.UpdatePaycheck(current.id, amount, dayNumbers.joinToString(","), kind, anchor), BudgetWrite.ClearPayCalendar(current.id))
+    }
+    val due = BudgetMath.nextOccurrence(item, today) ?: today
+    return OpResult(OpReply("${item.label} is now ${money(amount)} ${book.cadence(item)}, next expected ${BudgetText.short(due)}"), writes)
+  }
+
+  /** An irregular deposit, expected once. */
+  fun addExpectedDeposit(name: String?, cents: Long?, at: LocalDate?): OpResult {
+    if (cents == null || at == null) return OpResult("How much is coming, and on what date?", true)
+    val label = name ?: "Deposit"
+    return OpResult(
+      OpReply("Expecting ${money(cents)} from $label on ${BudgetText.short(at)}"),
+      listOf(BudgetWrite.AddSchedule(ScheduleRow(0, label, cents, "", false, PayPattern.Once.name, at.toString(), null, today.toString()))),
+    )
+  }
+
+  /**
+   * "I got paid" with no export yet. It raises checking through a typed row, which the real deposit replaces when
+   * the PC imports it, so the money only counts once.
+   */
+  fun confirmPayTyped(cents: Long?): OpResult {
+    val main = mainPaycheck()
+    val rate = book.hourlyRate()
+    val income = book.schedule().filter { it.amountCents > 0 }.map { item ->
+      if (main != null && item.id == main.id) PayEstimate.withEstimates(item, today.minusDays(BudgetMath.PAY_MATCH_DAYS.toLong()), BudgetMath.PAY_MATCH_DAYS * 2, rate, book::shifts) else item
+    }
+    val match = income.mapNotNull { item -> BudgetMath.expectedNear(item, today, null)?.let { item to it } }
+      .minByOrNull { (_, due) -> kotlin.math.abs(due.toEpochDay() - today.toEpochDay()) }
+      ?: return OpResult("I don't see a paycheck expected around now. If it's other income, tell me where it came from.", true)
+    val (item, due) = match
+    if (book.payDeposits().any { it.label == item.label && it.dueOn == due }) {
+      return OpResult("Your ${BudgetText.short(due)} ${item.label.lowercase()} is already counted")
+    }
+    val amount = cents ?: item.amountOn(due)
+    val key = "typed|${item.label}|$due"
+    return OpResult(
+      OpReply("Got it, ${money(amount)} ${item.label.lowercase()} counted"),
+      listOf(
+        BudgetWrite.AddCheckingActivity(CheckingActivityRow(key, today.toString(), "${item.label} (typed)", amount)),
+        BudgetWrite.RecordDeposit(PayDepositRow(item.label, due.toString(), today.toString(), amount, key)),
+      ),
+    )
+  }
+
+  // ---- Bills ----
+
+  /**
+   * Adds a bill, or changes the one with this name. [howOften] is monthly, weekly, biweekly or once. [account] is a
+   * card, or null for checking. Anything missing is asked for, and nothing is saved until it's all there.
+   */
+  fun setBill(name: String?, cents: Long?, howOften: String?, days: List<String>, at: LocalDate?, account: String?): OpResult {
+    if (name.isNullOrBlank()) return OpResult("What's the bill called?", true)
+    val label = name.trim()
+    if (cents == null || cents <= 0) return OpResult("About how much is $label?", true)
+    var anchor = at
+    var dayNumbers = days.mapNotNull { it.takeIf { day -> digitsOnly.matches(day) }?.toIntOrNull() }.filter { it in 1..31 }.distinct()
+    val often = howOften?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: if (dayNumbers.isNotEmpty() || anchor != null) BILL_MONTHLY else null
+    val pattern: PayPattern
+    when (often) {
+      BILL_MONTHLY -> {
+        pattern = PayPattern.MonthDays
+        dayNumbers = dayNumbers.ifEmpty { anchor?.let { listOf(it.dayOfMonth) } ?: emptyList() }
+        if (dayNumbers.isEmpty()) return OpResult("What day of the month is $label due?", true)
+        anchor = null
+      }
+      BILL_WEEKLY, BILL_BIWEEKLY, BILL_ONCE -> {
+        pattern = when (often) { BILL_WEEKLY -> PayPattern.Weekly; BILL_BIWEEKLY -> PayPattern.Biweekly; else -> PayPattern.Once }
+        if (anchor == null) return OpResult("What date is $label next due?", true)
+        dayNumbers = emptyList()
+      }
+      else -> return OpResult("How often is $label due: monthly, weekly, every other week, or once?", true)
+    }
+
+    var card: String? = null
+    val named = account?.trim()
+    if (!named.isNullOrEmpty() && !named.equals("checking", ignoreCase = true) && !named.equals("debit", ignoreCase = true)) {
+      val found = findAccount(named)
+      if (found == null) {
+        val cards = data.accounts.sortedWith(accountOrder).filter { it.kind == AccountKind.Card.name }.map { it.name }
+        return OpResult(
+          if (cards.isNotEmpty()) "Which card is $label charged to: ${cards.joinToString(", ")}, or checking?" else "I don't have a card called $named. Is $label paid from checking?",
+          true,
+        )
+      }
+      card = if (found.kind == AccountKind.Card.name) found.name else null
+    }
+
+    val existing = book.bills().firstOrNull { same(it.label, label) }
+    val item = ScheduledItem(existing?.label ?: label, -cents, dayNumbers, false, pattern, anchor, existing?.id ?: 0, account = card)
+    val write =
+      if (existing == null) BudgetWrite.AddSchedule(ScheduleRow(0, item.label, item.amountCents, dayNumbers.joinToString(","), false, pattern.name, anchor?.toString(), card, today.toString()))
+      else BudgetWrite.UpdateBill(existing.id, item.amountCents, dayNumbers.joinToString(","), pattern, anchor, card)
+    val next = BudgetMath.nextOccurrence(item, today)?.let { ", next due ${BudgetText.short(it)}" } ?: ""
+    val on = card?.let { " on $it" } ?: ""
+    return OpResult(OpReply("${item.label} is ${money(cents)} ${book.cadence(item)}$on$next"), listOf(write))
+  }
+
+  fun removeBill(name: String?): OpResult {
+    val bills = book.bills()
+    val match = if (name.isNullOrBlank()) null
+    else bills.firstOrNull { same(it.label, name) } ?: bills.filter { it.label.contains(name.trim(), ignoreCase = true) }.take(2).singleOrNull()
+    if (match == null) return OpResult(if (bills.isNotEmpty()) "Which bill: ${bills.joinToString(", ") { it.label }}?" else "There are no bills to remove.", true)
+    return OpResult(OpReply("Removed ${match.label} from your bills"), listOf(BudgetWrite.DeleteBill(match.id)))
+  }
+
+  // ---- Savings goal ----
+
+  /** Sets the goal, or changes the one there is, keeping the day it started. The date is optional. */
+  fun setSavingsGoal(cents: Long?, by: LocalDate?): OpResult {
+    if (cents == null || cents <= 0 || cents > MAX_GOAL_CENTS) return OpResult("How much do you want to save?", true)
+    if (by != null && by <= today) return OpResult("What date do you want to reach it by? It needs to be after today.", true)
+    val existing = book.savingsGoal()
+    val setOn = existing?.setOn ?: today
+    val start = existing?.startCents ?: SavingsPlan.savedBalance(book.currentAccounts(today))
+    val values = linkedMapOf(
+      BudgetBook.GOAL_CENTS_KEY to cents.toString(),
+      BudgetBook.GOAL_BY_KEY to (by?.toString() ?: ""),
+      BudgetBook.GOAL_SET_ON_KEY to setOn.toString(),
+      BudgetBook.GOAL_START_KEY to start.toString(),
+    )
+    val after = BudgetBook(data.copy(preferences = data.preferences + values), zone, null)
+    return OpResult(OpReply(after.describeSavingsGoal(today)), values.map { (key, value) -> BudgetWrite.SetPreference(key, value) })
+  }
+
+  fun clearSavingsGoal(): OpResult {
+    if (book.savingsGoal() == null) return OpResult("There's no savings goal to remove.", true)
+    return OpResult(
+      OpReply("Removed your savings goal"),
+      listOf(BudgetBook.GOAL_CENTS_KEY, BudgetBook.GOAL_BY_KEY, BudgetBook.GOAL_SET_ON_KEY, BudgetBook.GOAL_START_KEY).map { BudgetWrite.SetPreference(it, "") },
+    )
+  }
+
+  // ---- Credit scores ----
+
+  /** Logs a score as it was seen. The source and note are optional, and nothing is looked up. */
+  fun addCreditScore(scoreText: String?, source: String?, at: LocalDate?, note: String?): OpResult {
+    val score = scoreText?.trim()?.takeIf { digitsOnly.matches(it) }?.toIntOrNull()?.takeIf { it in LOWEST_SCORE..HIGHEST_SCORE }
+      ?: return OpResult("What was the score? It's a number from $LOWEST_SCORE to $HIGHEST_SCORE.", true)
+    val day = now.toLocalDate()
+    val on = at ?: day
+    if (on > day) return OpResult("That date hasn't come yet. What day did you see the score?", true)
+    val earlier = data.creditScores.sortedWith(compareByDescending<CreditScoreRow> { it.onDate.take(10) }.thenByDescending { it.id }).take(50)
+      .firstOrNull { LocalDate.parse(it.onDate.take(10)) <= on }
+    val from = trimmed(source)
+    val change = earlier?.let { ", ${scoreChange(score - it.score)} since ${BudgetText.short(LocalDate.parse(it.onDate.take(10)))}" } ?: ""
+    val where = from?.let { " from $it" } ?: ""
+    return OpResult(
+      OpReply("Logged a credit score of $score$where on ${BudgetText.short(on)}$change"),
+      listOf(BudgetWrite.AddCreditScore(on, score, from, trimmed(note), offsetMoment(now))),
+    )
+  }
+
+  // ---- Questions ----
+
+  /** "Can I afford this?": always an answer, so the form stays open for another amount. */
+  fun checkAffordable(cents: Long?, card: String?): OpReply {
+    val price = cents ?: return OpReply("How much is it?", true)
+    val accounts = book.currentAccounts(today)
+    val checking = accounts.firstOrNull { it.kind == AccountKind.Checking }
+    val seen = checking?.let { account -> book.checkingExportThrough()?.takeIf { it > account.updatedOn } ?: account.updatedOn }
+    val answer = AffordCheck.check(
+      AffordRequest(
+        price, today, checking, seen, book.forecastSchedule(today), accounts.filter { it.kind == AccountKind.Card }, book.payDeposits(), card,
+        accounts.firstOrNull { it.kind == AccountKind.Cushion }, book.safeToSpend(today), book.savingsGoalStatus(today),
+      )
+    )
+    return OpReply(answer.text, true)
+  }
+
+  /** Look for patterns, on Spending review: what stands out in the last month of spending. */
+  fun spendingPatterns(): List<String> {
+    val month = today.withDayOfMonth(1)
+    val recent = today.minusDays(31)
+    return BudgetCoach.patterns(today, book.categories(), book.spending(if (recent < month) recent else month, today))
+  }
+
+  // ---- Helpers ----
+
+  private fun mainPaycheck(): ScheduledItem? {
+    val income = book.schedule().filter { it.amountCents > 0 && it.pattern != PayPattern.Once }
+    return income.firstOrNull { it.label.contains("pay", ignoreCase = true) } ?: income.firstOrNull()
+  }
+
+  /** The merchant rule a title holds, the longest first, as the PC's MatchCategory. */
+  private fun matchCategory(title: String): String? {
+    val lower = title.lowercase()
+    return data.merchantRules.filter { lower.contains(it.match) }.maxByOrNull { it.match.length }?.category
+  }
+
+  private fun findAccount(name: String): AccountRow? = data.accounts.sortedWith(accountOrder).firstOrNull { it.name.contains(name.trim(), ignoreCase = true) }
+
+  /** When a typed balance was set, kept only when it's set for today, since a time on another day means nothing. */
+  private fun setMoment(): String? = if (now.toLocalDate() == today) offsetMoment(now) else null
+
+  private fun offsetMoment(at: LocalDateTime): String = at.atZone(zone).toOffsetDateTime().format(roundTrip)
+
+  private fun scoreChange(points: Int): String = when {
+    points > 0 -> "up $points"
+    points < 0 -> "down ${-points}"
+    else -> "the same"
+  }
+
+  private fun trimmed(text: String?): String? = if (text.isNullOrBlank()) null else text.trim()
+
+  private fun money(cents: Long): String = BudgetText.money(cents)
+
+  companion object {
+    const val MAIN_PAY_LABEL = "Paycheck"
+    const val BILL_MONTHLY = "monthly"
+    const val BILL_WEEKLY = "weekly"
+    const val BILL_BIWEEKLY = "biweekly"
+    const val BILL_ONCE = "once"
+    const val LOWEST_SCORE = 300
+    const val HIGHEST_SCORE = 850
+    const val MAX_GOAL_CENTS = 100_000_000L
+
+    /** The PC's Wait list choice words. */
+    const val BOUGHT = "bought"
+    const val SKIPPED = "skipped"
+
+    /** The share of other income set aside for taxes. */
+    val FREELANCE_TAX_SHARE: BigDecimal = BigDecimal("0.25")
+
+    private val digitsOnly = Regex("\\d+")
+    private val signedDigits = Regex("[+-]?\\d+")
+    private val accountOrder = compareBy<AccountRow> { it.position }.thenBy { it.name }
+    private val wall = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
+
+    /** The PC's DateTimeOffset "O": "2026-12-08T09:15:00.0000000-06:00". */
+    private val roundTrip = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSSxxx")
+
+    /** Local wall time as the PC writes a capture's or a wait's time: "2026-12-08T09:15:00". */
+    fun wallTime(at: LocalDateTime): String = at.format(wall)
+
+    private fun same(left: String, right: String): Boolean = left.trim().equals(right.trim(), ignoreCase = true)
+
+    /**
+     * A form's money box, as the PC's ParseCents: "$1,250.50", "12" or "12.5" in cents, rounded half away from zero.
+     * Anything else, or nothing, is null.
+     */
+    fun parseCents(text: String): Long? {
+      val clean = text.trim().replace("$", "").replace(",", "")
+      if (!Regex("\\d+\\.?\\d*|\\.\\d+").matches(clean)) return null
+      return BigDecimal(clean).movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong()
+    }
+
+    /** What a form says when a money box holds something that isn't an amount. */
+    const val BAD_MONEY = "Try an amount like 12.50."
+  }
+}

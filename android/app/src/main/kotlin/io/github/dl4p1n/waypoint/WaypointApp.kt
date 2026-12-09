@@ -16,6 +16,7 @@ import io.github.dl4p1n.waypoint.backup.Backups
 import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.budget.BudgetRepository
 import io.github.dl4p1n.waypoint.data.cards.CardRepository
 import io.github.dl4p1n.waypoint.alarms.EveningNotifier
 import io.github.dl4p1n.waypoint.data.evening.Evening
@@ -85,6 +86,9 @@ class WaypointApp : Application() {
       it.suggestion = suggestion
     }
   }
+
+  /** The Budget page's data and changes. To do's money line and Find anywhere read it too. */
+  val budget: BudgetRepository by lazy { BudgetRepository(database, TodoRepository.systemNow) }
 
   /** The Lists page's data: Shopping and the user's own lists. Other pages can read observeSummaries() from it. */
   val lists: ListsRepository by lazy { ListsRepository(database, repository, TodoRepository.systemNow) }

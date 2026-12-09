@@ -53,6 +53,39 @@ object BudgetCoach {
     return "${worst.first.name} was ${money(worst.second)} over in ${name(reviewed)}. $fewer fewer $word would have kept it within budget."
   }
 
+  private const val PATTERN_DAYS = 30
+  private const val MIN_LATE_PURCHASES = 3
+  private const val MIN_SMALL_PURCHASES = 8
+  private const val SMALL_PURCHASE_CENTS = 1000L
+  private val lateStarts = java.time.LocalTime.of(22, 0)
+  private val lateEnds = java.time.LocalTime.of(5, 0)
+
+  /** Look for patterns: late purchases, small ones that add up, and caps already passed this month. */
+  fun patterns(today: LocalDate, categories: List<BudgetCategory>, spending: List<SpendingRow>): List<String> {
+    val counted = spending.filter { !it.oneOff && it.netCents > 0 }
+    val recent = counted.filter { it.date > today.minusDays(PATTERN_DAYS.toLong()) && it.date <= today }
+    val lines = mutableListOf<String>()
+
+    val timed = recent.filter { it.at != null }
+    val late = timed.filter { it.at!! >= lateStarts || it.at < lateEnds }
+    if (late.size >= MIN_LATE_PURCHASES) {
+      lines += "${late.size} of your ${timed.size} typed purchases in the last $PATTERN_DAYS days came after 10 PM, ${money(late.sumOf { it.netCents })} in all."
+    }
+
+    val small = recent.filter { it.netCents < SMALL_PURCHASE_CENTS }
+    if (small.size >= MIN_SMALL_PURCHASES) {
+      lines += "${small.size} purchases under ${money(SMALL_PURCHASE_CENTS)} in the last $PATTERN_DAYS days added up to ${money(small.sumOf { it.netCents })}."
+    }
+
+    val thisMonth = inMonth(counted, today.withDayOfMonth(1))
+    lines += categories.filter { it.monthlyCents != null && spent(thisMonth, it.name) > it.monthlyCents }
+      .map { "${it.name} is at ${money(spent(thisMonth, it.name))} of ${money(it.monthlyCents!!)} this month." }
+
+    if (lines.isEmpty()) lines += "Nothing stands out in the last $PATTERN_DAYS days."
+    lines += "Card and bank imports only carry dates, so time of day comes from typed purchases alone."
+    return lines
+  }
+
   private fun pace(today: LocalDate, month: LocalDate, categories: List<BudgetCategory>, counted: List<SpendingRow>): List<String> {
     if (today.dayOfMonth < MIN_DAYS_FOR_PACE) return emptyList()
     val days = today.lengthOfMonth()

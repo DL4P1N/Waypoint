@@ -435,12 +435,12 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
   }
 
   /** The last day an imported checking export covers, or null if none was ever imported. */
-  private fun checkingExportThrough(): LocalDate? = data.checkingActivity.filter { isExport(it.importKey) }.mapNotNull { BudgetText.date(it.postedOn) }.maxOrNull()
+  internal fun checkingExportThrough(): LocalDate? = data.checkingActivity.filter { isExport(it.importKey) }.mapNotNull { BudgetText.date(it.postedOn) }.maxOrNull()
 
   /** SQL's NOT LIKE 'typed|%' AND NOT LIKE 'alert|%', which ignore case. */
   private fun isExport(importKey: String): Boolean = !importKey.startsWith("typed|", ignoreCase = true) && !importKey.startsWith("alert|", ignoreCase = true)
 
-  private fun cadence(item: ScheduledItem): String = when {
+  internal fun cadence(item: ScheduledItem): String = when {
     item.pattern == PayPattern.Weekly -> "every week"
     item.pattern == PayPattern.Biweekly -> "every other week"
     item.pattern == PayPattern.Once -> "once"
