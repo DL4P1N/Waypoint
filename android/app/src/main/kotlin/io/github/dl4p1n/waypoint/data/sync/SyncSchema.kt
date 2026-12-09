@@ -94,6 +94,9 @@ class SyncField(json: JsonObject) {
       else -> null
     }
 
+  /** True when the PC has no column for this field (it holds the value), so only the phone ever sets it. */
+  val pcHasNone: Boolean = json["pc"] is JsonNull
+
   /** The embedded child table this field is kept in, if any. */
   val embedded: String? = json.text("embedded")
 

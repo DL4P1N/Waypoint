@@ -10,7 +10,7 @@ import org.junit.runners.Parameterized
  * the client side of session) fill these in and add the set to [built], which turns its tests on for good.
  */
 object SyncVectorRunner {
-  val built: Set<String> = setOf("hlc", "merge")
+  val built: Set<String> = setOf("hlc", "wire", "merge")
 
   /**
    * A set runs once it's built. Until then it's skipped as pending, so the suite stays green. To run them anyway and
@@ -24,6 +24,7 @@ object SyncVectorRunner {
   fun run(vector: SyncVectorCase): Unit =
     when (vector.set) {
       "hlc" -> HlcVectors.run(vector)
+      "wire" -> WireVectors.run(vector)
       "merge" -> MergeVectors.run(vector)
       else -> throw NotImplementedError("Not built yet: sync/${vector.file} ${vector.id} (${vector.name}). ${task(vector.set)} builds what it checks.")
     }

@@ -12,6 +12,10 @@ import io.github.dl4p1n.waypoint.data.session.SavedSpotDao
 import io.github.dl4p1n.waypoint.data.session.SavedSpotEntity
 import io.github.dl4p1n.waypoint.data.session.SessionDao
 import io.github.dl4p1n.waypoint.data.session.SessionEntity
+import io.github.dl4p1n.waypoint.data.sync.SyncClockEntity
+import io.github.dl4p1n.waypoint.data.sync.SyncFieldEntity
+import io.github.dl4p1n.waypoint.data.sync.SyncHeldEntity
+import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
 
 /**
  * Everything the app keeps, in one SQLite file on the phone. Nothing leaves it.
@@ -34,6 +38,10 @@ import io.github.dl4p1n.waypoint.data.session.SessionEntity
       TodoFilterEntity::class,
       NoteEntity::class,
       NoteFolderEntity::class,
+      SyncClockEntity::class,
+      SyncRowEntity::class,
+      SyncFieldEntity::class,
+      SyncHeldEntity::class,
       // Keep tombstones last, so clearing every table doesn't leave the others' tombstones behind.
       TombstoneEntity::class,
     ],
@@ -67,7 +75,7 @@ abstract class WaypointDatabase : RoomDatabase() {
   abstract fun noteFolders(): NoteFolderDao
 
   companion object {
-    const val VERSION = 6
+    const val VERSION = 7
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =
