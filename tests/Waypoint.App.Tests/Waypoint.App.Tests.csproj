@@ -22,6 +22,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Waypoint.App\Waypoint.App.csproj" />
     <ProjectReference Include="..\..\src\Waypoint.Core\Waypoint.Core.csproj" />
+    <!-- Built first, so the smoke test can start waypoint-mcp.exe from its own output folder. -->
+    <ProjectReference Include="..\..\src\Waypoint.Mcp\Waypoint.Mcp.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

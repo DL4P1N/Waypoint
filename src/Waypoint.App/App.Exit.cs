@@ -103,6 +103,9 @@ public partial class App
         {
             timer?.Stop();
         }
+
+        // No AI app call starts once closing has.
+        _aiApps?.Dispose();
     }
 
     /// <summary>
