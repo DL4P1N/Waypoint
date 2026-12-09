@@ -46,12 +46,20 @@ android {
     // The calendar rules shared with the PC app, packed as assets: rules.json and windows-zones.json.
     getByName("main") { assets.directories.add(rootDir.resolve("../shared/calendar/runtime").canonicalPath) }
     // JVM tests read the very same shared files the PC tests read, from the repo, not a copy.
-    getByName("test") { resources.directories.add(rootDir.resolve("../shared/calendar").canonicalPath) }
+    getByName("test") {
+      resources.directories.add(rootDir.resolve("../shared/calendar").canonicalPath)
+      // The sync contract shared with the PC (schema.json and vectors/), and Room's exported schemas for SyncSchemaTest.
+      resources.directories.add(rootDir.resolve("../sync").canonicalPath)
+      resources.directories.add("$projectDir/schemas")
+    }
   }
 
   testOptions {
     // The logic tests run on the JVM and never touch Android classes, so a stray call fails loudly.
     unitTests.isReturnDefaultValues = false
+    // Pending sync vectors run with -PsyncVectors=all, or a list such as hlc,wire,merge (see SyncVectorTest).
+    val syncVectors = providers.gradleProperty("syncVectors").getOrElse("")
+    unitTests.all { it.systemProperty("waypoint.syncVectors", syncVectors) }
   }
 }
 
