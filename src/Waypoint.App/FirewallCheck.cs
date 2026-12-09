@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Waypoint.App;
 
 /// <summary>What Windows Firewall makes of a phone reaching Waypoint (docs/sync-design.md 6.1).</summary>
-internal enum FirewallFinding
+public enum FirewallFinding
 {
     /// <summary>Nothing found in the way, or it couldn't be told.</summary>
     Fine,

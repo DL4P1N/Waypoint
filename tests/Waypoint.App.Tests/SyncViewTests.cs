@@ -1,0 +1,671 @@
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using Waypoint.App;
+using Waypoint.Core.Background;
+using Waypoint.Core.Capture;
+using Waypoint.Core.Remote;
+using Waypoint.Core.Schedule;
+using Waypoint.Core.Sync;
+using Waypoint.Core.Sync.Net;
+
+namespace Waypoint.App.Tests;
+
+/// <summary>
+/// Settings, Sync, the Pair a phone window, and the PC's side of the reminder hand-off (docs/sync-design.md 3, 6.1,
+/// 6.4), driven through the real listener's session code with a made-up phone. Nothing listens beyond loopback.
+/// </summary>
+public sealed class SyncViewTests : IDisposable
+{
+    private const string PhoneId = "1a2b3c4d5e6f708192a3b4c5d6e7f801";
+    private const string PhoneEpoch = "UFFSU1RVVldYWVpbXF1eXw";
+    private static readonly byte[] PhoneKey = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"waypoint-sync-ui-{Guid.NewGuid():N}");
+
+    public SyncViewTests() => Directory.CreateDirectory(_folder);
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private sealed class FakeIdle : IUserIdle
+    {
+        public TimeSpan? Idle { get; set; } = TimeSpan.FromSeconds(5);
+
+        public TimeSpan? IdleFor(DateTime now) => Idle;
+    }
+
+    private sealed class AwayServer : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new HttpRequestException("No route to host");
+    }
+
+    private PcSync Sync(UiTest ui, bool listens = false, PcPresence? presence = null, ISyncAdvertiser? advertiser = null) =>
+        new(_folder, ui.Database, listens, presence ?? new PcPresence(new FakeIdle(), watchLock: false), advertiser ?? new SilentAdvertiser(), action => action(),
+            keys: () => new SyncKeyFile(Path.Combine(_folder, SyncKeyFile.FileName), null))
+        {
+            ListenAddress = IPAddress.Loopback,
+            ListenPort = 0,
+        };
+
+    private static SettingsView Open(UiTest ui, PcSync? sync, bool onServer = false)
+    {
+        var view = new SettingsView { SyncFirewall = new FixedFirewall(FirewallFinding.Fine), ShowPairWindow = window => window.Show() };
+        var client = new ServerClient(new HttpClient(new AwayServer()) { BaseAddress = new Uri("http://server/") }, "token");
+        view.Connect(new ServerSettingsData(client), ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        view.ConnectSync(sync, onServer, ClassSchedule.Empty);
+        ui.Host(view);
+        view.Load();
+        view.ShowSection("sync");
+        ui.Pump();
+        return view;
+    }
+
+    private static void Until(UiTest ui, Func<bool> done)
+    {
+        for (var i = 0; i < 500 && !done(); i++)
+        {
+            ui.Pump();
+            Thread.Sleep(10);
+        }
+
+        Assert.True(done());
+    }
+
+    /// <summary>Waits for work that comes back to the window's thread, pumping it meanwhile.</summary>
+    private static void Wait(UiTest ui, Task task)
+    {
+        Until(ui, () => task.IsCompleted);
+        task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>The phone pairs with the code the window shows, the way the phone app does, on the listener's own session code.</summary>
+    private static SyncSession PairPhone(PcSync sync, string qr, string name = "Made up phone")
+    {
+        var invite = PairInvite.Parse(qr, DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Invite!;
+        var key = Base64Url.Decode(invite.Key)!;
+        var id = Base64Url.Decode(invite.Id)!;
+        var verifier = SyncCrypto.Verifier(PhoneKey);
+        var proof = SyncCrypto.PhoneProof(key, id, Base64Url.Decode(invite.Group)!, Base64Url.Decode(invite.Fingerprint)!, Convert.FromHexString(PhoneId), verifier);
+        var session = new SyncSession(sync.Service!.State);
+        var paired = session.Handle(new JsonObject
+        {
+            ["type"] = "pair",
+            ["protocol"] = 1,
+            ["device"] = PhoneId,
+            ["name"] = name,
+            ["kind"] = "phone",
+            ["verifier"] = Base64Url.Encode(verifier),
+            ["pairing"] = Base64Url.Encode(id),
+            ["proof"] = Base64Url.Encode(proof),
+        });
+        Assert.Equal("paired", paired.Answer!["type"]!.GetValue<string>());
+        return session;
+    }
+
+    private static JsonObject Hello(PcSync sync) => new()
+    {
+        ["type"] = "hello",
+        ["protocol"] = 1,
+        ["schema"] = 1,
+        ["device"] = PhoneId,
+        ["key"] = Base64Url.Encode(PhoneKey),
+        ["epoch"] = PhoneEpoch,
+        ["clock"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        ["yours"] = new JsonObject { ["epoch"] = "", ["seq"] = 0L },
+        ["members_version"] = sync.Service!.Identity.Members.Version,
+        ["app"] = "1.0",
+    };
+
+    /// <summary>A paired phone's short session to ask about reminders: hello, welcome, then the ask.</summary>
+    private static SyncSession LogIn(PcSync sync)
+    {
+        var session = new SyncSession(sync.Service!.State);
+        Assert.Equal("welcome", session.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
+        return session;
+    }
+
+    private static JsonObject Ask(string type, params (string Item, string At)[] reminders) => new()
+    {
+        ["type"] = type,
+        ["reminders"] = new JsonArray(reminders.Select(reminder => (JsonNode?)new JsonObject { ["item"] = reminder.Item, ["at"] = reminder.At }).ToArray()),
+    };
+
+    private PcSync Paired(UiTest ui, PcPresence? presence = null, bool listens = false)
+    {
+        var sync = Sync(ui, listens, presence);
+        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        var session = PairPhone(sync, sync.BeginPairing());
+        session.End();
+        Wait(ui, sync.EndPairingAsync());
+        return sync;
+    }
+
+    [Fact]
+    public void Sync_is_a_settings_section_found_by_its_words()
+    {
+        Assert.Equal("sync", SettingsView.Find("sync")?.Key);
+        Assert.Equal("sync", SettingsView.Find("pair")?.Key);
+        Assert.Equal("sync", SettingsView.Find("start over")?.Key);
+        Assert.Equal("budget", SettingsView.Find("bank sync")?.Key);
+        Assert.Equal("feedback", SettingsView.Sections[^1].Key);
+    }
+
+    [Fact]
+    public void In_server_mode_sync_says_it_isnt_available() => Ui.Run(ui =>
+    {
+        var view = Open(ui, null, onServer: true);
+
+        Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "SyncSection").Visibility);
+        Assert.Equal(SyncWords.ServerMode, UiTest.Named<TextBlock>(view, "SyncState").Text);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "SyncControls").Visibility);
+    });
+
+    [Fact]
+    public void Off_says_everything_stays_here_and_offers_pair_a_phone() => Ui.Run(ui =>
+    {
+        var view = Open(ui, Sync(ui, listens: true));
+
+        Assert.Equal("Sync is off. Waypoint keeps everything on this PC.", UiTest.Named<TextBlock>(view, "SyncState").Text);
+        Assert.Equal("Pair a phone", UiTest.Named<Button>(view, "SyncPair").Content);
+        Assert.Equal(PcSync.DefaultName, UiTest.Named<TextBox>(view, "SyncName").Text);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "SyncStartOverRow").Visibility);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<CheckBox>(view, "SyncDiscord").Visibility);
+        Assert.False(File.Exists(Path.Combine(_folder, SyncIdentity.FileName)));
+        Assert.False(ui.Database.SyncIsOn);
+    });
+
+    [Fact]
+    public void A_trial_run_says_it_doesnt_listen() => Ui.Run(ui =>
+    {
+        var view = Open(ui, Sync(ui, listens: false));
+
+        Assert.Equal($"{SyncWords.Off}\n\n{SyncWords.Trial}", UiTest.Named<TextBlock>(view, "SyncState").Text);
+    });
+
+    [Fact]
+    public void Pair_a_phone_turns_sync_on_with_the_name_and_shows_the_code_window() => Ui.Run(ui =>
+    {
+        var meeting = new ClassMeeting("Made up 101", "Room 4", [DayOfWeek.Monday], new TimeOnly(9, 0), new TimeOnly(10, 0));
+        var sync = Sync(ui, listens: false);
+        var view = new SettingsView { SyncFirewall = new FixedFirewall(FirewallFinding.Fine) };
+        PairPhoneWindow? shown = null;
+        view.ShowPairWindow = window =>
+        {
+            shown = window;
+            window.Show();
+        };
+        var client = new ServerClient(new HttpClient(new AwayServer()) { BaseAddress = new Uri("http://server/") }, "token");
+        view.Connect(new ServerSettingsData(client), ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        view.ConnectSync(sync, false, () => new ClassSchedule(DateOnly.MinValue, DateOnly.MaxValue, [meeting], []));
+        ui.Host(view);
+        view.ShowSection("sync");
+        ui.Pump();
+
+        UiTest.Named<TextBox>(view, "SyncName").Text = "  Made up desk ";
+        UiTest.Call(view, "OnPairPhoneClicked", view, new RoutedEventArgs());
+        Until(ui, () => shown is not null);
+
+        Assert.True(sync.IsOn);
+        Assert.Equal("Made up desk", sync.Name);
+        Assert.Equal("Made up 101", ClassSetup.Read(ui.Database)!.Classes!.Single().Course);
+        Assert.Equal(SyncWords.NoPhone, UiTest.Named<TextBlock>(view, "SyncState").Text.Split('\n')[0]);
+
+        var window = shown!;
+        try
+        {
+            Assert.Equal("On your phone, open Waypoint, go to Settings, then Sync with your PC, and scan this code.", UiTest.Named<TextBlock>(window, "Steps").Text);
+            Assert.Equal("This code works once, for the next 10 minutes.", UiTest.Named<TextBlock>(window, "Once").Text);
+            Assert.Equal(SyncWords.PairTrial, UiTest.Named<TextBlock>(window, "Network").Text);
+            Assert.NotNull(UiTest.Named<Image>(window, "Qr").Source);
+            Assert.Matches(@"^\d+:\d\d left\.$", UiTest.Named<TextBlock>(window, "Countdown").Text);
+            Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBox>(window, "Typed").Visibility);
+            Assert.True(sync.Service!.Pairing.AnyLive(DateTimeOffset.UtcNow));
+
+            // A trial run shows the code but never listens.
+            Assert.False(sync.IsListening);
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        ui.Pump();
+        Assert.False(sync.Service!.Pairing.AnyLive(DateTimeOffset.UtcNow));
+    });
+
+    [Fact]
+    public void Show_the_code_as_text_gives_sixteen_characters_and_the_window_says_when_it_runs_out() => Ui.Run(ui =>
+    {
+        var sync = Sync(ui);
+        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        var now = DateTimeOffset.UtcNow;
+        var window = new PairPhoneWindow(null, sync, new FixedFirewall(FirewallFinding.Fine), () => now);
+        window.Show();
+        try
+        {
+            Assert.Equal("10:00 left.", UiTest.Named<TextBlock>(window, "Countdown").Text);
+            UiTest.Call(window, "OnShowTextClicked", window, new RoutedEventArgs());
+            var typed = UiTest.Named<TextBox>(window, "Typed");
+            Assert.Equal(Visibility.Visible, typed.Visibility);
+            Assert.Matches(new Regex("^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$"), typed.Text);
+            Assert.NotNull(TypedCode.Parse(typed.Text));
+            Assert.Equal(SyncWords.TypedSteps, UiTest.Named<TextBlock>(window, "TypedSteps").Text);
+            Assert.Equal(Visibility.Collapsed, UiTest.Named<Button>(window, "ShowText").Visibility);
+
+            now = now.AddMinutes(3).AddSeconds(18);
+            window.Tick();
+            Assert.Equal("6:42 left.", UiTest.Named<TextBlock>(window, "Countdown").Text);
+
+            now = now.AddMinutes(7);
+            window.Tick();
+            Assert.Equal(SyncWords.RanOut, UiTest.Named<TextBlock>(window, "Countdown").Text);
+            Assert.Equal(Visibility.Collapsed, UiTest.Named<Border>(window, "QrFrame").Visibility);
+            Assert.Equal(Visibility.Visible, UiTest.Named<Button>(window, "NewCode").Visibility);
+
+            UiTest.Call(window, "OnNewCodeClicked", window, new RoutedEventArgs());
+            Assert.Equal("10:00 left.", UiTest.Named<TextBlock>(window, "Countdown").Text);
+            Assert.Equal(Visibility.Visible, UiTest.Named<Border>(window, "QrFrame").Visibility);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Theory]
+    [InlineData(FirewallFinding.Blocked, "Windows Firewall is blocking Waypoint. Open Windows Security, then Firewall & network protection, then Allow an app through firewall, and tick Private for Waypoint. Changing it needs an administrator's password on this PC.", "windowsdefender://network")]
+    [InlineData(FirewallFinding.PublicNetwork, "Windows treats this Wi-Fi as a public network, so it blocks your phone. If this is your home Wi-Fi, set it to Private in Settings, then Network & internet.", "ms-settings:network")]
+    public void Two_minutes_without_a_phone_checks_the_firewall_and_says_whats_in_the_way(FirewallFinding finding, string said, string opens) => Ui.Run(ui =>
+    {
+        var sync = Sync(ui, listens: true);
+        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        var now = DateTimeOffset.UtcNow;
+        var firewall = new FixedFirewall(finding);
+        var window = new PairPhoneWindow(null, sync, firewall, () => now);
+        var opened = new List<string>();
+        window.OpenTarget = opened.Add;
+        window.Show();
+        try
+        {
+            Assert.True(sync.IsListening);
+            Assert.Equal(SyncWords.PairFirewall, UiTest.Named<TextBlock>(window, "Network").Text);
+            Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(window, "Help").Visibility);
+
+            now = now.AddSeconds(119);
+            window.Tick();
+            Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(window, "Help").Visibility);
+
+            now = now.AddSeconds(2);
+            window.Tick();
+            Assert.Equal(said, UiTest.Named<TextBlock>(window, "Help").Text);
+            Assert.Equal(Visibility.Visible, UiTest.Named<TextBlock>(window, "Help").Visibility);
+            UiTest.Call(window, "OnOpenHelpClicked", window, new RoutedEventArgs());
+            Assert.Equal(opens, Assert.Single(opened));
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        ui.Pump();
+        Until(ui, () => !sync.IsListening);
+    });
+
+    [Fact]
+    public void Nothing_in_the_way_shows_no_firewall_help() => Ui.Run(ui =>
+    {
+        var sync = Sync(ui, listens: true);
+        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        var now = DateTimeOffset.UtcNow;
+        var window = new PairPhoneWindow(null, sync, new FixedFirewall(FirewallFinding.Fine), () => now);
+        window.Show();
+        now = now.AddMinutes(3);
+        window.Tick();
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(window, "Help").Visibility);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<Button>(window, "OpenHelp").Visibility);
+        window.Close();
+    });
+
+    [Fact]
+    public void A_phone_pairing_shows_in_the_window_and_on_the_page_with_its_row() => Ui.Run(ui =>
+    {
+        var sync = Sync(ui);
+        var view = Open(ui, sync);
+        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        var window = new PairPhoneWindow(null, sync, new FixedFirewall(FirewallFinding.Fine));
+        window.Show();
+        // The window drew this code; the phone scans the same one.
+        var session = PairPhone(sync, sync.Service!.NewQr());
+        ui.Pump();
+
+        Assert.Equal("Paired with Made up phone. Your phone and this PC now keep the same To do list, reminders and History.", UiTest.Named<TextBlock>(window, "Done").Text);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(window, "CodePanel").Visibility);
+        Assert.Equal("Done", UiTest.Named<Button>(window, "CloseButton").Content);
+        Assert.Equal("Made up phone", window.PairedPhone!.Name);
+
+        Assert.Equal("Paired with Made up phone. Your phone and this PC now keep the same To do list, reminders and History.", UiTest.Named<TextBlock>(view, "SyncState").Text.Split('\n')[0]);
+        var row = Assert.IsType<SettingsView.SyncPhoneRow>(Assert.Single(UiTest.Named<ItemsControl>(view, "SyncPhones").Items));
+        Assert.Equal("Made up phone · Not synced yet", row.Label);
+        Assert.Equal("Remove Made up phone", row.RemoveLabel);
+        Assert.Equal("Pair another phone", UiTest.Named<Button>(view, "SyncPair").Content);
+
+        // The first sync after pairing goes on in the same session, and the row says when.
+        Assert.Equal("welcome", session.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
+        session.Handle(new JsonObject { ["type"] = "bye" });
+        session.End();
+        ui.Pump();
+        row = Assert.IsType<SettingsView.SyncPhoneRow>(Assert.Single(UiTest.Named<ItemsControl>(view, "SyncPhones").Items));
+        Assert.Equal($"Made up phone · Synced at {DateTime.Now:h:mm tt}", row.Label);
+        Assert.Null(row.Note);
+        window.Close();
+    });
+
+    [Fact]
+    public void Rows_and_notes_say_when_it_synced_and_what_needs_fixing()
+    {
+        var now = new DateTime(2026, 12, 9, 16, 0, 0);
+        Assert.Equal("Pixel · Synced at 3:15 PM", SyncWords.Row("Pixel", new DateTimeOffset(new DateTime(2026, 12, 9, 15, 15, 0)), now));
+        Assert.Equal("Pixel · Synced yesterday at 3:15 PM", SyncWords.Row("Pixel", new DateTimeOffset(new DateTime(2026, 12, 8, 15, 15, 0)), now));
+        Assert.Equal("Pixel · Synced Dec 2 at 3:15 PM", SyncWords.Row("Pixel", new DateTimeOffset(new DateTime(2026, 12, 2, 15, 15, 0)), now));
+        Assert.Equal("This PC's clock and Pixel's are 7 minutes apart. Sync still works, but which change is newest may come out wrong until they agree. Turn on Set time automatically on both.",
+            SyncWords.Note("Pixel", new PhoneSeen(null, 7, null)));
+        Assert.Equal("This PC's clock and Pixel's are more than a day apart, so they won't sync until the clocks are right.",
+            SyncWords.Note("Pixel", new PhoneSeen(null, null, "clocks")));
+        Assert.Null(SyncWords.Note("Pixel", new PhoneSeen(null, null, null)));
+        Assert.Equal("Paired with Pixel and Made up tablet. Your phones and this PC now keep the same To do list, reminders and History.", SyncWords.Paired(["Pixel", "Made up tablet"]));
+    }
+
+    [Fact]
+    public void Remove_asks_then_cuts_the_phone_off_at_once() => Ui.Run(ui =>
+    {
+        var sync = Paired(ui);
+        var view = Open(ui, sync);
+        string? asked = null;
+        view.ConfirmSyncRemove = name =>
+        {
+            asked = name;
+            return true;
+        };
+
+        var row = Assert.IsType<SettingsView.SyncPhoneRow>(Assert.Single(UiTest.Named<ItemsControl>(view, "SyncPhones").Items));
+        UiTest.Call(view, "OnSyncPhoneRemoved", new Button { DataContext = row }, new RoutedEventArgs());
+        Until(ui, () => !sync.HasPhone);
+
+        Assert.Equal("Made up phone", asked);
+        Assert.Equal("Remove Made up phone?", SyncWords.RemoveQuestion("Made up phone"));
+        Assert.Equal("It stops syncing with this PC right away. What's already on the phone stays there. If the phone is lost, this is the way to cut it off.", SyncWords.RemoveDetail);
+        Assert.Empty(UiTest.Named<ItemsControl>(view, "SyncPhones").Items);
+        Assert.StartsWith(SyncWords.NoPhone, UiTest.Named<TextBlock>(view, "SyncState").Text);
+        Assert.Equal("Removed Made up phone. It doesn't sync with this PC any more.", UiTest.Named<TextBlock>(view, "SyncNote").Text);
+
+        // Its key no longer logs in.
+        var session = new SyncSession(sync.Service!.State);
+        Assert.Equal("refused", session.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
+    });
+
+    [Fact]
+    public void Start_over_asks_then_makes_a_new_group_with_every_phone_removed() => Ui.Run(ui =>
+    {
+        var sync = Paired(ui);
+        var view = Open(ui, sync);
+        var group = sync.Service!.Identity.Group;
+        var asked = 0;
+        view.ConfirmSyncStartOver = () =>
+        {
+            asked++;
+            return asked > 1;
+        };
+
+        UiTest.Call(view, "OnSyncStartOverClicked", view, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Equal(group, sync.Service.Identity.Group);
+
+        UiTest.Call(view, "OnSyncStartOverClicked", view, new RoutedEventArgs());
+        Until(ui, () => sync.Service.Identity.Group != group);
+        Assert.False(sync.HasPhone);
+        Assert.Equal("Started over. Pair each phone again to sync with it.", UiTest.Named<TextBlock>(view, "SyncNote").Text);
+        Assert.Equal("Start over? Every paired phone and server stops syncing until you pair it again. Nothing is deleted.", $"{SyncWords.StartOverQuestion} {SyncWords.StartOverDetail}");
+    });
+
+    [Fact]
+    public void Renaming_the_pc_reaches_the_member_list() => Ui.Run(ui =>
+    {
+        var sync = Paired(ui);
+        var view = Open(ui, sync);
+
+        UiTest.Named<TextBox>(view, "SyncName").Text = "Made up study PC";
+        UiTest.Call(view, "OnSyncNameSaved", view, new RoutedEventArgs());
+
+        Assert.Equal("Made up study PC", sync.Name);
+        Assert.Equal("Made up study PC", sync.Service!.Identity.Self!.Name);
+        Assert.Equal("Saved. Your phone sees the new name at its next sync.", UiTest.Named<TextBlock>(view, "SyncNote").Text);
+
+        UiTest.Named<TextBox>(view, "SyncName").Text = "   ";
+        UiTest.Call(view, "OnSyncNameSaved", view, new RoutedEventArgs());
+        Assert.Equal("Give this PC a name, like Desk PC.", UiTest.Named<TextBlock>(view, "SyncNote").Text);
+        Assert.Equal("Made up study PC", sync.Name);
+    });
+
+    [Fact]
+    public void The_discord_choice_is_kept_on_this_pc() => Ui.Run(ui =>
+    {
+        var view = Open(ui, Paired(ui));
+        var box = UiTest.Named<CheckBox>(view, "SyncDiscord");
+        Assert.True(box.IsChecked);
+
+        box.IsChecked = false;
+        UiTest.Call(view, "OnSyncDiscordClicked", box, new RoutedEventArgs());
+        Assert.Equal("1", ui.Database.GetPreference(WaypointWorker.PhoneOnlyPreference));
+        Assert.Equal("Reminders show on this PC and your phone, not Discord.", UiTest.Named<TextBlock>(view, "SyncNote").Text);
+
+        box.IsChecked = true;
+        UiTest.Call(view, "OnSyncDiscordClicked", box, new RoutedEventArgs());
+        Assert.Equal("0", ui.Database.GetPreference(WaypointWorker.PhoneOnlyPreference));
+        Assert.Equal("Your phone will ring for reminders now. Keep sending them to Discord too?", SyncWords.DiscordQuestion);
+        Assert.Equal(("Keep Discord", "Phone only"), (SyncWords.KeepDiscord, SyncWords.PhoneOnly));
+    });
+
+    [Theory]
+    [InlineData(5, false, "pc", true)]
+    [InlineData(119, false, "pc", true)]
+    [InlineData(121, false, "phone", false)]
+    [InlineData(5, true, "phone", false)]
+    public void A_ring_answers_pc_only_with_input_in_the_last_two_minutes_and_not_locked(int idleSeconds, bool locked, string answer, bool shows) => Ui.Run(ui =>
+    {
+        var idle = new FakeIdle { Idle = TimeSpan.FromSeconds(idleSeconds) };
+        var shown = new List<RingRequest>();
+        var presence = new PcPresence(idle, watchLock: false) { Locked = locked, ShowCards = shown.AddRange };
+        var sync = Paired(ui, presence);
+
+        var rang = LogIn(sync).Handle(Ask("ring", ("1a000000-0000-4000-8000-0000000000aa", "2026-12-09T16:00:00"))).Answer!;
+
+        Assert.Equal(answer, rang["answer"]!.GetValue<string>());
+        Assert.Equal(shows, rang["in_use"]!.GetValue<bool>());
+        Assert.Equal(idleSeconds, rang["idle_seconds"]!.GetValue<long>());
+        Assert.Equal(shows ? 1 : 0, shown.Count);
+    });
+
+    [Fact]
+    public void Checks_hear_showing_while_the_card_is_up_and_answered_once_its_button_was_pressed() => Ui.Run(ui =>
+    {
+        var presence = new PcPresence(new FakeIdle(), watchLock: false);
+        var sync = Paired(ui, presence);
+        var shown = new RingReminder("1a000000-0000-4000-8000-0000000000aa", "2026-12-09T16:00:00");
+        var other = ("1a000000-0000-4000-8000-0000000000bb", "2026-12-09T16:00:00");
+
+        presence.CardShown(shown);
+        var check = LogIn(sync).Handle(Ask("check", (shown.Item, shown.At), other)).Answer!;
+        Assert.Equal(["showing", "not_showing"], check["each"]!.AsArray().Select(word => word!.GetValue<string>()));
+
+        presence.CardClosed(shown, answered: true);
+        check = LogIn(sync).Handle(Ask("check", (shown.Item, shown.At))).Answer!;
+        Assert.Equal("answered", Assert.Single(check["each"]!.AsArray())!.GetValue<string>());
+
+        presence.CardClosed(shown, answered: false);
+        check = LogIn(sync).Handle(Ask("check", (shown.Item, shown.At))).Answer!;
+        Assert.Equal("not_showing", Assert.Single(check["each"]!.AsArray())!.GetValue<string>());
+    });
+
+    [Fact]
+    public void A_card_closes_when_a_merged_change_from_the_phone_answers_it() => Ui.Run(ui =>
+    {
+        var presence = new PcPresence(new FakeIdle(), watchLock: false);
+        var sync = Paired(ui, presence);
+        var at = DateTime.Now.AddMinutes(5);
+        ui.Database.CompleteCapture(ui.Database.AddCapture("Made up errand"),
+            [new SortedItem(ItemKind.Task, "Made up errand", DateOnly.FromDateTime(at), null, Reminders: [new PlannedReminder(at, null)])]);
+        var due = Assert.Single(ui.Database.GetDueReminders(at.AddMinutes(1)));
+        var cards = new OpenReminderCards(ui.Database, presence, () => sync.IsOn, () => sync.HasPhone);
+        var window = new ReminderWindow(due, "Done", 10, () => { }, () => { });
+        cards.Track(window, due);
+        window.Show();
+        var uid = ui.Database.ItemUid(due.Item.Id)!;
+        var key = new RingReminder(uid, due.RemindAt!);
+        Assert.Equal(ReminderState.Showing, presence.StateOf(key));
+
+        // A merge that only clears the reminder, as the phone does when it asks this PC to show it, leaves it up.
+        Merge(sync, uid, record => record.Groups["schedule"].Value["reminders"] = new JsonArray());
+        Assert.Equal(0, cards.CloseAnswered());
+        Assert.True(window.IsVisible);
+
+        // Done on the phone closes it, as answered.
+        Merge(sync, uid, record => record.Groups["close"].Value["done"] = true);
+        Assert.Equal(1, cards.CloseAnswered());
+        ui.Pump();
+        Assert.False(window.IsVisible);
+        Assert.True(window.Answered);
+        Assert.Equal(0, cards.Count);
+        Assert.Equal(ReminderState.Answered, presence.StateOf(key));
+    });
+
+    [Fact]
+    public void Not_now_on_the_phone_closes_the_card_too() => Ui.Run(ui =>
+    {
+        var sync = Paired(ui);
+        var at = DateTime.Now.AddMinutes(5);
+        ui.Database.CompleteCapture(ui.Database.AddCapture("Made up call"),
+            [new SortedItem(ItemKind.Task, "Made up call", DateOnly.FromDateTime(at), null, Reminders: [new PlannedReminder(at, null)])]);
+        var due = Assert.Single(ui.Database.GetDueReminders(at.AddMinutes(1)));
+        var cards = new OpenReminderCards(ui.Database, null, () => sync.IsOn, () => sync.HasPhone);
+        var window = new ReminderWindow(due, "Done", 10, () => { }, () => { });
+        cards.Track(window, due);
+        window.Show();
+
+        var later = at.AddMinutes(10).ToString("yyyy-MM-ddTHH:mm:ss");
+        Merge(sync, ui.Database.ItemUid(due.Item.Id)!, record => record.Groups["schedule"].Value["reminders"] = new JsonArray(new JsonObject { ["at"] = later, ["message"] = null, ["follow_up"] = false }));
+        Assert.Equal(1, cards.CloseAnswered());
+        ui.Pump();
+        Assert.False(window.IsVisible);
+    });
+
+    [Fact]
+    public void With_a_phone_paired_a_card_is_quiet_while_nobody_is_here() => Ui.Run(ui =>
+    {
+        var idle = new FakeIdle { Idle = TimeSpan.FromMinutes(10) };
+        var presence = new PcPresence(idle, watchLock: false);
+        var hasPhone = false;
+        var cards = new OpenReminderCards(ui.Database, presence, () => true, () => hasPhone);
+
+        Assert.True(cards.SoundAllowed);
+        hasPhone = true;
+        Assert.False(cards.SoundAllowed);
+        idle.Idle = TimeSpan.FromSeconds(30);
+        Assert.True(cards.SoundAllowed);
+        presence.Locked = true;
+        Assert.False(cards.SoundAllowed);
+    });
+
+    [Fact]
+    public void A_trial_run_never_listens_or_advertises_even_when_paired() => Ui.Run(ui =>
+    {
+        var advertiser = new SilentAdvertiser();
+        var sync = Sync(ui, listens: false, advertiser: advertiser);
+        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        var session = PairPhone(sync, sync.BeginPairing());
+        session.End();
+        sync.NewTypedCode();
+        Assert.False(sync.IsListening);
+        Assert.Null(advertiser.Current);
+
+        // Opened again, as at the next start, with a phone paired.
+        var again = Sync(ui, listens: false, advertiser: advertiser);
+        again.OpenIfOn();
+        Assert.True(again.HasPhone);
+        Assert.False(again.IsListening);
+        Assert.Null(advertiser.Current);
+        Assert.False(TrialRun.From(_folder, name => name == TrialRun.TrialVariable ? "1" : null).Listens);
+        Assert.True(TrialRun.Off.Listens);
+    });
+
+    [Fact]
+    public void A_paired_pc_listens_and_advertises_its_group_and_a_live_typed_code() => Ui.Run(ui =>
+    {
+        var advertiser = new SilentAdvertiser();
+        var first = Sync(ui, listens: false);
+        first.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        PairPhone(first, first.BeginPairing()).End();
+
+        var sync = Sync(ui, listens: true, advertiser: advertiser);
+        sync.OpenIfOn();
+        try
+        {
+            Assert.True(sync.IsListening);
+            var advert = advertiser.Current!;
+            Assert.Equal($"Waypoint {sync.Service!.Identity.Device[..4]}", advert.Instance);
+            Assert.Equal(sync.Service.Port, advert.Port);
+            Assert.Equal(["v=1", $"g={SyncCrypto.GroupHash(Base64Url.Decode(sync.Service.Identity.Group))}"], advert.Text.Select(pair => $"{pair.Key}={pair.Value}"));
+
+            sync.BeginPairing();
+            sync.NewTypedCode();
+            Assert.Contains(advertiser.Current!.Text, pair => pair.Key == "t");
+
+            Wait(ui, sync.EndPairingAsync());
+            Assert.DoesNotContain(advertiser.Current!.Text, pair => pair.Key == "t");
+            Assert.True(sync.IsListening);
+        }
+        finally
+        {
+            Wait(ui, sync.StopAsync());
+        }
+
+        Assert.Null(advertiser.Current);
+    });
+
+    [Fact]
+    public void The_real_firewall_check_reads_without_changing_anything()
+    {
+        // Reading rules needs no administrator; a program with no rules at all is never called blocked.
+        Assert.True(Enum.IsDefined(WindowsFirewallCheck.ForThisApp().Check()));
+        Assert.NotEqual(FirewallFinding.Blocked, new WindowsFirewallCheck(@"C:\Made up
+othing.exe").Check());
+    }
+
+    /// <summary>The phone's version of an item: its record here, changed, stamped a moment later by the phone.</summary>
+    private static void Merge(PcSync sync, string uid, Action<SyncRecord> change)
+    {
+        var store = sync.Store!;
+        var page = store.ReadFeed("someone else", new SyncCursor(store.Epoch, 0), 500, 1 << 20);
+        var mine = page.Records.Last(record => record.Table == "items" && record.Uid == uid);
+        var json = SyncJson.ToJson(mine);
+        var record = SyncJson.FromJson(json);
+        change(record);
+        var stamp = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 1000:D13}-0000-{PhoneId[..8]}";
+        var groups = record.Groups.ToDictionary(group => group.Key, group => group.Value with { Stamp = stamp });
+        store.Stage(PhoneId, [record with { Groups = groups }]);
+        var merged = store.MergeStaged(PhoneId, new SyncCursor(PhoneEpoch, 1), DateTimeOffset.UtcNow);
+        Assert.Null(merged.Refused);
+    }
+}
