@@ -60,12 +60,11 @@ public static class AiJson
     }
 
     /// <summary>
-    /// Null when <paramref name="json"/> fits <paramref name="schema"/>, otherwise a short problem to send back.
-    /// For now this checks the answer is a JSON object; the in-house checker for the schema subset in
-    /// docs/ai-plan.md 3.4 (T1) plugs in here.
+    /// Null when <paramref name="json"/> fits <paramref name="schema"/>, otherwise a short problem to send back. The
+    /// checker is the in-house one for the schema subset in docs/ai-plan.md 3.4.
     /// </summary>
     public static string? Check(JsonElement json, string schema) =>
-        json.ValueKind == JsonValueKind.Object ? null : "the answer wasn't a JSON object";
+        json.ValueKind == JsonValueKind.Object ? AiSchema.Validate(json, schema) : "the answer wasn't a JSON object";
 
     private static async Task<T> OnceAsync<T>(IAiRunner runner, AiRequest request, Func<JsonElement, T> read, CancellationToken cancellationToken)
     {

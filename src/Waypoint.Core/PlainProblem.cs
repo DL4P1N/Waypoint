@@ -41,7 +41,7 @@ public static class PlainProblem
         HttpRequestException => "The connection didn't go through.",
         TimeoutException or TaskCanceledException => "It took too long.",
         Win32Exception => "Windows couldn't open what it needed.",
-        Ai.AiOffException => exception.Message,
+        Ai.AiOffException or Ai.AiProviderException => exception.Message,
         Ai.AiInvalidReplyException => "What came back couldn't be read.",
         InvalidOperationException when IsSignedOut(exception.Message) => "Claude isn't signed in.",
         InvalidOperationException when exception.Message.StartsWith("Claude Code", StringComparison.Ordinal) => "Claude couldn't be reached just now.",

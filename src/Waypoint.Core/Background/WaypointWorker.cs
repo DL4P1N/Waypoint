@@ -132,7 +132,7 @@ public sealed partial class WaypointWorker
 
         // AI is off on a new install. One from before AI was optional is switched to the Claude plan once, as it was.
         AiSwitchOn.RunOnce(database);
-        Ai = new AiGate(database, new AiRunners(dataDirectory, new AiKeys(parts.TokenStore, dataDirectory), parts.Http), _clock);
+        Ai = new AiGate(database, new AiRunners(dataDirectory, new AiKeys(parts.TokenStore, dataDirectory), parts.Http, database), _clock);
         var sorter = new AiSorter(Ai);
         Captures = new CaptureService(database, parts.CaptureSorter ?? sorter, Schedule, BedtimeSchedule, _clock);
         Views = new PinnedViews(database);
