@@ -1,0 +1,291 @@
+package io.github.dl4p1n.waypoint.data.sync
+
+import java.time.ZoneId
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+
+/** A column of one of the phone's tables. [type] is SQLite's (TEXT, INTEGER, REAL). */
+data class PhoneColumn(val name: String, val type: String, val notNull: Boolean, val default: String?)
+
+/**
+ * The phone's database as the sync codec sees it: plain rows of plain values (Long, String, Double or null), found
+ * and changed by column equality. Room's SupportSQLiteDatabase stands behind it on the phone, and a map in the JVM
+ * tests, so both run the same codec.
+ */
+interface PhoneDb {
+  fun select(table: String, where: Map<String, Any?>): List<Map<String, Any?>>
+
+  fun insert(table: String, values: Map<String, Any?>): Long
+
+  fun update(table: String, where: Map<String, Any?>, values: Map<String, Any?>)
+
+  fun delete(table: String, where: Map<String, Any?>)
+
+  /** Inserts, or replaces the row with the same primary key. */
+  fun replace(table: String, values: Map<String, Any?>)
+
+  fun columns(table: String): List<PhoneColumn>
+}
+
+/**
+ * Turns the phone's rows and sync state into records and back (docs/sync-design.md 1.2 to 1.5, sync/schema.json):
+ * columns the phone has go in its tables, everything else in sync_fields.held, records it can't show whole in
+ * sync_held. Ids become uids on the way out and back again on the way in. [zone] is the phone's own, for
+ * notes.created_at. [device] is this phone's 8 hex stamp device: a field only the phone has (pc: null) is sent while it
+ * holds a value or when this phone made the group's latest change, so a PC that never had it isn't sent a null it
+ * didn't ask for. One the PC sent back empty is marked in held, so it reads back as it came.
+ */
+class PhoneCodec(private val schema: SyncSchema, private val zone: ZoneId, private val db: PhoneDb, private val device: String?) {
+
+  /** Every record the phone knows, with the peer each came from, and what sync_held keeps waiting. */
+  fun readAll(): Pair<Map<String, KnownRecord>, Map<String, HeldRecord>> {
+    val known = LinkedHashMap<String, KnownRecord>()
+    for (row in db.select("sync_rows", emptyMap())) {
+      val table = row["table_name"] as String
+      val uid = row["uid"] as String
+      read(table, uid)?.let { known["$table/$uid"] = KnownRecord(it, row["via"] as String?) }
+    }
+    val held = LinkedHashMap<String, HeldRecord>()
+    for (row in db.select("sync_held", emptyMap())) {
+      val record = SyncJson.parse(row["record"] as String)
+      val k = "${record.table}/${record.uid}"
+      val waitingFor = row["waiting_for"] as String?
+      if (waitingFor == null) {
+        known.putIfAbsent(k, KnownRecord(record, null))
+        held[k] = HeldRecord(record, null)
+      } else held[k] = HeldRecord(record, waitingFor)
+    }
+    return known to held
+  }
+
+  /** One record as the phone keeps it, or null when the phone doesn't know it. */
+  fun read(table: String, uid: String): SyncRecord? {
+    val spec = schema.table(table) ?: return null
+    val key = mapOf("table_name" to table, "uid" to uid)
+    val sr = db.select("sync_rows", key).firstOrNull()
+    val heldWhole = db.select("sync_held", key).firstOrNull()?.takeIf { it["waiting_for"] == null }
+    if (sr?.get("gone") != null) return SyncRecord(table, uid, sr["born"] as String, sr["gone"] as String, emptyMap())
+    if (heldWhole != null) return SyncJson.parse(heldWhole["record"] as String)
+    if (sr == null) return null
+    val born = sr["born"] as String
+    val (phoneTable, route) = locate(spec, uid) ?: return null
+    val row = db.select(phoneTable, mapOf("uid" to uid)).first()
+    val columns = db.columns(phoneTable).map { it.name }.toSet()
+    val fields = db.select("sync_fields", key).associateBy { it["grp"] as String }
+    val heldAll = fields.values.mapNotNull { heldOf(it) }.fold(emptyMap<String, JsonElement>()) { acc, h -> acc + h }
+    val groups = LinkedHashMap<String, SyncGroup>()
+    for (g in spec.groups) {
+      val f = fields[g.name]
+      val held = heldOf(f).orEmpty()
+      val values = LinkedHashMap<String, JsonElement>()
+      var fromRow = false
+      for (field in g.fields) {
+        if (route != null && g.name == "kind") {
+          values[field.name] = JsonPrimitive(route.kinds.first())
+          fromRow = true
+          continue
+        }
+        val column = columnFor(spec, route, field, columns)
+        val embedded = if (route == null) embeddedOnPhone(spec, field) else null
+        when {
+          column != null -> {
+            val stamp = f?.get("stamp") as String? ?: born
+            if (field.pcHasNone && row[column] == null && stamp.substringAfterLast('-') != device && field.name !in held) continue
+            val wire = toWire(spec, route, field, row[column], heldAll)
+            values[field.name] = if (field.isReference && wire is JsonNull && field.name in held) held.getValue(field.name) else wire
+            fromRow = true
+          }
+          embedded != null -> {
+            values[field.name] = readEmbedded(embedded, row["id"] as Long)
+            fromRow = true
+          }
+          field.name in held -> values[field.name] = held.getValue(field.name)
+        }
+      }
+      if (!fromRow && held.isEmpty()) continue
+      groups[g.name] = SyncGroup(f?.get("stamp") as String? ?: born, f?.get("base") as String?, JsonObject(values))
+    }
+    return SyncRecord(table, uid, born, null, groups)
+  }
+
+  /**
+   * Writes a record as the phone keeps it: its row (or none, once deleted or when it's held whole), its sync_rows
+   * entry with [seq] and [via], and sync_fields for each group changed since birth or with held values. A row's
+   * changed_at is set from the record's newest stamp, so it reads the same on every device.
+   */
+  fun write(record: SyncRecord, seq: Long, via: String?, shown: Boolean) {
+    val spec = schema.table(record.table) ?: error("${record.table} isn't in sync/schema.json")
+    val key = mapOf("table_name" to record.table, "uid" to record.uid)
+    db.delete("sync_held", key)
+    db.delete("sync_fields", key)
+    val newest = SyncJson.newest(record)
+    db.replace("sync_rows", key + mapOf("born" to record.born, "hlc" to newest, "gone" to record.gone, "seq" to seq, "via" to via))
+    if (record.gone != null || !shown) {
+      removeRows(spec, record.uid, keep = null)
+      if (record.gone == null) db.replace("sync_held", key + mapOf("record" to SyncJson.text(record), "waiting_for" to null))
+      return
+    }
+    val kind = SyncMerger.text(record.groups["kind"]?.value?.get("kind"))
+    val route = spec.androidRoutes.firstOrNull { kind in it.kinds }
+    val phoneTable = route?.table ?: spec.android ?: error("${record.table} has no phone table")
+    removeRows(spec, record.uid, keep = phoneTable)
+    val columns = db.columns(phoneTable).associateBy { it.name }
+    val existing = db.select(phoneTable, mapOf("uid" to record.uid)).firstOrNull()
+    val flat = SyncMerger.flat(record)
+    val values = LinkedHashMap<String, Any?>()
+    val heldByGroup = LinkedHashMap<String, LinkedHashMap<String, JsonElement>>()
+    var embeddedList: Pair<SyncTable.Embedded, JsonArray>? = null
+    for (g in spec.groups) {
+      val group = record.groups[g.name]
+      for (field in g.fields) {
+        if (route != null && g.name == "kind") continue
+        val present = group != null && field.name in group.value
+        val wire = group?.value?.get(field.name)
+        val column = columnFor(spec, route, field, columns.keys)
+        val embedded = if (route == null) embeddedOnPhone(spec, field) else null
+        when {
+          embedded != null -> if (present) embeddedList = embedded to (wire as? JsonArray ?: JsonArray(emptyList()))
+          column == null -> if (present) heldByGroup.getOrPut(g.name) { LinkedHashMap() }[field.name] = wire!!
+          !present -> if (existing == null) defaultFor(field, columns.getValue(column))?.let { values[column] = it.value }
+          field.pcHasNone && wire is JsonNull && group.stamp.substringAfterLast('-') != device -> {
+            // The PC sent the phone's own field back empty: say so, so it reads back as sent.
+            heldByGroup.getOrPut(g.name) { LinkedHashMap() }[field.name] = JsonNull
+            values[column] = null
+          }
+          field.isReference -> {
+            val id = resolve(field, wire, flat)
+            if (id == null && wire !is JsonNull) heldByGroup.getOrPut(g.name) { LinkedHashMap() }[field.name] = wire!!
+            values[column] = id
+          }
+          else -> values[column] = toDb(route, field, wire)
+        }
+      }
+    }
+    values["uid"] = record.uid
+    if ("changed_at" in columns) values["changed_at"] = WireValues.instantOf(Stamp.wallOf(newest))
+    val rowId: Long
+    if (existing == null) {
+      for (c in columns.values) if (c.notNull && c.name !in values && c.name != "id" && c.default == null) values[c.name] = blank(c)
+      rowId = db.insert(phoneTable, values)
+    } else {
+      // An update that changes nothing is left out, so the row's own stamp trigger doesn't take it for a new change.
+      if (values.any { (k, v) -> existing[k] != v }) db.update(phoneTable, mapOf("uid" to record.uid), values)
+      rowId = existing["id"] as Long
+    }
+    embeddedList?.let { (spec2, list) -> writeEmbedded(spec2, rowId, list, values["changed_at"]) }
+    for (g in spec.groups) {
+      val group = record.groups[g.name] ?: continue
+      val held = heldByGroup[g.name]
+      if (group.stamp == record.born && group.base == null && held.isNullOrEmpty()) continue
+      db.replace("sync_fields", key + mapOf("grp" to g.name, "stamp" to group.stamp, "base" to group.base, "held" to held?.takeIf { it.isNotEmpty() }?.let { text(JsonObject(it)) }))
+    }
+  }
+
+  /** Keeps a record that waits for its parent [waitingFor] in sync_held, out of the phone's own tables. */
+  fun writeWaiting(record: SyncRecord, waitingFor: String) {
+    db.replace("sync_held", mapOf("table_name" to record.table, "uid" to record.uid, "record" to SyncJson.text(record), "waiting_for" to waitingFor))
+  }
+
+  fun dropHeld(table: String, uid: String) = db.delete("sync_held", mapOf("table_name" to table, "uid" to uid))
+
+  /** The phone table a record's row is in, and the route that put it there. */
+  fun locate(spec: SyncTable, uid: String): Pair<String, SyncTable.Route?>? {
+    spec.android?.let { if (db.select(it, mapOf("uid" to uid)).isNotEmpty()) return it to null }
+    for (route in spec.androidRoutes) if (db.select(route.table, mapOf("uid" to uid)).isNotEmpty()) return route.table to route
+    return null
+  }
+
+  private fun removeRows(spec: SyncTable, uid: String, keep: String?) {
+    for (table in listOfNotNull(spec.android) + spec.androidRoutes.map { it.table }) {
+      if (table == keep) continue
+      val row = db.select(table, mapOf("uid" to uid)).firstOrNull() ?: continue
+      if (table == spec.android) for (e in spec.embedded) e.androidParentKey?.let { db.delete(e.name, mapOf(it to row["id"])) }
+      db.delete(table, mapOf("id" to row["id"]))
+    }
+  }
+
+  private fun columnFor(spec: SyncTable, route: SyncTable.Route?, field: SyncField, columns: Set<String>): String? {
+    val column = if (route != null) route.columns[field.name] else if (field.embedded != null) null else field.androidColumn
+    return column?.takeIf { it in columns }
+  }
+
+  private fun embeddedOnPhone(spec: SyncTable, field: SyncField): SyncTable.Embedded? =
+    field.embedded?.let { name -> spec.embedded.firstOrNull { it.name == name && it.androidParentKey != null } }
+
+  private fun readEmbedded(e: SyncTable.Embedded, parentId: Long): JsonArray {
+    val rows = db.select(e.name, mapOf(e.androidParentKey!! to parentId)).filter { row -> e.androidLocalRows.none { (c, v) -> (row[c] as? Long) == v } }
+    return WireValues.sortReminders(rows.map { row -> JsonObject(e.elements.associate { el -> el.name to WireValues.toWire(el.type, row[el.androidColumn ?: el.name]) }) })
+  }
+
+  private fun writeEmbedded(e: SyncTable.Embedded, parentId: Long, list: JsonArray, changedAt: Any?) {
+    val parentKey = e.androidParentKey!!
+    if (readEmbedded(e, parentId) == WireValues.sortReminders(list.map { it.jsonObject })) return
+    val ours = e.androidLocalRows.mapValues { 0L }
+    db.delete(e.name, mapOf(parentKey to parentId) + ours)
+    for (element in list) {
+      val o = element.jsonObject
+      val row = LinkedHashMap<String, Any?>()
+      row[parentKey] = parentId
+      for (el in e.elements) row[el.androidColumn ?: el.name] = WireValues.toDb(el.type, o[el.name] ?: el.default)
+      row["uid"] = ""
+      row["changed_at"] = changedAt
+      db.insert(e.name, row + ours)
+    }
+  }
+
+  private fun toWire(spec: SyncTable, route: SyncTable.Route?, field: SyncField, db: Any?, heldAll: Map<String, JsonElement>): JsonElement =
+    when {
+      route != null && field.name == "created_at" && field.type == "instant" -> db?.let { JsonPrimitive(WireValues.localToInstant(it.toString(), zone)) } ?: JsonNull
+      field.type == "history_reminders" -> WireValues.historyRemindersToWire(db as String?)
+      field.isReference -> {
+        val id = db as? Long
+        if (id == null) JsonNull else phoneTargets(field, heldAll).firstNotNullOfOrNull { t -> this.db.select(t, mapOf("id" to id)).firstOrNull()?.get("uid") as String? }?.let(::JsonPrimitive) ?: JsonNull
+      }
+      else -> WireValues.toWire(field.type, db)
+    }
+
+  private fun toDb(route: SyncTable.Route?, field: SyncField, wire: JsonElement?): Any? =
+    when {
+      route != null && field.name == "created_at" && field.type == "instant" -> SyncMerger.text(wire)?.let { WireValues.instantToLocal(it, zone) }
+      route != null && field.name == "body" -> SyncMerger.text(wire) ?: ""
+      field.type == "history_reminders" -> WireValues.historyRemindersToDb(wire)
+      else -> WireValues.toDb(field.type, wire)
+    }
+
+  /** The phone tables a reference may point into, given the record's values (History's source picks items). */
+  private fun phoneTargets(field: SyncField, values: Map<String, JsonElement>): List<String> =
+    field.targets(values).mapNotNull { schema.table(it)?.android }
+
+  private fun resolve(field: SyncField, wire: JsonElement?, values: Map<String, JsonElement>): Long? {
+    val uid = SyncMerger.text(wire) ?: return null
+    return phoneTargets(field, values).firstNotNullOfOrNull { t -> db.select(t, mapOf("uid" to uid)).firstOrNull()?.get("id") as Long? }
+  }
+
+  private class Value(val value: Any?)
+
+  private fun defaultFor(field: SyncField, column: PhoneColumn): Value? =
+    when {
+      field.default != null -> Value(WireValues.toDb(field.type, field.default))
+      column.default != null -> null
+      column.notNull -> Value(blank(column))
+      else -> Value(null)
+    }
+
+  private fun blank(c: PhoneColumn): Any = if (c.type.equals("INTEGER", true)) 0L else if (c.type.equals("REAL", true)) 0.0 else ""
+
+  private fun heldOf(row: Map<String, Any?>?): Map<String, JsonElement>? = (row?.get("held") as String?)?.let { Json.parseToJsonElement(it).jsonObject }
+
+  private fun text(o: JsonObject): String = SyncJson.json.encodeToString(JsonElement.serializer(), o)
+
+  companion object {
+    /** A held value written for tests and logs, the way sync_fields keeps it. */
+    fun heldJson(values: Map<String, JsonElement>): String = SyncJson.json.encodeToString(JsonElement.serializer(), buildJsonObject { values.forEach { (k, v) -> put(k, v) } })
+  }
+}

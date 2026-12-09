@@ -12,6 +12,12 @@ import io.github.dl4p1n.waypoint.data.session.SavedSpotDao
 import io.github.dl4p1n.waypoint.data.session.SavedSpotEntity
 import io.github.dl4p1n.waypoint.data.session.SessionDao
 import io.github.dl4p1n.waypoint.data.session.SessionEntity
+import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
+import io.github.dl4p1n.waypoint.data.sync.SyncClockEntity
+import io.github.dl4p1n.waypoint.data.sync.SyncTriggers
+import io.github.dl4p1n.waypoint.data.sync.SyncFieldEntity
+import io.github.dl4p1n.waypoint.data.sync.SyncHeldEntity
+import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
 
 /**
  * Everything the app keeps, in one SQLite file on the phone. Nothing leaves it.
@@ -34,6 +40,10 @@ import io.github.dl4p1n.waypoint.data.session.SessionEntity
       TodoFilterEntity::class,
       NoteEntity::class,
       NoteFolderEntity::class,
+      SyncClockEntity::class,
+      SyncRowEntity::class,
+      SyncFieldEntity::class,
+      SyncHeldEntity::class,
       // Keep tombstones last, so clearing every table doesn't leave the others' tombstones behind.
       TombstoneEntity::class,
     ],
@@ -67,21 +77,23 @@ abstract class WaypointDatabase : RoomDatabase() {
   abstract fun noteFolders(): NoteFolderDao
 
   companion object {
-    const val VERSION = 6
+    const val VERSION = 7
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =
-      Room.databaseBuilder(context.applicationContext, WaypointDatabase::class.java, FILE_NAME).setUp().build()
+      Room.databaseBuilder(context.applicationContext, WaypointDatabase::class.java, FILE_NAME).setUp(context).build()
 
     /** A database that lives only in memory, for tests. It has the same triggers as the real one. */
     fun inMemory(context: Context): WaypointDatabase =
-      Room.inMemoryDatabaseBuilder(context.applicationContext, WaypointDatabase::class.java).setUp().build()
+      Room.inMemoryDatabaseBuilder(context.applicationContext, WaypointDatabase::class.java).setUp(context).build()
 
-    private fun Builder<WaypointDatabase>.setUp(): Builder<WaypointDatabase> =
+    private fun Builder<WaypointDatabase>.setUp(context: Context): Builder<WaypointDatabase> =
       addMigrations(*Migrations.ALL).addCallback(
         object : Callback() {
           override fun onOpen(db: SupportSQLiteDatabase) {
             Sync.installTriggers(db)
+            // The change log's triggers, made fresh from sync/schema.json, only once the phone has paired.
+            if (RoomSyncStore.clock(db) != null) SyncTriggers.install(db, RoomSyncStore.schema(context))
           }
         }
       )

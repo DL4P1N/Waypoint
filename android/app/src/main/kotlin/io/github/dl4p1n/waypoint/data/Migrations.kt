@@ -118,7 +118,29 @@ object Migrations {
     }
 
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES)
+  /**
+   * Version 7: sync's bookkeeping, the same four tables as the PC's (docs/sync-design.md 1.5). They stay empty until
+   * the phone is paired, so nothing changes for a phone that never syncs.
+   */
+  val SYNC_BOOKKEEPING =
+    object : Migration(6, 7) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        listOf(
+            "CREATE TABLE IF NOT EXISTS `sync_clock` (`id` INTEGER NOT NULL, `device` TEXT NOT NULL, `wall` INTEGER NOT NULL, " +
+              "`counter` INTEGER NOT NULL, `seq` INTEGER NOT NULL, `applying` INTEGER NOT NULL DEFAULT 0, `epoch` TEXT NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `sync_rows` (`table_name` TEXT NOT NULL, `uid` TEXT NOT NULL, `born` TEXT NOT NULL, `hlc` TEXT NOT NULL, " +
+              "`gone` TEXT, `seq` INTEGER NOT NULL, `via` TEXT, PRIMARY KEY(`table_name`, `uid`))",
+            "CREATE INDEX IF NOT EXISTS `sync_rows_seq` ON `sync_rows` (`seq`)",
+            "CREATE TABLE IF NOT EXISTS `sync_fields` (`table_name` TEXT NOT NULL, `uid` TEXT NOT NULL, `grp` TEXT NOT NULL, `stamp` TEXT NOT NULL, " +
+              "`base` TEXT, `held` TEXT, PRIMARY KEY(`table_name`, `uid`, `grp`))",
+            "CREATE TABLE IF NOT EXISTS `sync_held` (`table_name` TEXT NOT NULL, `uid` TEXT NOT NULL, `record` TEXT NOT NULL, " +
+              "`waiting_for` TEXT, PRIMARY KEY(`table_name`, `uid`))",
+          )
+          .forEach(db::execSQL)
+      }
+    }
+
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING)
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =

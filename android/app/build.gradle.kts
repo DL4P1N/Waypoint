@@ -42,7 +42,11 @@ android {
 
   // The exported schemas, so migration tests can build each old version of the database.
   sourceSets {
-    getByName("androidTest") { assets.directories.add("$projectDir/schemas") }
+    getByName("androidTest") {
+      assets.directories.add("$projectDir/schemas")
+      // The shared sync vectors, so the merge cases also run on Room on the device.
+      assets.directories.add(rootDir.resolve("../sync/vectors").canonicalPath)
+    }
     // The calendar rules shared with the PC app, packed as assets: rules.json and windows-zones.json.
     getByName("main") { assets.directories.add(rootDir.resolve("../shared/calendar/runtime").canonicalPath) }
     // JVM tests read the very same shared files the PC tests read, from the repo, not a copy.
@@ -121,6 +125,29 @@ dependencies {
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 }
+
+// The sync contract shared with the PC (sync/schema.json at the repo root), packed as the asset sync/schema.json, so
+// the phone reads the very file the PC does. Only the schema goes in, not the test vectors beside it.
+abstract class CopySyncSchema : DefaultTask() {
+  @get:InputFile abstract val schema: RegularFileProperty
+
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+  @TaskAction
+  fun copy() {
+    val folder = outputDir.get().asFile.resolve("sync")
+    folder.mkdirs()
+    schema.get().asFile.copyTo(folder.resolve("schema.json"), overwrite = true)
+  }
+}
+
+val copySyncSchema =
+  tasks.register<CopySyncSchema>("copySyncSchema") {
+    schema.set(rootDir.resolve("../sync/schema.json"))
+    outputDir.set(layout.buildDirectory.dir("generated/syncSchema"))
+  }
+
+androidComponents { onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copySyncSchema, CopySyncSchema::outputDir) } }
 
 // The quick-capture cases are shared with the PC at the repo root, outside android/. The JVM tests read them there,
 // so a change to them reruns the tests.

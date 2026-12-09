@@ -18,6 +18,10 @@ import io.github.dl4p1n.waypoint.ui.todo.MessageBus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import io.github.dl4p1n.waypoint.data.sync.FileSyncIdentity
+import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
+import io.github.dl4p1n.waypoint.data.sync.SyncSchema
+import java.io.File
 import kotlinx.coroutines.launch
 
 /** Holds the one database and repository the app, its alarms and its notifications share. */
@@ -47,7 +51,23 @@ class WaypointApp : Application() {
   val look: LookStore by lazy { LookStore(getSharedPreferences("settings", MODE_PRIVATE)) }
 
   /** Back up now, Restore, and the daily copies kept on the phone. */
-  val backups: Backups by lazy { Backups(this, database, TodoRepository.systemNow, afterRestore = { alarms.rearm() }) }
+  val backups: Backups by lazy {
+    Backups(this, database, TodoRepository.systemNow, afterRestore = { syncIdentity.resetCursors(); alarms.rearm() }, syncSchema = { syncSchema })
+  }
+
+  /** sync/schema.json, the contract shared with the PC. */
+  val syncSchema: SyncSchema by lazy { RoomSyncStore.schema(this) }
+
+  /** This phone's sync identity, kept out of backups. Unpaired until T5's pairing gives it a device id. */
+  val syncIdentity: FileSyncIdentity by lazy { FileSyncIdentity(File(noBackupFilesDir, "sync-identity.json")) }
+
+  /** The phone's side of PC sync. After a merge, alarms follow the merged reminders and finished items' notices go. */
+  val syncStore: RoomSyncStore by lazy {
+    RoomSyncStore(database, syncSchema, syncIdentity) { summary ->
+      alarms.rearm()
+      notifier.cancel(summary.itemsClosed)
+    }
+  }
 
   /** The messages every screen shows on To do's bar. */
   val messages = MessageBus()
