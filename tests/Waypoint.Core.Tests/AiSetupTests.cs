@@ -316,7 +316,7 @@ public sealed class AiSetupTests : IDisposable
         var words = new List<string> { AiChoices.Intro, AiChoices.ClaudePlanTerms, AiChoices.ClaudePlanPersonal, AiChoices.AnthropicTerms, AiChoices.CloudTerms, AiChoices.LocalTerms, AiChoices.ShareBudgetSends };
         words.AddRange(AiChoices.Features.SelectMany(feature => new[] { feature.Name, feature.Sends }));
         words.AddRange(AiChoices.Presets.SelectMany(preset => preset.Steps));
-        Assert.DoesNotContain(words, line => line.Contains('—'));
+        Assert.DoesNotContain(words, line => line.Contains('\u2014'));
         Assert.Equal("http://localhost:11434/v1", AiChoices.Preset("ollama")!.BaseUrl);
         Assert.True(AiChoices.Preset("lmstudio")!.OnThisPc);
         Assert.Equal("gemini", AiChoices.PresetFor("https://generativelanguage.googleapis.com/v1beta/openai").Key);

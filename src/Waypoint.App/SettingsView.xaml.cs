@@ -43,6 +43,7 @@ public partial class SettingsView : UserControl
         new("classes", "Classes", "class classes schedule course courses term semester days start end time place room travel leave"),
         new("bedtime", "Bedtime", "sleep ready dim wind-down steps name quiet evening routine"),
         new("notes", "Notes and recording", "notes folder obsidian markdown files record recording class lecture"),
+        new("ai", "AI", "ai claude model openai gemini ollama lm studio openrouter anthropic api key provider mcp"),
         new("discord", "Discord", "bot token user id channel capture alerts budget test message phone"),
         new("connections", "Connections", "calendar feed ics course link alert email outlook app id payment app repayment forwarded"),
         new("budget", "Budget", "bank sync teller link bank card checking savings balance certificate teller.zip application id"),
@@ -139,6 +140,7 @@ public partial class SettingsView : UserControl
         ClassesSection.Visibility = Shown("classes");
         BedtimeSection.Visibility = Shown("bedtime");
         NotesSection.Visibility = Shown("notes");
+        AiSection.Visibility = Shown("ai");
         DiscordSection.Visibility = Shown("discord");
         ConnectionsSection.Visibility = Shown("connections");
         BudgetSection.Visibility = Shown("budget");
@@ -319,7 +321,7 @@ public partial class SettingsView : UserControl
     /// </summary>
     private void ShowNote(TextBlock note, string text)
     {
-        foreach (var other in new[] { WeeklyStatus, ShiftStatus, WorkStatus, ClassesStatus, BedtimeNote, DiscordNote, CalendarStatus, EmailNote, TellerNote })
+        foreach (var other in new[] { WeeklyStatus, ShiftStatus, WorkStatus, ClassesStatus, BedtimeNote, AiNote, DiscordNote, CalendarStatus, EmailNote, TellerNote })
         {
             if (!ReferenceEquals(other, note))
             {
@@ -394,6 +396,7 @@ public partial class SettingsView : UserControl
         ShowTheme();
         ShowFeedback();
         ShowBankSync();
+        ShowAiStatus();
     }
 
     /// <summary>Where This didn't help is kept. The window sets it: the server's in server mode, or this PC's.</summary>
@@ -563,6 +566,12 @@ public partial class SettingsView : UserControl
         CalendarStatus.Visibility = Visibility.Collapsed;
         ShowCalendarFeed();
         LoadAlertEmail();
+        if (_aiEdits?.Edited == true)
+        {
+            kept.Add(_aiEdits);
+        }
+
+        LoadAi();
         Refresh();
         foreach (var part in kept)
         {

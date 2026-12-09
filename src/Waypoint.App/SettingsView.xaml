@@ -286,6 +286,108 @@
                                    Text="A card asks at the start of each class, with Record and Not now. Nothing records unless you choose Record." />
                     </StackPanel>
 
+                    <StackPanel x:Name="AiSection" Visibility="Collapsed">
+                        <!-- AI -->
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="AI" />
+                        <CheckBox x:Name="AiOn" Click="OnAiSwitched" AutomationProperties.Name="Use AI">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="Use AI" Foreground="{DynamicResource PrimaryText}" />
+                        </CheckBox>
+                        <TextBlock x:Name="AiIntro" Style="{StaticResource Note}" />
+                        <TextBlock x:Name="AiOnServer" Style="{StaticResource Note}" Visibility="Collapsed"
+                                   Text="AI runs on your server, which is set up in its waypoint.env when Waypoint is installed there. Keys stay on the server and never come to this PC." />
+
+                        <StackPanel x:Name="AiParts">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Provider" />
+                            <RadioButton x:Name="AiUseClaude" GroupName="AiProvider" Checked="OnAiProviderPicked" />
+                            <RadioButton x:Name="AiUseAnthropic" Margin="0,6,0,0" GroupName="AiProvider" Checked="OnAiProviderPicked" />
+                            <RadioButton x:Name="AiUseOther" Margin="0,6,0,0" GroupName="AiProvider" Checked="OnAiProviderPicked" />
+
+                            <StackPanel x:Name="AiClaudePane" Margin="0,8,0,0" Visibility="Collapsed">
+                                <ItemsControl x:Name="AiClaudeSteps" AutomationProperties.Name="Steps for your Claude plan">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Margin="0,4,0,0" FontSize="13" TextWrapping="Wrap" Text="{Binding}" Foreground="{DynamicResource PrimaryText}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <Button Margin="0,0,8,6" Padding="14,6" Content="Open the install page" AutomationProperties.Name="Open the Claude Code install page in your browser" Click="OnClaudeInstallOpened" />
+                                    <Button Margin="0,0,8,6" Padding="14,6" Content="Open a terminal to sign in" AutomationProperties.Name="Open a terminal to sign in to Claude Code" Click="OnClaudeSignInOpened" />
+                                </WrapPanel>
+                                <TextBlock x:Name="AiClaudeTerms" Style="{StaticResource Note}" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="AiAnthropicPane" Margin="0,8,0,0" Visibility="Collapsed">
+                                <ItemsControl x:Name="AiAnthropicSteps" AutomationProperties.Name="Steps for an Anthropic API key">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Margin="0,4,0,0" FontSize="13" TextWrapping="Wrap" Text="{Binding}" Foreground="{DynamicResource PrimaryText}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Margin="0,10,0,0" Orientation="Horizontal">
+                                    <Button Padding="14,6" Content="Open the Claude Console" AutomationProperties.Name="Open the Claude Console in your browser" Click="OnAnthropicConsoleOpened" />
+                                </StackPanel>
+                                <TextBlock x:Name="AiAnthropicTerms" Style="{StaticResource Note}" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="AiOtherPane" Margin="0,8,0,0" Visibility="Collapsed">
+                                <ListBox x:Name="AiPresets"
+                                         Style="{StaticResource ChoiceList}"
+                                         AutomationProperties.Name="Provider or program"
+                                         SelectionChanged="OnAiPresetPicked" />
+                                <ItemsControl x:Name="AiPresetSteps" Margin="0,4,0,0" AutomationProperties.Name="Steps for this provider">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Margin="0,4,0,0" FontSize="13" TextWrapping="Wrap" Text="{Binding}" Foreground="{DynamicResource PrimaryText}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="Address" />
+                                <TextBox x:Name="AiBaseUrl" Style="{StaticResource FieldBox}" Tag="https://api.example.com/v1" AutomationProperties.Name="Provider address" />
+                                <TextBlock x:Name="AiOtherTerms" Style="{StaticResource Note}" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="AiKeyPart">
+                                <TextBlock x:Name="AiKeyLabel" Style="{StaticResource FieldLabel}" Text="API key" />
+                                <PasswordBox x:Name="AiKey" Style="{StaticResource PasswordFieldBox}" AutomationProperties.Name="AI API key" />
+                                <DockPanel x:Name="AiKeySaved" Margin="0,6,0,0">
+                                    <Button DockPanel.Dock="Right"
+                                            Style="{StaticResource SmallButton}"
+                                            Content="Remove"
+                                            ToolTip="Remove the saved key"
+                                            AutomationProperties.Name="Remove the saved AI key"
+                                            Click="OnAiKeyRemoved" />
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryText}"
+                                               Text="A key is saved, encrypted to your Windows user. Leave this blank to keep it." />
+                                </DockPanel>
+                            </StackPanel>
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Model for quick jobs: sorting, nudges and smaller steps" />
+                            <TextBox x:Name="AiQuickModel" Style="{StaticResource FieldBox}" AutomationProperties.Name="Model for quick jobs" />
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Model for writing: notes and practice questions" />
+                            <TextBox x:Name="AiWritingModel" Style="{StaticResource FieldBox}" Tag="Same as quick jobs" AutomationProperties.Name="Model for writing" />
+                            <TextBlock x:Name="AiModelsNote" Style="{StaticResource Note}" />
+
+                            <StackPanel Margin="0,10,0,0" Orientation="Horizontal">
+                                <Button Padding="14,6" Content="Save" AutomationProperties.Name="Save AI provider" Click="OnAiSaved" />
+                                <Button x:Name="AiTest" Margin="8,0,0,0" Padding="14,6" Content="Test it" AutomationProperties.Name="Test the AI provider" Click="OnAiTested" />
+                            </StackPanel>
+                            <TextBlock x:Name="AiNote" Style="{StaticResource Note}" Visibility="Collapsed" />
+                            <TextBlock x:Name="AiModelsFound" Style="{StaticResource Note}" Visibility="Collapsed" />
+                        </StackPanel>
+
+                        <TextBlock Style="{StaticResource FieldLabel}" Margin="0,18,0,6" Text="Use AI for" />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,0,0,4" Text="Each is saved as soon as you click it. Anything not ticked works as if AI were off." />
+                        <StackPanel x:Name="AiFeatureList" />
+
+                        <StackPanel x:Name="AiUsagePart">
+                            <TextBlock Style="{StaticResource FieldLabel}" Margin="0,18,0,6" Text="This month" />
+                            <TextBlock x:Name="AiUsage" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryText}" />
+                            <TextBlock Style="{StaticResource Note}" Text="Token counts only, since prices change. Check them against your provider's price page." />
+                        </StackPanel>
+                    </StackPanel>
+
                     <StackPanel x:Name="DiscordSection" Visibility="Collapsed">
                         <!-- Discord -->
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Discord" />
