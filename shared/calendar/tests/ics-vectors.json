@@ -170,6 +170,15 @@
         {"uid":"folded-1@example.com","occurrence":"","title":"Board games, snacks; and a long title that goes on for quite a while so it has to fold","group":"CLUB 101","allDay":false,"start":"2026-12-16T01:00:00Z","end":"2026-12-16T02:30:00Z","date":"2026-12-15","endDate":null,"location":"Room 4, Community Center","description":"Bring a game.\nBackslash: \\ and a comma, too.\nJoin: https://zoom.us/j/3333333333","repeats":false},
         {"uid":"folded-2@example.com","occurrence":"","title":"Lunch with Sam at the café","group":null,"allDay":false,"start":"2026-12-17T18:00:00Z","end":"2026-12-17T19:00:00Z","date":"2026-12-17","endDate":null,"location":"12 Main St","description":"Tab-foldedline","repeats":false,"note":"TZID in quotes. '\\N' in the title becomes a space, and repeated spaces collapse."}
       ]
+    },
+    {
+      "file": "ics/messy.ics", "calendarName": "Odds and ends", "unknownZones": [], "partialRepeats": false,
+      "note": "Small mistakes real calendars make. A DESCRIPTION is trimmed, so Outlook's empty '\\n' is no description. messy-2's VALARM has no END:VALARM, but END:VEVENT still ends the event, and the alarm's own DESCRIPTION isn't the event's.",
+      "occurrences": [
+        {"uid":"messy-1@example.com","occurrence":"","title":"Planning chat","group":null,"allDay":false,"start":"2026-12-16T15:00:00Z","end":"2026-12-16T16:00:00Z","date":"2026-12-16","endDate":null,"location":null,"description":null,"repeats":false,"note":"DESCRIPTION is only an escaped newline, which trims to nothing."},
+        {"uid":"messy-2@example.com","occurrence":"","title":"Pick up the parcel","group":null,"allDay":false,"start":"2026-12-17T15:00:00Z","end":"2026-12-17T15:00:00Z","date":"2026-12-17","endDate":null,"location":null,"description":"Front desk, ask for the slip.","repeats":false,"note":"Leading spaces and trailing line breaks are trimmed. Kept although its VALARM was never closed."},
+        {"uid":"messy-3@example.com","occurrence":"","title":"Day off","group":null,"allDay":true,"start":null,"end":null,"date":"2026-12-18","endDate":"2026-12-19","location":null,"description":null,"repeats":false}
+      ]
     }
   ]
 }
