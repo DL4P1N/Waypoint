@@ -5,7 +5,7 @@
     "The sync contract both apps read: every synced table in merge order, its groups, columns and types, references, embedded children, same-name joins, and the columns that never leave a device. See docs/sync-design.md, sections 1 and 2.",
     "A table's records go on the wire as {t, u, born, gone, g: {group: {s, b, v}}}. Wire field names are the PC's column names, with a reference column's _id dropped.",
     "In a field, 'pc' and 'android' name the column on that side. Left out, the column has the field's own name. null means that side has no column for it, so it keeps the value in sync_fields.held and sends it on unchanged.",
-    "A table whose 'android' is null isn't on the phone yet: the phone keeps its records whole in sync_held.",
+    "A table whose 'android' is null isn't on the phone yet: the phone keeps its records whole in sync_held. One whose 'pc' is null isn't on the PC yet, and the PC does the same.",
     "'default' is the value a side writes when a record arrives without that field (an older sender, or the other app has no column for it).",
     "'phase' follows docs/sync-design.md 1.1. A table or group with a later phase is still listed, so a record always carries every group it has."
   ],

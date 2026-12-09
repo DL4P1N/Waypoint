@@ -72,6 +72,7 @@ class SeedReceiver : BroadcastReceiver() {
     notes(app)
     app.sessions.saveSpot(SpotForm("Made up history essay", "the second paragraph", "Find a quote for the intro", "", ""))
     history(app)
+    ScheduleDemo.fill(app)
   }
 
   /** A few things finished on earlier days, so History has rows from more than today. */

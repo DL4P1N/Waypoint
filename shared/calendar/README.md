@@ -138,3 +138,15 @@ The vectors pin most of these down. Where they don't, the C# and Kotlin parsers 
 
 `zones` maps each Windows zone name to the CLDR `windowsZones.xml` default (territory 001). It was read through the
 ICU data in .NET, which comes from CLDR. CLDR data is under the Unicode License v3, noted in the file.
+
+## On the phone
+
+The phone reads its own calendar links (`android/.../data/calendar/ScheduleRepository.kt`) with the PC's fetch rules
+(`CalendarLinkFetcher.cs`, ported as `core/calendar/CalendarFetch.kt`): https only with webcal mapped, at most 5
+redirects and never down to http, 30 seconds, 10 MB, ETag and Last-Modified sent back, a SHA-256 of the body, and
+waits of 1, 2, 4, 8, then 24 hours after failures, longer when a 429 or 503 says Retry-After. The link never goes in
+an error, a log or the database: it lives in `calendar_links.xml`, which Android's backups leave out.
+
+One rule sits on top of the shared guesser on the phone (`core/calendar/CalendarTyping.kt`): a work shift is never
+guessed. A guessed Shift takes the calendar's Usually type, else Event, unless the calendar is Usually Work shift or a
+correction says so. The guess itself stays Shift, so the vectors here still hold.
