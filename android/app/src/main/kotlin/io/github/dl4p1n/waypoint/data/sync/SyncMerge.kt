@@ -9,7 +9,11 @@ import kotlinx.serialization.json.booleanOrNull
 /** A record this device knows, and the peer it came from while it's unchanged here since (null when it's changed). */
 data class KnownRecord(val record: SyncRecord, val via: String?)
 
-/** A record kept in sync_held: one this app can't show yet, or one waiting for the parent [waitingFor]. */
+/**
+ * A record kept in sync_held: one this app can't show yet ([waitingFor] null), or one waiting. [waitingFor] is the uid
+ * of a parent that hasn't arrived, value:<field> for a value this app needs that the record hasn't brought, or
+ * write:<SQLite error code> when the database wouldn't take it. A waiting record is tried again after each merge.
+ */
 data class HeldRecord(val record: SyncRecord, val waitingFor: String?)
 
 /**
@@ -151,8 +155,36 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
             changed = true
             break
           }
+          // A row going in without a value this app needs waits for a copy that has it, keeping its stamps.
+          val now = state[k]?.takeIf { it.gone == null } ?: continue
+          val missing = missingValue(now) ?: continue
+          if (!shows(now) { state[it] }) continue
+          state.remove(k)
+          waiting[k] = HeldRecord(now, VALUE + missing)
+          changed = true
         }
       }
+    }
+
+    /**
+     * The first field this app keeps in its own table for the record that the record has no value for: one
+     * sync/schema.json says is required, with no default to fall back on.
+     */
+    private fun missingValue(r: SyncRecord): String? {
+      val table = schema.table(r.table) ?: return null
+      val values = flat(r)
+      val route = if (app == SyncApp.PHONE) table.androidRoutes.firstOrNull { text(values["kind"]) in it.kinds } else null
+      for ((_, field) in table.fields) {
+        if (!field.required || field.default != null) continue
+        val place =
+          when {
+            app == SyncApp.PC -> !field.pcHasNone
+            route != null -> field.name in route.columns
+            else -> field.androidColumn != null
+          }
+        if (place && (values[field.name] == null || values[field.name] is JsonNull)) return field.name
+      }
+      return null
     }
 
     private fun wait(k: String, child: SyncRecord, parentKey: String) {
@@ -352,6 +384,9 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
 
   companion object {
     val CLOSES = setOf("Done", "Past", "Canceled")
+
+    /** sync_held's waiting_for for a record without a value this app needs: value:<field>. */
+    const val VALUE = "value:"
 
     fun key(r: SyncRecord) = "${r.table}/${r.uid}"
 
