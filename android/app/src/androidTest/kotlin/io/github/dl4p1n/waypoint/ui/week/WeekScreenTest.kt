@@ -85,7 +85,8 @@ class WeekScreenTest {
     // CS 101 twice (Monday and Wednesday), the Saturday shift, and lunch.
     assertEquals(2, compose.onAllNodes(androidx.compose.ui.test.hasTestTag(WeekTags.block("CS 101"))).fetchSemanticsNodes().size)
     compose.onNodeWithTag(WeekTags.block("Opening")).performScrollTo().assertExists()
-    compose.onNodeWithTag(WeekTags.free(LocalDate.of(2026, 12, 10)), useUnmergedTree = true).assertExists()
+    // Thursday is free around lunch: 8 AM to 12 PM and 1 PM to 10 PM.
+    assertEquals(2, compose.onAllNodes(androidx.compose.ui.test.hasTestTag(WeekTags.free(LocalDate.of(2026, 12, 10))), useUnmergedTree = true).fetchSemanticsNodes().size)
 
     // A regular entry's block offers Edit; a calendar event's offers Mark done.
     compose.onAllNodes(androidx.compose.ui.test.hasTestTag(WeekTags.block("CS 101")))[0].performScrollTo().performClick()
