@@ -1,0 +1,3560 @@
+{
+  "about": [
+    "Rows as each database holds them, and the canonical records (docs/sync-design.md 1.2 to 1.4, sync/schema.json).",
+    "direction both: rows and sync state read as exactly these records, and these records written onto an empty database give exactly these rows and sync state. to_record and from_record check one way only. before is what the database held before from_record.",
+    "rows are table name to rows, column name to value, as the database keeps them: flags 0 or 1, JSON columns as text. The PC's rows already have the uid column sync adds (1.7).",
+    "sync is sync_rows and sync_fields, keyed table/uid: born, gone, and fields, one per group whose stamp isn't born or that holds values. held is the JSON object kept in sync_fields.held.",
+    "held (beside rows) lists records kept whole in sync_held, because that app can't show them yet.",
+    "Comparing rows: an id is this database's own, so id columns and references are compared through the uid of the row they point to, never as numbers. Rows of a table compare as a set. A reminders row's uid and changed_at on the phone, and rows with came_back = 1, aren't compared. Only the captures columns given are compared.",
+    "The phone's changed_at, written from a record, is the newest of the record's stamps as UTC (Sync sets it when it applies a change). Reading a record, it's ignored.",
+    "zone: the phone's time zone for notes.created_at, and the PC's for a capture it makes from a record. Every case uses America/Chicago, so the code under test must take the zone as a parameter.",
+    "Record field order doesn't matter. Group order doesn't matter. A reminders list is sorted by at, then message (null first), then follow_up (false first).",
+    "Every value was written by hand in a throwaway script outside the repo; stamps and UTC times were worked out from Chicago wall times on 2026-12-08 (UTC-6)."
+  ],
+  "zone": "America/Chicago",
+  "cases": [
+    {
+      "name": "a task with reminders, as each app keeps it",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796746800000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up errand",
+                "body": "Bring the blue folder",
+                "edited_at": "2026-12-08T10:20:00"
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "b": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-09",
+                "due_time": "16:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": 15,
+                "reminders": [
+                  {
+                    "at": "2026-12-09T15:45:00",
+                    "message": null,
+                    "follow_up": false
+                  },
+                  {
+                    "at": "2026-12-09T16:00:00",
+                    "message": "Leave now",
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "captures": [
+            {
+              "id": 41,
+              "text": "Made up errand, bring the blue folder",
+              "created_at": "2026-12-08T09:00:00.0000000-06:00",
+              "sorted_at": "2026-12-08T09:00:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 7,
+              "uid": "1a000000-0000-4000-8000-000000000001",
+              "capture_id": 41,
+              "kind": "Task",
+              "title": "Made up errand",
+              "due_date": "2026-12-09",
+              "amount_cents": null,
+              "done": 0,
+              "due_time": "16:00",
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": "Bring the blue folder",
+              "edited_at": "2026-12-08T10:20:00",
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": [
+            {
+              "id": 30,
+              "item_id": 7,
+              "remind_at": "2026-12-09T16:00:00",
+              "message": "Leave now",
+              "follow_up": 0
+            },
+            {
+              "id": 31,
+              "item_id": 7,
+              "remind_at": "2026-12-09T15:45:00",
+              "message": null,
+              "follow_up": 0
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000001": {
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "text": {
+                "stamp": "1796746800000-0000-3f2a9c1b"
+              },
+              "schedule": {
+                "stamp": "1796745900000-0000-77d0e1aa",
+                "base": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "remind_before": 15
+                }
+              }
+            }
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [
+            {
+              "id": 3,
+              "kind": "Task",
+              "title": "Made up errand",
+              "due_date": "2026-12-09",
+              "due_time": "16:00",
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": null,
+              "canceled": 0,
+              "body": "Bring the blue folder",
+              "edited_at": "2026-12-08T10:20:00",
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": 15,
+              "filter_id": null,
+              "uid": "1a000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-08T16:20:00.000Z"
+            }
+          ],
+          "reminders": [
+            {
+              "id": 11,
+              "item_id": 3,
+              "remind_at": "2026-12-09T15:45:00",
+              "message": null,
+              "follow_up": 0,
+              "came_back": 0,
+              "due_on": null,
+              "uid": "1a000000-0000-4000-8000-0000000000a1",
+              "changed_at": "2026-12-08T16:20:00.000Z"
+            },
+            {
+              "id": 12,
+              "item_id": 3,
+              "remind_at": "2026-12-09T16:00:00",
+              "message": "Leave now",
+              "follow_up": 0,
+              "came_back": 0,
+              "due_on": null,
+              "uid": "1a000000-0000-4000-8000-0000000000a2",
+              "changed_at": "2026-12-08T16:20:00.000Z"
+            },
+            {
+              "id": 13,
+              "item_id": 3,
+              "remind_at": "2026-12-08T10:35:00",
+              "message": null,
+              "follow_up": 0,
+              "came_back": 1,
+              "due_on": "2026-12-08",
+              "uid": "1a000000-0000-4000-8000-0000000000a3",
+              "changed_at": "2026-12-08T16:20:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000001": {
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "text": {
+                "stamp": "1796746800000-0000-3f2a9c1b"
+              },
+              "schedule": {
+                "stamp": "1796745900000-0000-77d0e1aa",
+                "base": "1796742000000-0000-3f2a9c1b"
+              },
+              "made": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "dose": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "money": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "amount_cents": null,
+                  "category": null,
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              },
+              "waiting": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "waiting": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "why": "Reminder rows come out sorted by at. The phone's came_back row is its own and stays out. The PC holds remind_before; the phone holds every group it has no column for."
+    },
+    {
+      "name": "a task and its step made on the phone",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000002",
+          "born": "1796749200000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796749200000-0000-77d0e1aa",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796749200000-0000-77d0e1aa",
+              "v": {
+                "title": "Sort the made up papers",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796749200000-0000-77d0e1aa",
+              "v": {
+                "due_date": "2026-12-10",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796749200000-0000-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "steps": {
+              "s": "1796749200000-0000-77d0e1aa",
+              "v": {
+                "parent_item": null
+              }
+            },
+            "filter": {
+              "s": "1796749200000-0000-77d0e1aa",
+              "v": {
+                "filter": null
+              }
+            }
+          }
+        },
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000003",
+          "born": "1796749260000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796749260000-0000-77d0e1aa",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796749260000-0000-77d0e1aa",
+              "v": {
+                "title": "Find the stapler",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796749260000-0000-77d0e1aa",
+              "v": {
+                "due_date": "2026-12-10",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796749260000-0000-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "steps": {
+              "s": "1796749260000-0000-77d0e1aa",
+              "v": {
+                "parent_item": "1a000000-0000-4000-8000-000000000002"
+              }
+            },
+            "filter": {
+              "s": "1796749260000-0000-77d0e1aa",
+              "v": {
+                "filter": null
+              }
+            }
+          }
+        }
+      ],
+      "android": {
+        "direction": "to_record",
+        "rows": {
+          "items": [
+            {
+              "id": 20,
+              "kind": "Task",
+              "title": "Sort the made up papers",
+              "due_date": "2026-12-10",
+              "due_time": null,
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": null,
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": null,
+              "filter_id": null,
+              "uid": "1a000000-0000-4000-8000-000000000002",
+              "changed_at": "2026-12-08T17:00:00.000Z"
+            },
+            {
+              "id": 21,
+              "kind": "Task",
+              "title": "Find the stapler",
+              "due_date": "2026-12-10",
+              "due_time": null,
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": null,
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": 20,
+              "remind_before": null,
+              "filter_id": null,
+              "uid": "1a000000-0000-4000-8000-000000000003",
+              "changed_at": "2026-12-08T17:01:00.000Z"
+            }
+          ],
+          "reminders": []
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000002": {
+            "born": "1796749200000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          },
+          "items/1a000000-0000-4000-8000-000000000003": {
+            "born": "1796749260000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "pc": {
+        "direction": "from_record",
+        "rows": {
+          "captures": [
+            {
+              "id": 50,
+              "created_at": "2026-12-08T11:00:00.0000000-06:00",
+              "origin": "Sync"
+            },
+            {
+              "id": 51,
+              "created_at": "2026-12-08T11:01:00.0000000-06:00",
+              "origin": "Sync"
+            }
+          ],
+          "items": [
+            {
+              "id": 60,
+              "uid": "1a000000-0000-4000-8000-000000000002",
+              "capture_id": 50,
+              "kind": "Task",
+              "title": "Sort the made up papers",
+              "due_date": "2026-12-10",
+              "amount_cents": null,
+              "done": 0,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            },
+            {
+              "id": 61,
+              "uid": "1a000000-0000-4000-8000-000000000003",
+              "capture_id": 51,
+              "kind": "Task",
+              "title": "Find the stapler",
+              "due_date": "2026-12-10",
+              "amount_cents": null,
+              "done": 0,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": 60,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": []
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000002": {
+            "born": "1796749200000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796749200000-0000-77d0e1aa",
+                "held": {
+                  "remind_before": null
+                }
+              }
+            }
+          },
+          "items/1a000000-0000-4000-8000-000000000003": {
+            "born": "1796749260000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796749260000-0000-77d0e1aa",
+                "held": {
+                  "remind_before": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "why": "The phone has no made, dose, money and other PC groups, and sends no parent_event or course. The PC makes a capture with origin Sync, dated from the born stamp in the zone, and keeps its defaults for what wasn't sent. Only the captures columns listed are checked."
+    },
+    {
+      "name": "a field the sender doesn't have keeps the receiver's value",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000004",
+          "born": "1796738400000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Deadline"
+              }
+            },
+            "text": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up form",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T14:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796752800000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-12",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        }
+      ],
+      "android": {
+        "direction": "from_record",
+        "before": {
+          "items": [
+            {
+              "id": 9,
+              "kind": "Deadline",
+              "title": "Made up form",
+              "due_date": "2026-12-11",
+              "due_time": null,
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": null,
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": 30,
+              "filter_id": null,
+              "uid": "1a000000-0000-4000-8000-000000000004",
+              "changed_at": "2026-12-08T14:00:00.000Z"
+            }
+          ],
+          "reminders": []
+        },
+        "rows": {
+          "items": [
+            {
+              "id": 9,
+              "kind": "Deadline",
+              "title": "Made up form",
+              "due_date": "2026-12-12",
+              "due_time": null,
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": null,
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": 30,
+              "filter_id": null,
+              "uid": "1a000000-0000-4000-8000-000000000004",
+              "changed_at": "2026-12-08T18:00:00.000Z"
+            }
+          ],
+          "reminders": []
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000004": {
+            "born": "1796738400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796752800000-0000-3f2a9c1b"
+              },
+              "made": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "created_at": "2026-12-08T14:00:00.000Z"
+                }
+              },
+              "dose": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "money": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "amount_cents": null,
+                  "category": null,
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              },
+              "waiting": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "waiting": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "why": "The PC never had remind_before, so its schedule group leaves it out, and the phone keeps its 30 minutes. null would have cleared it."
+    },
+    {
+      "name": "a History close with its reminders",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000005",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Water plants",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-01T15:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-15",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": "Week/1/",
+                "repeat_minutes": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-15T09:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000001",
+          "born": "1796745900000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "happened_at": "2026-12-08T10:05:00",
+                "action": "Done",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000005",
+                "kind": "Task",
+                "title": "Water plants",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": "2026-12-15",
+                "usual_date": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-08T09:00:00",
+                    "message": null
+                  },
+                  {
+                    "at": "2026-12-08T09:30:00",
+                    "message": "Fill the can first"
+                  }
+                ],
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "captures": [
+            {
+              "id": 44,
+              "text": "Water plants every week",
+              "created_at": "2026-12-01T09:00:00.0000000-06:00",
+              "sorted_at": "2026-12-01T09:00:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 12,
+              "uid": "1a000000-0000-4000-8000-000000000005",
+              "capture_id": 44,
+              "kind": "Task",
+              "title": "Water plants",
+              "due_date": "2026-12-15",
+              "amount_cents": null,
+              "done": 0,
+              "due_time": "09:00",
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": "Week/1/",
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": [
+            {
+              "id": 80,
+              "item_id": 12,
+              "remind_at": "2026-12-15T09:00:00",
+              "message": null,
+              "follow_up": 0
+            }
+          ],
+          "item_history": [
+            {
+              "id": 90,
+              "happened_at": "2026-12-08T10:05:00",
+              "action": "Done",
+              "source": "Capture",
+              "item_id": 12,
+              "kind": "Task",
+              "title": "Water plants",
+              "course": null,
+              "due_date": "2026-12-08",
+              "next_due_date": "2026-12-15",
+              "reminders": "[{\"At\":\"2026-12-08T09:00:00\",\"Message\":null},{\"At\":\"2026-12-08T09:30:00\",\"Message\":\"Fill the can first\"}]",
+              "undoes_id": null,
+              "usual_date": null,
+              "hidden": 0
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000005": {
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              }
+            }
+          },
+          "item_history/2b000000-0000-4000-8000-000000000001": {
+            "born": "1796745900000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [
+            {
+              "id": 4,
+              "kind": "Task",
+              "title": "Water plants",
+              "due_date": "2026-12-15",
+              "due_time": "09:00",
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": "Week/1/",
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": null,
+              "filter_id": null,
+              "uid": "1a000000-0000-4000-8000-000000000005",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ],
+          "reminders": [
+            {
+              "id": 40,
+              "item_id": 4,
+              "remind_at": "2026-12-15T09:00:00",
+              "message": null,
+              "follow_up": 0,
+              "came_back": 0,
+              "due_on": null,
+              "uid": "1a000000-0000-4000-8000-0000000000b1",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ],
+          "item_history": [
+            {
+              "id": 5,
+              "happened_at": "2026-12-08T10:05:00",
+              "action": "Done",
+              "item_id": 4,
+              "kind": "Task",
+              "title": "Water plants",
+              "due_date": "2026-12-08",
+              "next_due_date": "2026-12-15",
+              "reminders": "2026-12-08T09:00:00\n2026-12-08T09:30:00\tFill the can first",
+              "undoes_id": null,
+              "hidden": 0,
+              "usual_date": null,
+              "uid": "2b000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000005": {
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              },
+              "made": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "created_at": "2026-12-01T15:00:00.000Z"
+                }
+              },
+              "dose": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "money": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "amount_cents": null,
+                  "category": null,
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              },
+              "waiting": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "waiting": null
+                }
+              }
+            }
+          },
+          "item_history/2b000000-0000-4000-8000-000000000001": {
+            "born": "1796745900000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "entry": {
+                "stamp": "1796745900000-0000-3f2a9c1b",
+                "held": {
+                  "source": "Capture",
+                  "course": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "why": "The PC keeps History reminders as JSON, the phone as lines with a tab before a message. The phone holds source and course."
+    },
+    {
+      "name": "History reminders that are empty read as null",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000005",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Water plants",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-01T15:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-15",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": "Week/1/",
+                "repeat_minutes": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-15T09:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000002",
+          "born": "1796745960000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796745960000-0000-3f2a9c1b",
+              "v": {
+                "happened_at": "2026-12-08T10:06:00",
+                "action": "Canceled",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000005",
+                "kind": "Task",
+                "title": "Water plants",
+                "course": null,
+                "due_date": "2026-12-15",
+                "next_due_date": "2026-12-22",
+                "usual_date": null,
+                "reminders": null,
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796745960000-0000-3f2a9c1b",
+              "v": {
+                "hidden": true
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "to_record",
+        "rows": {
+          "captures": [
+            {
+              "id": 44,
+              "text": "Water plants every week",
+              "created_at": "2026-12-01T09:00:00.0000000-06:00",
+              "sorted_at": "2026-12-01T09:00:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 12,
+              "uid": "1a000000-0000-4000-8000-000000000005",
+              "capture_id": 44,
+              "kind": "Task",
+              "title": "Water plants",
+              "due_date": "2026-12-15",
+              "amount_cents": null,
+              "done": 0,
+              "due_time": "09:00",
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": "Week/1/",
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": [
+            {
+              "id": 80,
+              "item_id": 12,
+              "remind_at": "2026-12-15T09:00:00",
+              "message": null,
+              "follow_up": 0
+            }
+          ],
+          "item_history": [
+            {
+              "id": 91,
+              "happened_at": "2026-12-08T10:06:00",
+              "action": "Canceled",
+              "source": "Capture",
+              "item_id": 12,
+              "kind": "Task",
+              "title": "Water plants",
+              "course": null,
+              "due_date": "2026-12-15",
+              "next_due_date": "2026-12-22",
+              "reminders": "[]",
+              "undoes_id": null,
+              "usual_date": null,
+              "hidden": 1
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000005": {
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              }
+            }
+          },
+          "item_history/2b000000-0000-4000-8000-000000000002": {
+            "born": "1796745960000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "to_record",
+        "rows": {
+          "items": [
+            {
+              "id": 4,
+              "kind": "Task",
+              "title": "Water plants",
+              "due_date": "2026-12-15",
+              "due_time": "09:00",
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": "Week/1/",
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": null,
+              "filter_id": null,
+              "uid": "1a000000-0000-4000-8000-000000000005",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ],
+          "reminders": [
+            {
+              "id": 40,
+              "item_id": 4,
+              "remind_at": "2026-12-15T09:00:00",
+              "message": null,
+              "follow_up": 0,
+              "came_back": 0,
+              "due_on": null,
+              "uid": "1a000000-0000-4000-8000-0000000000b1",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ],
+          "item_history": [
+            {
+              "id": 6,
+              "happened_at": "2026-12-08T10:06:00",
+              "action": "Canceled",
+              "item_id": 4,
+              "kind": "Task",
+              "title": "Water plants",
+              "due_date": "2026-12-15",
+              "next_due_date": "2026-12-22",
+              "reminders": "",
+              "undoes_id": null,
+              "hidden": 1,
+              "usual_date": null,
+              "uid": "2b000000-0000-4000-8000-000000000002",
+              "changed_at": "2026-12-08T16:06:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000005": {
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              },
+              "made": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "created_at": "2026-12-01T15:00:00.000Z"
+                }
+              },
+              "dose": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "money": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "amount_cents": null,
+                  "category": null,
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              },
+              "waiting": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "waiting": null
+                }
+              }
+            }
+          },
+          "item_history/2b000000-0000-4000-8000-000000000002": {
+            "born": "1796745960000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "entry": {
+                "stamp": "1796745960000-0000-3f2a9c1b",
+                "held": {
+                  "source": "Capture",
+                  "course": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "why": "'[]' on the PC and '' on the phone are null on the wire. Written back, null is NULL on both (values.json)."
+    },
+    {
+      "name": "a feed event's History row is held whole on the phone",
+      "records": [
+        {
+          "t": "calendar_events",
+          "u": "evt-0001@calendar.invalid",
+          "born": "1796731200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "feed": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up essay",
+                "course": "ENG 101",
+                "due_date": "2026-12-08",
+                "due_at": null
+              }
+            },
+            "close": {
+              "s": "1796756400000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T13:00:00",
+                "canceled": false,
+                "reopened": false
+              }
+            },
+            "override": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "due_override": null,
+                "due_override_at": null
+              }
+            },
+            "nudges": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "nudges": null,
+                "reminders": []
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000003",
+          "born": "1796756400000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796756400000-0000-3f2a9c1b",
+              "v": {
+                "happened_at": "2026-12-08T13:00:00",
+                "action": "Done",
+                "source": "Calendar",
+                "item": "evt-0001@calendar.invalid",
+                "kind": "Deadline",
+                "title": "Made up essay",
+                "course": "ENG 101",
+                "due_date": "2026-12-08",
+                "next_due_date": null,
+                "usual_date": null,
+                "reminders": null,
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796756400000-0000-3f2a9c1b",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "calendar_events": [
+            {
+              "id": 4,
+              "uid": "evt-0001@calendar.invalid",
+              "title": "Made up essay",
+              "course": "ENG 101",
+              "due_date": "2026-12-08",
+              "due_at": null,
+              "done": 1,
+              "done_at": "2026-12-08T13:00:00",
+              "nudges": null,
+              "canceled": 0,
+              "due_override": null,
+              "due_override_at": null,
+              "reopened": 0
+            }
+          ],
+          "calendar_reminders": [],
+          "item_history": [
+            {
+              "id": 92,
+              "happened_at": "2026-12-08T13:00:00",
+              "action": "Done",
+              "source": "Calendar",
+              "item_id": 4,
+              "kind": "Deadline",
+              "title": "Made up essay",
+              "course": "ENG 101",
+              "due_date": "2026-12-08",
+              "next_due_date": null,
+              "reminders": null,
+              "undoes_id": null,
+              "usual_date": null,
+              "hidden": 0
+            }
+          ]
+        },
+        "sync": {
+          "calendar_events/evt-0001@calendar.invalid": {
+            "born": "1796731200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "close": {
+                "stamp": "1796756400000-0000-3f2a9c1b"
+              }
+            }
+          },
+          "item_history/2b000000-0000-4000-8000-000000000003": {
+            "born": "1796756400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "item_history": []
+        },
+        "held": [
+          {
+            "t": "calendar_events",
+            "u": "evt-0001@calendar.invalid",
+            "born": "1796731200000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "feed": {
+                "s": "1796731200000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up essay",
+                  "course": "ENG 101",
+                  "due_date": "2026-12-08",
+                  "due_at": null
+                }
+              },
+              "close": {
+                "s": "1796756400000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T13:00:00",
+                  "canceled": false,
+                  "reopened": false
+                }
+              },
+              "override": {
+                "s": "1796731200000-0000-3f2a9c1b",
+                "v": {
+                  "due_override": null,
+                  "due_override_at": null
+                }
+              },
+              "nudges": {
+                "s": "1796731200000-0000-3f2a9c1b",
+                "v": {
+                  "nudges": null,
+                  "reminders": []
+                }
+              }
+            }
+          },
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000003",
+            "born": "1796756400000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "entry": {
+                "s": "1796756400000-0000-3f2a9c1b",
+                "v": {
+                  "happened_at": "2026-12-08T13:00:00",
+                  "action": "Done",
+                  "source": "Calendar",
+                  "item": "evt-0001@calendar.invalid",
+                  "kind": "Deadline",
+                  "title": "Made up essay",
+                  "course": "ENG 101",
+                  "due_date": "2026-12-08",
+                  "next_due_date": null,
+                  "usual_date": null,
+                  "reminders": null,
+                  "undoes": null
+                }
+              },
+              "shown": {
+                "s": "1796756400000-0000-3f2a9c1b",
+                "v": {
+                  "hidden": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "why": "calendar_events isn't on the phone, and the phone's item_history only takes source Capture (android_when), so both wait in sync_held and are passed on unchanged."
+    },
+    {
+      "name": "a note is an item on the PC and a notes row on the phone",
+      "records": [
+        {
+          "t": "note_folders",
+          "u": "3c000000-0000-4000-8000-0000000000f1",
+          "born": "1796740200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796740200000-0000-3f2a9c1b",
+              "v": {
+                "name": "Garden"
+              }
+            },
+            "parent": {
+              "s": "1796740200000-0000-3f2a9c1b",
+              "v": {
+                "parent": null
+              }
+            },
+            "position": {
+              "s": "1796740200000-0000-3f2a9c1b",
+              "v": {
+                "position": 0
+              }
+            },
+            "course": {
+              "s": "1796740200000-0000-3f2a9c1b",
+              "v": {
+                "course": null
+              }
+            },
+            "made": {
+              "s": "1796740200000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T08:30:00"
+              }
+            }
+          }
+        },
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "b": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Shed ideas",
+                "body": "Paint it green.\n\n- new hinges",
+                "edited_at": "2026-12-08T10:15:00"
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "due_date": null,
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": "3c000000-0000-4000-8000-0000000000f1"
+              }
+            },
+            "about": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "note_folders": [
+            {
+              "id": 2,
+              "uid": "3c000000-0000-4000-8000-0000000000f1",
+              "name": "Garden",
+              "parent_id": null,
+              "position": 0,
+              "created_at": "2026-12-08T08:30:00",
+              "course": null
+            }
+          ],
+          "captures": [
+            {
+              "id": 45,
+              "text": "Shed ideas",
+              "created_at": "2026-12-08T09:00:00.0000000-06:00",
+              "sorted_at": "2026-12-08T09:00:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 14,
+              "uid": "3c000000-0000-4000-8000-000000000001",
+              "capture_id": 45,
+              "kind": "Note",
+              "title": "Shed ideas",
+              "due_date": null,
+              "amount_cents": null,
+              "done": 0,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": "Paint it green.\n\n- new hinges",
+              "edited_at": "2026-12-08T10:15:00",
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": 2,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": []
+        },
+        "sync": {
+          "note_folders/3c000000-0000-4000-8000-0000000000f1": {
+            "born": "1796740200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "items/3c000000-0000-4000-8000-000000000001": {
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "text": {
+                "stamp": "1796746500000-0000-77d0e1aa",
+                "base": "1796742000000-0000-3f2a9c1b"
+              }
+            }
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "note_folders": [
+            {
+              "id": 1,
+              "name": "Garden",
+              "parent_id": null,
+              "position": 0,
+              "created_at": "2026-12-08T08:30:00",
+              "uid": "3c000000-0000-4000-8000-0000000000f1",
+              "changed_at": "2026-12-08T14:30:00.000Z"
+            }
+          ],
+          "notes": [
+            {
+              "id": 6,
+              "title": "Shed ideas",
+              "body": "Paint it green.\n\n- new hinges",
+              "folder_id": 1,
+              "created_at": "2026-12-08T09:00:00",
+              "edited_at": "2026-12-08T10:15:00",
+              "uid": "3c000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-08T16:15:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "note_folders/3c000000-0000-4000-8000-0000000000f1": {
+            "born": "1796740200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "course": {
+                "stamp": "1796740200000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              }
+            }
+          },
+          "items/3c000000-0000-4000-8000-000000000001": {
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "about": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "close": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              },
+              "dose": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "dose": false
+                }
+              },
+              "filter": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "money": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "amount_cents": null,
+                  "category": null,
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              },
+              "schedule": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "due_date": null,
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "steps": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "text": {
+                "stamp": "1796746500000-0000-77d0e1aa",
+                "base": "1796742000000-0000-3f2a9c1b"
+              },
+              "waiting": {
+                "stamp": "1796742000000-0000-3f2a9c1b",
+                "held": {
+                  "waiting": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "why": "kind Note routes to the phone's notes table. made.created_at is UTC on the wire and local time in notes.created_at. Every item group notes has no column for is held, whole."
+    },
+    {
+      "name": "a PC note's body can still be its capture's text",
+      "records": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000002",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Bike shed",
+                "body": "Measure the gap",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "due_date": null,
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "to_record",
+        "rows": {
+          "captures": [
+            {
+              "id": 46,
+              "text": "Measure the gap",
+              "created_at": "2026-12-08T09:00:00.0000000-06:00",
+              "sorted_at": "2026-12-08T09:00:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 15,
+              "uid": "3c000000-0000-4000-8000-000000000002",
+              "capture_id": 46,
+              "kind": "Note",
+              "title": "Bike shed",
+              "due_date": null,
+              "amount_cents": null,
+              "done": 0,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": []
+        },
+        "sync": {
+          "items/3c000000-0000-4000-8000-000000000002": {
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "For a note, body is COALESCE(items.body, captures.text), as the Notes page reads it."
+    },
+    {
+      "name": "a list and a checked entry",
+      "records": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-000000000001",
+          "born": "1796774400000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796774400000-0000-77d0e1aa",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796774400000-0000-77d0e1aa",
+              "v": {
+                "position": 2
+              }
+            },
+            "archived": {
+              "s": "1796774400000-0000-77d0e1aa",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796774400000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-12-08T18:00:00"
+              }
+            }
+          }
+        },
+        {
+          "t": "list_entries",
+          "u": "4d000000-0000-4000-8000-000000000002",
+          "born": "1796774460000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "list": {
+              "s": "1796774460000-0000-77d0e1aa",
+              "v": {
+                "list": "4d000000-0000-4000-8000-000000000001"
+              }
+            },
+            "text": {
+              "s": "1796774460000-0000-77d0e1aa",
+              "v": {
+                "text": "Sunscreen"
+              }
+            },
+            "check": {
+              "s": "1796776200000-0000-3f2a9c1b",
+              "b": "1796774460000-0000-77d0e1aa",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T18:30:00"
+              }
+            },
+            "removed": {
+              "s": "1796774460000-0000-77d0e1aa",
+              "v": {
+                "removed_at": null
+              }
+            },
+            "position": {
+              "s": "1796774460000-0000-77d0e1aa",
+              "v": {
+                "position": 0
+              }
+            },
+            "made": {
+              "s": "1796774460000-0000-77d0e1aa",
+              "v": {
+                "added_at": "2026-12-08T18:01:00"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "lists": [
+            {
+              "id": 3,
+              "uid": "4d000000-0000-4000-8000-000000000001",
+              "name": "Packing",
+              "created_at": "2026-12-08T18:00:00",
+              "archived_at": null,
+              "position": 2
+            }
+          ],
+          "list_entries": [
+            {
+              "id": 8,
+              "uid": "4d000000-0000-4000-8000-000000000002",
+              "list_id": 3,
+              "text": "Sunscreen",
+              "done": 1,
+              "done_at": "2026-12-08T18:30:00",
+              "added_at": "2026-12-08T18:01:00",
+              "removed_at": null
+            }
+          ]
+        },
+        "sync": {
+          "lists/4d000000-0000-4000-8000-000000000001": {
+            "born": "1796774400000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          },
+          "list_entries/4d000000-0000-4000-8000-000000000002": {
+            "born": "1796774460000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {
+              "check": {
+                "stamp": "1796776200000-0000-3f2a9c1b",
+                "base": "1796774460000-0000-77d0e1aa"
+              },
+              "position": {
+                "stamp": "1796774460000-0000-77d0e1aa",
+                "held": {
+                  "position": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "lists": [
+            {
+              "id": 1,
+              "name": "Packing",
+              "created_at": "2026-12-08T18:00:00",
+              "archived_at": null,
+              "position": 2,
+              "uid": "4d000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-09T00:00:00.000Z"
+            }
+          ],
+          "list_entries": [
+            {
+              "id": 2,
+              "list_id": 1,
+              "text": "Sunscreen",
+              "done": 1,
+              "done_at": "2026-12-08T18:30:00",
+              "added_at": "2026-12-08T18:01:00",
+              "removed_at": null,
+              "position": 0,
+              "uid": "4d000000-0000-4000-8000-000000000002",
+              "changed_at": "2026-12-09T00:30:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "lists/4d000000-0000-4000-8000-000000000001": {
+            "born": "1796774400000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          },
+          "list_entries/4d000000-0000-4000-8000-000000000002": {
+            "born": "1796774460000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {
+              "check": {
+                "stamp": "1796776200000-0000-3f2a9c1b",
+                "base": "1796774460000-0000-77d0e1aa"
+              }
+            }
+          }
+        }
+      },
+      "why": "list_id is sent as the list's uid. The phone's entry position has no PC column, so the PC holds it."
+    },
+    {
+      "name": "a Start session points at its task by uid",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000004",
+          "born": "1796738400000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Deadline"
+              }
+            },
+            "text": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up form",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T14:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796752800000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-12",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "activation_sessions",
+          "u": "5e000000-0000-4000-8000-000000000001",
+          "born": "1796760000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "task": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "task": "1a000000-0000-4000-8000-000000000004"
+              }
+            },
+            "task_title": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "task_title": "Made up form"
+              }
+            },
+            "action": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "action": "Open the form"
+              }
+            },
+            "status": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "status": "Active"
+              }
+            },
+            "started_at": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "started_at": "2026-12-08T14:00:00"
+              }
+            },
+            "begun_at": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "begun_at": "2026-12-08T14:02:00"
+              }
+            },
+            "ended_at": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "ended_at": null
+              }
+            },
+            "stopping_note": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "stopping_note": null
+              }
+            },
+            "resource": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "resource": null
+              }
+            },
+            "method": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "method": "Two minutes"
+              }
+            },
+            "step": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "step": null
+              }
+            },
+            "queue": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "queue": [
+                  "Write one line",
+                  "Save it"
+                ]
+              }
+            },
+            "prompt_at": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "prompt_at": null
+              }
+            },
+            "prompt_kind": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "prompt_kind": null
+              }
+            },
+            "smaller_count": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "smaller_count": 0
+              }
+            },
+            "touched_at": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "touched_at": "2026-12-08T14:02:00"
+              }
+            },
+            "went_stale": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "went_stale": false
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "captures": [
+            {
+              "id": 47,
+              "text": "Made up form due Saturday",
+              "created_at": "2026-12-08T08:00:00.0000000-06:00",
+              "sorted_at": "2026-12-08T08:00:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 16,
+              "uid": "1a000000-0000-4000-8000-000000000004",
+              "capture_id": 47,
+              "kind": "Deadline",
+              "title": "Made up form",
+              "due_date": "2026-12-12",
+              "amount_cents": null,
+              "done": 0,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": [],
+          "activation_sessions": [
+            {
+              "id": 1,
+              "task_ref": "item:16",
+              "task_title": "Made up form",
+              "action": "Open the form",
+              "status": "Active",
+              "started_at": "2026-12-08T14:00:00",
+              "begun_at": "2026-12-08T14:02:00",
+              "ended_at": null,
+              "stopping_note": null,
+              "resource": null,
+              "method": "Two minutes",
+              "step_id": null,
+              "queue": "[\"Write one line\",\"Save it\"]",
+              "prompt_at": null,
+              "prompt_kind": null,
+              "smaller_count": 0,
+              "touched_at": "2026-12-08T14:02:00",
+              "went_stale": 0
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000004": {
+            "born": "1796738400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796752800000-0000-3f2a9c1b"
+              }
+            }
+          },
+          "activation_sessions/5e000000-0000-4000-8000-000000000001": {
+            "born": "1796760000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [
+            {
+              "id": 9,
+              "kind": "Deadline",
+              "title": "Made up form",
+              "due_date": "2026-12-12",
+              "due_time": null,
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": null,
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": null,
+              "filter_id": null,
+              "uid": "1a000000-0000-4000-8000-000000000004",
+              "changed_at": "2026-12-08T18:00:00.000Z"
+            }
+          ],
+          "reminders": [],
+          "activation_sessions": [
+            {
+              "id": 2,
+              "item_id": 9,
+              "task_title": "Made up form",
+              "action": "Open the form",
+              "status": "Active",
+              "started_at": "2026-12-08T14:00:00",
+              "begun_at": "2026-12-08T14:02:00",
+              "ended_at": null,
+              "stopping_note": null,
+              "resource": null,
+              "method": "Two minutes",
+              "step_id": null,
+              "queue": "[\"Write one line\",\"Save it\"]",
+              "prompt_at": null,
+              "prompt_kind": null,
+              "smaller_count": 0,
+              "touched_at": "2026-12-08T14:02:00",
+              "went_stale": 0,
+              "uid": "5e000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-08T20:00:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000004": {
+            "born": "1796738400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796752800000-0000-3f2a9c1b"
+              },
+              "made": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "created_at": "2026-12-08T14:00:00.000Z"
+                }
+              },
+              "dose": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "money": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "amount_cents": null,
+                  "category": null,
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              },
+              "waiting": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "waiting": null
+                }
+              }
+            }
+          },
+          "activation_sessions/5e000000-0000-4000-8000-000000000001": {
+            "born": "1796760000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "task_ref item:16 and item_id 9 both name the same uid. queue is JSON text in both databases and a list on the wire. JSON text is written compact, as System.Text.Json writes it."
+    },
+    {
+      "name": "a saved spot",
+      "records": [
+        {
+          "t": "handoffs",
+          "u": "5e000000-0000-4000-8000-000000000002",
+          "born": "1796765400000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "project": {
+              "s": "1796765400000-0000-3f2a9c1b",
+              "v": {
+                "project": "Made up report"
+              }
+            },
+            "stopped": {
+              "s": "1796765400000-0000-3f2a9c1b",
+              "v": {
+                "stopped": "Halfway through the intro"
+              }
+            },
+            "next": {
+              "s": "1796765400000-0000-3f2a9c1b",
+              "v": {
+                "next": "Write the second paragraph"
+              }
+            },
+            "links": {
+              "s": "1796765400000-0000-3f2a9c1b",
+              "v": {
+                "links": [
+                  "https://example.com/made-up"
+                ]
+              }
+            },
+            "thoughts": {
+              "s": "1796765400000-0000-3f2a9c1b",
+              "v": {
+                "thoughts": [
+                  "Ask about the made up chart"
+                ]
+              }
+            },
+            "made": {
+              "s": "1796765400000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:30:00"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "to_record",
+        "rows": {
+          "handoffs": [
+            {
+              "id": 3,
+              "capture_id": 48,
+              "project": "Made up report",
+              "stopped": "Halfway through the intro",
+              "next": "Write the second paragraph",
+              "links": "[\"https://example.com/made-up\"]",
+              "thoughts": "[\"Ask about the made up chart\"]",
+              "created_at": "2026-12-08T15:30:00"
+            }
+          ]
+        },
+        "sync": {
+          "handoffs/5e000000-0000-4000-8000-000000000002": {
+            "born": "1796765400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "handoffs": [
+            {
+              "id": 1,
+              "project": "Made up report",
+              "stopped": "Halfway through the intro",
+              "next": "Write the second paragraph",
+              "links": "[\"https://example.com/made-up\"]",
+              "thoughts": "[\"Ask about the made up chart\"]",
+              "created_at": "2026-12-08T15:30:00",
+              "uid": "5e000000-0000-4000-8000-000000000002",
+              "changed_at": "2026-12-08T21:30:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "handoffs/5e000000-0000-4000-8000-000000000002": {
+            "born": "1796765400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "capture_id is never sent. Written on a device that has no capture for it, it's NULL there."
+    },
+    {
+      "name": "a class filter and a class folder inside another folder",
+      "records": [
+        {
+          "t": "todo_filters",
+          "u": "6f000000-0000-4000-8000-000000000001",
+          "born": "1796130000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "name": "Biology"
+              }
+            },
+            "source": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "source": "Class"
+              }
+            },
+            "course": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "course": "BIO 110"
+              }
+            },
+            "position": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "position": 0
+              }
+            },
+            "removed": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "removed_at": null
+              }
+            }
+          }
+        },
+        {
+          "t": "note_folders",
+          "u": "6f000000-0000-4000-8000-000000000002",
+          "born": "1796130000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "name": "School"
+              }
+            },
+            "parent": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "parent": null
+              }
+            },
+            "position": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "position": 0
+              }
+            },
+            "course": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "course": null
+              }
+            },
+            "made": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-01T07:00:00"
+              }
+            }
+          }
+        },
+        {
+          "t": "note_folders",
+          "u": "6f000000-0000-4000-8000-000000000003",
+          "born": "1796130000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "name": "Biology"
+              }
+            },
+            "parent": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "parent": "6f000000-0000-4000-8000-000000000002"
+              }
+            },
+            "position": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "position": 1
+              }
+            },
+            "course": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "course": "BIO 110"
+              }
+            },
+            "made": {
+              "s": "1796130000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-01T07:00:00"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "todo_filters": [
+            {
+              "id": 1,
+              "uid": "6f000000-0000-4000-8000-000000000001",
+              "name": "Biology",
+              "source": "Class",
+              "course": "BIO 110",
+              "position": 0,
+              "removed_at": null
+            }
+          ],
+          "note_folders": [
+            {
+              "id": 5,
+              "uid": "6f000000-0000-4000-8000-000000000002",
+              "name": "School",
+              "parent_id": null,
+              "position": 0,
+              "created_at": "2026-12-01T07:00:00",
+              "course": null
+            },
+            {
+              "id": 6,
+              "uid": "6f000000-0000-4000-8000-000000000003",
+              "name": "Biology",
+              "parent_id": 5,
+              "position": 1,
+              "created_at": "2026-12-01T07:00:00",
+              "course": "BIO 110"
+            }
+          ]
+        },
+        "sync": {
+          "todo_filters/6f000000-0000-4000-8000-000000000001": {
+            "born": "1796130000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "note_folders/6f000000-0000-4000-8000-000000000002": {
+            "born": "1796130000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "note_folders/6f000000-0000-4000-8000-000000000003": {
+            "born": "1796130000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "todo_filters": [
+            {
+              "id": 3,
+              "name": "Biology",
+              "source": "Class",
+              "position": 0,
+              "removed_at": null,
+              "uid": "6f000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-01T13:00:00.000Z"
+            }
+          ],
+          "note_folders": [
+            {
+              "id": 1,
+              "name": "School",
+              "parent_id": null,
+              "position": 0,
+              "created_at": "2026-12-01T07:00:00",
+              "uid": "6f000000-0000-4000-8000-000000000002",
+              "changed_at": "2026-12-01T13:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "name": "Biology",
+              "parent_id": 1,
+              "position": 1,
+              "created_at": "2026-12-01T07:00:00",
+              "uid": "6f000000-0000-4000-8000-000000000003",
+              "changed_at": "2026-12-01T13:00:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "todo_filters/6f000000-0000-4000-8000-000000000001": {
+            "born": "1796130000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "course": {
+                "stamp": "1796130000000-0000-3f2a9c1b",
+                "held": {
+                  "course": "BIO 110"
+                }
+              }
+            }
+          },
+          "note_folders/6f000000-0000-4000-8000-000000000002": {
+            "born": "1796130000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "course": {
+                "stamp": "1796130000000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              }
+            }
+          },
+          "note_folders/6f000000-0000-4000-8000-000000000003": {
+            "born": "1796130000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "course": {
+                "stamp": "1796130000000-0000-3f2a9c1b",
+                "held": {
+                  "course": "BIO 110"
+                }
+              }
+            }
+          }
+        }
+      },
+      "why": "The phone has no course column on either table, so it holds course."
+    },
+    {
+      "name": "an expense is held whole on the phone",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000006",
+          "born": "1796754600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up lunch",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T18:30:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-08",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T12:30:00",
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": 1250,
+                "category": "Food",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "captures": [
+            {
+              "id": 49,
+              "text": "Made up lunch 12.50",
+              "created_at": "2026-12-08T12:30:00.0000000-06:00",
+              "sorted_at": "2026-12-08T12:30:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 17,
+              "uid": "1a000000-0000-4000-8000-000000000006",
+              "capture_id": 49,
+              "kind": "Expense",
+              "title": "Made up lunch",
+              "due_date": "2026-12-08",
+              "amount_cents": 1250,
+              "done": 1,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": "2026-12-08T12:30:00",
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": "Food",
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": []
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000006": {
+            "born": "1796754600000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [],
+          "reminders": []
+        },
+        "held": [
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000006",
+            "born": "1796754600000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Expense"
+                }
+              },
+              "text": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up lunch",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T18:30:00.000Z"
+                }
+              },
+              "schedule": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-12-08",
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T12:30:00",
+                  "canceled": false
+                }
+              },
+              "dose": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "about": null
+                }
+              },
+              "money": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "amount_cents": 1250,
+                  "category": "Food",
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              },
+              "waiting": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "waiting": null
+                }
+              }
+            }
+          }
+        ]
+      },
+      "why": "Expense isn't in the phone's android_when kinds."
+    },
+    {
+      "name": "a deleted record",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000007",
+          "born": "1796743800000-0000-3f2a9c1b",
+          "gone": "1796767200000-0000-77d0e1aa"
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "items": [],
+          "reminders": []
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000007": {
+            "born": "1796743800000-0000-3f2a9c1b",
+            "gone": "1796767200000-0000-77d0e1aa",
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [],
+          "reminders": []
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000007": {
+            "born": "1796743800000-0000-3f2a9c1b",
+            "gone": "1796767200000-0000-77d0e1aa",
+            "fields": {}
+          }
+        }
+      },
+      "why": "A deleted record is only t, u, born and gone. Its row is gone; sync_rows keeps the rest."
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "about": [
+    "Single values between the wire and each database (sync/schema.json types). db is the database value, wire the JSON value. A case with error true is refused: the record isn't taken in."
+  ],
+  "zone": "America/Chicago",
+  "cases": [
+    {
+      "type": "bool",
+      "db": 1,
+      "wire": true
+    },
+    {
+      "type": "bool",
+      "db": 0,
+      "wire": false
+    },
+    {
+      "type": "bool",
+      "wire": 1,
+      "error": true,
+      "why": "a number isn't a flag on the wire"
+    },
+    {
+      "type": "int",
+      "db": 15,
+      "wire": 15
+    },
+    {
+      "type": "int",
+      "wire": 1.5,
+      "error": true
+    },
+    {
+      "type": "int",
+      "wire": "15",
+      "error": true
+    },
+    {
+      "type": "text",
+      "db": null,
+      "wire": null
+    },
+    {
+      "type": "text",
+      "db": "",
+      "wire": ""
+    },
+    {
+      "type": "date",
+      "db": "2026-12-09",
+      "wire": "2026-12-09"
+    },
+    {
+      "type": "date",
+      "wire": "2026-12-9",
+      "error": true
+    },
+    {
+      "type": "time",
+      "db": "09:05",
+      "wire": "09:05"
+    },
+    {
+      "type": "time",
+      "wire": "9:05",
+      "error": true
+    },
+    {
+      "type": "time",
+      "wire": "09:05:00",
+      "error": true
+    },
+    {
+      "type": "moment",
+      "db": "2026-12-09T15:45:00",
+      "wire": "2026-12-09T15:45:00"
+    },
+    {
+      "type": "moment",
+      "wire": "2026-12-09T15:45:00Z",
+      "error": true,
+      "why": "a moment is local wall time, with no zone"
+    },
+    {
+      "type": "instant",
+      "wire": "2026-12-08T15:00:00.000Z",
+      "pc_capture": "2026-12-08T09:00:00.0000000-06:00",
+      "android_note": "2026-12-08T09:00:00"
+    },
+    {
+      "type": "instant",
+      "wire": "2026-12-08T15:00:00Z",
+      "error": true,
+      "why": "three fraction digits, always"
+    },
+    {
+      "type": "json",
+      "db": "[\"Write one line\",\"Save it\"]",
+      "wire": [
+        "Write one line",
+        "Save it"
+      ]
+    },
+    {
+      "type": "json",
+      "db": "[]",
+      "wire": []
+    },
+    {
+      "type": "history_reminders",
+      "pc": "[{\"At\":\"2026-12-08T09:30:00\",\"Message\":\"Tab\there\"}]",
+      "wire": [
+        {
+          "at": "2026-12-08T09:30:00",
+          "message": "Tab\there"
+        }
+      ],
+      "android": "2026-12-08T09:30:00\tTab here",
+      "android_reads": [
+        {
+          "at": "2026-12-08T09:30:00",
+          "message": "Tab here"
+        }
+      ],
+      "why": "the phone keeps whitespace inside a message as one space, so its line reads back as Tab here. The PC keeps it as sent."
+    },
+    {
+      "type": "history_reminders",
+      "pc": null,
+      "android": null,
+      "wire": null
+    },
+    {
+      "type": "uid",
+      "wire": "1A000000-0000-4000-8000-000000000001",
+      "error": true,
+      "why": "uids are lower case"
+    }
+  ]
+}

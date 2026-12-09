@@ -1,0 +1,2404 @@
+{
+  "kind": "session",
+  "about": [
+    "Sessions (docs/sync-design.md 2.3 to 2.6, and 3 for ring and check). C# runs the listener side: from listener and each send, it must answer exactly expect (null means no answer), and close when closed is true. Kotlin runs the client side: from client, it must send exactly each send, and read each expect.",
+    "Messages are compared as JSON values: key order doesn't matter, every key must match. Binary values are base64url without padding. Times in ms are the device's now.",
+    "In use means idle_seconds under 120 and not locked. presence in welcome is {in_use, idle_seconds, showing}.",
+    "hello carries members_version (not in docs/sync-design.md 2.5), so the listener knows when to send the member list with welcome.",
+    "Refusal reasons: unknown (no such device or a wrong key), removed, clocks (with the listener's clock), update (with the listener's protocol), and for pair: proof, used (also for an id it doesn't know), expired. A refusal closes the session.",
+    "A pull skips a record whose via is the asking device. max counts records sent. through is the seq of the last record looked at. A cursor from an old epoch gets reset true and the feed from 0.",
+    "base holds the usual listener and client. A case's listener and client give only the keys that differ from base, each replacing base's whole value. A client with a qr is a phone pairing, given in full.",
+    "listener_after and client_after list what must hold afterwards. then is a later session on that state.",
+    "The member list here leaves the server out: there is no server in the group (decision 2). Its admin is the PC that made the group.",
+    "Keys and proofs come from crypto.json; the certificate is crypto.json's made-up one."
+  ],
+  "base": {
+    "listener": {
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "name": "Desk PC",
+      "group": "EBESExQVFhcYGRobHB0eHw",
+      "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+      "now": 1796745900000,
+      "protocol": 1,
+      "schema": 1,
+      "fingerprint": "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM",
+      "members": {
+        "version": 3,
+        "admin": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+        "devices": [
+          {
+            "id": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "name": "Desk PC",
+            "kind": "pc",
+            "verifier": null,
+            "pins": [
+              "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+            ],
+            "addresses": [
+              "192.168.1.20",
+              "100.101.102.103"
+            ],
+            "port": 5281,
+            "removed": false
+          },
+          {
+            "id": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "name": "Test phone",
+            "kind": "phone",
+            "verifier": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+            "pins": [],
+            "addresses": [],
+            "port": null,
+            "removed": false
+          },
+          {
+            "id": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+            "name": "Old phone",
+            "kind": "phone",
+            "verifier": null,
+            "pins": [],
+            "addresses": [],
+            "port": null,
+            "removed": true
+          }
+        ]
+      },
+      "cursors": {
+        "77d0e1aa2b3c4d5e8f60718293a4b5c6": {
+          "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+          "seq": 4
+        }
+      },
+      "presence": {
+        "idle_seconds": 12,
+        "locked": false,
+        "showing": [],
+        "answered": []
+      },
+      "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "pairing": null,
+      "feed": [
+        {
+          "seq": 5,
+          "via": null,
+          "record": {
+            "t": "items",
+            "u": "7a000000-0000-4000-8000-000000000001",
+            "born": "1796742060000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742060000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796742060000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up thing 1",
+                  "body": null,
+                  "edited_at": null
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 6,
+          "via": null,
+          "record": {
+            "t": "items",
+            "u": "7a000000-0000-4000-8000-000000000002",
+            "born": "1796742120000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742120000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796742120000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up thing 2",
+                  "body": null,
+                  "edited_at": null
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 7,
+          "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+          "record": {
+            "t": "items",
+            "u": "7a000000-0000-4000-8000-000000000003",
+            "born": "1796742180000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742180000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796742180000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up thing 3",
+                  "body": null,
+                  "edited_at": null
+                }
+              }
+            }
+          }
+        },
+        {
+          "seq": 9,
+          "via": null,
+          "record": {
+            "t": "items",
+            "u": "7a000000-0000-4000-8000-000000000004",
+            "born": "1796742240000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742240000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796742240000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up thing 4",
+                  "body": null,
+                  "edited_at": null
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "client": {
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+      "now": 1796745900000,
+      "cursor": {
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 7
+      },
+      "members_version": 3,
+      "app": "1.0",
+      "pins": [
+        "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "a known phone logs in",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a phone with an older member list gets the new one",
+      "listener": {},
+      "client": {
+        "members_version": 2
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 2,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "members": {
+              "version": 3,
+              "admin": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+              "devices": [
+                {
+                  "id": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+                  "name": "Desk PC",
+                  "kind": "pc",
+                  "verifier": null,
+                  "pins": [
+                    "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+                  ],
+                  "addresses": [
+                    "192.168.1.20",
+                    "100.101.102.103"
+                  ],
+                  "port": 5281,
+                  "removed": false
+                },
+                {
+                  "id": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+                  "name": "Test phone",
+                  "kind": "phone",
+                  "verifier": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+                  "pins": [],
+                  "addresses": [],
+                  "port": null,
+                  "removed": false
+                },
+                {
+                  "id": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+                  "name": "Old phone",
+                  "kind": "phone",
+                  "verifier": null,
+                  "pins": [],
+                  "addresses": [],
+                  "port": null,
+                  "removed": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "the phone's feed has a new epoch after a restore: the PC starts it again from 0",
+      "listener": {},
+      "client": {
+        "epoch": "YGFiY2RlZmdoaWprbG1ubw"
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "YGFiY2RlZmdoaWprbG1ubw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "YGFiY2RlZmdoaWprbG1ubw",
+              "seq": 0
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a wrong key",
+      "listener": {},
+      "client": {
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "refused",
+            "reason": "unknown"
+          },
+          "closed": true
+        }
+      ],
+      "why": "A wrong key reads the same as an unknown device, so a guess learns nothing."
+    },
+    {
+      "name": "an unknown device",
+      "listener": {},
+      "client": {
+        "device": "00112233445566778899aabbccddeeff"
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "00112233445566778899aabbccddeeff",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "refused",
+            "reason": "unknown"
+          },
+          "closed": true
+        }
+      ]
+    },
+    {
+      "name": "a removed phone",
+      "listener": {},
+      "client": {
+        "device": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b"
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "refused",
+            "reason": "removed"
+          },
+          "closed": true
+        }
+      ],
+      "client_after": {
+        "forgets_key": true
+      }
+    },
+    {
+      "name": "a newer protocol",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 2,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "refused",
+            "reason": "update",
+            "protocol": 1
+          },
+          "closed": true
+        }
+      ],
+      "why": "protocol in the refusal is the listener's, so the phone can say which app needs updating."
+    },
+    {
+      "name": "clocks more than a day apart",
+      "listener": {},
+      "client": {
+        "now": 1796832300001
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796832300001,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "refused",
+            "reason": "clocks",
+            "clock": 1796745900000
+          },
+          "closed": true
+        }
+      ]
+    },
+    {
+      "name": "clocks 7 minutes apart still sync",
+      "listener": {},
+      "client": {
+        "now": 1796746320000
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796746320000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        }
+      ],
+      "client_after": {
+        "clock_note_minutes": 7
+      }
+    },
+    {
+      "name": "anything before hello closes the session",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "pull",
+            "since": 4,
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "max": 500
+          },
+          "expect": null,
+          "closed": true
+        }
+      ]
+    },
+    {
+      "name": "a second hello closes the session",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": null,
+          "closed": true
+        }
+      ]
+    },
+    {
+      "name": "an unknown message closes the session",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "dance"
+          },
+          "expect": null,
+          "closed": true
+        }
+      ]
+    },
+    {
+      "name": "pairing, then the first sync starts",
+      "listener": {
+        "members": {
+          "version": 3,
+          "admin": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+          "devices": [
+            {
+              "id": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+              "name": "Desk PC",
+              "kind": "pc",
+              "verifier": null,
+              "pins": [
+                "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+              ],
+              "addresses": [
+                "192.168.1.20",
+                "100.101.102.103"
+              ],
+              "port": 5281,
+              "removed": false
+            },
+            {
+              "id": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+              "name": "Old phone",
+              "kind": "phone",
+              "verifier": null,
+              "pins": [],
+              "addresses": [],
+              "port": null,
+              "removed": true
+            }
+          ]
+        },
+        "cursors": {},
+        "pairing": {
+          "id": "AQIDBAUGBwg",
+          "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+          "expires": 1796746500,
+          "used": false,
+          "wrong": 0
+        }
+      },
+      "client": {
+        "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+        "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "name": "Test phone",
+        "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+        "now": 1796745900000,
+        "qr": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+        "app": "1.0"
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "pair",
+            "protocol": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "name": "Test phone",
+            "kind": "phone",
+            "verifier": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+            "pairing": "AQIDBAUGBwg",
+            "proof": "dn6o_9WaoqffWLpRSkY0Lcg3Ca1tEViX-XimBjrBcXc"
+          },
+          "expect": {
+            "type": "paired",
+            "group": "EBESExQVFhcYGRobHB0eHw",
+            "members": {
+              "version": 4,
+              "admin": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+              "devices": [
+                {
+                  "id": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+                  "name": "Desk PC",
+                  "kind": "pc",
+                  "verifier": null,
+                  "pins": [
+                    "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+                  ],
+                  "addresses": [
+                    "192.168.1.20",
+                    "100.101.102.103"
+                  ],
+                  "port": 5281,
+                  "removed": false
+                },
+                {
+                  "id": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+                  "name": "Old phone",
+                  "kind": "phone",
+                  "verifier": null,
+                  "pins": [],
+                  "addresses": [],
+                  "port": null,
+                  "removed": true
+                },
+                {
+                  "id": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+                  "name": "Test phone",
+                  "kind": "phone",
+                  "verifier": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+                  "pins": [],
+                  "addresses": [],
+                  "port": null,
+                  "removed": false
+                }
+              ]
+            },
+            "answer": "ZRaq4NUhhWUvqwLBdHV2XW0k9jb74-gLim5LE0TqNlM"
+          }
+        },
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 0
+            },
+            "members_version": 4,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 0
+            },
+            "members_version": 4,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        }
+      ],
+      "listener_after": {
+        "pairing": {
+          "id": "AQIDBAUGBwg",
+          "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+          "expires": 1796746500,
+          "used": true,
+          "wrong": 0
+        }
+      },
+      "why": "The pair message carries the verifier, never the key. The answer proves the PC saw the same code. Then the phone logs in with its key as usual, both cursors at 0, so the first sync is a union."
+    },
+    {
+      "name": "a wrong proof",
+      "listener": {
+        "members": {
+          "version": 3,
+          "admin": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+          "devices": [
+            {
+              "id": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+              "name": "Desk PC",
+              "kind": "pc",
+              "verifier": null,
+              "pins": [
+                "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+              ],
+              "addresses": [
+                "192.168.1.20",
+                "100.101.102.103"
+              ],
+              "port": 5281,
+              "removed": false
+            },
+            {
+              "id": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+              "name": "Old phone",
+              "kind": "phone",
+              "verifier": null,
+              "pins": [],
+              "addresses": [],
+              "port": null,
+              "removed": true
+            }
+          ]
+        },
+        "cursors": {},
+        "pairing": {
+          "id": "AQIDBAUGBwg",
+          "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+          "expires": 1796746500,
+          "used": false,
+          "wrong": 0
+        }
+      },
+      "client": {
+        "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+        "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "name": "Test phone",
+        "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+        "now": 1796745900000,
+        "qr": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+        "app": "1.0",
+        "note": "the proof was made with a key of 32 zero bytes"
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "pair",
+            "protocol": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "name": "Test phone",
+            "kind": "phone",
+            "verifier": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+            "pairing": "AQIDBAUGBwg",
+            "proof": "MwVEzGGxc_TG0qX4LCtF2lp9Xpu61TBqHf7iRCXduJ8"
+          },
+          "expect": {
+            "type": "refused",
+            "reason": "proof"
+          },
+          "closed": true
+        }
+      ],
+      "listener_after": {
+        "pairing": {
+          "id": "AQIDBAUGBwg",
+          "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+          "expires": 1796746500,
+          "used": false,
+          "wrong": 1
+        }
+      }
+    },
+    {
+      "name": "the fifth wrong proof burns the code",
+      "listener": {
+        "members": {
+          "version": 3,
+          "admin": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+          "devices": [
+            {
+              "id": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+              "name": "Desk PC",
+              "kind": "pc",
+              "verifier": null,
+              "pins": [
+                "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+              ],
+              "addresses": [
+                "192.168.1.20",
+                "100.101.102.103"
+              ],
+              "port": 5281,
+              "removed": false
+            },
+            {
+              "id": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+              "name": "Old phone",
+              "kind": "phone",
+              "verifier": null,
+              "pins": [],
+              "addresses": [],
+              "port": null,
+              "removed": true
+            }
+          ]
+        },
+        "cursors": {},
+        "pairing": {
+          "id": "AQIDBAUGBwg",
+          "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+          "expires": 1796746500,
+          "used": false,
+          "wrong": 4
+        }
+      },
+      "client": {
+        "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+        "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "name": "Test phone",
+        "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+        "now": 1796745900000,
+        "qr": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+        "app": "1.0"
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "pair",
+            "protocol": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "name": "Test phone",
+            "kind": "phone",
+            "verifier": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+            "pairing": "AQIDBAUGBwg",
+            "proof": "MwVEzGGxc_TG0qX4LCtF2lp9Xpu61TBqHf7iRCXduJ8"
+          },
+          "expect": {
+            "type": "refused",
+            "reason": "proof"
+          },
+          "closed": true
+        }
+      ],
+      "listener_after": {
+        "pairing": {
+          "id": "AQIDBAUGBwg",
+          "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+          "expires": 1796746500,
+          "used": true,
+          "wrong": 5
+        }
+      },
+      "then": {
+        "steps": [
+          {
+            "send": {
+              "type": "pair",
+              "protocol": 1,
+              "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+              "name": "Test phone",
+              "kind": "phone",
+              "verifier": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+              "pairing": "AQIDBAUGBwg",
+              "proof": "dn6o_9WaoqffWLpRSkY0Lcg3Ca1tEViX-XimBjrBcXc"
+            },
+            "expect": {
+              "type": "refused",
+              "reason": "used"
+            },
+            "closed": true
+          }
+        ]
+      },
+      "why": "then is a new session on the state after: even the right proof is turned away."
+    },
+    {
+      "name": "a used code",
+      "listener": {
+        "members": {
+          "version": 3,
+          "admin": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+          "devices": [
+            {
+              "id": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+              "name": "Desk PC",
+              "kind": "pc",
+              "verifier": null,
+              "pins": [
+                "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+              ],
+              "addresses": [
+                "192.168.1.20",
+                "100.101.102.103"
+              ],
+              "port": 5281,
+              "removed": false
+            },
+            {
+              "id": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+              "name": "Old phone",
+              "kind": "phone",
+              "verifier": null,
+              "pins": [],
+              "addresses": [],
+              "port": null,
+              "removed": true
+            }
+          ]
+        },
+        "cursors": {},
+        "pairing": {
+          "id": "AQIDBAUGBwg",
+          "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+          "expires": 1796746500,
+          "used": true,
+          "wrong": 0
+        }
+      },
+      "client": {
+        "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+        "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "name": "Test phone",
+        "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+        "now": 1796745900000,
+        "qr": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+        "app": "1.0"
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "pair",
+            "protocol": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "name": "Test phone",
+            "kind": "phone",
+            "verifier": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+            "pairing": "AQIDBAUGBwg",
+            "proof": "dn6o_9WaoqffWLpRSkY0Lcg3Ca1tEViX-XimBjrBcXc"
+          },
+          "expect": {
+            "type": "refused",
+            "reason": "used"
+          },
+          "closed": true
+        }
+      ]
+    },
+    {
+      "name": "a code that has run out",
+      "listener": {
+        "now": 1796746500000,
+        "members": {
+          "version": 3,
+          "admin": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+          "devices": [
+            {
+              "id": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+              "name": "Desk PC",
+              "kind": "pc",
+              "verifier": null,
+              "pins": [
+                "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+              ],
+              "addresses": [
+                "192.168.1.20",
+                "100.101.102.103"
+              ],
+              "port": 5281,
+              "removed": false
+            },
+            {
+              "id": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+              "name": "Old phone",
+              "kind": "phone",
+              "verifier": null,
+              "pins": [],
+              "addresses": [],
+              "port": null,
+              "removed": true
+            }
+          ]
+        },
+        "cursors": {},
+        "pairing": {
+          "id": "AQIDBAUGBwg",
+          "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+          "expires": 1796746500,
+          "used": false,
+          "wrong": 0
+        }
+      },
+      "client": {
+        "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+        "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "name": "Test phone",
+        "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+        "now": 1796746500000,
+        "qr": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+        "app": "1.0"
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "pair",
+            "protocol": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "name": "Test phone",
+            "kind": "phone",
+            "verifier": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+            "pairing": "AQIDBAUGBwg",
+            "proof": "dn6o_9WaoqffWLpRSkY0Lcg3Ca1tEViX-XimBjrBcXc"
+          },
+          "expect": {
+            "type": "refused",
+            "reason": "expired"
+          },
+          "closed": true
+        }
+      ],
+      "why": "e is now plus 600 seconds; at e it has run out."
+    },
+    {
+      "name": "a pairing id that isn't the live one",
+      "listener": {
+        "members": {
+          "version": 3,
+          "admin": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+          "devices": [
+            {
+              "id": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+              "name": "Desk PC",
+              "kind": "pc",
+              "verifier": null,
+              "pins": [
+                "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+              ],
+              "addresses": [
+                "192.168.1.20",
+                "100.101.102.103"
+              ],
+              "port": 5281,
+              "removed": false
+            },
+            {
+              "id": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+              "name": "Old phone",
+              "kind": "phone",
+              "verifier": null,
+              "pins": [],
+              "addresses": [],
+              "port": null,
+              "removed": true
+            }
+          ]
+        },
+        "cursors": {},
+        "pairing": {
+          "id": "AQIDBAUGBwg",
+          "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+          "expires": 1796746500,
+          "used": false,
+          "wrong": 0
+        }
+      },
+      "client": {
+        "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+        "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "name": "Test phone",
+        "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+        "now": 1796745900000,
+        "qr": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+        "app": "1.0"
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "pair",
+            "protocol": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "name": "Test phone",
+            "kind": "phone",
+            "verifier": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+            "pairing": "AAAAAAAAAAA",
+            "proof": "dn6o_9WaoqffWLpRSkY0Lcg3Ca1tEViX-XimBjrBcXc"
+          },
+          "expect": {
+            "type": "refused",
+            "reason": "used"
+          },
+          "closed": true
+        }
+      ],
+      "why": "An id the PC doesn't know reads as used, so a guess learns nothing. It doesn't count as a wrong proof."
+    },
+    {
+      "name": "a push in one page",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "push",
+            "records": [
+              {
+                "t": "items",
+                "u": "1a000000-0000-4000-8000-000000000001",
+                "born": "1796745600000-0000-77d0e1aa",
+                "gone": null,
+                "g": {
+                  "kind": {
+                    "s": "1796745600000-0000-77d0e1aa",
+                    "v": {
+                      "kind": "Task"
+                    }
+                  },
+                  "text": {
+                    "s": "1796745600000-0000-77d0e1aa",
+                    "v": {
+                      "title": "Made up errand",
+                      "body": null,
+                      "edited_at": null
+                    }
+                  }
+                }
+              }
+            ],
+            "through": 8,
+            "more": false
+          },
+          "expect": {
+            "type": "took",
+            "through": 8,
+            "merged": 1
+          }
+        }
+      ],
+      "listener_after": {
+        "cursors": {
+          "77d0e1aa2b3c4d5e8f60718293a4b5c6": {
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "seq": 8
+          }
+        }
+      }
+    },
+    {
+      "name": "a push in two pages is merged when the last one is in",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "push",
+            "records": [
+              {
+                "t": "items",
+                "u": "1a000000-0000-4000-8000-000000000001",
+                "born": "1796745600000-0000-77d0e1aa",
+                "gone": null,
+                "g": {
+                  "kind": {
+                    "s": "1796745600000-0000-77d0e1aa",
+                    "v": {
+                      "kind": "Task"
+                    }
+                  },
+                  "text": {
+                    "s": "1796745600000-0000-77d0e1aa",
+                    "v": {
+                      "title": "Made up errand",
+                      "body": null,
+                      "edited_at": null
+                    }
+                  }
+                }
+              }
+            ],
+            "through": 8,
+            "more": true
+          },
+          "expect": {
+            "type": "took",
+            "through": 8,
+            "merged": 0
+          }
+        },
+        {
+          "send": {
+            "type": "push",
+            "records": [
+              {
+                "t": "items",
+                "u": "1a000000-0000-4000-8000-000000000002",
+                "born": "1796745660000-0000-77d0e1aa",
+                "gone": null,
+                "g": {
+                  "kind": {
+                    "s": "1796745660000-0000-77d0e1aa",
+                    "v": {
+                      "kind": "Task"
+                    }
+                  },
+                  "text": {
+                    "s": "1796745660000-0000-77d0e1aa",
+                    "v": {
+                      "title": "Made up call",
+                      "body": null,
+                      "edited_at": null
+                    }
+                  }
+                }
+              }
+            ],
+            "through": 9,
+            "more": false
+          },
+          "expect": {
+            "type": "took",
+            "through": 9,
+            "merged": 2
+          }
+        }
+      ],
+      "listener_after": {
+        "cursors": {
+          "77d0e1aa2b3c4d5e8f60718293a4b5c6": {
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "seq": 9
+          }
+        }
+      }
+    },
+    {
+      "name": "a push broken off before its last page merges nothing",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "push",
+            "records": [
+              {
+                "t": "items",
+                "u": "1a000000-0000-4000-8000-000000000001",
+                "born": "1796745600000-0000-77d0e1aa",
+                "gone": null,
+                "g": {
+                  "kind": {
+                    "s": "1796745600000-0000-77d0e1aa",
+                    "v": {
+                      "kind": "Task"
+                    }
+                  },
+                  "text": {
+                    "s": "1796745600000-0000-77d0e1aa",
+                    "v": {
+                      "title": "Made up errand",
+                      "body": null,
+                      "edited_at": null
+                    }
+                  }
+                }
+              }
+            ],
+            "through": 8,
+            "more": true
+          },
+          "expect": {
+            "type": "took",
+            "through": 8,
+            "merged": 0
+          }
+        }
+      ],
+      "listener_after": {
+        "cursors": {
+          "77d0e1aa2b3c4d5e8f60718293a4b5c6": {
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "seq": 4
+          }
+        },
+        "merged": []
+      }
+    },
+    {
+      "name": "pull in pages, leaving out what came from the phone",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "pull",
+            "since": 4,
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "max": 2
+          },
+          "expect": {
+            "type": "changes",
+            "records": [
+              {
+                "t": "items",
+                "u": "7a000000-0000-4000-8000-000000000001",
+                "born": "1796742060000-0000-3f2a9c1b",
+                "gone": null,
+                "g": {
+                  "kind": {
+                    "s": "1796742060000-0000-3f2a9c1b",
+                    "v": {
+                      "kind": "Task"
+                    }
+                  },
+                  "text": {
+                    "s": "1796742060000-0000-3f2a9c1b",
+                    "v": {
+                      "title": "Made up thing 1",
+                      "body": null,
+                      "edited_at": null
+                    }
+                  }
+                }
+              },
+              {
+                "t": "items",
+                "u": "7a000000-0000-4000-8000-000000000002",
+                "born": "1796742120000-0000-3f2a9c1b",
+                "gone": null,
+                "g": {
+                  "kind": {
+                    "s": "1796742120000-0000-3f2a9c1b",
+                    "v": {
+                      "kind": "Task"
+                    }
+                  },
+                  "text": {
+                    "s": "1796742120000-0000-3f2a9c1b",
+                    "v": {
+                      "title": "Made up thing 2",
+                      "body": null,
+                      "edited_at": null
+                    }
+                  }
+                }
+              }
+            ],
+            "through": 6,
+            "more": true,
+            "reset": false
+          }
+        },
+        {
+          "send": {
+            "type": "pull",
+            "since": 6,
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "max": 2
+          },
+          "expect": {
+            "type": "changes",
+            "records": [
+              {
+                "t": "items",
+                "u": "7a000000-0000-4000-8000-000000000004",
+                "born": "1796742240000-0000-3f2a9c1b",
+                "gone": null,
+                "g": {
+                  "kind": {
+                    "s": "1796742240000-0000-3f2a9c1b",
+                    "v": {
+                      "kind": "Task"
+                    }
+                  },
+                  "text": {
+                    "s": "1796742240000-0000-3f2a9c1b",
+                    "v": {
+                      "title": "Made up thing 4",
+                      "body": null,
+                      "edited_at": null
+                    }
+                  }
+                }
+              }
+            ],
+            "through": 9,
+            "more": false,
+            "reset": false
+          }
+        }
+      ],
+      "why": "Seq 7 came from this phone and hasn't changed here since, so it isn't sent back, but through still passes it. max counts records sent."
+    },
+    {
+      "name": "pull with an old epoch starts the feed again",
+      "listener": {},
+      "client": {
+        "cursor": {
+          "epoch": "YGFiY2RlZmdoaWprbG1ubw",
+          "seq": 6
+        }
+      },
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "YGFiY2RlZmdoaWprbG1ubw",
+              "seq": 6
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "pull",
+            "since": 6,
+            "epoch": "YGFiY2RlZmdoaWprbG1ubw",
+            "max": 2
+          },
+          "expect": {
+            "type": "changes",
+            "records": [
+              {
+                "t": "items",
+                "u": "7a000000-0000-4000-8000-000000000001",
+                "born": "1796742060000-0000-3f2a9c1b",
+                "gone": null,
+                "g": {
+                  "kind": {
+                    "s": "1796742060000-0000-3f2a9c1b",
+                    "v": {
+                      "kind": "Task"
+                    }
+                  },
+                  "text": {
+                    "s": "1796742060000-0000-3f2a9c1b",
+                    "v": {
+                      "title": "Made up thing 1",
+                      "body": null,
+                      "edited_at": null
+                    }
+                  }
+                }
+              },
+              {
+                "t": "items",
+                "u": "7a000000-0000-4000-8000-000000000002",
+                "born": "1796742120000-0000-3f2a9c1b",
+                "gone": null,
+                "g": {
+                  "kind": {
+                    "s": "1796742120000-0000-3f2a9c1b",
+                    "v": {
+                      "kind": "Task"
+                    }
+                  },
+                  "text": {
+                    "s": "1796742120000-0000-3f2a9c1b",
+                    "v": {
+                      "title": "Made up thing 2",
+                      "body": null,
+                      "edited_at": null
+                    }
+                  }
+                }
+              }
+            ],
+            "through": 6,
+            "more": true,
+            "reset": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "ring while someone is at the PC",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "ring",
+            "reminders": [
+              {
+                "item": "1a000000-0000-4000-8000-000000000001",
+                "at": "2026-12-08T16:00:00",
+                "record": {
+                  "t": "items",
+                  "u": "1a000000-0000-4000-8000-000000000001",
+                  "born": "1796745600000-0000-77d0e1aa",
+                  "gone": null,
+                  "g": {
+                    "kind": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "kind": "Task"
+                      }
+                    },
+                    "text": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "title": "Made up errand",
+                        "body": null,
+                        "edited_at": null
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "type": "ring",
+            "answer": "pc",
+            "in_use": true,
+            "idle_seconds": 12
+          }
+        }
+      ],
+      "listener_after": {
+        "showing": [
+          {
+            "item": "1a000000-0000-4000-8000-000000000001",
+            "at": "2026-12-08T16:00:00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ring at 119 seconds idle is still in use",
+      "listener": {
+        "presence": {
+          "idle_seconds": 119,
+          "locked": false,
+          "showing": [],
+          "answered": []
+        }
+      },
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 119,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "ring",
+            "reminders": [
+              {
+                "item": "1a000000-0000-4000-8000-000000000001",
+                "at": "2026-12-08T16:00:00",
+                "record": {
+                  "t": "items",
+                  "u": "1a000000-0000-4000-8000-000000000001",
+                  "born": "1796745600000-0000-77d0e1aa",
+                  "gone": null,
+                  "g": {
+                    "kind": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "kind": "Task"
+                      }
+                    },
+                    "text": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "title": "Made up errand",
+                        "body": null,
+                        "edited_at": null
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "type": "ring",
+            "answer": "pc",
+            "in_use": true,
+            "idle_seconds": 119
+          }
+        }
+      ]
+    },
+    {
+      "name": "ring at 120 seconds idle: the phone rings",
+      "listener": {
+        "presence": {
+          "idle_seconds": 120,
+          "locked": false,
+          "showing": [],
+          "answered": []
+        }
+      },
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": false,
+              "idle_seconds": 120,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "ring",
+            "reminders": [
+              {
+                "item": "1a000000-0000-4000-8000-000000000001",
+                "at": "2026-12-08T16:00:00",
+                "record": {
+                  "t": "items",
+                  "u": "1a000000-0000-4000-8000-000000000001",
+                  "born": "1796745600000-0000-77d0e1aa",
+                  "gone": null,
+                  "g": {
+                    "kind": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "kind": "Task"
+                      }
+                    },
+                    "text": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "title": "Made up errand",
+                        "body": null,
+                        "edited_at": null
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "type": "ring",
+            "answer": "phone",
+            "in_use": false,
+            "idle_seconds": 120
+          }
+        }
+      ]
+    },
+    {
+      "name": "ring while the PC is locked: the phone rings",
+      "listener": {
+        "presence": {
+          "idle_seconds": 5,
+          "locked": true,
+          "showing": [],
+          "answered": []
+        }
+      },
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": false,
+              "idle_seconds": 5,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "ring",
+            "reminders": [
+              {
+                "item": "1a000000-0000-4000-8000-000000000001",
+                "at": "2026-12-08T16:00:00",
+                "record": {
+                  "t": "items",
+                  "u": "1a000000-0000-4000-8000-000000000001",
+                  "born": "1796745600000-0000-77d0e1aa",
+                  "gone": null,
+                  "g": {
+                    "kind": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "kind": "Task"
+                      }
+                    },
+                    "text": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "title": "Made up errand",
+                        "body": null,
+                        "edited_at": null
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "type": "ring",
+            "answer": "phone",
+            "in_use": false,
+            "idle_seconds": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "check: one still showing, one answered, one closed without an answer",
+      "listener": {
+        "presence": {
+          "idle_seconds": 30,
+          "locked": false,
+          "showing": [
+            {
+              "item": "1a000000-0000-4000-8000-000000000001",
+              "at": "2026-12-08T16:00:00"
+            }
+          ],
+          "answered": [
+            {
+              "item": "1a000000-0000-4000-8000-000000000002",
+              "at": "2026-12-08T16:00:00"
+            }
+          ]
+        }
+      },
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 30,
+              "showing": [
+                {
+                  "item": "1a000000-0000-4000-8000-000000000001",
+                  "at": "2026-12-08T16:00:00"
+                }
+              ]
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "check",
+            "reminders": [
+              {
+                "item": "1a000000-0000-4000-8000-000000000001",
+                "at": "2026-12-08T16:00:00"
+              },
+              {
+                "item": "1a000000-0000-4000-8000-000000000002",
+                "at": "2026-12-08T16:00:00"
+              },
+              {
+                "item": "1a000000-0000-4000-8000-000000000003",
+                "at": "2026-12-08T16:00:00"
+              }
+            ]
+          },
+          "expect": {
+            "type": "check",
+            "each": [
+              "showing",
+              "answered",
+              "not_showing"
+            ],
+            "in_use": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "leave, then bye",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "leave"
+          },
+          "expect": {
+            "type": "ok"
+          }
+        },
+        {
+          "send": {
+            "type": "bye"
+          },
+          "expect": null,
+          "closed": true
+        }
+      ],
+      "listener_after": {
+        "members": {
+          "version": 4,
+          "admin": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+          "devices": [
+            {
+              "id": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+              "name": "Desk PC",
+              "kind": "pc",
+              "verifier": null,
+              "pins": [
+                "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"
+              ],
+              "addresses": [
+                "192.168.1.20",
+                "100.101.102.103"
+              ],
+              "port": 5281,
+              "removed": false
+            },
+            {
+              "id": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+              "name": "Test phone",
+              "kind": "phone",
+              "verifier": null,
+              "pins": [],
+              "addresses": [],
+              "port": null,
+              "removed": true
+            },
+            {
+              "id": "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b",
+              "name": "Old phone",
+              "kind": "phone",
+              "verifier": null,
+              "pins": [],
+              "addresses": [],
+              "port": null,
+              "removed": true
+            }
+          ]
+        }
+      },
+      "then": {
+        "steps": [
+          {
+            "send": {
+              "type": "hello",
+              "protocol": 1,
+              "schema": 1,
+              "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+              "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "clock": 1796745900000,
+              "yours": {
+                "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+                "seq": 7
+              },
+              "members_version": 4,
+              "app": "1.0"
+            },
+            "expect": {
+              "type": "refused",
+              "reason": "removed"
+            },
+            "closed": true
+          }
+        ]
+      }
+    }
+  ]
+}

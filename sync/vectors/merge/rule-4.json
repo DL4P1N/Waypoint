@@ -1,0 +1,927 @@
+{
+  "about": [
+    "Merge cases (docs/sync-design.md 2.6 and 2.7). Each runs on one device, here (pc or phone), whose stamp device is device, taking a set of records from peer.",
+    "local is what the device knew before, as records; local_held what it kept in sync_held. incoming is the whole staged set from the peer, merged in one write.",
+    "Records list only the groups each case needs; both sides have the same groups unless the case says otherwise. via on a record is the peer it came from while unchanged here, or null; a local record with no via has null.",
+    "expect.records is every record the device knows afterwards, sorted by table then uid, with its via. A record kept in sync_held because this app can't show it is in records too; one waiting for a parent is only in held.",
+    "expect.held is sync_held afterwards. expect.send_back lists table/uid of records whose result differs from what the peer sent, so they go back to it. expect.written lists table/uid whose row in the user's own table was inserted, changed or deleted.",
+    "expect.clock is the clock after the merge received the highest incoming stamp once (hlc/clock.json mergeReceive).",
+    "A change the merge makes by itself (rule 4's deleted close, rule 5's child deleted or parent kept, rule 7's join) is stamped with derived (hlc/clock.json): one tick past the newest stamp of every record that change reads or writes, with the device 00000000. Every device that makes the same decision makes the same change with the same stamp, and it sorts after everything it was decided from.",
+    "Concurrent (rules 3 and 6 only): the stamps differ, they were made by different devices, the incoming base isn't the local stamp, and the local base isn't the incoming stamp.",
+    "A current close (rules 3 and 4) is a live item_history row with action Done, Past or Canceled, not hidden, that no live row undoes, after the incoming set is in.",
+    "devices names each stamp device's kind, for the (from your phone) or (from your PC) after a note copy's title.",
+    "Every expected value was worked out by hand from the rules; a throwaway script outside the repo only wrote the JSON and the stamps."
+  ],
+  "cases": [
+    {
+      "name": "rule 4: both mark Water plants Done, PC at 10:05 and phone at 10:07",
+      "rule": "4",
+      "here": "pc",
+      "device": "3f2a9c1b",
+      "peer": "77d0e1aa",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796746080000,
+      "clock": {
+        "wall": 1796746020000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000005",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Water plants",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-15",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": "Week/1/",
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-15T09:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000031",
+          "born": "1796745900000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "happened_at": "2026-12-08T10:05:00",
+                "action": "Done",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000005",
+                "kind": "Task",
+                "title": "Water plants",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": "2026-12-15",
+                "usual_date": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-08T09:00:00",
+                    "message": null
+                  }
+                ],
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000005",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Water plants",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796746020000-0000-77d0e1aa",
+              "b": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-15",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": "Week/1/",
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-15T09:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000032",
+          "born": "1796746020000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796746020000-0000-77d0e1aa",
+              "v": {
+                "happened_at": "2026-12-08T10:07:00",
+                "action": "Done",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000005",
+                "kind": "Task",
+                "title": "Water plants",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": "2026-12-15",
+                "usual_date": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-08T09:00:00",
+                    "message": null
+                  }
+                ],
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796746020000-0000-77d0e1aa",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000031",
+            "born": "1796745900000-0000-3f2a9c1b",
+            "gone": "1796746020000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000032",
+            "born": "1796746020000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "entry": {
+                "s": "1796746020000-0000-77d0e1aa",
+                "v": {
+                  "happened_at": "2026-12-08T10:07:00",
+                  "action": "Done",
+                  "source": "Capture",
+                  "item": "1a000000-0000-4000-8000-000000000005",
+                  "kind": "Task",
+                  "title": "Water plants",
+                  "course": null,
+                  "due_date": "2026-12-08",
+                  "next_due_date": "2026-12-15",
+                  "usual_date": null,
+                  "reminders": [
+                    {
+                      "at": "2026-12-08T09:00:00",
+                      "message": null
+                    }
+                  ],
+                  "undoes": null
+                }
+              },
+              "shown": {
+                "s": "1796746020000-0000-77d0e1aa",
+                "v": {
+                  "hidden": false
+                }
+              }
+            },
+            "via": "77d0e1aa"
+          },
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000005",
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Water plants",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "schedule": {
+                "s": "1796746020000-0000-77d0e1aa",
+                "b": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-12-15",
+                  "due_time": "09:00",
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": "Week/1/",
+                  "repeat_minutes": null,
+                  "remind_before": null,
+                  "reminders": [
+                    {
+                      "at": "2026-12-15T09:00:00",
+                      "message": null,
+                      "follow_up": false
+                    }
+                  ]
+                }
+              },
+              "close": {
+                "s": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              }
+            },
+            "via": "77d0e1aa"
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "item_history/2b000000-0000-4000-8000-000000000031"
+        ],
+        "written": [
+          "item_history/2b000000-0000-4000-8000-000000000031",
+          "item_history/2b000000-0000-4000-8000-000000000032"
+        ],
+        "clock": {
+          "wall": 1796746080000,
+          "counter": 0
+        }
+      },
+      "why": "Due Dec 15, and one Done in History, the phone's: two current closes of one occurrence, both Done, so the newer entry stamp stays. The other is deleted with the merge's own stamp, one tick past the newest stamp of the two rows. Both schedules match the close, so the newer stamp wins; the values are equal, so only the stamp moves."
+    },
+    {
+      "name": "rule 4: the same, on the phone",
+      "rule": "4",
+      "here": "phone",
+      "device": "77d0e1aa",
+      "peer": "3f2a9c1b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796746080000,
+      "clock": {
+        "wall": 1796746020000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000005",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Water plants",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796746020000-0000-77d0e1aa",
+              "b": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-15",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": "Week/1/",
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-15T09:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000032",
+          "born": "1796746020000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796746020000-0000-77d0e1aa",
+              "v": {
+                "happened_at": "2026-12-08T10:07:00",
+                "action": "Done",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000005",
+                "kind": "Task",
+                "title": "Water plants",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": "2026-12-15",
+                "usual_date": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-08T09:00:00",
+                    "message": null
+                  }
+                ],
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796746020000-0000-77d0e1aa",
+              "v": {
+                "hidden": false
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000005",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Water plants",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-15",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": "Week/1/",
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-15T09:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000031",
+          "born": "1796745900000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "happened_at": "2026-12-08T10:05:00",
+                "action": "Done",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000005",
+                "kind": "Task",
+                "title": "Water plants",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": "2026-12-15",
+                "usual_date": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-08T09:00:00",
+                    "message": null
+                  }
+                ],
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000031",
+            "born": "1796745900000-0000-3f2a9c1b",
+            "gone": "1796746020000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000032",
+            "born": "1796746020000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "entry": {
+                "s": "1796746020000-0000-77d0e1aa",
+                "v": {
+                  "happened_at": "2026-12-08T10:07:00",
+                  "action": "Done",
+                  "source": "Capture",
+                  "item": "1a000000-0000-4000-8000-000000000005",
+                  "kind": "Task",
+                  "title": "Water plants",
+                  "course": null,
+                  "due_date": "2026-12-08",
+                  "next_due_date": "2026-12-15",
+                  "usual_date": null,
+                  "reminders": [
+                    {
+                      "at": "2026-12-08T09:00:00",
+                      "message": null
+                    }
+                  ],
+                  "undoes": null
+                }
+              },
+              "shown": {
+                "s": "1796746020000-0000-77d0e1aa",
+                "v": {
+                  "hidden": false
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000005",
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Water plants",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "schedule": {
+                "s": "1796746020000-0000-77d0e1aa",
+                "b": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-12-15",
+                  "due_time": "09:00",
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": "Week/1/",
+                  "repeat_minutes": null,
+                  "remind_before": null,
+                  "reminders": [
+                    {
+                      "at": "2026-12-15T09:00:00",
+                      "message": null,
+                      "follow_up": false
+                    }
+                  ]
+                }
+              },
+              "close": {
+                "s": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "item_history/2b000000-0000-4000-8000-000000000031",
+          "items/1a000000-0000-4000-8000-000000000005"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796746080000,
+          "counter": 0
+        }
+      },
+      "why": "The phone makes the same delete with the same stamp, so the two devices agree."
+    },
+    {
+      "name": "rule 4: the PC marks Dec 8 Past just after midnight, the phone marked it Done at 11:55 PM",
+      "rule": "4",
+      "here": "phone",
+      "device": "77d0e1aa",
+      "peer": "3f2a9c1b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796796120000,
+      "clock": {
+        "wall": 1796796060000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000005",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Water plants",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796795700000-0000-77d0e1aa",
+              "b": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-15",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": "Week/1/",
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-15T09:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000033",
+          "born": "1796795700000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796795700000-0000-77d0e1aa",
+              "v": {
+                "happened_at": "2026-12-08T23:55:00",
+                "action": "Done",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000005",
+                "kind": "Task",
+                "title": "Water plants",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": "2026-12-15",
+                "usual_date": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-08T09:00:00",
+                    "message": null
+                  }
+                ],
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796795700000-0000-77d0e1aa",
+              "v": {
+                "hidden": false
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000005",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Water plants",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796796060000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-15",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": "Week/1/",
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-15T09:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000034",
+          "born": "1796796060000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796796060000-0000-3f2a9c1b",
+              "v": {
+                "happened_at": "2026-12-09T00:01:00",
+                "action": "Past",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000005",
+                "kind": "Task",
+                "title": "Water plants",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": "2026-12-15",
+                "usual_date": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-08T09:00:00",
+                    "message": null
+                  }
+                ],
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796796060000-0000-3f2a9c1b",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000033",
+            "born": "1796795700000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "entry": {
+                "s": "1796795700000-0000-77d0e1aa",
+                "v": {
+                  "happened_at": "2026-12-08T23:55:00",
+                  "action": "Done",
+                  "source": "Capture",
+                  "item": "1a000000-0000-4000-8000-000000000005",
+                  "kind": "Task",
+                  "title": "Water plants",
+                  "course": null,
+                  "due_date": "2026-12-08",
+                  "next_due_date": "2026-12-15",
+                  "usual_date": null,
+                  "reminders": [
+                    {
+                      "at": "2026-12-08T09:00:00",
+                      "message": null
+                    }
+                  ],
+                  "undoes": null
+                }
+              },
+              "shown": {
+                "s": "1796795700000-0000-77d0e1aa",
+                "v": {
+                  "hidden": false
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000034",
+            "born": "1796796060000-0000-3f2a9c1b",
+            "gone": "1796796060000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000005",
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Water plants",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "schedule": {
+                "s": "1796796060000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-12-15",
+                  "due_time": "09:00",
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": "Week/1/",
+                  "repeat_minutes": null,
+                  "remind_before": null,
+                  "reminders": [
+                    {
+                      "at": "2026-12-15T09:00:00",
+                      "message": null,
+                      "follow_up": false
+                    }
+                  ]
+                }
+              },
+              "close": {
+                "s": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              }
+            },
+            "via": "3f2a9c1b"
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "item_history/2b000000-0000-4000-8000-000000000034"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796796120000,
+          "counter": 0
+        }
+      },
+      "why": "One Done: Done beats Past whatever the stamps. The Past row arrives and is deleted at once, so no row is written."
+    }
+  ]
+}

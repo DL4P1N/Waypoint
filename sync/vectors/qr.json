@@ -1,0 +1,328 @@
+{
+  "about": [
+    "The pairing QR (docs/sync-design.md 2.3) and the typed code for phones without Google's code scanner (decision 1).",
+    "QR: waypoint://pair? then v, g, d, n, f, k, i, a, p, e. Format writes them in that order. Parse takes them in any order.",
+    "v is 1. g is the 16-byte group id, f the certificate's 32-byte SHA-256, k the 32-byte pairing key, i the 8-byte pairing id, all base64url without padding. d is the PC's device id, 32 lowercase hex. n is the PC's name, UTF-8, percent-encoded with only A-Z a-z 0-9 - . _ ~ left as they are (%XX upper case). a is one or more IPv4 or IPv6 addresses, comma-separated. p is a port, 1 to 65535. e is the expiry in unix seconds.",
+    "Parse gives malformed for any missing, repeated, empty or badly formed value, update for a v it doesn't know, and expired when now (unix seconds) is at or past e. Unknown parameters are ignored, so a later version can add some.",
+    "Typed code: 10 random bytes as 16 Crockford base32 characters (0-9 and A-Z without I, L, O, U), shown in four groups of four with hyphens. Reading it ignores case, spaces and hyphens, and takes O as 0 and I or L as 1. Anything else, or not 16 characters, is malformed. It works once, for 10 minutes, like the QR.",
+    "With a typed code the phone finds the PC by mDNS (TXT t= is crypto.json's typed find), pins the certificate it sees, and proves the code with crypto.json's typed key and id. The PC checks the fingerprint inside the proof against its own certificate, so a stranger in between is caught. This is T0's proposal for decision 1's fallback: T2 and T5 confirm it."
+  ],
+  "now": 1796745900,
+  "format": [
+    {
+      "fields": {
+        "v": 1,
+        "group": "EBESExQVFhcYGRobHB0eHw",
+        "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+        "name": "Desk PC",
+        "fingerprint": "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM",
+        "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "id": "AQIDBAUGBwg",
+        "addresses": [
+          "192.168.1.20",
+          "100.101.102.103"
+        ],
+        "port": 5281,
+        "expires": 1796746500
+      },
+      "expect": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500"
+    },
+    {
+      "fields": {
+        "v": 1,
+        "group": "EBESExQVFhcYGRobHB0eHw",
+        "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+        "name": "Café PC 2",
+        "fingerprint": "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM",
+        "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "id": "AQIDBAUGBwg",
+        "addresses": [
+          "192.168.1.20"
+        ],
+        "port": 5282,
+        "expires": 1796746500
+      },
+      "expect": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Caf%C3%A9%20PC%202&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20&p=5282&e=1796746500"
+    }
+  ],
+  "parse": [
+    {
+      "name": "the usual code",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "expect": {
+        "v": 1,
+        "group": "EBESExQVFhcYGRobHB0eHw",
+        "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+        "name": "Desk PC",
+        "fingerprint": "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM",
+        "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "id": "AQIDBAUGBwg",
+        "addresses": [
+          "192.168.1.20",
+          "100.101.102.103"
+        ],
+        "port": 5281,
+        "expires": 1796746500
+      }
+    },
+    {
+      "name": "parameters in another order",
+      "text": "waypoint://pair?e=1796746500&p=5281&a=192.168.1.20,100.101.102.103&i=AQIDBAUGBwg&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&n=Desk%20PC&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&g=EBESExQVFhcYGRobHB0eHw&v=1",
+      "expect": {
+        "v": 1,
+        "group": "EBESExQVFhcYGRobHB0eHw",
+        "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+        "name": "Desk PC",
+        "fingerprint": "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM",
+        "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "id": "AQIDBAUGBwg",
+        "addresses": [
+          "192.168.1.20",
+          "100.101.102.103"
+        ],
+        "port": 5281,
+        "expires": 1796746500
+      }
+    },
+    {
+      "name": "a name with an accent and a space",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Caf%C3%A9%20PC%202&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20&p=5282&e=1796746500",
+      "expect": {
+        "v": 1,
+        "group": "EBESExQVFhcYGRobHB0eHw",
+        "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+        "name": "Café PC 2",
+        "fingerprint": "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM",
+        "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "id": "AQIDBAUGBwg",
+        "addresses": [
+          "192.168.1.20"
+        ],
+        "port": 5282,
+        "expires": 1796746500
+      }
+    },
+    {
+      "name": "an IPv6 address",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=fd7a:115c:a1e0::1,192.168.1.20&p=5281&e=1796746500",
+      "expect": {
+        "v": 1,
+        "group": "EBESExQVFhcYGRobHB0eHw",
+        "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+        "name": "Desk PC",
+        "fingerprint": "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM",
+        "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "id": "AQIDBAUGBwg",
+        "addresses": [
+          "fd7a:115c:a1e0::1",
+          "192.168.1.20"
+        ],
+        "port": 5281,
+        "expires": 1796746500
+      }
+    },
+    {
+      "name": "an unknown parameter is ignored",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500&x=later",
+      "expect": {
+        "v": 1,
+        "group": "EBESExQVFhcYGRobHB0eHw",
+        "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+        "name": "Desk PC",
+        "fingerprint": "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM",
+        "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "id": "AQIDBAUGBwg",
+        "addresses": [
+          "192.168.1.20",
+          "100.101.102.103"
+        ],
+        "port": 5281,
+        "expires": 1796746500
+      }
+    },
+    {
+      "name": "one second before it runs out",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796745901",
+      "expect": {
+        "v": 1,
+        "group": "EBESExQVFhcYGRobHB0eHw",
+        "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+        "name": "Desk PC",
+        "fingerprint": "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM",
+        "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "id": "AQIDBAUGBwg",
+        "addresses": [
+          "192.168.1.20",
+          "100.101.102.103"
+        ],
+        "port": 5281,
+        "expires": 1796745901
+      }
+    },
+    {
+      "name": "run out",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796745900",
+      "error": "expired"
+    },
+    {
+      "name": "long run out",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796742300",
+      "error": "expired"
+    },
+    {
+      "name": "a newer version",
+      "text": "waypoint://pair?v=2&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "update"
+    },
+    {
+      "name": "another scheme",
+      "text": "https://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "the join code is not a pairing code",
+      "text": "waypoint-join:v=1&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "error": "malformed"
+    },
+    {
+      "name": "no key",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "a key one byte short",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vg&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "a pairing id one byte long",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwgA&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "base64 with padding",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "a + from plain base64, not base64url",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=+ALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "a group id one byte short",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0e&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "a device id in upper case",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3F2A9C1B5D4E4A7F9B216C8D0E1F2A3B&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "a device id too short",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "an empty name",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "no addresses",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "a host name, not an address",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=desk-pc.local&p=5281&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "port 0",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=0&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "port too high",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=65536&e=1796746500",
+      "error": "malformed"
+    },
+    {
+      "name": "a repeated key",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+      "error": "malformed"
+    },
+    {
+      "name": "an expiry that isn't a number",
+      "text": "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=soon",
+      "error": "malformed"
+    }
+  ],
+  "typed": {
+    "format": [
+      {
+        "code": "0f1e2d3c4b5a69788796",
+        "expect": "1WF2-TF2B-B9MQ-H1WP"
+      },
+      {
+        "code": "00000000000000000000",
+        "expect": "0000-0000-0000-0000"
+      },
+      {
+        "code": "ffffffffffffffffffff",
+        "expect": "ZZZZ-ZZZZ-ZZZZ-ZZZZ"
+      }
+    ],
+    "parse": [
+      {
+        "text": "1WF2-TF2B-B9MQ-H1WP",
+        "expect": "0f1e2d3c4b5a69788796"
+      },
+      {
+        "text": "1wf2 tf2b b9mq h1wp",
+        "expect": "0f1e2d3c4b5a69788796",
+        "why": "lower case and spaces"
+      },
+      {
+        "text": "1WF2TF2BB9MQH1WP",
+        "expect": "0f1e2d3c4b5a69788796"
+      },
+      {
+        "text": "OOOO-OOOO-OOOO-OOOO",
+        "expect": "00000000000000000000",
+        "why": "O reads as 0"
+      },
+      {
+        "text": "0000-0000-0000-000L",
+        "expect": "00000000000000000001",
+        "why": "L reads as 1"
+      },
+      {
+        "text": "0000-0000-0000-000i",
+        "expect": "00000000000000000001",
+        "why": "i reads as 1"
+      },
+      {
+        "text": "0000-0000-0000-000U",
+        "error": "malformed",
+        "why": "U isn't used"
+      },
+      {
+        "text": "0000-0000-0000-000",
+        "error": "malformed",
+        "why": "15 characters"
+      },
+      {
+        "text": "0000-0000-0000-00000",
+        "error": "malformed",
+        "why": "17 characters"
+      },
+      {
+        "text": "",
+        "error": "malformed"
+      }
+    ]
+  }
+}
