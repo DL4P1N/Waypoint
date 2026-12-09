@@ -68,6 +68,8 @@ class SyncClient(
   private val app: String,
   private val pageRecords: Int = 500,
   private val pageBytes: Int = 1024 * 1024,
+  /** Hears of records skipped because they can't be read, without their values. */
+  private val log: (String) -> Unit = {},
 ) {
   /** Pairs with the listener that made the code, on [channel]. The channel stays open for the first sync. */
   fun pair(channel: MessageChannel, attempt: PairAttempt): PairResult {
@@ -148,6 +150,7 @@ class SyncClient(
           store.dropStaged(peer)
           pulled = 0
         }
+        if (changes.unreadable > 0) log("Sync skipped ${changes.unreadable} record(s) from the PC that can't be read.")
         store.stage(peer, changes.records)
         staged = true
         pulled += changes.records.size

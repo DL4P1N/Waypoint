@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.sync
 
+import android.util.Log
 import io.github.dl4p1n.waypoint.data.sync.SyncStore
 import java.io.Closeable
 import java.security.cert.CertificateException
@@ -73,7 +74,7 @@ class SyncEngine(
   private val findMs: Long = 3_000,
 ) {
   private val lock = Mutex()
-  private val client get() = SyncClient(data.store, now, app)
+  private val client get() = SyncClient(data.store, now, app, log = { Log.w("WaypointSync", it) })
   private val _status = MutableStateFlow(SyncStatus(PairState.UNPAIRED, null, null, false, null, null))
   val status: StateFlow<SyncStatus> = _status
 

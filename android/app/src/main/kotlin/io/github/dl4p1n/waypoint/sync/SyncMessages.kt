@@ -114,7 +114,8 @@ sealed interface Answer {
 
   data class Took(val through: Long, val merged: Int) : Answer
 
-  data class Changes(val records: List<SyncRecord>, val through: Long, val more: Boolean, val reset: Boolean) : Answer
+  /** A page of the listener's changes. [unreadable] counts records in it that couldn't be read, which are skipped. */
+  data class Changes(val records: List<SyncRecord>, val through: Long, val more: Boolean, val reset: Boolean, val unreadable: Int = 0) : Answer
 
   data class Rang(val answer: String, val inUse: Boolean, val idleSeconds: Long) : Answer
 
@@ -238,13 +239,18 @@ object SyncMessages {
       "refused" -> Answer.Refused(o.text("reason") ?: missing("reason"), o.long("clock"), o.int("protocol"))
       "paired" -> Answer.Paired(o.text("group") ?: missing("group"), Members.parse(o["members"] as? JsonObject ?: missing("members")), o.text("answer") ?: missing("answer"))
       "took" -> Answer.Took(o.long("through") ?: missing("through"), o.int("merged") ?: missing("merged"))
-      "changes" ->
+      "changes" -> {
+        // A record that can't be read is skipped, so one bad record can't hold back the rest of the page.
+        val list = o["records"] as? JsonArray ?: missing("records")
+        val records = list.mapNotNull { r -> runCatching { SyncJson.record(r.jsonObject) }.getOrNull() }
         Answer.Changes(
-          records = (o["records"] as? JsonArray ?: missing("records")).map { r -> runCatching { SyncJson.record(r.jsonObject) }.getOrElse { throw ProtocolError("A record that can't be read") } },
+          records = records,
           through = o.long("through") ?: missing("through"),
           more = (o["more"] as? JsonPrimitive)?.booleanOrNull ?: missing("more"),
           reset = (o["reset"] as? JsonPrimitive)?.booleanOrNull ?: false,
+          unreadable = list.size - records.size,
         )
+      }
       "ring" -> Answer.Rang(o.text("answer") ?: missing("answer"), (o["in_use"] as? JsonPrimitive)?.booleanOrNull ?: false, o.long("idle_seconds") ?: 0)
       "check" -> Answer.Checked((o["each"] as? JsonArray ?: missing("each")).map { (it as? JsonPrimitive)?.content ?: missing("each") }, (o["in_use"] as? JsonPrimitive)?.booleanOrNull ?: false)
       "ok" -> Answer.Ok
