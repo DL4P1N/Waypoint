@@ -49,6 +49,8 @@ class CardRepository(
   private val todo: TodoRepository,
   private val sessions: SessionRepository,
   var sync: ReminderSync = ReminderSync.None,
+  /** Hears each card answered here, so a reminder the PC was showing isn't checked on or rung again. */
+  private val answered: suspend (Long) -> Unit = {},
 ) {
   private val cards = db.cards()
   private val reminders = db.reminders()
@@ -188,6 +190,7 @@ class CardRepository(
       cards.dropHold(itemId)
       cards.dropComeBack(itemId)
     }
+    answered(itemId)
   }
 
   private suspend fun openItem(id: Long): Item? = db.items().find(id)?.toItem()?.takeIf { !it.done && !it.canceled }

@@ -13,8 +13,9 @@ import java.time.ZoneId
 data class ScheduledAlarm(val at: LocalDateTime, val exact: Boolean)
 
 /**
- * Keeps one alarm set, for the earliest reminder still to come, or the earliest check a reminder card or a session
- * has waiting. When it goes off, everything that's due is sent (see WaypointApp.catchUp) and the alarm is set again.
+ * Keeps one alarm set, for the earliest reminder still to come, or the earliest check a reminder card, a session or a
+ * reminder showing on the PC has waiting. When it goes off, everything that's due is sent (see WaypointApp.catchUp)
+ * and the alarm is set again.
  *
  * It uses setExactAndAllowWhileIdle rather than setAlarmClock. Both ring on time through Doze, but setAlarmClock is
  * meant for alarm clocks: it puts an alarm icon in the status bar and shows each reminder as the "next alarm" on the

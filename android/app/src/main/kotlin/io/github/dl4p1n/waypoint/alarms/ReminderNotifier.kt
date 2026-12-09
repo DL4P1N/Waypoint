@@ -44,6 +44,11 @@ class ReminderNotifier(private val context: Context) {
       }
     )
     system.createNotificationChannel(
+      NotificationChannel(CHANNEL_ON_PC, ON_PC_CHANNEL, NotificationManager.IMPORTANCE_LOW).apply {
+        description = "A quiet note when a reminder is showing on your PC instead."
+      }
+    )
+    system.createNotificationChannel(
       NotificationChannel(CHANNEL_SESSIONS, "Sessions", NotificationManager.IMPORTANCE_DEFAULT).apply {
         description = "The check-in when two minutes are up after Try 2 minutes."
       }
@@ -74,6 +79,31 @@ class ReminderNotifier(private val context: Context) {
           // The card that came back is the same reminder again, so it comes up quietly, as on the PC.
           .setSilent(card.cameBack)
       plan.notificationButtons.forEach { button -> builder.addAction(0, button.label, action(button, card)) }
+      post(reminder.item.id, builder)
+    }
+  }
+
+  /**
+   * The silent notice for reminders the PC is showing (docs/sync-design.md 3): the title and "Showing on your PC.",
+   * on a low channel. Done and Not now still work from it, and tapping it opens the whole card. If the PC lets the
+   * reminder go unanswered, the reminder replaces this notice and rings.
+   */
+  fun showOnPc(fired: List<FiredReminder>, now: LocalDateTime) {
+    if (!allowed()) return
+    for (reminder in fired) {
+      val card = CardRef.of(reminder)
+      val plan = CardRules.plan(reminder.item, card.message, card.followUp, card.dueOn, now.toLocalDate(), null, now)
+      val builder =
+        NotificationCompat.Builder(context, CHANNEL_ON_PC)
+          .setSmallIcon(R.drawable.ic_notification)
+          .setSubText(plan.kind)
+          .setContentTitle(plan.title)
+          .setContentText(SHOWING_ON_PC)
+          .setCategory(NotificationCompat.CATEGORY_REMINDER)
+          .setPriority(NotificationCompat.PRIORITY_LOW)
+          .setContentIntent(openCard(card))
+          .setSilent(true)
+      plan.buttons.filter { it == CardButton.Done || it == CardButton.NotNow }.forEach { button -> builder.addAction(0, button.label, action(button, card)) }
       post(reminder.item.id, builder)
     }
   }
@@ -173,6 +203,9 @@ class ReminderNotifier(private val context: Context) {
     const val CHANNEL_REMINDERS = "reminders"
     const val CHANNEL_REPLIES = "replies"
     const val CHANNEL_SESSIONS = "sessions"
+    const val CHANNEL_ON_PC = "on_pc"
+    const val ON_PC_CHANNEL = "Reminders shown on your PC"
+    const val SHOWING_ON_PC = "Showing on your PC."
     const val SESSION_NOTIFICATION = Int.MAX_VALUE - 1
     private const val REPLY_SHOWS_MILLIS = 5_000L
     private const val SLOTS = 10
