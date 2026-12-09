@@ -649,8 +649,7 @@ public sealed class SyncViewTests : IDisposable
     {
         // Reading rules needs no administrator; a program with no rules at all is never called blocked.
         Assert.True(Enum.IsDefined(WindowsFirewallCheck.ForThisApp().Check()));
-        Assert.NotEqual(FirewallFinding.Blocked, new WindowsFirewallCheck(@"C:\Made up
-othing.exe").Check());
+        Assert.NotEqual(FirewallFinding.Blocked, new WindowsFirewallCheck("made-up-nothing.exe").Check());
     }
 
     /// <summary>The phone's version of an item: its record here, changed, stamped a moment later by the phone.</summary>
