@@ -72,6 +72,7 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       deletes()
       joins()
       duplicateCloses()
+      repointUndoes()
       finishedOccurrences()
     }
 
@@ -224,23 +225,45 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         val candidates = if ("Done" in actions && "Past" in actions) group.filter { text(it.entry["action"]) != "Past" } else group
         val winner = candidates.sortedWith(compareByDescending<Close> { it.stamp }.thenBy { it.record.uid }).first()
         val stamp = Hlc.derived(group.map { SyncJson.newest(it.record) })
-        for (loser in group - winner) {
-          state[key(loser.record)] = loser.record.copy(gone = stamp, groups = emptyMap())
-          repoint(loser.record.uid, winner.record)
-        }
+        for (loser in group - winner) state[key(loser.record)] = loser.record.copy(gone = stamp, groups = emptyMap())
       }
     }
 
-    /** Anything that undoes a close that was joined into another is pointed at the one that stayed. */
-    private fun repoint(loser: String, winner: SyncRecord) {
-      fun moved(r: SyncRecord): SyncRecord? {
-        val entry = r.groups["entry"] ?: return null
-        if (r.table != "item_history" || r.gone != null || text(entry.value["undoes"]) != loser) return null
-        val stamp = Hlc.derived(listOf(SyncJson.newest(r), SyncJson.newest(winner)))
-        return r.copy(groups = r.groups + ("entry" to SyncGroup(stamp, null, JsonObject(entry.value + ("undoes" to JsonPrimitive(winner.uid))))))
+    /**
+     * Rule 4's last part: a live History row that undoes a close the merge deleted as a duplicate (in this merge or an
+     * earlier one, so its delete is stamped by device 00000000) is pointed at the close that stayed. That's the current
+     * close of the same source, item and due date, the lowest uid when there are several. The entry group is stamped
+     * as derived over the undoing row, the deleted close and the close that stayed. Only rows this merge touched, or
+     * that undo a close it touched, are looked at.
+     */
+    private fun repointUndoes() {
+      val touched = state.keys.filter { it in sent || state[it] != before[it]?.record }
+      val undoers = LinkedHashMap<String, SyncRecord>()
+      for (k in touched) {
+        val row = state[k]?.takeIf { it.table == "item_history" } ?: continue
+        val gone = row.gone
+        if (gone == null) {
+          if (row.groups["entry"]?.value?.get("undoes")?.let(::text) != null) undoers[k] = row
+        } else if (gone.substringAfterLast('-') == Stamp.MERGE_DEVICE) {
+          for (r in state.values) if (r.table == "item_history" && r.gone == null && text(r.groups["entry"]?.value?.get("undoes")) == row.uid) undoers[key(r)] = r
+        }
       }
-      for ((k, r) in state.entries.toList()) moved(r)?.let { state[k] = it }
-      for ((k, h) in waiting.entries.toList()) moved(h.record)?.let { waiting[k] = h.copy(record = it) }
+      for ((k, row) in undoers) {
+        val entry = row.groups["entry"] ?: continue
+        val target = text(entry.value["undoes"]) ?: continue
+        val gone = state["item_history/$target"]?.takeIf { it.gone != null && it.gone.substringAfterLast('-') == Stamp.MERGE_DEVICE } ?: continue
+        val item = text(entry.value["item"]) ?: continue
+        val source = text(entry.value["source"]) ?: "Capture"
+        val due = text(entry.value["due_date"])
+        val stays =
+          currentCloses()
+            .filter { (text(it.entry["source"]) ?: "Capture") == source && text(it.entry["item"]) == item }
+            .filter { text(it.entry["due_date"]) == due && it.record.uid != row.uid }
+            .minByOrNull { it.record.uid }
+            ?.record ?: continue
+        val stamp = Hlc.derived(SyncJson.stamps(row) + SyncJson.stamps(gone) + SyncJson.stamps(stays))
+        state[k] = row.copy(groups = row.groups + ("entry" to SyncGroup(stamp, null, JsonObject(entry.value + ("undoes" to JsonPrimitive(stays.uid))))))
+      }
     }
 
     private inner class Close(val record: SyncRecord) {
