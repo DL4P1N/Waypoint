@@ -145,6 +145,7 @@ object QuickCapture {
     var recurrence: Recurrence? = null
     var anchorWeekday: DayOfWeek? = null
     var anchorDay: Int? = null
+    var evening: Boolean? = null
     work.take(everyN)?.let { m ->
       val interval = if (m.groupValues[1].equals("other", true)) 2 else m.groupValues[1].toInt()
       recurrence = Recurrence(unitOf(m.groupValues[2]), interval.coerceAtLeast(1))
@@ -159,13 +160,21 @@ object QuickCapture {
         recurrence = Recurrence(RecurrenceUnit.Month, 1, day)
         anchorDay = day
       }
-      ?: work.take(everyUnit)?.let { m -> recurrence = Recurrence(unitOf(m.groupValues[1])) }
-      ?: work.take(adverb)?.let { m -> recurrence = Recurrence(unitOf(m.groupValues[1])) }
+      ?: (work.take(everyUnit) ?: work.take(adverb))?.let { m ->
+        val word = m.groupValues[1].lowercase()
+        recurrence = Recurrence(unitOf(word))
+        // "every night at 10" is 10 at night, and "every morning at 8" is 8 in the morning.
+        evening =
+          when (word) {
+            "morning" -> false
+            "evening", "night", "nightly" -> true
+            else -> null
+          }
+      }
 
     var date: LocalDate? = null
     var clock: Clock? = null
     var deadline = false
-    var evening: Boolean? = null
 
     fun lead(m: MatchResult) {
       if (m.groupValues[1].isNotEmpty()) deadline = true
@@ -266,11 +275,14 @@ object QuickCapture {
     if (recurrence != null) {
       // "daily at 8" is 8 in the morning every day, even once today's has gone.
       time = firstClock?.let { sensible(it, evening) }
+      // A monthly repeat keeps the day it starts from, so the 31st stays the 31st after a short month.
+      if (recurrence.unit == RecurrenceUnit.Month && anchorDay == null) recurrence = Recurrence.startingOn(RecurrenceUnit.Month, recurrence.interval, date ?: today)
       date = firstDate(recurrence!!, anchorWeekday, anchorDay, date, time, now)
-      if (recurrence!!.unit == RecurrenceUnit.Month && anchorDay == null) recurrence = Recurrence.startingOn(RecurrenceUnit.Month, recurrence!!.interval, date!!)
     } else if (firstClock != null) {
       if (date != null) {
         time = resolveOn(firstClock, evening, date!!, now) ?: sensible(firstClock, evening)
+        // Midnight at night is the one that ends that day: "at 12 tonight" is the start of tomorrow.
+        if (evening == true && time == LocalTime.MIDNIGHT) date = date!!.plusDays(1)
       } else {
         // A time with no day is the next time it comes round: today, or tomorrow once it has passed.
         val todayAt = resolveOn(firstClock, evening, today, now)
@@ -356,8 +368,8 @@ object QuickCapture {
   }
 
   private fun makeDate(year: Int?, month: Int, day: Int, today: LocalDate): LocalDate {
-    if (month !in 1..12 || day < 1) throw Hint(Messages.DATE_HINT)
     val chosen = year ?: today.year
+    if (month !in 1..12 || day < 1 || chosen < 1) throw Hint(Messages.DATE_HINT)
     if (day > YearMonth.of(chosen, month).lengthOfMonth()) throw Hint(Messages.DATE_HINT)
     val date = LocalDate.of(chosen, month, day)
     return if (year == null && date.isBefore(today.minusDays(PAST_DAYS_BEFORE_NEXT_YEAR))) date.plusYears(1) else date
