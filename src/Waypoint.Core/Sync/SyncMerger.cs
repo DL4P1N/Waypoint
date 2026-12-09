@@ -184,17 +184,13 @@ public sealed class MergeProfile(SyncSchema schema, string side)
             return child is not null && (Side == SyncSides.Pc ? child.PcParentKey : child.AndroidParentKey) is not null;
         }
 
-        if (!place.HasPlace)
-        {
-            return false;
-        }
-
+        // A routed kind lands in its own table, which has columns the items table doesn't (expenses.amount_cents).
         if (Side == SyncSides.Android && record.Text("kind") is { } kind && table.AndroidRoutes.TryGetValue(kind, out var columns))
         {
             return columns.Contains(field.Name);
         }
 
-        return true;
+        return place.HasPlace;
     }
 
     private static string? FieldDefault(SyncTableSpec table, string field) =>
@@ -971,6 +967,9 @@ public sealed class SyncMerger
     {
         var sendBack = new List<string>();
         var written = new List<string>();
+
+        // A record kept whole because an older version couldn't show it goes from sync_held once this one can.
+        var heldWhole = _source.Held().Where(held => held.WaitingFor is null).Select(held => held.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var (key, after) in _now)
         {
             if (after is null)
@@ -1007,7 +1006,7 @@ public sealed class SyncMerger
             // A record this device can't show is kept whole in sync_held, and passed on from there.
             if (_profile.Shows(after))
             {
-                if (before is not null && !_profile.Shows(before) && !_heldPut.ContainsKey(key))
+                if (((before is not null && !_profile.Shows(before)) || heldWhole.Contains(key)) && !_heldPut.ContainsKey(key))
                 {
                     _heldRemoved.Add(key);
                 }
