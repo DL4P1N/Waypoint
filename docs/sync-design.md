@@ -378,7 +378,7 @@ syncs too, one way:
   brokerage's name counts in transfer names and is said in the transfer check. Until the PC has sent profiles, the
   phone uses none: accounts show their own names, no checking row moves savings or the cushion, and the brokerage is
   called "brokerage". `shared/budget/vectors.json` has cases with profiles and without, and
-  `sync/vectors/wire/bank-profiles.json` has the record.
+  `sync/vectors/wire/bank-profiles-record.json` has the record.
 - Teller's tokens, certificate and setup still never sync. The profiles hold no secret: names, sender domains and
   wording.
 

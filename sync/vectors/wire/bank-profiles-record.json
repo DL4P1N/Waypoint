@@ -1,0 +1,183 @@
+{
+  "about": [
+    "The PC's bank profiles (docs/sync-design.md 1.9): the text of bank-profiles.json, which the PC owns, travels as the synced preference bank_profiles, kept exactly as the file has it, comments and all. Read with the about notes in records.json, which apply here too.",
+    "On the phone the record's values are never in the database: schema.json lists its uid in android_private, and the phone keeps the row in app-private storage that Android's backups leave out. private is that storage, keyed table/uid, as the phone holds it after from_record; private_before is what it held before. The phone's preferences table has no row for it, and sync_rows and sync_fields keep only its stamps.",
+    "bank_profiles_copied, the PC's mark of the text it last copied, never syncs, so it's in no record.",
+    "Every bank and value is made up. Stamps were worked out from Chicago wall times on 2026-12-08 (UTC-6) by a throwaway script outside the repo."
+  ],
+  "cases": [
+    {
+      "name": "the bank profiles the PC sends",
+      "records": [
+        {
+          "t": "preferences",
+          "u": "pref:bank_profiles",
+          "born": "1796744400000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "value": "// Made-up banks, as a bank-profiles.json on the PC might read.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\", \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"] },\n  \"card\": { \"name\": \"Contoso Card\", \"shortName\": \"Contoso\" },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n  \"merchantNames\": [[\"BLUEPLATE*\", \"Blue Plate\"]],\n}\n"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "value": "// Made-up banks, as a bank-profiles.json on the PC might read.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\", \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"] },\n  \"card\": { \"name\": \"Contoso Card\", \"shortName\": \"Contoso\" },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n  \"merchantNames\": [[\"BLUEPLATE*\", \"Blue Plate\"]],\n}\n",
+              "key": "bank_profiles"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:bank_profiles": {
+            "born": "1796744400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "preferences": []
+        },
+        "private": {
+          "preferences/pref:bank_profiles": {
+            "value": "// Made-up banks, as a bank-profiles.json on the PC might read.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\", \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"] },\n  \"card\": { \"name\": \"Contoso Card\", \"shortName\": \"Contoso\" },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n  \"merchantNames\": [[\"BLUEPLATE*\", \"Blue Plate\"]],\n}\n",
+            "changed_at": "2026-12-08T15:40:00.000Z"
+          }
+        },
+        "sync": {
+          "preferences/pref:bank_profiles": {
+            "born": "1796744400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "The phone reads the text with the PC's own rules, and keeps it out of its database and its backups."
+    },
+    {
+      "name": "the PC's file edited",
+      "records": [
+        {
+          "t": "preferences",
+          "u": "pref:bank_profiles",
+          "born": "1796744400000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796748000000-0000-3f2a9c1b",
+              "v": {
+                "value": "// Made-up banks, as a bank-profiles.json on the PC might read.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\", \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"] },\n  \"card\": { \"name\": \"Contoso Card\", \"shortName\": \"Contoso Gold\" },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n  \"merchantNames\": [[\"BLUEPLATE*\", \"Blue Plate\"]],\n}\n"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "value": "// Made-up banks, as a bank-profiles.json on the PC might read.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\", \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"] },\n  \"card\": { \"name\": \"Contoso Card\", \"shortName\": \"Contoso Gold\" },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n  \"merchantNames\": [[\"BLUEPLATE*\", \"Blue Plate\"]],\n}\n",
+              "key": "bank_profiles"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:bank_profiles": {
+            "born": "1796744400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "value": {
+                "stamp": "1796748000000-0000-3f2a9c1b"
+              }
+            }
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "private_before": {
+          "preferences/pref:bank_profiles": {
+            "value": "// Made-up banks, as a bank-profiles.json on the PC might read.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\", \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"] },\n  \"card\": { \"name\": \"Contoso Card\", \"shortName\": \"Contoso\" },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n  \"merchantNames\": [[\"BLUEPLATE*\", \"Blue Plate\"]],\n}\n",
+            "changed_at": "2026-12-08T15:40:00.000Z"
+          }
+        },
+        "rows": {
+          "preferences": []
+        },
+        "private": {
+          "preferences/pref:bank_profiles": {
+            "value": "// Made-up banks, as a bank-profiles.json on the PC might read.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\", \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"] },\n  \"card\": { \"name\": \"Contoso Card\", \"shortName\": \"Contoso Gold\" },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n  \"merchantNames\": [[\"BLUEPLATE*\", \"Blue Plate\"]],\n}\n",
+            "changed_at": "2026-12-08T16:40:00.000Z"
+          }
+        },
+        "sync": {
+          "preferences/pref:bank_profiles": {
+            "born": "1796744400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "value": {
+                "stamp": "1796748000000-0000-3f2a9c1b"
+              }
+            }
+          }
+        }
+      },
+      "why": "An edit to the file on the PC is a newer value. The phone replaces the text it keeps."
+    },
+    {
+      "name": "the PC's file taken away",
+      "records": [
+        {
+          "t": "preferences",
+          "u": "pref:bank_profiles",
+          "born": "1796744400000-0000-3f2a9c1b",
+          "gone": "1796751600000-0000-3f2a9c1b"
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "preferences": []
+        },
+        "sync": {
+          "preferences/pref:bank_profiles": {
+            "born": "1796744400000-0000-3f2a9c1b",
+            "gone": "1796751600000-0000-3f2a9c1b",
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "private_before": {
+          "preferences/pref:bank_profiles": {
+            "value": "// Made-up banks, as a bank-profiles.json on the PC might read.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\", \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"] },\n  \"card\": { \"name\": \"Contoso Card\", \"shortName\": \"Contoso\" },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n  \"merchantNames\": [[\"BLUEPLATE*\", \"Blue Plate\"]],\n}\n",
+            "changed_at": "2026-12-08T15:40:00.000Z"
+          }
+        },
+        "rows": {
+          "preferences": []
+        },
+        "private": {},
+        "sync": {
+          "preferences/pref:bank_profiles": {
+            "born": "1796744400000-0000-3f2a9c1b",
+            "gone": "1796751600000-0000-3f2a9c1b",
+            "fields": {}
+          }
+        }
+      },
+      "why": "With no file the PC deletes the preference, and the phone forgets the text and goes back to its own wording."
+    }
+  ]
+}
