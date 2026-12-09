@@ -867,6 +867,9 @@ Ubuntu Server's `ufw` is off by default. If it's on: `sudo ufw allow in on tails
     worked, so the in-process tests pass either way. Granting `NEARBY_WIFI_DEVICES` (with `neverForLocation`) lifted
     the block; there is no `ACCESS_LOCAL_NETWORK` on that image. `NEARBY_WIFI_DEVICES` is now declared and asked for as
     above. `ACCESS_LOCAL_NETWORK` isn't declared, since the restriction is opt-in while the app targets 36.
+  - Checked again with the permission declared (2026-12-09): with the flag on and the permission not granted, pairing
+    with a stand-in PC at `10.0.2.2` said "Couldn't reach your PC". After granting it, the same pairing worked. With
+    the flag off it worked either way.
 - **When the app targets 37 (Android 17)**, local network access becomes a runtime permission,
   `ACCESS_LOCAL_NETWORK`, in the Nearby devices group. Declare it, and ask for it on the "Pair with Desk PC?" screen
   with: "To reach your PC, Android will ask to let Waypoint find nearby devices. Waypoint only talks to the PC you
