@@ -206,6 +206,11 @@ class Settings(private val prefs: SharedPreferences) : ListPrefs {
     get() = prefs.getBoolean("exact_alarms_answered", false)
     set(value) = prefs.edit().putBoolean("exact_alarms_answered", value).apply()
 
+  /** Set when Nearby devices was refused, so the next ask sends them to the app's settings instead. */
+  var nearbyDenied: Boolean
+    get() = prefs.getBoolean("nearby_denied", false)
+    set(value) = prefs.edit().putBoolean("nearby_denied", value).apply()
+
   /** Set once the note saying reminders may come a little late has been shown. */
   var inexactNoted: Boolean
     get() = prefs.getBoolean("inexact_noted", false)

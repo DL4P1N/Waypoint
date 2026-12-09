@@ -80,6 +80,7 @@ fun SyncPairScreen() {
       flow.scanned(it)
     }
   }
+  val nearby = rememberNearbyAccess()
   PageScaffold(title = SyncWords.SECTION) { padding ->
     Column(
       Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = PageMargins.Start, end = PageMargins.End, top = 20.dp, bottom = 28.dp)
@@ -94,6 +95,8 @@ fun SyncPairScreen() {
         onCancel = flow::cancel,
         onClose = { nav?.back() },
       )
+      // Pairing has started, so say why the phone wants Nearby devices. Pairing by code works either way.
+      if (step !is PairStep.Working && step !is PairStep.Done) NearbyNote(nearby.state, nearby.allow, nearby.openSettings)
     }
   }
 }

@@ -54,17 +54,29 @@ fun SyncSection() {
   val status by app.sync.status.collectAsStateWithLifecycle()
   val nav = LocalAppNav.current
   LaunchedEffect(Unit) { app.sync.refresh() }
+  val nearby = rememberNearbyAccess()
   SyncSectionContent(
     status = status,
     zone = ZoneId.systemDefault(),
     onPair = { nav?.open(SyncPair) },
     onStop = { app.scope.launch { app.sync.stop() } },
+    nearby = nearby.state,
+    onAllowNearby = nearby.allow,
+    onOpenNearbySettings = nearby.openSettings,
   )
 }
 
 /** What the section says for [status]. Times are shown in [zone]. */
 @Composable
-fun SyncSectionContent(status: SyncStatus, zone: ZoneId, onPair: () -> Unit, onStop: () -> Unit) {
+fun SyncSectionContent(
+  status: SyncStatus,
+  zone: ZoneId,
+  onPair: () -> Unit,
+  onStop: () -> Unit,
+  nearby: NearbyState = NearbyState.Granted,
+  onAllowNearby: () -> Unit = {},
+  onOpenNearbySettings: () -> Unit = {},
+) {
   var confirming by remember { mutableStateOf(false) }
   val pc = status.pcName ?: SyncWords.YOUR_PC
   Column {
@@ -83,6 +95,8 @@ fun SyncSectionContent(status: SyncStatus, zone: ZoneId, onPair: () -> Unit, onS
       PairState.PAIRED -> {
         StatusLine(pairedLine(status, pc, zone))
         status.clockNote?.let { Note(SyncWords.clocksApart(pc, it), Modifier.testTag(SyncTags.CLOCK_NOTE)) }
+        // Only when sync couldn't reach the PC, and never while unpaired.
+        if (status.problem == "not_near") NearbyNote(nearby, onAllowNearby, onOpenNearbySettings)
         SecondaryButton(SyncWords.stop(pc), onClick = { confirming = true }, modifier = Modifier.padding(top = 12.dp).testTag(SyncTags.STOP))
       }
     }

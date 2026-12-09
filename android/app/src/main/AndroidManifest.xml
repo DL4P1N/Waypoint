@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Reminders are notifications, set by alarms that come back after a restart. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -13,6 +14,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Whether the phone is on Wi-Fi or a VPN, so it only tries addresses that can work. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 13 and later, asked for only when pairing starts or sync can't reach the PC (docs/sync-design.md 6.3).
+         With Android 16's local network restriction on, it's what lets the phone reach the PC on the home network.
+         Waypoint never scans for Wi-Fi networks or uses the location. -->
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="33" />
 
     <application
         android:name=".WaypointApp"
