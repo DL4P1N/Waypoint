@@ -54,7 +54,8 @@ Phase 3 is budget.
 | `activation_sessions`, `handoffs` | cards branch | Yes | 2 | The PC's `task_ref` text (`item:12`, `feed:4`) becomes a uid on the wire. |
 | `waiting_on` | not yet | Inside its item | 2 | One per item, so it's the item's `waiting` group. |
 | `dose_taken` | not yet | Yes | 2 | One per item and day: same item and day join (2.7). |
-| `reminder_answers`, `feedback` | not yet | Yes | 2 | Rows, added and rarely changed. `item_ref` becomes a uid. |
+| `reminder_answers` | find branch (`reminder_answers`) | Yes | 2 | Rows, added and rarely changed. `item_ref` becomes a uid; the phone keeps `item_id`. The phone learns the suggestion's hard times of day from them. The short-lived `not_now_declined` and `todo_suggestion_skipped` preferences stay on each device, as the PC keeps them. |
+| `feedback` | not yet | Yes | 2 | Rows, added and rarely changed. `item_ref` becomes a uid. |
 | `work_hours`, `work_dates` | not yet | Yes | 2 | |
 | `bedtime_marks` | not yet | Yes | 2 | One per morning and step: same pair joins. |
 | `preferences` (listed keys) | phone settings | Yes, per key | 2 | Only the keys in 1.8. |
