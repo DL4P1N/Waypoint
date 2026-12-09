@@ -28,10 +28,26 @@ public sealed class SyncVectorTheoryAttribute : TheoryAttribute
 /// </summary>
 public static class SyncVectorRunner
 {
-    public static readonly IReadOnlySet<string> Built = new HashSet<string>();
+    public static readonly IReadOnlySet<string> Built = new HashSet<string> { "hlc", "wire", "merge" };
 
-    public static void Run(SyncVectorCase vector) => throw new NotImplementedException(
-        $"Not built yet: sync/{vector.File} {vector.Id} ({vector.Name}). {Task(vector.Set)} builds what it checks.");
+    public static void Run(SyncVectorCase vector)
+    {
+        switch (vector.Set)
+        {
+            case "hlc":
+                HlcVectorChecks.Run(vector);
+                break;
+            case "wire":
+                WireVectorChecks.Run(vector);
+                break;
+            case "merge":
+                MergeVectorChecks.Run(vector);
+                break;
+            default:
+                throw new NotImplementedException(
+                    $"Not built yet: sync/{vector.File} {vector.Id} ({vector.Name}). {Task(vector.Set)} builds what it checks.");
+        }
+    }
 
     private static string Task(string set) => set is "hlc" or "wire" or "merge" ? "T1, the PC data layer," : "T2, the PC listener and pairing,";
 }

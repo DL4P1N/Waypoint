@@ -58,10 +58,6 @@ public sealed partial class WaypointDatabase
             }
         }
 
-        var version = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(string.Join("\n", bodies.Select(body => $"{body.Name}\n{body.Sql}")))))[..8].ToLowerInvariant();
-        var triggers = bodies.Select(body => (Name: $"{StampTriggerPrefix}{version}_{body.Name}", body.Sql)).ToList();
-
         using var lease = Connect(out var connection);
         using (var create = connection.CreateCommand())
         {
@@ -75,11 +71,42 @@ public sealed partial class WaypointDatabase
             create.ExecuteNonQuery();
         }
 
+        if (TriggerSwap(connection, StampTriggerPrefix, bodies) is not { } swap)
+        {
+            return;
+        }
+
+        // Swapped in one write, so the count never goes unmoved by a change made between the old going and the new coming.
+        using var transaction = Begin(connection);
+        RunSql(connection, swap);
+        transaction.Commit();
+    }
+
+    private static void RunSql(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// The SQL that makes the triggers named with <paramref name="prefix"/> exactly <paramref name="bodies"/>, for the
+    /// caller to run in one write, or null when they're all in place already.
+    /// Each is named with a hash of all their SQL, so a change to any of them gives new names: triggers with the prefix
+    /// and any other name are dropped and missing ones made. Shared
+    /// by the notes stamp triggers (stamp_) and the sync triggers (sync_), which must never use each other's prefix.
+    /// </summary>
+    private static string? TriggerSwap(SqliteConnection connection, string prefix, IReadOnlyList<(string Name, string Sql)> bodies)
+    {
+        var version = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(string.Join("\n", bodies.Select(body => $"{body.Name}\n{body.Sql}")))))[..8].ToLowerInvariant();
+        var triggers = bodies.Select(body => (Name: $"{prefix}{version}_{body.Name}", body.Sql)).ToList();
+
         var wanted = triggers.Select(trigger => trigger.Name).ToHashSet(StringComparer.Ordinal);
         var stale = new List<string>();
         using (var find = connection.CreateCommand())
         {
-            find.CommandText = $"SELECT name FROM sqlite_master WHERE type = 'trigger' AND substr(name, 1, {StampTriggerPrefix.Length}) = '{StampTriggerPrefix}'";
+            find.CommandText = $"SELECT name FROM sqlite_master WHERE type = 'trigger' AND substr(name, 1, {prefix.Length}) = '{prefix}'";
             using var reader = find.ExecuteReader();
             while (reader.Read())
             {
@@ -92,19 +119,11 @@ public sealed partial class WaypointDatabase
         var missing = triggers.Where(trigger => !have.Contains(trigger.Name)).ToList();
         if (stale.Count == 0 && missing.Count == 0)
         {
-            return;
+            return null;
         }
 
-        // Swapped in one write, so the count never goes unmoved by a change made between the old going and the new coming.
-        using var transaction = Begin(connection);
-        using (var swap = connection.CreateCommand())
-        {
-            swap.CommandText = string.Concat(stale.Select(name => $"DROP TRIGGER IF EXISTS \"{name}\";\n"))
-                + string.Concat(missing.Select(trigger => $"CREATE TRIGGER IF NOT EXISTS {trigger.Name} {trigger.Sql};\n"));
-            swap.ExecuteNonQuery();
-        }
-
-        transaction.Commit();
+        return string.Concat(stale.Select(name => $"DROP TRIGGER IF EXISTS \"{name}\";\n"))
+            + string.Concat(missing.Select(trigger => $"CREATE TRIGGER IF NOT EXISTS {trigger.Name} {trigger.Sql};\n"));
     }
 
     /// <summary>The start of every stamp trigger's name, followed by the version and what it watches.</summary>

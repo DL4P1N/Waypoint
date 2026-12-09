@@ -254,6 +254,7 @@ public sealed partial class WaypointDatabase
         BackfillImportMatches();
         CreateChangeStamps();
         CreateAppChanges();
+        KeepSyncCurrent();
     }
 
     /// <summary>

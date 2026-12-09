@@ -1,0 +1,192 @@
+using System.Diagnostics;
+using Microsoft.Data.Sqlite;
+using Waypoint.Core.Capture;
+using Waypoint.Core.Data;
+using Waypoint.Core.Sync;
+
+namespace Waypoint.Core.Tests;
+
+/// <summary>
+/// The restore rule (docs/sync-design.md 2.9) and turning sync on (1.7). Every value is made up.
+/// </summary>
+public sealed class SyncRestoreTests : IDisposable
+{
+    private const string Device = "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b";
+    private const string Phone = "77d0e1aa2b3c4d5e8f60718293a4b5c6";
+    private static readonly DateTime Now = new(2026, 12, 8, 9, 0, 0);
+
+    private readonly TempDatabase _place = new();
+
+    private WaypointDatabase Database => _place.Database;
+
+    public void Dispose() => _place.Dispose();
+
+    private string? Add(string title)
+    {
+        Database.CompleteCapture(Database.AddCapture(title), [new SortedItem(ItemKind.Task, title, new DateOnly(2026, 12, 10), null)]);
+        return Database.SyncIsOn ? ItemUid(title) : null;
+    }
+
+    private string? ItemUid(string title)
+    {
+        using var connection = new SqliteConnection($"Data Source={_place.Path_}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT uid FROM items WHERE title = $title";
+        command.Parameters.AddWithValue("$title", title);
+        return command.ExecuteScalar() as string;
+    }
+
+    private void Rename(string from, string to)
+    {
+        var item = Database.GetOpenItems().Single(open => open.Title == from);
+        using var connection = new SqliteConnection($"Data Source={_place.Path_}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE items SET title = $to WHERE id = $id";
+        command.Parameters.AddWithValue("$to", to);
+        command.Parameters.AddWithValue("$id", item.Id);
+        command.ExecuteNonQuery();
+    }
+
+    [Fact]
+    public void RestoredValuesWinOnEveryDevice()
+    {
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var device = Database.SyncClock.Device;
+        var uid = Add("Made up errand")!;
+        var backup = Database.BackUpNow(Now);
+        Rename("Made up errand", "Made up errand, changed later");
+        var later = Database.ReadSyncRecord("items", uid)!.Groups["text"].Stamp;
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+
+        var record = Database.ReadSyncRecord("items", uid)!;
+        Assert.Equal("Made up errand", record.Groups["text"].Value["title"]!.GetValue<string>());
+        Assert.True(HlcStamp.Compare(record.Born, later) > 0);
+        Assert.All(record.Groups.Values, group => Assert.Equal(record.Born, group.Stamp));
+        Assert.Equal(device, Database.SyncClock.Device);
+
+        // Merged on a phone that had the later title, the restored one wins.
+        var phone = new MemoryMergeSource([MergeRecord.From(new SyncRecord("items", uid, "1796742000000-0000-3f2a9c1b", null,
+            new Dictionary<string, SyncGroup> { ["text"] = new(later, null, new System.Text.Json.Nodes.JsonObject { ["title"] = "Made up errand, changed later", ["body"] = null, ["edited_at"] = null }) }))], []);
+        var outcome = new SyncMerger(MergeProfile.Android(SyncSchema.Shared), phone, Device).Merge([record.ToRecord()], new HlcClock(0, 0), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        Assert.Equal("Made up errand", outcome.After[$"items/{uid}"]!.Groups["text"].Value["title"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void RowsMissingFromTheBackupAreSentAsDeleted()
+    {
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var kept = Add("Made up errand")!;
+        var backup = Database.BackUpNow(Now);
+        var added = Add("Made up call")!;
+
+        Database.RestoreBackup(backup, Now.AddMinutes(5));
+
+        Assert.Null(ItemUid("Made up call"));
+        Assert.False(Database.ReadSyncRecord("items", added)!.Live);
+        Assert.True(Database.ReadSyncRecord("items", kept)!.Live);
+        var feed = Database.ReadSyncFeed(Phone, new SyncCursor("old", 0), 1000, 1 << 20);
+        Assert.Contains(feed.Records, record => record.Uid == added && record.IsGone);
+    }
+
+    [Fact]
+    public void ARestoreSendsEveryCursorBackToTheStart()
+    {
+        var store = new PcSyncStore(Database, Device, Path.Combine(_place.Folder, "sync-cursors.json"));
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+        var epoch = store.Epoch;
+        store.MergeStaged(Phone, new SyncCursor("phone-epoch", 42), DateTimeOffset.UtcNow);
+        Assert.Equal(new SyncCursor("phone-epoch", 42), store.CursorFor(Phone));
+
+        Database.RestoreBackup(backup, Now.AddMinutes(5));
+
+        Assert.NotEqual(epoch, store.Epoch);
+        Assert.Null(store.CursorFor(Phone));
+        Assert.True(store.ReadFeed(Phone, new SyncCursor(epoch, 1_000_000), 10, 1 << 20).Reset);
+    }
+
+    [Fact]
+    public void ABackupFromBeforeSyncDoesNotDouble()
+    {
+        if (Environment.GetEnvironmentVariable(WaypointDatabase.SyncAlwaysOnSwitch) == "1")
+        {
+            // With sync on at every open there's no backup from before sync to restore.
+            return;
+        }
+
+        Add("Made up errand");
+        Add("Made up call");
+        var backup = Database.BackUpNow(Now);
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var before = new[] { ItemUid("Made up errand")!, ItemUid("Made up call")! };
+
+        Database.RestoreBackup(backup, Now.AddMinutes(5));
+
+        var after = new[] { ItemUid("Made up errand")!, ItemUid("Made up call")! };
+        Assert.All(after, uid => Assert.DoesNotContain(uid, before));
+        Assert.All(before, uid => Assert.False(Database.ReadSyncRecord("items", uid)!.Live));
+        var live = Database.ReadAllSyncRecords().Where(record => record.Table == "items" && record.Live).Select(record => record.Uid).Order();
+        Assert.Equal(after.Order(), live);
+    }
+
+    [Fact]
+    public void ASyncedBackupRestoredWhereSyncIsOffTakesANewDeviceAndWins()
+    {
+        if (Environment.GetEnvironmentVariable(WaypointDatabase.SyncAlwaysOnSwitch) == "1")
+        {
+            // With sync on at every open there's no copy with sync off to restore into.
+            return;
+        }
+
+        using var other = new TempDatabase();
+        other.Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        other.Database.CompleteCapture(other.Database.AddCapture("Made up errand"), [new SortedItem(ItemKind.Task, "Made up errand", new DateOnly(2026, 12, 10), null)]);
+        var backup = other.Database.BackUpNow(Now);
+        var old = other.Database.SyncClock;
+
+        Assert.False(Database.SyncIsOn);
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+
+        var uid = ItemUid("Made up errand")!;
+        var clock = Database.SyncClock;
+        Assert.NotEqual(Device[..8], clock.Device);
+        Assert.NotEqual(old.Epoch, clock.Epoch);
+        var record = Database.ReadSyncRecord("items", uid)!;
+        Assert.Equal(clock.Device, HlcStamp.DeviceOf(record.Born));
+        Assert.All(record.Groups.Values, group => Assert.Equal(record.Born, group.Stamp));
+    }
+
+    [Fact]
+    public void TurningSyncOnForTenThousandItemsAndTwentyThousandHistoryRowsTakesUnderThreeSeconds()
+    {
+        using (var connection = new SqliteConnection($"Data Source={_place.Path_}"))
+        {
+            connection.Open();
+            using var transaction = connection.BeginTransaction();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10000)
+                INSERT INTO captures (id, text, created_at) SELECT i, 'Made up task ' || i, '2026-12-08T09:00:00.0000000-06:00' FROM n;
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10000)
+                INSERT INTO items (id, capture_id, kind, title, due_date) SELECT i, i, 'Task', 'Made up task ' || i, '2026-12-10' FROM n;
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+                INSERT INTO item_history (happened_at, action, source, item_id, kind, title, due_date)
+                  SELECT '2026-12-08T10:00:00', 'Done', 'Capture', 1 + (i % 10000), 'Task', 'Made up task', '2026-12-08' FROM n;
+                """;
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+
+        var clock = Stopwatch.StartNew();
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        clock.Stop();
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Turning sync on took {clock.Elapsed.TotalSeconds:0.00} s.");
+        var records = Database.SyncClock.Seq;
+        Assert.True(records >= 30_000, $"Only {records} births were logged.");
+        Console.WriteLine($"Turning sync on for 10,000 items and 20,000 History rows took {clock.Elapsed.TotalMilliseconds:0} ms.");
+    }
+}

@@ -107,6 +107,7 @@ public sealed partial class WaypointDatabase
         // A copy that fails partway is undone by SQLite, so up to here nothing has changed.
         var safetyCopy = SaveCopy(now, BeforeRestoreSuffix);
         var repaired = GetPreference(TypedMarksRepairedKey);
+        var syncBefore = ReadSyncBeforeRestore();
         using (var backup = OpenFile(source, SqliteOpenMode.ReadOnly))
         using (Connect(out var live))
         {
@@ -139,6 +140,9 @@ public sealed partial class WaypointDatabase
             }
         });
 
+        // With sync on, the restored data wins on every device, and what the backup doesn't have goes from them too.
+        var synced = Then(() => RestoreSync(syncBefore));
+
         // The notes folder still holds the notes from before. Its next sync writes the restored ones over it.
         ForgetChangeStamps();
         var marked = Then(MarkNotesRestored);
@@ -153,11 +157,14 @@ public sealed partial class WaypointDatabase
         // Marking the notes matters most, so it's tried once more after the rest.
         marked = marked || Then(MarkNotesRestored);
 
-        return new RestoreResult(true, safetyCopy, Warning: !marked ? NotesNotMarked : !tidied ? TidyingNotDone : null);
+        return new RestoreResult(true, safetyCopy, Warning: !marked ? NotesNotMarked : !synced ? SyncNotRestored : !tidied ? TidyingNotDone : null);
     }
 
     private const string NotesNotMarked =
         "Waypoint couldn't mark the notes as restored, so the notes folder may still hold the notes from before. Check it before editing notes there.";
+
+    private const string SyncNotRestored =
+        "Waypoint couldn't get sync ready for the restored data, so your phone may not take it until you pair it again.";
 
     private const string TidyingNotDone = "Waypoint couldn't tidy up after it, which doesn't change what was restored.";
 
