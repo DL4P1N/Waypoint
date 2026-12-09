@@ -88,7 +88,7 @@ public sealed class CreditScoreTests : IDisposable
     [Fact]
     public void The_sorter_knows_the_score_ops()
     {
-        Assert.Contains("credit_score_add", ClaudeCliSorter.Schema);
+        Assert.Contains("credit_score_add", AiSorter.Schema);
         Assert.True(AssistantOps.TryParseKind("credit_score_show", out var kind));
         Assert.Equal(AssistantOpKind.CreditScoreShow, kind);
     }

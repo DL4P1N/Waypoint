@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Waypoint.Core.Background;
+using Waypoint.Core.Ai;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Email;
@@ -71,7 +72,7 @@ public sealed class ServerAndPcTests : IDisposable
         builder.ConfigureServices(services =>
         {
             services.AddSingleton(new WorkerParts(_ => new NoTokens(), CaptureSorter: new NeverSorts()));
-            services.AddSingleton<IClaudeRunner>(_haiku);
+            services.AddSingleton<IAiRunner>(_haiku);
         });
     });
 
@@ -101,13 +102,19 @@ public sealed class ServerAndPcTests : IDisposable
     }
 
     /// <summary>Writes the same notes every time, remembers each run, and can be held so a job stays running.</summary>
-    private sealed class FakeHaiku : IClaudeRunner
+    private sealed class FakeHaiku : IAiRunner
     {
         private int _runs;
 
         public int Runs => Volatile.Read(ref _runs);
 
         public TaskCompletionSource? Hold { get; set; }
+
+        public AiProviderKind Kind => AiProviderKind.ClaudeCli;
+
+        /// <summary>Answers in the CLI's JSON shape, read the way the real runner reads it.</summary>
+        public async Task<AiReply> RunAsync(AiRequest request, CancellationToken cancellationToken) =>
+            ClaudeCliRunner.ReadReply(await RunAsync(request.SystemPrompt, request.Schema, request.Input, cancellationToken));
 
         public async Task<string> RunAsync(string systemPrompt, string schema, string input, CancellationToken cancellationToken)
         {

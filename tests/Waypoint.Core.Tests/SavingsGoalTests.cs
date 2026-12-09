@@ -189,7 +189,7 @@ public sealed class SavingsGoalTests : IDisposable
     [Fact]
     public void The_sorter_knows_the_goal_ops()
     {
-        Assert.Contains("savings_goal_set", ClaudeCliSorter.Schema);
+        Assert.Contains("savings_goal_set", AiSorter.Schema);
         Assert.True(AssistantOps.TryParseKind("savings_goal_show", out var kind));
         Assert.Equal(AssistantOpKind.SavingsGoalShow, kind);
     }

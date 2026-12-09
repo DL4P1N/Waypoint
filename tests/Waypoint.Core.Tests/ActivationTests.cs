@@ -181,7 +181,7 @@ public sealed class ActivationTests : IDisposable
 
         Assert.Equal("Read the prompt", seen!.Activation!.Action);
         Assert.Contains("Open the tab", outcome.Answer);
-        Assert.Contains("\"action\":\"Read the prompt\"", ClaudeCliSorter.BuildPrompt("smaller", Now, seen));
+        Assert.Contains("\"action\":\"Read the prompt\"", AiSorter.BuildPrompt("smaller", Now, seen));
 
         Assert.Equal("Next: Read the prompt.", _database.ApplySessionWord(SessionWord.Did, Now)!.Text);
     }
@@ -642,7 +642,7 @@ public sealed class ActivationTests : IDisposable
     {
         foreach (var name in new[] { "activation_start", "activation_smaller", "handoff_save", "handoff_show" })
         {
-            Assert.Contains($"\"{name}\"", ClaudeCliSorter.Schema);
+            Assert.Contains($"\"{name}\"", AiSorter.Schema);
         }
     }
 }

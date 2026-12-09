@@ -213,7 +213,7 @@ public sealed class BillTests : IDisposable
         using var document = System.Text.Json.JsonDocument.Parse(json);
         var op = Assert.Single(SortedItemParser.ParseResult(document.RootElement).Ops!);
         Assert.Equal((AssistantOpKind.BillSet, "Contoso Card", 5500L), (op.Kind, op.Account, op.AmountCents!.Value));
-        Assert.Contains("\"account\"", ClaudeCliSorter.Schema);
-        Assert.Contains("bill_set", ClaudeCliSorter.Schema);
+        Assert.Contains("\"account\"", AiSorter.Schema);
+        Assert.Contains("bill_set", AiSorter.Schema);
     }
 }

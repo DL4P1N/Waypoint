@@ -564,7 +564,7 @@ public sealed class PayScheduleTests : IDisposable
              "ops":[{"op":"afford_check","name":null,"text":null,"next":null,"entries":null,"amount_cents":6500,"at":null,"until":null}]}}
             """;
 
-        var result = ClaudeCliSorter.ParseResult(json)!;
+        var result = AiSorter.ParseResult(json)!;
 
         Assert.Equal(new BudgetOp(BudgetOpKind.AddWait, "Keyboard", 6000, null, 24, "mine broke"), result.BudgetOps!.Single());
         Assert.Equal(AssistantOpKind.AffordCheck, result.Ops!.Single().Kind);

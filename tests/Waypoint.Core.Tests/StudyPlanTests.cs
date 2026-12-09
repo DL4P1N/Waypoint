@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Waypoint.Core.Ai;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Notes;
@@ -239,9 +240,15 @@ public sealed class StudyPlanTests : IDisposable
         }) + "}";
 
     /// <summary>Answers each call with the next reply, and fails once it runs out.</summary>
-    private sealed class ScriptedRunner(params string[] replies) : IClaudeRunner
+    private sealed class ScriptedRunner(params string[] replies) : IAiRunner
     {
         public List<string> Inputs { get; } = [];
+
+        public AiProviderKind Kind => AiProviderKind.ClaudeCli;
+
+        /// <summary>Answers in the CLI's JSON shape, read the way the real runner reads it.</summary>
+        public async Task<AiReply> RunAsync(AiRequest request, CancellationToken cancellationToken) =>
+            ClaudeCliRunner.ReadReply(await RunAsync(request.SystemPrompt, request.Schema, request.Input, cancellationToken));
 
         public Task<string> RunAsync(string systemPrompt, string schema, string input, CancellationToken cancellationToken)
         {

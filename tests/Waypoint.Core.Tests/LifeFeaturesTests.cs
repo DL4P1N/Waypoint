@@ -628,7 +628,7 @@ public sealed class LifeFeaturesTests : IDisposable
 
         Assert.Null(seen[0].MoneyNotes);
         Assert.Contains(seen[1].MoneyNotes!, note => note.StartsWith("Pay $250.00 to get down to 30%"));
-        Assert.Contains("Money:", ClaudeCliSorter.BuildPrompt("what do I do now?", DateTime.Now, seen[1]));
+        Assert.Contains("Money:", AiSorter.BuildPrompt("what do I do now?", DateTime.Now, seen[1]));
     }
 
     private sealed class RecordingSorter(List<AssistantContext> seen) : ICaptureSorter
@@ -679,7 +679,7 @@ public sealed class LifeFeaturesTests : IDisposable
     [Fact]
     public void Parser_reads_recurrence_and_budget()
     {
-        var result = ClaudeCliSorter.ParseResult("""
+        var result = AiSorter.ParseResult("""
             {"is_error": false, "structured_output": {"changes": [], "answer": null, "monthly_budget_cents": 40000, "items": [
                 {"kind": "reminder", "title": "rent", "due_date": "2026-12-01", "amount_cents": null, "recurrence": {"unit": "month", "interval": 1}}
             ]}}

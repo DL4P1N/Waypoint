@@ -179,11 +179,12 @@ public partial class App : System.Windows.Application
         _captures = _worker.Captures;
         _captureWindow = new CaptureWindow(OnCaptureSubmitted, OnFilesDropped);
 
-        // Notes are written with Haiku where sorting runs: here in local mode, on the server in server mode.
+        // Notes are written by the chosen AI where sorting runs: here in local mode, on the server in server mode.
+        // Each call asks the AI gate, so with AI off or Notes and Study unticked they say AI is off instead.
         var noteMaker = new Waypoint.Core.Notes.NoteMaker(
-            _database, new Waypoint.Core.Notes.NoteWriter(new Waypoint.Core.Notes.ClaudeCliRunner(dataDirectory)), _schedule);
+            _database, new Waypoint.Core.Notes.NoteWriter(_worker.Ai.Runner), _schedule);
         Waypoint.Core.Notes.INotesData notes = (Waypoint.Core.Notes.INotesData?)_server?.Notes
-            ?? new Waypoint.Core.Notes.LocalNotesData(_database, noteMaker, new Waypoint.Core.Notes.ClaudeCliRunner(dataDirectory));
+            ?? new Waypoint.Core.Notes.LocalNotesData(_database, noteMaker, _worker.Ai.Runner);
 
         // Files sent in Discord's notes channel make notes the same way, where Discord runs. In server mode that's the server.
         if (_server is null)

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging.Abstractions;
+using Waypoint.Core.Ai;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Files;
@@ -21,7 +22,8 @@ public sealed class ServerNotes
 
     public ServerNotes(WaypointServer server, IServiceProvider services)
     {
-        var runner = services.GetService<IClaudeRunner>() ?? new ClaudeCliRunner(server.DataDirectory);
+        // Each call asks the worker's AI gate, the same one sorting uses, unless a test puts its own runner in.
+        var runner = services.GetService<IAiRunner>() ?? server.Worker.Ai.Runner;
         Database = server.Database;
         Data = new LocalNotesData(server.Database, new NoteMaker(server.Database, new NoteWriter(runner), server.Worker.Schedule), runner);
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Waypoint.Core.Capture;
+using Waypoint.Core.Ai;
 
 namespace Waypoint.Core.Notes;
 
@@ -16,7 +17,7 @@ public interface INoteWriter
 /// each part gets its own notes, and a last call combines them. Every call works from the original source text,
 /// never from notes the user has edited.
 /// </summary>
-public sealed class NoteWriter(IClaudeRunner runner) : INoteWriter
+public sealed class NoteWriter(IAiRunner runner) : INoteWriter
 {
     /// <summary>About 7,500 tokens of source text per call.</summary>
     public const int PartChars = 30_000;
@@ -172,14 +173,15 @@ public sealed class NoteWriter(IClaudeRunner runner) : INoteWriter
         return chunks;
     }
 
-    /// <summary>Reads Haiku's answer. Suggestions with no date become tasks, and ones already past are dropped.</summary>
-    public static WrittenNotes ParseResult(string json, DateTime now)
-    {
-        if (ClaudeCliRunner.ReadStructured(json) is not { } structured)
-        {
-            throw new InvalidOperationException("Claude didn't send back any notes.");
-        }
+    /// <summary>Reads the Claude Code CLI's output.</summary>
+    public static WrittenNotes ParseResult(string json, DateTime now) =>
+        ClaudeCliRunner.ReadStructured(json) is { } structured
+            ? ParseResult(structured, now)
+            : throw new InvalidOperationException("Claude didn't send back any notes.");
 
+    /// <summary>Reads the answer. Suggestions with no date become tasks, and ones already past are dropped.</summary>
+    public static WrittenNotes ParseResult(JsonElement structured, DateTime now)
+    {
         var notes = structured.TryGetProperty("notes", out var text) && text.ValueKind == JsonValueKind.String ? text.GetString()!.Trim() : "";
         if (notes.Length == 0)
         {
@@ -232,7 +234,7 @@ public sealed class NoteWriter(IClaudeRunner runner) : INoteWriter
         items.DistinctBy(item => (item.Kind, item.Title.ToLowerInvariant(), item.Date)).ToList();
 
     private async Task<WrittenNotes> CallAsync(string input, DateTime now, CancellationToken cancellationToken) =>
-        ParseResult(await runner.RunAsync(SystemPrompt, Schema, input, cancellationToken), now);
+        await AiJson.RunAsync(runner, new AiRequest(AiFeature.Notes, SystemPrompt, input, Schema, AiSize.Writing), structured => ParseResult(structured, now), cancellationToken);
 
     public static string BuildInput(NoteWriteContext context, string material, string? partHeader)
     {

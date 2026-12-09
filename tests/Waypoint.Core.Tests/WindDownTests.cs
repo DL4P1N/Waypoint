@@ -305,8 +305,8 @@ public sealed class WindDownTests : IDisposable
         var reply = AssistantOps.Apply(new AssistantOp(AssistantOpKind.WorkHoursSet, Text: "09:00-17:00", Entries: ["Tuesday"]), _database, 0, DateTime.Now);
 
         Assert.StartsWith("Work saved: Tuesday", reply.Text);
-        Assert.Contains("\"work_hours_set\"", ClaudeCliSorter.Schema);
-        Assert.Contains("\"bedtime_snooze\"", ClaudeCliSorter.Schema);
+        Assert.Contains("\"work_hours_set\"", AiSorter.Schema);
+        Assert.Contains("\"bedtime_snooze\"", AiSorter.Schema);
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public sealed class WindDownTests : IDisposable
     {
         var shift = new WorkShift(Tuesday, new TimeOnly(9, 0), new TimeOnly(17, 0), 20);
 
-        var prompt = ClaudeCliSorter.BuildPrompt("what do I do now", DateTime.Now, new AssistantContext(DateTime.Now, [], [], NextShift: shift));
+        var prompt = AiSorter.BuildPrompt("what do I do now", DateTime.Now, new AssistantContext(DateTime.Now, [], [], NextShift: shift));
 
         Assert.Contains("Next work shift: Tuesday, 2026-11-03 09:00 to 17:00, leave by 08:40", prompt);
     }
@@ -324,13 +324,13 @@ public sealed class WindDownTests : IDisposable
     {
         var shift = new WorkShift(Tuesday, new TimeOnly(9, 0), new TimeOnly(17, 0), 0);
 
-        var prompt = ClaudeCliSorter.BuildPrompt("what do I do now", DateTime.Now, new AssistantContext(DateTime.Now, [], [], NextShift: shift));
+        var prompt = AiSorter.BuildPrompt("what do I do now", DateTime.Now, new AssistantContext(DateTime.Now, [], [], NextShift: shift));
 
         Assert.Contains("works from home", prompt);
         Assert.Contains("work starts at 09:00", prompt);
         Assert.DoesNotContain("Next work shift: Tuesday, 2026-11-03 09:00 to 17:00, leave by", prompt);
-        Assert.Contains("work_commute", ClaudeCliSorter.SystemPrompt);
-        Assert.Contains("I work from home", ClaudeCliSorter.SystemPrompt);
+        Assert.Contains("work_commute", AiSorter.SystemPrompt);
+        Assert.Contains("I work from home", AiSorter.SystemPrompt);
     }
 
     [Fact]

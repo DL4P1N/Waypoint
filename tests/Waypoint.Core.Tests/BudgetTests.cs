@@ -820,7 +820,7 @@ public sealed class BudgetTests : IDisposable
     [Fact]
     public void Parser_reads_budget_fields()
     {
-        var result = ClaudeCliSorter.ParseResult("""
+        var result = AiSorter.ParseResult("""
             {"is_error": false, "structured_output": {"changes": [], "answer": null, "monthly_budget_cents": null,
              "items": [{"kind": "expense", "title": "gift", "due_date": null, "amount_cents": 3000, "category": "Buffer", "one_off": true}],
              "budget_ops": [{"op": "set_balance", "name": "Contoso Card", "amount_cents": 20000, "category": null}, {"op": "explode", "name": "x", "amount_cents": null, "category": null}]}}

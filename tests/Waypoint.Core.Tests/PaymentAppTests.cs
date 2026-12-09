@@ -325,7 +325,7 @@ public sealed class PaymentAppTests : IDisposable
     {
         var context = new AssistantContext(DateTime.Now, [], [], WaitingRepayments: [new PaymentAppRepayment("m1", "Sam Lee", 1200, "tacos", _today)]);
 
-        var prompt = ClaudeCliSorter.BuildPrompt("that was chipotle", DateTime.Now, context);
+        var prompt = AiSorter.BuildPrompt("that was chipotle", DateTime.Now, context);
 
         Assert.Contains("Waiting repayments", prompt);
         Assert.Contains("Sam Lee", prompt);

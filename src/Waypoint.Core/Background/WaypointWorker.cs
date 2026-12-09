@@ -1,3 +1,4 @@
+using Waypoint.Core.Ai;
 using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
@@ -129,7 +130,10 @@ public sealed partial class WaypointWorker
         database.UpgradeWindDownSteps(FileBedtime);
         BedtimeSchedule = new BedtimeSchedule(database.GetBedtimeChoices().ApplyTo(FileBedtime), Schedule, database.GetFirstShift);
 
-        var sorter = new ClaudeCliSorter(dataDirectory);
+        // AI is off on a new install. One from before AI was optional is switched to the Claude plan once, as it was.
+        AiSwitchOn.RunOnce(database);
+        Ai = new AiGate(database, new AiRunners(dataDirectory, new AiKeys(parts.TokenStore, dataDirectory), parts.Http), _clock);
+        var sorter = new AiSorter(Ai);
         Captures = new CaptureService(database, parts.CaptureSorter ?? sorter, Schedule, BedtimeSchedule, _clock);
         Views = new PinnedViews(database);
         Captures.Changed += () => _viewsDirty = true;
@@ -197,6 +201,9 @@ public sealed partial class WaypointWorker
     public BedtimeSchedule BedtimeSchedule { get; }
 
     public CaptureService Captures { get; }
+
+    /// <summary>Whether each feature may use AI, and the runner to use. Sorting, nudges, notes and study all ask it.</summary>
+    public AiGate Ai { get; }
 
     /// <summary>Null while no feed is set up. Replaced when a link is saved on the Settings page.</summary>
     public CalendarFeedSync? Calendar { get; private set; }

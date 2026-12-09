@@ -192,7 +192,7 @@ public sealed class ToDoFilterTests : IDisposable
     [Fact]
     public void The_sorter_can_send_an_event()
     {
-        Assert.Contains("\"event\"", ClaudeCliSorter.Schema);
+        Assert.Contains("\"event\"", AiSorter.Schema);
         var parsed = SortedItemParser.Parse("""{"items":[{"kind":"event","title":"Game","due_date":"2026-11-07","due_time":"18:00","amount_cents":null,"reminders":[],"repeat_minutes":null,"steps":[],"recurrence":null,"category":null,"one_off":false,"about":null}]}""");
         Assert.Equal(ItemKind.Event, parsed.Single().Kind);
     }

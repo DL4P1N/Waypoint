@@ -316,7 +316,7 @@ public sealed class WaitingOnTests : IDisposable
     [Fact]
     public void The_sorter_reads_waiting_ops_and_is_shown_what_is_waiting()
     {
-        var result = ClaudeCliSorter.ParseResult("""
+        var result = AiSorter.ParseResult("""
             {"is_error": false, "structured_output": {"items": [], "changes": [], "answer": null, "monthly_budget_cents": null, "budget_ops": [], "focus_ref": null,
              "ops": [{"op": "waiting_add", "name": "Prof. Quill", "text": "Hear back from Prof. Quill about the extension", "next": null, "entries": null, "amount_cents": null, "at": null, "until": null}]}}
             """);
@@ -324,11 +324,11 @@ public sealed class WaitingOnTests : IDisposable
         var op = Assert.Single(result!.Ops!);
         Assert.Equal(AssistantOpKind.WaitingAdd, op.Kind);
         Assert.Equal("Prof. Quill", op.Name);
-        Assert.Contains("\"waiting_add\"", ClaudeCliSorter.Schema);
-        Assert.Contains("\"waiting_still\"", ClaudeCliSorter.Schema);
+        Assert.Contains("\"waiting_add\"", AiSorter.Schema);
+        Assert.Contains("\"waiting_still\"", AiSorter.Schema);
 
         var waiting = AddWaiting();
-        var prompt = ClaudeCliSorter.BuildPrompt("still waiting on Lee", Now, new AssistantContext(Now, [], [], Waiting: [waiting]));
+        var prompt = AiSorter.BuildPrompt("still waiting on Lee", Now, new AssistantContext(Now, [], [], Waiting: [waiting]));
         Assert.Contains($"Waiting on: [{{\"ref\":\"item:{waiting.ItemId}\",\"who\":\"Prof. Quill\",\"follow_up\":\"2026-11-12\",\"replied\":false}}]", prompt);
     }
 
