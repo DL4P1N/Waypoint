@@ -40,7 +40,7 @@ class LookSectionTest {
         shown = WaypointTheme.colors.accent
         primary = MaterialTheme.colorScheme.primary
         urgent = WaypointTheme.colors.urgent
-        LookSection(accent) { accent = it }
+        LookSection(accent, onPick = { accent = it })
       }
     }
     compose.onNodeWithText(SAVED_AS_YOU_GO).assertExists()
