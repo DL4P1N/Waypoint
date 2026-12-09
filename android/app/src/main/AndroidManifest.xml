@@ -7,10 +7,11 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Only for sync with the PC the user paired, on the home network or their own VPN (docs/sync-design.md 6.3).
-         No socket is opened until the phone is paired. No account, no server of anyone else's, no tracking. On API
-         36 this also covers the home network and mDNS with no prompt; ACCESS_LOCAL_NETWORK is only declared once the
-         app targets 37. -->
+    <!-- Internet is used only for calendar links and sync, and only after they are turned on in Settings: the
+         calendar links the user pasted, read while "Read calendar links" is on, and sync with the PC the user paired,
+         on the home network or their own VPN (docs/sync-design.md 6.3). No sync socket is opened until the phone is
+         paired. No account, no server of anyone else's, no tracking. On API 36 this also covers the home network and
+         mDNS with no prompt; ACCESS_LOCAL_NETWORK is only declared once the app targets 37. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Whether the phone is on Wi-Fi or a VPN, so it only tries addresses that can work. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

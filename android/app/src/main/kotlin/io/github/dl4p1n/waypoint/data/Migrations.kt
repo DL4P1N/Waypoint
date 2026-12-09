@@ -189,13 +189,45 @@ object Migrations {
       }
     }
 
-  /** Version 11: the budget's tables (sync phase 3). Self-contained, so the merge can renumber it. */
-  val BUDGET =
+  /**
+   * Version 11: calendar links and the regular schedule (docs/general-calendar-plan.md 4.2 and 4.6). calendars and
+   * regular_schedule sync; calendar_reads (how each read went) and calendar_occurrences (what was read) stay on the
+   * phone. The links themselves are never in the database.
+   */
+  val CALENDARS =
     object : Migration(10, 11) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        listOf(
+            "CREATE TABLE IF NOT EXISTS `calendars` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `host` TEXT NOT NULL DEFAULT '', " +
+              "`usually` TEXT, `travel_minutes` INTEGER NOT NULL DEFAULT 0, `reminders` INTEGER NOT NULL DEFAULT 1, `leave_alerts` INTEGER NOT NULL DEFAULT 0, " +
+              "`position` INTEGER NOT NULL DEFAULT 0, `added_at` TEXT NOT NULL, `removed_at` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_calendars_uid` ON `calendars` (`uid`)",
+            "CREATE TABLE IF NOT EXISTS `calendar_reads` (`calendar_id` INTEGER NOT NULL, `etag` TEXT, `last_modified` TEXT, `body_hash` TEXT, `checked_at` TEXT, " +
+              "`content_changed_at` TEXT, `last_error` TEXT, `failures` INTEGER NOT NULL DEFAULT 0, `next_try_at` TEXT, `found` INTEGER NOT NULL DEFAULT 0, " +
+              "`partial` INTEGER NOT NULL DEFAULT 0, `tried_at` TEXT, PRIMARY KEY(`calendar_id`))",
+            "CREATE TABLE IF NOT EXISTS `calendar_occurrences` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `calendar_id` INTEGER NOT NULL, `event_uid` TEXT NOT NULL, " +
+              "`occurrence` TEXT NOT NULL, `title` TEXT NOT NULL, `grp` TEXT, `all_day` INTEGER NOT NULL, `start_at` TEXT, `end_at` TEXT, `date` TEXT NOT NULL, " +
+              "`end_date` TEXT, `location` TEXT, `repeats` INTEGER NOT NULL DEFAULT 0, `type` TEXT NOT NULL, `guess` TEXT NOT NULL, `confidence` INTEGER NOT NULL DEFAULT 0, " +
+              "`type_source` TEXT NOT NULL, `done` INTEGER NOT NULL DEFAULT 0, `done_at` TEXT)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_occurrences_calendar_id_event_uid_occurrence` ON `calendar_occurrences` (`calendar_id`, `event_uid`, `occurrence`)",
+            "CREATE INDEX IF NOT EXISTS `index_calendar_occurrences_date` ON `calendar_occurrences` (`date`)",
+            "CREATE TABLE IF NOT EXISTS `regular_schedule` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `place` TEXT, " +
+              "`days` TEXT NOT NULL, `start_time` TEXT NOT NULL, `end_time` TEXT NOT NULL, `travel_minutes` INTEGER NOT NULL DEFAULT 0, `leave_alerts` INTEGER NOT NULL DEFAULT 1, " +
+              "`plan_night` INTEGER NOT NULL DEFAULT 1, `starts_on` TEXT, `ends_on` TEXT, `skip_dates` TEXT, `position` INTEGER NOT NULL DEFAULT 0, `added_at` TEXT NOT NULL, " +
+              "`removed_at` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_regular_schedule_uid` ON `regular_schedule` (`uid`)",
+          )
+          .forEach(db::execSQL)
+      }
+    }
+
+  /** Version 12: the budget's tables (sync phase 3). Self-contained, so the merge can renumber it. */
+  val BUDGET =
+    object : Migration(11, 12) {
       override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.budget.BudgetTables.create(db)
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, BUDGET)
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, CALENDARS, BUDGET)
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =

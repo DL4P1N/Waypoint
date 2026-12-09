@@ -87,13 +87,15 @@ class SyncMergeRoomTest(private val file: String, private val index: Int, privat
   }
 
   /**
-   * The vectors list only the groups each case needs. A To do item on the phone always has its steps and filter
-   * groups, so every side of the case gets them, empty and at birth, which changes no outcome.
+   * The vectors list only the groups each case needs. A To do item on the phone always has its steps, filter, dose
+   * and waiting groups, so every side of the case gets them, empty (not a dose, no wait) and at birth, which changes
+   * no outcome.
    */
   private fun phoneGroups(r: SyncRecord): SyncRecord {
     val kind = (r.groups["kind"]?.value?.get("kind") as? JsonPrimitive)?.content
     if (r.table != "items" || r.gone != null || kind !in setOf("Task", "Deadline", "Reminder", "Event", "Exam", "Shopping")) return r
-    val extra = mapOf("steps" to "parent_item", "filter" to "filter").filterKeys { it !in r.groups }.mapValues { (_, f) -> SyncGroup(r.born, null, JsonObject(mapOf(f to JsonNull))) }
+    val blank = mapOf("steps" to ("parent_item" to JsonNull), "filter" to ("filter" to JsonNull), "dose" to ("dose" to JsonPrimitive(false)), "waiting" to ("waiting" to JsonNull))
+    val extra = blank.filterKeys { it !in r.groups }.mapValues { (_, f) -> SyncGroup(r.born, null, JsonObject(mapOf(f))) }
     return r.copy(groups = r.groups + extra)
   }
 

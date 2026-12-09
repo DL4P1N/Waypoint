@@ -7,6 +7,7 @@ import io.github.dl4p1n.waypoint.core.Doses
 import io.github.dl4p1n.waypoint.core.Feedback
 import io.github.dl4p1n.waypoint.core.Waiting
 import io.github.dl4p1n.waypoint.core.WaitingOn
+import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.data.extras.DoseRepository
 import io.github.dl4p1n.waypoint.data.extras.FeedbackRepository
 import io.github.dl4p1n.waypoint.data.extras.WaitingRepository
@@ -160,6 +161,12 @@ class TodoViewModel(
   private val bus: MessageBus = MessageBus(),
   private val filterStore: FilterRepository? = null,
   private val lists: ListsRepository? = null,
+  /**
+   * Calendar events shown as rows (CalendarTodo), with negative ids so they're never taken for typed items, and what
+   * their box does. Their menu is the page's own; they can't be picked with others.
+   */
+  private val calendarRows: Flow<List<Item>> = flowOf(emptyList()),
+  private val calendarDone: suspend (occurrenceId: Long, done: Boolean) -> Unit = { _, _ -> },
   private val extras: TodoExtras? = null,
 ) : ViewModel() {
   /** The user's lists' names, so "add sunscreen to packing" can go on Packing. */
@@ -181,7 +188,7 @@ class TodoViewModel(
   private val filterList: Flow<List<TodoFilter>> = filterStore?.observe() ?: flowOf(emptyList())
 
   private val listAndWaits: Flow<Pair<List<Item>, Map<Long, Waiting>>> =
-    combine(repository.observeList(), extras?.waiting?.observe() ?: flowOf(emptyMap())) { items, waits -> items to waits }
+    combine(repository.observeList().combine(calendarRows) { typed, calendar -> typed + calendar }, extras?.waiting?.observe() ?: flowOf(emptyMap())) { items, waits -> items to waits }
 
   val state: StateFlow<TodoUiState> =
     combine(listAndWaits, filterList, hideDone, today, local) { (items, waits), filters, hide, today, local -> build(items, waits, filters, hide, today, local) }
@@ -319,10 +326,16 @@ class TodoViewModel(
   // Picking rows.
 
   /** A tap on a row's words. */
-  fun tapRow(item: Item) = local.update { it.copy(selection = state.value.selection.tap(item.id)) }
+  fun tapRow(item: Item) {
+    if (CalendarTodo.isCalendarRow(item)) return
+    local.update { it.copy(selection = state.value.selection.tap(item.id)) }
+  }
 
   /** A long press on a row. */
-  fun longPressRow(item: Item) = local.update { it.copy(selection = state.value.selection.longPress(item.id)) }
+  fun longPressRow(item: Item) {
+    if (CalendarTodo.isCalendarRow(item)) return
+    local.update { it.copy(selection = state.value.selection.longPress(item.id)) }
+  }
 
   fun clearSelection() = local.update { it.copy(selection = RowSelection.None) }
 
@@ -338,6 +351,7 @@ class TodoViewModel(
    */
   fun toggleDone(item: Item) {
     when {
+      CalendarTodo.isCalendarRow(item) -> setCalendarDone(item, !item.done)
       item.done -> reopen(item)
       Doses.isDose(item) && extras != null -> tookIt(item)
       else -> finish(item)
@@ -383,6 +397,14 @@ class TodoViewModel(
     if (note.isNullOrBlank()) return
     viewModelScope.launch { extras?.feedback?.note(id, note) }
   }
+
+  /** Done, or open again, for a calendar event's row, with Undo on the bar. */
+  fun setCalendarDone(item: Item, done: Boolean) =
+    viewModelScope.launch {
+      val id = CalendarTodo.occurrenceId(item)
+      calendarDone(id, done)
+      say(UiMessage(if (done) Messages.markedDone(item.title) else Messages.reopened(item.title)) { calendarDone(id, !done) })
+    }
 
   fun finish(item: Item) =
     viewModelScope.launch {

@@ -168,6 +168,32 @@ class ReminderNotifier(
     }
   }
 
+  /**
+   * Time to leave, or its heads-up 15 minutes before (docs/general-calendar-plan.md 2.7). [key] names the alert, so the
+   * heads-up and Time to leave for one commitment share a notification and the second replaces the first.
+   */
+  fun leaveAlert(key: String, title: String, text: String) {
+    if (!allowed()) return
+    try {
+      manager.notify(
+        leaveNotification(key),
+        NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+          .setSmallIcon(R.drawable.ic_notification)
+          .setContentTitle(title)
+          .setContentText(text)
+          .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+          .setContentIntent(openApp())
+          .setAutoCancel(true)
+          .build(),
+      )
+    } catch (_: SecurityException) {
+      // Notifications were turned off just now.
+    }
+  }
+
+  /** One notification per commitment: below every item's id, and apart from the session check-in. */
+  private fun leaveNotification(key: String): Int = -1 - (key.substringBeforeLast('/').hashCode() and 0x3FFFFFFF)
+
   fun cancel(itemIds: Collection<Long>) = itemIds.forEach { manager.cancel(it.toInt()) }
 
   private fun post(itemId: Long, builder: NotificationCompat.Builder) {

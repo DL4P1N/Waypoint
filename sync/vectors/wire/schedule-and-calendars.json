@@ -1,0 +1,370 @@
+{
+  "about": [
+    "Wire cases for the regular schedule and calendar links (docs/general-calendar-plan.md 4.2), in the same format as records.json.",
+    "Only the phone has these tables so far. The PC keeps their records whole in sync_held until its own calendar work adds them; merge/schedule-and-calendars.json checks that, so these cases have no pc part.",
+    "A calendar's link never syncs: it stays on the device it was pasted on. Every value is made up, and stamps are Chicago wall times on 2026-12-09 (UTC-6), worked out by hand."
+  ],
+  "zone": "America/Chicago",
+  "cases": [
+    {
+      "name": "a regular class with its first and last day and a skipped day",
+      "records": [
+        {
+          "t": "regular_schedule",
+          "u": "7c000000-0000-4000-8000-000000000001",
+          "born": "1796850000000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "name": "CS 101"
+              }
+            },
+            "type": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "type": "Class"
+              }
+            },
+            "place": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "place": "ABC 100"
+              }
+            },
+            "days": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "days": "Monday,Wednesday"
+              }
+            },
+            "times": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "start_time": "09:00",
+                "end_time": "10:15"
+              }
+            },
+            "travel": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "travel_minutes": 20
+              }
+            },
+            "leave": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "leave_alerts": true
+              }
+            },
+            "night": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "plan_night": true
+              }
+            },
+            "term": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "starts_on": "2026-08-24",
+                "ends_on": "2026-12-18"
+              }
+            },
+            "skip": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "skip_dates": "2026-11-26"
+              }
+            },
+            "position": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "position": 0
+              }
+            },
+            "made": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "added_at": "2026-12-09T15:00:00"
+              }
+            },
+            "removed": {
+              "s": "1796850000000-0000-77d0e1aa",
+              "v": {
+                "removed_at": null
+              }
+            }
+          }
+        }
+      ],
+      "android": {
+        "direction": "both",
+        "rows": {
+          "regular_schedule": [
+            {
+              "id": 1,
+              "name": "CS 101",
+              "type": "Class",
+              "place": "ABC 100",
+              "days": "Monday,Wednesday",
+              "start_time": "09:00",
+              "end_time": "10:15",
+              "travel_minutes": 20,
+              "leave_alerts": 1,
+              "plan_night": 1,
+              "starts_on": "2026-08-24",
+              "ends_on": "2026-12-18",
+              "skip_dates": "2026-11-26",
+              "position": 0,
+              "added_at": "2026-12-09T15:00:00",
+              "removed_at": null,
+              "uid": "7c000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-09T21:00:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "regular_schedule/7c000000-0000-4000-8000-000000000001": {
+            "born": "1796850000000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "days are DayOfWeek names joined with commas, times HH:mm, and the flags 0 or 1 in the row."
+    },
+    {
+      "name": "a calendar renamed after it was added, without its link",
+      "records": [
+        {
+          "t": "calendars",
+          "u": "7c000000-0000-4000-8000-000000000002",
+          "born": "1796850300000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796855400000-0000-77d0e1aa",
+              "v": {
+                "name": "Family"
+              }
+            },
+            "host": {
+              "s": "1796850300000-0000-77d0e1aa",
+              "v": {
+                "host": "calendar.example.com"
+              }
+            },
+            "usually": {
+              "s": "1796850300000-0000-77d0e1aa",
+              "v": {
+                "usually": null
+              }
+            },
+            "travel": {
+              "s": "1796850300000-0000-77d0e1aa",
+              "v": {
+                "travel_minutes": 0
+              }
+            },
+            "reminders": {
+              "s": "1796850300000-0000-77d0e1aa",
+              "v": {
+                "reminders": true
+              }
+            },
+            "leave": {
+              "s": "1796850300000-0000-77d0e1aa",
+              "v": {
+                "leave_alerts": false
+              }
+            },
+            "position": {
+              "s": "1796850300000-0000-77d0e1aa",
+              "v": {
+                "position": 0
+              }
+            },
+            "made": {
+              "s": "1796850300000-0000-77d0e1aa",
+              "v": {
+                "added_at": "2026-12-09T15:05:00"
+              }
+            },
+            "removed": {
+              "s": "1796850300000-0000-77d0e1aa",
+              "v": {
+                "removed_at": null
+              }
+            }
+          }
+        }
+      ],
+      "android": {
+        "direction": "both",
+        "rows": {
+          "calendars": [
+            {
+              "id": 1,
+              "name": "Family",
+              "host": "calendar.example.com",
+              "usually": null,
+              "travel_minutes": 0,
+              "reminders": 1,
+              "leave_alerts": 0,
+              "position": 0,
+              "added_at": "2026-12-09T15:05:00",
+              "removed_at": null,
+              "uid": "7c000000-0000-4000-8000-000000000002",
+              "changed_at": "2026-12-09T22:30:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "calendars/7c000000-0000-4000-8000-000000000002": {
+            "born": "1796850300000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {
+              "name": {
+                "stamp": "1796855400000-0000-77d0e1aa"
+              }
+            }
+          }
+        }
+      },
+      "why": "The rename is its own group, stamped later. changed_at is the newest stamp. There is no link column: links stay on their device."
+    },
+    {
+      "name": "a deleted work shift keeps its row with removed_at, for Undo",
+      "records": [
+        {
+          "t": "regular_schedule",
+          "u": "7c000000-0000-4000-8000-000000000003",
+          "born": "1796850600000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "name": "Front desk"
+              }
+            },
+            "type": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "type": "Shift"
+              }
+            },
+            "place": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "place": null
+              }
+            },
+            "days": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "days": "Saturday"
+              }
+            },
+            "times": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "start_time": "16:00",
+                "end_time": "22:00"
+              }
+            },
+            "travel": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "travel_minutes": 0
+              }
+            },
+            "leave": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "leave_alerts": false
+              }
+            },
+            "night": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "plan_night": true
+              }
+            },
+            "term": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "starts_on": null,
+                "ends_on": null
+              }
+            },
+            "skip": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "skip_dates": null
+              }
+            },
+            "position": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "position": 1
+              }
+            },
+            "made": {
+              "s": "1796850600000-0000-77d0e1aa",
+              "v": {
+                "added_at": "2026-12-09T15:10:00"
+              }
+            },
+            "removed": {
+              "s": "1796857200000-0000-77d0e1aa",
+              "v": {
+                "removed_at": "2026-12-09T17:00:00"
+              }
+            }
+          }
+        }
+      ],
+      "android": {
+        "direction": "both",
+        "rows": {
+          "regular_schedule": [
+            {
+              "id": 1,
+              "name": "Front desk",
+              "type": "Shift",
+              "place": null,
+              "days": "Saturday",
+              "start_time": "16:00",
+              "end_time": "22:00",
+              "travel_minutes": 0,
+              "leave_alerts": 0,
+              "plan_night": 1,
+              "starts_on": null,
+              "ends_on": null,
+              "skip_dates": null,
+              "position": 1,
+              "added_at": "2026-12-09T15:10:00",
+              "removed_at": "2026-12-09T17:00:00",
+              "uid": "7c000000-0000-4000-8000-000000000003",
+              "changed_at": "2026-12-09T23:00:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "regular_schedule/7c000000-0000-4000-8000-000000000003": {
+            "born": "1796850600000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {
+              "removed": {
+                "stamp": "1796857200000-0000-77d0e1aa"
+              }
+            }
+          }
+        }
+      },
+      "why": "Deleting from the regular schedule sets removed_at, so Undo can bring it back. A shift's leave_alerts is false: the user works from home."
+    }
+  ]
+}

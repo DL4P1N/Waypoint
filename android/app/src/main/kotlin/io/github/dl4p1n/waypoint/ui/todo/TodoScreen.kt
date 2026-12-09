@@ -143,6 +143,7 @@ fun TodoRoute(
   topNote: @Composable () -> Unit = {},
   menu: (@Composable (Item) -> Unit)? = null,
   onAdd: (() -> Unit)? = null,
+  topEnd: @Composable () -> Unit = {},
   cards: (@Composable (setupCard: @Composable () -> Unit) -> Unit)? = null,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -169,6 +170,7 @@ fun TodoRoute(
     selectionBar = { SelectionBar(state.selection.count, viewModel) },
     bottomBar = bottomBar,
     onAdd = onAdd,
+    topEnd = topEnd,
   )
   if (newFilter) NewFilterDialog(viewModel, onDismiss = { newFilter = false })
 }
@@ -184,10 +186,11 @@ fun TodoScreen(
   selectionBar: @Composable () -> Unit = {},
   bottomBar: @Composable () -> Unit = {},
   onAdd: (() -> Unit)? = null,
+  topEnd: @Composable () -> Unit = {},
 ) {
   val colors = WaypointTheme.colors
   Scaffold(
-    topBar = { TodoTopBar(state, onAdd) },
+    topBar = { TodoTopBar(state, onAdd, topEnd) },
     bottomBar = bottomBar,
     containerColor = colors.background,
     contentColor = colors.text,
@@ -213,7 +216,7 @@ fun TodoScreen(
 /** The top of the page: the page list button, then today's date as on the PC's top bar, and + to add with details. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TodoTopBar(state: TodoUiState, onAdd: (() -> Unit)?) {
+private fun TodoTopBar(state: TodoUiState, onAdd: (() -> Unit)?, topEnd: @Composable () -> Unit) {
   val colors = WaypointTheme.colors
   val nav = LocalAppNav.current
   Column {
@@ -235,6 +238,8 @@ private fun TodoTopBar(state: TodoUiState, onAdd: (() -> Unit)?) {
         }
       },
       actions = {
+        // The next commitment, after the date as on the PC (gap #42).
+        topEnd()
         if (onAdd != null) {
           IconButton(onClick = onAdd, colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text), modifier = Modifier.testTag(TodoTags.ADD)) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = "Add with details")

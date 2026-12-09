@@ -23,13 +23,15 @@ import java.util.UUID
  */
 object Sync {
   /** Every table of the user's data. Each one gets the triggers below when the database opens. */
-  val TABLES: List<String> = listOf("items", "reminders", "item_history", "activation_sessions", "handoffs", "lists", "list_entries", "todo_filters", "notes", "note_folders", "dose_taken", "waiting_on", "feedback", "work_hours", "work_dates", "bedtime_marks", "preferences", "reminder_answers", "expenses", "budget_categories", "budget_accounts", "merchant_rules", "wait_list", "other_income", "checking_activity", "card_payments", "budget_schedule", "pay_calendar", "pay_deposits", "credit_scores", "net_worth_snapshots", "brokerage_deposits", "import_matches")
+  val TABLES: List<String> = listOf("items", "reminders", "item_history", "activation_sessions", "handoffs", "lists", "list_entries", "todo_filters", "notes", "note_folders", "dose_taken", "waiting_on", "feedback", "work_hours", "work_dates", "bedtime_marks", "preferences", "reminder_answers", "calendars", "regular_schedule", "expenses", "budget_categories", "budget_accounts", "merchant_rules", "wait_list", "other_income", "checking_activity", "card_payments", "budget_schedule", "pay_calendar", "pay_deposits", "credit_scores", "net_worth_snapshots", "brokerage_deposits", "import_matches")
 
   /**
    * Tables that stay on this phone and never sync: what a reminder card showing now, or an item held for "after
-   * this", is about this phone only and lasts a day at most. They need no uid, changed_at or tombstones.
+   * this", is about this phone only and lasts a day at most. How reading each calendar link went (calendar_reads) and
+   * the occurrences read from it (calendar_occurrences) are rebuilt from the link on every read, and each device reads
+   * its own links, so they stay here too. They need no uid, changed_at or tombstones.
    */
-  val LOCAL_ONLY: List<String> = listOf("reminder_cards", "after_this")
+  val LOCAL_ONLY: List<String> = listOf("reminder_cards", "after_this", "calendar_reads", "calendar_occurrences")
 
   /** Sync's own bookkeeping (docs/sync-design.md 1.5), empty until the phone is paired. Never the user's data. */
   val BOOKKEEPING: List<String> = listOf("sync_clock", "sync_rows", "sync_fields", "sync_held")

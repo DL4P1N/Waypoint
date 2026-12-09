@@ -1,0 +1,59 @@
+package io.github.dl4p1n.waypoint.core.calendar
+
+import io.github.dl4p1n.waypoint.core.Item
+import io.github.dl4p1n.waypoint.core.ItemKind
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+/**
+ * Calendar events as To do rows, as docs/general-calendar-plan.md 2.6 says, for events that happen once. A repeating
+ * series (a weekly class, a standing meeting) shows on Week and in the top bar instead, so it never fills To do.
+ *
+ * - Deadline: a row on its day, and it stays until it's done.
+ * - Exam: a row from 14 days before.
+ * - Appointment and Event: today and tomorrow only.
+ * - Class and Work shift: never on To do.
+ *
+ * A row's id is the occurrence's id made negative, so it can never be taken for a typed item.
+ */
+object CalendarTodo {
+  const val EXAM_DAYS = 14L
+
+  fun rows(occurrences: List<StoredOccurrence>, today: LocalDate, zone: ZoneId): List<Item> =
+    occurrences.filter { !it.repeats && shows(it, today) }.map { toItem(it, zone) }
+
+  fun shows(o: StoredOccurrence, today: LocalDate): Boolean {
+    val days = ChronoUnit.DAYS.between(today, o.date)
+    return when (o.type) {
+      EventType.Deadline -> days >= 0 || !o.done
+      EventType.Exam -> days in 0..EXAM_DAYS
+      EventType.Appointment, EventType.Event -> days in 0..1 || (o.allDay && o.days().any { it == today || it == today.plusDays(1) })
+      EventType.Class, EventType.Shift -> false
+    }
+  }
+
+  fun toItem(o: StoredOccurrence, zone: ZoneId): Item {
+    val start = o.start?.atZone(zone)
+    val end = o.end?.atZone(zone)
+    val date = if (o.allDay) o.date else start!!.toLocalDate()
+    return Item(
+      id = -o.id,
+      kind = when (o.type) {
+        EventType.Deadline -> ItemKind.Deadline
+        EventType.Exam -> ItemKind.Exam
+        else -> ItemKind.Event
+      },
+      title = o.title,
+      dueDate = date,
+      dueTime = start?.toLocalTime(),
+      endTime = end?.takeIf { start != null && it.isAfter(start) && it.toLocalDate() == date }?.toLocalTime(),
+      done = o.done,
+    )
+  }
+
+  /** Whether a To do row is a calendar event rather than a typed item. */
+  fun isCalendarRow(item: Item) = item.id < 0
+
+  fun occurrenceId(item: Item) = -item.id
+}

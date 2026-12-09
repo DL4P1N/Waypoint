@@ -5,7 +5,7 @@
     "The sync contract both apps read: every synced table in merge order, its groups, columns and types, references, embedded children, same-name joins, and the columns that never leave a device. See docs/sync-design.md, sections 1 and 2.",
     "A table's records go on the wire as {t, u, born, gone, g: {group: {s, b, v}}}. Wire field names are the PC's column names, with a reference column's _id dropped.",
     "In a field, 'pc' and 'android' name the column on that side. Left out, the column has the field's own name. null means that side has no column for it, so it keeps the value in sync_fields.held and sends it on unchanged.",
-    "A table whose 'android' is null isn't on the phone yet: the phone keeps its records whole in sync_held.",
+    "A table whose 'android' is null isn't on the phone yet: the phone keeps its records whole in sync_held. One whose 'pc' is null isn't on the PC yet, and the PC does the same.",
     "'default' is the value a side writes when a record arrives without that field (an older sender, or the other app has no column for it).",
     "'phase' follows docs/sync-design.md 1.1. A table or group with a later phase is still listed, so a record always carries every group it has."
   ],
@@ -369,6 +369,52 @@
       "never_sent": { "pc": [], "android": ["id", "changed_at"] }
     },
     {
+      "name": "calendars",
+      "phase": 2,
+      "pc": null,
+      "android": "calendars",
+      "note": "Calendar links (docs/general-calendar-plan.md 2.4 and 4.2). The PC has no calendars table yet, so it keeps these records whole in sync_held until it does. The link itself never syncs: it's a secret that stays on the device it was pasted on, and each device reads its own links, so the events they give (the phone's calendar_occurrences) stay on that device too.",
+      "groups": [
+        { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
+        { "name": "host", "fields": [ { "name": "host", "type": "text", "required": true, "default": "" } ] },
+        { "name": "usually", "fields": [ { "name": "usually", "type": "text" } ] },
+        { "name": "travel", "fields": [ { "name": "travel_minutes", "type": "int", "required": true, "default": 0 } ] },
+        { "name": "reminders", "fields": [ { "name": "reminders", "type": "bool", "required": true, "default": true } ] },
+        { "name": "leave", "fields": [ { "name": "leave_alerts", "type": "bool", "required": true, "default": false } ] },
+        { "name": "position", "fields": [ { "name": "position", "type": "int", "required": true, "default": 0 } ] },
+        { "name": "made", "fields": [ { "name": "added_at", "type": "moment", "required": true } ] },
+        { "name": "removed", "fields": [ { "name": "removed_at", "type": "moment" } ] }
+      ],
+      "never_sent": { "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "regular_schedule",
+      "phase": 2,
+      "pc": null,
+      "android": "regular_schedule",
+      "note": "The regular schedule, anything that happens every week (docs/general-calendar-plan.md 1.2 and 4.2). The PC still keeps its classes in the class_schedule preference and moves them here in its own calendar work; until then it keeps these records whole in sync_held. days is DayOfWeek names joined with commas (Monday,Wednesday), skip_dates dates joined with commas.",
+      "groups": [
+        { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
+        { "name": "type", "fields": [ { "name": "type", "type": "text", "required": true } ] },
+        { "name": "place", "fields": [ { "name": "place", "type": "text" } ] },
+        { "name": "days", "fields": [ { "name": "days", "type": "text", "required": true } ] },
+        { "name": "times", "fields": [
+          { "name": "start_time", "type": "time", "required": true },
+          { "name": "end_time", "type": "time", "required": true } ] },
+        { "name": "travel", "fields": [ { "name": "travel_minutes", "type": "int", "required": true, "default": 0 } ] },
+        { "name": "leave", "fields": [ { "name": "leave_alerts", "type": "bool", "required": true, "default": true } ] },
+        { "name": "night", "fields": [ { "name": "plan_night", "type": "bool", "required": true, "default": true } ] },
+        { "name": "term", "fields": [
+          { "name": "starts_on", "type": "date" },
+          { "name": "ends_on", "type": "date" } ] },
+        { "name": "skip", "fields": [ { "name": "skip_dates", "type": "text" } ] },
+        { "name": "position", "fields": [ { "name": "position", "type": "int", "required": true, "default": 0 } ] },
+        { "name": "made", "fields": [ { "name": "added_at", "type": "moment", "required": true } ] },
+        { "name": "removed", "fields": [ { "name": "removed_at", "type": "moment" } ] }
+      ],
+      "never_sent": { "android": ["id", "changed_at"] }
+    },
+    {
       "name": "preferences",
       "phase": 2,
       "pc": "preferences",
@@ -598,7 +644,7 @@
   ],
   "local_only": {
     "pc": ["captures", "capture_progress", "conversation", "sent_reminders", "sent_once", "undelivered_notices", "held_notices", "note_files", "pc_note_files", "note_jobs", "note_sources", "note_suggestions", "transcription_jobs", "recordings", "recording_marks", "after_this", "bedtime_sent", "change_stamps", "repayments"],
-    "android": ["reminder_cards", "after_this", "tombstones"]
+    "android": ["reminder_cards", "after_this", "tombstones", "calendar_reads", "calendar_occurrences"]
   },
   "bookkeeping": ["sync_clock", "sync_rows", "sync_fields", "sync_held"]
 }

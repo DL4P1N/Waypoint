@@ -5,6 +5,12 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.dl4p1n.waypoint.data.calendar.CalendarDao
+import io.github.dl4p1n.waypoint.data.calendar.CalendarEntity
+import io.github.dl4p1n.waypoint.data.calendar.CalendarReadEntity
+import io.github.dl4p1n.waypoint.data.calendar.OccurrenceEntity
+import io.github.dl4p1n.waypoint.data.calendar.RegularEntryEntity
+import io.github.dl4p1n.waypoint.data.calendar.RegularScheduleDao
 import io.github.dl4p1n.waypoint.data.cards.AfterThisEntity
 import io.github.dl4p1n.waypoint.data.cards.CardDao
 import io.github.dl4p1n.waypoint.data.cards.ReminderCardEntity
@@ -77,6 +83,10 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
       BedtimeMarkEntity::class,
       PreferenceEntity::class,
       ReminderAnswerEntity::class,
+      CalendarEntity::class,
+      CalendarReadEntity::class,
+      OccurrenceEntity::class,
+      RegularEntryEntity::class,
       ExpenseEntity::class,
       BudgetCategoryEntity::class,
       BudgetAccountEntity::class,
@@ -143,10 +153,15 @@ abstract class WaypointDatabase : RoomDatabase() {
   /** Work hours, bedtime check-offs and the settings that sync with the PC. */
   abstract fun evening(): EveningDao
 
+  /** Calendar links, how reading each went, and the occurrences read from them. */
+  abstract fun calendars(): CalendarDao
+
+  abstract fun regularSchedule(): RegularScheduleDao
+
   abstract fun budget(): BudgetDao
 
   companion object {
-    const val VERSION = 11
+    const val VERSION = 12
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =

@@ -22,7 +22,6 @@ import io.github.dl4p1n.waypoint.alarms.EveningNotifier
 import io.github.dl4p1n.waypoint.data.evening.Evening
 import io.github.dl4p1n.waypoint.data.evening.EveningLocal
 import io.github.dl4p1n.waypoint.data.evening.EveningRepository
-import io.github.dl4p1n.waypoint.data.evening.ScheduleSource
 import io.github.dl4p1n.waypoint.data.extras.DoseRepository
 import io.github.dl4p1n.waypoint.data.extras.FeedbackRepository
 import io.github.dl4p1n.waypoint.data.extras.WaitingRepository
@@ -54,6 +53,16 @@ import io.github.dl4p1n.waypoint.sync.SyncWork
 import io.github.dl4p1n.waypoint.sync.TlsConnector
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
+import io.github.dl4p1n.waypoint.core.calendar.CalendarFetcher
+import io.github.dl4p1n.waypoint.core.calendar.LeaveAlerts
+import io.github.dl4p1n.waypoint.core.calendar.SharedCalendarFiles
+import io.github.dl4p1n.waypoint.data.calendar.CalendarLinkStore
+import io.github.dl4p1n.waypoint.data.calendar.CalendarWork
+import io.github.dl4p1n.waypoint.data.calendar.ScheduleRepository
+import io.github.dl4p1n.waypoint.data.calendar.UrlConnectionHttp
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Holds the one database and repository the app, its alarms and its notifications share. */
 class WaypointApp : Application() {
@@ -181,16 +190,10 @@ class WaypointApp : Application() {
     })
   }
 
-  /** Work hours, bedtime and the summaries' data. Bedtime reads the regular schedule from [schedule] once it's built. */
+  /** Work hours, bedtime and the summaries' data. Bedtime reads the regular schedule and calendars from [schedule]. */
   val eveningData: EveningRepository by lazy {
-    EveningRepository(database, TodoRepository.systemNow, EveningLocal(getSharedPreferences("evening", MODE_PRIVATE)), schedule = { schedule.commitments(it) })
+    EveningRepository(database, TodoRepository.systemNow, EveningLocal(getSharedPreferences("evening", MODE_PRIVATE)), schedule = schedule)
   }
-
-  /**
-   * Where bedtime and the briefing read the regular schedule and calendar: main's Commitments. The schedule pages are
-   * built on another branch; until they plug in here, it has nothing, and bedtime runs from work hours alone.
-   */
-  var schedule: ScheduleSource = ScheduleSource { null }
 
   val eveningNotifier: EveningNotifier by lazy { EveningNotifier(this) }
 
@@ -246,6 +249,59 @@ class WaypointApp : Application() {
     }
     // The home-screen widget redraws whenever the items change, wherever the change came from.
     WidgetUpdates.watch(this)
+    // Calendar links are read only once the user turned reading on and added one.
+    if (calendarLinks.readLinks) {
+      CalendarWork.schedule(this)
+      CalendarWork.soon(this)
+    }
+  }
+
+  /** Calendar links themselves, kept apart from the database and out of backups. */
+  val calendarLinks: CalendarLinkStore by lazy { CalendarLinkStore.open(this) }
+
+  /** The regular schedule, calendar links and the commitments they make. */
+  val schedule: ScheduleRepository by lazy {
+    ScheduleRepository(
+      database,
+      calendarLinks,
+      CalendarFetcher(UrlConnectionHttp()),
+      rules = { SharedCalendarFiles.rules(assets) },
+      zones = { SharedCalendarFiles.windowsZones(assets) },
+    )
+  }
+
+  /** Time to leave alerts already shown, so each shows once. */
+  private val leaveSent: SharedPreferences by lazy { getSharedPreferences("leave_alerts", MODE_PRIVATE) }
+
+  /** Turns background reading of calendar links on or off with the Read calendar links switch. */
+  fun calendarReading(on: Boolean) {
+    calendarLinks.readLinks = on
+    if (on) {
+      CalendarWork.schedule(this)
+      CalendarWork.soon(this)
+    } else CalendarWork.cancel(this)
+  }
+
+  /** Shows any Time to leave alert that's due, once each. */
+  private suspend fun leaveAlerts() {
+    val now = Instant.now()
+    val commitments = schedule.commitmentsNow()
+    val sent = leaveSent.getStringSet(SENT, emptySet()).orEmpty()
+    val due = LeaveAlerts.due(LeaveAlerts.upcoming(commitments, LocalDate.now()), now, sent, busy = commitments.isBusy(now))
+    due.forEach { notifier.leaveAlert(it.key, it.title, it.text) }
+    if (due.isNotEmpty()) {
+      // Keys name a start time, so only the last day's are worth keeping.
+      val cutoff = now.minus(Duration.ofDays(2)).toString()
+      val kept = (sent + due.map { it.key }).filter { it.substringAfter('@').substringBefore('/') >= cutoff }.toSet()
+      leaveSent.edit().putStringSet(SENT, kept).apply()
+    }
+  }
+
+  private suspend fun nextLeaveAlert(): LocalDateTime? {
+    val now = Instant.now()
+    val commitments = schedule.commitmentsNow()
+    val sent = leaveSent.getStringSet(SENT, emptySet()).orEmpty()
+    return LeaveAlerts.nextAt(LeaveAlerts.upcoming(commitments, LocalDate.now()), now, sent)?.let { LocalDateTime.ofInstant(it, ZoneId.systemDefault()) }
   }
 
   /** The messages every screen shows on To do's bar. */
@@ -269,6 +325,7 @@ class WaypointApp : Application() {
     handOff.checkDue(repository.now())
     cards.holdUnanswered()
     sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
+    runCatching { leaveAlerts() }
     runCatching { evening.checkDue() }
     alarms.rearm()
     backups.backUpIfDue()
@@ -276,13 +333,15 @@ class WaypointApp : Application() {
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
   private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), runCatching { evening.nextAt() }.getOrNull()).minOrNull()
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), runCatching { evening.nextAt() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull()).minOrNull()
 
   /** Which of these reminders' items wait on someone, so their cards offer Follow up and Still waiting. */
   private suspend fun waitingAmong(fired: List<FiredReminder>): Set<Long> =
     runCatching { waiting.waitingAmong(fired.map { it.item.id }) }.getOrDefault(emptySet())
 
   companion object {
+    private const val SENT = "sent"
+
     fun of(context: Context): WaypointApp = context.applicationContext as WaypointApp
   }
 }

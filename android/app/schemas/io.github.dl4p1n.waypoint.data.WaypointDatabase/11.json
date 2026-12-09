@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 11,
-    "identityHash": "b28a8b131fb531c400297de8b7b22730",
+    "identityHash": "f207025c9d8ff29cc474b24735671370",
     "entities": [
       {
         "tableName": "items",
@@ -1594,13 +1594,210 @@
         ]
       },
       {
-        "tableName": "expenses",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `due_date` TEXT, `amount_cents` INTEGER, `category` TEXT, `one_off` INTEGER NOT NULL, `reimbursed_cents` INTEGER NOT NULL, `import_key` TEXT, `account` TEXT, `created_at` TEXT NOT NULL, `canceled` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+        "tableName": "calendars",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `host` TEXT NOT NULL DEFAULT '', `usually` TEXT, `travel_minutes` INTEGER NOT NULL DEFAULT 0, `reminders` INTEGER NOT NULL DEFAULT 1, `leave_alerts` INTEGER NOT NULL DEFAULT 0, `position` INTEGER NOT NULL DEFAULT 0, `added_at` TEXT NOT NULL, `removed_at` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
             "columnName": "id",
             "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "host",
+            "columnName": "host",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "usually",
+            "columnName": "usually",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "travelMinutes",
+            "columnName": "travel_minutes",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "reminders",
+            "columnName": "reminders",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "leaveAlerts",
+            "columnName": "leave_alerts",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "addedAt",
+            "columnName": "added_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "removedAt",
+            "columnName": "removed_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "uid",
+            "columnName": "uid",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "changedAt",
+            "columnName": "changed_at",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_calendars_uid",
+            "unique": true,
+            "columnNames": [
+              "uid"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_calendars_uid` ON `${TABLE_NAME}` (`uid`)"
+          }
+        ]
+      },
+      {
+        "tableName": "calendar_reads",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`calendar_id` INTEGER NOT NULL, `etag` TEXT, `last_modified` TEXT, `body_hash` TEXT, `checked_at` TEXT, `content_changed_at` TEXT, `last_error` TEXT, `failures` INTEGER NOT NULL DEFAULT 0, `next_try_at` TEXT, `found` INTEGER NOT NULL DEFAULT 0, `partial` INTEGER NOT NULL DEFAULT 0, `tried_at` TEXT, PRIMARY KEY(`calendar_id`))",
+        "fields": [
+          {
+            "fieldPath": "calendarId",
+            "columnName": "calendar_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "etag",
+            "columnName": "etag",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastModified",
+            "columnName": "last_modified",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "bodyHash",
+            "columnName": "body_hash",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "checkedAt",
+            "columnName": "checked_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "contentChangedAt",
+            "columnName": "content_changed_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastError",
+            "columnName": "last_error",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "failures",
+            "columnName": "failures",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "nextTryAt",
+            "columnName": "next_try_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "found",
+            "columnName": "found",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "partial",
+            "columnName": "partial",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "triedAt",
+            "columnName": "tried_at",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "calendar_id"
+          ]
+        }
+      },
+      {
+        "tableName": "calendar_occurrences",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `calendar_id` INTEGER NOT NULL, `event_uid` TEXT NOT NULL, `occurrence` TEXT NOT NULL, `title` TEXT NOT NULL, `grp` TEXT, `all_day` INTEGER NOT NULL, `start_at` TEXT, `end_at` TEXT, `date` TEXT NOT NULL, `end_date` TEXT, `location` TEXT, `repeats` INTEGER NOT NULL DEFAULT 0, `type` TEXT NOT NULL, `guess` TEXT NOT NULL, `confidence` INTEGER NOT NULL DEFAULT 0, `type_source` TEXT NOT NULL, `done` INTEGER NOT NULL DEFAULT 0, `done_at` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "calendarId",
+            "columnName": "calendar_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eventUid",
+            "columnName": "event_uid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "occurrence",
+            "columnName": "occurrence",
+            "affinity": "TEXT",
             "notNull": true
           },
           {
@@ -1610,67 +1807,85 @@
             "notNull": true
           },
           {
-            "fieldPath": "dueDate",
-            "columnName": "due_date",
+            "fieldPath": "group",
+            "columnName": "grp",
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "amountCents",
-            "columnName": "amount_cents",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "category",
-            "columnName": "category",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "oneOff",
-            "columnName": "one_off",
+            "fieldPath": "allDay",
+            "columnName": "all_day",
             "affinity": "INTEGER",
             "notNull": true
           },
           {
-            "fieldPath": "reimbursedCents",
-            "columnName": "reimbursed_cents",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "importKey",
-            "columnName": "import_key",
+            "fieldPath": "startAt",
+            "columnName": "start_at",
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "account",
-            "columnName": "account",
+            "fieldPath": "endAt",
+            "columnName": "end_at",
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "createdAt",
-            "columnName": "created_at",
+            "fieldPath": "date",
+            "columnName": "date",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "canceled",
-            "columnName": "canceled",
-            "affinity": "INTEGER",
-            "notNull": true
+            "fieldPath": "endDate",
+            "columnName": "end_date",
+            "affinity": "TEXT"
           },
           {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
+            "fieldPath": "location",
+            "columnName": "location",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "repeats",
+            "columnName": "repeats",
+            "affinity": "INTEGER",
             "notNull": true,
-            "defaultValue": "''"
+            "defaultValue": "0"
           },
           {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
+            "fieldPath": "type",
+            "columnName": "type",
             "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "guess",
+            "columnName": "guess",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "INTEGER",
             "notNull": true,
-            "defaultValue": "''"
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "typeSource",
+            "columnName": "type_source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "done",
+            "columnName": "done",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "doneAt",
+            "columnName": "done_at",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -1681,19 +1896,30 @@
         },
         "indices": [
           {
-            "name": "index_expenses_uid",
+            "name": "index_calendar_occurrences_calendar_id_event_uid_occurrence",
             "unique": true,
             "columnNames": [
-              "uid"
+              "calendar_id",
+              "event_uid",
+              "occurrence"
             ],
             "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_expenses_uid` ON `${TABLE_NAME}` (`uid`)"
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_occurrences_calendar_id_event_uid_occurrence` ON `${TABLE_NAME}` (`calendar_id`, `event_uid`, `occurrence`)"
+          },
+          {
+            "name": "index_calendar_occurrences_date",
+            "unique": false,
+            "columnNames": [
+              "date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_calendar_occurrences_date` ON `${TABLE_NAME}` (`date`)"
           }
         ]
       },
       {
-        "tableName": "budget_categories",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `monthly_cents` INTEGER, `period` TEXT NOT NULL, `position` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+        "tableName": "regular_schedule",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `place` TEXT, `days` TEXT NOT NULL, `start_time` TEXT NOT NULL, `end_time` TEXT NOT NULL, `travel_minutes` INTEGER NOT NULL DEFAULT 0, `leave_alerts` INTEGER NOT NULL DEFAULT 1, `plan_night` INTEGER NOT NULL DEFAULT 1, `starts_on` TEXT, `ends_on` TEXT, `skip_dates` TEXT, `position` INTEGER NOT NULL DEFAULT 0, `added_at` TEXT NOT NULL, `removed_at` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -1708,507 +1934,15 @@
             "notNull": true
           },
           {
-            "fieldPath": "monthlyCents",
-            "columnName": "monthly_cents",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "period",
-            "columnName": "period",
+            "fieldPath": "type",
+            "columnName": "type",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "position",
-            "columnName": "position",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_budget_categories_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_budget_categories_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "budget_accounts",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `kind` TEXT NOT NULL, `balance_cents` INTEGER NOT NULL, `updated_on` TEXT NOT NULL, `limit_cents` INTEGER, `close_day` INTEGER, `autopay_day` INTEGER, `alert_cents` INTEGER, `set_at` TEXT, `position` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "name",
-            "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "kind",
-            "columnName": "kind",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "balanceCents",
-            "columnName": "balance_cents",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "updatedOn",
-            "columnName": "updated_on",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "limitCents",
-            "columnName": "limit_cents",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "closeDay",
-            "columnName": "close_day",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "autopayDay",
-            "columnName": "autopay_day",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "alertCents",
-            "columnName": "alert_cents",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "setAt",
-            "columnName": "set_at",
+            "fieldPath": "place",
+            "columnName": "place",
             "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "position",
-            "columnName": "position",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_budget_accounts_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_budget_accounts_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "merchant_rules",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `match` TEXT NOT NULL, `category` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "match",
-            "columnName": "match",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "category",
-            "columnName": "category",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_merchant_rules_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_merchant_rules_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "wait_list",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `description` TEXT NOT NULL, `price_cents` INTEGER NOT NULL, `added_at` TEXT NOT NULL, `hours` INTEGER NOT NULL, `reason` TEXT, `decision` TEXT, `checked_in` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "description",
-            "columnName": "description",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "priceCents",
-            "columnName": "price_cents",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "addedAt",
-            "columnName": "added_at",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "hours",
-            "columnName": "hours",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "reason",
-            "columnName": "reason",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "decision",
-            "columnName": "decision",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "checkedIn",
-            "columnName": "checked_in",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_wait_list_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_wait_list_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "other_income",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `received_on` TEXT NOT NULL, `source` TEXT NOT NULL, `amount_cents` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "receivedOn",
-            "columnName": "received_on",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "source",
-            "columnName": "source",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "amountCents",
-            "columnName": "amount_cents",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_other_income_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_other_income_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "checking_activity",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `import_key` TEXT NOT NULL, `posted_on` TEXT NOT NULL, `description` TEXT NOT NULL, `cents` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "importKey",
-            "columnName": "import_key",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "postedOn",
-            "columnName": "posted_on",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "description",
-            "columnName": "description",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "cents",
-            "columnName": "cents",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_checking_activity_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_checking_activity_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "card_payments",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `import_key` TEXT NOT NULL, `account` TEXT NOT NULL, `paid_on` TEXT NOT NULL, `cents` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "importKey",
-            "columnName": "import_key",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "account",
-            "columnName": "account",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "paidOn",
-            "columnName": "paid_on",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "cents",
-            "columnName": "cents",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_card_payments_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_card_payments_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "budget_schedule",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `label` TEXT NOT NULL, `amount_cents` INTEGER NOT NULL, `days` TEXT NOT NULL, `earlier_on_weekend` INTEGER NOT NULL, `pattern` TEXT NOT NULL, `anchor` TEXT, `account` TEXT, `added_on` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "label",
-            "columnName": "label",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "amountCents",
-            "columnName": "amount_cents",
-            "affinity": "INTEGER",
-            "notNull": true
           },
           {
             "fieldPath": "days",
@@ -2217,222 +1951,59 @@
             "notNull": true
           },
           {
-            "fieldPath": "earlierOnWeekend",
-            "columnName": "earlier_on_weekend",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "pattern",
-            "columnName": "pattern",
+            "fieldPath": "startTime",
+            "columnName": "start_time",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "anchor",
-            "columnName": "anchor",
+            "fieldPath": "endTime",
+            "columnName": "end_time",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "travelMinutes",
+            "columnName": "travel_minutes",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "leaveAlerts",
+            "columnName": "leave_alerts",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "planNight",
+            "columnName": "plan_night",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "startsOn",
+            "columnName": "starts_on",
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "account",
-            "columnName": "account",
+            "fieldPath": "endsOn",
+            "columnName": "ends_on",
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "addedOn",
-            "columnName": "added_on",
+            "fieldPath": "skipDates",
+            "columnName": "skip_dates",
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_budget_schedule_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_budget_schedule_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "pay_calendar",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `schedule_id` INTEGER, `pay_on` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
+            "fieldPath": "position",
+            "columnName": "position",
             "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "scheduleId",
-            "columnName": "schedule_id",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "payOn",
-            "columnName": "pay_on",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
             "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_pay_calendar_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_pay_calendar_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "pay_deposits",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `label` TEXT NOT NULL, `due_on` TEXT NOT NULL, `received_on` TEXT NOT NULL, `cents` INTEGER NOT NULL, `typed_key` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "label",
-            "columnName": "label",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "dueOn",
-            "columnName": "due_on",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "receivedOn",
-            "columnName": "received_on",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "cents",
-            "columnName": "cents",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "typedKey",
-            "columnName": "typed_key",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_pay_deposits_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_pay_deposits_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "credit_scores",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `on_date` TEXT NOT NULL, `score` INTEGER NOT NULL, `source` TEXT, `note` TEXT, `added_at` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "onDate",
-            "columnName": "on_date",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "score",
-            "columnName": "score",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "source",
-            "columnName": "source",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "note",
-            "columnName": "note",
-            "affinity": "TEXT"
+            "defaultValue": "0"
           },
           {
             "fieldPath": "addedAt",
@@ -2441,130 +2012,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_credit_scores_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_credit_scores_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "net_worth_snapshots",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` TEXT NOT NULL, `assets_cents` INTEGER NOT NULL, `owed_cents` INTEGER NOT NULL, `parts` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "day",
-            "columnName": "day",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "assetsCents",
-            "columnName": "assets_cents",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "owedCents",
-            "columnName": "owed_cents",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "parts",
-            "columnName": "parts",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_net_worth_snapshots_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_net_worth_snapshots_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "brokerage_deposits",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `received_on` TEXT NOT NULL, `cents` INTEGER NOT NULL, `message_id` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "receivedOn",
-            "columnName": "received_on",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "cents",
-            "columnName": "cents",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "messageId",
-            "columnName": "message_id",
+            "fieldPath": "removedAt",
+            "columnName": "removed_at",
             "affinity": "TEXT"
           },
           {
@@ -2590,79 +2039,13 @@
         },
         "indices": [
           {
-            "name": "index_brokerage_deposits_uid",
+            "name": "index_regular_schedule_uid",
             "unique": true,
             "columnNames": [
               "uid"
             ],
             "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_brokerage_deposits_uid` ON `${TABLE_NAME}` (`uid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "import_matches",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `import_key` TEXT NOT NULL, `item_uid` TEXT, `typed` INTEGER NOT NULL, `backfilled` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "importKey",
-            "columnName": "import_key",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "itemUid",
-            "columnName": "item_uid",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "typed",
-            "columnName": "typed",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "backfilled",
-            "columnName": "backfilled",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_import_matches_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_import_matches_uid` ON `${TABLE_NAME}` (`uid`)"
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_regular_schedule_uid` ON `${TABLE_NAME}` (`uid`)"
           }
         ]
       },
@@ -2920,7 +2303,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b28a8b131fb531c400297de8b7b22730')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f207025c9d8ff29cc474b24735671370')"
     ]
   }
 }
