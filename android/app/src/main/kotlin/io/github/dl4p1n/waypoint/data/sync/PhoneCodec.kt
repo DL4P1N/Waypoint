@@ -175,7 +175,8 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: ZoneId, priva
       for (c in columns.values) if (c.notNull && c.name !in values && c.name != "id" && c.default == null) values[c.name] = blank(c)
       rowId = db.insert(phoneTable, values)
     } else {
-      db.update(phoneTable, mapOf("uid" to record.uid), values)
+      // An update that changes nothing is left out, so the row's own stamp trigger doesn't take it for a new change.
+      if (values.any { (k, v) -> existing[k] != v }) db.update(phoneTable, mapOf("uid" to record.uid), values)
       rowId = existing["id"] as Long
     }
     embeddedList?.let { (spec2, list) -> writeEmbedded(spec2, rowId, list, values["changed_at"]) }
