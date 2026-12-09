@@ -39,8 +39,8 @@ class NavigationTest {
   }
 
   @Test
-  fun the_pages_are_in_the_pc_order_without_budget() {
-    assertEquals(listOf("To do", "Week", "Lists", "Notes", "History", "Settings", "Find anywhere"), Pages.map { it.label })
+  fun the_pages_are_in_the_pc_order() {
+    assertEquals(listOf("To do", "Week", "Lists", "Notes", "Budget", "History", "Settings", "Find anywhere"), Pages.map { it.label })
   }
 
   @Test
@@ -52,7 +52,6 @@ class NavigationTest {
 
     Pages.forEach { compose.onNodeWithTag(NavTags.page(it.route)).assertExists() }
     compose.onNodeWithTag(NavTags.page(Route.Todo)).assertIsSelected()
-    compose.onNodeWithText("Budget").assertDoesNotExist()
   }
 
   @Test
