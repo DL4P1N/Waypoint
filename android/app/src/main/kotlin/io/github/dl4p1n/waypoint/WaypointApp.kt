@@ -24,6 +24,7 @@ import io.github.dl4p1n.waypoint.ui.settings.LookStore
 import java.time.LocalDateTime
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
+import io.github.dl4p1n.waypoint.widget.WidgetUpdates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -196,6 +197,8 @@ class WaypointApp : Application() {
       if (sync.refresh().state == PairState.PAIRED) SyncWork.schedule(this@WaypointApp)
       watchForChanges()
     }
+    // The home-screen widget redraws whenever the items change, wherever the change came from.
+    WidgetUpdates.watch(this)
   }
 
   /** The messages every screen shows on To do's bar. */

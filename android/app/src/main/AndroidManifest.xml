@@ -101,6 +101,19 @@
                 android:value="false" />
         </service>
 
+        <!-- The home-screen widget: To do's Up next, with boxes that finish items as the app does. -->
+        <receiver
+            android:name=".widget.UpNextWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/up_next_widget" />
+        </receiver>
+
         <receiver
             android:name=".alarms.ReminderReceiver"
             android:exported="false" />
