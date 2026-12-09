@@ -154,7 +154,7 @@ public sealed class PayEstimateTests : IDisposable
 
         Assert.Equal(22m, _database.GetHourlyRate());
         Assert.Contains("$22.00", reply.Text);
-        Assert.Contains("pay_rate_set", ClaudeCliSorter.Schema);
+        Assert.Contains("pay_rate_set", AiSorter.Schema);
     }
 
     [Fact]

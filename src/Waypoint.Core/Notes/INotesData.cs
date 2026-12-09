@@ -3,6 +3,7 @@ using Waypoint.Core.Data;
 using Waypoint.Core.Files;
 using Waypoint.Core.Recording;
 using Waypoint.Core.Remote;
+using Waypoint.Core.Ai;
 
 namespace Waypoint.Core.Notes;
 
@@ -189,7 +190,7 @@ public interface INotesData : INoteFileStore, IPreferences
 /// Today's behavior: every call goes to the database on this PC, and notes are written here with Haiku. The server
 /// runs this same class against its own database, so both ends follow the same rules.
 /// </summary>
-public sealed class LocalNotesData(WaypointDatabase database, NoteMaker? maker = null, IClaudeRunner? studyRunner = null) : INotesData
+public sealed class LocalNotesData(WaypointDatabase database, NoteMaker? maker = null, IAiRunner? studyRunner = null) : INotesData
 {
     private readonly StudyMaker _study = new(database, studyRunner ?? new NoRunner());
 
@@ -346,9 +347,11 @@ public sealed class LocalNotesData(WaypointDatabase database, NoteMaker? maker =
     public StudyOutcome SaveStudyAnyway(long noteId, string markdown, DateTime now) => _study.SaveAnyway(noteId, markdown, now);
 
     /// <summary>Stands in when nothing can write questions, so lookups still work and making them says why it can't.</summary>
-    private sealed class NoRunner : IClaudeRunner
+    private sealed class NoRunner : IAiRunner
     {
-        public Task<string> RunAsync(string systemPrompt, string schema, string input, CancellationToken cancellationToken) =>
+        public AiProviderKind Kind => AiProviderKind.ClaudeCli;
+
+        public Task<AiReply> RunAsync(AiRequest request, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Studying from notes isn't available right now.");
     }
 }

@@ -1,12 +1,13 @@
+using Waypoint.Core.Ai;
 using Waypoint.Core.Capture;
 
 namespace Waypoint.Core.Tests;
 
-public class ClaudeCliSorterTests
+public class AiSorterTests
 {
     /// <summary>
     /// On the server, claude setup-token's CLAUDE_CODE_OAUTH_TOKEN is the plan sign-in, so it's kept. API keys are
-    /// still taken out, so nothing is billed to a key. The note writer runs claude the same way.
+    /// still taken out, so nothing is billed to a key. Sorting, notes and study all run claude through this one runner.
     /// </summary>
     [Fact]
     public void The_cli_keeps_the_plan_sign_in_token_and_drops_api_keys()
@@ -18,8 +19,8 @@ public class ClaudeCliSorterTests
         {
             foreach (var start in new[]
             {
-                new ClaudeCliSorter(Path.GetTempPath()).CreateStartInfo("system", "{}"),
-                new Waypoint.Core.Notes.ClaudeCliRunner(Path.GetTempPath()).CreateStartInfo("system", "{}"),
+                new ClaudeCliRunner(Path.GetTempPath()).CreateStartInfo("system", "{}"),
+                new ClaudeCliRunner(Path.GetTempPath()).CreateStartInfo("system", "{}", "claude-sonnet-5-5"),
             })
             {
                 Assert.Equal("plan-token", start.Environment["CLAUDE_CODE_OAUTH_TOKEN"]);
@@ -38,7 +39,7 @@ public class ClaudeCliSorterTests
     [Fact]
     public void Reads_items_from_structured_output()
     {
-        var result = ClaudeCliSorter.ParseResult("""
+        var result = AiSorter.ParseResult("""
             {"is_error": false, "structured_output": {"items": [
                 {"kind": "shopping", "title": "shampoo", "due_date": null, "amount_cents": null}
             ]}}
@@ -50,14 +51,14 @@ public class ClaudeCliSorterTests
     [Fact]
     public void Missing_structured_output_returns_null()
     {
-        Assert.Null(ClaudeCliSorter.ParseResult("""{"is_error": false, "result": "no thanks"}"""));
+        Assert.Null(AiSorter.ParseResult("""{"is_error": false, "result": "no thanks"}"""));
     }
 
     [Fact]
     public void Reported_errors_throw_with_the_cli_message()
     {
         var exception = Assert.Throws<InvalidOperationException>(
-            () => ClaudeCliSorter.ParseResult("""{"is_error": true, "result": "usage limit reached"}"""));
+            () => AiSorter.ParseResult("""{"is_error": true, "result": "usage limit reached"}"""));
 
         Assert.Equal("usage limit reached", exception.Message);
     }

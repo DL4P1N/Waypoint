@@ -86,7 +86,7 @@ public sealed class DoseTests : IDisposable
 
         Assert.True(items[0].Dose);
         Assert.False(items[1].Dose);
-        Assert.Contains("Set dose true", ClaudeCliSorter.SystemPrompt);
+        Assert.Contains("Set dose true", AiSorter.SystemPrompt);
     }
 
     [Fact]

@@ -352,7 +352,7 @@ public sealed class HistoryAndListsTests : IDisposable
     [Fact]
     public void Ops_are_read_from_the_sorter_reply_and_unknown_ones_are_skipped()
     {
-        var result = ClaudeCliSorter.ParseResult("""
+        var result = AiSorter.ParseResult("""
             {"is_error": false, "structured_output": {"items": [{"kind": "note", "title": "idea", "due_date": null, "amount_cents": null, "about": "Waypoint"}],
              "changes": [], "answer": null, "monthly_budget_cents": null, "budget_ops": [], "ops": [
                {"op": "list_add", "name": "packing", "text": null, "entries": ["socks"], "amount_cents": null, "at": null, "until": null},
@@ -370,7 +370,7 @@ public sealed class HistoryAndListsTests : IDisposable
     [Fact]
     public void Every_op_kind_is_in_the_sorter_schema_and_can_be_read_back()
     {
-        using var schema = JsonDocument.Parse(ClaudeCliSorter.Schema);
+        using var schema = JsonDocument.Parse(AiSorter.Schema);
         var names = schema.RootElement.GetProperty("properties").GetProperty("ops").GetProperty("items")
             .GetProperty("properties").GetProperty("op").GetProperty("enum").EnumerateArray().Select(name => name.GetString()).ToList();
 
@@ -384,6 +384,6 @@ public sealed class HistoryAndListsTests : IDisposable
     {
         var context = new AssistantContext(DateTime.Now, [], [], Lists: ["packing"]);
 
-        Assert.Contains("Lists: packing", ClaudeCliSorter.BuildPrompt("x", DateTime.Now, context));
+        Assert.Contains("Lists: packing", AiSorter.BuildPrompt("x", DateTime.Now, context));
     }
 }

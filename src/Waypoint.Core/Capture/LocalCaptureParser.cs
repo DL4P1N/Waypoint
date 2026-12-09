@@ -1,0 +1,622 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Waypoint.Core.Capture;
+
+/// <summary>What the local parser made of a typed line: nothing, one item, or a hint to fix the text.</summary>
+public abstract record LocalCaptureResult
+{
+    private LocalCaptureResult()
+    {
+    }
+
+    /// <summary>Only spaces were typed.</summary>
+    public sealed record Empty : LocalCaptureResult;
+
+    public sealed record Added(LocalCapture Capture) : LocalCaptureResult;
+
+    /// <summary>Something looked like a date or time but couldn't be one. Nothing is added, and the text stays to fix.</summary>
+    public sealed record Hint(string Message) : LocalCaptureResult;
+
+    /// <summary>
+    /// The same shape the sorter gives back: one item, or no items and the hint as the answer, or nothing at all.
+    /// </summary>
+    public CaptureResult ToCaptureResult() => this switch
+    {
+        Added added => new CaptureResult([added.Capture.ToSortedItem()]),
+        Hint hint => new CaptureResult([], Answer: hint.Message),
+        _ => new CaptureResult([]),
+    };
+}
+
+/// <summary>
+/// One item read from a line. Body is the whole text of a long capture whose title is its first sentence, and null
+/// otherwise.
+/// </summary>
+public sealed record LocalCapture(
+    ItemKind Kind,
+    string Title,
+    string? Body,
+    DateOnly? Date,
+    TimeOnly? Time,
+    Recurrence? Recurs,
+    int? RepeatMinutes)
+{
+    /// <summary>
+    /// The item as the sorter would give it. The sorter has no body, so a caller that stores this keeps
+    /// <see cref="Body"/> itself.
+    /// </summary>
+    public SortedItem ToSortedItem() => new(Kind, Title, Date, null, Time, RepeatMinutes: RepeatMinutes, Recurs: Recurs);
+
+    /// <summary>"Added Call the bank to To do, with no date", in the words Ask and the phone both use.</summary>
+    public string Confirmation => ItemGroups.AddedSummary([ToSortedItem()]);
+}
+
+/// <summary>
+/// Reads a typed line the plain way, with no AI. A port of the phone's QuickCapture, with the same patterns in the
+/// same order, so both read a line alike. The shared cases in tests/vectors/quick-capture.json hold both to that:
+/// a change here or on the phone adds a case there first.
+/// - Dates: today, tonight, tomorrow, the day after tomorrow, weekday names (the next one, or this one when it's
+///   today), "next friday", "in 3 days", "in 2 weeks", 11/14, 11/14/2026, 2026-11-14, "Nov 14" and "14 November".
+/// - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
+/// - Repeats: daily, weekly, monthly, every day, every monday, every 2 weeks, every other week, "1st of each month".
+///   They make a Reminder on its next date.
+/// - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
+/// - "due" or "by" before a date makes a Deadline, and "exam" or "midterm" with a date makes an Exam.
+/// A date is never made up: with no date words there's no date, except a time alone, which means today, or
+/// tomorrow once that time has passed.
+/// </summary>
+public static class LocalCaptureParser
+{
+    public const string TimeHint = "Try a time like 3pm or 15:30.";
+    public const string DateHint = "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14.";
+
+    /// <summary>How often "keep reminding me" comes back, as on the phone.</summary>
+    public const int KeepRemindingMinutes = 30;
+
+    private const string FullDays = "monday|tuesday|wednesday|thursday|friday|saturday|sunday";
+    private const string ShortDays = "mon|tues|tue|wed|thurs|thur|thu|fri|sat|sun";
+    private const string Months =
+        "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec";
+    private const string Numbers = @"\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve";
+
+    /// <summary>"due friday", "by 11/14", "on monday", "for tomorrow", "starting 11/12". Due and by make it a deadline.</summary>
+    private const string Lead = @"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for|starting|from)\s+)?";
+
+    /// <summary>A date with no year that's this far behind means next year's, as on the PC.</summary>
+    private const int PastDaysBeforeNextYear = 30;
+
+    private static readonly Regex KeepReminding = Rx(@"\b(?:and\s+)?keep\s+reminding(?:\s+me)?(?:\s+(?:until|till|til)\s+(?:it'?s\s+|i'?m\s+)?done)?\b");
+    private static readonly Regex RemindMe = Rx(@"\b(?:please\s+)?remind\s+me(?:\s+(?:to|about|that))?\b|^\s*reminder\s*:?\s+");
+
+    private static readonly Regex EveryN = Rx(@"\b(?:every|each)\s+(\d{1,2}|other)\s+(day|week|month)s?\b");
+    private static readonly Regex EveryWeekday = Rx($@"\b(?:every|each)\s+({FullDays}|{ShortDays})s?\b");
+    private static readonly Regex NthOfMonth = Rx(@"\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:each|every)\s+month\b");
+    private static readonly Regex MonthOnNth = Rx(@"\b(?:(?:every|each)\s+month|monthly)\s+on\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b");
+    private static readonly Regex EveryUnit = Rx(@"\b(?:every|each)\s+(day|morning|evening|night|week|month)\b");
+    private static readonly Regex Adverb = Rx(@"\b(daily|nightly|weekly|monthly)\b");
+
+    private static readonly Regex InHalfHour = Rx(@"\bin\s+half\s+an\s+hour\b");
+    private static readonly Regex InSpan = Rx($@"\bin\s+({Numbers})\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)\b");
+    private static readonly Regex DayAfterTomorrow = Rx($@"{Lead}\b(?:the\s+)?day\s+after\s+tomorrow\b");
+    private static readonly Regex TodayWord = Rx($@"{Lead}\b(today|tonight)\b");
+    private static readonly Regex TomorrowWord = Rx($@"{Lead}\b(tomorrow|tmrw|tmr)\b(?:\s+(morning|afternoon|evening|night))?");
+    private static readonly Regex Iso = Rx($@"{Lead}\b(\d{{4}})-(\d{{1,2}})-(\d{{1,2}})\b");
+    private static readonly Regex Slashed = Rx($@"{Lead}\b(\d{{1,2}})/(\d{{1,2}})(?:/(\d{{4}}|\d{{2}}))?\b");
+    private static readonly Regex MonthDay = Rx($@"{Lead}\b({Months})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?:,?\s+(\d{{4}})\b)?");
+    private static readonly Regex DayMonth = Rx($@"{Lead}\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({Months})\b(?:,?\s+(\d{{4}})\b)?");
+    private static readonly Regex Weekday = Rx($@"{Lead}\b(?:(this|next)\s+)?({FullDays})\b");
+    private static readonly Regex ShortWeekdayLed = Rx($@"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b({ShortDays})\b\.?");
+    private static readonly Regex ShortWeekdayLast = Rx($@"\b({ShortDays})\.?\s*$");
+
+    private static readonly Regex TimeWord = Rx(@"(?:\b(?:at|by)\s+|@\s*)?\b(noon|midday|midnight)\b");
+    private static readonly Regex TimeHalf = Rx(@"(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s?m\b\.?");
+    private static readonly Regex TimeColon = Rx(@"(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2}):(\d{2})\b");
+    private static readonly Regex TimeAt = Rx(@"(?:\bat\s+|@\s*)(\d{1,2})(?:\s*o'?clock)?\b(?![:/.-]?\d)(?!\s*(?:%|st\b|nd\b|rd\b|th\b))");
+    private static readonly Regex Period = Rx(@"\b(?:in\s+the\s+(morning|afternoon|evening)|at\s+(night))\b");
+
+    private static readonly Regex DueWord = Rx(@"\bdue\b");
+    private static readonly Regex ExamWord = Rx(@"\b(?:exam|midterm)s?\b");
+    private static readonly Regex LeadingFiller = Rx(@"^(?:to|about|that|and)\s+");
+    private static readonly Regex TrailingFiller = Rx(@"\s+(?:and|on|at|by|for)$");
+    private static readonly Regex Spaces = new(@"\s+", RegexOptions.CultureInvariant);
+
+    private static readonly Dictionary<string, DayOfWeek> Weekdays = new()
+    {
+        ["mon"] = DayOfWeek.Monday,
+        ["tue"] = DayOfWeek.Tuesday,
+        ["wed"] = DayOfWeek.Wednesday,
+        ["thu"] = DayOfWeek.Thursday,
+        ["fri"] = DayOfWeek.Friday,
+        ["sat"] = DayOfWeek.Saturday,
+        ["sun"] = DayOfWeek.Sunday,
+    };
+
+    private static readonly string[] MonthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+    /// <summary>Reads a line at the given moment, seen as the wall clock in <paramref name="zone"/>.</summary>
+    public static LocalCaptureResult Parse(string typed, DateTimeOffset now, TimeZoneInfo zone) =>
+        Parse(typed, TimeZoneInfo.ConvertTime(now, zone).DateTime);
+
+    /// <summary>Reads a line at the given local wall-clock time.</summary>
+    public static LocalCaptureResult Parse(string typed, DateTime now)
+    {
+        var raw = typed.Trim();
+        if (raw.Length == 0)
+        {
+            return new LocalCaptureResult.Empty();
+        }
+
+        // A long capture is titled by its first sentence, and the whole text is kept as the item's body.
+        var (head, body) = CaptureTitle.Shorten(raw);
+        try
+        {
+            return new LocalCaptureResult.Added(Read(head, now) with { Body = body });
+        }
+        catch (HintException hint)
+        {
+            return new LocalCaptureResult.Hint(hint.Message);
+        }
+    }
+
+    /// <summary>
+    /// The patterns as the phone writes them. .NET's \d also matches other scripts' digits, which the phone's don't
+    /// and which wouldn't parse as numbers, so it's kept to 0 to 9.
+    /// </summary>
+    private static Regex Rx(string pattern) =>
+        new(pattern.Replace(@"\d", "[0-9]", StringComparison.Ordinal), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>An hour typed with no am or pm. Which half of the day it means is worked out once the day is known.</summary>
+    private readonly record struct Clock(int Hour, int Minute, bool Exact);
+
+    private sealed class HintException(string message) : Exception(message);
+
+    /// <summary>The line as it's worked through: each pattern found is taken out, and what's left is the title.</summary>
+    private sealed class Work(string text)
+    {
+        public string Text { get; private set; } = text;
+
+        public Match? Take(Regex regex)
+        {
+            var match = regex.Match(Text);
+            if (!match.Success)
+            {
+                return null;
+            }
+
+            Text = Text[..match.Index] + " " + Text[(match.Index + match.Length)..];
+            return match;
+        }
+    }
+
+    private static LocalCapture Read(string head, DateTime now)
+    {
+        var today = DateOnly.FromDateTime(now);
+        var work = new Work($" {head} ");
+
+        int? repeatMinutes = work.Take(KeepReminding) is not null ? KeepRemindingMinutes : null;
+        var wantsReminder = work.Take(RemindMe) is not null || repeatMinutes is not null;
+
+        // Repeats come first, since "every monday" holds a weekday too.
+        Recurrence? recurrence = null;
+        DayOfWeek? anchorWeekday = null;
+        int? anchorDay = null;
+        bool? evening = null;
+        if (work.Take(EveryN) is { } everyN)
+        {
+            var interval = everyN.Groups[1].Value.Equals("other", StringComparison.OrdinalIgnoreCase) ? 2 : Number(everyN.Groups[1].Value);
+            recurrence = new Recurrence(UnitOf(everyN.Groups[2].Value), Math.Max(interval, 1));
+        }
+        else if (work.Take(EveryWeekday) is { } everyWeekday)
+        {
+            recurrence = new Recurrence(RecurrenceUnit.Week);
+            anchorWeekday = WeekdayOf(everyWeekday.Groups[1].Value);
+        }
+        else if ((work.Take(NthOfMonth) ?? work.Take(MonthOnNth)) is { } nth)
+        {
+            var day = Number(nth.Groups[1].Value);
+            if (day is < 1 or > 31)
+            {
+                throw new HintException(DateHint);
+            }
+
+            recurrence = new Recurrence(RecurrenceUnit.Month, 1, day);
+            anchorDay = day;
+        }
+        else if ((work.Take(EveryUnit) ?? work.Take(Adverb)) is { } unit)
+        {
+            var word = unit.Groups[1].Value.ToLowerInvariant();
+            recurrence = new Recurrence(UnitOf(word));
+
+            // "every night at 10" is 10 at night, and "every morning at 8" is 8 in the morning.
+            evening = word switch
+            {
+                "morning" => false,
+                "evening" or "night" or "nightly" => true,
+                _ => null,
+            };
+        }
+
+        DateOnly? date = null;
+        Clock? clock = null;
+        var deadline = false;
+
+        void LeadWord(Match match)
+        {
+            if (match.Groups[1].Value.Length > 0)
+            {
+                deadline = true;
+            }
+        }
+
+        // "in 20 minutes" and "in 2 hours" are a moment; "in 3 days" is a day.
+        if (work.Take(InHalfHour) is not null)
+        {
+            var at = now.AddMinutes(30);
+            date = DateOnly.FromDateTime(at);
+            clock = new Clock(at.Hour, at.Minute, true);
+        }
+        else if (work.Take(InSpan) is { } span)
+        {
+            var count = Number(span.Groups[1].Value);
+            var spanUnit = span.Groups[2].Value.ToLowerInvariant();
+            if (spanUnit.StartsWith("min", StringComparison.Ordinal) || spanUnit.StartsWith('h'))
+            {
+                var at = spanUnit.StartsWith('h') ? now.AddHours(count) : now.AddMinutes(count);
+                date = DateOnly.FromDateTime(at);
+                clock = new Clock(at.Hour, at.Minute, true);
+            }
+            else
+            {
+                date = today.AddDays(spanUnit.StartsWith('d') ? count : count * 7);
+            }
+        }
+
+        if (date is null)
+        {
+            if (work.Take(DayAfterTomorrow) is { } dayAfter)
+            {
+                LeadWord(dayAfter);
+                date = today.AddDays(2);
+            }
+            else if (work.Take(TodayWord) is { } todayMatch)
+            {
+                LeadWord(todayMatch);
+                date = today;
+                if (todayMatch.Groups[2].Value.Equals("tonight", StringComparison.OrdinalIgnoreCase))
+                {
+                    evening = true;
+                }
+            }
+            else if (work.Take(TomorrowWord) is { } tomorrow)
+            {
+                LeadWord(tomorrow);
+                date = today.AddDays(1);
+                switch (tomorrow.Groups[3].Value.ToLowerInvariant())
+                {
+                    case "morning":
+                        evening = false;
+                        break;
+                    case "afternoon" or "evening" or "night":
+                        evening = true;
+                        break;
+                }
+            }
+            else if (work.Take(Iso) is { } iso)
+            {
+                LeadWord(iso);
+                date = MakeDate(Number(iso.Groups[2].Value), Number(iso.Groups[3].Value), Number(iso.Groups[4].Value), today);
+            }
+            else if (work.Take(Slashed) is { } slashed)
+            {
+                LeadWord(slashed);
+                int? year = slashed.Groups[4].Value.Length > 0 ? Number(slashed.Groups[4].Value) : null;
+                if (year < 100)
+                {
+                    year += 2000;
+                }
+
+                date = MakeDate(year, Number(slashed.Groups[2].Value), Number(slashed.Groups[3].Value), today);
+            }
+            else if (work.Take(MonthDay) is { } monthDay)
+            {
+                LeadWord(monthDay);
+                date = MakeDate(OptionalNumber(monthDay.Groups[4].Value), MonthOf(monthDay.Groups[2].Value), Number(monthDay.Groups[3].Value), today);
+            }
+            else if (work.Take(DayMonth) is { } dayMonth)
+            {
+                LeadWord(dayMonth);
+                date = MakeDate(OptionalNumber(dayMonth.Groups[4].Value), MonthOf(dayMonth.Groups[3].Value), Number(dayMonth.Groups[2].Value), today);
+            }
+            else if (work.Take(Weekday) is { } weekday)
+            {
+                LeadWord(weekday);
+                date = NextWeekday(WeekdayOf(weekday.Groups[3].Value), IsNext(weekday.Groups[2].Value), today);
+            }
+            else if (work.Take(ShortWeekdayLed) is { } shortLed)
+            {
+                LeadWord(shortLed);
+                date = NextWeekday(WeekdayOf(shortLed.Groups[3].Value), IsNext(shortLed.Groups[2].Value), today);
+            }
+            else if (work.Take(ShortWeekdayLast) is { } shortLast)
+            {
+                date = NextWeekday(WeekdayOf(shortLast.Groups[1].Value), false, today);
+            }
+        }
+
+        if (clock is null)
+        {
+            if (work.Take(TimeWord) is { } word)
+            {
+                clock = word.Groups[1].Value.Equals("midnight", StringComparison.OrdinalIgnoreCase) ? new Clock(0, 0, true) : new Clock(12, 0, true);
+            }
+            else if (work.Take(TimeHalf) is { } half)
+            {
+                var hour = Number(half.Groups[1].Value);
+                var minute = OptionalNumber(half.Groups[2].Value) ?? 0;
+                if (hour is < 1 or > 12 || minute > 59)
+                {
+                    throw new HintException(TimeHint);
+                }
+
+                clock = new Clock((hour % 12) + (half.Groups[3].Value.Equals("p", StringComparison.OrdinalIgnoreCase) ? 12 : 0), minute, true);
+            }
+            else if (work.Take(TimeColon) is { } colon)
+            {
+                var hour = Number(colon.Groups[1].Value);
+                var minute = Number(colon.Groups[2].Value);
+                if (hour > 23 || minute > 59)
+                {
+                    throw new HintException(TimeHint);
+                }
+
+                clock = new Clock(hour, minute, hour == 0 || hour > 12 || colon.Groups[1].Value.StartsWith('0'));
+            }
+            else if (work.Take(TimeAt) is { } at)
+            {
+                var hour = Number(at.Groups[1].Value);
+                if (hour > 23)
+                {
+                    throw new HintException(TimeHint);
+                }
+
+                clock = new Clock(hour, 0, hour == 0 || hour > 12);
+            }
+
+            if (work.Take(Period) is { } period)
+            {
+                evening = !period.Groups[1].Value.Equals("morning", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        if (date is not null && work.Take(DueWord) is not null)
+        {
+            deadline = true;
+        }
+
+        var title = Tidy(work.Text, wantsReminder);
+        title = Capitalize(title.Length == 0 ? head.Trim() : title);
+        var exam = ExamWord.IsMatch(title);
+
+        // Which day and time it is, now that everything's been read.
+        TimeOnly? time = null;
+        if (recurrence is not null)
+        {
+            // "daily at 8" is 8 in the morning every day, even once today's has gone.
+            time = clock is { } first ? Sensible(first, evening) : null;
+
+            // A monthly repeat keeps the day it starts from, so the 31st stays the 31st after a short month.
+            if (recurrence.Unit == RecurrenceUnit.Month && anchorDay is null)
+            {
+                recurrence = new Recurrence(RecurrenceUnit.Month, Math.Max(recurrence.Interval, 1), (date ?? today).Day);
+            }
+
+            date = FirstDate(recurrence, anchorWeekday, anchorDay, date, time, now);
+        }
+        else if (clock is { } firstClock)
+        {
+            if (date is { } given)
+            {
+                time = ResolveOn(firstClock, evening, given, now) ?? Sensible(firstClock, evening);
+
+                // Midnight at night is the one that ends that day: "at 12 tonight" is the start of tomorrow.
+                if (evening == true && time == TimeOnly.MinValue)
+                {
+                    date = given.AddDays(1);
+                }
+            }
+            else
+            {
+                // A time with no day is the next time it comes round: today, or tomorrow once it has passed.
+                var todayAt = ResolveOn(firstClock, evening, today, now);
+                if (todayAt is { } ahead && today.ToDateTime(ahead) > now)
+                {
+                    date = today;
+                    time = ahead;
+                }
+                else
+                {
+                    date = today.AddDays(1);
+                    time = ResolveOn(firstClock, evening, date.Value, now) ?? Sensible(firstClock, evening);
+                }
+            }
+        }
+
+        var kind =
+            recurrence is not null ? ItemKind.Reminder
+            : deadline && date is not null ? ItemKind.Deadline
+            : exam && date is not null && !wantsReminder ? ItemKind.Exam
+            : wantsReminder && (date is not null || repeatMinutes is not null) ? ItemKind.Reminder
+            : time is not null ? ItemKind.Reminder
+            : ItemKind.Task;
+        return new LocalCapture(kind, title, null, date, time, recurrence, repeatMinutes);
+    }
+
+    /// <summary>
+    /// The time a bare hour means on <paramref name="day"/>: "at 4" is 4 in the afternoon, "at 9" is 9 in the
+    /// morning unless that's gone today and 9 in the evening isn't. Returns null when no sensible reading is still
+    /// ahead on a day that's today.
+    /// </summary>
+    private static TimeOnly? ResolveOn(Clock clock, bool? evening, DateOnly day, DateTime now)
+    {
+        var choices = Readings(clock, evening);
+        if (day != DateOnly.FromDateTime(now))
+        {
+            return choices[0];
+        }
+
+        foreach (var choice in choices)
+        {
+            if (day.ToDateTime(choice) > now)
+            {
+                return choice;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The first reading, for a day that's already gone or has none left.</summary>
+    private static TimeOnly Sensible(Clock clock, bool? evening) => Readings(clock, evening)[0];
+
+    /// <summary>The readings of an hour, earliest first: morning ones from 8 to noon, and evening ones up to 10 at night.</summary>
+    private static List<TimeOnly> Readings(Clock clock, bool? evening)
+    {
+        var (hour, minute, exact) = clock;
+        if (exact)
+        {
+            return [new TimeOnly(hour, minute)];
+        }
+
+        switch (evening)
+        {
+            case true:
+                return [new TimeOnly(hour == 12 ? 0 : hour + 12, minute)];
+            case false:
+                return [new TimeOnly(hour % 12, minute)];
+        }
+
+        var readings = new List<TimeOnly>();
+        if (hour is >= 8 and <= 12)
+        {
+            readings.Add(new TimeOnly(hour, minute));
+        }
+
+        if (hour is >= 1 and <= 10)
+        {
+            readings.Add(new TimeOnly(hour + 12, minute));
+        }
+
+        return readings.Count > 0 ? readings : [new TimeOnly(hour % 24, minute)];
+    }
+
+    /// <summary>A repeat's first date: the next one to come, which is today when today's is still ahead.</summary>
+    private static DateOnly FirstDate(Recurrence recurrence, DayOfWeek? weekday, int? dayOfMonth, DateOnly? given, TimeOnly? time, DateTime now)
+    {
+        var today = DateOnly.FromDateTime(now);
+        var todayCounts = ReminderPlan.DueMoment(today, time) > now;
+        if (given is { } day)
+        {
+            return day;
+        }
+
+        if (weekday is { } wanted)
+        {
+            var ahead = ((int)wanted - (int)today.DayOfWeek + 7) % 7;
+            return ahead == 0 && !todayCounts ? today.AddDays(7) : today.AddDays(ahead);
+        }
+
+        if (dayOfMonth is { } nth)
+        {
+            var thisMonth = DayIn(today.Year, today.Month, nth);
+            if (thisMonth > today || (thisMonth == today && todayCounts))
+            {
+                return thisMonth;
+            }
+
+            var next = today.AddMonths(1);
+            return DayIn(next.Year, next.Month, nth);
+        }
+
+        return todayCounts ? today : recurrence.Next(today, today);
+    }
+
+    /// <summary>The given day of a month, or its last day when the month is shorter.</summary>
+    private static DateOnly DayIn(int year, int month, int day) => new(year, month, Math.Min(day, DateTime.DaysInMonth(year, month)));
+
+    /// <summary>Weekday names mean the next one, and today's own name means today, as on the PC. "next friday" on a Friday is a week on.</summary>
+    private static DateOnly NextWeekday(DayOfWeek day, bool next, DateOnly today)
+    {
+        var ahead = ((int)day - (int)today.DayOfWeek + 7) % 7;
+        return today.AddDays(next && ahead == 0 ? 7 : ahead);
+    }
+
+    private static DateOnly MakeDate(int? year, int month, int day, DateOnly today)
+    {
+        var chosen = year ?? today.Year;
+        if (month is < 1 or > 12 || day < 1 || chosen < 1 || day > DateTime.DaysInMonth(chosen, month))
+        {
+            throw new HintException(DateHint);
+        }
+
+        var date = new DateOnly(chosen, month, day);
+        return year is null && date < today.AddDays(-PastDaysBeforeNextYear) ? date.AddYears(1) : date;
+    }
+
+    private static string Tidy(string text, bool wantsReminder)
+    {
+        var title = Spaces.Replace(text, " ").Replace(" ,", ",", StringComparison.Ordinal).Trim();
+        string before;
+        do
+        {
+            before = title;
+            title = title.Trim().Trim(',', ';', ':', '-').Trim();
+            title = TrailingFiller.Replace(title, "");
+            if (wantsReminder || title.StartsWith("and ", StringComparison.OrdinalIgnoreCase))
+            {
+                title = LeadingFiller.Replace(title, "");
+            }
+        }
+        while (title != before);
+
+        return title;
+    }
+
+    /// <summary>A lowercase first letter is raised, unless the word is written like "iPhone".</summary>
+    private static string Capitalize(string title) =>
+        title.Length > 1 && char.IsLower(title[0]) && !char.IsUpper(title[1]) ? char.ToUpperInvariant(title[0]) + title[1..] : title;
+
+    private static bool IsNext(string word) => word.Equals("next", StringComparison.OrdinalIgnoreCase);
+
+    private static RecurrenceUnit UnitOf(string word) => word.ToLowerInvariant() switch
+    {
+        "week" or "weekly" => RecurrenceUnit.Week,
+        "month" or "monthly" => RecurrenceUnit.Month,
+        _ => RecurrenceUnit.Day,
+    };
+
+    private static DayOfWeek WeekdayOf(string word) => Weekdays[word.ToLowerInvariant()[..3]];
+
+    private static int MonthOf(string word) => Array.IndexOf(MonthNames, word.ToLowerInvariant()[..3]) + 1;
+
+    private static int? OptionalNumber(string digits) => digits.Length > 0 ? Number(digits) : null;
+
+    private static int Number(string word) =>
+        int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : word.ToLowerInvariant() switch
+            {
+                "a" or "an" or "one" => 1,
+                "two" => 2,
+                "three" => 3,
+                "four" => 4,
+                "five" => 5,
+                "six" => 6,
+                "seven" => 7,
+                "eight" => 8,
+                "nine" => 9,
+                "ten" => 10,
+                "eleven" => 11,
+                _ => 12,
+            };
+}

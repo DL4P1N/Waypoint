@@ -122,8 +122,14 @@ public sealed class NotesViewTests
         Assert.False(Entry(page.Folders, "MATH 120").RuleAbove);
     });
 
-    private sealed class NeverAsked : Waypoint.Core.Notes.IClaudeRunner
+    private sealed class NeverAsked : Waypoint.Core.Ai.IAiRunner
     {
+        public Waypoint.Core.Ai.AiProviderKind Kind => Waypoint.Core.Ai.AiProviderKind.ClaudeCli;
+
+        /// <summary>Answers in the CLI's JSON shape, read the way the real runner reads it.</summary>
+        public async Task<Waypoint.Core.Ai.AiReply> RunAsync(Waypoint.Core.Ai.AiRequest request, CancellationToken cancellationToken) =>
+            Waypoint.Core.Ai.ClaudeCliRunner.ReadReply(await RunAsync(request.SystemPrompt, request.Schema, request.Input, cancellationToken));
+
         public Task<string> RunAsync(string systemPrompt, string schema, string input, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Nothing should be written in this test.");
     }

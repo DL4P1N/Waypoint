@@ -134,7 +134,7 @@ public sealed class ItemChangeTests : IDisposable
         Assert.Equal("CS 101", seen.NextClass!.Meeting.Course);
         Assert.NotNull(seen.Bedtime);
 
-        var prompt = ClaudeCliSorter.BuildPrompt("what now", seen.Now, seen);
+        var prompt = AiSorter.BuildPrompt("what now", seen.Now, seen);
         Assert.Contains("item:", prompt);
         Assert.Contains("open one", prompt);
         Assert.Contains("Bedtime:", prompt);
@@ -384,7 +384,7 @@ public sealed class ItemChangeTests : IDisposable
     [Fact]
     public void Parser_reads_steps_on_changes_and_items()
     {
-        var result = ClaudeCliSorter.ParseResult("""
+        var result = AiSorter.ParseResult("""
             {"is_error": false, "structured_output": {"answer": null,
              "items": [{"kind": "task", "title": "lab", "due_date": null, "amount_cents": null, "steps": [{"title": "Begin", "at": null}]}],
              "changes": [{"ref": "feed:2", "action": "break_down", "title": null, "due_date": null, "due_time": null,
@@ -439,7 +439,7 @@ public sealed class ItemChangeTests : IDisposable
     [Fact]
     public void Parser_reads_changes_and_answer_and_skips_bad_refs()
     {
-        var result = ClaudeCliSorter.ParseResult("""
+        var result = AiSorter.ParseResult("""
             {"is_error": false, "structured_output": {"items": [], "answer": "Open the outline.", "changes": [
                 {"ref": "item:4", "action": "update", "title": null, "due_date": "2026-11-06", "due_time": null},
                 {"ref": "feed:7", "action": "stop_reminders", "title": null, "due_date": null, "due_time": null},

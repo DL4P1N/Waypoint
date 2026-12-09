@@ -1,5 +1,6 @@
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
+using Waypoint.Core.Ai;
 
 namespace Waypoint.Core.Notes;
 
@@ -28,7 +29,7 @@ public sealed record StudyOutcome(StudyStatus Status, string Message, long? Note
 /// folder as generated text, with the same protection as written notes: making it again never replaces changes
 /// the user made without a yes, and text typed while Haiku was working is never replaced at all.
 /// </summary>
-public sealed class StudyMaker(WaypointDatabase database, IClaudeRunner runner)
+public sealed class StudyMaker(WaypointDatabase database, IAiRunner runner)
 {
     private const string FolderLinksKey = "study_folder_links";
 
@@ -143,8 +144,7 @@ public sealed class StudyMaker(WaypointDatabase database, IClaudeRunner runner)
         StudyQuestions questions;
         try
         {
-            var json = await runner.RunAsync(StudyGuide.SystemPrompt, StudyGuide.Schema, input, cancellationToken);
-            questions = StudyGuide.ParseResult(json);
+            questions = await AskAsync(input, cancellationToken);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -190,14 +190,16 @@ public sealed class StudyMaker(WaypointDatabase database, IClaudeRunner runner)
 
         try
         {
-            var json = await runner.RunAsync(StudyGuide.SystemPrompt, StudyGuide.Schema, StudyGuide.BuildFollowUp(input, questions, asked), cancellationToken);
-            return StudyGuide.Merge(questions, StudyGuide.ParseResult(json), asked);
+            return StudyGuide.Merge(questions, await AskAsync(StudyGuide.BuildFollowUp(input, questions, asked), cancellationToken), asked);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return questions;
         }
     }
+
+    private Task<StudyQuestions> AskAsync(string input, CancellationToken cancellationToken) =>
+        AiJson.RunAsync(runner, new AiRequest(AiFeature.Study, StudyGuide.SystemPrompt, input, StudyGuide.Schema, AiSize.Writing), StudyGuide.ParseResult, cancellationToken);
 
     /// <summary>Saves questions written while the study note was being typed in, after the user said to replace it.</summary>
     public StudyOutcome SaveAnyway(long noteId, string markdown, DateTime now) =>

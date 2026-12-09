@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Waypoint.Core.Notes;
+using Waypoint.Core.Ai;
 
 namespace Waypoint.Core.Tests;
 

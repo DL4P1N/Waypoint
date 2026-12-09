@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Waypoint.Core.Notes;
+namespace Waypoint.Core.Ai;
 
 /// <summary>
 /// Runs one Claude CLI process with a single time limit over the whole call: the start, the write to stdin,

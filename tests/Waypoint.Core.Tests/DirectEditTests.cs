@@ -343,7 +343,7 @@ public sealed class DirectEditTests : IDisposable
 
         var shown = Assert.Single(sorter.Seen!.EditedNotes!);
         Assert.Equal("platypus sighting", shown.Body);
-        Assert.Contains("platypus sighting", ClaudeCliSorter.BuildPrompt("note", Now, sorter.Seen));
+        Assert.Contains("platypus sighting", AiSorter.BuildPrompt("note", Now, sorter.Seen));
     }
 
     [Fact]
