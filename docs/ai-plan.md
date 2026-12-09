@@ -320,7 +320,7 @@ There is a new section `ai` in `SettingsView.xaml.cs:40-49`, with the keywords "
 6. **AI apps (MCP)** (section 7):
    - Let AI apps use Waypoint: off.
    - Let them make changes: off.
-   - Include account balances: off.
+   - Share budget numbers: off.
    - The config snippet with **Copy**, **Add to Claude Desktop**, and the Claude Code command.
    - "Last used by Claude Desktop, 3 minutes ago."
 
@@ -469,7 +469,7 @@ Refs are the lasting item ids from `main` (`dbffe50`). Every write goes into His
 | `search_notes` | `query`, `limit` (default 10) | Ref, title, folder and a snippet | no |
 | `read_note` | `ref` | Title, folder and markdown | no |
 | `add_to_list` | `list`, `entries[]` | The list after adding | yes |
-| `budget_summary` | `month` (default this month) | Safe to spend today, each category's spent and left, and bills due in 14 days. Account balances only if "Include account balances" is on. | no (read-only) |
+| `budget_summary` | `month` (default this month) | Safe to spend today, each category's spent and left, and bills due in 14 days. Account balances only if "Share budget numbers" is on. | no (read-only) |
 
 `add_item` gets structured fields when the client's model fills them. Otherwise `text` goes through the **local parser**, never the in-app AI, so MCP spends nothing and works with AI off. The tool descriptions tell the client to fill the fields.
 

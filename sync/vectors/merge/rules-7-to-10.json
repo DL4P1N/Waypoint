@@ -1,0 +1,2063 @@
+{
+  "about": [
+    "Merge cases (docs/sync-design.md 2.6 and 2.7). Each runs on one device, here (pc or phone), with the device id device, taking a set of records from the device id peer. A device id's first 8 hex characters are its stamps' device.",
+    "local is what the device knew before, as records; local_held what it kept in sync_held. incoming is the whole staged set from the peer, merged in one write.",
+    "Records list only the groups each case needs; both sides have the same groups unless the case says otherwise. via on a record is the peer it came from while unchanged here, or null; a local record with no via has null.",
+    "expect.records is every record the device knows afterwards, sorted by table then uid, with its via. A record kept in sync_held because this app can't show it is in records too; one waiting for a parent is only in held.",
+    "expect.held is sync_held afterwards. expect.send_back lists table/uid of records whose result differs from what the peer sent, so they go back to it. expect.written lists table/uid whose row in the user's own table was inserted, changed or deleted.",
+    "expect.clock is the clock after the merge received the highest incoming stamp once (hlc/clock.json mergeReceive).",
+    "A change the merge makes by itself (rule 4's deleted close, rule 5's child deleted or parent kept, rule 7's join) is stamped with derived (hlc/clock.json): one tick past the newest stamp of every record that change reads or writes, with the device 00000000. Every device that makes the same decision makes the same change with the same stamp, and it sorts after everything it was decided from.",
+    "Concurrent (rules 3 and 6 only): the stamps differ, they were made by different devices, the incoming base isn't the local stamp, and the local base isn't the incoming stamp.",
+    "A current close (rules 3 and 4) is a live item_history row with action Done, Past or Canceled, not hidden, that no live row undoes, after the incoming set is in.",
+    "devices names the kind of each stamps' device (8 hex), for the (from your phone) or (from your PC) after a note copy's title. via is a full device id.",
+    "Every expected value was worked out by hand from the rules; a throwaway script outside the repo only wrote the JSON and the stamps."
+  ],
+  "cases": [
+    {
+      "name": "rule 7: both type a new list Packing, on the PC",
+      "rule": "7",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796745780000,
+      "clock": {
+        "wall": 1796745720000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "b1000000-0000-4000-8000-000000000001",
+          "born": "1796745600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T10:00:00"
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "list_entries",
+          "u": "b1000000-0000-4000-8000-000000000002",
+          "born": "1796745600000-0001-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "list": {
+              "s": "1796745600000-0001-3f2a9c1b",
+              "v": {
+                "list": "b1000000-0000-4000-8000-000000000001"
+              }
+            },
+            "text": {
+              "s": "1796745600000-0001-3f2a9c1b",
+              "v": {
+                "text": "Sunscreen"
+              }
+            },
+            "check": {
+              "s": "1796745600000-0001-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null
+              }
+            },
+            "removed": {
+              "s": "1796745600000-0001-3f2a9c1b",
+              "v": {
+                "removed_at": null
+              }
+            },
+            "made": {
+              "s": "1796745600000-0001-3f2a9c1b",
+              "v": {
+                "added_at": "2026-12-08T10:00:00"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4a000000-0000-4000-8000-000000000001",
+          "born": "1796745720000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-12-08T10:02:00"
+              }
+            }
+          }
+        },
+        {
+          "t": "list_entries",
+          "u": "4a000000-0000-4000-8000-000000000002",
+          "born": "1796745720000-0001-77d0e1aa",
+          "gone": null,
+          "g": {
+            "list": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "list": "4a000000-0000-4000-8000-000000000001"
+              }
+            },
+            "text": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "text": "Charger"
+              }
+            },
+            "check": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null
+              }
+            },
+            "removed": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "removed_at": null
+              }
+            },
+            "made": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "added_at": "2026-12-08T10:02:00"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "list_entries",
+            "u": "4a000000-0000-4000-8000-000000000002",
+            "born": "1796745720000-0001-77d0e1aa",
+            "gone": null,
+            "g": {
+              "list": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "list": "4a000000-0000-4000-8000-000000000001"
+                }
+              },
+              "text": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "text": "Charger"
+                }
+              },
+              "check": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "removed": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "removed_at": null
+                }
+              },
+              "made": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "added_at": "2026-12-08T10:02:00"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          },
+          {
+            "t": "list_entries",
+            "u": "b1000000-0000-4000-8000-000000000002",
+            "born": "1796745600000-0001-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "list": {
+                "s": "1796745720000-0002-00000000",
+                "v": {
+                  "list": "4a000000-0000-4000-8000-000000000001"
+                }
+              },
+              "text": {
+                "s": "1796745600000-0001-3f2a9c1b",
+                "v": {
+                  "text": "Sunscreen"
+                }
+              },
+              "check": {
+                "s": "1796745600000-0001-3f2a9c1b",
+                "v": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "removed": {
+                "s": "1796745600000-0001-3f2a9c1b",
+                "v": {
+                  "removed_at": null
+                }
+              },
+              "made": {
+                "s": "1796745600000-0001-3f2a9c1b",
+                "v": {
+                  "added_at": "2026-12-08T10:00:00"
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "lists",
+            "u": "4a000000-0000-4000-8000-000000000001",
+            "born": "1796745720000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "name": "Packing"
+                }
+              },
+              "position": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "position": null
+                }
+              },
+              "archived": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "archived_at": null
+                }
+              },
+              "made": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "created_at": "2026-12-08T10:02:00"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          },
+          {
+            "t": "lists",
+            "u": "b1000000-0000-4000-8000-000000000001",
+            "born": "1796745600000-0000-3f2a9c1b",
+            "gone": "1796745720000-0002-00000000",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "list_entries/b1000000-0000-4000-8000-000000000002",
+          "lists/b1000000-0000-4000-8000-000000000001"
+        ],
+        "written": [
+          "list_entries/4a000000-0000-4000-8000-000000000002",
+          "list_entries/b1000000-0000-4000-8000-000000000002",
+          "lists/4a000000-0000-4000-8000-000000000001",
+          "lists/b1000000-0000-4000-8000-000000000001"
+        ],
+        "clock": {
+          "wall": 1796745780000,
+          "counter": 0
+        }
+      },
+      "why": "One Packing with every entry. Same name, case ignored: the lists join as if they were one record, group by group, and the lower uid stays. The other is deleted and its entries move, all stamped with the join's stamp, one tick past the newest stamp of the two lists and their entries."
+    },
+    {
+      "name": "rule 7: the same, on the phone",
+      "rule": "7",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796745780000,
+      "clock": {
+        "wall": 1796745720000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4a000000-0000-4000-8000-000000000001",
+          "born": "1796745720000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-12-08T10:02:00"
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "list_entries",
+          "u": "4a000000-0000-4000-8000-000000000002",
+          "born": "1796745720000-0001-77d0e1aa",
+          "gone": null,
+          "g": {
+            "list": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "list": "4a000000-0000-4000-8000-000000000001"
+              }
+            },
+            "text": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "text": "Charger"
+              }
+            },
+            "check": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null
+              }
+            },
+            "removed": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "removed_at": null
+              }
+            },
+            "made": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "added_at": "2026-12-08T10:02:00"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "b1000000-0000-4000-8000-000000000001",
+          "born": "1796745600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T10:00:00"
+              }
+            }
+          }
+        },
+        {
+          "t": "list_entries",
+          "u": "b1000000-0000-4000-8000-000000000002",
+          "born": "1796745600000-0001-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "list": {
+              "s": "1796745600000-0001-3f2a9c1b",
+              "v": {
+                "list": "b1000000-0000-4000-8000-000000000001"
+              }
+            },
+            "text": {
+              "s": "1796745600000-0001-3f2a9c1b",
+              "v": {
+                "text": "Sunscreen"
+              }
+            },
+            "check": {
+              "s": "1796745600000-0001-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null
+              }
+            },
+            "removed": {
+              "s": "1796745600000-0001-3f2a9c1b",
+              "v": {
+                "removed_at": null
+              }
+            },
+            "made": {
+              "s": "1796745600000-0001-3f2a9c1b",
+              "v": {
+                "added_at": "2026-12-08T10:00:00"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "list_entries",
+            "u": "4a000000-0000-4000-8000-000000000002",
+            "born": "1796745720000-0001-77d0e1aa",
+            "gone": null,
+            "g": {
+              "list": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "list": "4a000000-0000-4000-8000-000000000001"
+                }
+              },
+              "text": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "text": "Charger"
+                }
+              },
+              "check": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "removed": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "removed_at": null
+                }
+              },
+              "made": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "added_at": "2026-12-08T10:02:00"
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "list_entries",
+            "u": "b1000000-0000-4000-8000-000000000002",
+            "born": "1796745600000-0001-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "list": {
+                "s": "1796745720000-0002-00000000",
+                "v": {
+                  "list": "4a000000-0000-4000-8000-000000000001"
+                }
+              },
+              "text": {
+                "s": "1796745600000-0001-3f2a9c1b",
+                "v": {
+                  "text": "Sunscreen"
+                }
+              },
+              "check": {
+                "s": "1796745600000-0001-3f2a9c1b",
+                "v": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "removed": {
+                "s": "1796745600000-0001-3f2a9c1b",
+                "v": {
+                  "removed_at": null
+                }
+              },
+              "made": {
+                "s": "1796745600000-0001-3f2a9c1b",
+                "v": {
+                  "added_at": "2026-12-08T10:00:00"
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "lists",
+            "u": "4a000000-0000-4000-8000-000000000001",
+            "born": "1796745720000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "name": "Packing"
+                }
+              },
+              "position": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "position": null
+                }
+              },
+              "archived": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "archived_at": null
+                }
+              },
+              "made": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "created_at": "2026-12-08T10:02:00"
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "lists",
+            "u": "b1000000-0000-4000-8000-000000000001",
+            "born": "1796745600000-0000-3f2a9c1b",
+            "gone": "1796745720000-0002-00000000",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "list_entries/b1000000-0000-4000-8000-000000000002",
+          "lists/b1000000-0000-4000-8000-000000000001"
+        ],
+        "written": [
+          "list_entries/b1000000-0000-4000-8000-000000000002"
+        ],
+        "clock": {
+          "wall": 1796745780000,
+          "counter": 0
+        }
+      }
+    },
+    {
+      "name": "rule 7: names that differ only in case join, and the lower uid stays",
+      "rule": "7",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796745780000,
+      "clock": {
+        "wall": 1796745720000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "2c000000-0000-4000-8000-000000000001",
+          "born": "1796745600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "name": "packing"
+              }
+            },
+            "position": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T10:00:00"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "9d000000-0000-4000-8000-000000000001",
+          "born": "1796745720000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796745720000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-12-08T10:02:00"
+              }
+            }
+          }
+        },
+        {
+          "t": "list_entries",
+          "u": "9d000000-0000-4000-8000-000000000002",
+          "born": "1796745720000-0001-77d0e1aa",
+          "gone": null,
+          "g": {
+            "list": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "list": "9d000000-0000-4000-8000-000000000001"
+              }
+            },
+            "text": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "text": "Charger"
+              }
+            },
+            "check": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null
+              }
+            },
+            "removed": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "removed_at": null
+              }
+            },
+            "made": {
+              "s": "1796745720000-0001-77d0e1aa",
+              "v": {
+                "added_at": "2026-12-08T10:02:00"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "list_entries",
+            "u": "9d000000-0000-4000-8000-000000000002",
+            "born": "1796745720000-0001-77d0e1aa",
+            "gone": null,
+            "g": {
+              "list": {
+                "s": "1796745720000-0002-00000000",
+                "v": {
+                  "list": "2c000000-0000-4000-8000-000000000001"
+                }
+              },
+              "text": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "text": "Charger"
+                }
+              },
+              "check": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "removed": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "removed_at": null
+                }
+              },
+              "made": {
+                "s": "1796745720000-0001-77d0e1aa",
+                "v": {
+                  "added_at": "2026-12-08T10:02:00"
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "lists",
+            "u": "2c000000-0000-4000-8000-000000000001",
+            "born": "1796745600000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "name": "Packing"
+                }
+              },
+              "position": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "position": null
+                }
+              },
+              "archived": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "archived_at": null
+                }
+              },
+              "made": {
+                "s": "1796745720000-0000-77d0e1aa",
+                "v": {
+                  "created_at": "2026-12-08T10:02:00"
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "lists",
+            "u": "9d000000-0000-4000-8000-000000000001",
+            "born": "1796745720000-0000-77d0e1aa",
+            "gone": "1796745720000-0002-00000000",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "list_entries/9d000000-0000-4000-8000-000000000002",
+          "lists/2c000000-0000-4000-8000-000000000001",
+          "lists/9d000000-0000-4000-8000-000000000001"
+        ],
+        "written": [
+          "list_entries/9d000000-0000-4000-8000-000000000002",
+          "lists/2c000000-0000-4000-8000-000000000001"
+        ],
+        "clock": {
+          "wall": 1796745780000,
+          "counter": 0
+        }
+      },
+      "why": "The PC's list has the lower uid, so it stays. Every group of the phone's list is newer, so the joined list takes them all: name Packing, and the phone's made time."
+    },
+    {
+      "name": "rule 7: both press Took it for the Dec 8 dose",
+      "rule": "7",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796738640000,
+      "clock": {
+        "wall": 1796738580000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-0000000000d1",
+          "born": "1796133600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796133600000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796133600000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up vitamin",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796133600000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-08",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796133600000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "dose_taken",
+          "u": "d2000000-0000-4000-8000-000000000001",
+          "born": "1796738460000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "item": {
+              "s": "1796738460000-0000-3f2a9c1b",
+              "v": {
+                "item": "1a000000-0000-4000-8000-0000000000d1"
+              }
+            },
+            "due_on": {
+              "s": "1796738460000-0000-3f2a9c1b",
+              "v": {
+                "due_on": "2026-12-08"
+              }
+            },
+            "taken_at": {
+              "s": "1796738460000-0000-3f2a9c1b",
+              "v": {
+                "taken_at": "2026-12-08T08:01:00"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "dose_taken",
+          "u": "d7000000-0000-4000-8000-000000000001",
+          "born": "1796738580000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "item": {
+              "s": "1796738580000-0000-77d0e1aa",
+              "v": {
+                "item": "1a000000-0000-4000-8000-0000000000d1"
+              }
+            },
+            "due_on": {
+              "s": "1796738580000-0000-77d0e1aa",
+              "v": {
+                "due_on": "2026-12-08"
+              }
+            },
+            "taken_at": {
+              "s": "1796738580000-0000-77d0e1aa",
+              "v": {
+                "taken_at": "2026-12-08T08:03:00"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "dose_taken",
+            "u": "d2000000-0000-4000-8000-000000000001",
+            "born": "1796738460000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "item": {
+                "s": "1796738580000-0000-77d0e1aa",
+                "v": {
+                  "item": "1a000000-0000-4000-8000-0000000000d1"
+                }
+              },
+              "due_on": {
+                "s": "1796738580000-0000-77d0e1aa",
+                "v": {
+                  "due_on": "2026-12-08"
+                }
+              },
+              "taken_at": {
+                "s": "1796738580000-0000-77d0e1aa",
+                "v": {
+                  "taken_at": "2026-12-08T08:03:00"
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "dose_taken",
+            "u": "d7000000-0000-4000-8000-000000000001",
+            "born": "1796738580000-0000-77d0e1aa",
+            "gone": "1796738580000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-0000000000d1",
+            "born": "1796133600000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796133600000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796133600000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up vitamin",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "schedule": {
+                "s": "1796133600000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-12-08",
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "remind_before": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796133600000-0000-3f2a9c1b",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "dose_taken/d2000000-0000-4000-8000-000000000001",
+          "dose_taken/d7000000-0000-4000-8000-000000000001"
+        ],
+        "written": [
+          "dose_taken/d2000000-0000-4000-8000-000000000001"
+        ],
+        "clock": {
+          "wall": 1796738640000,
+          "counter": 0
+        }
+      },
+      "why": "One record for Dec 8: dose_taken joins by item and day."
+    },
+    {
+      "name": "rule 7 (added in T0): each app's Personal filter joins",
+      "rule": "7",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796223600000,
+      "clock": {
+        "wall": 1796223540000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "todo_filters",
+          "u": "e1000000-0000-4000-8000-000000000001",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "name": "Personal"
+              }
+            },
+            "source": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "source": "Personal"
+              }
+            },
+            "course": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "course": null
+              }
+            },
+            "position": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "position": 1
+              }
+            },
+            "removed": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "removed_at": null
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "todo_filters",
+          "u": "f3000000-0000-4000-8000-000000000001",
+          "born": "1796223600000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796223600000-0000-77d0e1aa",
+              "v": {
+                "name": "Personal"
+              }
+            },
+            "source": {
+              "s": "1796223600000-0000-77d0e1aa",
+              "v": {
+                "source": "Personal"
+              }
+            },
+            "position": {
+              "s": "1796223600000-0000-77d0e1aa",
+              "v": {
+                "position": 0
+              }
+            },
+            "removed": {
+              "s": "1796223600000-0000-77d0e1aa",
+              "v": {
+                "removed_at": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "todo_filters",
+            "u": "e1000000-0000-4000-8000-000000000001",
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796223600000-0000-77d0e1aa",
+                "v": {
+                  "name": "Personal"
+                }
+              },
+              "source": {
+                "s": "1796223600000-0000-77d0e1aa",
+                "v": {
+                  "source": "Personal"
+                }
+              },
+              "course": {
+                "s": "1796137200000-0000-3f2a9c1b",
+                "v": {
+                  "course": null
+                }
+              },
+              "position": {
+                "s": "1796223600000-0000-77d0e1aa",
+                "v": {
+                  "position": 0
+                }
+              },
+              "removed": {
+                "s": "1796223600000-0000-77d0e1aa",
+                "v": {
+                  "removed_at": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "todo_filters",
+            "u": "f3000000-0000-4000-8000-000000000001",
+            "born": "1796223600000-0000-77d0e1aa",
+            "gone": "1796223600000-0001-00000000",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "todo_filters/e1000000-0000-4000-8000-000000000001",
+          "todo_filters/f3000000-0000-4000-8000-000000000001"
+        ],
+        "written": [
+          "todo_filters/e1000000-0000-4000-8000-000000000001"
+        ],
+        "clock": {
+          "wall": 1796223600000,
+          "counter": 1
+        }
+      },
+      "why": "todo_filters join Personal by source, classes by course and the user's own by name. The phone sends no course group, so the PC keeps its own."
+    },
+    {
+      "name": "example: Milk checked on the phone at 6:00 PM, unchecked on the PC at 6:02 PM",
+      "rule": "general",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796774580000,
+      "clock": {
+        "wall": 1796774520000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-0000000000e1",
+          "born": "1796770800000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796770800000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Shopping"
+              }
+            },
+            "text": {
+              "s": "1796770800000-0000-3f2a9c1b",
+              "v": {
+                "title": "Milk",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796770800000-0000-3f2a9c1b",
+              "v": {
+                "due_date": null,
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796774400000-0000-77d0e1aa",
+              "b": "1796770800000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T18:00:00",
+                "canceled": false
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-0000000000e1",
+          "born": "1796770800000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796770800000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Shopping"
+              }
+            },
+            "text": {
+              "s": "1796770800000-0000-3f2a9c1b",
+              "v": {
+                "title": "Milk",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796770800000-0000-3f2a9c1b",
+              "v": {
+                "due_date": null,
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796774520000-0000-3f2a9c1b",
+              "b": "1796772600000-0000-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-0000000000e1",
+            "born": "1796770800000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796770800000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Shopping"
+                }
+              },
+              "text": {
+                "s": "1796770800000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Milk",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "schedule": {
+                "s": "1796770800000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": null,
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "remind_before": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796774520000-0000-3f2a9c1b",
+                "b": "1796772600000-0000-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "items/1a000000-0000-4000-8000-0000000000e1"
+        ],
+        "clock": {
+          "wall": 1796774580000,
+          "counter": 0
+        }
+      },
+      "why": "Unchecked: the newer close wins."
+    },
+    {
+      "name": "rule 8: phone Not now at 9:00 (reminder moves to 9:15), PC moves the item to tomorrow at 9:05",
+      "rule": "8",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796742360000,
+      "clock": {
+        "wall": 1796742300000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-0000000000f1",
+          "born": "1796734800000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "title": "Call about the made up bill",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796742000000-0000-77d0e1aa",
+              "b": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-08",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-08T09:15:00",
+                    "message": null,
+                    "follow_up": true
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-0000000000f1",
+          "born": "1796734800000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "title": "Call about the made up bill",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-09",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-09T09:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-0000000000f1",
+            "born": "1796734800000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796734800000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796734800000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Call about the made up bill",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "schedule": {
+                "s": "1796742300000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-12-09",
+                  "due_time": "09:00",
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "remind_before": null,
+                  "reminders": [
+                    {
+                      "at": "2026-12-09T09:00:00",
+                      "message": null,
+                      "follow_up": false
+                    }
+                  ]
+                }
+              },
+              "close": {
+                "s": "1796734800000-0000-3f2a9c1b",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "items/1a000000-0000-4000-8000-0000000000f1"
+        ],
+        "clock": {
+          "wall": 1796742360000,
+          "counter": 0
+        }
+      },
+      "why": "Tomorrow, with tomorrow's reminders."
+    },
+    {
+      "name": "rule 8: phone Not now at 9:00, PC Done at 9:05",
+      "rule": "8",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796742360000,
+      "clock": {
+        "wall": 1796742300000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-0000000000f1",
+          "born": "1796734800000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "title": "Call about the made up bill",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796742000000-0000-77d0e1aa",
+              "b": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-08",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-08T09:15:00",
+                    "message": null,
+                    "follow_up": true
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-0000000000f1",
+          "born": "1796734800000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "title": "Call about the made up bill",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796734800000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-08",
+                "due_time": "09:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-08T09:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T09:05:00",
+                "canceled": false
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-0000000000f1",
+          "born": "1796742300000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "happened_at": "2026-12-08T09:05:00",
+                "action": "Done",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-0000000000f1",
+                "kind": "Task",
+                "title": "Call about the made up bill",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": null,
+                "usual_date": null,
+                "reminders": null,
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-0000000000f1",
+            "born": "1796742300000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "entry": {
+                "s": "1796742300000-0000-3f2a9c1b",
+                "v": {
+                  "happened_at": "2026-12-08T09:05:00",
+                  "action": "Done",
+                  "source": "Capture",
+                  "item": "1a000000-0000-4000-8000-0000000000f1",
+                  "kind": "Task",
+                  "title": "Call about the made up bill",
+                  "course": null,
+                  "due_date": "2026-12-08",
+                  "next_due_date": null,
+                  "usual_date": null,
+                  "reminders": null,
+                  "undoes": null
+                }
+              },
+              "shown": {
+                "s": "1796742300000-0000-3f2a9c1b",
+                "v": {
+                  "hidden": false
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          },
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-0000000000f1",
+            "born": "1796734800000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796734800000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796734800000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Call about the made up bill",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "schedule": {
+                "s": "1796742000000-0000-77d0e1aa",
+                "b": "1796734800000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-12-08",
+                  "due_time": "09:00",
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "remind_before": null,
+                  "reminders": [
+                    {
+                      "at": "2026-12-08T09:15:00",
+                      "message": null,
+                      "follow_up": true
+                    }
+                  ]
+                }
+              },
+              "close": {
+                "s": "1796742300000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T09:05:00",
+                  "canceled": false
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "items/1a000000-0000-4000-8000-0000000000f1"
+        ],
+        "written": [
+          "item_history/2b000000-0000-4000-8000-0000000000f1",
+          "items/1a000000-0000-4000-8000-0000000000f1"
+        ],
+        "clock": {
+          "wall": 1796742360000,
+          "counter": 0
+        }
+      },
+      "why": "Not now moved a reminder in schedule, Done wrote close, so both stay: done, and nothing rings."
+    },
+    {
+      "name": "rule 9: a feed download at 11:00 doesn't undo the phone's Done at 10:00",
+      "rule": "9",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796749260000,
+      "clock": {
+        "wall": 1796749200000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "calendar_events",
+          "u": "evt-0001@calendar.invalid",
+          "born": "1796731200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "feed": {
+              "s": "1796749200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up essay (revised)",
+                "course": "ENG 101",
+                "due_date": "2026-12-11",
+                "due_at": null
+              }
+            },
+            "close": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false,
+                "reopened": false
+              }
+            },
+            "override": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "due_override": null,
+                "due_override_at": null
+              }
+            },
+            "nudges": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "nudges": null,
+                "reminders": []
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "calendar_events",
+          "u": "evt-0001@calendar.invalid",
+          "born": "1796731200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "feed": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up essay",
+                "course": "ENG 101",
+                "due_date": "2026-12-10",
+                "due_at": null
+              }
+            },
+            "close": {
+              "s": "1796745600000-0000-77d0e1aa",
+              "b": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T10:00:00",
+                "canceled": false,
+                "reopened": false
+              }
+            },
+            "override": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "due_override": null,
+                "due_override_at": null
+              }
+            },
+            "nudges": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "nudges": null,
+                "reminders": []
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "calendar_events",
+            "u": "evt-0001@calendar.invalid",
+            "born": "1796731200000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "feed": {
+                "s": "1796749200000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up essay (revised)",
+                  "course": "ENG 101",
+                  "due_date": "2026-12-11",
+                  "due_at": null
+                }
+              },
+              "close": {
+                "s": "1796745600000-0000-77d0e1aa",
+                "b": "1796731200000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T10:00:00",
+                  "canceled": false,
+                  "reopened": false
+                }
+              },
+              "override": {
+                "s": "1796731200000-0000-3f2a9c1b",
+                "v": {
+                  "due_override": null,
+                  "due_override_at": null
+                }
+              },
+              "nudges": {
+                "s": "1796731200000-0000-3f2a9c1b",
+                "v": {
+                  "nudges": null,
+                  "reminders": []
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "calendar_events/evt-0001@calendar.invalid"
+        ],
+        "written": [
+          "calendar_events/evt-0001@calendar.invalid"
+        ],
+        "clock": {
+          "wall": 1796749260000,
+          "counter": 0
+        }
+      },
+      "why": "The sender writes feed, users write close, override and nudges. Different groups, so both stay."
+    },
+    {
+      "name": "rule 10: classes saved on both",
+      "rule": "10",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796746080000,
+      "clock": {
+        "wall": 1796746020000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "preferences",
+          "u": "pref:class_schedule",
+          "born": "1796133600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "value": "[{\"course\":\"BIO 110\",\"days\":\"Mon,Wed\",\"start\":\"09:00\",\"end\":\"09:50\"}]"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:class_schedule",
+          "born": "1796133600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796746020000-0000-77d0e1aa",
+              "b": "1796133600000-0000-3f2a9c1b",
+              "v": {
+                "value": "[{\"course\":\"BIO 110\",\"days\":\"Tue,Thu\",\"start\":\"10:00\",\"end\":\"10:50\"}]"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:class_schedule",
+            "born": "1796133600000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796746020000-0000-77d0e1aa",
+                "b": "1796133600000-0000-3f2a9c1b",
+                "v": {
+                  "value": "[{\"course\":\"BIO 110\",\"days\":\"Tue,Thu\",\"start\":\"10:00\",\"end\":\"10:50\"}]"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:class_schedule"
+        ],
+        "clock": {
+          "wall": 1796746080000,
+          "counter": 0
+        }
+      },
+      "why": "The newer schedule, as one whole value."
+    }
+  ]
+}

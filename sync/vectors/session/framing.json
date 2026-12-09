@@ -1,0 +1,136 @@
+{
+  "kind": "framing",
+  "about": [
+    "Message framing (docs/sync-design.md 2.1): a 4-byte big-endian length, then that many bytes of UTF-8 JSON, an object with a text type. At most 8388608 bytes.",
+    "encode: the JSON text to the exact bytes. read: bytes as hex to the messages read, in order, and why reading stopped: clean, incomplete, tooLong, badText, badJson or noType. Anything but clean or incomplete closes the session.",
+    "The length counts bytes, not characters: the e with an accent is 2 bytes."
+  ],
+  "maxBytes": 8388608,
+  "encode": [
+    {
+      "json": "{\"type\":\"bye\"}",
+      "hex": "0000000e7b2274797065223a22627965227d"
+    },
+    {
+      "json": "{\"type\":\"push\",\"records\":[],\"through\":7,\"more\":false,\"note\":\"Café list\"}",
+      "hex": "000000497b2274797065223a2270757368222c227265636f726473223a5b5d2c227468726f756768223a372c226d6f7265223a66616c73652c226e6f7465223a22436166c3a9206c697374227d"
+    },
+    {
+      "json": "{\"type\":\"hello\",\"protocol\":1}",
+      "hex": "0000001d7b2274797065223a2268656c6c6f222c2270726f746f636f6c223a317d"
+    }
+  ],
+  "read": [
+    {
+      "name": "one message",
+      "hex": "0000000e7b2274797065223a22627965227d",
+      "messages": [
+        "{\"type\":\"bye\"}"
+      ],
+      "end": "clean"
+    },
+    {
+      "name": "two messages back to back",
+      "hex": "0000000e7b2274797065223a22627965227d000000497b2274797065223a2270757368222c227265636f726473223a5b5d2c227468726f756768223a372c226d6f7265223a66616c73652c226e6f7465223a22436166c3a9206c697374227d",
+      "messages": [
+        "{\"type\":\"bye\"}",
+        "{\"type\":\"push\",\"records\":[],\"through\":7,\"more\":false,\"note\":\"Café list\"}"
+      ],
+      "end": "clean"
+    },
+    {
+      "name": "nothing yet",
+      "hex": "",
+      "messages": [],
+      "end": "clean"
+    },
+    {
+      "name": "half a length",
+      "hex": "000000",
+      "messages": [],
+      "end": "incomplete"
+    },
+    {
+      "name": "part of a message",
+      "hex": "0000000e7b2274797065",
+      "messages": [],
+      "end": "incomplete"
+    },
+    {
+      "name": "a whole message then part of the next",
+      "hex": "0000000e7b2274797065223a22627965227d000000497b2274797065223a227075",
+      "messages": [
+        "{\"type\":\"bye\"}"
+      ],
+      "end": "incomplete"
+    },
+    {
+      "name": "the largest length is allowed",
+      "hex": "00800000",
+      "messages": [],
+      "end": "incomplete"
+    },
+    {
+      "name": "one byte over the limit",
+      "hex": "00800001",
+      "messages": [],
+      "end": "tooLong"
+    },
+    {
+      "name": "a length with the top bit set",
+      "hex": "ffffffff",
+      "messages": [],
+      "end": "tooLong"
+    },
+    {
+      "name": "not UTF-8",
+      "hex": "00000004fffe7b7d",
+      "messages": [],
+      "end": "badText"
+    },
+    {
+      "name": "an empty message",
+      "hex": "00000000",
+      "messages": [],
+      "end": "badJson"
+    },
+    {
+      "name": "not an object",
+      "hex": "000000055b312c325d",
+      "messages": [],
+      "end": "badJson"
+    },
+    {
+      "name": "broken JSON",
+      "hex": "0000000d7b2274797065223a2262796522",
+      "messages": [],
+      "end": "badJson"
+    },
+    {
+      "name": "trailing comma",
+      "hex": "0000000f7b2274797065223a22627965222c7d",
+      "messages": [],
+      "end": "badJson"
+    },
+    {
+      "name": "no type",
+      "hex": "0000000e7b226b696e64223a22627965227d",
+      "messages": [],
+      "end": "noType"
+    },
+    {
+      "name": "type is not text",
+      "hex": "0000000a7b2274797065223a317d",
+      "messages": [],
+      "end": "noType"
+    },
+    {
+      "name": "a good message, then a bad one",
+      "hex": "0000000e7b2274797065223a22627965227d000000025b5d",
+      "messages": [
+        "{\"type\":\"bye\"}"
+      ],
+      "end": "badJson"
+    }
+  ]
+}

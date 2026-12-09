@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>waypoint-mcp</AssemblyName>
+    <RootNamespace>Waypoint.Mcp</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationIcon>..\Waypoint.App\Assets\waypoint.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The official Model Context Protocol C# SDK (github.com/modelcontextprotocol/csharp-sdk), its smallest package
+         with the stdio server. Only this exe uses it: never the app, Core, or the server. -->
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The pipe protocol, shared as source with the app, so the exe needs nothing else from Waypoint. -->
+    <Compile Include="..\Waypoint.Core\Mcp\McpPipe.cs" Link="McpPipe.cs" />
+  </ItemGroup>
+
+</Project>

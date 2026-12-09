@@ -1,0 +1,406 @@
+{
+  "about": [
+    "Hybrid logical clock steps (docs/sync-design.md 2.8), for the device 3f2a9c1b.",
+    "tick: a local change at ms now. wall = max(wall, now); the counter goes to 0 if now was larger, else up by one. It gives the stamp.",
+    "receive: another device's stamp at ms now. wall = max(wall, incoming wall, now). The counter is max(counter, incoming counter) + 1 when all three walls but now tie, counter + 1 when only the clock's wall is highest, incoming counter + 1 when only the incoming wall is, and 0 when now is highest. No stamp is made.",
+    "A counter past ffff moves the wall on 1 ms and goes back to 0, for both.",
+    "mergeReceive: a merge receives once, the highest stamp among every born, gone and group stamp it took in, so the result doesn't depend on the order records came in.",
+    "derived: a change the merge makes by itself (a duplicate close deleted, a join, a parent kept, see the merge vectors) is stamped one tick past the newest stamp of the records it reads or writes, with the device 00000000, so every device makes it with the same stamp.",
+    "agreement: hello and welcome clocks in ms. More than 2 minutes apart shows the clock note; more than 24 hours apart is refused. ahead: a record stamped more than 24 hours past now stops the merge. ownClockAhead: this device's clock row more than a day past now means its unsent changes are stamped again, once."
+  ],
+  "device": "3f2a9c1b",
+  "cases": [
+    {
+      "name": "local change when now is past the clock",
+      "clock": {
+        "wall": 1796745899000,
+        "counter": 3
+      },
+      "steps": [
+        {
+          "tick": 1796745900000,
+          "expect": "1796745900000-0000-3f2a9c1b"
+        }
+      ]
+    },
+    {
+      "name": "local change in the same millisecond",
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 3
+      },
+      "steps": [
+        {
+          "tick": 1796745900000,
+          "expect": "1796745900000-0004-3f2a9c1b"
+        }
+      ]
+    },
+    {
+      "name": "local change while the clock is ahead of now",
+      "clock": {
+        "wall": 1796745905000,
+        "counter": 2
+      },
+      "steps": [
+        {
+          "tick": 1796745900000,
+          "expect": "1796745905000-0003-3f2a9c1b"
+        }
+      ]
+    },
+    {
+      "name": "counter past ffff moves the wall on",
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 65535
+      },
+      "steps": [
+        {
+          "tick": 1796745900000,
+          "expect": "1796745900001-0000-3f2a9c1b"
+        }
+      ]
+    },
+    {
+      "name": "counter past ffff while ahead of now",
+      "clock": {
+        "wall": 1796745905000,
+        "counter": 65535
+      },
+      "steps": [
+        {
+          "tick": 1796745900000,
+          "expect": "1796745905001-0000-3f2a9c1b"
+        }
+      ]
+    },
+    {
+      "name": "receive a stamp ahead of the clock and now",
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 5
+      },
+      "steps": [
+        {
+          "receive": "1796745960000-0007-77d0e1aa",
+          "now": 1796745900010,
+          "expect": {
+            "wall": 1796745960000,
+            "counter": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "receive when now is ahead of both",
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 5
+      },
+      "steps": [
+        {
+          "receive": "1796745899900-0009-77d0e1aa",
+          "now": 1796745900001,
+          "expect": {
+            "wall": 1796745900001,
+            "counter": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "receive with all three walls equal",
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 5
+      },
+      "steps": [
+        {
+          "receive": "1796745900000-0009-77d0e1aa",
+          "now": 1796745900000,
+          "expect": {
+            "wall": 1796745900000,
+            "counter": 10
+          }
+        }
+      ]
+    },
+    {
+      "name": "receive an older stamp while the clock is ahead",
+      "clock": {
+        "wall": 1796745900100,
+        "counter": 2
+      },
+      "steps": [
+        {
+          "receive": "1796745900000-0009-77d0e1aa",
+          "now": 1796745900000,
+          "expect": {
+            "wall": 1796745900100,
+            "counter": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "receive the same wall with a lower counter, now behind",
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 2
+      },
+      "steps": [
+        {
+          "receive": "1796745900000-0001-77d0e1aa",
+          "now": 1796745899950,
+          "expect": {
+            "wall": 1796745900000,
+            "counter": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "receive overflows the counter",
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 65535
+      },
+      "steps": [
+        {
+          "receive": "1796745900000-fffe-77d0e1aa",
+          "now": 1796745900000,
+          "expect": {
+            "wall": 1796745900001,
+            "counter": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "a phone 3 minutes slow still stamps after what it saw",
+      "clock": {
+        "wall": 1796745720000,
+        "counter": 0
+      },
+      "steps": [
+        {
+          "tick": 1796745720005,
+          "expect": "1796745720005-0000-3f2a9c1b"
+        },
+        {
+          "receive": "1796745900000-0002-77d0e1aa",
+          "now": 1796745720010,
+          "expect": {
+            "wall": 1796745900000,
+            "counter": 3
+          }
+        },
+        {
+          "tick": 1796745720020,
+          "expect": "1796745900000-0004-3f2a9c1b"
+        },
+        {
+          "tick": 1796745900001,
+          "expect": "1796745900001-0000-3f2a9c1b"
+        }
+      ]
+    }
+  ],
+  "mergeReceive": [
+    {
+      "name": "only the highest stamp is received",
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "now": 1796745900000,
+      "incoming": [
+        "1796745900200-0001-77d0e1aa",
+        "1796745900200-0003-77d0e1aa",
+        "1796745900050-0009-77d0e1aa"
+      ],
+      "expect": {
+        "wall": 1796745900200,
+        "counter": 4
+      },
+      "why": "receiving each in turn would give counter 5"
+    },
+    {
+      "name": "now beats every incoming stamp",
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 7
+      },
+      "now": 1796745905000,
+      "incoming": [
+        "1796745900010-0000-77d0e1aa",
+        "1796745899990-0004-77d0e1aa"
+      ],
+      "expect": {
+        "wall": 1796745905000,
+        "counter": 0
+      }
+    }
+  ],
+  "parse": [
+    {
+      "text": "1796745900000-001a-77d0e1aa",
+      "expect": {
+        "wall": 1796745900000,
+        "counter": 26,
+        "device": "77d0e1aa"
+      }
+    },
+    {
+      "text": "0000000000001-ffff-00000000",
+      "expect": {
+        "wall": 1,
+        "counter": 65535,
+        "device": "00000000"
+      }
+    },
+    {
+      "text": "1796745900000-001A-77d0e1aa",
+      "expect": null,
+      "why": "upper case hex"
+    },
+    {
+      "text": "179674590000-0000-77d0e1aa",
+      "expect": null,
+      "why": "12 digits"
+    },
+    {
+      "text": "1796745900000-000-77d0e1aa",
+      "expect": null,
+      "why": "3 hex counter"
+    },
+    {
+      "text": "1796745900000-0000-77d0e1a",
+      "expect": null,
+      "why": "7 hex device"
+    },
+    {
+      "text": "1796745900000-0000-77d0e1aa ",
+      "expect": null,
+      "why": "a trailing space"
+    },
+    {
+      "text": "",
+      "expect": null,
+      "why": "empty"
+    }
+  ],
+  "order": [
+    {
+      "a": "1796745900000-0000-3f2a9c1b",
+      "b": "1796745900000-0001-3f2a9c1b",
+      "expect": -1
+    },
+    {
+      "a": "1796745900000-00ff-77d0e1aa",
+      "b": "1796745900001-0000-3f2a9c1b",
+      "expect": -1
+    },
+    {
+      "a": "1796745900000-0001-77d0e1aa",
+      "b": "1796745900000-0001-3f2a9c1b",
+      "expect": 1,
+      "why": "same time and counter: the device decides, the same on every device"
+    },
+    {
+      "a": "1796745900000-0001-00000000",
+      "b": "1796745900000-0001-3f2a9c1b",
+      "expect": -1,
+      "why": "a merge's own stamp sorts below a device's with the same time and counter"
+    },
+    {
+      "a": "1796745900000-0001-77d0e1aa",
+      "b": "1796745900000-0001-77d0e1aa",
+      "expect": 0
+    }
+  ],
+  "derived": [
+    {
+      "read": [
+        "1796745900000-0003-77d0e1aa",
+        "1796745899995-0009-3f2a9c1b"
+      ],
+      "expect": "1796745900000-0004-00000000"
+    },
+    {
+      "read": [
+        "1796745900000-ffff-3f2a9c1b"
+      ],
+      "expect": "1796745900001-0000-00000000"
+    }
+  ],
+  "agreement": [
+    {
+      "ours": 1796745900000,
+      "theirs": 1796746020000,
+      "expect": "fine"
+    },
+    {
+      "ours": 1796745900000,
+      "theirs": 1796746020001,
+      "expect": "note"
+    },
+    {
+      "ours": 1796745900000,
+      "theirs": 1796745779999,
+      "expect": "note"
+    },
+    {
+      "ours": 1796745900000,
+      "theirs": 1796832300000,
+      "expect": "note"
+    },
+    {
+      "ours": 1796745900000,
+      "theirs": 1796832300001,
+      "expect": "refused"
+    },
+    {
+      "ours": 1796745900000,
+      "theirs": 1796659499999,
+      "expect": "refused"
+    }
+  ],
+  "ahead": [
+    {
+      "stamp": "1796832300000-0000-77d0e1aa",
+      "now": 1796745900000,
+      "expect": false
+    },
+    {
+      "stamp": "1796832300001-0000-77d0e1aa",
+      "now": 1796745900000,
+      "expect": true
+    },
+    {
+      "stamp": "1796486699997-0000-77d0e1aa",
+      "now": 1796745900000,
+      "expect": false,
+      "why": "far behind is fine: it simply loses"
+    }
+  ],
+  "ownClockAhead": [
+    {
+      "clock": {
+        "wall": 1796832300000,
+        "counter": 0
+      },
+      "now": 1796745900000,
+      "expect": false
+    },
+    {
+      "clock": {
+        "wall": 1796832300001,
+        "counter": 0
+      },
+      "now": 1796745900000,
+      "expect": true
+    }
+  ]
+}

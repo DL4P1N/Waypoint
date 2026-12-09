@@ -109,9 +109,8 @@ public partial class App : System.Windows.Application
 
         // A copy on its own data folder gets its own name, so it runs beside the installed copy without waking it or
         // being turned away by it.
-        var instance = ChosenDataDirectory is { } chosen
-            ? $@"Local\Waypoint-{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(chosen).ToUpperInvariant())))[..16]}"
-            : @"Local\Waypoint";
+        // waypoint-mcp.exe works the same name out, to tell whether this copy is running.
+        var instance = Waypoint.Core.Mcp.McpPipe.InstanceName(ChosenDataDirectory);
         _singleInstance = new Mutex(initiallyOwned: true, instance, out var isFirstInstance);
         var afterRestore = e.Args.Length > 1 && e.Args[0] == AfterRestoreArgument ? e.Args[1] : null;
         if (!isFirstInstance && afterRestore is not null)
@@ -389,6 +388,9 @@ public partial class App : System.Windows.Application
                 : [new ConnectionStatus("Server", PcMode.NeedsAddressNotice)]));
         _itemsWindow.ConnectBankSync(_bank);
         _itemsWindow.ConnectAi(_server is null ? AiSetupFor(dataDirectory) : null, _server is not null);
+
+        // AI apps reach this copy through waypoint-mcp.exe, only while Settings lets them, and only in local mode.
+        StartAiApps();
 
         _statusTimer = new DispatcherTimer { Interval = StatusRefreshInterval };
         _statusTimer.Tick += async (_, _) => await RefreshStatusAheadAsync();

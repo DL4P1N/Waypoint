@@ -1,0 +1,162 @@
+using System.IO;
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+using Waypoint.App;
+using Waypoint.Core.Mcp;
+
+namespace Waypoint.App.Tests;
+
+/// <summary>
+/// The app's end of the AI apps pipe: open to this Windows user only, one line in and one line out, and nothing
+/// listening while the switch is off. Each test uses a pipe name of its own, never the installed copy's.
+/// </summary>
+public sealed class McpPipeHostTests
+{
+    private readonly string _name = $"Waypoint-test-{Guid.NewGuid():N}-mcp";
+
+    [Fact]
+    public void The_pipe_is_made_for_this_Windows_user_only()
+    {
+        // Another Windows user's token can't be made here, so the guard is checked where it's set: the pipe is owned by
+        // this user, lets in no one else, and turns away anyone signed in over the network. The exe's end asks for
+        // CurrentUserOnly, so it only talks to a pipe this user owns.
+        Assert.True(McpPipeHost.Options.HasFlag(PipeOptions.CurrentUserOnly));
+
+        using var pipe = McpPipeHost.CreatePipe(_name);
+        var security = pipe.GetAccessControl();
+        var me = WindowsIdentity.GetCurrent().User!;
+        var rules = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<PipeAccessRule>().ToList();
+
+        var allowed = rules.Where(rule => rule.AccessControlType == AccessControlType.Allow).ToList();
+        Assert.NotEmpty(allowed);
+        Assert.All(allowed, rule => Assert.Equal(me, rule.IdentityReference));
+        Assert.Equal(me, security.GetOwner(typeof(SecurityIdentifier)));
+        Assert.Contains(rules, rule => rule.AccessControlType == AccessControlType.Deny && rule.IdentityReference == new SecurityIdentifier(WellKnownSidType.NetworkSid, null));
+        foreach (var other in new[] { WellKnownSidType.WorldSid, WellKnownSidType.AuthenticatedUserSid, WellKnownSidType.AnonymousSid, WellKnownSidType.BuiltinUsersSid })
+        {
+            Assert.DoesNotContain(allowed, rule => rule.IdentityReference == new SecurityIdentifier(other, null));
+        }
+    }
+
+    [Fact]
+    public async Task A_caller_from_another_computer_is_turned_away()
+    {
+        // Through this PC's own name the call goes the way one from another computer does. A plain CurrentUserOnly pipe
+        // lets it in, which is why the app's pipe also rejects remote callers. Where file sharing is off, nothing can
+        // come in that way at all, and the comparison has nothing to show.
+        var plainName = _name + "-plain";
+        await using (var plain = new NamedPipeServerStream(plainName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, McpPipeHost.Options))
+        {
+            var waiting = plain.WaitForConnectionAsync();
+            if (!TryConnectFromAfar(plainName))
+            {
+                return;
+            }
+        }
+
+        using var host = new McpPipeHost(_name, _ => new McpPipeReply(McpPipe.Version, true, "{}"), _ => { });
+        host.Listen(true);
+        await Task.Delay(200);
+
+        Assert.False(TryConnectFromAfar(_name));
+        Assert.True((await SendAsync(new McpPipeRequest(McpPipe.Version, "list_todo"))).Ok);
+    }
+
+    private static bool TryConnectFromAfar(string name)
+    {
+        try
+        {
+            using var client = new NamedPipeClientStream(Environment.MachineName, name, PipeDirection.InOut, PipeOptions.None);
+            client.Connect(3000);
+            return true;
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            return false;
+        }
+    }
+
+    [Fact]
+    public async Task A_call_goes_round_trip_one_line_each_way()
+    {
+        McpPipeRequest? seen = null;
+        using var host = new McpPipeHost(_name, request =>
+        {
+            seen = request;
+            return new McpPipeReply(McpPipe.Version, true, "{\"said\":\"hello\"}");
+        }, _ => { });
+        host.Listen(true);
+
+        var reply = await SendAsync(new McpPipeRequest(McpPipe.Version, "list_todo", JsonSerializer.SerializeToElement(new { date = "2026-11-02" }), "claude-ai"));
+
+        Assert.True(reply.Ok);
+        Assert.Equal("{\"said\":\"hello\"}", reply.Text);
+        Assert.Equal("list_todo", seen!.Tool);
+        Assert.Equal("claude-ai", seen.Client);
+        Assert.Equal("2026-11-02", seen.Args!.Value.GetProperty("date").GetString());
+
+        // Each connection is one call, and the next is answered just the same.
+        Assert.True((await SendAsync(new McpPipeRequest(McpPipe.Version, "list_todo"))).Ok);
+    }
+
+    [Fact]
+    public async Task A_problem_inside_a_call_is_answered_plainly_and_logged()
+    {
+        var logged = new List<string>();
+        using var host = new McpPipeHost(_name, _ => throw new InvalidOperationException("made-up failure"), logged.Add);
+        host.Listen(true);
+
+        var reply = await SendAsync(new McpPipeRequest(McpPipe.Version, "add_item"));
+
+        Assert.False(reply.Ok);
+        Assert.StartsWith("Waypoint couldn't do that just now.", reply.Text);
+        Assert.Contains(logged, line => line.Contains("made-up failure"));
+    }
+
+    [Fact]
+    public async Task Something_that_isnt_a_call_is_told_to_restart()
+    {
+        using var host = new McpPipeHost(_name, _ => throw new InvalidOperationException("never called"), _ => { });
+        host.Listen(true);
+
+        var reply = await SendLineAsync("not json at all");
+
+        Assert.False(reply.Ok);
+        Assert.Equal(McpPipe.VersionCode, reply.Code);
+    }
+
+    [Fact]
+    public async Task Nothing_listens_while_the_switch_is_off()
+    {
+        using var host = new McpPipeHost(_name, _ => new McpPipeReply(McpPipe.Version, true, "{}"), _ => { });
+        await Assert.ThrowsAnyAsync<Exception>(() => SendAsync(new McpPipeRequest(McpPipe.Version, "list_todo"), TimeSpan.FromMilliseconds(500)));
+
+        host.Listen(true);
+        Assert.True((await SendAsync(new McpPipeRequest(McpPipe.Version, "list_todo"))).Ok);
+
+        host.Listen(false);
+        await Task.Delay(200);
+        await Assert.ThrowsAnyAsync<Exception>(() => SendAsync(new McpPipeRequest(McpPipe.Version, "list_todo"), TimeSpan.FromMilliseconds(500)));
+    }
+
+    private Task<McpPipeReply> SendAsync(McpPipeRequest request, TimeSpan? connect = null) =>
+        SendLineAsync(JsonSerializer.Serialize(request, McpPipe.Json), connect);
+
+    private async Task<McpPipeReply> SendLineAsync(string line, TimeSpan? connect = null)
+    {
+        await using var pipe = new NamedPipeClientStream(".", _name, PipeDirection.InOut, McpPipeHost.Options);
+        using (var connecting = new CancellationTokenSource(connect ?? TimeSpan.FromSeconds(10)))
+        {
+            await pipe.ConnectAsync(connecting.Token);
+        }
+
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(line + "\n"));
+        await pipe.FlushAsync();
+        using var reader = new StreamReader(pipe, Encoding.UTF8, false, 1024, leaveOpen: true);
+        using var answering = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        return JsonSerializer.Deserialize<McpPipeReply>((await reader.ReadLineAsync(answering.Token))!, McpPipe.Json)!;
+    }
+}

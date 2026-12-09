@@ -1,0 +1,1062 @@
+{
+  "about": [
+    "Merge cases (docs/sync-design.md 2.6 and 2.7). Each runs on one device, here (pc or phone), with the device id device, taking a set of records from the device id peer. A device id's first 8 hex characters are its stamps' device.",
+    "local is what the device knew before, as records; local_held what it kept in sync_held. incoming is the whole staged set from the peer, merged in one write.",
+    "Records list only the groups each case needs; both sides have the same groups unless the case says otherwise. via on a record is the peer it came from while unchanged here, or null; a local record with no via has null.",
+    "expect.records is every record the device knows afterwards, sorted by table then uid, with its via. A record kept in sync_held because this app can't show it is in records too; one waiting for a parent is only in held.",
+    "expect.held is sync_held afterwards. expect.send_back lists table/uid of records whose result differs from what the peer sent, so they go back to it. expect.written lists table/uid whose row in the user's own table was inserted, changed or deleted.",
+    "expect.clock is the clock after the merge received the highest incoming stamp once (hlc/clock.json mergeReceive).",
+    "A change the merge makes by itself (rule 4's deleted close, rule 5's child deleted or parent kept, rule 7's join) is stamped with derived (hlc/clock.json): one tick past the newest stamp of every record that change reads or writes, with the device 00000000. Every device that makes the same decision makes the same change with the same stamp, and it sorts after everything it was decided from.",
+    "Concurrent (rules 3 and 6 only): the stamps differ, they were made by different devices, the incoming base isn't the local stamp, and the local base isn't the incoming stamp.",
+    "A current close (rules 3 and 4) is a live item_history row with action Done, Past or Canceled, not hidden, that no live row undoes, after the incoming set is in.",
+    "devices names the kind of each stamps' device (8 hex), for the (from your phone) or (from your PC) after a note copy's title. via is a full device id.",
+    "Every expected value was worked out by hand from the rules; a throwaway script outside the repo only wrote the JSON and the stamps."
+  ],
+  "cases": [
+    {
+      "name": "rule 5: the PC Deletes at 10:10, the phone marked it Done at 10:05",
+      "rule": "5",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796746260000,
+      "clock": {
+        "wall": 1796746200000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796746200000-0000-3f2a9c1b",
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up errand",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-08",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "b": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T10:05:00",
+                "canceled": false
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000041",
+          "born": "1796745900000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "happened_at": "2026-12-08T10:05:00",
+                "action": "Done",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000001",
+                "kind": "Task",
+                "title": "Made up errand",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": null,
+                "usual_date": null,
+                "reminders": null,
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000041",
+            "born": "1796745900000-0000-77d0e1aa",
+            "gone": "1796746200000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000001",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": "1796746200000-0000-3f2a9c1b",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "item_history/2b000000-0000-4000-8000-000000000041",
+          "items/1a000000-0000-4000-8000-000000000001"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796746260000,
+          "counter": 0
+        }
+      },
+      "why": "Deleted. The delete is newer than every change the phone made, and the History row, a child older than the delete, goes with it."
+    },
+    {
+      "name": "rule 5: the PC Deletes at 10:05, the phone marks it Done at 10:10",
+      "rule": "5",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796746260000,
+      "clock": {
+        "wall": 1796746200000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796745900000-0000-3f2a9c1b",
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up errand",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-08",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796746200000-0000-77d0e1aa",
+              "b": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T10:10:00",
+                "canceled": false
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000041",
+          "born": "1796746200000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796746200000-0000-77d0e1aa",
+              "v": {
+                "happened_at": "2026-12-08T10:10:00",
+                "action": "Done",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000001",
+                "kind": "Task",
+                "title": "Made up errand",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": null,
+                "usual_date": null,
+                "reminders": null,
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796746200000-0000-77d0e1aa",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000041",
+            "born": "1796746200000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "entry": {
+                "s": "1796746200000-0000-77d0e1aa",
+                "v": {
+                  "happened_at": "2026-12-08T10:10:00",
+                  "action": "Done",
+                  "source": "Capture",
+                  "item": "1a000000-0000-4000-8000-000000000001",
+                  "kind": "Task",
+                  "title": "Made up errand",
+                  "course": null,
+                  "due_date": "2026-12-08",
+                  "next_due_date": null,
+                  "usual_date": null,
+                  "reminders": null,
+                  "undoes": null
+                }
+              },
+              "shown": {
+                "s": "1796746200000-0000-77d0e1aa",
+                "v": {
+                  "hidden": false
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          },
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000001",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up errand",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "schedule": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-12-08",
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "remind_before": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796746200000-0000-77d0e1aa",
+                "b": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T10:10:00",
+                  "canceled": false
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "item_history/2b000000-0000-4000-8000-000000000041",
+          "items/1a000000-0000-4000-8000-000000000001"
+        ],
+        "clock": {
+          "wall": 1796746260000,
+          "counter": 0
+        }
+      },
+      "why": "Done, and in History: a change stamped after the delete brings the row back, whole, as the phone sent it."
+    },
+    {
+      "name": "rule 5: the same, on the phone",
+      "rule": "5",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796746260000,
+      "clock": {
+        "wall": 1796746200000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up errand",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "schedule": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-08",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "remind_before": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796746200000-0000-77d0e1aa",
+              "b": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T10:10:00",
+                "canceled": false
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000041",
+          "born": "1796746200000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796746200000-0000-77d0e1aa",
+              "v": {
+                "happened_at": "2026-12-08T10:10:00",
+                "action": "Done",
+                "source": "Capture",
+                "item": "1a000000-0000-4000-8000-000000000001",
+                "kind": "Task",
+                "title": "Made up errand",
+                "course": null,
+                "due_date": "2026-12-08",
+                "next_due_date": null,
+                "usual_date": null,
+                "reminders": null,
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796746200000-0000-77d0e1aa",
+              "v": {
+                "hidden": false
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796745900000-0000-3f2a9c1b"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000041",
+            "born": "1796746200000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "entry": {
+                "s": "1796746200000-0000-77d0e1aa",
+                "v": {
+                  "happened_at": "2026-12-08T10:10:00",
+                  "action": "Done",
+                  "source": "Capture",
+                  "item": "1a000000-0000-4000-8000-000000000001",
+                  "kind": "Task",
+                  "title": "Made up errand",
+                  "course": null,
+                  "due_date": "2026-12-08",
+                  "next_due_date": null,
+                  "usual_date": null,
+                  "reminders": null,
+                  "undoes": null
+                }
+              },
+              "shown": {
+                "s": "1796746200000-0000-77d0e1aa",
+                "v": {
+                  "hidden": false
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000001",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Task"
+                }
+              },
+              "text": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up errand",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "schedule": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-12-08",
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "remind_before": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796746200000-0000-77d0e1aa",
+                "b": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T10:10:00",
+                  "canceled": false
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "items/1a000000-0000-4000-8000-000000000001"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796746260000,
+          "counter": 0
+        }
+      }
+    },
+    {
+      "name": "rule 5: a delete reaches a list with a newer entry here, on the phone",
+      "rule": "5",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796746560000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-000000000051",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          },
+          "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+        },
+        {
+          "t": "list_entries",
+          "u": "4d000000-0000-4000-8000-000000000052",
+          "born": "1796746500000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "list": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "list": "4d000000-0000-4000-8000-000000000051"
+              }
+            },
+            "text": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "text": "Sunscreen"
+              }
+            },
+            "check": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null
+              }
+            },
+            "removed": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "removed_at": null
+              }
+            },
+            "made": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "added_at": "2026-12-08T10:15:00"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-000000000051",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796746200000-0000-3f2a9c1b"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "list_entries",
+            "u": "4d000000-0000-4000-8000-000000000052",
+            "born": "1796746500000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "list": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "list": "4d000000-0000-4000-8000-000000000051"
+                }
+              },
+              "text": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "text": "Sunscreen"
+                }
+              },
+              "check": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "removed": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "removed_at": null
+                }
+              },
+              "made": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "added_at": "2026-12-08T10:15:00"
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-000000000051",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796746500000-0001-00000000",
+                "b": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "name": "Packing"
+                }
+              },
+              "position": {
+                "s": "1796746500000-0001-00000000",
+                "b": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "position": null
+                }
+              },
+              "archived": {
+                "s": "1796746500000-0001-00000000",
+                "b": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "archived_at": null
+                }
+              },
+              "made": {
+                "s": "1796746500000-0001-00000000",
+                "b": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T09:00:00"
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "lists/4d000000-0000-4000-8000-000000000051"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796746560000,
+          "counter": 0
+        }
+      },
+      "why": "The entry is newer than the delete, so the list stays. Every group of the list is stamped again with the merge's stamp, its base the delete, so the PC takes it back too."
+    },
+    {
+      "name": "rule 5: an entry arrives for a list deleted here, on the PC",
+      "rule": "5",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796746560000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-000000000051",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796746200000-0000-3f2a9c1b",
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "list_entries",
+          "u": "4d000000-0000-4000-8000-000000000052",
+          "born": "1796746500000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "list": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "list": "4d000000-0000-4000-8000-000000000051"
+              }
+            },
+            "text": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "text": "Sunscreen"
+              }
+            },
+            "check": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null
+              }
+            },
+            "removed": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "removed_at": null
+              }
+            },
+            "made": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "added_at": "2026-12-08T10:15:00"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-000000000051",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": "1796746200000-0000-3f2a9c1b",
+            "via": null
+          }
+        ],
+        "held": [
+          {
+            "t": "list_entries",
+            "u": "4d000000-0000-4000-8000-000000000052",
+            "waiting_for": "4d000000-0000-4000-8000-000000000051",
+            "record": {
+              "t": "list_entries",
+              "u": "4d000000-0000-4000-8000-000000000052",
+              "born": "1796746500000-0000-77d0e1aa",
+              "gone": null,
+              "g": {
+                "list": {
+                  "s": "1796746500000-0000-77d0e1aa",
+                  "v": {
+                    "list": "4d000000-0000-4000-8000-000000000051"
+                  }
+                },
+                "text": {
+                  "s": "1796746500000-0000-77d0e1aa",
+                  "v": {
+                    "text": "Sunscreen"
+                  }
+                },
+                "check": {
+                  "s": "1796746500000-0000-77d0e1aa",
+                  "v": {
+                    "done": false,
+                    "done_at": null
+                  }
+                },
+                "removed": {
+                  "s": "1796746500000-0000-77d0e1aa",
+                  "v": {
+                    "removed_at": null
+                  }
+                },
+                "made": {
+                  "s": "1796746500000-0000-77d0e1aa",
+                  "v": {
+                    "added_at": "2026-12-08T10:15:00"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "send_back": [],
+        "written": [],
+        "clock": {
+          "wall": 1796746560000,
+          "counter": 0
+        }
+      },
+      "why": "The list is deleted here and its values are gone, so the entry waits in sync_held for it."
+    },
+    {
+      "name": "rule 5: the list comes back stamped again, and the waiting entry goes in",
+      "rule": "5",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747400000,
+      "clock": {
+        "wall": 1796747340000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-000000000051",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796746200000-0000-3f2a9c1b",
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-000000000051",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796746500000-0001-00000000",
+              "b": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796746500000-0001-00000000",
+              "b": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796746500000-0001-00000000",
+              "b": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796746500000-0001-00000000",
+              "b": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "list_entries",
+            "u": "4d000000-0000-4000-8000-000000000052",
+            "born": "1796746500000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "list": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "list": "4d000000-0000-4000-8000-000000000051"
+                }
+              },
+              "text": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "text": "Sunscreen"
+                }
+              },
+              "check": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "removed": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "removed_at": null
+                }
+              },
+              "made": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "added_at": "2026-12-08T10:15:00"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          },
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-000000000051",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796746500000-0001-00000000",
+                "b": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "name": "Packing"
+                }
+              },
+              "position": {
+                "s": "1796746500000-0001-00000000",
+                "b": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "position": null
+                }
+              },
+              "archived": {
+                "s": "1796746500000-0001-00000000",
+                "b": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "archived_at": null
+                }
+              },
+              "made": {
+                "s": "1796746500000-0001-00000000",
+                "b": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T09:00:00"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "list_entries/4d000000-0000-4000-8000-000000000052",
+          "lists/4d000000-0000-4000-8000-000000000051"
+        ],
+        "clock": {
+          "wall": 1796747400000,
+          "counter": 0
+        }
+      },
+      "why": "Held records are tried again after each merge. local_held holds what was waiting before.",
+      "local_held": [
+        {
+          "t": "list_entries",
+          "u": "4d000000-0000-4000-8000-000000000052",
+          "waiting_for": "4d000000-0000-4000-8000-000000000051",
+          "record": {
+            "t": "list_entries",
+            "u": "4d000000-0000-4000-8000-000000000052",
+            "born": "1796746500000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "list": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "list": "4d000000-0000-4000-8000-000000000051"
+                }
+              },
+              "text": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "text": "Sunscreen"
+                }
+              },
+              "check": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "removed": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "removed_at": null
+                }
+              },
+              "made": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "added_at": "2026-12-08T10:15:00"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

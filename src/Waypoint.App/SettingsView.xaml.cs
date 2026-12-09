@@ -43,7 +43,7 @@ public partial class SettingsView : UserControl
         new("classes", "Classes", "class classes schedule course courses term semester days start end time place room travel leave"),
         new("bedtime", "Bedtime", "sleep ready dim wind-down steps name quiet evening routine"),
         new("notes", "Notes and recording", "notes folder obsidian markdown files record recording class lecture"),
-        new("ai", "AI", "ai claude model openai gemini ollama lm studio openrouter anthropic api key provider mcp"),
+        new("ai", "AI", "ai claude model openai gemini ollama lm studio openrouter anthropic api key mcp apps claude desktop claude code chatgpt model context protocol tools snippet"),
         new("discord", "Discord", "bot token user id channel capture alerts budget test message phone"),
         new("connections", "Connections", "calendar feed ics course link alert email outlook app id payment app repayment forwarded"),
         new("budget", "Budget", "bank sync teller link bank card checking savings balance certificate teller.zip application id"),
@@ -555,6 +555,7 @@ public partial class SettingsView : UserControl
         _loading = true;
         OfferRecordOn.IsChecked = Waypoint.Core.Recording.ClassStartOffer.IsOn(_database.GetPreference(Waypoint.Core.Recording.ClassStartOffer.Preference));
         _loading = false;
+        LoadAiApps();
         LoadClasses();
         LoadDiscord();
         if (!_feedEdits.Edited)

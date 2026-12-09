@@ -12,6 +12,7 @@ using System.Windows.Threading;
 using Waypoint.Core;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
+using Waypoint.Core.Mcp;
 using Waypoint.Core.Remote;
 
 namespace Waypoint.App;
@@ -35,8 +36,12 @@ public partial class HistoryView : UserControl
         (HistoryFilter.Past, "Past"),
     ];
 
+    /// <summary>The view of what AI apps changed, shown only when this PC keeps that log.</summary>
+    private const string AiAppsKey = "AiApps";
+
     private readonly RefreshGate _gate = new();
     private IHistoryData? _history;
+    private IAppChanges? _appChanges;
     private Action _changed = null!;
     private bool _menuOpen;
 
@@ -79,10 +84,31 @@ public partial class HistoryView : UserControl
         _changed = changed;
 
         Column.Connect(history, ViewKey);
-        Column.SetEntries(Views.Select(view => new ColumnEntry(view.Filter.ToString(), view.Label)).ToList());
+        SetViews();
         Column.SelectionChanged += _ => ShowSoon();
         Column.SearchChanged += _ => ShowSoon();
         Scroll.LostKeyboardFocus += (_, _) => Work.Show(Refresh);
+    }
+
+    /// <summary>
+    /// Adds the AI apps view, where each change an AI app made through Waypoint's tools can be undone. Only a PC that
+    /// keeps its data itself has that log.
+    /// </summary>
+    internal void ConnectAppChanges(IAppChanges changes)
+    {
+        _appChanges = changes;
+        SetViews();
+    }
+
+    private void SetViews()
+    {
+        var views = Views.Select(view => new ColumnEntry(view.Filter.ToString(), view.Label)).ToList();
+        if (_appChanges is not null)
+        {
+            views.Add(new ColumnEntry(AiAppsKey, "AI apps"));
+        }
+
+        Column.SetEntries(views);
     }
 
     public void Refresh() => Refresh(force: false);
@@ -117,11 +143,18 @@ public partial class HistoryView : UserControl
         }
 
         var filter = Filter;
-        PageTitle.Text = filter == HistoryFilter.All ? "History" : Views.First(view => view.Filter == filter).Label;
+        var aiApps = Column.SelectedKey == AiAppsKey && _appChanges is not null;
+        PageTitle.Text = aiApps ? "AI apps" : filter == HistoryFilter.All ? "History" : Views.First(view => view.Filter == filter).Label;
 
-        var rows = _history.SearchHistory(Column.SearchText, Shown, filter).Select(found => new HistoryRow(found.Entry, found.CanReopen)).ToList();
+        var rows = aiApps
+            ? _appChanges!.GetAppChanges(Shown * 5)
+                .Select(found => (IRow)new AppChangeRow(found.Change, found.CanUndo))
+                .Where(row => row.Title.Contains(Column.SearchText.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Take(Shown)
+                .ToList()
+            : _history.SearchHistory(Column.SearchText, Shown, filter).Select(found => (IRow)new HistoryRow(found.Entry, found.CanReopen)).ToList();
         // The empty line names the search, so it changes with the words even when nothing is found either way.
-        var signature = $"{filter}\n{(rows.Count == 0 ? Column.SearchText.Trim() : "")}\n{string.Join('\n', rows.Select(row => $"{row.Entry.Id}\t{row.Title}\t{row.Details}\t{row.BoxVisibility}"))}";
+        var signature = $"{(aiApps ? AiAppsKey : filter)}\n{(rows.Count == 0 ? Column.SearchText.Trim() : "")}\n{string.Join('\n', rows.Select(row => $"{row.Key}\t{row.Title}\t{row.Details}\t{row.BoxVisibility}"))}";
         if (!_gate.ShouldRebuild(signature, busy: !force && Scroll.IsKeyboardFocusWithin))
         {
             LetFocusAfterGo();
@@ -138,7 +171,9 @@ public partial class HistoryView : UserControl
             }
         }
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Text = EmptyText(filter, Column.SearchText);
+        Empty.Text = aiApps && Column.SearchText.Trim().Length == 0
+            ? "Changes AI apps make through Waypoint's tools show up here, where each one can be undone."
+            : EmptyText(filter, Column.SearchText);
     }
 
     /// <summary>What an empty view says: what would show up there, or, for a search, where else the thing might be.</summary>
@@ -160,14 +195,25 @@ public partial class HistoryView : UserControl
         };
     }
 
-    private void OnRowUnchecked(object sender, RoutedEventArgs e) => Reopen((HistoryRow)((CheckBox)sender).DataContext);
+    private void OnRowUnchecked(object sender, RoutedEventArgs e)
+    {
+        switch (((CheckBox)sender).DataContext)
+        {
+            case HistoryRow row:
+                Reopen(row);
+                break;
+            case AppChangeRow change:
+                Undo(change);
+                break;
+        }
+    }
 
     private void OnRowMenuOpening(object sender, ContextMenuEventArgs e)
     {
         e.Handled = true;
         var element = (FrameworkElement)sender;
         _menuOpen = true;
-        RowMenu.Open(element, e, MenuFor((HistoryRow)element.DataContext, element.IsKeyboardFocusWithin), () => _menuOpen = false);
+        RowMenu.Open(element, e, MenuFor((IRow)element.DataContext, element.IsKeyboardFocusWithin), () => _menuOpen = false);
     }
 
     /// <summary>The ⋯ on a row opens the same menu as a right-click, under the button.</summary>
@@ -175,16 +221,17 @@ public partial class HistoryView : UserControl
     {
         var button = (FrameworkElement)sender;
         _menuOpen = true;
-        RowMenu.Open(button, PlacementMode.Bottom, MenuFor((HistoryRow)button.DataContext, refocus: true), () => _menuOpen = false);
+        RowMenu.Open(button, PlacementMode.Bottom, MenuFor((IRow)button.DataContext, refocus: true), () => _menuOpen = false);
     }
 
     /// <summary>Delete on a row's box or ⋯ takes it out of History, as the menu's Delete does, with Undo.</summary>
     private void OnRowKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None && e.OriginalSource is ButtonBase)
+        if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None && e.OriginalSource is ButtonBase
+            && ((FrameworkElement)sender).DataContext is HistoryRow row)
         {
             e.Handled = true;
-            Delete((HistoryRow)((FrameworkElement)sender).DataContext, refocus: true);
+            Delete(row, refocus: true);
         }
     }
 
@@ -240,9 +287,21 @@ public partial class HistoryView : UserControl
         }
     }
 
-    private List<RowMenuEntry> MenuFor(HistoryRow row, bool refocus)
+    private List<RowMenuEntry> MenuFor(IRow shown, bool refocus)
     {
         var entries = new List<RowMenuEntry>();
+        if (shown is AppChangeRow change)
+        {
+            if (change.CanUndo)
+            {
+                entries.Add(new("Undo", () => Undo(change)));
+            }
+
+            entries.Add(new("Copy title", () => RowMenu.Copy(change.Change.Title)));
+            return entries;
+        }
+
+        var row = (HistoryRow)shown;
         if (row.CanReopen)
         {
             entries.Add(new("Reopen", () => Reopen(row)));
@@ -298,6 +357,20 @@ public partial class HistoryView : UserControl
         _changed();
     }
 
+    /// <summary>Undoes what an AI app did, if it still stands as the app left it, and says how that went.</summary>
+    private async void Undo(AppChangeRow row)
+    {
+        var (ok, said) = await Change(() => _appChanges!.UndoAppChange(row.Change.Id, DateTime.Now));
+        _gate.Invalidate();
+        if (ok)
+        {
+            Bar.Show(said);
+        }
+
+        ShowAfterChanges();
+        _changed();
+    }
+
     /// <summary>
     /// Runs a change, off the window's thread in server mode, after the page's earlier changes. If the server is away,
     /// or too slow to answer, the page says so and nothing else happens.
@@ -322,9 +395,55 @@ public partial class HistoryView : UserControl
         }
     }
 
-    private sealed class HistoryRow(HistoryEntry entry, bool canReopen)
+    /// <summary>What a row shows, so History's rows and the AI apps rows share one look.</summary>
+    private interface IRow
+    {
+        string Key { get; }
+
+        string Title { get; }
+
+        string Details { get; }
+
+        Visibility BoxVisibility { get; }
+    }
+
+    /// <summary>
+    /// One change an AI app made. Its box is checked while the change stands, and unchecking it undoes the change.
+    /// It isn't struck through, since it isn't something finished.
+    /// </summary>
+    private sealed class AppChangeRow(AppChange change, bool canUndo) : IRow
+    {
+        public AppChange Change => change;
+
+        public bool CanUndo => canUndo;
+
+        public string Key => $"app{change.Id}";
+
+        public Visibility BoxVisibility => canUndo ? Visibility.Visible : Visibility.Hidden;
+
+        public TextDecorationCollection? Strike => null;
+
+        public string Title => change.Describe();
+
+        public string BoxTip => "Uncheck to undo this";
+
+        public string ReopenName => $"Undo: {Title}";
+
+        public string MenuName => $"More for {Title}, {Details}";
+
+        public string Details =>
+            $"{(change.UndoneAt is not null ? "Undone. " : "")}From {change.Client ?? "an AI app"}, {change.At.ToString("MMM d, h:mm tt", CultureInfo.InvariantCulture)}";
+
+        public override string ToString() => $"{Title}, {Details}";
+    }
+
+    private sealed class HistoryRow(HistoryEntry entry, bool canReopen) : IRow
     {
         public HistoryEntry Entry => entry;
+
+        public string Key => entry.Id.ToString(CultureInfo.InvariantCulture);
+
+        public string BoxTip => "Uncheck to put it back on To do";
 
         public bool CanReopen => canReopen;
 

@@ -1,0 +1,78 @@
+{
+  "about": [
+    "Pairing and other byte layouts (docs/sync-design.md 2.2 to 2.4, 2.7 rule 6). Every key here is made up. Never use them for anything real.",
+    "Binary values are hex here, and base64url without padding in the QR and in messages. Text is UTF-8.",
+    "A device id is 16 bytes, written as 32 lowercase hex characters everywhere. Its first 8 hex characters are the device part of its stamps.",
+    "verifier = SHA-256(\"waypoint device v1\" then the device key), plain concatenation.",
+    "fields(...) = each part as a 4-byte big-endian length, then its bytes.",
+    "proof = HMAC-SHA256(pairing key, fields(\"waypoint pair v1 phone\", pairing id, group id, fingerprint, device id, verifier)). The PC's answer is the same with \"waypoint pair v1 pc\".",
+    "groupHash = the first 8 hex characters of SHA-256(\"waypoint group v1\" then the group id), plain concatenation. It's the mDNS TXT g=.",
+    "fingerprint = SHA-256 of the certificate's DER bytes. The certificate here is a made-up self-signed ECDSA P-256 one, CN=Waypoint, made with openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -days 36500 -subj /CN=Waypoint -set_serial 1. Its private key was thrown away.",
+    "noteCopyUid = the first 16 bytes of SHA-256(fields(\"waypoint note copy v1\", note uid, losing stamp)), with the version nibble of byte 6 set to 8 and the top bits of byte 8 to the RFC 4122 variant, written 8-4-4-4-12 in lower case.",
+    "typed: the typed pairing code (see qr.json). Its 10 bytes give key = SHA-256(fields(\"waypoint typed code v1 key\", code)), id = the first 8 bytes of SHA-256(fields(\"waypoint typed code v1 id\", code)), and find = the first 8 hex characters of SHA-256(fields(\"waypoint typed code v1 find\", code)), the mDNS TXT t= while the code is live. Its proofs are the QR's with that key and id, and an empty group id, since the phone doesn't know the group yet.",
+    "Worked out with a throwaway Python script using hashlib and hmac, outside the repo. The verifier, the phone proof and the fingerprint were checked again with openssl dgst."
+  ],
+  "deviceKey": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "pairingKey": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+  "pairingId": "0102030405060708",
+  "groupId": "101112131415161718191a1b1c1d1e1f",
+  "deviceId": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+  "certificate": "3082016930820110a003020102020101300a06082a8648ce3d04030230133111300f06035504030c08576179706f696e743020170d3236313230383233353433305a180f32313236313131343233353433305a30133111300f06035504030c08576179706f696e743059301306072a8648ce3d020106082a8648ce3d03010703420004e2cbfb7206930899633cb94fde3b949b7860dc430fbbb4b2193afa74c204a7ca9a6e0eea03d4395a2006dd829ca61cc484846b58d36b948a546936a892cc20c7a3533051301d0603551d0e04160414f2970fd0979e7eb126d37cc959364613656404c7301f0603551d23041830168014f2970fd0979e7eb126d37cc959364613656404c7300f0603551d130101ff040530030101ff300a06082a8648ce3d04030203470030440220210f41d4d917a27e42e8a973e392c3d9ab919d28b1f2021e976474bdc42cc0ca02201133bb47310f6afdf1ae0b941213122403767df4de0a11b26e60eed633f1e8f4",
+  "expect": {
+    "verifier": "92c792437ec0fe81d5e5748a23c8f7d0bf53ba34265d6957563b1ed4bc2acabb",
+    "verifierBase64Url": "kseSQ37A_oHV5XSKI8j30L9TujQmXWlXVjse1Lwqyrs",
+    "fingerprint": "5002eaa49ca3f39c0498ccbfeb859856f3e5445d8aaf531dbdcd04e1285f0aa3",
+    "fingerprintBase64Url": "UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM",
+    "pairingKeyBase64Url": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+    "pairingIdBase64Url": "AQIDBAUGBwg",
+    "groupIdBase64Url": "EBESExQVFhcYGRobHB0eHw",
+    "deviceKeyBase64Url": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "stampDevice": "77d0e1aa",
+    "groupHash": "58c16266",
+    "phoneMessage": "00000016776179706f696e7420706169722076312070686f6e6500000008010203040506070800000010101112131415161718191a1b1c1d1e1f000000205002eaa49ca3f39c0498ccbfeb859856f3e5445d8aaf531dbdcd04e1285f0aa30000001077d0e1aa2b3c4d5e8f60718293a4b5c60000002092c792437ec0fe81d5e5748a23c8f7d0bf53ba34265d6957563b1ed4bc2acabb",
+    "phoneProof": "767ea8ffd59aa2a7df58ba514a46342dc83709ad6d115897f978a6063ac17177",
+    "pcMessage": "00000013776179706f696e74207061697220763120706300000008010203040506070800000010101112131415161718191a1b1c1d1e1f000000205002eaa49ca3f39c0498ccbfeb859856f3e5445d8aaf531dbdcd04e1285f0aa30000001077d0e1aa2b3c4d5e8f60718293a4b5c60000002092c792437ec0fe81d5e5748a23c8f7d0bf53ba34265d6957563b1ed4bc2acabb",
+    "pcAnswer": "6516aae0d52185652fab02c17475765d6d24f636fbe3e80b8a6e4b1344ea3653"
+  },
+  "fields": [
+    {
+      "parts": [],
+      "hex": ""
+    },
+    {
+      "parts": [
+        "",
+        "61"
+      ],
+      "hex": "000000000000000161"
+    },
+    {
+      "parts": [
+        "0102"
+      ],
+      "hex": "000000020102"
+    }
+  ],
+  "noteCopies": [
+    {
+      "uid": "c1000000-0000-4000-8000-000000000001",
+      "stamp": "1796745960000-0000-3f2a9c1b",
+      "expect": "03640784-4bf9-8410-b6cd-c72ff38338e7"
+    },
+    {
+      "uid": "c1000000-0000-4000-8000-000000000001",
+      "stamp": "1796745960000-0000-77d0e1aa",
+      "expect": "39d6c993-51ae-82bd-ae66-634c3421b20c"
+    }
+  ],
+  "typed": {
+    "code": "0f1e2d3c4b5a69788796",
+    "shown": "1WF2-TF2B-B9MQ-H1WP",
+    "key": "5d7752d5a6e4f417fbd2f9033d0586d1371f1294cc53ee43e44d70650a1de617",
+    "id": "578fd242420ea801",
+    "find": "1449646c",
+    "phoneMessage": "00000016776179706f696e7420706169722076312070686f6e6500000008578fd242420ea80100000000000000205002eaa49ca3f39c0498ccbfeb859856f3e5445d8aaf531dbdcd04e1285f0aa30000001077d0e1aa2b3c4d5e8f60718293a4b5c60000002092c792437ec0fe81d5e5748a23c8f7d0bf53ba34265d6957563b1ed4bc2acabb",
+    "phoneProof": "a266be78a67fcc605c8616975f0e8675355d8166b04106e891965b6027078744",
+    "pcAnswer": "a152660765618b2f6f81f2ceac5cd2f2def6c06e981873485ef0ef40b67f4a05"
+  }
+}
