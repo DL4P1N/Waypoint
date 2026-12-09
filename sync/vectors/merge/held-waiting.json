@@ -1,0 +1,431 @@
+{
+  "about": [
+    "Records that wait in sync_held (docs/sync-design.md 1.5 and 2.6), in the same form as the other merge files.",
+    "waiting_for is what a record waits for: the uid of a parent that isn't here yet, or value:<field> for a field sync/schema.json says is required, has no default, and this app keeps in its own table, when the record has no value for it. Such a record is only in held, not in records, and is tried again after each merge.",
+    "A waiting record that comes in again is put together with the copy it waited as, group by group, before the merge, so the newer stamp wins whichever copy holds it.",
+    "A field the sender has no column for is read as its default (History's source as Capture) to pick the table a reference points into.",
+    "Every expected value was worked out by hand from the rules; a throwaway script outside the repo only wrote the JSON and the stamps."
+  ],
+  "cases": [
+    {
+      "name": "a phone done for an item the pc doesn't have yet waits for the item",
+      "rule": "held",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "item_history",
+          "u": "6e000000-0000-4000-8000-000000000104",
+          "born": "1796754602000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796754602000-0000-77d0e1aa",
+              "v": {
+                "happened_at": "2026-12-09T09:00:00",
+                "action": "Done",
+                "item": "1a000000-0000-4000-8000-000000000101",
+                "kind": "Task",
+                "title": "Made up dishes",
+                "due_date": "2026-12-09",
+                "next_due_date": null,
+                "usual_date": null,
+                "reminders": null,
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796754602000-0000-77d0e1aa",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [],
+        "held": [
+          {
+            "t": "item_history",
+            "u": "6e000000-0000-4000-8000-000000000104",
+            "waiting_for": "1a000000-0000-4000-8000-000000000101",
+            "record": {
+              "t": "item_history",
+              "u": "6e000000-0000-4000-8000-000000000104",
+              "born": "1796754602000-0000-77d0e1aa",
+              "gone": null,
+              "g": {
+                "entry": {
+                  "s": "1796754602000-0000-77d0e1aa",
+                  "v": {
+                    "happened_at": "2026-12-09T09:00:00",
+                    "action": "Done",
+                    "item": "1a000000-0000-4000-8000-000000000101",
+                    "kind": "Task",
+                    "title": "Made up dishes",
+                    "due_date": "2026-12-09",
+                    "next_due_date": null,
+                    "usual_date": null,
+                    "reminders": null,
+                    "undoes": null
+                  }
+                },
+                "shown": {
+                  "s": "1796754602000-0000-77d0e1aa",
+                  "v": {
+                    "hidden": false
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "send_back": [],
+        "written": [],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "The phone has no source column, so its History row leaves it out. The PC reads it as its default, Capture, so the row points at items/1a000000-0000-4000-8000-000000000101, which isn't here: it waits for it rather than stopping the merge."
+    },
+    {
+      "name": "an item without its title waits for a copy that has it, on the pc",
+      "rule": "held",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000102",
+          "born": "1796754605000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754605000-0000-77d0e1aa",
+              "v": {
+                "kind": "Task"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [],
+        "held": [
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000102",
+            "waiting_for": "value:title",
+            "record": {
+              "t": "items",
+              "u": "1a000000-0000-4000-8000-000000000102",
+              "born": "1796754605000-0000-77d0e1aa",
+              "gone": null,
+              "g": {
+                "kind": {
+                  "s": "1796754605000-0000-77d0e1aa",
+                  "v": {
+                    "kind": "Task"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "send_back": [],
+        "written": [],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "title is required and has no default, so neither app can keep the item in its own table without it. It waits as value:title, only in held, and is tried again after each merge."
+    },
+    {
+      "name": "an item without its title waits for a copy that has it, on the phone",
+      "rule": "held",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000102",
+          "born": "1796754605000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754605000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [],
+        "held": [
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000102",
+            "waiting_for": "value:title",
+            "record": {
+              "t": "items",
+              "u": "1a000000-0000-4000-8000-000000000102",
+              "born": "1796754605000-0000-3f2a9c1b",
+              "gone": null,
+              "g": {
+                "kind": {
+                  "s": "1796754605000-0000-3f2a9c1b",
+                  "v": {
+                    "kind": "Task"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "send_back": [],
+        "written": [],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "title is required and has no default, so neither app can keep the item in its own table without it. It waits as value:title, only in held, and is tried again after each merge."
+    },
+    {
+      "name": "a waiting record and a later copy of it are put together by stamps, on the pc",
+      "rule": "held",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "local_held": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000103",
+          "waiting_for": "value:title",
+          "record": {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000103",
+            "born": "1796754610000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754620000-0000-77d0e1aa",
+                "v": {
+                  "kind": "Deadline"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000103",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754615000-0000-77d0e1aa",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796754615000-0000-77d0e1aa",
+              "v": {
+                "title": "Made up groceries",
+                "body": null,
+                "edited_at": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000103",
+            "born": "1796754610000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754620000-0000-77d0e1aa",
+                "v": {
+                  "kind": "Deadline"
+                }
+              },
+              "text": {
+                "s": "1796754615000-0000-77d0e1aa",
+                "v": {
+                  "title": "Made up groceries",
+                  "body": null,
+                  "edited_at": null
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "items/1a000000-0000-4000-8000-000000000103"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "The copy brings the title, so the item goes in. It waited with kind stamped :20, newer than the copy's :15, so Deadline stays: a waiting record keeps its stamps, and a copy wins or loses group by group. Taken together with what waited, it counts as come from the peer."
+    },
+    {
+      "name": "a waiting record and a later copy of it are put together by stamps, on the phone",
+      "rule": "held",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "local_held": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000103",
+          "waiting_for": "value:title",
+          "record": {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000103",
+            "born": "1796754610000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Deadline"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000103",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754615000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796754615000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up groceries",
+                "body": null,
+                "edited_at": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "1a000000-0000-4000-8000-000000000103",
+            "born": "1796754610000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Deadline"
+                }
+              },
+              "text": {
+                "s": "1796754615000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up groceries",
+                  "body": null,
+                  "edited_at": null
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "items/1a000000-0000-4000-8000-000000000103"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "The copy brings the title, so the item goes in. It waited with kind stamped :20, newer than the copy's :15, so Deadline stays: a waiting record keeps its stamps, and a copy wins or loses group by group. Taken together with what waited, it counts as come from the peer."
+    }
+  ]
+}
