@@ -22,4 +22,9 @@
     <ProjectReference Include="..\..\src\Waypoint.Core\Waypoint.Core.csproj" />
   </ItemGroup>
 
+  <!-- The sync contract shared with the phone app, read from the repo by the sync tests. -->
+  <ItemGroup>
+    <None Include="..\..\sync\**\*.json" LinkBase="sync" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
