@@ -98,6 +98,107 @@ public sealed class CalendarFeedSyncTests : IDisposable
         Assert.NotNull(sync.LastError);
     }
 
+    /// <summary>Answers with whatever the test says, and keeps the requests to look at.</summary>
+    private sealed class CountingFeed(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return Task.FromResult(answer(request));
+        }
+    }
+
+    [Fact]
+    public async Task A_zoned_event_shows_and_a_repeating_one_waits_for_calendar_links()
+    {
+        var feed = string.Join(
+            "\r\n",
+            "BEGIN:VCALENDAR",
+            "BEGIN:VEVENT",
+            $"DTSTART;VALUE=DATE:{Tomorrow:yyyyMMdd}",
+            "RRULE:FREQ=WEEKLY;COUNT=3",
+            "UID:club",
+            "SUMMARY:Made-up club",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            $"DTSTART;TZID=America/Chicago:{Tomorrow:yyyyMMdd}T120000",
+            "UID:lunch",
+            "SUMMARY:Made-up lunch",
+            "END:VEVENT",
+            "END:VCALENDAR",
+            "");
+
+        await Sync(() => feed).SyncAsync();
+
+        // The single feed shows every row as something due, so a weekly club would fill To do.
+        Assert.Equal(["Made-up lunch"], Titles());
+    }
+
+    [Fact]
+    public async Task The_feed_is_read_when_due_and_waits_longer_after_each_failure()
+    {
+        var now = DateTimeOffset.Now;
+        var status = HttpStatusCode.OK;
+        var calendar = new CountingFeed(_ => status == HttpStatusCode.OK
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Feed("Quiz")) }
+            : new HttpResponseMessage(status));
+        var sync = new CalendarFeedSync(new HttpClient(calendar), _database, "https://example.test/feed.ics", () => now);
+
+        await sync.SyncIfDueAsync();
+        await sync.SyncIfDueAsync();
+        Assert.Single(calendar.Requests);
+
+        now = now.AddHours(1);
+        status = HttpStatusCode.NotFound;
+        await sync.SyncIfDueAsync();
+        Assert.Equal(2, calendar.Requests.Count);
+        Assert.Equal("The link was not found (404).", sync.LastError);
+        Assert.Equal(["Quiz"], Titles());
+
+        now = now.AddHours(1);
+        await sync.SyncIfDueAsync();
+        Assert.Equal(3, calendar.Requests.Count);
+
+        // Two failures in a row: the next read waits two hours.
+        now = now.AddHours(1);
+        await sync.SyncIfDueAsync();
+        Assert.Equal(3, calendar.Requests.Count);
+
+        now = now.AddHours(1);
+        status = HttpStatusCode.OK;
+        await sync.SyncIfDueAsync();
+        Assert.Equal(4, calendar.Requests.Count);
+        Assert.Null(sync.LastError);
+    }
+
+    [Fact]
+    public async Task An_unchanged_feed_is_asked_for_with_its_etag_until_a_new_day_starts()
+    {
+        var now = DateTimeOffset.Now;
+        var calendar = new CountingFeed(request =>
+        {
+            if (request.Headers.Contains("If-None-Match"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotModified);
+            }
+
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Feed("Quiz")) };
+            response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"v1\"");
+            return response;
+        });
+        var sync = new CalendarFeedSync(new HttpClient(calendar), _database, "https://example.test/feed.ics", () => now);
+
+        await sync.SyncAsync();
+        await sync.SyncAsync();
+        now = now.AddDays(1);
+        await sync.SyncAsync();
+
+        Assert.Equal([false, true, false], calendar.Requests.Select(request => request.Headers.Contains("If-None-Match")));
+        Assert.Equal(["Quiz"], Titles());
+    }
+
     [Fact]
     public void Past_events_are_hidden()
     {

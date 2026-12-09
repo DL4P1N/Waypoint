@@ -18,6 +18,7 @@ Everything here is made up: no real courses, schools, employers, people or place
 - **C#.** `Waypoint.Core.csproj` packs `runtime/*.json` as resources, read with `SharedCalendarFiles.Read`.
   `Calendar/EventGuesser.cs` is the reference guesser. `tests/Waypoint.Core.Tests` copies this whole folder next to
   the tests, and `SharedCalendarFilesTests` checks every file's shape and runs every guess vector.
+  `Calendar/IcsParser.cs` reads calendars, and `IcsVectorTests` runs it over every ICS fixture.
 - **Kotlin.** Add `../../shared/calendar/runtime` as an assets folder and read `../../shared/calendar/tests/...` from
   JVM unit tests, with one test per vector.
 - **Changing anything.** A change to `rules.json` or to either guesser lands with its vector changes, and both test
@@ -112,9 +113,26 @@ confidence follows. A user rule's guess is its type.
     the start's date in the device zone, and `endDate` is null. All-day: `start` and `end` are null, `date` is the
     day, and `endDate` is exclusive (one day when there's no DTEND).
   - `location`, `description`. A backslash-escaped newline is a space in SUMMARY and LOCATION, and a line break in
-    DESCRIPTION.
+    DESCRIPTION. Both are trimmed, and an empty one is null.
   - `repeats`: true for every occurrence of a series (RRULE, RDATE or RECURRENCE-ID).
   - `note` (optional): why, by hand.
+
+### Choices both parsers make
+
+The vectors pin most of these down. Where they don't, the C# and Kotlin parsers still make the same choice:
+
+- A changed occurrence (RECURRENCE-ID) replaces the series occurrence at the same instant. When there is none, its
+  key is the RECURRENCE-ID written in the series' own form. It is read from its own lines only: with no DTEND or
+  DURATION it has no length, and it borrows no title or place from the series.
+- COUNT counts the rule's occurrences before EXDATE takes any away.
+- An X-WR-TIMEZONE that isn't known is listed in `unknownZones`, before any unknown TZID.
+- DURATION days follow the wall clock in the event's zone (P1D across a clock change is 23 or 25 hours). DTEND gives
+  the real elapsed time between DTSTART and DTEND.
+- With the same UID twice and no RECURRENCE-ID, the first one is the event. An event with no UID gets
+  `no-uid-{its place in the file}-{its DTSTART}`.
+- END:VEVENT ends the event even when a block inside it, such as a VALARM, was never closed.
+- Weekly detection (`seenWeekly`) groups events without an RRULE by title stem, weekday and local start time, and
+  needs 3 dates in a row a week apart.
 
 ## windows-zones.json
 
