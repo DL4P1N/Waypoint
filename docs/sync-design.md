@@ -339,6 +339,24 @@ Expenses are already `items` kind Expense with the `money` group.
   bank again). The PC then stops fetching. Sync never carries the credentials, so a lost phone or a leaked sync key
   can never reach the bank.
 
+**As built (2026-12-09).** Phase 3 is in `sync/schema.json` and `sync/vectors/wire/budget.json`:
+
+- 14 budget tables sync with the PC's columns, and the phone has a table for each. Categories, accounts and
+  merchant rules join by name (any case). `checking_activity`, `card_payments` and `import_matches` join by
+  `import_key` instead of a uid `imp:<import_key>`: the same bank row read twice is still one record, with the uids
+  sync already gives. `pay_deposits` joins by label and due date, `pay_calendar` by paycheck and date, and
+  `net_worth_snapshots` by day.
+- A purchase is still `items` kind Expense. On the phone it routes to its own `expenses` table, so To do never sees
+  it. The `money` group gained `account`: the PC keeps it as the capture's text after "Imported: ", and card balances
+  count a card's own purchases by it.
+- On the phone, `import_matches.item_uid` keeps the purchase's uid itself, since a purchase isn't in the phone's
+  `items`. A reference column of type TEXT holds a uid.
+- The synced preference keys gained `monthly_budget_cents` and the four `savings_goal_` keys. `teller_setup` and
+  `pay_proposal` never sync.
+- `repayments`, the payment app's emails, stay on the PC, and so does `bank-profiles.json`. Without it the phone
+  shows an account's own name as a purchase's source and moves no savings from checking rows.
+- The phone's Budget math is a port of the PC's, checked by `shared/budget/vectors.json`, which both apps run.
+
 ---
 
 ## 2. Protocol
