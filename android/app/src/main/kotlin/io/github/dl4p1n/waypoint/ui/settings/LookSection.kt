@@ -61,6 +61,7 @@ object CardSoundWords {
   const val ANDROID_PICKS = "Android plays the sound, and you can pick which one in Android's settings for Reminders."
   const val ANDROID_OFF = "Android has the sound for Reminders turned off, so cards stay quiet until it's turned back on there."
   const val OPEN = "Open Android's settings for Reminders"
+  const val QUIET = "Cards still show, without a sound."
 }
 
 /**
@@ -125,8 +126,10 @@ fun LookSection(
         TickBox(sound, pressed = pressed)
         Text(CardSoundWords.PLAY, style = MaterialTheme.typography.bodyLarge, color = WaypointTheme.colors.text)
       }
-      Note(if (sound && !channelSound) CardSoundWords.ANDROID_OFF else CardSoundWords.ANDROID_PICKS)
-      LinkButton(CardSoundWords.OPEN, openChannel, Modifier.offset(x = (-12).dp).testTag(LookTags.CHANNEL))
+      if (sound) {
+        Note(if (channelSound) CardSoundWords.ANDROID_PICKS else CardSoundWords.ANDROID_OFF)
+        LinkButton(CardSoundWords.OPEN, openChannel, Modifier.offset(x = (-12).dp).testTag(LookTags.CHANNEL))
+      } else Note(CardSoundWords.QUIET)
     }
   }
 }
