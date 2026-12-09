@@ -35,6 +35,8 @@ data class ItemEntity(
   @ColumnInfo(name = "remind_before") val remindBefore: Int? = null,
   /** The user's own To do filter it's filed under (todo_filters.id), or null for Personal. */
   @ColumnInfo(name = "filter_id") val filterId: Long? = null,
+  /** A repeating reminder marked as a dose, answered with Took it (see core/Doses). */
+  @ColumnInfo(defaultValue = "0") val dose: Boolean = false,
   /** Lasting id for sync. Leave it "" and the database makes one; see Sync. */
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   /** When this row last changed, in UTC. Leave it "" and the database stamps it; see Sync. */
@@ -59,6 +61,7 @@ data class ItemEntity(
       parentItemId = parentItemId,
       remindBeforeMinutes = remindBefore,
       filterId = filterId,
+      dose = dose,
     )
 
   companion object {
@@ -81,6 +84,7 @@ data class ItemEntity(
         parentItemId = item.parentItemId,
         remindBefore = item.remindBeforeMinutes,
         filterId = item.filterId,
+        dose = item.dose,
       )
   }
 }

@@ -93,9 +93,24 @@ object SyncTriggers {
 
   private fun held(s: String, uid: String, grp: String) = "(SELECT held FROM sync_fields WHERE table_name = '$s' AND uid = $uid AND grp = $grp)"
 
-  private fun stampGroup(s: String, uid: String, grp: String, condition: String) =
-    "INSERT OR REPLACE INTO sync_fields (table_name, uid, grp, stamp, base, held) " +
-      "SELECT '$s', $uid, '$grp', $STAMP, ${base(s, uid, "'$grp'")}, ${held(s, uid, "'$grp'")} WHERE $condition;"
+  /**
+   * Stamps a group: its row in sync_fields moves to the new stamp with its base, or is made. No statement in a
+   * trigger has a conflict clause of its own, since the statement that fired it overrides one, and Room's @Update
+   * fires with UPDATE OR ABORT, so a replace or an ignore there would abort on a row that's already there.
+   */
+  private fun stampGroup(s: String, uid: String, grp: String, condition: String): String {
+    val row = "table_name = '$s' AND uid = $uid AND grp = '$grp'"
+    return "UPDATE sync_fields SET base = CASE WHEN substr(stamp, 20) = (SELECT device FROM sync_clock) THEN base ELSE stamp END, " +
+      "stamp = $STAMP WHERE $row AND ($condition); " +
+      "INSERT INTO sync_fields (table_name, uid, grp, stamp, base, held) " +
+      "SELECT '$s', $uid, '$grp', $STAMP, ${base(s, uid, "'$grp'")}, ${held(s, uid, "'$grp'")} " +
+      "WHERE ($condition) AND NOT EXISTS (SELECT 1 FROM sync_fields WHERE $row);"
+  }
+
+  /** Makes a record's sync_rows row when it has none (see [stampGroup] for why it's written this way). */
+  private fun bornIfNew(s: String, uid: String) =
+    "INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) SELECT '$s', $uid, $STAMP, $STAMP, NULL, $SEQ, NULL " +
+      "WHERE NOT EXISTS (SELECT 1 FROM sync_rows WHERE table_name = '$s' AND uid = $uid);"
 
   private fun goneOf(s: String, uid: String) = "(SELECT gone FROM sync_rows WHERE table_name = '$s' AND uid = $uid)"
 
@@ -116,13 +131,14 @@ object SyncTriggers {
     val birth =
       TICK +
         t.groups.keys.joinToString("") { stampGroup(s, "NEW.uid", it, known) } +
-        "INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) " +
-        "SELECT '$s', NEW.uid, COALESCE((SELECT born FROM sync_rows WHERE table_name = '$s' AND uid = NEW.uid), $STAMP), $STAMP, $bornGone, $SEQ, NULL;"
+        "UPDATE sync_rows SET hlc = $STAMP, gone = $bornGone, seq = $SEQ, via = NULL WHERE table_name = '$s' AND uid = NEW.uid; " +
+        "INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) SELECT '$s', NEW.uid, $STAMP, $STAMP, $bornGone, $SEQ, NULL " +
+        "WHERE NOT EXISTS (SELECT 1 FROM sync_rows WHERE table_name = '$s' AND uid = NEW.uid);"
     // When a row comes back from a delete, every group is stamped, so it's brought back whole on the other device.
     val reviving = "${goneOf(s, "NEW.uid")} IS NOT NULL"
     val change =
       TICK +
-        "INSERT OR IGNORE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) SELECT '$s', NEW.uid, $STAMP, $STAMP, NULL, $SEQ, NULL;" +
+        bornIfNew(s, "NEW.uid") +
         changed.entries.joinToString("") { (grp, cond) -> stampGroup(s, "NEW.uid", grp, "($cond) OR $reviving") } +
         "UPDATE sync_rows SET hlc = $STAMP, seq = $SEQ, via = NULL, gone = NULL WHERE table_name = '$s' AND uid = NEW.uid;"
     val gate =
@@ -142,7 +158,7 @@ object SyncTriggers {
       // Delete on To do: the item is canceled here, and sent as deleted, with its History.
       out["${name}_cancel"] =
         "CREATE TRIGGER `${name}_cancel` AFTER UPDATE ON `items` WHEN OLD.uid <> '' AND OLD.canceled = 0 AND NEW.canceled = 1 AND $ON BEGIN $TICK " +
-          "INSERT OR IGNORE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) SELECT 'items', NEW.uid, $STAMP, $STAMP, NULL, $SEQ, NULL;" +
+          bornIfNew("items", "NEW.uid") +
           "UPDATE sync_rows SET gone = $STAMP, hlc = $STAMP, seq = $SEQ, via = NULL WHERE table_name = 'items' AND uid = NEW.uid; " +
           "UPDATE sync_rows SET gone = $STAMP, hlc = $STAMP, seq = $SEQ, via = NULL WHERE table_name = 'item_history' AND gone IS NULL " +
           "AND uid IN (SELECT uid FROM item_history WHERE item_id = NEW.id); END"

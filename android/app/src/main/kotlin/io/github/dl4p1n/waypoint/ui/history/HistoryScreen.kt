@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
 import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.core.HistoryFilter
@@ -90,9 +91,9 @@ object HistoryTags {
   fun menu(id: Long) = "history-menu-$id"
 }
 
-/** The History page, wired to the app's data. */
+/** The History page, wired to the app's data. [found] is a search Find anywhere opened it on. */
 @Composable
-fun HistoryScreen() {
+fun HistoryScreen(found: String? = null) {
   val app = WaypointApp.of(LocalContext.current)
   val history = viewModel {
     val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -105,6 +106,7 @@ fun HistoryScreen() {
       },
     )
   }
+  if (found != null) LaunchedEffect(found) { history.showFound(found) }
   HistoryRoute(history)
 }
 
@@ -285,4 +287,9 @@ private fun copy(context: Context, row: HistoryRow, viewModel: HistoryViewModel)
  * Screens that open over the History page, such as a form. Register each with entry<YourKey> { ... } here, with its
  * key in this package, and open it with LocalAppNav.current?.open(YourKey(...)).
  */
-fun EntryProviderScope<NavKey>.historyEntries() {}
+fun EntryProviderScope<NavKey>.historyEntries() {
+  entry<HistoryFound> { key -> HistoryScreen(found = key.words) }
+}
+
+/** History opened from Find anywhere: every close in force, searched for what was found. */
+@Serializable data class HistoryFound(val words: String) : NavKey

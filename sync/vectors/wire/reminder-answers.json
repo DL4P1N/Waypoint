@@ -1,0 +1,501 @@
+{
+  "about": [
+    "How a startable reminder was answered (reminder_answers), as each app keeps it. The same form as records.json: see its about.",
+    "The phone learns hard times of day from these, the same as the PC (SuggestionHabits). On the phone item_id only points into items.",
+    "Every value was written by hand in a throwaway script outside the repo; stamps and UTC times were worked out from Chicago wall times on 2026-12-08 (UTC-6)."
+  ],
+  "zone": "America/Chicago",
+  "cases": [
+    {
+      "name": "a reminder's Not now points at its item by uid",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000004",
+          "born": "1796738400000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Deadline"
+              }
+            },
+            "text": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up form",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T14:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796752800000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-12",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796738400000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "reminder_answers",
+          "u": "7a000000-0000-4000-8000-000000000001",
+          "born": "1796760000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "answered_at": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "answered_at": "2026-12-08T14:00:00"
+              }
+            },
+            "item": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "item": "1a000000-0000-4000-8000-000000000004"
+              }
+            },
+            "answer": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "answer": "NotNow"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "captures": [
+            {
+              "id": 47,
+              "text": "Made up form due Saturday",
+              "created_at": "2026-12-08T08:00:00.0000000-06:00",
+              "sorted_at": "2026-12-08T08:00:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 16,
+              "uid": "1a000000-0000-4000-8000-000000000004",
+              "capture_id": 47,
+              "kind": "Deadline",
+              "title": "Made up form",
+              "due_date": "2026-12-12",
+              "amount_cents": null,
+              "done": 0,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": [],
+          "reminder_answers": [
+            {
+              "id": 3,
+              "answered_at": "2026-12-08T14:00:00",
+              "item_ref": "item:16",
+              "answer": "NotNow"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000004": {
+            "born": "1796738400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796752800000-0000-3f2a9c1b"
+              }
+            }
+          },
+          "reminder_answers/7a000000-0000-4000-8000-000000000001": {
+            "born": "1796760000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [
+            {
+              "id": 9,
+              "kind": "Deadline",
+              "title": "Made up form",
+              "due_date": "2026-12-12",
+              "due_time": null,
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": null,
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": null,
+              "filter_id": null,
+              "dose": 0,
+              "uid": "1a000000-0000-4000-8000-000000000004",
+              "changed_at": "2026-12-08T18:00:00.000Z"
+            }
+          ],
+          "reminders": [],
+          "reminder_answers": [
+            {
+              "id": 2,
+              "answered_at": "2026-12-08T14:00:00",
+              "item_id": 9,
+              "answer": "NotNow",
+              "uid": "7a000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-08T20:00:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000004": {
+            "born": "1796738400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796752800000-0000-3f2a9c1b"
+              },
+              "made": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "created_at": "2026-12-08T14:00:00.000Z"
+                }
+              },
+              "steps": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "money": {
+                "stamp": "1796738400000-0000-3f2a9c1b",
+                "held": {
+                  "amount_cents": null,
+                  "category": null,
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              }
+            }
+          },
+          "reminder_answers/7a000000-0000-4000-8000-000000000001": {
+            "born": "1796760000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "item_ref item:16 on the PC and item_id 9 on the phone both name the same uid. The phone keeps answers so the suggestion on To do learns the same hard times of day as the PC."
+    },
+    {
+      "name": "an answer about a feed event is held whole on the phone",
+      "records": [
+        {
+          "t": "calendar_events",
+          "u": "evt-0001@calendar.invalid",
+          "born": "1796731200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "feed": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up essay",
+                "course": "ENG 101",
+                "due_date": "2026-12-08",
+                "due_at": null
+              }
+            },
+            "close": {
+              "s": "1796756400000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T13:00:00",
+                "canceled": false,
+                "reopened": false
+              }
+            },
+            "override": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "due_override": null,
+                "due_override_at": null
+              }
+            },
+            "nudges": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "nudges": null,
+                "reminders": []
+              }
+            }
+          }
+        },
+        {
+          "t": "reminder_answers",
+          "u": "7a000000-0000-4000-8000-000000000002",
+          "born": "1796760000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "answered_at": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "answered_at": "2026-12-08T14:00:00"
+              }
+            },
+            "item": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "item": "evt-0001@calendar.invalid"
+              }
+            },
+            "answer": {
+              "s": "1796760000000-0000-3f2a9c1b",
+              "v": {
+                "answer": "Started"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "calendar_events": [
+            {
+              "id": 4,
+              "uid": "evt-0001@calendar.invalid",
+              "title": "Made up essay",
+              "course": "ENG 101",
+              "due_date": "2026-12-08",
+              "due_at": null,
+              "done": 1,
+              "done_at": "2026-12-08T13:00:00",
+              "nudges": null,
+              "canceled": 0,
+              "due_override": null,
+              "due_override_at": null,
+              "reopened": 0
+            }
+          ],
+          "calendar_reminders": [],
+          "reminder_answers": [
+            {
+              "id": 4,
+              "answered_at": "2026-12-08T14:00:00",
+              "item_ref": "feed:4",
+              "answer": "Started"
+            }
+          ]
+        },
+        "sync": {
+          "calendar_events/evt-0001@calendar.invalid": {
+            "born": "1796731200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "close": {
+                "stamp": "1796756400000-0000-3f2a9c1b"
+              }
+            }
+          },
+          "reminder_answers/7a000000-0000-4000-8000-000000000002": {
+            "born": "1796760000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "reminder_answers": []
+        },
+        "held": [
+          {
+            "t": "calendar_events",
+            "u": "evt-0001@calendar.invalid",
+            "born": "1796731200000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "feed": {
+                "s": "1796731200000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up essay",
+                  "course": "ENG 101",
+                  "due_date": "2026-12-08",
+                  "due_at": null
+                }
+              },
+              "close": {
+                "s": "1796756400000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T13:00:00",
+                  "canceled": false,
+                  "reopened": false
+                }
+              },
+              "override": {
+                "s": "1796731200000-0000-3f2a9c1b",
+                "v": {
+                  "due_override": null,
+                  "due_override_at": null
+                }
+              },
+              "nudges": {
+                "s": "1796731200000-0000-3f2a9c1b",
+                "v": {
+                  "nudges": null,
+                  "reminders": []
+                }
+              }
+            }
+          },
+          {
+            "t": "reminder_answers",
+            "u": "7a000000-0000-4000-8000-000000000002",
+            "born": "1796760000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "answered_at": {
+                "s": "1796760000000-0000-3f2a9c1b",
+                "v": {
+                  "answered_at": "2026-12-08T14:00:00"
+                }
+              },
+              "item": {
+                "s": "1796760000000-0000-3f2a9c1b",
+                "v": {
+                  "item": "evt-0001@calendar.invalid"
+                }
+              },
+              "answer": {
+                "s": "1796760000000-0000-3f2a9c1b",
+                "v": {
+                  "answer": "Started"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "why": "calendar_events isn't on the phone, so the event waits in sync_held, and so does the answer that points at it, passed on unchanged."
+    }
+  ]
+}

@@ -190,4 +190,13 @@ class ScheduleRepositoryTest {
     assertEquals(listOf("CS 101", "Dentist"), commitments.on(LocalDate.of(2026, 12, 10)).map { it.title })
     assertNull(commitments.on(LocalDate.of(2026, 12, 11)).firstOrNull())
   }
+
+  @Test
+  fun bedtime_reads_nothing_until_there_is_a_schedule_then_the_first_class_of_a_morning() = runBlocking {
+    assertNull(repo.commitments(zone))
+    repo.saveEntry(ScheduleDraft("CS 101", EventType.Class, setOf(DayOfWeek.THURSDAY), LocalTime.of(9, 0), LocalTime.of(10, 15), "ABC 100", "20"))
+    val first = repo.commitments(zone)!!.firstOn(LocalDate.of(2026, 12, 10), planNightOnly = true)!!
+    assertEquals("CS 101", first.title)
+    assertEquals(LocalTime.of(9, 0), first.start.withZoneSameInstant(zone).toLocalTime())
+  }
 }

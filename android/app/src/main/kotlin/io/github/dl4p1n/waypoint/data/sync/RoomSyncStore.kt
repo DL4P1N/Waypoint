@@ -112,8 +112,12 @@ class RoomSyncStore(
       val start = clock(sql) ?: error("Sync is off")
       val phoneDb = RoomPhoneDb(sql)
       val codec = PhoneCodec(schema, zone(), phoneDb, device8)
-      val (known, held) = codec.readAll()
+      // Values held from before this version had a place for them are taken in first (doses, waits, feedback).
+      sql.execSQL("UPDATE sync_clock SET applying = 1")
+      codec.adoptHeldFields()
+      sql.execSQL("UPDATE sync_clock SET applying = 0")
       val merger = merger
+      val (known, held) = codec.readAll().let { (k, h) -> SyncAdopt.wholeRecords(schema, merger, k, h) }
       val outcome = merger.merge(peer, now.toEpochMilli(), HlcClock(start.wall, start.counter), known, held, incoming)
       if (outcome.refused != null) return@io SyncMergeResult(0, emptyList(), outcome.refused)
       sql.execSQL("UPDATE sync_clock SET applying = 1")

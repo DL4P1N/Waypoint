@@ -23,7 +23,9 @@ class SyncApply(
   fun write(known: Map<String, KnownRecord>, held: Map<String, HeldRecord>, outcome: MergeOutcome, startSeq: Long): Applied {
     var seq = startSeq
     val left = LinkedHashMap<String, String?>()
-    val changed = outcome.records.filter { (k, v) -> known[k] != v }
+    // A record held whole that this phone shows now (an update gave it a table) is written into that table too.
+    val placed = held.filter { (k, h) -> h.waitingFor == null && k !in outcome.held && outcome.records[k]?.record?.gone == null }.keys
+    val changed = outcome.records.filter { (k, v) -> known[k] != v || k in placed }
     val find = { k: String -> outcome.records[k]?.record }
     // Deletes go first, children before parents, so a joined list's name is free before the one that stays is written.
     for ((k, v) in changed.filter { it.value.record.gone != null }.entries.sortedByDescending { schema.order(it.value.record.table) }) {

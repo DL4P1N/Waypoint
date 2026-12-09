@@ -28,14 +28,26 @@ import java.time.LocalDateTime
  * at most, so it gets the first three, and tapping it opens the whole card. Swiping it away counts as closing the card
  * without an answer, so it comes back once.
  */
-class ReminderNotifier(private val context: Context) {
+class ReminderNotifier(
+  private val context: Context,
+  /** Settings, Look: Play a sound with reminder cards. Off, cards go on a channel that has no sound. */
+  private val soundOn: () -> Boolean = { true },
+) {
   private val manager = NotificationManagerCompat.from(context)
 
   init {
     val system = context.getSystemService(NotificationManager::class.java)
     system.createNotificationChannel(
-      NotificationChannel(CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+      NotificationChannel(CHANNEL_REMINDERS, REMINDERS_CHANNEL, NotificationManager.IMPORTANCE_HIGH).apply {
         description = "The reminders you set in To do."
+      }
+    )
+    // Android fixes a channel's sound once it's made, so cards without sound have a channel of their own. It still
+    // shows the card at the top of the screen; only the sound is left out.
+    system.createNotificationChannel(
+      NotificationChannel(CHANNEL_REMINDERS_QUIET, QUIET_CHANNEL, NotificationManager.IMPORTANCE_HIGH).apply {
+        description = "The reminders you set in To do, with no sound. Used while Play a sound with reminder cards is off."
+        setSound(null, null)
       }
     )
     system.createNotificationChannel(
@@ -61,13 +73,20 @@ class ReminderNotifier(private val context: Context) {
       (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
-  fun show(fired: List<FiredReminder>, now: LocalDateTime) {
+  /** Whether Android lets the reminders channel make a sound, for Settings to say when it doesn't. */
+  fun channelHasSound(): Boolean {
+    val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_REMINDERS) ?: return true
+    return channel.importance >= NotificationManager.IMPORTANCE_DEFAULT && channel.sound != null
+  }
+
+  /** [waiting] holds the items waiting on someone, whose cards offer Follow up and Still waiting. */
+  fun show(fired: List<FiredReminder>, now: LocalDateTime, waiting: Set<Long> = emptySet()) {
     if (!allowed()) return
     for (reminder in fired) {
       val card = CardRef.of(reminder)
-      val plan = CardRules.plan(reminder.item, card.message, card.followUp, card.dueOn, now.toLocalDate(), null, now)
+      val plan = CardRules.plan(reminder.item, card.message, card.followUp, card.dueOn, now.toLocalDate(), null, now, reminder.item.id in waiting)
       val builder =
-        NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+        NotificationCompat.Builder(context, if (soundOn()) CHANNEL_REMINDERS else CHANNEL_REMINDERS_QUIET)
           .setSmallIcon(R.drawable.ic_notification)
           .setSubText(plan.kind)
           .setContentTitle(plan.title)
@@ -88,11 +107,11 @@ class ReminderNotifier(private val context: Context) {
    * on a low channel. Done and Not now still work from it, and tapping it opens the whole card. If the PC lets the
    * reminder go unanswered, the reminder replaces this notice and rings.
    */
-  fun showOnPc(fired: List<FiredReminder>, now: LocalDateTime) {
+  fun showOnPc(fired: List<FiredReminder>, now: LocalDateTime, waiting: Set<Long> = emptySet()) {
     if (!allowed()) return
     for (reminder in fired) {
       val card = CardRef.of(reminder)
-      val plan = CardRules.plan(reminder.item, card.message, card.followUp, card.dueOn, now.toLocalDate(), null, now)
+      val plan = CardRules.plan(reminder.item, card.message, card.followUp, card.dueOn, now.toLocalDate(), null, now, reminder.item.id in waiting)
       val builder =
         NotificationCompat.Builder(context, CHANNEL_ON_PC)
           .setSmallIcon(R.drawable.ic_notification)
@@ -103,7 +122,7 @@ class ReminderNotifier(private val context: Context) {
           .setPriority(NotificationCompat.PRIORITY_LOW)
           .setContentIntent(openCard(card))
           .setSilent(true)
-      plan.buttons.filter { it == CardButton.Done || it == CardButton.NotNow }.forEach { button -> builder.addAction(0, button.label, action(button, card)) }
+      plan.buttons.filter { it in quietButtons }.forEach { button -> builder.addAction(0, button.label, action(button, card)) }
       post(reminder.item.id, builder)
     }
   }
@@ -202,9 +221,19 @@ class ReminderNotifier(private val context: Context) {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-  /** Start opens the session card straight away, so it's an activity, not a broadcast. */
+  /**
+   * Start opens the session card straight away, so it's an activity, not a broadcast. Follow up opens the card, which
+   * copies the draft and opens the mail app with it, sending nothing.
+   */
   private fun action(button: CardButton, card: CardRef): PendingIntent =
     when (button) {
+      CardButton.FollowUp ->
+        PendingIntent.getActivity(
+          context,
+          requestCode(card, SLOT_FOLLOW_UP),
+          ReminderCardActivity.intent(context, card, answer = CardButton.FollowUp).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
       CardButton.Start ->
         PendingIntent.getActivity(
           context,
@@ -227,6 +256,9 @@ class ReminderNotifier(private val context: Context) {
 
   companion object {
     const val CHANNEL_REMINDERS = "reminders"
+    const val CHANNEL_REMINDERS_QUIET = "reminders_quiet"
+    const val REMINDERS_CHANNEL = "Reminders"
+    const val QUIET_CHANNEL = "Reminders without sound"
     const val CHANNEL_REPLIES = "replies"
     const val CHANNEL_SESSIONS = "sessions"
     const val CHANNEL_ON_PC = "on_pc"
@@ -234,10 +266,15 @@ class ReminderNotifier(private val context: Context) {
     const val SHOWING_ON_PC = "Showing on your PC."
     const val SESSION_NOTIFICATION = Int.MAX_VALUE - 1
     private const val REPLY_SHOWS_MILLIS = 5_000L
-    private const val SLOTS = 10
-    private const val SLOT_START = 7
-    private const val SLOT_OPEN = 8
-    private const val SLOT_DISMISSED = 9
+    // A broadcast button's slot is its place in CardButton plus one, so these come after them all.
+    private const val SLOTS = 16
+    private const val SLOT_FOLLOW_UP = 12
+    private const val SLOT_START = 13
+    private const val SLOT_OPEN = 14
+    private const val SLOT_DISMISSED = 15
+
+    /** What the quiet notice for a reminder on the PC still offers. */
+    private val quietButtons = setOf(CardButton.Done, CardButton.NotNow, CardButton.TookIt, CardButton.StillWaiting)
   }
 }
 

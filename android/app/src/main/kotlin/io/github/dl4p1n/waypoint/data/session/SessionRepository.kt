@@ -15,10 +15,13 @@ import io.github.dl4p1n.waypoint.core.session.SessionStatus
 import io.github.dl4p1n.waypoint.core.session.SpotCheck
 import io.github.dl4p1n.waypoint.core.session.SpotForm
 import io.github.dl4p1n.waypoint.core.session.Step
+import io.github.dl4p1n.waypoint.core.suggest.ItemRefs
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.ReminderSync
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
+import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
 import java.time.LocalDateTime
 
 /** What a session button did: the line to show, and the session as it is now (null once it's over). */
@@ -37,6 +40,9 @@ class SessionRepository(
   private val sessions = db.sessions()
   private val spots = db.savedSpots()
   private val cards = db.cards()
+
+  /** What the suggestion remembers. Pause is the session card's Not now, so its item is passed over for a while. */
+  var suggestion: SuggestionStore = SuggestionStore(db.suggestion(), SuggestionMemory.InMemory())
 
   fun now(): LocalDateTime = clock.now()
 
@@ -93,7 +99,11 @@ class SessionRepository(
   /** Make it smaller, with the ready-made steps only. Nothing is sent anywhere. */
   suspend fun smaller(): SessionReply = onActive { session, now -> SessionMachine.smaller(session, now) }
 
-  suspend fun pause(): SessionReply = onActive { session, _ -> SessionMachine.pause(session) }
+  /** Pause, the PC's Not now on the session card: the place is kept, and the picks pass its task over for a while. */
+  suspend fun pause(): SessionReply = onActive { session, now ->
+    session.itemId?.let { suggestion.decline(ItemRefs.of(it), now) }
+    SessionMachine.pause(session)
+  }
 
   suspend fun trial(): SessionReply = onActive { session, now -> SessionMachine.trial(session, now) }
 

@@ -155,7 +155,7 @@
           { "name": "done", "type": "bool", "required": true, "default": false },
           { "name": "done_at", "type": "moment" },
           { "name": "canceled", "type": "bool", "required": true, "default": false } ] },
-        { "name": "dose", "phase": 2, "fields": [ { "name": "dose", "type": "bool", "required": true, "default": false, "android": null } ] },
+        { "name": "dose", "phase": 2, "fields": [ { "name": "dose", "type": "bool", "required": true, "default": false } ] },
         { "name": "steps", "fields": [
           { "name": "parent_item", "type": "uid", "ref": "items", "pc": "parent_item_id", "android": "parent_item_id" },
           { "name": "parent_event", "type": "uid", "ref": "calendar_events", "pc": "parent_event_id", "android": null } ] },
@@ -180,7 +180,7 @@
             { "name": "follow_up", "type": "bool", "default": false } ],
           "android_local_rows": { "came_back": 1, "note": "A card swiped away that comes back once is this phone's own: it's left out of the list, and applying a schedule group leaves it alone." },
           "never_sent": { "pc": ["id"], "android": ["id", "came_back", "due_on", "uid", "changed_at"] } },
-        { "name": "waiting_on", "field": "waiting", "parent_key": { "pc": "item_id" }, "single": true,
+        { "name": "waiting_on", "field": "waiting", "parent_key": { "pc": "item_id", "android": "item_id" }, "single": true,
           "element": [
             { "name": "who", "type": "text", "required": true },
             { "name": "topic", "type": "text" },
@@ -190,7 +190,7 @@
             { "name": "replied_at", "type": "moment" },
             { "name": "reply_from", "type": "text" },
             { "name": "reply_subject", "type": "text" } ],
-          "never_sent": { "pc": ["reminder_id"] } }
+          "never_sent": { "pc": ["reminder_id"], "android": ["id", "uid", "changed_at"] } }
       ],
       "kinds_note": "Every record carries all its groups. A side keeps the groups it has no columns for in sync_fields.held.",
       "never_sent": {
@@ -287,76 +287,79 @@
       "name": "dose_taken",
       "phase": 2,
       "pc": "dose_taken",
-      "android": null,
+      "android": "dose_taken",
       "groups": [
-        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": "items", "required": true, "pc": "item_id" } ] },
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": "items", "required": true, "pc": "item_id", "android": "item_id" } ] },
         { "name": "due_on", "fields": [ { "name": "due_on", "type": "date", "required": true } ] },
         { "name": "taken_at", "fields": [ { "name": "taken_at", "type": "moment", "required": true } ] }
       ],
       "join": [ { "key": ["item", "due_on"] } ],
-      "never_sent": { "pc": [] }
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
     },
     {
       "name": "reminder_answers",
       "phase": 2,
       "pc": "reminder_answers",
-      "android": null,
+      "android": "reminder_answers",
       "groups": [
         { "name": "answered_at", "fields": [ { "name": "answered_at", "type": "moment", "required": true } ] },
-        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": ["items", "calendar_events"], "required": true, "pc": { "column": "item_ref", "form": "item:<id> or feed:<id>" } } ] },
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": ["items", "calendar_events"], "required": true,
+          "pc": { "column": "item_ref", "form": "item:<id> or feed:<id>" }, "android": "item_id",
+          "note": "On the phone item_id only points into items. An answer about a calendar_events item is held there." } ] },
         { "name": "answer", "fields": [ { "name": "answer", "type": "text", "required": true } ] }
       ],
-      "never_sent": { "pc": ["id"] }
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     },
     {
       "name": "feedback",
       "phase": 2,
       "pc": "feedback",
-      "android": null,
+      "android": "feedback",
       "groups": [
         { "name": "at", "fields": [ { "name": "at", "type": "moment", "required": true } ] },
         { "name": "feature", "fields": [ { "name": "feature", "type": "text", "required": true } ] },
-        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": ["items", "calendar_events"], "pc": { "column": "item_ref", "form": "item:<id> or feed:<id>" } } ] },
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": ["items", "calendar_events"], "pc": { "column": "item_ref", "form": "item:<id> or feed:<id>" }, "android": "item_id",
+          "note": "On the phone item_id only points into items. A calendar event's is held there, as for activation_sessions." } ] },
         { "name": "item_title", "fields": [ { "name": "item_title", "type": "text" } ] },
         { "name": "note", "fields": [ { "name": "note", "type": "text" } ] }
       ],
-      "never_sent": { "pc": ["id"] }
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     },
     {
       "name": "work_hours",
       "phase": 2,
       "pc": "work_hours",
-      "android": null,
+      "android": "work_hours",
       "groups": [
         { "name": "day", "fields": [ { "name": "day", "type": "text", "required": true } ] },
         { "name": "start_time", "fields": [ { "name": "start_time", "type": "time", "required": true } ] },
         { "name": "end_time", "fields": [ { "name": "end_time", "type": "time", "required": true } ] }
       ],
-      "never_sent": { "pc": ["id"] }
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     },
     {
       "name": "work_dates",
       "phase": 2,
       "pc": "work_dates",
-      "android": null,
+      "android": "work_dates",
       "groups": [
         { "name": "work_date", "fields": [ { "name": "work_date", "type": "date", "required": true } ] },
         { "name": "start_time", "fields": [ { "name": "start_time", "type": "time" } ] },
         { "name": "end_time", "fields": [ { "name": "end_time", "type": "time" } ] }
       ],
-      "never_sent": { "pc": ["id"] }
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     },
     {
       "name": "bedtime_marks",
       "phase": 2,
       "pc": "bedtime_marks",
-      "android": null,
+      "android": "bedtime_marks",
       "groups": [
         { "name": "morning", "fields": [ { "name": "morning", "type": "date", "required": true } ] },
         { "name": "step", "fields": [ { "name": "step", "type": "text", "required": true } ] }
       ],
       "join": [ { "key": ["morning", "step"] } ],
-      "never_sent": { "pc": [] }
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
     },
     {
       "name": "calendars",
@@ -408,15 +411,15 @@
       "name": "preferences",
       "phase": 2,
       "pc": "preferences",
-      "android": null,
-      "uid": { "pc": { "from": "key", "form": "pref:<key>" } },
+      "android": "preferences",
+      "uid": { "pc": { "from": "key", "form": "pref:<key>" }, "android": "uid" },
       "only_keys": ["class_schedule", "bedtime_choices", "work_commute_minutes", "hourly_rate", "wait_hours"],
       "only_keys_phase_3": ["monthly_budget_cents", "savings_goal_*"],
       "groups": [
         { "name": "value", "fields": [ { "name": "value", "type": "text", "required": true } ] }
       ],
-      "never_sent": { "pc": ["key"] },
-      "note": "The phone keeps settings outside Room, so it holds these records until its settings take them."
+      "never_sent": { "pc": ["key"], "android": ["id", "changed_at"] },
+      "note": "The phone keeps these rows in its own preferences table, with the uid pref:<key> itself as the row's uid, and only the listed keys. Settings that stay on one device are never in it."
     }
   ],
   "local_only": {

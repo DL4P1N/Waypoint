@@ -1,0 +1,402 @@
+{
+  "about": [
+    "Work hours, one-off shifts and days off, tonight's check-offs, and the settings that sync (docs/sync-design.md 1.1, 1.4 and 1.8), as each database holds them. Read with the about notes in records.json, which apply here too.",
+    "Every value is made up. Stamps were worked out from Chicago wall times on 2026-12-08 (UTC-6) by a throwaway script outside the repo."
+  ],
+  "zone": "America/Chicago",
+  "cases": [
+    {
+      "name": "regular work hours for a weekday",
+      "records": [
+        {
+          "t": "work_hours",
+          "u": "7a000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "day": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "day": "Monday"
+              }
+            },
+            "start_time": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "start_time": "09:00"
+              }
+            },
+            "end_time": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "end_time": "17:00"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "work_hours": [
+            {
+              "id": 4,
+              "uid": "7a000000-0000-4000-8000-000000000001",
+              "day": "Monday",
+              "start_time": "09:00",
+              "end_time": "17:00"
+            }
+          ]
+        },
+        "sync": {
+          "work_hours/7a000000-0000-4000-8000-000000000001": {
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "work_hours": [
+            {
+              "id": 1,
+              "day": "Monday",
+              "start_time": "09:00",
+              "end_time": "17:00",
+              "uid": "7a000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-08T15:00:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "work_hours/7a000000-0000-4000-8000-000000000001": {
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "day is the PC's DayOfWeek name and the times are HH:mm on both sides."
+    },
+    {
+      "name": "a one-off shift and a day off",
+      "records": [
+        {
+          "t": "work_dates",
+          "u": "7a000000-0000-4000-8000-000000000002",
+          "born": "1796742300000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "work_date": {
+              "s": "1796742300000-0000-77d0e1aa",
+              "v": {
+                "work_date": "2026-12-10"
+              }
+            },
+            "start_time": {
+              "s": "1796742300000-0000-77d0e1aa",
+              "v": {
+                "start_time": "07:00"
+              }
+            },
+            "end_time": {
+              "s": "1796742300000-0000-77d0e1aa",
+              "v": {
+                "end_time": "11:00"
+              }
+            }
+          }
+        },
+        {
+          "t": "work_dates",
+          "u": "7a000000-0000-4000-8000-000000000003",
+          "born": "1796742360000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "work_date": {
+              "s": "1796742360000-0000-77d0e1aa",
+              "v": {
+                "work_date": "2026-12-11"
+              }
+            },
+            "start_time": {
+              "s": "1796742360000-0000-77d0e1aa",
+              "v": {
+                "start_time": null
+              }
+            },
+            "end_time": {
+              "s": "1796742360000-0000-77d0e1aa",
+              "v": {
+                "end_time": null
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "work_dates": [
+            {
+              "id": 2,
+              "uid": "7a000000-0000-4000-8000-000000000002",
+              "work_date": "2026-12-10",
+              "start_time": "07:00",
+              "end_time": "11:00"
+            },
+            {
+              "id": 3,
+              "uid": "7a000000-0000-4000-8000-000000000003",
+              "work_date": "2026-12-11",
+              "start_time": null,
+              "end_time": null
+            }
+          ]
+        },
+        "sync": {
+          "work_dates/7a000000-0000-4000-8000-000000000002": {
+            "born": "1796742300000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          },
+          "work_dates/7a000000-0000-4000-8000-000000000003": {
+            "born": "1796742360000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "work_dates": [
+            {
+              "id": 1,
+              "work_date": "2026-12-10",
+              "start_time": "07:00",
+              "end_time": "11:00",
+              "uid": "7a000000-0000-4000-8000-000000000002",
+              "changed_at": "2026-12-08T15:05:00.000Z"
+            },
+            {
+              "id": 2,
+              "work_date": "2026-12-11",
+              "start_time": null,
+              "end_time": null,
+              "uid": "7a000000-0000-4000-8000-000000000003",
+              "changed_at": "2026-12-08T15:06:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "work_dates/7a000000-0000-4000-8000-000000000002": {
+            "born": "1796742300000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          },
+          "work_dates/7a000000-0000-4000-8000-000000000003": {
+            "born": "1796742360000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "A day off is a date with no times, so both times are null on the wire."
+    },
+    {
+      "name": "a routine step checked off for the night",
+      "records": [
+        {
+          "t": "bedtime_marks",
+          "u": "7a000000-0000-4000-8000-000000000004",
+          "born": "1796794800000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "morning": {
+              "s": "1796794800000-0000-77d0e1aa",
+              "v": {
+                "morning": "2026-12-09"
+              }
+            },
+            "step": {
+              "s": "1796794800000-0000-77d0e1aa",
+              "v": {
+                "step": "Brush teeth"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "bedtime_marks": [
+            {
+              "uid": "7a000000-0000-4000-8000-000000000004",
+              "morning": "2026-12-09",
+              "step": "Brush teeth"
+            }
+          ]
+        },
+        "sync": {
+          "bedtime_marks/7a000000-0000-4000-8000-000000000004": {
+            "born": "1796794800000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "bedtime_marks": [
+            {
+              "id": 1,
+              "morning": "2026-12-09",
+              "step": "Brush teeth",
+              "uid": "7a000000-0000-4000-8000-000000000004",
+              "changed_at": "2026-12-09T05:40:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "bedtime_marks/7a000000-0000-4000-8000-000000000004": {
+            "born": "1796794800000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "morning is the date the night ends on, as both apps key a night."
+    },
+    {
+      "name": "settings that sync, one record per key",
+      "records": [
+        {
+          "t": "preferences",
+          "u": "pref:bedtime_choices",
+          "born": "1796781600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796781600000-0000-3f2a9c1b",
+              "v": {
+                "value": "{\"SleepHours\":7.5,\"ReadyMinutes\":30,\"LatestBedtime\":\"00:30\",\"EveningStep\":true,\"WindDownStep\":false,\"RoutineSteps\":[\"Pack the bag\"],\"QuietAfterWrapUp\":true,\"LateCheckIns\":false,\"EveningStepName\":\"Made up stretch\",\"WindDownStepName\":\"Wind-down step\"}"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:hourly_rate",
+          "born": "1796781660000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796781660000-0000-77d0e1aa",
+              "v": {
+                "value": "22.5"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:work_commute_minutes",
+          "born": "1796781720000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796781720000-0000-77d0e1aa",
+              "v": {
+                "value": "0"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "key": "bedtime_choices",
+              "value": "{\"SleepHours\":7.5,\"ReadyMinutes\":30,\"LatestBedtime\":\"00:30\",\"EveningStep\":true,\"WindDownStep\":false,\"RoutineSteps\":[\"Pack the bag\"],\"QuietAfterWrapUp\":true,\"LateCheckIns\":false,\"EveningStepName\":\"Made up stretch\",\"WindDownStepName\":\"Wind-down step\"}"
+            },
+            {
+              "key": "hourly_rate",
+              "value": "22.5"
+            },
+            {
+              "key": "work_commute_minutes",
+              "value": "0"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:bedtime_choices": {
+            "born": "1796781600000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "preferences/pref:hourly_rate": {
+            "born": "1796781660000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          },
+          "preferences/pref:work_commute_minutes": {
+            "born": "1796781720000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "id": 1,
+              "value": "{\"SleepHours\":7.5,\"ReadyMinutes\":30,\"LatestBedtime\":\"00:30\",\"EveningStep\":true,\"WindDownStep\":false,\"RoutineSteps\":[\"Pack the bag\"],\"QuietAfterWrapUp\":true,\"LateCheckIns\":false,\"EveningStepName\":\"Made up stretch\",\"WindDownStepName\":\"Wind-down step\"}",
+              "uid": "pref:bedtime_choices",
+              "changed_at": "2026-12-09T02:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "value": "22.5",
+              "uid": "pref:hourly_rate",
+              "changed_at": "2026-12-09T02:01:00.000Z"
+            },
+            {
+              "id": 3,
+              "value": "0",
+              "uid": "pref:work_commute_minutes",
+              "changed_at": "2026-12-09T02:02:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:bedtime_choices": {
+            "born": "1796781600000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "preferences/pref:hourly_rate": {
+            "born": "1796781660000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          },
+          "preferences/pref:work_commute_minutes": {
+            "born": "1796781720000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "The PC keys a preference by name and the phone by its uid, pref:<key>. bedtime_choices is the PC's BedtimeChoices JSON as text, the same on both. A commute of 0 is I work from home."
+    }
+  ]
+}

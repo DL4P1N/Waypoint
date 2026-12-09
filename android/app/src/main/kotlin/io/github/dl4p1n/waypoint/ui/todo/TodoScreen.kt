@@ -102,6 +102,7 @@ object TodoTags {
   const val HIDE_DONE = "hide-done"
   const val SEARCH = "search-to-do"
   const val NEW_FILTER = "new-filter"
+  const val WAITING = "filter-waiting"
   const val SELECTION_BAR = "selection-bar"
   const val SELECTION_MENU = "selection-menu"
   const val SETUP_CARD = "setup-card"
@@ -132,7 +133,7 @@ class RowCallbacks(
 /**
  * To do wired to its ViewModel. [onOpen] opens an item in Edit, from the menu's Edit. [topNote] is the one-time
  * permission card. [menu] is each row's ⋯, by default the PC's row menu. [onAdd] is +, which also answers the setup
- * card's first line.
+ * card's first line. [cards] is the suggestion and the buttons under it, given the setup card to place between them.
  */
 @Composable
 fun TodoRoute(
@@ -143,6 +144,7 @@ fun TodoRoute(
   menu: (@Composable (Item) -> Unit)? = null,
   onAdd: (() -> Unit)? = null,
   topEnd: @Composable () -> Unit = {},
+  cards: (@Composable (setupCard: @Composable () -> Unit) -> Unit)? = null,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   var newFilter by remember { mutableStateOf(false) }
@@ -156,7 +158,11 @@ fun TodoRoute(
     header = {
       Column {
         topNote()
-        if (state.setupLines.isNotEmpty()) SetupCardView(state.setupLines, onLine = { onAdd?.invoke() }, onHide = viewModel::hideSetup)
+        val setupCard: @Composable () -> Unit = {
+          if (state.setupLines.isNotEmpty()) SetupCardView(state.setupLines, onLine = { onAdd?.invoke() }, onHide = viewModel::hideSetup)
+        }
+        // The suggestion card goes above the setup card and the buttons below it, as on the PC.
+        if (cards != null) cards(setupCard) else setupCard()
         FilterRow(state, viewModel, onNewFilter = { newFilter = true })
         SearchBox(state.search, viewModel::setSearch)
       }
@@ -280,7 +286,7 @@ private fun FilterRow(state: TodoUiState, viewModel: TodoViewModel, onNewFilter:
       Box {
         Choice(
           text = choice.label,
-          picked = choice.filter?.id == state.filter?.id,
+          picked = !state.waitingOnly && choice.filter?.id == state.filter?.id,
           onClick = { viewModel.pickFilter(choice.filter) },
           onLongClick = if (choice.filter?.source == FilterSource.Custom) ({ menu = true }) else null,
           modifier = Modifier.testTag(TodoTags.filter(choice.filter.tagKey())),
@@ -288,6 +294,8 @@ private fun FilterRow(state: TodoUiState, viewModel: TodoViewModel, onNewFilter:
         choice.filter?.let { filter -> FilterMenu(menu, onRemove = { viewModel.removeFilter(filter) }, onDismiss = { menu = false }) }
       }
     }
+    // The PC's fixed Waiting on entry, after the filters: every wait, due or not.
+    if (state.offersWaiting) Choice(state.waitingLabel, picked = state.waitingOnly, onClick = viewModel::pickWaiting, modifier = Modifier.testTag(TodoTags.WAITING))
     Choice(TodoFilters.NEW_FILTER, picked = false, onClick = onNewFilter, quiet = true, modifier = Modifier.testTag(TodoTags.NEW_FILTER))
   }
 }
@@ -449,7 +457,7 @@ fun markColor(item: Item, state: TodoUiState, colors: WaypointColors) =
 private fun ItemRowView(item: Item, state: TodoUiState, rows: RowCallbacks, step: Boolean) {
   val colors = WaypointTheme.colors
   val selected = item.id in state.selection
-  val detail = if (step) "" else ItemGroups.rowDetail(item)
+  val detail = if (step) "" else state.detail(item)
   val textColor = if (item.done) colors.finished else colors.text
   val detailColor = if (item.done) colors.finished else colors.secondaryText
   Row(

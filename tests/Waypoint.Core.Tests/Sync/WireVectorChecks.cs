@@ -147,7 +147,12 @@ internal static class WireVectorChecks
 
             var expected = list!.AsArray().Select(row => Canonical(table, row!.AsObject(), expectedIds)).ToList();
             var listed = list!.AsArray().FirstOrDefault()?.AsObject().Select(pair => pair.Key).ToHashSet() ?? [];
-            var actual = ReadRows(connection, table).Select(row => Canonical(table, Only(row, listed), new IdMap(connection))).ToList();
+            // A new PC database keeps device preferences of its own (the one-time backfill flags), which never sync.
+            var synced = SyncSchema.Shared.Tables.Single(spec => spec.Name == "preferences").OnlyKeys;
+            var actual = ReadRows(connection, table)
+                .Where(row => table != "preferences" || synced.Contains(row["key"]!.GetValue<string>()))
+                .Select(row => Canonical(table, Only(row, listed), new IdMap(connection)))
+                .ToList();
             Assert.Equal(expected.Select(Text).Order(StringComparer.Ordinal), actual.Select(Text).Order(StringComparer.Ordinal));
         }
 

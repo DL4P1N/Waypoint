@@ -12,9 +12,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.dl4p1n.waypoint.Edit
 import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.capture.CaptureActivity
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.Messages
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
@@ -24,6 +26,8 @@ import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuItem
+import io.github.dl4p1n.waypoint.ui.evening.TonightCard
+import io.github.dl4p1n.waypoint.ui.session.Sessions
 import io.github.dl4p1n.waypoint.ui.setup.SetupNote
 import io.github.dl4p1n.waypoint.ui.week.NextCommitment
 import java.time.ZoneId
@@ -48,16 +52,29 @@ fun TodoPage() {
             CalendarTodo.rows(rows, app.repository.now().toLocalDate(), ZoneId.systemDefault())
           },
         calendarDone = { id, done -> app.schedule.setDone(id, done) },
+        extras = TodoExtras(app.doses, app.waiting, app.feedback),
       )
     }
+  val suggestion = viewModel { SuggestionViewModel(app.repository, app.suggestion, app.messages, sessionGoing = { app.sessions.active() != null }) }
+  val context = LocalContext.current
+  val starter = SessionStarter { id, method -> Sessions.start(context, id, method = method) }
+  // Back from a session or Save my spot, what's going may have changed.
+  LifecycleResumeEffect(suggestion) {
+    suggestion.refresh()
+    onPauseOrDispose {}
+  }
   TodoRoute(
     todo,
     onOpen = { nav?.open(Edit(it.id)) },
-    bottomBar = { CaptureBar(onAdd = todo::capture) },
-    topNote = { SetupNote(say = { todo.say(UiMessage(it)) }) },
+    bottomBar = { CaptureBar(onAdd = todo::capture, drafts = CaptureActivity.pending) },
+    topNote = {
+      SetupNote(say = { todo.say(UiMessage(it)) })
+      TonightCard(say = { todo.say(UiMessage(it)) })
+    },
     menu = { item -> if (CalendarTodo.isCalendarRow(item)) CalendarRowMenu(item, todo) else ItemMenu(item, todo, onEdit = { nav?.open(Edit(it.id)) }) },
     onAdd = { nav?.open(Edit()) },
     topEnd = { NextCommitment(app.schedule, now = { app.repository.now() }) },
+    cards = { setupCard -> SuggestionArea(suggestion, starter, onSaveSpot = { Sessions.saveSpot(context) }, setupCard = setupCard) },
   )
 }
 

@@ -409,3 +409,20 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         local.base != incoming.stamp
   }
 }
+
+/**
+ * Records kept whole from before this phone had a table for them (docs/sync-design.md 1.2: "When a later version gains
+ * the column, table or kind, it takes the held values in, with their stamps"). Each one the phone can show now waits
+ * to be let out at this merge, so the merge writes it into its table like any record it had been waiting for.
+ */
+object SyncAdopt {
+  const val WAITING = "adopt"
+
+  fun wholeRecords(schema: SyncSchema, merger: SyncMerger, known: Map<String, KnownRecord>, held: Map<String, HeldRecord>): Pair<Map<String, KnownRecord>, Map<String, HeldRecord>> {
+    val find = { k: String -> known[k]?.record }
+    val adopt =
+      held.filter { (_, h) -> h.waitingFor == null && h.record.gone == null && schema.table(h.record.table)?.android != null && merger.shows(h.record, find) }
+    if (adopt.isEmpty()) return known to held
+    return (known - adopt.keys) to (held + adopt.mapValues { it.value.copy(waitingFor = WAITING) })
+  }
+}

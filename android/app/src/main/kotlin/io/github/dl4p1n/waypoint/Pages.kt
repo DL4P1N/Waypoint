@@ -3,6 +3,8 @@ package io.github.dl4p1n.waypoint
 import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import io.github.dl4p1n.waypoint.core.find.FindAnywhere
+import io.github.dl4p1n.waypoint.ui.find.FindScreen
 import io.github.dl4p1n.waypoint.ui.history.HistoryScreen
 import io.github.dl4p1n.waypoint.ui.history.historyEntries
 import io.github.dl4p1n.waypoint.ui.lists.ListsScreen
@@ -35,4 +37,5 @@ val Pages: List<Page> =
     Page(Route.Notes, "Notes", { notesEntries() }) { NotesScreen() },
     Page(Route.History, "History", { historyEntries() }) { HistoryScreen() },
     Page(Route.Settings, "Settings", { settingsEntries() }) { SettingsScreen() },
+    Page(Route.Find, FindAnywhere.TITLE) { FindScreen() },
   )

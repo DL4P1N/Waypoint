@@ -22,8 +22,13 @@ The app has one page list, opened from the button at the top left of every page.
 | `Route.Notes` | Notes | `ui/notes` |
 | `Route.History` | History | `ui/history` |
 | `Route.Settings` | Settings | `ui/settings` |
+| `Route.Find` | Find anywhere (last, as on the PC) | `ui/find` |
 
 Screens that open over any page: `Edit(itemId)` (0 adds a new item).
+
+Outside the app: the Up next widget (`widget/`, Jetpack Glance) and the Quick Settings tile and share target
+(`capture/`). The tile and a share put text in To do's capture box through `CaptureActivity.pending`, so it's read by
+the same QuickCapture as typing.
 
 - Routes are in `NavigationKeys.kt`. The list is `Pages` in `Pages.kt`: one line per page, in the order shown.
 - To do is always at the bottom of the stack. Back from any page comes home to To do.

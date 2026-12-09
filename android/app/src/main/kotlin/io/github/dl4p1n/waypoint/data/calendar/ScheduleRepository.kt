@@ -19,6 +19,7 @@ import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.calendar.WindowsZones
 import io.github.dl4p1n.waypoint.data.Sync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.evening.ScheduleSource
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -50,7 +51,7 @@ class ScheduleRepository(
   zones: () -> WindowsZones,
   private val clock: () -> Instant = Instant::now,
   private val zone: () -> ZoneId = ZoneId::systemDefault,
-) {
+) : ScheduleSource {
   private val rules by lazy(rules)
   private val parser by lazy { IcsParser(this.rules, zones()) }
   private val guesser by lazy { EventGuesser(this.rules) }
@@ -296,16 +297,20 @@ class ScheduleRepository(
     }
 
   /** The same, read once, for alarms and background work. */
-  suspend fun commitmentsNow(): Commitments {
-    val from = nowLocal().toLocalDate()
+  suspend fun commitmentsNow(zone: ZoneId = zone()): Commitments = readCommitments(zone).first
+
+  /** Bedtime's and the briefing's read ("the night before a morning class or shift"): null while nothing is on. */
+  override suspend fun commitments(zone: ZoneId): Commitments? = readCommitments(zone).let { (c, any) -> c.takeIf { any } }
+
+  private suspend fun readCommitments(zone: ZoneId): Pair<Commitments, Boolean> {
+    val from = LocalDateTime.ofInstant(clock(), zone).toLocalDate()
     val entries = db.regularSchedule().active().mapNotNull { row -> row.toEntry()?.copy(id = row.id.toString()) }
     val occurrences = db.calendars().occurrencesBetween(from.minusDays(1).toString(), from.plusDays(IcsParser.WINDOW_DAYS_AFTER + 1).toString()).map { it.toStored() }
-    return commitments(entries, db.calendars().active().map { it.toInfo() }, occurrences)
+    return commitments(entries, db.calendars().active().map { it.toInfo() }, occurrences, zone) to (entries.isNotEmpty() || occurrences.isNotEmpty())
   }
 
-  fun commitments(entries: List<ScheduleEntry>, calendars: List<CalendarInfo>, occurrences: List<StoredOccurrence>): Commitments {
+  fun commitments(entries: List<ScheduleEntry>, calendars: List<CalendarInfo>, occurrences: List<StoredOccurrence>, zone: ZoneId = zone()): Commitments {
     val byId = calendars.associateBy { it.id }
-    val zone = zone()
     return Commitments(entries, occurrences.mapNotNull { it.toCommitment(zone, byId[it.calendarId]) }, zone, rules)
   }
 }
