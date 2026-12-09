@@ -104,7 +104,7 @@ public sealed partial class NotesApiTests : IDisposable
                 await hold.Task.WaitAsync(cancellationToken);
             }
 
-            return await Task.FromResult("""{"is_error": false, "structured_output": {"notes": "# Cells\nThe cell is the unit of life.", "suggestions": [{"kind": "Exam", "title": "Midterm", "date": "2026-11-20"}]}}""");
+            return await Task.FromResult("""{"is_error": false, "structured_output": {"notes": "# Cells\nThe cell is the unit of life.", "suggestions": [{"kind": "exam", "title": "Midterm", "due_date": null, "due_time": null}]}}""");
         }
     }
 

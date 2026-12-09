@@ -46,7 +46,7 @@ public partial class SettingsView
         AiClaudeSteps.ItemsSource = AiChoices.ClaudePlanSteps;
         AiClaudeTerms.Text = $"{AiChoices.ClaudePlanTerms} {AiChoices.ClaudePlanPersonal}";
         AiAnthropicSteps.ItemsSource = AiChoices.AnthropicSteps;
-        AiAnthropicTerms.Text = $"{AiChoices.AnthropicTerms} {AnthropicApiRunner.BetterWriting} for writing: {AiChoices.AnthropicBetterWriting}";
+        AiAnthropicTerms.Text = AiChoices.AnthropicTerms;
         AiPresets.ItemsSource = AiChoices.Presets.Select(preset => preset.Name).ToList();
         LoadAi();
     }
