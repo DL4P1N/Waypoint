@@ -21,6 +21,9 @@ sealed interface Route : NavKey {
   @Serializable data object History : Route
 
   @Serializable data object Settings : Route
+
+  /** Find anywhere, under the pages as on the PC. */
+  @Serializable data object Find : Route
 }
 
 /** The add and edit screen, over any page. An item id of 0 adds a new item. */

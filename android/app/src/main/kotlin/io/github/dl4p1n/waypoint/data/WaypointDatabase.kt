@@ -76,6 +76,9 @@ abstract class WaypointDatabase : RoomDatabase() {
 
   abstract fun noteFolders(): NoteFolderDao
 
+  /** Find anywhere's reads. */
+  abstract fun find(): FindDao
+
   companion object {
     const val VERSION = 7
     const val FILE_NAME = "waypoint.db"

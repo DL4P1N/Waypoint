@@ -54,6 +54,12 @@ class HistoryViewModel(private val history: HistoryRepository, private val prefs
     filter.value = view
   }
 
+  /** From Find anywhere: everything in force, searched for [words], without changing the view kept for next time. */
+  fun showFound(words: String) {
+    filter.value = HistoryFilter.All
+    search.value = words
+  }
+
   fun search(words: String) {
     search.value = words
   }
