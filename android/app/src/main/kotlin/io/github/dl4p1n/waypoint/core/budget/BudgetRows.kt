@@ -96,10 +96,29 @@ data class WorkHourRow(val day: String, val startTime: String, val endTime: Stri
 data class WorkDateRow(val workDate: String, val startTime: String?, val endTime: String?)
 
 /**
+ * An open to-do as To do lists it (the PC's items row with done = 0), for the forecast: one that repeats and carries
+ * an amount counts as a bill on its next date (GetForecastSchedule). kind is the PC's ItemKind name ("Task"),
+ * recurrence the PC's text ("Month/1/") or null, dueTime "HH:mm" or null.
+ */
+data class OpenItemRow(
+  val id: Long,
+  val title: String,
+  val kind: String,
+  val dueDate: String?,
+  val amountCents: Long?,
+  val recurrence: String?,
+  val dueTime: String? = null,
+)
+
+/**
  * Everything the budget reads, at one moment. [workHours] and [workDates] are the PC's work tables, which pay
  * estimates read shifts from (GetShifts). [preferences] holds the synced keys by name (monthly_budget_cents,
  * savings_goal_cents, savings_goal_by, savings_goal_set_on, savings_goal_start_cents, wait_hours, hourly_rate,
  * work_commute_minutes), the same text values the PC keeps.
+ *
+ * Two more than the budget tables, since the PC's page reads them too: [openItems], the open to-dos the forecast
+ * counts as bills when they repeat with an amount, and [firstUsedOn], the day of the very first capture ("yyyy-MM-dd",
+ * the PC's MIN(created_at) over captures), which "What's helping" starts from. Null takes the first purchase's day.
  */
 data class BudgetData(
   val expenses: List<ExpenseRow> = emptyList(),
@@ -120,4 +139,6 @@ data class BudgetData(
   val workHours: List<WorkHourRow> = emptyList(),
   val workDates: List<WorkDateRow> = emptyList(),
   val preferences: Map<String, String> = emptyMap(),
+  val openItems: List<OpenItemRow> = emptyList(),
+  val firstUsedOn: String? = null,
 )

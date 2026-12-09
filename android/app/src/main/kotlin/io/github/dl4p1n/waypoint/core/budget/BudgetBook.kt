@@ -1,0 +1,465 @@
+package io.github.dl4p1n.waypoint.core.budget
+
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+
+/**
+ * The PC's WaypointDatabase reads for the budget (WaypointDatabase.Budget.cs, .Pay.cs, .Bills.cs, .Savings.cs,
+ * .CreditScores.cs, .NetWorth.cs, .Transfers.cs, .Outcomes.cs, .ImportMatches.cs), done over [BudgetData] instead of
+ * SQL, with the same filters and the same order.
+ *
+ * The phone has no bank profiles (bank-profiles.json stays on the PC), so: a purchase's source is its account name as
+ * it stands; checking has no savings descriptors, so savings never moves with checking rows (SavingsActivity is 0);
+ * and the brokerage has no checking descriptors, so the cushion never moves with them either (CushionActivity is 0).
+ *
+ * [now] is the time of day when [BudgetPage.read] is asked for today. The PC then keeps today's net worth, which the
+ * trend and summary read back, so it's added here the same way without writing anything.
+ */
+internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId, private val now: LocalDateTime?) {
+  private val expensesByUid = data.expenses.filter { it.uid.isNotEmpty() }.associateBy { it.uid }
+  private val matchesByKey = data.importMatches.groupBy { it.importKey }
+
+  // ---- Categories and accounts ----
+
+  fun categories(): List<BudgetCategory> =
+    data.categories.sortedWith(compareBy<CategoryRow> { it.position }.thenBy { it.name })
+      .map { BudgetCategory(it.name, it.monthlyCents, BudgetPeriod.valueOf(it.period)) }
+
+  fun accounts(): List<BudgetAccount> =
+    data.accounts.sortedWith(compareBy<AccountRow> { it.position }.thenBy { it.name }).map { row ->
+      BudgetAccount(
+        row.name,
+        AccountKind.valueOf(row.kind),
+        row.balanceCents,
+        LocalDate.parse(row.updatedOn.trim().take(10)),
+        row.limitCents,
+        row.closeDay,
+        row.autopayDay,
+        row.alertCents,
+        row.setAt?.let(::moment),
+      )
+    }
+
+  /** A DateTimeOffset as the PC writes it. One without an offset is wall time here, as DateTimeOffset.Parse reads it. */
+  private fun moment(text: String): OffsetDateTime? {
+    val trimmed = text.trim()
+    runCatching { return OffsetDateTime.parse(trimmed) }
+    return BudgetText.wallTime(trimmed, zone)?.let { it.atZone(zone).toOffsetDateTime() }
+  }
+
+  // ---- Purchases ----
+
+  /** The day a purchase counts on: its date, or the day it was written down. */
+  private fun spendDay(row: ExpenseRow): LocalDate? = BudgetText.date(row.dueDate ?: row.createdAt.take(10))
+
+  /** CountedSql: not an imported row matched to a purchase still counted. A typed match that was deleted lets it count. */
+  private fun counted(row: ExpenseRow): Boolean {
+    val key = row.importKey ?: return true
+    return matchesByKey[key].orEmpty().none { match ->
+      val matched = expensesByUid[match.itemUid] ?: return@none false
+      !match.typed || !matched.canceled
+    }
+  }
+
+  /** OnCardSql: a row matched to a typed purchase still moves its card, and a second copy of an alert or CSV row doesn't. */
+  private fun onCard(row: ExpenseRow): Boolean {
+    val key = row.importKey ?: return true
+    return matchesByKey[key].orEmpty().none { !it.typed }
+  }
+
+  /** The purchases in a date range, oldest first or newest first (ReadSpending). */
+  fun spending(from: LocalDate, through: LocalDate, newestFirst: Boolean = false): List<SpendingRow> {
+    val rows = data.expenses.mapNotNull { row ->
+      val day = spendDay(row) ?: return@mapNotNull null
+      if (row.canceled || row.amountCents == null || day < from || day > through || !counted(row)) return@mapNotNull null
+      day to row
+    }
+    val ordered = if (newestFirst) rows.sortedWith(compareByDescending<Pair<LocalDate, ExpenseRow>> { it.first }.thenByDescending { it.second.id })
+    else rows.sortedWith(compareBy<Pair<LocalDate, ExpenseRow>> { it.first }.thenBy { it.second.id })
+
+    return ordered.map { (date, row) ->
+      val source = row.account ?: SpendingRow.TYPED_SOURCE
+      val written = BudgetText.wallTime(row.createdAt, zone)
+      SpendingRow(
+        date,
+        row.title,
+        row.amountCents!!,
+        if (row.category == BudgetMath.UNCATEGORIZED) BudgetMath.UNCATEGORIZED_LABEL else row.category ?: BudgetMath.DEFAULT_CATEGORY,
+        row.oneOff,
+        row.reimbursedCents,
+        source,
+        if (source == SpendingRow.TYPED_SOURCE && written != null && written.toLocalDate() == date) written.toLocalTime() else null,
+        row.id,
+        row.uid,
+      )
+    }
+  }
+
+  /** Total expenses in a date range. Checked-off expenses count, and canceled ones and one-offs don't. */
+  private fun spentCents(from: LocalDate, through: LocalDate): Long = data.expenses.sumOf { row ->
+    val day = spendDay(row)
+    if (day == null || row.canceled || row.oneOff || row.amountCents == null || day < from || day > through || !counted(row)) 0L
+    else row.amountCents - row.reimbursedCents
+  }
+
+  // ---- Safe to spend ----
+
+  private fun spendingSoFar(today: LocalDate): Triple<Long, Long, Long>? {
+    val budget = BudgetText.parseLong(data.preferences[MONTHLY_BUDGET_KEY]) ?: return null
+    val monthStart = today.withDayOfMonth(1)
+    val spentToday = spentCents(today, today)
+    val spentBefore = if (today > monthStart) spentCents(monthStart, today.minusDays(1)) else 0
+    return Triple(budget, spentBefore, spentToday)
+  }
+
+  fun safeToSpend(today: LocalDate): Long? = spendingSoFar(today)?.let { Briefing.safeToSpendToday(it.first, it.second, it.third, today) }
+
+  fun safeToSpendReason(today: LocalDate): String? = spendingSoFar(today)?.let { Briefing.safeToSpendReason(it.first, it.second, it.third, today) }
+
+  // ---- Balances ----
+
+  /** A card's balance on a day, from its last confirmed balance plus the purchases and payments either side of it. */
+  fun cardBalance(card: BudgetAccount, on: LocalDate): Long {
+    val anchor = card.updatedOn
+    val late = lateAlerts(card)
+    return if (on >= anchor) card.balanceCents + cardActivity(card.name, anchor, on) + late
+    else card.balanceCents - (cardActivity(card.name, on, anchor) - late)
+  }
+
+  /** Alert purchases from the day a card's balance was set, written down after the moment it was set. */
+  private fun lateAlerts(card: BudgetAccount): Long {
+    val setAt = card.setAt?.atZoneSameInstant(zone)?.toLocalDateTime() ?: return 0
+    if (setAt.toLocalDate() != card.updatedOn) return 0
+    val day = card.updatedOn
+    return data.expenses.sumOf { row ->
+      val key = row.importKey
+      val written = BudgetText.wallTime(row.createdAt, zone)
+      if (row.account == card.name && !row.canceled && BudgetText.date(row.dueDate) == day && onCard(row) &&
+        key != null && !key.startsWith("${card.name}|") && !key.startsWith(CHECKING_KEY_PREFIX) && written != null && written > setAt
+      ) row.amountCents ?: 0L else 0L
+    }
+  }
+
+  /** Charges minus payments after one day, through another. */
+  private fun cardActivity(account: String, after: LocalDate, through: LocalDate): Long {
+    val charges = data.expenses.sumOf { row ->
+      val day = BudgetText.date(row.dueDate)
+      if (row.account == account && !row.canceled && day != null && day > after && day <= through && onCard(row)) row.amountCents ?: 0L else 0L
+    }
+    val payments = data.cardPayments.sumOf { payment ->
+      val day = BudgetText.date(payment.paidOn)
+      if (payment.account == account && day != null && day > after && day <= through) payment.cents else 0L
+    }
+    return charges - payments
+  }
+
+  /** The net of checking activity after one day, through another. */
+  private fun checkingActivity(after: LocalDate, through: LocalDate): Long = data.checkingActivity.sumOf { row ->
+    val day = BudgetText.date(row.postedOn)
+    if (day != null && day > after && day <= through) row.cents else 0L
+  }
+
+  /** Accounts as they stand today, with card and checking balances brought up to date. */
+  fun currentAccounts(today: LocalDate): List<BudgetAccount> = accounts().map { account ->
+    when (account.kind) {
+      AccountKind.Card -> account.copy(balanceCents = cardBalance(account, today))
+      AccountKind.Checking -> account.copy(balanceCents = account.balanceCents + checkingActivity(account.updatedOn, today))
+      // With no bank profiles there's no wording that marks a checking row as a move to the cushion or savings.
+      else -> account
+    }
+  }
+
+  fun staleBalances(today: LocalDate): String? = BudgetReport.staleLine(accounts(), today)
+
+  // ---- Schedule and pay ----
+
+  fun schedule(): List<ScheduledItem> {
+    val calendar = data.payCalendar.sortedBy { it.payOn }.groupBy { it.scheduleId }
+      .mapValues { (_, rows) -> rows.mapNotNull { BudgetText.date(it.payOn) } }
+    return data.schedule.sortedBy { it.id }.map { row ->
+      ScheduledItem(
+        row.label,
+        row.amountCents,
+        row.days.split(',').filter { it.isNotEmpty() }.map { it.trim().toInt() },
+        row.earlierOnWeekend,
+        PayPattern.valueOf(row.pattern),
+        BudgetText.date(row.anchor),
+        row.id,
+        calendar[row.id],
+        row.account,
+      )
+    }
+  }
+
+  fun payDeposits(): List<PayDeposit> = data.payDeposits.sortedBy { it.receivedOn }
+    .map { PayDeposit(it.label, LocalDate.parse(it.dueOn.take(10)), LocalDate.parse(it.receivedOn.take(10)), it.cents, it.typedKey != null) }
+
+  fun hourlyRate(): BigDecimal = BudgetText.parseDecimal(data.preferences[HOURLY_RATE_KEY])?.takeIf { it.signum() > 0 } ?: PayEstimate.DEFAULT_RATE
+
+  /** The shifts on a date: that date's own hours when it has any, or else that weekday's usual hours. */
+  fun shifts(date: LocalDate): List<WorkShift> {
+    val dated = data.workDates.filter { BudgetText.date(it.workDate) == date }.map { it.startTime to it.endTime }
+    val hours = dated.ifEmpty { data.workHours.filter { it.day == BudgetText.dayName(date.dayOfWeek) }.map { it.startTime to it.endTime } }
+    return hours.filter { it.first != null }
+      .map { WorkShift(date, BudgetText.time(it.first!!), BudgetText.time(it.second!!)) }
+      .sortedBy { it.start }
+  }
+
+  private fun mainPaycheck(schedule: List<ScheduledItem> = schedule()): ScheduledItem? {
+    val income = schedule.filter { it.amountCents > 0 && it.pattern != PayPattern.Once }
+    return income.firstOrNull { it.label.contains("pay", ignoreCase = true) } ?: income.firstOrNull()
+  }
+
+  /**
+   * The schedule plus any open repeating to-do that carries an amount, at its next date. A to-do named like a bill
+   * on the schedule is that bill. The main paycheck is estimated from the shifts in each pay period.
+   */
+  fun forecastSchedule(today: LocalDate): List<ScheduledItem> {
+    val saved = schedule()
+    val main = mainPaycheck(saved)
+    val rate = hourlyRate()
+    val schedule = saved.map { if (main != null && it.id == main.id) PayEstimate.withEstimates(it, today, BudgetMath.FORECAST_DAYS, rate, ::shifts) else it }
+    val billNames = schedule.filter { it.isBill }.map { it.label }
+    val open = data.openItems.sortedBy { it.id }.sortedWith(
+      compareBy<OpenItemRow> { BudgetText.date(it.dueDate) == null }
+        .thenBy { BudgetText.date(it.dueDate) }
+        .thenBy { item -> BudgetText.date(item.dueDate)?.let { day -> item.dueTime?.let { day.atTime(BudgetText.time(it)) } } ?: LocalDateTime.MAX },
+    )
+    val bills = open
+      .filter { it.recurrence != null && BudgetText.date(it.dueDate) != null && (it.amountCents ?: 0) > 0 && it.kind != "Expense" }
+      .filter { item -> billNames.none { it.equals(item.title, ignoreCase = true) } }
+      .map { ScheduledItem(it.title, -it.amountCents!!, emptyList(), pattern = PayPattern.Once, anchor = BudgetText.date(it.dueDate)) }
+    return schedule + bills
+  }
+
+  /** The next paycheck first, with where its amount comes from, then how paydays are worked out and the last one. */
+  fun describePay(today: LocalDate): String {
+    val pay = mainPaycheck() ?: return NO_PAY_SCHEDULE
+    val deposits = payDeposits()
+    val estimated = forecastSchedule(today).firstOrNull { it.id == pay.id } ?: pay
+    val date = BudgetMath.nextOccurrence(pay, today.plusDays(1), deposits)
+    var how = ""
+    val next = when {
+      date == null -> "${pay.label}: about ${BudgetText.money(pay.amountCents)}."
+      estimated.amounts?.containsKey(date) == true -> {
+        how = "How this is worked out: from your shifts at ${BudgetText.money(BudgetText.multiply(hourlyRate(), BigDecimal(100)).toLong())} an hour." +
+          (PayEstimate.explain(pay, date, hourlyRate(), ::shifts)?.let { " $it" } ?: "") + " "
+        "Next pay: about ${BudgetText.wholeDollars(estimated.amountOn(date))} on ${BudgetText.dayAndDate(date)}."
+      }
+      else -> "Next pay: about ${BudgetText.money(pay.amountCents)} on ${BudgetText.dayAndDate(date)}."
+    }
+
+    val dates = pay.dates
+    val cadence = if (!dates.isNullOrEmpty() && dates.last() >= today) "Paydays are from your pay calendar through ${BudgetText.short(dates.last())}." else "Paid ${cadence(pay)}."
+    val last = deposits.lastOrNull { it.label == pay.label }?.let { " Last confirmed ${BudgetText.short(it.receivedOn)}, ${BudgetText.money(it.cents)}." } ?: ""
+    return "$next\n\n$how$cadence$last"
+  }
+
+  /** The main paycheck as the pay schedule form starts out, or null with none yet. */
+  fun payScheduleForm(today: LocalDate): PayScheduleForm? {
+    val pay = mainPaycheck() ?: return null
+    val deposits = payDeposits()
+    var next = BudgetMath.nextOccurrence(pay, today.plusDays(1), deposits)
+    val pattern = when {
+      pay.pattern == PayPattern.Weekly -> "weekly"
+      pay.pattern == PayPattern.Biweekly -> "biweekly"
+      pay.pattern == PayPattern.MonthDays && pay.days.size == 2 -> "twice_monthly"
+      pay.pattern == PayPattern.MonthDays && pay.days.size == 1 -> "monthly"
+      else -> null
+    }
+
+    // A monthly payday that moved earlier for a weekend still means its usual day of the month. One moved back past
+    // the start of the month, like the 1st paid on the Friday before, belongs to the next month.
+    val moved = next
+    if (pattern == "monthly" && moved != null) {
+      val month = if (moved.dayOfMonth > pay.days[0]) moved.plusMonths(1) else moved
+      next = BudgetMath.onDay(month.year, month.monthValue, pay.days[0])
+    }
+
+    val estimated = next != null && forecastSchedule(today).firstOrNull { it.id == pay.id }?.amounts?.containsKey(next) == true
+    val dates = pay.dates
+    val calendar = if (!dates.isNullOrEmpty() && dates.last() >= today) dates.last() else null
+    return PayScheduleForm(pattern, pay.days, next, pay.amountCents, if (estimated) hourlyRate() else null, calendar)
+  }
+
+  fun defaultWaitHours(): Int = BudgetText.parseInt(data.preferences[WAIT_HOURS_KEY]) ?: BudgetMath.WAIT_HOURS
+
+  fun bills(): List<ScheduledItem> = schedule().filter { it.isBill }
+
+  fun describeBills(today: LocalDate): String {
+    val bills = bills()
+    if (bills.isEmpty()) return "There are no bills yet. Tell me one, such as \"my internet bill is \$55 on the 8th\"."
+    return bills.joinToString("\n") { bill ->
+      val next = BudgetMath.nextOccurrence(bill, today)?.let { ", next ${BudgetText.short(it)}" } ?: ""
+      val on = bill.account?.let { " on $it" } ?: ""
+      "${bill.label}: ${BudgetText.money(-bill.amountCents)} ${cadence(bill)}$on$next"
+    }
+  }
+
+  // ---- Wait list and income ----
+
+  fun waitList(): List<WaitItem> = data.waitList.filter { it.decision == null }.sortedBy { it.addedAt }
+    .map { WaitItem(it.description, it.priceCents, BudgetText.wallTime(it.addedAt, zone)!!, it.hours, it.reason, it.id) }
+
+  private fun settledWaits(): List<SettledWait> = data.waitList.filter { it.decision != null }.sortedBy { it.addedAt }
+    .map { SettledWait(it.description, it.priceCents, BudgetText.wallTime(it.addedAt, zone)!!, it.decision!!) }
+
+  private fun otherIncome(year: Int): List<OtherIncome> = data.otherIncome.filter { it.receivedOn.take(4) == year.toString() }.sortedBy { it.receivedOn }
+    .map { OtherIncome(LocalDate.parse(it.receivedOn.take(10)), it.source, it.amountCents) }
+
+  // ---- Reports ----
+
+  fun categoryDetails(month: LocalDate, today: LocalDate): List<CategoryDetail> {
+    val last = month.plusMonths(1).minusDays(1)
+    val weekStart = BudgetMath.weekStart(today)
+    val from = if (weekStart < month) weekStart else month
+    val through = if (today > last) today else last
+    return BudgetReport.categories(month, today, categories(), spending(from, through))
+  }
+
+  fun spendingReview(today: LocalDate): ReportSection = BudgetCoach.review(today, categories(), spending(today.withDayOfMonth(1).minusMonths(3), today))
+
+  fun spendingTip(today: LocalDate): String? = BudgetCoach.tip(today, categories(), spending(today.withDayOfMonth(1).minusMonths(3), today))
+
+  /** Everything the Budget page's sections show. */
+  fun budgetReport(today: LocalDate): List<ReportSection> {
+    val weekStart = BudgetMath.weekStart(today)
+    val monthStart = today.withDayOfMonth(1)
+    val from = if (weekStart < monthStart) weekStart else monthStart
+    val rows = spending(from, today)
+    val schedule = forecastSchedule(today)
+    val received = payDeposits()
+
+    // The extras follow the day asked for, and use the time of day only when that day is today.
+    val at = if (isToday(today)) now!! else today.atStartOfDay()
+    val accounts = currentAccounts(today)
+    val transfers = transferStatuses(today)
+    return BudgetReport.build(today, categories(), rows, accounts, schedule, received) +
+      BudgetReport.extras(at, waitList(), schedule, otherIncome(today.year), received, transfers) +
+      TransferCheck.section(transfers, checkingExportThrough(), data.brokerageDeposits.isNotEmpty())
+  }
+
+  private fun isToday(today: LocalDate): Boolean = now != null && now.toLocalDate() == today
+
+  // ---- Savings goal ----
+
+  fun savingsGoal(): SavingsGoal? {
+    val cents = BudgetText.parseLong(data.preferences[GOAL_CENTS_KEY])?.takeIf { it > 0 } ?: return null
+    val setOn = BudgetText.date(data.preferences[GOAL_SET_ON_KEY]) ?: return null
+    val by = BudgetText.date(data.preferences[GOAL_BY_KEY])
+    val start = BudgetText.parseLong(data.preferences[GOAL_START_KEY]) ?: 0
+    return SavingsGoal(cents, by, setOn, start)
+  }
+
+  fun savingsGoalStatus(today: LocalDate): SavingsGoalStatus? =
+    savingsGoal()?.let { SavingsPlan.status(it, currentAccounts(today), today, forecastSchedule(today), payDeposits()) }
+
+  fun describeSavingsGoal(today: LocalDate): String =
+    savingsGoalStatus(today)?.let { SavingsPlan.describe(it, today) } ?: "There's no savings goal yet. Tell me one, such as \"I want to save \$500 by March\"."
+
+  // ---- Net worth and summary ----
+
+  /** Net worth kept by day, with today's as the PC keeps it when the page is read for today. */
+  fun netWorthSnapshots(from: LocalDate, through: LocalDate): List<NetWorthSnapshot> {
+    val kept = data.netWorthSnapshots.mapNotNull { row ->
+      val day = BudgetText.date(row.day) ?: return@mapNotNull null
+      NetWorthSnapshot(day, row.assetsCents, row.owedCents, parts(row.parts))
+    }.toMutableList()
+    if (now != null) {
+      val today = now.toLocalDate()
+      val accounts = currentAccounts(today)
+      if (accounts.isNotEmpty()) {
+        kept.removeAll { it.day == today }
+        kept += NetWorthSnapshot.from(today, accounts)
+      }
+    }
+    return kept.filter { it.day >= from && it.day <= through }.sortedBy { it.day }
+  }
+
+  private fun parts(json: String): Map<String, Long> =
+    runCatching { Json.parseToJsonElement(json).jsonObject.mapValues { it.value.jsonPrimitive.long } }.getOrDefault(emptyMap())
+
+  fun netWorthByMonth(today: LocalDate): ReportSection =
+    NetWorthTrend.byMonth(netWorthSnapshots(today.withDayOfMonth(1).minusMonths(NetWorthTrend.MONTHS_SHOWN.toLong()), today))
+
+  fun monthlySummary(month: LocalDate, today: LocalDate): List<ReportSection> {
+    val start = month.withDayOfMonth(1)
+    val last = start.plusMonths(1).minusDays(1)
+    val before = start.minusMonths(1)
+    val income = if (start.year == before.year) otherIncome(start.year) else otherIncome(before.year) + otherIncome(start.year)
+    return MonthlySummary.build(start, today, categories(), spending(before, last), payDeposits(), income, netWorthSnapshots(before.minusMonths(1), last))
+  }
+
+  // ---- Credit scores ----
+
+  fun creditScoreSection(): ReportSection = ReportSection("CREDIT SCORE NOTES",
+    data.creditScores.sortedWith(compareByDescending<CreditScoreRow> { it.onDate }.thenByDescending { it.id }).take(CREDIT_SCORES_SHOWN).map { entry ->
+      ReportRow(listOfNotNull(BudgetText.short(LocalDate.parse(entry.onDate.take(10))), entry.source, entry.note).filter { it.isNotEmpty() }.joinToString("  ·  "), entry.score.toString())
+    })
+
+  // ---- What's helping ----
+
+  fun spendingOutcomes(today: LocalDate): ReportSection {
+    val from = today.withDayOfMonth(1).minusMonths((SpendingOutcomes.MONTHS_BACK + 1).toLong())
+    return SpendingOutcomes.build(today, settledWaits(), categories(), spending(from, today), firstUsedOn())
+  }
+
+  /** The day Waypoint was first used: the first capture, or with none given, the first purchase written down. */
+  private fun firstUsedOn(): LocalDate? = BudgetText.date(data.firstUsedOn) ?: data.expenses.mapNotNull { BudgetText.date(it.createdAt.take(10)) }.minOrNull()
+
+  // ---- Transfers ----
+
+  private fun transferStatuses(today: LocalDate): List<TransferStatus> =
+    TransferCheck.check(today, schedule(), scheduleAddedOn(), transferSightings(today.minusDays((TransferCheck.LOOK_BACK_DAYS + 7).toLong())), checkingExportThrough())
+
+  private fun scheduleAddedOn(): Map<Long, LocalDate> = data.schedule.mapNotNull { row -> BudgetText.date(row.addedOn)?.let { row.id to it } }.toMap()
+
+  /** Money leaving checking in an export, and brokerage deposits from email. Typed pay and alert stand-ins aren't exports. */
+  private fun transferSightings(from: LocalDate): List<TransferSighting> {
+    val exported = data.checkingActivity.sortedBy { it.id }.mapNotNull { row ->
+      val day = BudgetText.date(row.postedOn) ?: return@mapNotNull null
+      if (row.cents < 0 && day >= from && isExport(row.importKey)) TransferSighting(day, -row.cents, row.description, false) else null
+    }
+    val emails = data.brokerageDeposits.sortedBy { it.id }.mapNotNull { row ->
+      val day = BudgetText.date(row.receivedOn) ?: return@mapNotNull null
+      if (day >= from) TransferSighting(day, row.cents, "${TransferCheck.BROKERAGE_NAME} deposit", true) else null
+    }
+    return exported + emails
+  }
+
+  /** The last day an imported checking export covers, or null if none was ever imported. */
+  private fun checkingExportThrough(): LocalDate? = data.checkingActivity.filter { isExport(it.importKey) }.mapNotNull { BudgetText.date(it.postedOn) }.maxOrNull()
+
+  /** SQL's NOT LIKE 'typed|%' AND NOT LIKE 'alert|%', which ignore case. */
+  private fun isExport(importKey: String): Boolean = !importKey.startsWith("typed|", ignoreCase = true) && !importKey.startsWith("alert|", ignoreCase = true)
+
+  private fun cadence(item: ScheduledItem): String = when {
+    item.pattern == PayPattern.Weekly -> "every week"
+    item.pattern == PayPattern.Biweekly -> "every other week"
+    item.pattern == PayPattern.Once -> "once"
+    item.days.isEmpty() -> "every month"
+    else -> "on the ${item.days.joinToString(" and ") { BudgetText.ordinal(it) }} of each month"
+  }
+
+  companion object {
+    const val MONTHLY_BUDGET_KEY = "monthly_budget_cents"
+    const val HOURLY_RATE_KEY = "hourly_rate"
+    const val WAIT_HOURS_KEY = "wait_hours"
+    const val GOAL_CENTS_KEY = "savings_goal_cents"
+    const val GOAL_BY_KEY = "savings_goal_by"
+    const val GOAL_SET_ON_KEY = "savings_goal_set_on"
+    const val GOAL_START_KEY = "savings_goal_start_cents"
+    const val CHECKING_KEY_PREFIX = "checking|"
+    const val CREDIT_SCORES_SHOWN = 6
+
+    /** What Until payday says before there's a schedule, with the two ways to add one. */
+    const val NO_PAY_SCHEDULE = "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about \$850\" in Ask."
+  }
+}
