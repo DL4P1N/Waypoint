@@ -196,7 +196,7 @@ CREATE TABLE sync_held (                  -- whole records this device can't sho
   table_name TEXT NOT NULL,
   uid TEXT NOT NULL,
   record TEXT NOT NULL,
-  waiting_for TEXT,                       -- the uid of a parent that hasn't arrived, if that's why
+  waiting_for TEXT,                       -- what it waits for: a parent's uid, value:<field>, or write:<SQLite code>
   PRIMARY KEY (table_name, uid)
 );
 ```
@@ -491,8 +491,19 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
 - **Merge order.** Parent tables first, in `schema.json` order (`calendar_events`, `todo_filters`, `note_folders`,
   `lists`, `items`, `list_entries`, `item_history`, ...). Items that point at items go in two passes. Deletes go in
   reverse order, children first, since the PC's foreign keys never cascade.
-- **Missing parents.** A record whose parent hasn't arrived waits in `sync_held` (`waiting_for`) and is tried again
-  after each merge.
+- **Waiting records.** One record a device can't place never stops the merge. It waits in `sync_held`, only there,
+  with `waiting_for` saying why, and is tried again after each merge, even one with nothing new:
+  - the uid of a parent that hasn't arrived. A field the sender has no column for is read as its default to pick the
+    table a reference points into, so a phone History row with no `source` waits for its item;
+  - `value:<field>` for a field `schema.json` says is required, with no default, that this app keeps in its own table,
+    when the record has no value for it;
+  - `write:<SQLite error code>` when the database still won't take it (a constraint, or a type it won't hold). The
+    write goes back to before that record, and anything pointing at it waits for it too.
+
+  A waiting record keeps the merge's result, stamps and all. When a copy comes in again, the two are put together
+  group by group before the merge, so a newer stamp wins whichever copy holds it. A record with a value that can't be
+  read (it doesn't fit `schema.json`, or isn't a record at all) is skipped. Both are logged by table and uid only,
+  never their values.
 - **Idempotency.** Merging the same record again changes nothing: equal stamps are a no-op. A push whose answer was
   lost is just sent again. The once-keys (`X-Waypoint-Once`) that server mode needs for its one-off actions aren't
   needed for data. `ring` and `check` are questions, so asking twice is harmless.
@@ -1066,8 +1077,8 @@ question, status lines, and the client loop to the server. *Accept:*
   preference `discord_reminders_phone_only`. The PC stays the only sender.
 - End to end with the phone app on the emulator (2026-12-09): paired through the QR link at `10.0.2.2`, then an item
   made on each side reached the other. It found that a phone History row, which has no `source`, failed the whole
-  merge; it now takes the schema's default. A reference that can't be resolved for a `NOT NULL` column still fails
-  the merge rather than waiting in `sync_held`, which T1 should look at.
+  merge; it now takes the schema's default. A record either app can't place now waits in `sync_held` instead of
+  failing the merge (2.6, Waiting records), and `merge/held-waiting.json` covers it on both apps.
 
 **T4. Android data layer** (`data/sync/`): a Room migration for the `sync_*` tables, sync triggers added to
 `Sync.installTriggers` once paired, HLC, feed, staging and merge on the same vectors, held kinds (Note, Shopping,
