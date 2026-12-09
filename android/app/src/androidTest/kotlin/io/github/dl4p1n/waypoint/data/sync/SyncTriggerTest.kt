@@ -21,6 +21,7 @@ class SyncTriggerTest {
   private lateinit var db: WaypointDatabase
   private lateinit var sql: SupportSQLiteDatabase
   private val schema get() = SyncRoomTesting.schema
+  private var rows = 0
 
   @Before
   fun open() {
@@ -182,7 +183,11 @@ class SyncTriggerTest {
     if ("queue" in all) all["queue"] = "[]"
     if ("links" in all) all["links"] = "[]"
     if ("thoughts" in all) all["thoughts"] = "[]"
-    if (table == "lists") all["name"] = "Made up list ${values["uid"]}"
+    // Columns that must be unique on their own get a fresh value for every row the test makes.
+    rows++
+    if (table == "lists") all["name"] = "Made up list $rows"
+    if (table == "dose_taken") all["due_on"] = java.time.LocalDate.of(2026, 1, 1).plusDays(rows.toLong()).toString()
+    if (table == "waiting_on") all["item_id"] = rows
     all.putAll(values)
     val names = all.keys.joinToString(", ") { "`$it`" }
     sql.execSQL("INSERT INTO `$table` ($names) VALUES (${all.keys.joinToString(", ") { "?" }})", all.values.toTypedArray())

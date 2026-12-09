@@ -79,7 +79,7 @@ class NavigationTest {
     show()
     goTo(Route.Settings)
 
-    for (section in listOf("Look", "Work", "Classes", "Bedtime", "Feedback", "Backup", "About")) {
+    for (section in listOf("Look", "Work hours", "Classes", "Bedtime", "Feedback", "Backup", "About")) {
       compose.onNodeWithTag(SettingsTags.LIST).performScrollToNode(androidx.compose.ui.test.hasText(section))
       compose.onNodeWithText(section).assertExists()
     }
