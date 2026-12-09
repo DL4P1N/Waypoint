@@ -31,6 +31,7 @@ private val sections: List<@Composable () -> Unit> =
     { WorkSection() },
     { ClassesSection() },
     { BedtimeSection() },
+    { SummariesSection() },
     { FeedbackSection() },
     { SyncSection() },
     { BackupSection() },
