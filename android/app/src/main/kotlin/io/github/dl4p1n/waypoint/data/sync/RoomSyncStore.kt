@@ -42,6 +42,9 @@ class RoomSyncStore(
   /** Whether the change log is on: sync_clock has its row. */
   suspend fun isOn(): Boolean = io { clock(it) != null }
 
+  /** The 8 hex device part of the clock row, or null while the change log is off. A restored database may have another's. */
+  suspend fun clockDevice(): String? = io { clock(it)?.device }
+
   /**
    * Turns the change log on, the first time this phone pairs: the clock row, a sync_rows entry for every row (all
    * born with one stamp), and the triggers. A database that already has a clock from another device id (restored

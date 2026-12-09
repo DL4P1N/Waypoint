@@ -44,6 +44,9 @@ android {
   sourceSets {
     getByName("androidTest") {
       assets.directories.add("$projectDir/schemas")
+      // The fake PC listener and its made-up certificates, shared with the JVM tests.
+      kotlin.directories.add("$projectDir/src/testShared/kotlin")
+      assets.directories.add("$projectDir/src/testShared/resources")
       // The shared sync vectors, so the merge cases also run on Room on the device.
       assets.directories.add(rootDir.resolve("../sync/vectors").canonicalPath)
     }
@@ -55,6 +58,8 @@ android {
       // The sync contract shared with the PC (schema.json and vectors/), and Room's exported schemas for SyncSchemaTest.
       resources.directories.add(rootDir.resolve("../sync").canonicalPath)
       resources.directories.add("$projectDir/schemas")
+      kotlin.directories.add("$projectDir/src/testShared/kotlin")
+      resources.directories.add("$projectDir/src/testShared/resources")
     }
   }
 
@@ -124,6 +129,13 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+  // PC sync: syncs every 15 minutes and when the network comes back, while paired.
+  implementation(libs.androidx.work.runtime.ktx)
+  androidTestImplementation(libs.androidx.work.testing)
+  // Reads the PC's pairing QR with Google's scanner, which needs no camera permission (approved in
+  // docs/sync-design.md, Decisions 1). Phones without Google Play services type the code instead.
+  implementation(libs.play.services.code.scanner)
 }
 
 // The sync contract shared with the PC (sync/schema.json at the repo root), packed as the asset sync/schema.json, so

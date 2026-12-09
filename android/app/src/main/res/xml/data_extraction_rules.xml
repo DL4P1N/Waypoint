@@ -1,19 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Backup and device-to-device transfer on Android 12 and up. As in backup_rules.xml: the database and settings
+     go, and sync's identity never does. It lives in the no-backup folder, which neither copies, and its Keystore key
+     never leaves the phone, so a restored or transferred phone starts unpaired and asks to pair again
+     (docs/sync-design.md 1.5 and 2.9). -->
 <data-extraction-rules>
-    <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
-    </cloud-backup>
-    <!--
-    <device-transfer>
-        <include .../>
-        <exclude .../>
-    </device-transfer>
-    -->
+    <cloud-backup />
+    <device-transfer />
 </data-extraction-rules>

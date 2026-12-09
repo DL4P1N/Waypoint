@@ -18,11 +18,22 @@ import io.github.dl4p1n.waypoint.ui.todo.MessageBus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import io.github.dl4p1n.waypoint.data.sync.FileSyncIdentity
 import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import java.io.File
 import kotlinx.coroutines.launch
+import android.provider.Settings as SystemSettings
+import androidx.room.InvalidationTracker
+import io.github.dl4p1n.waypoint.sync.KeystoreBox
+import io.github.dl4p1n.waypoint.sync.NsdFinder
+import io.github.dl4p1n.waypoint.sync.PairState
+import io.github.dl4p1n.waypoint.sync.SyncData
+import io.github.dl4p1n.waypoint.sync.SyncEngine
+import io.github.dl4p1n.waypoint.sync.SyncIdentityFile
+import io.github.dl4p1n.waypoint.sync.SyncWork
+import io.github.dl4p1n.waypoint.sync.TlsConnector
+import java.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Holds the one database and repository the app, its alarms and its notifications share. */
 class WaypointApp : Application() {
@@ -58,14 +69,70 @@ class WaypointApp : Application() {
   /** sync/schema.json, the contract shared with the PC. */
   val syncSchema: SyncSchema by lazy { RoomSyncStore.schema(this) }
 
-  /** This phone's sync identity, kept out of backups. Unpaired until T5's pairing gives it a device id. */
-  val syncIdentity: FileSyncIdentity by lazy { FileSyncIdentity(File(noBackupFilesDir, "sync-identity.json")) }
+  /**
+   * This phone's sync identity, in the no-backup folder, with its device key sealed by a Keystore key. Unpaired until
+   * the phone pairs with a PC.
+   */
+  val syncIdentity: SyncIdentityFile by lazy { SyncIdentityFile(File(noBackupFilesDir, "sync-identity.json"), KeystoreBox()) }
 
   /** The phone's side of PC sync. After a merge, alarms follow the merged reminders and finished items' notices go. */
   val syncStore: RoomSyncStore by lazy {
     RoomSyncStore(database, syncSchema, syncIdentity) { summary ->
       alarms.rearm()
       notifier.cancel(summary.itemsClosed)
+    }
+  }
+
+  /**
+   * PC sync: pairing, sessions and Stop syncing. While unpaired it makes no socket and never asks for the network
+   * service discovery manager.
+   */
+  val sync: SyncEngine by lazy {
+    val data =
+      object : SyncData {
+        override val store get() = syncStore
+
+        override suspend fun turnOn(now: Instant) = syncStore.turnOn(now)
+
+        override suspend fun clockDevice(): String? = syncStore.clockDevice()
+      }
+    SyncEngine(
+      identity = syncIdentity,
+      data = data,
+      connector = TlsConnector(),
+      finder = { NsdFinder(this) },
+      reach = { NsdFinder.reach(this) },
+      now = { Instant.now() },
+      phoneName = { SystemSettings.Global.getString(contentResolver, SystemSettings.Global.DEVICE_NAME) ?: android.os.Build.MODEL },
+      app = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0",
+      onPaired = { SyncWork.schedule(this) },
+      onStopped = { SyncWork.cancel(this) },
+    )
+  }
+
+  /** A waypoint://pair link the phone's camera app opened, waiting for the pairing screen to take it. */
+  val pairLink = MutableStateFlow<String?>(null)
+
+  /**
+   * Once paired, a change to the user's data syncs 5 seconds later (the triggers write sync_rows for every change).
+   * Changes a sync itself merged in don't start another one.
+   */
+  fun watchForChanges() {
+    database.invalidationTracker.addObserver(
+      object : InvalidationTracker.Observer(arrayOf("sync_rows")) {
+        override fun onInvalidated(tables: Set<String>) {
+          if (sync.status.value.state == PairState.PAIRED && !sync.quiet()) SyncWork.soon(this@WaypointApp)
+        }
+      }
+    )
+  }
+
+  override fun onCreate() {
+    super.onCreate()
+    // Only a paired phone schedules anything; an unpaired one just reads its own file.
+    scope.launch {
+      if (sync.refresh().state == PairState.PAIRED) SyncWork.schedule(this@WaypointApp)
+      watchForChanges()
     }
   }
 

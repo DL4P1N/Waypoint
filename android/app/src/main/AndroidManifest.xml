@@ -1,15 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Reminders are notifications, set by alarms that come back after a restart. There is no internet permission:
-         everything stays on the phone. -->
+    <!-- Reminders are notifications, set by alarms that come back after a restart. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Only for sync with the PC the user paired, on the home network or their own VPN (docs/sync-design.md 6.3).
+         No socket is opened until the phone is paired. No account, no server of anyone else's, no tracking. On API
+         36 this also covers the home network and mDNS with no prompt; ACCESS_LOCAL_NETWORK is only declared once the
+         app targets 37. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether the phone is on Wi-Fi or a VPN, so it only tries addresses that can work. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:name=".WaypointApp"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -23,6 +32,14 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The PC's pairing QR, when the phone's own camera app offers to open it. It's only taken within 10
+                 minutes of opening Pair with your PC in the app, so another app can't start a pairing. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="waypoint" android:host="pair" />
             </intent-filter>
         </activity>
 

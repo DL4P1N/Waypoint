@@ -1,13 +1,6 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
-<full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
-</full-backup-content>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Backup on Android 11 and below. The database and settings are backed up, so a new phone gets the user's
+     lists. Sync's identity (the device id, its sealed key, the member list) lives in the no-backup folder, which is
+     never backed up, and its Keystore key never leaves the phone. So a restored phone starts unpaired and asks to pair
+     again (docs/sync-design.md 1.5 and 2.9). -->
+<full-backup-content />
