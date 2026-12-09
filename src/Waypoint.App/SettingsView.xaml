@@ -286,6 +286,61 @@
                                    Text="A card asks at the start of each class, with Record and Not now. Nothing records unless you choose Record." />
                     </StackPanel>
 
+                    <StackPanel x:Name="AiSection" Visibility="Collapsed">
+                        <!-- AI apps (MCP): this PC's own switches, saved as soon as they're clicked. All start off. -->
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="AI apps (MCP)" />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10"
+                                   Text="AI apps on this PC, such as Claude Desktop, can use Waypoint's tools to read your To do, notes, lists and budget, and add or move things if you let them. Every change shows in History, under AI apps, where it can be undone." />
+                        <CheckBox x:Name="AiAppsOn" Checked="OnAiAppsSwitched" Unchecked="OnAiAppsSwitched">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="Let AI apps use Waypoint" Foreground="{DynamicResource PrimaryText}" />
+                        </CheckBox>
+                        <CheckBox x:Name="AiAppsChanges" Margin="0,8,0,0" Checked="OnAiAppsSwitched" Unchecked="OnAiAppsSwitched">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="Let them make changes: add, check off and move items, and add to lists" Foreground="{DynamicResource PrimaryText}" />
+                        </CheckBox>
+                        <CheckBox x:Name="AiAppsBudget" Margin="0,8,0,0" Checked="OnAiAppsSwitched" Unchecked="OnAiAppsSwitched">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="Share budget numbers: safe to spend, spending, bills and account balances" Foreground="{DynamicResource PrimaryText}" />
+                        </CheckBox>
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="Nothing is ever deleted, and money can only be read, never changed. Waypoint has to be open for the tools to work." />
+                        <TextBlock x:Name="AiAppsLastUsed" Style="{StaticResource Note}" Visibility="Collapsed" />
+                        <TextBlock x:Name="AiAppsServerNote"
+                                   Style="{StaticResource Note}"
+                                   Visibility="Collapsed"
+                                   Text="AI apps can use Waypoint when it keeps its data on this PC. In server mode they can't yet." />
+
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="Claude Desktop" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="AiAppsAdd" Padding="14,6" Content="Add to Claude Desktop" Click="OnAddToClaudeDesktop" />
+                            <Button x:Name="AiAppsRemove" Margin="8,0,0,0" Padding="14,6" Content="Remove from Claude Desktop" Click="OnRemoveFromClaudeDesktop" />
+                        </StackPanel>
+                        <TextBlock x:Name="AiAppsNote" Style="{StaticResource Note}" Visibility="Collapsed" />
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="Only Waypoint's entry in Claude Desktop's settings is changed, and a copy of the file as it was is kept beside it as .bak." />
+
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="Other AI apps" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Add this to the app's MCP settings" />
+                        <TextBox x:Name="AiAppsSnippet"
+                                 Style="{StaticResource FieldBox}"
+                                 IsReadOnly="True"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="True"
+                                 AutomationProperties.Name="Settings snippet for AI apps" />
+                        <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                            <Button Padding="14,6" Content="Copy" AutomationProperties.Name="Copy the settings snippet" Click="OnAiAppsSnippetCopied" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="For Claude Code, run this once" />
+                        <TextBox x:Name="AiAppsCommand"
+                                 Style="{StaticResource FieldBox}"
+                                 IsReadOnly="True"
+                                 TextWrapping="Wrap"
+                                 AutomationProperties.Name="Claude Code command" />
+                        <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                            <Button Padding="14,6" Content="Copy" AutomationProperties.Name="Copy the Claude Code command" Click="OnAiAppsCommandCopied" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="The app has to support local (stdio) MCP servers. The AI app sees what the tools return, and its provider's terms apply to it. Waypoint sends nothing on its own." />
+                    </StackPanel>
+
                     <StackPanel x:Name="DiscordSection" Visibility="Collapsed">
                         <!-- Discord -->
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Discord" />

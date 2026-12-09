@@ -114,7 +114,7 @@ public sealed class SettingsViewTests
         Assert.Equal("look", view.SectionShown);
         Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "LookSection").Visibility);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "WorkSection").Visibility);
-        Assert.Equal(["Look", "Work", "Classes", "Bedtime", "Notes and recording", "Discord", "Connections", "Budget", "Feedback"], SettingsView.Sections.Select(section => section.Label));
+        Assert.Equal(["Look", "Work", "Classes", "Bedtime", "Notes and recording", "AI", "Discord", "Connections", "Budget", "Feedback"], SettingsView.Sections.Select(section => section.Label));
 
         view.ShowSection("bedtime");
 

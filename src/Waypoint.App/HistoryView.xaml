@@ -39,7 +39,7 @@
                                               VerticalAlignment="Top"
                                               IsChecked="True"
                                               AutomationProperties.Name="{Binding ReopenName}"
-                                              ToolTip="Uncheck to put it back on To do"
+                                              ToolTip="{Binding BoxTip}"
                                               Visibility="{Binding BoxVisibility}"
                                               Unchecked="OnRowUnchecked" />
                                     <!-- The row's menu without a right-click, and a stop for the keyboard on every row, even one
