@@ -27,7 +27,8 @@ public partial class App
         var snoozeMinutes = reminder.RepeatMinutes ?? WaypointWorker.DefaultSnoozeMinutes;
 
         // The card that came back is the same reminder again, so it comes up quietly.
-        if (!cameBack && CornerCards.SoundOn(_database.GetPreference(CornerCards.SoundPreference)))
+        // With a phone paired, the card is quiet while nobody is at this PC, since the phone rings then.
+        if (!cameBack && CornerCards.SoundOn(_database.GetPreference(CornerCards.SoundPreference)) && CardMakesSound)
         {
             SystemSounds.Asterisk.Play();
         }
@@ -59,6 +60,7 @@ public partial class App
             var doseRef = ItemRef.Format(reminder.Item);
             _cardsUp.Add(doseRef);
             var doseCard = window;
+            TrackCard(window, reminder);
             window.Closed += (_, _) =>
             {
                 _cardsUp.Remove(doseRef);
@@ -143,6 +145,7 @@ public partial class App
         _cardsUp.Add(cardRef);
 
         var card = window;
+        TrackCard(window, reminder);
         window.Closed += (_, _) =>
         {
             _cardsUp.Remove(cardRef);

@@ -392,6 +392,9 @@ public partial class App : System.Windows.Application
         // AI apps reach this copy through waypoint-mcp.exe, only while Settings lets them, and only in local mode.
         StartAiApps();
 
+        // Sync with a phone listens only once one is paired, and never in a trial run.
+        StartPhoneSync(dataDirectory);
+
         _statusTimer = new DispatcherTimer { Interval = StatusRefreshInterval };
         _statusTimer.Tick += async (_, _) => await RefreshStatusAheadAsync();
         _statusTimer.Start();

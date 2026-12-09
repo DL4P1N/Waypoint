@@ -629,6 +629,53 @@
                                    Text="Your bank data goes only between this PC and Teller, with your own certificate. Teller's terms are for your own internal business purposes, so each person uses their own Teller account." />
                     </StackPanel>
 
+                    <StackPanel x:Name="SyncSection" Visibility="Collapsed">
+                        <!-- Sync with a phone, peer to peer on the home network -->
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="Sync" />
+                        <TextBlock x:Name="SyncState" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryText}" />
+                        <ItemsControl x:Name="SyncPhones" Margin="0,10,0,0" AutomationProperties.Name="Paired phones">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right"
+                                                Style="{StaticResource SmallButton}"
+                                                Content="Remove"
+                                                ToolTip="{Binding RemoveLabel}"
+                                                AutomationProperties.Name="{Binding RemoveLabel}"
+                                                Click="OnSyncPhoneRemoved" />
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource Line}" TextWrapping="Wrap" Text="{Binding Label}" />
+                                            <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="{Binding Note}" Visibility="{Binding NoteShown}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="SyncNote" Style="{StaticResource Note}" Visibility="Collapsed" />
+                        <StackPanel x:Name="SyncControls">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="This PC's name, as your phone shows it" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="SyncName" Style="{StaticResource FieldBox}" Tag="Desk PC" AutomationProperties.Name="This PC's name for your phone" />
+                                <Button Grid.Column="1" Margin="8,0,0,0" Padding="14,6" Content="Save" AutomationProperties.Name="Save this PC's name" Click="OnSyncNameSaved" />
+                            </Grid>
+                            <StackPanel Margin="0,14,0,0" Orientation="Horizontal">
+                                <Button x:Name="SyncPair" Padding="14,6" Content="Pair a phone" Click="OnPairPhoneClicked" />
+                            </StackPanel>
+                            <CheckBox x:Name="SyncDiscord" Margin="0,14,0,0" Content="Also send reminders to Discord" AutomationProperties.Name="Also send reminders to Discord" Click="OnSyncDiscordClicked" />
+                            <TextBlock Style="{StaticResource Note}"
+                                       Margin="0,12,0,0"
+                                       Text="Your phone and this PC talk only to each other, over your Wi-Fi, encrypted. Nothing goes to an account or anyone else's server. When a reminder comes due and you're at this PC, it shows here and your phone stays quiet." />
+                            <StackPanel x:Name="SyncStartOverRow">
+                                <Button x:Name="SyncStartOver" Margin="0,16,0,0" HorizontalAlignment="Left" Padding="14,6" Content="Start over" Click="OnSyncStartOverClicked" />
+                                <TextBlock Style="{StaticResource Note}" Text="For when someone else may have paired. Every phone has to pair again, and nothing is deleted." />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+
                     <StackPanel x:Name="FeedbackSection" Visibility="Collapsed">
                         <!-- Feedback -->
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Feedback" />

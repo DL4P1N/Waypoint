@@ -46,6 +46,7 @@ public partial class SettingsView : UserControl
         new("ai", "AI", "ai claude model openai gemini ollama lm studio openrouter anthropic api key mcp apps claude desktop claude code chatgpt model context protocol tools snippet"),
         new("discord", "Discord", "bot token user id channel capture alerts budget test message phone"),
         new("connections", "Connections", "calendar feed ics course link alert email outlook app id payment app repayment forwarded"),
+        new("sync", "Sync", "sync phone pair pairing android pixel qr code typed code remove start over firewall wi-fi network"),
         new("budget", "Budget", "bank sync teller link bank card checking savings balance certificate teller.zip application id"),
         new("feedback", "Feedback", "this didn't help didnt feedback notes clear"),
     ];
@@ -144,6 +145,7 @@ public partial class SettingsView : UserControl
         DiscordSection.Visibility = Shown("discord");
         ConnectionsSection.Visibility = Shown("connections");
         BudgetSection.Visibility = Shown("budget");
+        SyncSection.Visibility = Shown("sync");
         FeedbackSection.Visibility = Shown("feedback");
         Scroll.ScrollToTop();
 
@@ -397,6 +399,7 @@ public partial class SettingsView : UserControl
         ShowFeedback();
         ShowBankSync();
         ShowAiStatus();
+        ShowSync();
     }
 
     /// <summary>Where This didn't help is kept. The window sets it: the server's in server mode, or this PC's.</summary>

@@ -241,6 +241,10 @@ public partial class ItemsWindow : Window
     /// <summary>Bank sync for Settings, Budget, or null in server mode, where it says it needs this PC's own data.</summary>
     public void ConnectBankSync(Waypoint.Core.Budget.Teller.TellerSync? sync) => SettingsPage.ConnectBankSync(sync);
 
+    /// <summary>Settings, Sync: this PC's sync with a phone, or null in server mode, where it says sync isn't available.</summary>
+    internal void ConnectSync(PcSync? sync, bool onServer, Func<Waypoint.Core.Schedule.ClassSchedule> classesInUse) =>
+        SettingsPage.ConnectSync(sync, onServer, classesInUse);
+
     /// <summary>Settings, AI: this PC's setup, or null in server mode, where AI is set up on the server.</summary>
     public void ConnectAi(Waypoint.Core.Ai.AiSetup? setup, bool onServer) => SettingsPage.ConnectAi(setup, onServer);
 

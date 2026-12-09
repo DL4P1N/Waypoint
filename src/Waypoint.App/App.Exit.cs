@@ -193,6 +193,7 @@ public partial class App
         {
             _restoring = true;
             StopTimers();
+            StopPhoneSync();
         },
         HideTray = () =>
         {
@@ -212,6 +213,7 @@ public partial class App
             try
             {
                 CornerCards.Changed -= OnCornerCardsChanged;
+                ReleasePhoneSync();
                 _cardKey?.Dispose();
                 _cardKey = null;
                 _tray?.Dispose();

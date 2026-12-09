@@ -50,6 +50,9 @@ public partial class ReminderWindow : Window, ICornerCard
         Close();
     }
 
+    /// <summary>Something else answered it, such as the phone after a sync, so it closes as answered.</summary>
+    public void CloseAnswered() => Answer();
+
     /// <summary>Keeps This didn't help for this card and returns its ID. Without it, the card has no This didn't help.</summary>
     public Func<long>? FeedbackKept
     {
