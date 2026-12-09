@@ -108,7 +108,7 @@
     },
     {
       "type": "history_reminders",
-      "pc": "[{\"At\":\"2026-12-08T09:30:00\",\"Message\":\"Tab\there\"}]",
+      "pc": "[{\"At\":\"2026-12-08T09:30:00\",\"Message\":\"Tab\\there\"}]",
       "wire": [
         {
           "at": "2026-12-08T09:30:00",
