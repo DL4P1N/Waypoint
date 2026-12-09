@@ -9,7 +9,7 @@ namespace Waypoint.Core.Tests;
 /// <summary>What the PC app needs from the data for sync: settings copied at turn-on, and a ring's card found. Made up.</summary>
 public sealed class SyncHandoffDataTests : IDisposable
 {
-    private static readonly DateTime Now = new(2026, 12, 9, 15, 0, 0);
+    private static readonly DateTime Now = new(2099, 12, 9, 15, 0, 0);
     private readonly TempDatabase _place = new();
 
     public void Dispose() => _place.Dispose();
@@ -79,7 +79,7 @@ public sealed class SyncHandoffDataTests : IDisposable
 
         // Not now on that card makes a row, which syncs back.
         _place.Database.SnoozeReminder(bare, Now.AddMinutes(10));
-        Assert.Equal(["2026-12-09T15:10:00"], _place.Database.OpenItemReminders(errand.Id));
+        Assert.Equal(["2099-12-09T15:10:00"], _place.Database.OpenItemReminders(errand.Id));
 
         _place.Database.SetDone(errand, true);
         Assert.Null(_place.Database.FindRingReminder(uid, at));
@@ -92,7 +92,7 @@ public sealed class SyncHandoffDataTests : IDisposable
     {
         var errand = Errand("Made up errand");
         Assert.Null(_place.Database.ItemUid(errand.Id));
-        Assert.Null(_place.Database.FindRingReminder("anything", "2026-12-09T15:00:00"));
+        Assert.Null(_place.Database.FindRingReminder("anything", "2099-12-09T15:00:00"));
     }
 
     [Fact]
