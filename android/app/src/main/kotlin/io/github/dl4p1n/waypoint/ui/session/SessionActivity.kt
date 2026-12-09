@@ -62,8 +62,12 @@ import kotlinx.coroutines.launch
  * "Start with a tiny step", and a paused row's "Pick up where I left off" calls [start] too, which picks it up.
  */
 object Sessions {
-  /** Starts on an item and opens the session card. With [tinyStep], it goes one smaller straight away. */
-  fun start(context: Context, itemId: Long, tinyStep: Boolean = false) = context.startActivity(SessionActivity.startIntent(context, itemId, tinyStep))
+  /**
+   * Starts on an item and opens the session card. With [tinyStep], it goes one smaller straight away. [method] says
+   * where it was started from, as on the PC: the row's menu, the suggestion, or an energy button.
+   */
+  fun start(context: Context, itemId: Long, tinyStep: Boolean = false, method: String = Activation.TODO_METHOD) =
+    context.startActivity(SessionActivity.startIntent(context, itemId, tinyStep, method))
 
   /** Opens the session card on whatever is going or paused. */
   fun open(context: Context) = context.startActivity(SessionActivity.openIntent(context))
@@ -93,7 +97,13 @@ class SessionViewModel(private val app: WaypointApp) : ViewModel() {
     handled = intent
     when (intent.action) {
       SessionActivity.ACTION_START ->
-        act { app.sessions.start(intent.getLongExtra(SessionActivity.EXTRA_ITEM, -1), intent.getBooleanExtra(SessionActivity.EXTRA_TINY, false)) }
+        act {
+          app.sessions.start(
+            intent.getLongExtra(SessionActivity.EXTRA_ITEM, -1),
+            intent.getBooleanExtra(SessionActivity.EXTRA_TINY, false),
+            intent.getStringExtra(SessionActivity.EXTRA_METHOD) ?: Activation.TODO_METHOD,
+          )
+        }
       SessionActivity.ACTION_START_FROM_CARD -> {
         val card = CardIntents.read(intent) ?: return refresh()
         act {
@@ -209,10 +219,15 @@ class SessionActivity : ComponentActivity() {
     const val ACTION_START_FROM_CARD = "io.github.dl4p1n.waypoint.action.START_FROM_CARD"
     const val EXTRA_ITEM = "session_item_id"
     const val EXTRA_TINY = "tiny_step"
+    const val EXTRA_METHOD = "session_method"
     private const val REFRESH_MILLIS = 15_000L
 
-    fun startIntent(context: Context, itemId: Long, tinyStep: Boolean): Intent =
-      Intent(context, SessionActivity::class.java).setAction(ACTION_START).putExtra(EXTRA_ITEM, itemId).putExtra(EXTRA_TINY, tinyStep)
+    fun startIntent(context: Context, itemId: Long, tinyStep: Boolean, method: String = Activation.TODO_METHOD): Intent =
+      Intent(context, SessionActivity::class.java)
+        .setAction(ACTION_START)
+        .putExtra(EXTRA_ITEM, itemId)
+        .putExtra(EXTRA_TINY, tinyStep)
+        .putExtra(EXTRA_METHOD, method)
 
     fun startFromCardIntent(context: Context, card: CardRef): Intent =
       CardIntents.put(Intent(context, SessionActivity::class.java).setAction(ACTION_START_FROM_CARD), card)

@@ -132,7 +132,7 @@ class RowCallbacks(
 /**
  * To do wired to its ViewModel. [onOpen] opens an item in Edit, from the menu's Edit. [topNote] is the one-time
  * permission card. [menu] is each row's ⋯, by default the PC's row menu. [onAdd] is +, which also answers the setup
- * card's first line.
+ * card's first line. [cards] is the suggestion and the buttons under it, given the setup card to place between them.
  */
 @Composable
 fun TodoRoute(
@@ -142,6 +142,7 @@ fun TodoRoute(
   topNote: @Composable () -> Unit = {},
   menu: (@Composable (Item) -> Unit)? = null,
   onAdd: (() -> Unit)? = null,
+  cards: (@Composable (setupCard: @Composable () -> Unit) -> Unit)? = null,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   var newFilter by remember { mutableStateOf(false) }
@@ -155,7 +156,11 @@ fun TodoRoute(
     header = {
       Column {
         topNote()
-        if (state.setupLines.isNotEmpty()) SetupCardView(state.setupLines, onLine = { onAdd?.invoke() }, onHide = viewModel::hideSetup)
+        val setupCard: @Composable () -> Unit = {
+          if (state.setupLines.isNotEmpty()) SetupCardView(state.setupLines, onLine = { onAdd?.invoke() }, onHide = viewModel::hideSetup)
+        }
+        // The suggestion card goes above the setup card and the buttons below it, as on the PC.
+        if (cards != null) cards(setupCard) else setupCard()
         FilterRow(state, viewModel, onNewFilter = { newFilter = true })
         SearchBox(state.search, viewModel::setSearch)
       }
