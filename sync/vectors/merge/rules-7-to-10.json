@@ -1,6 +1,6 @@
 {
   "about": [
-    "Merge cases (docs/sync-design.md 2.6 and 2.7). Each runs on one device, here (pc or phone), whose stamp device is device, taking a set of records from peer.",
+    "Merge cases (docs/sync-design.md 2.6 and 2.7). Each runs on one device, here (pc or phone), with the device id device, taking a set of records from the device id peer. A device id's first 8 hex characters are its stamps' device.",
     "local is what the device knew before, as records; local_held what it kept in sync_held. incoming is the whole staged set from the peer, merged in one write.",
     "Records list only the groups each case needs; both sides have the same groups unless the case says otherwise. via on a record is the peer it came from while unchanged here, or null; a local record with no via has null.",
     "expect.records is every record the device knows afterwards, sorted by table then uid, with its via. A record kept in sync_held because this app can't show it is in records too; one waiting for a parent is only in held.",
@@ -9,7 +9,7 @@
     "A change the merge makes by itself (rule 4's deleted close, rule 5's child deleted or parent kept, rule 7's join) is stamped with derived (hlc/clock.json): one tick past the newest stamp of every record that change reads or writes, with the device 00000000. Every device that makes the same decision makes the same change with the same stamp, and it sorts after everything it was decided from.",
     "Concurrent (rules 3 and 6 only): the stamps differ, they were made by different devices, the incoming base isn't the local stamp, and the local base isn't the incoming stamp.",
     "A current close (rules 3 and 4) is a live item_history row with action Done, Past or Canceled, not hidden, that no live row undoes, after the incoming set is in.",
-    "devices names each stamp device's kind, for the (from your phone) or (from your PC) after a note copy's title.",
+    "devices names the kind of each stamps' device (8 hex), for the (from your phone) or (from your PC) after a note copy's title. via is a full device id.",
     "Every expected value was worked out by hand from the rules; a throwaway script outside the repo only wrote the JSON and the stamps."
   ],
   "cases": [
@@ -17,8 +17,8 @@
       "name": "rule 7: both type a new list Packing, on the PC",
       "rule": "7",
       "here": "pc",
-      "device": "3f2a9c1b",
-      "peer": "77d0e1aa",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
       "devices": {
         "3f2a9c1b": "pc",
         "77d0e1aa": "phone",
@@ -60,7 +60,8 @@
                 "created_at": "2026-12-08T10:00:00"
               }
             }
-          }
+          },
+          "via": null
         },
         {
           "t": "list_entries",
@@ -99,7 +100,8 @@
                 "added_at": "2026-12-08T10:00:00"
               }
             }
-          }
+          },
+          "via": null
         }
       ],
       "incoming": [
@@ -215,7 +217,7 @@
                 }
               }
             },
-            "via": "77d0e1aa"
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
           },
           {
             "t": "list_entries",
@@ -288,7 +290,7 @@
                 }
               }
             },
-            "via": "77d0e1aa"
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
           },
           {
             "t": "lists",
@@ -320,8 +322,8 @@
       "name": "rule 7: the same, on the phone",
       "rule": "7",
       "here": "phone",
-      "device": "77d0e1aa",
-      "peer": "3f2a9c1b",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
       "devices": {
         "3f2a9c1b": "pc",
         "77d0e1aa": "phone",
@@ -621,8 +623,8 @@
       "name": "rule 7: names that differ only in case join, and the lower uid stays",
       "rule": "7",
       "here": "pc",
-      "device": "3f2a9c1b",
-      "peer": "77d0e1aa",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
       "devices": {
         "3f2a9c1b": "pc",
         "77d0e1aa": "phone",
@@ -664,7 +666,8 @@
                 "created_at": "2026-12-08T10:00:00"
               }
             }
-          }
+          },
+          "via": null
         }
       ],
       "incoming": [
@@ -844,8 +847,8 @@
       "name": "rule 7: both press Took it for the Dec 8 dose",
       "rule": "7",
       "here": "pc",
-      "device": "3f2a9c1b",
-      "peer": "77d0e1aa",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
       "devices": {
         "3f2a9c1b": "pc",
         "77d0e1aa": "phone",
@@ -925,7 +928,8 @@
                 "taken_at": "2026-12-08T08:01:00"
               }
             }
-          }
+          },
+          "via": null
         }
       ],
       "incoming": [
@@ -1056,8 +1060,8 @@
       "name": "rule 7 (added in T0): each app's Personal filter joins",
       "rule": "7",
       "here": "pc",
-      "device": "3f2a9c1b",
-      "peer": "77d0e1aa",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
       "devices": {
         "3f2a9c1b": "pc",
         "77d0e1aa": "phone",
@@ -1105,7 +1109,8 @@
                 "removed_at": null
               }
             }
-          }
+          },
+          "via": null
         }
       ],
       "incoming": [
@@ -1210,8 +1215,8 @@
       "name": "example: Milk checked on the phone at 6:00 PM, unchecked on the PC at 6:02 PM",
       "rule": "general",
       "here": "phone",
-      "device": "77d0e1aa",
-      "peer": "3f2a9c1b",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
       "devices": {
         "3f2a9c1b": "pc",
         "77d0e1aa": "phone",
@@ -1360,7 +1365,7 @@
                 }
               }
             },
-            "via": "3f2a9c1b"
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
           }
         ],
         "held": [],
@@ -1379,8 +1384,8 @@
       "name": "rule 8: phone Not now at 9:00 (reminder moves to 9:15), PC moves the item to tomorrow at 9:05",
       "rule": "8",
       "here": "phone",
-      "device": "77d0e1aa",
-      "peer": "3f2a9c1b",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
       "devices": {
         "3f2a9c1b": "pc",
         "77d0e1aa": "phone",
@@ -1545,7 +1550,7 @@
                 }
               }
             },
-            "via": "3f2a9c1b"
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
           }
         ],
         "held": [],
@@ -1564,8 +1569,8 @@
       "name": "rule 8: phone Not now at 9:00, PC Done at 9:05",
       "rule": "8",
       "here": "phone",
-      "device": "77d0e1aa",
-      "peer": "3f2a9c1b",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
       "devices": {
         "3f2a9c1b": "pc",
         "77d0e1aa": "phone",
@@ -1743,7 +1748,7 @@
                 }
               }
             },
-            "via": "3f2a9c1b"
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
           },
           {
             "t": "items",
@@ -1816,8 +1821,8 @@
       "name": "rule 9: a feed download at 11:00 doesn't undo the phone's Done at 10:00",
       "rule": "9",
       "here": "pc",
-      "device": "3f2a9c1b",
-      "peer": "77d0e1aa",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
       "devices": {
         "3f2a9c1b": "pc",
         "77d0e1aa": "phone",
@@ -1867,7 +1872,8 @@
                 "reminders": []
               }
             }
-          }
+          },
+          "via": null
         }
       ],
       "incoming": [
@@ -1976,8 +1982,8 @@
       "name": "rule 10: classes saved on both",
       "rule": "10",
       "here": "pc",
-      "device": "3f2a9c1b",
-      "peer": "77d0e1aa",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
       "devices": {
         "3f2a9c1b": "pc",
         "77d0e1aa": "phone",
@@ -2001,7 +2007,8 @@
                 "value": "[{\"course\":\"BIO 110\",\"days\":\"Mon,Wed\",\"start\":\"09:00\",\"end\":\"09:50\"}]"
               }
             }
-          }
+          },
+          "via": null
         }
       ],
       "incoming": [
@@ -2037,7 +2044,7 @@
                 }
               }
             },
-            "via": "77d0e1aa"
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
           }
         ],
         "held": [],
