@@ -35,8 +35,13 @@ public static partial class IcsParser
 
     /// <summary>
     /// Reads the events in an iCalendar document for the single calendar feed, skipping cancelled, untitled or
-    /// malformed ones. Each time a repeating event happens is its own event, named by its UID and its original start.
-    /// One-off events are kept however far back or ahead they are, as they always were.
+    /// malformed ones. One-off events are kept however far back or ahead they are, as they always were, now with the
+    /// right times for any zone.
+    /// <para>
+    /// Repeating events are left out. The single feed shows every row as something due, so a weekly class would fill
+    /// To do with a row a week, and each one leaving the window would be logged as missed. Calendar links store them
+    /// by occurrence and by type instead (docs/general-calendar-plan.md, task P3).
+    /// </para>
     /// </summary>
     public static IReadOnlyList<CalendarEvent> Parse(string ics) =>
         Parse(ics, IcsReadOptions.For(DateTimeOffset.Now, TimeZoneInfo.Local));
@@ -44,9 +49,9 @@ public static partial class IcsParser
     /// <summary>The same, for a given now and zone.</summary>
     public static IReadOnlyList<CalendarEvent> Parse(string ics, IcsReadOptions options) =>
         Read(ics, options with { WindowOneOffs = false, MostEvents = int.MaxValue }).Events
-            .Where(occurrence => occurrence.Summary.Length > 0)
+            .Where(occurrence => !occurrence.Repeats && occurrence.Summary.Length > 0)
             .Select(occurrence => new CalendarEvent(
-                occurrence.Occurrence.Length == 0 ? occurrence.Uid : $"{occurrence.Uid}/{occurrence.Occurrence}",
+                occurrence.Uid,
                 occurrence.Title,
                 occurrence.Group,
                 occurrence.Date,
