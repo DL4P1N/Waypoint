@@ -53,10 +53,14 @@ class EveningDemoReceiver : BroadcastReceiver() {
             var choices = BedtimeChoices(eveningStep = true, windDownStep = true, routineSteps = listOf("Lay out clothes"), eveningStepName = "Stretch", windDownStepName = "Read a chapter")
             if (intent.getStringExtra("mode") == "tonight") {
               // Bed 50 minutes from now, so the wind-down began 40 minutes ago: 5 hours of sleep and 45 to get ready.
-              val bedtime = now.plusMinutes(50)
-              val start = bedtime.plusHours(5).plusMinutes(45)
+              // Only a shift before noon sets a night, so early in the day bed is 10 minutes off with no time to get ready.
+              val noon = now.toLocalDate().atTime(12, 0)
+              val early = now.plusMinutes(50 + 5 * 60 + 45).isAfter(noon) && now.isBefore(noon)
+              val bedtime = now.plusMinutes(if (early) 10 else 50)
+              val ready = if (early) 0 else 45
+              val start = bedtime.plusMinutes(5L * 60 + ready)
               data.addShift(start.toLocalDate(), start.toLocalTime(), start.toLocalTime().plusHours(4))
-              choices = choices.copy(sleepHours = 5.0, latestBedtime = BedtimeChoices.formatTime(bedtime.toLocalTime().plusHours(1)))
+              choices = choices.copy(sleepHours = 5.0, readyMinutes = ready, latestBedtime = BedtimeChoices.formatTime(bedtime.toLocalTime().plusHours(1)))
             }
             data.setChoices(choices)
           }
