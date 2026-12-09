@@ -25,6 +25,22 @@ import io.github.dl4p1n.waypoint.data.session.SessionDao
 import io.github.dl4p1n.waypoint.data.session.SessionEntity
 import io.github.dl4p1n.waypoint.data.suggest.ReminderAnswerEntity
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionDao
+import io.github.dl4p1n.waypoint.data.budget.ExpenseEntity
+import io.github.dl4p1n.waypoint.data.budget.BudgetCategoryEntity
+import io.github.dl4p1n.waypoint.data.budget.BudgetAccountEntity
+import io.github.dl4p1n.waypoint.data.budget.MerchantRuleEntity
+import io.github.dl4p1n.waypoint.data.budget.WaitEntity
+import io.github.dl4p1n.waypoint.data.budget.OtherIncomeEntity
+import io.github.dl4p1n.waypoint.data.budget.CheckingActivityEntity
+import io.github.dl4p1n.waypoint.data.budget.CardPaymentEntity
+import io.github.dl4p1n.waypoint.data.budget.ScheduleEntity
+import io.github.dl4p1n.waypoint.data.budget.PayCalendarEntity
+import io.github.dl4p1n.waypoint.data.budget.PayDepositEntity
+import io.github.dl4p1n.waypoint.data.budget.CreditScoreEntity
+import io.github.dl4p1n.waypoint.data.budget.NetWorthSnapshotEntity
+import io.github.dl4p1n.waypoint.data.budget.BrokerageDepositEntity
+import io.github.dl4p1n.waypoint.data.budget.ImportMatchEntity
+import io.github.dl4p1n.waypoint.data.budget.BudgetDao
 import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
 import io.github.dl4p1n.waypoint.data.sync.SyncClockEntity
 import io.github.dl4p1n.waypoint.data.sync.SyncTriggers
@@ -61,6 +77,21 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
       BedtimeMarkEntity::class,
       PreferenceEntity::class,
       ReminderAnswerEntity::class,
+      ExpenseEntity::class,
+      BudgetCategoryEntity::class,
+      BudgetAccountEntity::class,
+      MerchantRuleEntity::class,
+      WaitEntity::class,
+      OtherIncomeEntity::class,
+      CheckingActivityEntity::class,
+      CardPaymentEntity::class,
+      ScheduleEntity::class,
+      PayCalendarEntity::class,
+      PayDepositEntity::class,
+      CreditScoreEntity::class,
+      NetWorthSnapshotEntity::class,
+      BrokerageDepositEntity::class,
+      ImportMatchEntity::class,
       SyncClockEntity::class,
       SyncRowEntity::class,
       SyncFieldEntity::class,
@@ -112,8 +143,10 @@ abstract class WaypointDatabase : RoomDatabase() {
   /** Work hours, bedtime check-offs and the settings that sync with the PC. */
   abstract fun evening(): EveningDao
 
+  abstract fun budget(): BudgetDao
+
   companion object {
-    const val VERSION = 10
+    const val VERSION = 11
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =

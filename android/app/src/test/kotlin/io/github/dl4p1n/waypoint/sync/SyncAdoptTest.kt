@@ -110,13 +110,13 @@ class SyncAdoptTest {
 
   @Test
   fun aRecordThePhoneStillCantShowStaysHeld() {
-    val expense =
+    // A feed event: the phone has no calendar_events table yet. (Expenses moved to the phone's expenses table.)
+    val event =
       SyncJson.parse(
-        """{"t":"items","u":"$EXPENSE","born":"${stamp(1)}","gone":null,"g":{
-          "kind":{"s":"${stamp(1)}","v":{"kind":"Expense"}},
-          "text":{"s":"${stamp(1)}","v":{"title":"Made up lunch","body":null,"edited_at":null}}}}"""
+        """{"t":"calendar_events","u":"$EXPENSE","born":"${stamp(1)}","gone":null,"g":{
+          "feed":{"s":"${stamp(1)}","v":{"title":"Made up quiz","course":null,"due_date":"2026-12-10","due_at":null}}}}"""
       )
-    val held = mapOf("items/$EXPENSE" to HeldRecord(expense, null))
+    val held = mapOf("calendar_events/$EXPENSE" to HeldRecord(event, null))
     val (_, after) = SyncAdopt.wholeRecords(schema, merger, emptyMap(), held)
     assertEquals(held, after)
   }

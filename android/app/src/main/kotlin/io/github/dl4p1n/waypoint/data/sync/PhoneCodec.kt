@@ -162,6 +162,8 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: ZoneId, priva
             heldByGroup.getOrPut(g.name) { LinkedHashMap() }[field.name] = JsonNull
             values[column] = null
           }
+          // A TEXT reference column keeps the uid itself (import_matches.item_uid: a purchase lives in expenses, not items).
+          field.isReference && columns.getValue(column).type.equals("TEXT", true) -> values[column] = SyncMerger.text(wire)
           field.isReference -> {
             val id = resolve(field, wire, flat)
             if (id == null && wire !is JsonNull) heldByGroup.getOrPut(g.name) { LinkedHashMap() }[field.name] = wire!!
@@ -286,6 +288,7 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: ZoneId, priva
     when {
       route != null && field.name == "created_at" && field.type == "instant" -> db?.let { JsonPrimitive(WireValues.localToInstant(it.toString(), zone)) } ?: JsonNull
       field.type == "history_reminders" -> WireValues.historyRemindersToWire(db as String?)
+      field.isReference && db is String -> JsonPrimitive(db)
       field.isReference -> {
         val id = db as? Long
         if (id == null) JsonNull else phoneTargets(field, heldAll).firstNotNullOfOrNull { t -> this.db.select(t, mapOf("id" to id)).firstOrNull()?.get("uid") as String? }?.let(::JsonPrimitive) ?: JsonNull

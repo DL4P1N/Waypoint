@@ -189,7 +189,13 @@ object Migrations {
       }
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS)
+  /** Version 11: the budget's tables (sync phase 3). Self-contained, so the merge can renumber it. */
+  val BUDGET =
+    object : Migration(10, 11) {
+      override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.budget.BudgetTables.create(db)
+    }
+
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, BUDGET)
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =
