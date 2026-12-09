@@ -20,6 +20,7 @@ The app has one page list, opened from the button at the top left of every page.
 | `Route.Week` | Week | `ui/week` |
 | `Route.Lists` | Lists | `ui/lists` |
 | `Route.Notes` | Notes | `ui/notes` |
+| `Route.Budget` | Budget (`BudgetPurchase(id)` opens a purchase from Find) | `ui/budget` |
 | `Route.History` | History | `ui/history` |
 | `Route.Settings` | Settings | `ui/settings` |
 | `Route.Find` | Find anywhere (last, as on the PC) | `ui/find` |

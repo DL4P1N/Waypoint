@@ -1,0 +1,328 @@
+package io.github.dl4p1n.waypoint.ui.budget
+
+import io.github.dl4p1n.waypoint.core.budget.AccountKind
+import io.github.dl4p1n.waypoint.core.budget.BudgetCategory
+import io.github.dl4p1n.waypoint.core.budget.BudgetOps
+import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
+import io.github.dl4p1n.waypoint.core.budget.Briefing
+import io.github.dl4p1n.waypoint.core.budget.MerchantName
+import io.github.dl4p1n.waypoint.core.budget.OpReply
+import io.github.dl4p1n.waypoint.core.budget.SpendingRow
+import java.math.BigDecimal
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** The + menu's entries, in the PC's order, each with the form it opens. */
+enum class AddChoice(val label: String) {
+  Expense("Expense"),
+  Income("Income"),
+  Wait("Waiting purchase"),
+  Balance("Set a balance"),
+  Category("Category"),
+  Cap("Set a budget"),
+  Pay("Pay schedule"),
+  Bill("Bill"),
+  Goal("Savings goal"),
+  Score("Credit score"),
+}
+
+/**
+ * The Budget page's forms, each as the PC's BudgetView builds it: the same fields, labels, buttons and checks, and
+ * Save makes the same change. They start from what the page last read ([state]).
+ */
+class BudgetForms(private val state: BudgetUiState, private val vm: BudgetViewModel) {
+  private val page = state.page
+  private val today = state.today
+
+  fun open(choice: AddChoice): FormSpec = when (choice) {
+    AddChoice.Expense -> addExpense()
+    AddChoice.Income -> addIncome()
+    AddChoice.Wait -> addWait()
+    AddChoice.Balance -> setBalance()
+    AddChoice.Category -> addCategory()
+    AddChoice.Cap -> setCap(null)
+    AddChoice.Pay -> paySchedule()
+    AddChoice.Bill -> bill()
+    AddChoice.Goal -> savingsGoal()
+    AddChoice.Score -> creditScore()
+  }
+
+  /** A purchase. Left alone, the category comes from the merchant's rule the way a typed purchase's does. */
+  fun addExpense(title: String = "", cents: Long? = null): FormSpec {
+    val categories = page.categories.map { FormChoice(it.name, it.name) }
+    val fields = buildList {
+      add(TextBox("title", "What it was, such as Target", title))
+      add(TextBox("amount", "Amount, such as 12.50", money(cents), money = true))
+      if (categories.isNotEmpty()) add(ChoiceBox("category", "Category", listOf(FormChoice(PICK_AUTOMATICALLY, "")) + categories, ""))
+      add(DateBox("date", "Date", today, quick = true))
+    }
+    return FormSpec("New expense", "Add", fields) { values ->
+      vm.submit { addExpense(values.text("title"), values.cents("amount"), if (categories.isNotEmpty()) values.choice("category") as String? else null, values.date("date")) }
+    }
+  }
+
+  fun addIncome(): FormSpec = FormSpec(
+    "New income",
+    "Add",
+    listOf(
+      NoteLine("For money outside your paycheck. Your paycheck goes in Pay schedule."),
+      TextBox("source", "Where it came from, such as tutoring"),
+      TextBox("amount", "Amount, such as 120", money = true),
+    ),
+  ) { values -> vm.submit { addIncome(values.text("source"), values.cents("amount")) } }
+
+  fun addWait(): FormSpec = FormSpec(
+    "New waiting purchase",
+    "Add",
+    listOf(
+      TextBox("name", "What you want, such as headphones"),
+      TextBox("price", "Price, such as 80", money = true),
+      TextBox("hours", "Hours to wait", page.defaultWaitHours.toString(), number = true),
+      TextBox("reason", "Why you want it, optional"),
+    ),
+  ) { values -> vm.submit { addWait(values.text("name"), values.cents("price"), values.text("hours"), values.text("reason")) } }
+
+  /** The same as typing "I got paid": it counts the paycheck expected around today until the export shows it. */
+  fun gotPaid(): FormSpec = FormSpec(
+    "I got paid",
+    "Count it",
+    listOf(
+      TextBox("amount", "Amount, if it wasn't the usual", money = true),
+      NoteLine("It counts until the bank export shows the real deposit, so the money is only counted once."),
+    ),
+  ) { values -> vm.submit { confirmPayTyped(values.cents("amount")) } }
+
+  fun waitHours(): FormSpec = FormSpec(
+    "How long new waits last",
+    "Save",
+    listOf(TextBox("hours", "Hours to wait", page.defaultWaitHours.toString(), number = true)),
+  ) { values -> vm.submit { setDefaultWaitHours(values.text("hours")) } }
+
+  fun addCategory(): FormSpec = FormSpec(
+    "New category",
+    "Add",
+    listOf(
+      TextBox("name", "Name, such as Fun"),
+      TextBox("cap", "Monthly budget, optional", money = true),
+      ChoiceBox("period", "Watched", listOf(FormChoice("By the month", BudgetPeriod.Month), FormChoice("By the week", BudgetPeriod.Week))),
+    ),
+  ) { values -> vm.submit { addCategory(values.text("name"), values.cents("cap"), values.choice("period") as? BudgetPeriod ?: BudgetPeriod.Month) } }
+
+  /** The main paycheck's schedule, or a one-off deposit. It starts on the schedule already saved. */
+  fun paySchedule(): FormSpec {
+    val current = page.payForm
+    fun pattern(values: FormValues) = values.choice("pattern") as? String ?: ""
+    val fields = buildList {
+      add(NoteLine(headline(page.payLine)))
+      current?.hourlyRate?.let {
+        add(NoteLine("Paychecks are estimated from your shifts at ${Briefing.money(it.multiply(BigDecimal(100)).toLong())} an hour. The amount below is used for a pay period with no shifts."))
+      }
+      current?.calendarThrough?.let { add(NoteLine("Saving here replaces your pay calendar, which runs through ${it.format(shortDate)}.")) }
+      add(
+        ChoiceBox(
+          "pattern",
+          "How often",
+          listOf(
+            FormChoice("Weekly", "weekly"),
+            FormChoice("Every other week", "biweekly"),
+            FormChoice("Twice a month", "twice_monthly"),
+            FormChoice("Monthly", "monthly"),
+            FormChoice("One deposit", ONCE),
+          ),
+          current?.pattern,
+        )
+      )
+      val monthDays = if (current?.pattern == "twice_monthly") current.days.joinToString(" and ") else ""
+      add(TextBox("days", "Days of the month, such as 1 and 15", monthDays, visibleWhen = { pattern(it) == "twice_monthly" }))
+      add(DateBox("next", "Next payday", current?.next ?: today, visibleWhen = { pattern(it) != "twice_monthly" }))
+      add(TextBox("name", "Where it's from, such as tax refund", visibleWhen = { pattern(it) == ONCE }))
+      add(TextBox("amount", "Amount, such as 600", money(current?.cents), money = true))
+    }
+    return FormSpec("Pay schedule", "Save", fields) { values ->
+      val next = values.date("next")
+      if (pattern(values) == ONCE) {
+        vm.submit { addExpectedDeposit(values.text("name").ifEmpty { null }, values.cents("amount"), next) }
+      } else {
+        val days = if (pattern(values) == "twice_monthly") digits.findAll(values.text("days")).map { it.value }.toList() else emptyList()
+        vm.submit { setPaySchedule(pattern(values), days, values.cents("amount"), next) }
+      }
+    }
+  }
+
+  /** A bill with an amount, so the forecast and "Can I afford this?" count it. The same name changes that bill. */
+  fun bill(): FormSpec {
+    val bills = page.bills
+    val cards = page.accounts.filter { it.kind == AccountKind.Card }
+    fun removing(values: FormValues) = bills.isNotEmpty() && values.choice("action") == REMOVE
+    fun often(values: FormValues) = values.choice("often") as? String ?: BudgetOps.BILL_MONTHLY
+    val fields = buildList {
+      add(NoteLine(page.billsLine))
+      if (bills.isNotEmpty()) {
+        add(ChoiceBox("action", "Do", listOf(FormChoice("Add or change a bill", CHANGE), FormChoice("Remove a bill", REMOVE))))
+        add(ChoiceBox("bill", "Bill", bills.map { FormChoice(it, it) }, visibleWhen = ::removing))
+      }
+      add(TextBox("name", "Name, such as phone bill", visibleWhen = { !removing(it) }))
+      add(TextBox("amount", "Amount, such as 45", money = true, visibleWhen = { !removing(it) }))
+      add(
+        ChoiceBox(
+          "often",
+          "How often",
+          listOf(
+            FormChoice("Monthly", BudgetOps.BILL_MONTHLY),
+            FormChoice("Weekly", BudgetOps.BILL_WEEKLY),
+            FormChoice("Every other week", BudgetOps.BILL_BIWEEKLY),
+            FormChoice("Once", BudgetOps.BILL_ONCE),
+          ),
+          visibleWhen = { !removing(it) },
+        )
+      )
+      add(TextBox("day", "Day of the month, such as 12", number = true, visibleWhen = { !removing(it) && often(it) == BudgetOps.BILL_MONTHLY }))
+      add(DateBox("next", "Next due", today, visibleWhen = { !removing(it) && often(it) != BudgetOps.BILL_MONTHLY }))
+      if (cards.isNotEmpty()) {
+        add(ChoiceBox("account", "Paid from", listOf(FormChoice("Checking", "")) + cards.map { FormChoice(it.name, it.name) }, visibleWhen = { !removing(it) }))
+      }
+    }
+    return FormSpec("Bill", "Save", fields) { values ->
+      if (removing(values)) {
+        vm.submit { removeBill(values.choice("bill") as? String) }
+      } else {
+        val monthly = often(values) == BudgetOps.BILL_MONTHLY
+        val days = if (monthly) digits.findAll(values.text("day")).map { it.value }.toList() else emptyList()
+        if (monthly && days.isEmpty()) {
+          OpReply("What day of the month is it due?", true)
+        } else {
+          val account = if (cards.isNotEmpty()) (values.choice("account") as? String)?.ifEmpty { null } else null
+          vm.submit { setBill(values.text("name"), values.cents("amount"), often(values), days, if (monthly) null else values.date("next"), account) }
+        }
+      }
+    }
+  }
+
+  /** The savings goal "Can I afford this?" keeps on track. The date is optional. */
+  fun savingsGoal(): FormSpec {
+    val goal = page.savingsGoal
+    fun reach(values: FormValues) = values.choice("when") as? String ?: DATED
+    val reachChoices = listOf(FormChoice("By a date", DATED), FormChoice("Whenever", UNDATED)) + if (goal == null) emptyList() else listOf(FormChoice("Remove the goal", REMOVE))
+    return FormSpec(
+      "Savings goal",
+      "Save",
+      listOf(
+        NoteLine(page.goalLine),
+        ChoiceBox("when", "Reach it", reachChoices, if (goal != null && goal.by == null) UNDATED else DATED),
+        TextBox("amount", "How much, such as 500", money(goal?.targetCents), money = true, visibleWhen = { reach(it) != REMOVE }),
+        DateBox("by", "By", goal?.by ?: today.plusMonths(3), visibleWhen = { reach(it) == DATED }),
+      ),
+    ) { values ->
+      when (reach(values)) {
+        REMOVE -> vm.submit { clearSavingsGoal() }
+        DATED -> vm.submit { setSavingsGoal(values.cents("amount"), values.date("by")) }
+        else -> vm.submit { setSavingsGoal(values.cents("amount"), null) }
+      }
+    }
+  }
+
+  /** A credit score as the user saw it. Nothing is looked up. */
+  fun creditScore(): FormSpec = FormSpec(
+    "New credit score",
+    "Add",
+    listOf(
+      TextBox("score", "Score, such as 720", number = true),
+      TextBox("source", "Where you saw it, such as a credit app"),
+      DateBox("date", "Date", today),
+      TextBox("note", "Note, optional"),
+    ),
+  ) { values -> vm.submit { addCreditScore(values.text("score"), values.text("source"), values.date("date"), values.text("note").ifEmpty { null }) } }
+
+  /** Can I afford this? It always answers, so the form stays open for another amount. */
+  fun afford(): FormSpec {
+    val cards = page.accounts.filter { it.kind == AccountKind.Card }
+    val fields = buildList {
+      add(TextBox("amount", "Price, such as 45", money = true))
+      if (cards.isNotEmpty()) add(ChoiceBox("card", "Paying with", listOf(FormChoice("Checking or debit", "")) + cards.map { FormChoice(it.name, it.name) }))
+    }
+    return FormSpec("Can I afford this?", "Check", fields, cancel = "Close") { values ->
+      val card = if (cards.isNotEmpty()) (values.choice("card") as? String)?.ifEmpty { null } else null
+      vm.ask { checkAffordable(values.cents("amount"), card) }
+    }
+  }
+
+  /** Brought up to date, so a card shows the same balance here as on the page. A new account can be added here too. */
+  fun setBalance(): FormSpec {
+    val accounts = page.currentAccounts
+    fun isNew(values: FormValues) = values.choice("account") == NEW_ACCOUNT
+    return FormSpec(
+      if (accounts.isEmpty()) "Add a balance" else "Set a balance",
+      "Save",
+      listOf(
+        ChoiceBox("account", "Account", accounts.map { FormChoice("${it.name}  ·  ${Briefing.money(it.balanceCents)}", it.name) } + FormChoice("A new account", NEW_ACCOUNT)),
+        TextBox("name", "Name, such as Checking", visibleWhen = ::isNew),
+        ChoiceBox(
+          "kind",
+          "Kind",
+          listOf(FormChoice("Checking", AccountKind.Checking), FormChoice("Credit card", AccountKind.Card), FormChoice("Cushion", AccountKind.Cushion), FormChoice("Savings", AccountKind.Savings)),
+          AccountKind.Checking,
+          visibleWhen = ::isNew,
+        ),
+        TextBox("amount", "Balance now, such as 400", money = true),
+      ),
+    ) { values ->
+      val picked = values.choice("account") as? String
+      vm.submit { setBalanceForm(picked?.takeIf { it != NEW_ACCOUNT }, isNew(values), values.text("name"), values.choice("kind") as? AccountKind, values.cents("amount")) }
+    }
+  }
+
+  /** Set a budget. With no categories yet, it's a new category instead. */
+  fun setCap(category: String?): FormSpec {
+    if (page.categories.isEmpty()) return addCategory()
+    return FormSpec(
+      "Set a budget",
+      "Save",
+      listOf(
+        ChoiceBox("category", "Category", page.categories.map { FormChoice(capLabel(it), it.name) }, category),
+        TextBox("amount", "Monthly amount, such as 320", money = true),
+        NoteLine("A weekly category's week budget comes from its monthly amount."),
+      ),
+    ) { values -> vm.submit { setCap(values.choice("category") as? String, values.cents("amount")) } }
+  }
+
+  fun renameCategory(name: String): FormSpec = FormSpec("Rename category", "Rename", listOf(TextBox("name", "New name", name))) { values ->
+    val newName = values.text("name")
+    when {
+      newName.isEmpty() -> OpReply("It needs a name.", true)
+      newName == name -> null
+      else -> vm.submit { renameCategory(name, newName) }
+    }
+  }
+
+  fun recordRepayment(purchase: SpendingRow): FormSpec = FormSpec(
+    "Repaid on ${MerchantName.clean(purchase.title)}",
+    "Save",
+    listOf(
+      NoteLine("${Briefing.money(purchase.netCents)} of ${Briefing.money(purchase.amountCents)} is still unrepaid."),
+      TextBox("amount", "Amount paid back", money(purchase.netCents), money = true),
+    ),
+  ) { values -> vm.submit { recordRepayment(purchase.id, values.cents("amount")) } }
+
+  companion object {
+    const val PICK_AUTOMATICALLY = "Pick automatically"
+    private const val ONCE = "once"
+    private const val CHANGE = "change"
+    private const val REMOVE = "remove"
+    private const val DATED = "dated"
+    private const val UNDATED = "undated"
+    private const val NEW_ACCOUNT = "+new account"
+    private val digits = Regex("\\d+")
+    private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+
+    /** A money box's starting text: "12.50", or nothing. */
+    fun money(cents: Long?): String = cents?.let { BigDecimal.valueOf(it).movePointLeft(2).setScale(2).toPlainString() } ?: ""
+
+    fun capLabel(category: BudgetCategory): String = category.monthlyCents?.let { "${category.name}  ·  ${Briefing.money(it)}" } ?: category.name
+
+    /** A reply's first part, before its first blank line. */
+    fun headline(text: String): String = text.indexOf("\n\n").let { if (it >= 0) text.substring(0, it) else text }
+
+    /** What follows a reply's first blank line, which says how it was worked out. */
+    fun details(text: String): String = text.indexOf("\n\n").let { if (it >= 0) text.substring(it + 2).trim() else "" }
+  }
+}

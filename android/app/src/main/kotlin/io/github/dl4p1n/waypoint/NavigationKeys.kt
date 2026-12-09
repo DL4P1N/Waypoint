@@ -18,6 +18,8 @@ sealed interface Route : NavKey {
 
   @Serializable data object Notes : Route
 
+  @Serializable data object Budget : Route
+
   @Serializable data object History : Route
 
   @Serializable data object Settings : Route
