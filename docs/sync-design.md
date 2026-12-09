@@ -674,6 +674,23 @@ newer.
 - The connection drops after `pc`: the 5-minute check can't reach the PC, so the phone rings then.
 - At worst both alert. A reminder is never silenced without a PC that answered "in use" and keeps answering.
 
+**The phone's side as built** (T6, 2026-12-09), for the PC's listener to match:
+
+- An ask is its own short session: `hello`, `welcome`, then one `ring` or `check`, its answer, and `bye`. Nothing is
+  pushed or pulled, so the listener answers right after `welcome`.
+- `item` is the item's uid and `at` the reminder's moment, `yyyy-MM-ddTHH:mm:ss` in the phone's wall time. The
+  record is the item as it is after the phone settled the reminder, so the fired reminder may already be gone from
+  its `reminders` list or moved on. The PC shows the card from `{item, at}`.
+- Only `pc` keeps the phone quiet. With more than one PC, the phone asks them in turn (the one it synced with last
+  first) and stops at the first `pc`; the checks go only to that PC.
+- `check` answers one word per reminder, in the order asked. A list of another length counts as no answer, and
+  `showing` with `in_use` false rings.
+- The ask uses the address that worked last, then the member list's; never mDNS, which takes too long.
+- On the API 36 emulator with Doze forced, the app's uid stayed blocked (`dozable-default` in `dumpsys netpolicy`)
+  except for about 10 seconds after the reminder alarm went off, and the ask reached a stand-in listener on the host
+  at `10.0.2.2` in that time. A process under instrumentation is never held back by Doze, so this was checked with
+  the debug build's `HandOffProbeReceiver` instead.
+
 **Discord.** A PC that sends reminders to Discord keeps doing so. Once a phone pairs, the PC asks once: "Your phone
 will ring for reminders now. Keep sending them to Discord too?" with **Keep Discord** and **Phone only**. It can be
 changed later in Settings.
