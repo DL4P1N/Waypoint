@@ -132,7 +132,6 @@ dependencies {
 
   // PC sync: syncs every 15 minutes and when the network comes back, while paired.
   implementation(libs.androidx.work.runtime.ktx)
-  androidTestImplementation(libs.androidx.work.testing)
   // Reads the PC's pairing QR with Google's scanner, which needs no camera permission (approved in
   // docs/sync-design.md, Decisions 1). Phones without Google Play services type the code instead.
   implementation(libs.play.services.code.scanner)

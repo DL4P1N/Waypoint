@@ -22,8 +22,8 @@ object SettingsTags {
  * The PC's Settings sections that have a place on the phone, in the PC's order, with About last. Each section is its
  * own file in this package, so several people can add rows at once without touching each other's work. Backup sits
  * before About: the PC has Back up now and Restore in its tray menu, and the phone has no tray. The PC's
- * Notes folder, Discord and Connections sections aren't here: the phone keeps notes inside the app and never goes
- * online.
+ * Notes folder, Discord and Connections sections aren't here: the phone keeps notes inside the app. Sync with your
+ * PC sits before Backup; it only talks to the PC the user pairs.
  */
 private val sections: List<@Composable () -> Unit> =
   listOf(
@@ -32,6 +32,7 @@ private val sections: List<@Composable () -> Unit> =
     { ClassesSection() },
     { BedtimeSection() },
     { FeedbackSection() },
+    { SyncSection() },
     { BackupSection() },
     { AboutSection() },
   )
@@ -52,4 +53,6 @@ fun SettingsScreen() {
 }
 
 /** Screens that open over Settings. Register each with entry<YourKey> { ... } here, with its key in this package. */
-fun EntryProviderScope<NavKey>.settingsEntries() {}
+fun EntryProviderScope<NavKey>.settingsEntries() {
+  entry<SyncPair> { SyncPairScreen() }
+}

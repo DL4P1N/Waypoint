@@ -24,9 +24,9 @@ object SyncWork {
 
   private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-  /** Starts the 15-minute sync, once paired. Keeps one already running. */
+  /** Starts the 15-minute sync, once paired. Keeps one already running. The first runs 15 minutes from now. */
   fun schedule(context: Context) {
-    val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(network).build()
+    val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(network).setInitialDelay(15, TimeUnit.MINUTES).build()
     WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
   }
 

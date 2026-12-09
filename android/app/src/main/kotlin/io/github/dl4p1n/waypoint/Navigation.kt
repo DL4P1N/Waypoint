@@ -24,6 +24,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.dl4p1n.waypoint.ui.settings.SyncPair
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -93,6 +97,10 @@ fun MainNavigation() {
         }
       }
     }
+
+  // A pairing link the camera app opened (and the app took) opens Pair with your PC, which reads it.
+  val pairLink by app.pairLink.collectAsStateWithLifecycle()
+  LaunchedEffect(pairLink) { if (pairLink != null && backStack.lastOrNull() != SyncPair) backStack.add(SyncPair) }
 
   CompositionLocalProvider(LocalAppNav provides nav) {
     ModalNavigationDrawer(

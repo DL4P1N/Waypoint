@@ -26,6 +26,7 @@ import android.provider.Settings as SystemSettings
 import androidx.room.InvalidationTracker
 import io.github.dl4p1n.waypoint.sync.KeystoreBox
 import io.github.dl4p1n.waypoint.sync.NsdFinder
+import io.github.dl4p1n.waypoint.sync.PairFlow
 import io.github.dl4p1n.waypoint.sync.PairState
 import io.github.dl4p1n.waypoint.sync.SyncData
 import io.github.dl4p1n.waypoint.sync.SyncEngine
@@ -112,6 +113,20 @@ class WaypointApp : Application() {
 
   /** A waypoint://pair link the phone's camera app opened, waiting for the pairing screen to take it. */
   val pairLink = MutableStateFlow<String?>(null)
+
+  /** The pairing screens' steps. Pairing runs in [scope], so it finishes even if the screen is left. */
+  val pairFlow: PairFlow by lazy { PairFlow(sync::pair, sync::pairTyped, scope) { System.currentTimeMillis() / 1000 } }
+
+  /**
+   * Takes a waypoint://pair link only within 10 minutes of the user opening Pair with your PC, so another app can't
+   * start a pairing (docs/sync-design.md 2.3). Returns whether it was taken.
+   */
+  fun takePairLink(link: String, nowMs: Long): Boolean {
+    val opened = syncIdentity.pairingOpenedAt ?: return false
+    if (nowMs - opened !in 0..10 * 60_000L) return false
+    pairLink.value = link
+    return true
+  }
 
   /**
    * Once paired, a change to the user's data syncs 5 seconds later (the triggers write sync_rows for every change).
