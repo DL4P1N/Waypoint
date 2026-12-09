@@ -41,6 +41,10 @@ public sealed partial class WaypointDatabase
         }
 
         var hidden = SetHistoryHidden(connection, current, true, null);
+
+        // With sync on, the item and its History go from the other devices as real deletes, while they stay here for Undo.
+        MarkSyncGone(connection, SyncTableOf(current), [current.Id]);
+        MarkSyncGone(connection, "item_history", hidden);
         transaction.Commit();
         return new DeletedItem(current, wasOpen, wasFinished, hidden);
     }
@@ -53,7 +57,9 @@ public sealed partial class WaypointDatabase
             if (FindItem(connection, entry.Source, entry.ItemId) is null)
             {
                 var gone = new StoredItem(entry.ItemId, entry.Kind, entry.Title, entry.DueDate, null, true, Source: entry.Source);
-                return new DeletedItem(gone, false, false, SetHistoryHidden(connection, gone, true, null));
+                var hidden = SetHistoryHidden(connection, gone, true, null);
+                MarkSyncGone(connection, "item_history", hidden);
+                return new DeletedItem(gone, false, false, hidden);
             }
         }
 
@@ -76,8 +82,12 @@ public sealed partial class WaypointDatabase
             Reopen(connection, item, now);
         }
 
+        ReviveSync(connection, SyncTableOf(deleted.Item), [deleted.Item.Id]);
+        ReviveSync(connection, "item_history", deleted.HiddenHistory);
         transaction.Commit();
     }
+
+    private static string SyncTableOf(StoredItem item) => item.Source == ItemSource.Calendar ? "calendar_events" : "items";
 
     private static bool IsCanceled(SqliteConnection connection, StoredItem item)
     {

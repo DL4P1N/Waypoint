@@ -253,6 +253,7 @@ public sealed partial class WaypointDatabase
         SeparateBudgetPeriods();
         BackfillImportMatches();
         CreateChangeStamps();
+        KeepSyncCurrent();
     }
 
     /// <summary>

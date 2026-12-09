@@ -11,6 +11,10 @@ internal static class MergeVectorChecks
     public static void Run(SyncVectorCase vector)
     {
         RunOnModel(vector.Json);
+        if (vector.Json["here"]!.GetValue<string>() == SyncSides.Pc)
+        {
+            PcMergeVectorChecks.Run(vector.Json);
+        }
     }
 
     public static void RunOnModel(JsonObject c)

@@ -1,0 +1,148 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Waypoint.Core.Data;
+
+namespace Waypoint.Core.Sync;
+
+/// <summary>What a merge changed, for the app to refresh from.</summary>
+public sealed class SyncChangedEventArgs(IReadOnlyList<string> written) : EventArgs
+{
+    /// <summary>table/uid of each row inserted, changed or deleted.</summary>
+    public IReadOnlyList<string> Written { get; } = written;
+}
+
+/// <summary>
+/// The PC's synced data for the session code (docs/sync-design.md 2.6), over <see cref="WaypointDatabase"/>. Pages
+/// from a peer are staged in memory and merged in one write once the last is in. Cursors for each peer's feed live in
+/// a file beside the database, so a restore can't move them back; a restore's new epoch sends them back to 0.
+/// </summary>
+public sealed class PcSyncStore : ISyncStore
+{
+    private readonly WaypointDatabase _database;
+    private readonly string _cursorFile;
+    private readonly TimeZoneInfo _zone;
+    private readonly Dictionary<string, List<SyncRecord>> _staged = new(StringComparer.Ordinal);
+    private readonly object _gate = new();
+
+    /// <param name="device">This device's id, 32 lowercase hex characters.</param>
+    /// <param name="cursorFile">Where each peer's cursor is kept, such as sync-cursors.json in the data folder.</param>
+    /// <param name="zone">The zone for captures made from records; the PC's own when null.</param>
+    public PcSyncStore(WaypointDatabase database, string device, string cursorFile, TimeZoneInfo? zone = null)
+    {
+        _database = database;
+        Device = device;
+        _cursorFile = cursorFile;
+        _zone = zone ?? TimeZoneInfo.Local;
+        if (!database.SyncIsOn)
+        {
+            database.TurnSyncOn(device, DateTimeOffset.UtcNow);
+        }
+
+        DeviceKind = stamp => stamp == device[..8] ? "pc" : "phone";
+    }
+
+    public string Device { get; }
+
+    public string Epoch => _database.SyncEpoch;
+
+    /// <summary>The kind of the device a stamp's 8 hex characters name (pc, phone, server), for a note copy's title.</summary>
+    public Func<string, string?> DeviceKind { get; set; }
+
+    /// <summary>table/uid of the records the last merge left different from what the peer sent, so they go back to it.</summary>
+    public IReadOnlyList<string> LastSendBack { get; private set; } = [];
+
+    /// <summary>Raised after a merge that changed rows here, so pages refresh.</summary>
+    public event EventHandler<SyncChangedEventArgs>? Changed;
+
+    public SyncPage ReadFeed(string peer, SyncCursor since, int maxRecords, int maxBytes) =>
+        _database.ReadSyncFeed(peer, since, maxRecords, maxBytes);
+
+    public void Stage(string peer, IReadOnlyList<SyncRecord> records)
+    {
+        lock (_gate)
+        {
+            if (!_staged.TryGetValue(peer, out var list))
+            {
+                _staged[peer] = list = [];
+            }
+
+            list.AddRange(records);
+        }
+    }
+
+    public void DropStaged(string peer)
+    {
+        lock (_gate)
+        {
+            _staged.Remove(peer);
+        }
+    }
+
+    public SyncMergeResult MergeStaged(string peer, SyncCursor through, DateTimeOffset now)
+    {
+        List<SyncRecord> records;
+        lock (_gate)
+        {
+            records = _staged.GetValueOrDefault(peer) ?? [];
+        }
+
+        // A record sent twice in one session counts once, as its latest copy.
+        var latest = records.GroupBy(record => (record.Table, record.Uid)).Select(group => group.Last()).ToList();
+        var outcome = _database.MergeSync(peer, latest, now.ToUnixTimeMilliseconds(), DeviceKind, _zone);
+        if (outcome.Refused is not null)
+        {
+            return new SyncMergeResult(0, [], outcome.Refused);
+        }
+
+        LastSendBack = outcome.SendBack;
+        DropStaged(peer);
+        SaveCursor(peer, through);
+        if (outcome.Written.Count > 0)
+        {
+            Changed?.Invoke(this, new SyncChangedEventArgs(outcome.Written));
+        }
+
+        return new SyncMergeResult(outcome.Merged, outcome.Written, null);
+    }
+
+    public SyncCursor? CursorFor(string peer)
+    {
+        var file = ReadCursors();
+        if (file["epoch"]?.GetValue<string>() != Epoch)
+        {
+            return null;
+        }
+
+        return file["cursors"]?[peer] is JsonObject cursor
+            ? new SyncCursor(cursor["epoch"]!.GetValue<string>(), cursor["seq"]!.GetValue<long>())
+            : null;
+    }
+
+    private void SaveCursor(string peer, SyncCursor through)
+    {
+        lock (_gate)
+        {
+            var file = ReadCursors();
+            if (file["epoch"]?.GetValue<string>() != Epoch)
+            {
+                // This database was restored since the cursors were written, so every peer's feed is read again from the start.
+                file = new JsonObject { ["epoch"] = Epoch, ["cursors"] = new JsonObject() };
+            }
+
+            file["cursors"]![peer] = new JsonObject { ["epoch"] = through.Epoch, ["seq"] = through.Seq };
+            Platform.DurableFile.WriteAllText(_cursorFile, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    private JsonObject ReadCursors()
+    {
+        try
+        {
+            return File.Exists(_cursorFile) ? JsonNode.Parse(File.ReadAllText(_cursorFile)) as JsonObject ?? [] : [];
+        }
+        catch (Exception exception) when (exception is IOException or JsonException)
+        {
+            return [];
+        }
+    }
+}
