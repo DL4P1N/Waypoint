@@ -10,7 +10,8 @@
     "base holds the usual listener and client. A case's listener and client give only the keys that differ from base, each replacing base's whole value. A client with a qr is a phone pairing, given in full.",
     "listener_after and client_after list what must hold afterwards. then is a later session on that state.",
     "The member list here leaves the server out: there is no server in the group (decision 2). Its admin is the PC that made the group.",
-    "Keys and proofs come from crypto.json; the certificate is crypto.json's made-up one."
+    "Keys and proofs come from crypto.json; the certificate is crypto.json's made-up one.",
+    "A client that hasn't merged anything from the listener yet (just after pairing) sends yours as {\"epoch\": \"\", \"seq\": 0}, so a listener reads it as an old epoch and serves its feed from the start."
   ],
   "base": {
     "listener": {
@@ -833,7 +834,7 @@
             "epoch": "UFFSU1RVVldYWVpbXF1eXw",
             "clock": 1796745900000,
             "yours": {
-              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "epoch": "",
               "seq": 0
             },
             "members_version": 4,
@@ -1576,7 +1577,12 @@
     {
       "name": "pull in pages, leaving out what came from the phone",
       "listener": {},
-      "client": {},
+      "client": {
+        "cursor": {
+          "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+          "seq": 4
+        }
+      },
       "steps": [
         {
           "send": {
@@ -1589,7 +1595,7 @@
             "clock": 1796745900000,
             "yours": {
               "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
-              "seq": 7
+              "seq": 4
             },
             "members_version": 3,
             "app": "1.0"

@@ -1,0 +1,200 @@
+package io.github.dl4p1n.waypoint.sync
+
+import io.github.dl4p1n.waypoint.data.sync.SyncCursor
+import io.github.dl4p1n.waypoint.data.sync.SyncStore
+import java.io.Closeable
+import java.io.IOException
+import java.time.Instant
+import kotlin.math.abs
+import kotlin.math.roundToLong
+import kotlinx.serialization.json.JsonObject
+
+/** One connection to a listener, carrying framed messages in turn. */
+interface MessageChannel : Closeable {
+  fun send(message: JsonObject)
+
+  /** The next message, or null once the listener has closed the connection. */
+  fun receive(): JsonObject?
+}
+
+/** What the phone proves itself with: its device id and its device key, which only ever travels inside pinned TLS. */
+class Credentials(val device: String, val key: ByteArray)
+
+/** How a session ended. */
+sealed interface SessionResult {
+  /**
+   * Both sides' changes went across. [clockApartMinutes] is set when the clocks are more than 2 minutes apart, for
+   * the clock note. [members] is a newer member list, when the listener sent one.
+   */
+  data class Synced(val pushed: Int, val pulled: Int, val clockApartMinutes: Long?, val members: Members?, val presence: Presence?) : SessionResult
+
+  /** The listener said no: unknown, removed, clocks or update. [protocol] is the listener's, for update. */
+  data class Refused(val reason: String, val protocol: Int?) : SessionResult
+
+  /** The connection broke or the listener answered something that doesn't follow the protocol. Nothing was merged. */
+  data class Failed(val why: String) : SessionResult
+}
+
+/** What pairing needs: the code's key and id, the group it names (empty for a typed code), and the pinned certificate. */
+class PairAttempt(
+  val key: ByteArray,
+  val id: ByteArray,
+  val group: ByteArray,
+  val fingerprint: ByteArray,
+  val credentials: Credentials,
+  val name: String,
+)
+
+sealed interface PairResult {
+  data class Paired(val group: String, val members: Members) : PairResult
+
+  /** proof, used or expired, or update. */
+  data class Refused(val reason: String, val protocol: Int?) : PairResult
+
+  /** The answer didn't prove the listener saw this code: it isn't the PC that made it. */
+  data object WrongPc : PairResult
+
+  data class Failed(val why: String) : PairResult
+}
+
+/**
+ * The phone's side of a session (docs/sync-design.md 2.3 to 2.6): log in, send this phone's changes in pages, take
+ * the listener's in pages, and merge them all in one write once the last page is in. A session that breaks before
+ * the end merges nothing, and the next one starts again from the same cursors.
+ */
+class SyncClient(
+  private val store: SyncStore,
+  private val now: () -> Instant,
+  private val app: String,
+  private val pageRecords: Int = 500,
+  private val pageBytes: Int = 1024 * 1024,
+) {
+  /** Pairs with the listener that made the code, on [channel]. The channel stays open for the first sync. */
+  fun pair(channel: MessageChannel, attempt: PairAttempt): PairResult {
+    val verifier = PairCrypto.verifier(attempt.credentials.key)
+    val device = attempt.credentials.device
+    val proof = PairCrypto.phoneProof(attempt.key, attempt.id, attempt.group, attempt.fingerprint, device, verifier)
+    return try {
+      channel.send(SyncMessages.pair(device, attempt.name, verifier, attempt.id, proof))
+      val reply = channel.receive() ?: return PairResult.Failed("closed")
+      when (val answer = SyncMessages.read(reply)) {
+        is Answer.Refused -> PairResult.Refused(answer.reason, answer.protocol)
+        is Answer.Paired -> {
+          val expected = PairCrypto.pcAnswer(attempt.key, attempt.id, attempt.group, attempt.fingerprint, device, verifier)
+          val got = B64.decode(answer.answer, 32)
+          when {
+            got == null || !PairCrypto.same(expected, got) -> PairResult.WrongPc
+            // A QR names its group, and the answer must be for that group. A typed code learns it here.
+            attempt.group.isNotEmpty() && B64.decode(answer.group)?.let { PairCrypto.same(it, attempt.group) } != true -> PairResult.WrongPc
+            B64.decode(answer.group, 16) == null -> PairResult.Failed("bad group")
+            answer.members.find(device)?.removed != false -> PairResult.Failed("not in the member list")
+            else -> PairResult.Paired(answer.group, answer.members)
+          }
+        }
+        else -> PairResult.Failed("unexpected answer")
+      }
+    } catch (e: IOException) {
+      PairResult.Failed(e.message ?: "connection")
+    } catch (e: ProtocolError) {
+      PairResult.Failed(e.message ?: "protocol")
+    }
+  }
+
+  /**
+   * One whole sync with the listener [peer] (its device id). Sends bye and leaves the channel for the caller to
+   * close.
+   */
+  suspend fun sync(channel: MessageChannel, credentials: Credentials, peer: String, membersVersion: Int): SessionResult {
+    var staged = false
+    try {
+      val epoch = store.epoch()
+      val started = now().toEpochMilli()
+      channel.send(SyncMessages.hello(credentials.device, credentials.key, epoch, started, store.cursorFor(peer), membersVersion, app))
+      val welcome =
+        when (val answer = SyncMessages.read(channel.receive() ?: return SessionResult.Failed("closed"))) {
+          is Answer.Refused -> return SessionResult.Refused(answer.reason, answer.protocol)
+          is Answer.Welcome -> answer
+          else -> return SessionResult.Failed("unexpected answer")
+        }
+      if (welcome.device != peer) return SessionResult.Failed("another device answered")
+      if (welcome.protocol != SyncMessages.PROTOCOL) return SessionResult.Refused("update", welcome.protocol)
+      val apart = abs(welcome.clock - started)
+      if (apart > DAY_MS) return SessionResult.Refused("clocks", welcome.protocol)
+      val clockNote = if (apart > CLOCK_NOTE_MS) (apart / 60_000.0).roundToLong() else null
+
+      // This phone's changes, from where the listener says it is.
+      var pushed = 0
+      var since = welcome.yours
+      while (true) {
+        val page = store.readFeed(peer, since, pageRecords, pageBytes)
+        val from = if (page.reset) 0L else since.seq
+        if (page.records.isEmpty() && !page.more && page.through == from && !page.reset) break
+        channel.send(SyncMessages.push(page.records, page.through, page.more))
+        val took = SyncMessages.read(channel.receive() ?: return SessionResult.Failed("closed")) as? Answer.Took ?: return SessionResult.Failed("unexpected answer")
+        if (took.through != page.through) return SessionResult.Failed("the listener took another page")
+        pushed += page.records.size
+        since = SyncCursor(epoch, page.through)
+        if (!page.more) break
+      }
+
+      // The listener's changes, staged until the last page is in, then merged in one write.
+      // A cursor from an old epoch is sent as it is: the listener answers with reset and its feed from the start.
+      var cursor = store.cursorFor(peer) ?: SyncCursor(welcome.epoch, 0)
+      var pulled = 0
+      while (true) {
+        channel.send(SyncMessages.pull(cursor, pageRecords))
+        val changes = SyncMessages.read(channel.receive() ?: return failed(peer, staged, "closed")) as? Answer.Changes ?: return failed(peer, staged, "unexpected answer")
+        if (changes.reset) {
+          store.dropStaged(peer)
+          pulled = 0
+        }
+        store.stage(peer, changes.records)
+        staged = true
+        pulled += changes.records.size
+        cursor = SyncCursor(welcome.epoch, changes.through)
+        if (!changes.more) break
+      }
+      if (pulled > 0 || cursor != store.cursorFor(peer)) {
+        val merged = store.mergeStaged(peer, cursor, now())
+        staged = false
+        if (merged.refused != null) return SessionResult.Refused(merged.refused, welcome.protocol)
+      } else {
+        store.dropStaged(peer)
+        staged = false
+      }
+      runCatching { channel.send(SyncMessages.bye()) }
+      return SessionResult.Synced(pushed, pulled, clockNote, welcome.members, welcome.presence)
+    } catch (e: IOException) {
+      return failed(peer, staged, e.message ?: "connection")
+    } catch (e: ProtocolError) {
+      return failed(peer, staged, e.message ?: "protocol")
+    }
+  }
+
+  /** Tells the listener this phone is leaving the group (Stop syncing), after logging in. */
+  suspend fun leave(channel: MessageChannel, credentials: Credentials, peer: String, membersVersion: Int): Boolean =
+    try {
+      channel.send(SyncMessages.hello(credentials.device, credentials.key, store.epoch(), now().toEpochMilli(), store.cursorFor(peer), membersVersion, app))
+      val welcome = channel.receive()?.let(SyncMessages::read)
+      if (welcome is Answer.Welcome && welcome.device == peer) {
+        channel.send(SyncMessages.leave())
+        val ok = channel.receive()?.let(SyncMessages::read) == Answer.Ok
+        runCatching { channel.send(SyncMessages.bye()) }
+        ok
+      } else false
+    } catch (_: IOException) {
+      false
+    } catch (_: ProtocolError) {
+      false
+    }
+
+  private suspend fun failed(peer: String, staged: Boolean, why: String): SessionResult.Failed {
+    if (staged) store.dropStaged(peer)
+    return SessionResult.Failed(why)
+  }
+
+  companion object {
+    const val DAY_MS = 24L * 60 * 60 * 1000
+    const val CLOCK_NOTE_MS = 2L * 60 * 1000
+  }
+}
