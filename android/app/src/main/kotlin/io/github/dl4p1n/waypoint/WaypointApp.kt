@@ -42,6 +42,16 @@ import io.github.dl4p1n.waypoint.sync.SyncWork
 import io.github.dl4p1n.waypoint.sync.TlsConnector
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
+import io.github.dl4p1n.waypoint.core.calendar.CalendarFetcher
+import io.github.dl4p1n.waypoint.core.calendar.LeaveAlerts
+import io.github.dl4p1n.waypoint.core.calendar.SharedCalendarFiles
+import io.github.dl4p1n.waypoint.data.calendar.CalendarLinkStore
+import io.github.dl4p1n.waypoint.data.calendar.CalendarWork
+import io.github.dl4p1n.waypoint.data.calendar.ScheduleRepository
+import io.github.dl4p1n.waypoint.data.calendar.UrlConnectionHttp
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Holds the one database and repository the app, its alarms and its notifications share. */
 class WaypointApp : Application() {
@@ -189,6 +199,59 @@ class WaypointApp : Application() {
       if (sync.refresh().state == PairState.PAIRED) SyncWork.schedule(this@WaypointApp)
       watchForChanges()
     }
+    // Calendar links are read only once the user turned reading on and added one.
+    if (calendarLinks.readLinks) {
+      CalendarWork.schedule(this)
+      CalendarWork.soon(this)
+    }
+  }
+
+  /** Calendar links themselves, kept apart from the database and out of backups. */
+  val calendarLinks: CalendarLinkStore by lazy { CalendarLinkStore.open(this) }
+
+  /** The regular schedule, calendar links and the commitments they make. */
+  val schedule: ScheduleRepository by lazy {
+    ScheduleRepository(
+      database,
+      calendarLinks,
+      CalendarFetcher(UrlConnectionHttp()),
+      rules = { SharedCalendarFiles.rules(assets) },
+      zones = { SharedCalendarFiles.windowsZones(assets) },
+    )
+  }
+
+  /** Time to leave alerts already shown, so each shows once. */
+  private val leaveSent: SharedPreferences by lazy { getSharedPreferences("leave_alerts", MODE_PRIVATE) }
+
+  /** Turns background reading of calendar links on or off with the Read calendar links switch. */
+  fun calendarReading(on: Boolean) {
+    calendarLinks.readLinks = on
+    if (on) {
+      CalendarWork.schedule(this)
+      CalendarWork.soon(this)
+    } else CalendarWork.cancel(this)
+  }
+
+  /** Shows any Time to leave alert that's due, once each. */
+  private suspend fun leaveAlerts() {
+    val now = Instant.now()
+    val commitments = schedule.commitmentsNow()
+    val sent = leaveSent.getStringSet(SENT, emptySet()).orEmpty()
+    val due = LeaveAlerts.due(LeaveAlerts.upcoming(commitments, LocalDate.now()), now, sent, busy = commitments.isBusy(now))
+    due.forEach { notifier.leaveAlert(it.key, it.title, it.text) }
+    if (due.isNotEmpty()) {
+      // Keys name a start time, so only the last day's are worth keeping.
+      val cutoff = now.minus(Duration.ofDays(2)).toString()
+      val kept = (sent + due.map { it.key }).filter { it.substringAfter('@').substringBefore('/') >= cutoff }.toSet()
+      leaveSent.edit().putStringSet(SENT, kept).apply()
+    }
+  }
+
+  private suspend fun nextLeaveAlert(): LocalDateTime? {
+    val now = Instant.now()
+    val commitments = schedule.commitmentsNow()
+    val sent = leaveSent.getStringSet(SENT, emptySet()).orEmpty()
+    return LeaveAlerts.nextAt(LeaveAlerts.upcoming(commitments, LocalDate.now()), now, sent)?.let { LocalDateTime.ofInstant(it, ZoneId.systemDefault()) }
   }
 
   /** The messages every screen shows on To do's bar. */
@@ -209,15 +272,18 @@ class WaypointApp : Application() {
     handOff.checkDue(repository.now())
     cards.holdUnanswered()
     sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
+    leaveAlerts()
     alarms.rearm()
     backups.backUpIfDue()
   }
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
   private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt()).minOrNull()
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), nextLeaveAlert()).minOrNull()
 
   companion object {
+    private const val SENT = "sent"
+
     fun of(context: Context): WaypointApp = context.applicationContext as WaypointApp
   }
 }

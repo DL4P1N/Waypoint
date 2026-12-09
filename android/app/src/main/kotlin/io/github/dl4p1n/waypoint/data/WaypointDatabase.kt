@@ -5,6 +5,12 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.dl4p1n.waypoint.data.calendar.CalendarDao
+import io.github.dl4p1n.waypoint.data.calendar.CalendarEntity
+import io.github.dl4p1n.waypoint.data.calendar.CalendarReadEntity
+import io.github.dl4p1n.waypoint.data.calendar.OccurrenceEntity
+import io.github.dl4p1n.waypoint.data.calendar.RegularEntryEntity
+import io.github.dl4p1n.waypoint.data.calendar.RegularScheduleDao
 import io.github.dl4p1n.waypoint.data.cards.AfterThisEntity
 import io.github.dl4p1n.waypoint.data.cards.CardDao
 import io.github.dl4p1n.waypoint.data.cards.ReminderCardEntity
@@ -40,6 +46,10 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
       TodoFilterEntity::class,
       NoteEntity::class,
       NoteFolderEntity::class,
+      CalendarEntity::class,
+      CalendarReadEntity::class,
+      OccurrenceEntity::class,
+      RegularEntryEntity::class,
       SyncClockEntity::class,
       SyncRowEntity::class,
       SyncFieldEntity::class,
@@ -76,8 +86,13 @@ abstract class WaypointDatabase : RoomDatabase() {
 
   abstract fun noteFolders(): NoteFolderDao
 
+  /** Calendar links, how reading each went, and the occurrences read from them. */
+  abstract fun calendars(): CalendarDao
+
+  abstract fun regularSchedule(): RegularScheduleDao
+
   companion object {
-    const val VERSION = 7
+    const val VERSION = 8
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =

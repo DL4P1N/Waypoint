@@ -34,6 +34,9 @@ class SyncSchema(json: JsonObject) {
 class SyncTable(json: JsonObject) {
   val name: String = json.text("name")!!
   val android: String? = json.text("android")
+
+  /** The PC's table, or null when the PC has none yet and keeps these records whole in sync_held. */
+  val pc: String? = json.text("pc")
   val groups: List<SyncField.Group> = json.getValue("groups").jsonArray.map { SyncField.Group(it.jsonObject) }
   val embedded: List<Embedded> = (json["embedded"] as? JsonArray).orEmpty().map { Embedded(it.jsonObject) }
   val joins: List<Join> = (json["join"] as? JsonArray).orEmpty().map { Join(it.jsonObject) }

@@ -36,6 +36,13 @@ public sealed partial class WaypointDatabase
         }
 
         var record = new MergeRecord { Table = table, Uid = uid, Born = born, Gone = gone, Via = via };
+        if (gone is null && ReadHeldWhole(connection, table, uid) is { } whole)
+        {
+            // A record this PC has no table for (sync/schema.json gives it pc null) is kept whole and passed on as it is.
+            whole.Via = via;
+            return whole;
+        }
+
         if (gone is not null || Sync.Table(table) is not { Pc: not null } spec)
         {
             return record;
@@ -72,6 +79,23 @@ public sealed partial class WaypointDatabase
         }
 
         return record;
+    }
+
+    /// <summary>The record sync_held keeps whole because this PC can't show it (waiting for nothing), or null.</summary>
+    private static MergeRecord? ReadHeldWhole(SqliteConnection connection, string table, string uid)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT record FROM sync_held WHERE table_name = $table AND uid = $uid AND waiting_for IS NULL";
+        command.Parameters.AddWithValue("$table", table);
+        command.Parameters.AddWithValue("$uid", uid);
+        if (command.ExecuteScalar() is not string text)
+        {
+            return null;
+        }
+
+        var json = JsonNode.Parse(text)!.AsObject();
+        json.Remove("via");
+        return MergeRecord.From(SyncJson.FromJson(json));
     }
 
     private static Dictionary<string, object?>? ReadRow(SqliteConnection connection, SyncTableSpec spec, string uid)

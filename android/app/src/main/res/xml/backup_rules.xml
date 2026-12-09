@@ -2,5 +2,9 @@
 <!-- Auto Backup on Android 11 and below. The database and settings are backed up, so a new phone gets the user's
      lists. Sync's identity (the device id, its sealed key, the member list) lives in the no-backup folder, which is
      never backed up, and its Keystore key never leaves the phone. So a restored phone starts unpaired and asks to pair
-     again (docs/sync-design.md 1.5 and 2.9). -->
-<full-backup-content />
+     again (docs/sync-design.md 1.5 and 2.9). Calendar links are secrets: they live in calendar_links.xml, which is left
+     out, so a restored phone keeps the calendars' names and asks for their links again
+     (docs/general-calendar-plan.md 2.8). -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="calendar_links.xml" />
+</full-backup-content>

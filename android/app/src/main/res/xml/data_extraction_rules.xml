@@ -2,8 +2,13 @@
 <!-- Auto Backup and device-to-device transfer on Android 12 and up. As in backup_rules.xml: the database and settings
      go, and sync's identity never does. It lives in the no-backup folder, which neither copies, and its Keystore key
      never leaves the phone, so a restored or transferred phone starts unpaired and asks to pair again
-     (docs/sync-design.md 1.5 and 2.9). -->
+     (docs/sync-design.md 1.5 and 2.9). Calendar links (calendar_links.xml) never go either: they're secrets
+     (docs/general-calendar-plan.md 2.8). -->
 <data-extraction-rules>
-    <cloud-backup />
-    <device-transfer />
+    <cloud-backup>
+        <exclude domain="sharedpref" path="calendar_links.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="calendar_links.xml" />
+    </device-transfer>
 </data-extraction-rules>

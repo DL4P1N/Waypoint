@@ -93,13 +93,23 @@ public sealed partial class WaypointDatabase
         var list = records.ToList();
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
+        var profile = MergeProfile.Pc(Sync);
+
+        // A live record of a table this PC doesn't have yet is kept whole in sync_held, as a merge would keep it.
+        var heldPut = list.Where(record => record.Live && !profile.Shows(record))
+            .ToDictionary(record => record.Key, record => new HeldRecord(record.Table, record.Uid, null, record.ToRecord(), record.Via));
+        foreach (var entry in held)
+        {
+            heldPut[entry.Key] = entry;
+        }
+
         var outcome = new MergeOutcome
         {
             Clock = clock,
             Before = list.ToDictionary(record => record.Key, _ => (MergeRecord?)null),
             After = list.ToDictionary(record => record.Key, record => (MergeRecord?)record),
-            Written = list.Where(record => record.Live).Select(record => record.Key).ToList(),
-            HeldPut = held.ToDictionary(entry => entry.Key),
+            Written = list.Where(record => record.Live && profile.Shows(record)).Select(record => record.Key).ToList(),
+            HeldPut = heldPut,
         };
         ApplySyncOutcome(connection, outcome, zone);
         using var set = connection.CreateCommand();

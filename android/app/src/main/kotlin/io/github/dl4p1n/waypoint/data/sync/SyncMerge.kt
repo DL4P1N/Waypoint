@@ -358,11 +358,12 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
   }
 
   /**
-   * Whether this app keeps the record in its own table. The PC keeps every one. The phone holds a record whole when it
-   * has no table for it, its kind or source isn't one the phone shows, or a reference it keeps names a held record.
+   * Whether this app keeps the record in its own table. The PC keeps every one it has a table for, and holds the rest
+   * whole (a table only the phone has so far, such as regular_schedule). The phone holds a record whole when it has no
+   * table for it, its kind or source isn't one the phone shows, or a reference it keeps names a held record.
    */
   fun shows(r: SyncRecord, find: (String) -> SyncRecord?): Boolean {
-    if (app == SyncApp.PC) return true
+    if (app == SyncApp.PC) return schema.table(r.table)?.pc != null
     val table = schema.table(r.table) ?: return false
     if (table.android == null) return false
     val values = flat(r)
