@@ -126,7 +126,7 @@ public sealed partial class WaypointDatabase
         }
 
         LogMissingBirths(connection);
-        RunSql(connection, TriggerSwap(connection, SyncTriggerPrefix, SyncTriggerBodies()) ?? "");
+        RunSql(connection, TouchViewSql + (TriggerSwap(connection, SyncTriggerPrefix, SyncTriggerBodies()) ?? ""));
     }
 
     /// <summary>A new feed epoch: 16 random bytes, base64url without padding.</summary>
@@ -191,7 +191,7 @@ public sealed partial class WaypointDatabase
         using var transaction = Begin(connection);
         GiveUids(connection);
         LogMissingBirths(connection);
-        RunSql(connection, TriggerSwap(connection, SyncTriggerPrefix, SyncTriggerBodies()) ?? "");
+        RunSql(connection, TouchViewSql + (TriggerSwap(connection, SyncTriggerPrefix, SyncTriggerBodies()) ?? ""));
         transaction.Commit();
     }
 
@@ -217,37 +217,56 @@ public sealed partial class WaypointDatabase
         string.Join(" OR ", columns.Select(column => $"OLD.{column} IS NOT NEW.{column}"));
 
     /// <summary>
-    /// Stamps one group of each row <paramref name="rows"/> gives (a query with a uid column), keeping its held values,
-    /// with the base rule of 1.6: the old base if the group's last stamp was this device's, otherwise the last stamp.
+    /// Stamps one group of each row <paramref name="rows"/> gives (a query with a uid column) at the clock as it is,
+    /// keeping its held values, with the base rule of 1.6: the old base if the group's last stamp was this device's,
+    /// otherwise the last stamp. <paramref name="table"/> and <paramref name="group"/> are SQL expressions.
     /// No OR IGNORE or OR REPLACE here: an outer INSERT ... ON CONFLICT DO UPDATE overrides those inside a trigger and
     /// makes a clash fail, so rows that are there are updated and only missing ones inserted.
     /// </summary>
-    private static string StampGroupSql(string table, string group, string rows, string when = "1") => $"""
+    private static string StampGroupSql(string table, string group, string rows) => $"""
         INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via)
-          SELECT '{table}', u.uid, {StampSql}, {StampSql}, NULL, {SeqSql}, NULL FROM {rows} u
-          WHERE u.uid IS NOT NULL AND ({when})
-            AND NOT EXISTS (SELECT 1 FROM sync_rows r WHERE r.table_name = '{table}' AND r.uid = u.uid);
+          SELECT {table}, u.uid, {StampSql}, {StampSql}, NULL, {SeqSql}, NULL FROM {rows} u
+          WHERE u.uid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_rows r WHERE r.table_name = {table} AND r.uid = u.uid);
         UPDATE sync_fields SET stamp = {StampSql},
             base = CASE WHEN substr(stamp, 20) = (SELECT device FROM sync_clock) THEN base ELSE stamp END
-          WHERE table_name = '{table}' AND grp = '{group}' AND uid IN (SELECT u.uid FROM {rows} u WHERE u.uid IS NOT NULL) AND ({when});
+          WHERE table_name = {table} AND grp = {group} AND uid IN (SELECT u.uid FROM {rows} u);
         INSERT INTO sync_fields (table_name, uid, grp, stamp, base, held)
-          SELECT '{table}', u.uid, '{group}', {StampSql},
+          SELECT {table}, u.uid, {group}, {StampSql},
             CASE WHEN substr(r.born, 20) = (SELECT device FROM sync_clock) THEN NULL ELSE r.born END,
             NULL
           FROM {rows} u
-          LEFT JOIN sync_rows r ON r.table_name = '{table}' AND r.uid = u.uid
-          WHERE u.uid IS NOT NULL AND ({when})
-            AND NOT EXISTS (SELECT 1 FROM sync_fields f WHERE f.table_name = '{table}' AND f.uid = u.uid AND f.grp = '{group}');
+          JOIN sync_rows r ON r.table_name = {table} AND r.uid = u.uid
+          WHERE NOT EXISTS (SELECT 1 FROM sync_fields f WHERE f.table_name = {table} AND f.uid = u.uid AND f.grp = {group});
         UPDATE sync_rows SET hlc = {StampSql}, seq = {SeqSql}, via = NULL
-          WHERE table_name = '{table}' AND uid IN (SELECT u.uid FROM {rows} u) AND ({when});
+          WHERE table_name = {table} AND uid IN (SELECT u.uid FROM {rows} u);
         """;
+
+    /// <summary>
+    /// A local change to one group: a row put in the sync_touch view, whose one trigger ticks the clock and stamps the
+    /// group. Every sync trigger says it this way, so the stamping SQL is kept once and not in each trigger, where
+    /// SQLite would read it on every connection and build it into every statement on the table.
+    /// </summary>
+    private static string TouchSql(string table, string group, string rows, string when = "1") =>
+        $"INSERT INTO sync_touch (t, u, g) SELECT '{table}', u.uid, '{group}' FROM {rows} u WHERE u.uid IS NOT NULL AND ({when});";
+
+    /// <summary>The view local changes are put in. It never holds a row.</summary>
+    private const string TouchViewSql = "CREATE VIEW IF NOT EXISTS sync_touch AS SELECT '' AS t, '' AS u, '' AS g WHERE 0;\n";
 
     private const string NotApplying = "(SELECT applying FROM sync_clock) = 0";
 
     /// <summary>Every sync trigger: insert, update and delete on each synced table, and the embedded children's.</summary>
     private static List<(string Name, string Sql)> SyncTriggerBodies()
     {
-        var bodies = new List<(string Name, string Sql)>();
+        var bodies = new List<(string Name, string Sql)>
+        {
+            ("touch", $"""
+                INSTEAD OF INSERT ON sync_touch
+                BEGIN
+                  {TickSql};
+                  {StampGroupSql("NEW.t", "NEW.g", "(SELECT NEW.u AS uid)")}
+                END
+                """),
+        };
         foreach (var table in PcSyncTables)
         {
             var name = table.Name;
@@ -269,16 +288,23 @@ public sealed partial class WaypointDatabase
                 END
                 """));
 
-            var groups = table.Groups.Select(group => (Group: group, Columns: RowColumns(group))).Where(pair => pair.Columns.Count > 0).ToList();
+            // One update trigger per group, on that group's columns only: SQLite builds a statement's triggers each time
+            // it prepares it, and UPDATE OF leaves out the ones for columns the statement doesn't set.
             var rows = $"(SELECT {UidOf(table, "NEW")} AS uid)";
-            bodies.Add(($"{name}_update", $"""
-                AFTER UPDATE ON {table.Pc}
-                WHEN {NotApplying} AND {Guard(table, "OLD")} AND {Guard(table, "NEW")} AND ({Changed(groups.SelectMany(pair => pair.Columns))})
-                BEGIN
-                  {TickSql};
-                  {string.Concat(groups.Select(pair => StampGroupSql(name, pair.Group.Name, rows, Changed(pair.Columns))))}
-                END
-                """));
+            foreach (var group in table.Groups)
+            {
+                var columns = RowColumns(group);
+                if (columns.Count == 0)
+                {
+                    continue;
+                }
+
+                bodies.Add(($"{name}_update_{group.Name}", $"""
+                    AFTER UPDATE OF {string.Join(", ", columns.Distinct())} ON {table.Pc}
+                    WHEN {NotApplying} AND {Guard(table, "OLD")} AND {Guard(table, "NEW")} AND ({Changed(columns)})
+                    BEGIN {TouchSql(name, group.Name, rows)} END
+                    """));
+            }
             bodies.Add(($"{name}_delete", $"""
                 AFTER DELETE ON {table.Pc} WHEN {NotApplying} AND {Guard(table, "OLD")}
                 BEGIN
@@ -296,15 +322,15 @@ public sealed partial class WaypointDatabase
                 string Parent(string row) => $"(SELECT {UidOf(table, "p")} AS uid FROM {table.Pc} p WHERE p.id = {row}.{key})";
                 bodies.Add(($"{child.Name}_insert", $"""
                     AFTER INSERT ON {child.Name} WHEN {NotApplying} AND EXISTS (SELECT 1 FROM {Parent("NEW")} WHERE uid IS NOT NULL)
-                    BEGIN {TickSql}; {StampGroupSql(name, group, Parent("NEW"))} END
+                    BEGIN {TouchSql(name, group, Parent("NEW"))} END
                     """));
                 bodies.Add(($"{child.Name}_update", $"""
                     AFTER UPDATE ON {child.Name} WHEN {NotApplying} AND ({Changed(columns)})
-                    BEGIN {TickSql}; {StampGroupSql(name, group, Parent("NEW"))} {StampGroupSql(name, group, Parent("OLD"), $"OLD.{key} IS NOT NEW.{key}")} END
+                    BEGIN {TouchSql(name, group, Parent("NEW"))} {TouchSql(name, group, Parent("OLD"), $"OLD.{key} IS NOT NEW.{key}")} END
                     """));
                 bodies.Add(($"{child.Name}_delete", $"""
                     AFTER DELETE ON {child.Name} WHEN {NotApplying} AND EXISTS (SELECT 1 FROM {Parent("OLD")} WHERE uid IS NOT NULL)
-                    BEGIN {TickSql}; {StampGroupSql(name, group, Parent("OLD"))} END
+                    BEGIN {TouchSql(name, group, Parent("OLD"))} END
                     """));
             }
         }
@@ -317,9 +343,8 @@ public sealed partial class WaypointDatabase
             WHEN {NotApplying} AND (OLD.text IS NOT NEW.text OR OLD.created_at IS NOT NEW.created_at)
               AND EXISTS (SELECT 1 FROM items WHERE capture_id = NEW.id AND uid IS NOT NULL)
             BEGIN
-              {TickSql};
-              {StampGroupSql("items", "text", notes, "OLD.text IS NOT NEW.text")}
-              {StampGroupSql("items", "made", made, "OLD.created_at IS NOT NEW.created_at")}
+              {TouchSql("items", "text", notes, "OLD.text IS NOT NEW.text")}
+              {TouchSql("items", "made", made, "OLD.created_at IS NOT NEW.created_at")}
             END
             """));
         return bodies;
@@ -389,7 +414,7 @@ public sealed partial class WaypointDatabase
         {
             var (stamp, seq) = TickSyncClock(connection);
             var rows = $"(SELECT '{uid.Replace("'", "''", StringComparison.Ordinal)}' AS uid)";
-            RunSql(connection, string.Concat(spec.Groups.Select(group => StampGroupSql(table, group.Name, rows))));
+            RunSql(connection, string.Concat(spec.Groups.Select(group => StampGroupSql($"'{table}'", $"'{group.Name}'", rows))));
             using var revive = connection.CreateCommand();
             revive.CommandText = "UPDATE sync_rows SET gone = NULL, hlc = $stamp, seq = $seq, via = NULL WHERE table_name = $table AND uid = $uid";
             revive.Parameters.AddWithValue("$stamp", stamp);

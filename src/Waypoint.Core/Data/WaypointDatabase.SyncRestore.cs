@@ -57,7 +57,7 @@ public sealed partial class WaypointDatabase
         else
         {
             GiveUids(connection);
-            RunSql(connection, TriggerSwap(connection, SyncTriggerPrefix, SyncTriggerBodies()) ?? "");
+            RunSql(connection, TouchViewSql + (TriggerSwap(connection, SyncTriggerPrefix, SyncTriggerBodies()) ?? ""));
         }
 
         // This device's id, and a clock and change number at least as far on as before, with a new epoch.
