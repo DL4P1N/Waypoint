@@ -1,0 +1,381 @@
+{
+  "schema": 1,
+  "protocol": 1,
+  "about": [
+    "The sync contract both apps read: every synced table in merge order, its groups, columns and types, references, embedded children, same-name joins, and the columns that never leave a device. See docs/sync-design.md, sections 1 and 2.",
+    "A table's records go on the wire as {t, u, born, gone, g: {group: {s, b, v}}}. Wire field names are the PC's column names, with a reference column's _id dropped.",
+    "In a field, 'pc' and 'android' name the column on that side. Left out, the column has the field's own name. null means that side has no column for it, so it keeps the value in sync_fields.held and sends it on unchanged.",
+    "A table whose 'android' is null isn't on the phone yet: the phone keeps its records whole in sync_held.",
+    "'default' is the value a side writes when a record arrives without that field (an older sender, or the other app has no column for it).",
+    "'phase' follows docs/sync-design.md 1.1. A table or group with a later phase is still listed, so a record always carries every group it has."
+  ],
+  "types": {
+    "text": "a JSON string",
+    "int": "a JSON number with no fraction",
+    "bool": "true or false on the wire; both databases keep 0 or 1",
+    "date": "yyyy-MM-dd",
+    "time": "HH:mm",
+    "moment": "local wall time, yyyy-MM-ddTHH:mm:ss, as both apps keep it",
+    "instant": "UTC, yyyy-MM-ddTHH:mm:ss.fffZ",
+    "offset_moment": "a moment with its UTC offset, kept exactly as the PC writes it (DateTimeOffset round-trip text)",
+    "json": "a JSON value kept as text in the database; on the wire it's the parsed value",
+    "uid": "the uid of a record in the table named by 'ref'",
+    "reminder_list": "a list of {at: moment, message: text or null, follow_up: bool}, sorted by at, then message (null first), then follow_up (false first)",
+    "history_reminders": "a list of {at: moment, message: text or null} in the order kept, or null when there are none. The PC keeps it as JSON [{\"At\":..., \"Message\":...}], Android as lines 'moment<TAB>message' (no tab when message is null). An empty list, '' or '[]' reads as null",
+    "waiting": "an object {who, topic, since, follow_up_on, email, replied_at, reply_from, reply_subject}, or null"
+  },
+  "ids": {
+    "device": "a device id is 16 random bytes, written as 32 lowercase hex characters. Its first 8 hex characters are the device part of every stamp it makes. 00000000 is kept for changes the merge makes by itself (hlc/clock.json derived)",
+    "stamp": "<13-digit ms since 1970 UTC>-<4 lowercase hex counter>-<8 lowercase hex device>, compared as plain strings",
+    "uid": "a random version 4 UUID, lowercase, made once per row. calendar_events keep the feed's UID. Preferences use pref:<key>",
+    "group": "16 random bytes, base64url without padding",
+    "epoch": "16 random bytes, base64url without padding, made when sync is turned on and after each restore"
+  },
+  "kinds": {
+    "all": ["Task", "Deadline", "Shopping", "Expense", "Note", "Reminder", "Exam", "Event"],
+    "pc": ["Task", "Deadline", "Shopping", "Expense", "Note", "Reminder", "Exam", "Event"],
+    "android": ["Task", "Deadline", "Reminder", "Event", "Exam", "Shopping", "Note"],
+    "android_note": "Android keeps kind Note in its own notes table (see items.android_routes), and has no Expense yet, so it holds Expense records whole"
+  },
+  "tables": [
+    {
+      "name": "calendar_events",
+      "phase": 2,
+      "pc": "calendar_events",
+      "android": null,
+      "uid": { "pc": "uid", "note": "the feed's own UID, so two devices reading one feed agree" },
+      "groups": [
+        { "name": "feed", "writer": "sender", "fields": [
+          { "name": "title", "type": "text", "required": true },
+          { "name": "course", "type": "text" },
+          { "name": "due_date", "type": "date", "required": true },
+          { "name": "due_at", "type": "offset_moment" } ] },
+        { "name": "close", "fields": [
+          { "name": "done", "type": "bool", "required": true, "default": false },
+          { "name": "done_at", "type": "moment" },
+          { "name": "canceled", "type": "bool", "required": true, "default": false },
+          { "name": "reopened", "type": "bool", "required": true, "default": false } ] },
+        { "name": "override", "fields": [
+          { "name": "due_override", "type": "text" },
+          { "name": "due_override_at", "type": "text" } ] },
+        { "name": "nudges", "fields": [
+          { "name": "nudges", "type": "text" },
+          { "name": "reminders", "type": "reminder_list", "pc": null, "embedded": "calendar_reminders" } ] }
+      ],
+      "embedded": [
+        { "name": "calendar_reminders", "field": "reminders", "parent_key": { "pc": "event_id" },
+          "element": [
+            { "name": "at", "type": "moment", "pc": "remind_at" },
+            { "name": "message", "type": "text" },
+            { "name": "follow_up", "type": "bool", "default": false } ],
+          "never_sent": { "pc": ["id"] } }
+      ],
+      "never_sent": { "pc": ["id"] }
+    },
+    {
+      "name": "todo_filters",
+      "phase": 2,
+      "pc": "todo_filters",
+      "android": "todo_filters",
+      "groups": [
+        { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
+        { "name": "source", "fields": [ { "name": "source", "type": "text", "required": true } ] },
+        { "name": "course", "fields": [ { "name": "course", "type": "text", "android": null } ] },
+        { "name": "position", "fields": [ { "name": "position", "type": "int", "required": true, "default": 0 } ] },
+        { "name": "removed", "fields": [ { "name": "removed_at", "type": "moment" } ] }
+      ],
+      "join": [
+        { "when": { "source": "Personal" }, "key": ["source"] },
+        { "when": { "source": "Class" }, "key": ["source", "course"], "nocase": true },
+        { "when": { "source": "Custom" }, "key": ["source", "name"], "nocase": true }
+      ],
+      "join_note": "Not in docs/sync-design.md: each app makes its own Personal filter, and class filters by course, so after a first sync they'd show twice. They join as lists do (2.7 rule 7).",
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "note_folders",
+      "phase": 2,
+      "pc": "note_folders",
+      "android": "note_folders",
+      "groups": [
+        { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
+        { "name": "parent", "fields": [ { "name": "parent", "type": "uid", "ref": "note_folders", "pc": "parent_id", "android": "parent_id" } ] },
+        { "name": "position", "fields": [ { "name": "position", "type": "int", "required": true, "default": 0 } ] },
+        { "name": "course", "fields": [ { "name": "course", "type": "text", "android": null } ] },
+        { "name": "made", "fields": [ { "name": "created_at", "type": "moment", "required": true } ] }
+      ],
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "lists",
+      "phase": 2,
+      "pc": "lists",
+      "android": "lists",
+      "groups": [
+        { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
+        { "name": "position", "fields": [ { "name": "position", "type": "int" } ] },
+        { "name": "archived", "fields": [ { "name": "archived_at", "type": "moment" } ] },
+        { "name": "made", "fields": [ { "name": "created_at", "type": "moment", "required": true } ] }
+      ],
+      "join": [ { "key": ["name"], "nocase": true } ],
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "items",
+      "phase": 1,
+      "pc": "items",
+      "android": "items",
+      "android_when": { "kind": ["Task", "Deadline", "Reminder", "Event", "Exam", "Shopping"] },
+      "android_routes": [
+        { "when": { "kind": ["Note"] }, "table": "notes",
+          "columns": { "title": "title", "body": "body", "edited_at": "edited_at", "created_at": "created_at", "folder": "folder_id" },
+          "convert": { "body": "null on the wire is '' in notes.body, and '' is sent as ''", "created_at": "the wire's UTC instant is kept as local wall time in notes.created_at, in the phone's zone" },
+          "never_sent": ["id", "changed_at"],
+          "note": "docs/sync-design.md 1.1 suggested notes as items kind Note on the phone. The phone has its own notes table, so a Note record lands there. Every group it has no column for is held." }
+      ],
+      "groups": [
+        { "name": "kind", "fields": [ { "name": "kind", "type": "text", "required": true } ] },
+        { "name": "text", "fields": [
+          { "name": "title", "type": "text", "required": true },
+          { "name": "body", "type": "text", "pc_read": "COALESCE(items.body, captures.text) for kind Note" },
+          { "name": "edited_at", "type": "moment" } ] },
+        { "name": "made", "fields": [
+          { "name": "created_at", "type": "instant", "pc": { "from": "captures.created_at", "via": "capture_id" }, "android": null,
+            "missing": "a record without it (made on the phone) gets its capture's created_at from its born stamp" } ] },
+        { "name": "schedule", "fields": [
+          { "name": "due_date", "type": "date" },
+          { "name": "due_time", "type": "time" },
+          { "name": "end_time", "type": "time" },
+          { "name": "usual_date", "type": "date" },
+          { "name": "recurrence", "type": "text" },
+          { "name": "repeat_minutes", "type": "int" },
+          { "name": "remind_before", "type": "int", "pc": null },
+          { "name": "reminders", "type": "reminder_list", "pc": null, "android": null, "embedded": "reminders" } ] },
+        { "name": "close", "fields": [
+          { "name": "done", "type": "bool", "required": true, "default": false },
+          { "name": "done_at", "type": "moment" },
+          { "name": "canceled", "type": "bool", "required": true, "default": false } ] },
+        { "name": "dose", "phase": 2, "fields": [ { "name": "dose", "type": "bool", "required": true, "default": false, "android": null } ] },
+        { "name": "steps", "fields": [
+          { "name": "parent_item", "type": "uid", "ref": "items", "pc": "parent_item_id", "android": "parent_item_id" },
+          { "name": "parent_event", "type": "uid", "ref": "calendar_events", "pc": "parent_event_id", "android": null } ] },
+        { "name": "filter", "phase": 2, "fields": [
+          { "name": "filter", "type": "uid", "ref": "todo_filters", "pc": "filter_id", "android": "filter_id" },
+          { "name": "course", "type": "text", "android": null } ] },
+        { "name": "folder", "phase": 2, "fields": [ { "name": "folder", "type": "uid", "ref": "note_folders", "pc": "folder_id", "android": null } ] },
+        { "name": "about", "phase": 2, "fields": [ { "name": "about", "type": "text", "android": null } ] },
+        { "name": "money", "phase": 3, "fields": [
+          { "name": "amount_cents", "type": "int", "android": null },
+          { "name": "category", "type": "text", "android": null },
+          { "name": "one_off", "type": "bool", "required": true, "default": false, "android": null },
+          { "name": "reimbursed_cents", "type": "int", "required": true, "default": 0, "android": null },
+          { "name": "import_key", "type": "text", "android": null } ] },
+        { "name": "waiting", "phase": 2, "fields": [ { "name": "waiting", "type": "waiting", "pc": null, "android": null, "embedded": "waiting_on" } ] }
+      ],
+      "embedded": [
+        { "name": "reminders", "field": "reminders", "parent_key": { "pc": "item_id", "android": "item_id" },
+          "element": [
+            { "name": "at", "type": "moment", "pc": "remind_at", "android": "remind_at" },
+            { "name": "message", "type": "text" },
+            { "name": "follow_up", "type": "bool", "default": false } ],
+          "android_local_rows": { "came_back": 1, "note": "A card swiped away that comes back once is this phone's own: it's left out of the list, and applying a schedule group leaves it alone." },
+          "never_sent": { "pc": ["id"], "android": ["id", "came_back", "due_on", "uid", "changed_at"] } },
+        { "name": "waiting_on", "field": "waiting", "parent_key": { "pc": "item_id" }, "single": true,
+          "element": [
+            { "name": "who", "type": "text", "required": true },
+            { "name": "topic", "type": "text" },
+            { "name": "since", "type": "moment", "required": true },
+            { "name": "follow_up_on", "type": "date", "required": true },
+            { "name": "email", "type": "text" },
+            { "name": "replied_at", "type": "moment" },
+            { "name": "reply_from", "type": "text" },
+            { "name": "reply_subject", "type": "text" } ],
+          "never_sent": { "pc": ["reminder_id"] } }
+      ],
+      "kinds_note": "Every record carries all its groups. A side keeps the groups it has no columns for in sync_fields.held.",
+      "never_sent": {
+        "pc": ["id", "capture_id", "client_id", "generated_at", "generated_hash"],
+        "android": ["id", "changed_at"]
+      }
+    },
+    {
+      "name": "list_entries",
+      "phase": 2,
+      "pc": "list_entries",
+      "android": "list_entries",
+      "groups": [
+        { "name": "list", "fields": [ { "name": "list", "type": "uid", "ref": "lists", "required": true, "pc": "list_id", "android": "list_id" } ] },
+        { "name": "text", "fields": [ { "name": "text", "type": "text", "required": true } ] },
+        { "name": "check", "fields": [
+          { "name": "done", "type": "bool", "required": true, "default": false },
+          { "name": "done_at", "type": "moment" } ] },
+        { "name": "removed", "fields": [ { "name": "removed_at", "type": "moment" } ] },
+        { "name": "position", "fields": [ { "name": "position", "type": "int", "pc": null } ],
+          "note": "Not in docs/sync-design.md 1.4: the phone keeps its own order for a list's entries. The PC holds it." },
+        { "name": "made", "fields": [ { "name": "added_at", "type": "moment", "required": true } ] }
+      ],
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "item_history",
+      "phase": 1,
+      "pc": "item_history",
+      "android": "item_history",
+      "android_when": { "source": ["Capture"] },
+      "groups": [
+        { "name": "entry", "fields": [
+          { "name": "happened_at", "type": "moment", "required": true },
+          { "name": "action", "type": "text", "required": true },
+          { "name": "source", "type": "text", "required": true, "android": null, "default": "Capture" },
+          { "name": "item", "type": "uid", "required": true, "ref_by": { "field": "source", "tables": { "Capture": "items", "Calendar": "calendar_events", "List": "list_entries" } }, "pc": "item_id", "android": "item_id" },
+          { "name": "kind", "type": "text", "required": true },
+          { "name": "title", "type": "text", "required": true },
+          { "name": "course", "type": "text", "android": null },
+          { "name": "due_date", "type": "date" },
+          { "name": "next_due_date", "type": "date" },
+          { "name": "usual_date", "type": "date" },
+          { "name": "reminders", "type": "history_reminders" },
+          { "name": "undoes", "type": "uid", "ref": "item_history", "pc": "undoes_id", "android": "undoes_id" } ] },
+        { "name": "shown", "fields": [ { "name": "hidden", "type": "bool", "required": true, "default": false } ] }
+      ],
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "activation_sessions",
+      "phase": 2,
+      "pc": "activation_sessions",
+      "android": "activation_sessions",
+      "groups": [
+        { "name": "task", "fields": [ { "name": "task", "type": "uid", "ref": ["items", "calendar_events"],
+          "pc": { "column": "task_ref", "form": "item:<id> or feed:<id>" }, "android": "item_id",
+          "note": "On the phone item_id only points into items. A task in calendar_events is held there." } ] },
+        { "name": "task_title", "fields": [ { "name": "task_title", "type": "text", "required": true } ] },
+        { "name": "action", "fields": [ { "name": "action", "type": "text", "required": true } ] },
+        { "name": "status", "fields": [ { "name": "status", "type": "text", "required": true } ] },
+        { "name": "started_at", "fields": [ { "name": "started_at", "type": "moment", "required": true } ] },
+        { "name": "begun_at", "fields": [ { "name": "begun_at", "type": "moment" } ] },
+        { "name": "ended_at", "fields": [ { "name": "ended_at", "type": "moment" } ] },
+        { "name": "stopping_note", "fields": [ { "name": "stopping_note", "type": "text" } ] },
+        { "name": "resource", "fields": [ { "name": "resource", "type": "text" } ] },
+        { "name": "method", "fields": [ { "name": "method", "type": "text", "required": true } ] },
+        { "name": "step", "fields": [ { "name": "step", "type": "uid", "ref": "items", "pc": "step_id", "android": "step_id" } ] },
+        { "name": "queue", "fields": [ { "name": "queue", "type": "json", "required": true, "default": [] } ] },
+        { "name": "prompt_at", "fields": [ { "name": "prompt_at", "type": "moment" } ] },
+        { "name": "prompt_kind", "fields": [ { "name": "prompt_kind", "type": "text" } ] },
+        { "name": "smaller_count", "fields": [ { "name": "smaller_count", "type": "int", "required": true, "default": 0 } ] },
+        { "name": "touched_at", "fields": [ { "name": "touched_at", "type": "moment" } ] },
+        { "name": "went_stale", "fields": [ { "name": "went_stale", "type": "bool", "required": true, "default": false } ] }
+      ],
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "handoffs",
+      "phase": 2,
+      "pc": "handoffs",
+      "android": "handoffs",
+      "groups": [
+        { "name": "project", "fields": [ { "name": "project", "type": "text", "required": true } ] },
+        { "name": "stopped", "fields": [ { "name": "stopped", "type": "text" } ] },
+        { "name": "next", "fields": [ { "name": "next", "type": "text" } ] },
+        { "name": "links", "fields": [ { "name": "links", "type": "json", "required": true, "default": [] } ] },
+        { "name": "thoughts", "fields": [ { "name": "thoughts", "type": "json", "required": true, "default": [] } ] },
+        { "name": "made", "fields": [ { "name": "created_at", "type": "moment", "required": true } ] }
+      ],
+      "never_sent": { "pc": ["id", "capture_id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "dose_taken",
+      "phase": 2,
+      "pc": "dose_taken",
+      "android": null,
+      "groups": [
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": "items", "required": true, "pc": "item_id" } ] },
+        { "name": "due_on", "fields": [ { "name": "due_on", "type": "date", "required": true } ] },
+        { "name": "taken_at", "fields": [ { "name": "taken_at", "type": "moment", "required": true } ] }
+      ],
+      "join": [ { "key": ["item", "due_on"] } ],
+      "never_sent": { "pc": [] }
+    },
+    {
+      "name": "reminder_answers",
+      "phase": 2,
+      "pc": "reminder_answers",
+      "android": null,
+      "groups": [
+        { "name": "answered_at", "fields": [ { "name": "answered_at", "type": "moment", "required": true } ] },
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": ["items", "calendar_events"], "required": true, "pc": { "column": "item_ref", "form": "item:<id> or feed:<id>" } } ] },
+        { "name": "answer", "fields": [ { "name": "answer", "type": "text", "required": true } ] }
+      ],
+      "never_sent": { "pc": ["id"] }
+    },
+    {
+      "name": "feedback",
+      "phase": 2,
+      "pc": "feedback",
+      "android": null,
+      "groups": [
+        { "name": "at", "fields": [ { "name": "at", "type": "moment", "required": true } ] },
+        { "name": "feature", "fields": [ { "name": "feature", "type": "text", "required": true } ] },
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": ["items", "calendar_events"], "pc": { "column": "item_ref", "form": "item:<id> or feed:<id>" } } ] },
+        { "name": "item_title", "fields": [ { "name": "item_title", "type": "text" } ] },
+        { "name": "note", "fields": [ { "name": "note", "type": "text" } ] }
+      ],
+      "never_sent": { "pc": ["id"] }
+    },
+    {
+      "name": "work_hours",
+      "phase": 2,
+      "pc": "work_hours",
+      "android": null,
+      "groups": [
+        { "name": "day", "fields": [ { "name": "day", "type": "text", "required": true } ] },
+        { "name": "start_time", "fields": [ { "name": "start_time", "type": "time", "required": true } ] },
+        { "name": "end_time", "fields": [ { "name": "end_time", "type": "time", "required": true } ] }
+      ],
+      "never_sent": { "pc": ["id"] }
+    },
+    {
+      "name": "work_dates",
+      "phase": 2,
+      "pc": "work_dates",
+      "android": null,
+      "groups": [
+        { "name": "work_date", "fields": [ { "name": "work_date", "type": "date", "required": true } ] },
+        { "name": "start_time", "fields": [ { "name": "start_time", "type": "time" } ] },
+        { "name": "end_time", "fields": [ { "name": "end_time", "type": "time" } ] }
+      ],
+      "never_sent": { "pc": ["id"] }
+    },
+    {
+      "name": "bedtime_marks",
+      "phase": 2,
+      "pc": "bedtime_marks",
+      "android": null,
+      "groups": [
+        { "name": "morning", "fields": [ { "name": "morning", "type": "date", "required": true } ] },
+        { "name": "step", "fields": [ { "name": "step", "type": "text", "required": true } ] }
+      ],
+      "join": [ { "key": ["morning", "step"] } ],
+      "never_sent": { "pc": [] }
+    },
+    {
+      "name": "preferences",
+      "phase": 2,
+      "pc": "preferences",
+      "android": null,
+      "uid": { "pc": { "from": "key", "form": "pref:<key>" } },
+      "only_keys": ["class_schedule", "bedtime_choices", "work_commute_minutes", "hourly_rate", "wait_hours"],
+      "only_keys_phase_3": ["monthly_budget_cents", "savings_goal_*"],
+      "groups": [
+        { "name": "value", "fields": [ { "name": "value", "type": "text", "required": true } ] }
+      ],
+      "never_sent": { "pc": ["key"] },
+      "note": "The phone keeps settings outside Room, so it holds these records until its settings take them."
+    }
+  ],
+  "local_only": {
+    "pc": ["captures", "capture_progress", "conversation", "sent_reminders", "sent_once", "undelivered_notices", "held_notices", "note_files", "pc_note_files", "note_jobs", "note_sources", "note_suggestions", "transcription_jobs", "recordings", "recording_marks", "after_this", "bedtime_sent", "change_stamps"],
+    "android": ["reminder_cards", "after_this", "tombstones"]
+  },
+  "bookkeeping": ["sync_clock", "sync_rows", "sync_fields", "sync_held"]
+}
