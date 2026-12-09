@@ -64,10 +64,15 @@ private enum class OpenDialog { None, PickDate, Rename }
 /**
  * A row's ⋯ and its menu, in the PC's order and words: doing it, changing it, copying it, and Delete last, each part
  * set apart by a rule. Reschedule and Move to filter open their own short lists in the same menu. When the row is one
- * of several selected, the menu is the selection's instead.
+ * of several selected, the menu is the selection's instead. [trigger] is what opens it: the row's ⋯, or a Week block.
  */
 @Composable
-fun ItemMenu(item: Item, viewModel: TodoViewModel, onEdit: (Item) -> Unit = {}) {
+fun ItemMenu(
+  item: Item,
+  viewModel: TodoViewModel,
+  onEdit: (Item) -> Unit = {},
+  trigger: @Composable (open: () -> Unit) -> Unit = { open -> MoreButton(onClick = open, description = "More for ${item.title}", modifier = Modifier.testTag(TodoTags.menu(item.id))) },
+) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   var expanded by remember { mutableStateOf(false) }
@@ -80,15 +85,12 @@ fun ItemMenu(item: Item, viewModel: TodoViewModel, onEdit: (Item) -> Unit = {}) 
   }
 
   Box {
-    MoreButton(
-      onClick = {
-        // A row outside the selection means this row on its own.
-        if (!several) viewModel.clearSelection()
-        expanded = true
-      },
-      description = "More for ${item.title}",
-      modifier = Modifier.testTag(TodoTags.menu(item.id)),
-    )
+    // The row's ⋯ by default; the Week page's blocks open the same menu themselves.
+    trigger {
+      // A row outside the selection means this row on its own.
+      if (!several) viewModel.clearSelection()
+      expanded = true
+    }
     if (several) {
       SeveralMenu(viewModel, expanded, onClose = close)
     } else {

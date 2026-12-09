@@ -1,0 +1,77 @@
+package io.github.dl4p1n.waypoint.core.week
+
+import io.github.dl4p1n.waypoint.core.Item
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.calendar.Commitments
+import io.github.dl4p1n.waypoint.core.calendar.EventType
+import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.core.Formats
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** One week ready to draw, with what the page says around it. */
+data class WeekView(val plan: WeekPlan, val label: String, val isThisWeek: Boolean, val undated: Int)
+
+/**
+ * Gathers the Week page's entries, as the PC's TodayView.ShowWeek: the regular schedule and calendar commitments,
+ * calendar deadlines and events, and To do's dated items. Items that are done still show, crossed out; deleted and
+ * canceled ones don't. Steps sit under their item, so only top-level items count.
+ */
+object WeekSources {
+  fun build(
+    start: LocalDate,
+    items: List<Item>,
+    commitments: Commitments,
+    occurrences: List<StoredOccurrence>,
+    now: LocalDateTime,
+    zone: ZoneId,
+    options: WeekOptions = WeekOptions(),
+  ): WeekView {
+    val days = (0L until 7L).map { start.plusDays(it) }
+    val last = days.last()
+    fun inWeek(date: LocalDate?) = date != null && !date.isBefore(start) && !date.isAfter(last)
+
+    val byId = occurrences.associateBy { it.id }
+    val commitmentEntries = WeekLayout.commitmentEntries(days.flatMap { commitments.on(it) }, zone, byId)
+    val (calendarBlocks, calendarStrip) = WeekLayout.calendarEntries(occurrences, zone)
+    val tops = items.filter { it.parentItemId == null && !it.canceled && it.kind != ItemKind.Shopping }
+    val itemEntries = tops.mapNotNull { WeekLayout.itemEntry(it) }
+    val itemStrip = tops.mapNotNull { WeekLayout.itemStrip(it) }
+
+    val shown = (commitmentEntries + calendarBlocks + itemEntries).filter { inWeek(it.date) }
+    val strip = (calendarStrip + itemStrip).filter { inWeek(it.date) }
+    val undated = tops.count { it.dueDate == null && !it.done }
+    return WeekView(
+      plan = WeekLayout.build(start, shown, strip, shown, now, options),
+      label = WeekLayout.label(start),
+      isThisWeek = WeekLayout.startOf(now.toLocalDate()) == start,
+      undated = undated,
+    )
+  }
+
+  /** "1 item with no date is in the list." or "4 items with no date are in the list." */
+  fun undatedLine(count: Int): String = if (count == 1) "1 item with no date is in the list." else "$count items with no date are in the list."
+
+  /** What a type is called on a block's second line. */
+  fun typeName(type: EventType?): String? =
+    when (type) {
+      null -> null
+      EventType.Shift -> "Work shift"
+      else -> type.name
+    }
+
+  /**
+   * A block's words for TalkBack and a long press, as the PC's tooltip: the title, then its type, time and place. A
+   * marker shows only its start.
+   */
+  fun describe(entry: WeekEntry): String {
+    val time = if (entry.end == null) WeekLayout.clock(entry.start) else "${WeekLayout.clock(entry.start)} to ${WeekLayout.clock(entry.end)}"
+    val kind = entry.item?.kind?.takeIf { it != ItemKind.Task && it != ItemKind.Deadline }?.name ?: typeName(entry.type)
+    val parts = listOfNotNull(kind, time, entry.detail?.takeIf { it.isNotBlank() }, if (entry.done) "Done" else null)
+    return "${entry.title}, ${parts.joinToString(", ")}"
+  }
+
+  fun describe(entry: StripEntry): String =
+    listOfNotNull(entry.title, typeName(entry.type), entry.time?.let(Formats::time), if (entry.done) "Done" else null).joinToString(", ")
+}
