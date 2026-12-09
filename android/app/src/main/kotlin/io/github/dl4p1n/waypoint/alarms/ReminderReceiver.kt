@@ -43,6 +43,8 @@ class ReminderReceiver : BroadcastReceiver() {
     const val ACTION_NOT_NOW = "io.github.dl4p1n.waypoint.action.NOT_NOW"
     const val ACTION_MORE_TIME = "io.github.dl4p1n.waypoint.action.MORE_TIME"
     const val ACTION_SKIP = "io.github.dl4p1n.waypoint.action.SKIP"
+    const val ACTION_TOOK_IT = "io.github.dl4p1n.waypoint.action.TOOK_IT"
+    const val ACTION_STILL_WAITING = "io.github.dl4p1n.waypoint.action.STILL_WAITING"
     const val ACTION_DISMISSED = "io.github.dl4p1n.waypoint.action.DISMISSED"
 
     private val buttons =
@@ -52,6 +54,8 @@ class ReminderReceiver : BroadcastReceiver() {
         ACTION_NOT_NOW to CardButton.NotNow,
         ACTION_MORE_TIME to CardButton.MoreTime,
         ACTION_SKIP to CardButton.Skip,
+        ACTION_TOOK_IT to CardButton.TookIt,
+        ACTION_STILL_WAITING to CardButton.StillWaiting,
       )
 
     fun actionFor(button: CardButton): String = buttons.entries.first { it.value == button }.key
