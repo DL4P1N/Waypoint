@@ -843,19 +843,30 @@ Ubuntu Server's `ufw` is off by default. If it's on: `sudo ufw allow in on tails
 | --- | --- | --- |
 | `INTERNET` | Sync sockets | None (install time). No socket is opened until the phone is paired, and a test checks that. |
 | `ACCESS_NETWORK_STATE` | Wi-Fi or VPN checks, WorkManager constraints | None |
+| `NEARBY_WIFI_DEVICES` (flag `neverForLocation`) | Lets the phone reach the PC when Android 16's local network restriction is on. API 33 and later only. | When pairing starts, or when sync can't reach the PC (below) |
 | `POST_NOTIFICATIONS` | Already asked for reminders | Already asked |
 | `SCHEDULE_EXACT_ALARM` | Already used for reminders. The 5-minute check uses it too. | Already handled |
 | `CAMERA` | Only if the app reads the QR itself (open question 1). Google's code scanner needs none. | When scanning |
 | Local network | On API 33 to 36, with the app targeting 36, `INTERNET` covers the home network and NSD with **no prompt**. Don't declare or ask for `ACCESS_LOCAL_NETWORK` while targeting 36. | None |
 
-- `NEARBY_WIFI_DEVICES` isn't needed (no Wi-Fi scanning), and nothing reads the Wi-Fi name, which would need location.
+- `NEARBY_WIFI_DEVICES` is declared with `neverForLocation`: nothing scans for Wi-Fi networks or reads the Wi-Fi name,
+  so no location is involved. It's asked for in two places, always from a button, never at app start and never while
+  the phone is unpaired:
+  - On Pair with your PC, under the pairing steps while it isn't granted: "To find and reach your PC on your Wi-Fi,
+    Waypoint needs to see nearby devices. It doesn't use your location." with **Allow**, which opens the system prompt.
+  - In Settings, Sync with your PC, only when a paired phone's last sync said "Not near your PC", with the same words
+    and button.
+  - If it's refused: "Nearby devices is off for Waypoint, so it may not be able to reach your PC. You can still pair
+    with the code. To turn it on, open settings, then Permissions." with **Open settings** (the app's own page).
+    Pairing by scanning or typing the code still works. The refusal is remembered, so the button goes straight to
+    settings and doesn't ask again. Once it's granted, a paired phone syncs again at once.
 - **Android 16** devices can test the coming restriction with `adb shell am compat enable RESTRICT_LOCAL_NETWORK
   io.github.dl4p1n.waypoint` and a reboot. Run the sync tests that way too.
   - Tried on the API 36 emulator (2026-12-09): the flag only bites after the reboot. Then a session to the host at
     `10.0.2.2` was blocked and the phone said "Not near your PC", with no crash. Loopback and the phone's own NSD still
     worked, so the in-process tests pass either way. Granting `NEARBY_WIFI_DEVICES` (with `neverForLocation`) lifted
-    the block; there is no `ACCESS_LOCAL_NETWORK` on that image. Nothing is declared for it yet, since the
-    restriction is opt-in while the app targets 36.
+    the block; there is no `ACCESS_LOCAL_NETWORK` on that image. `NEARBY_WIFI_DEVICES` is now declared and asked for as
+    above. `ACCESS_LOCAL_NETWORK` isn't declared, since the restriction is opt-in while the app targets 36.
 - **When the app targets 37 (Android 17)**, local network access becomes a runtime permission,
   `ACCESS_LOCAL_NETWORK`, in the Nearby devices group. Declare it, and ask for it on the "Pair with Desk PC?" screen
   with: "To reach your PC, Android will ask to let Waypoint find nearby devices. Waypoint only talks to the PC you
