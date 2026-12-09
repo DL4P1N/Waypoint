@@ -1,0 +1,352 @@
+package io.github.dl4p1n.waypoint.data.sync
+
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+
+/** A record this device knows, and the peer it came from while it's unchanged here since (null when it's changed). */
+data class KnownRecord(val record: SyncRecord, val via: String?)
+
+/** A record kept in sync_held: one this app can't show yet, or one waiting for the parent [waitingFor]. */
+data class HeldRecord(val record: SyncRecord, val waitingFor: String?)
+
+/**
+ * What one merge leaves behind: every record the device knows, what sync_held holds, the table/uid of each record
+ * whose result differs from what the peer sent (so it goes back), each row of the user's own tables inserted,
+ * changed or deleted, and the clock. [refused] is "clocks" when nothing was merged.
+ */
+data class MergeOutcome(
+  val records: Map<String, KnownRecord>,
+  val held: Map<String, HeldRecord>,
+  val sendBack: Set<String>,
+  val written: Set<String>,
+  val clock: HlcClock,
+  val refused: String? = null,
+)
+
+/** Which app is merging: the PC shows every table, the phone holds some records whole (sync/schema.json). */
+enum class SyncApp {
+  PC,
+  PHONE,
+}
+
+/**
+ * The merge of docs/sync-design.md 2.6 and 2.7 on records alone, with no database: the newest group wins, plus rules
+ * 3 to 7. The phone's Room store loads what it knows as records, runs this, and writes back what changed, so the
+ * JVM tests and the device run the very same rules.
+ *
+ * [kindOf] names the kind of device ("phone" or "pc") behind a stamp's 8 hex device part, for a note copy's title.
+ */
+class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, private val kindOf: (String) -> String?) {
+
+  fun merge(peer: String, now: Long, clock: HlcClock, local: Map<String, KnownRecord>, held: Map<String, HeldRecord>, incoming: List<SyncRecord>): MergeOutcome {
+    val stamps = incoming.flatMap(SyncJson::stamps)
+    if (stamps.any { Hlc.ahead(it, now) }) return MergeOutcome(local, held, emptySet(), emptySet(), clock, refused = "clocks")
+    val run = Run(peer, local, held)
+    run.mergeAll(incoming)
+    return run.outcome(clock.mergeReceive(stamps, now))
+  }
+
+  /** One merge's working state. */
+  private inner class Run(private val peer: String, private val before: Map<String, KnownRecord>, held: Map<String, HeldRecord>) {
+    val state = LinkedHashMap<String, SyncRecord>().apply { before.forEach { (k, v) -> put(k, v.record) } }
+    val waiting = LinkedHashMap<String, HeldRecord>()
+    private val heldBefore = held
+
+    /** What the peer sent, per key, with records released from waiting counted as sent. */
+    val sent = LinkedHashMap<String, SyncRecord>()
+    private val schedules = LinkedHashMap<String, Pair<SyncGroup, SyncGroup>>()
+    private val copies = ArrayList<SyncRecord>()
+
+    fun mergeAll(incoming: List<SyncRecord>) {
+      // Records that were waiting for a parent are tried again with this set.
+      val released = heldBefore.values.filter { it.waitingFor != null }.map { it.record }
+      for (r in (released + incoming).sortedBy { schema.order(it.table) }) {
+        val k = key(r)
+        sent[k] = sent[k]?.let { combine(it, r, collect = false) } ?: r
+      }
+      for ((k, r) in sent) state[k] = state[k]?.let { combine(it, r, collect = true) } ?: r
+      for (copy in copies) state[key(copy)] = state[key(copy)]?.let { combine(it, copy, collect = false) } ?: copy
+      deletes()
+      joins()
+      duplicateCloses()
+      finishedOccurrences()
+    }
+
+    // The general rule, rule 2, rule 5's delete against a change, and the parts of rules 3 and 6 that need both sides.
+    fun combine(l: SyncRecord, i: SyncRecord, collect: Boolean): SyncRecord {
+      if (l.gone != null && i.gone != null) return l.copy(gone = maxOf(l.gone, i.gone), groups = emptyMap())
+      if (i.gone != null) return if (i.gone > SyncJson.newest(l)) l.copy(gone = i.gone, groups = emptyMap()) else l
+      if (l.gone != null) return if (SyncJson.newest(i) > l.gone) i.copy(born = l.born) else l
+      val groups = LinkedHashMap(l.groups)
+      var lostText: SyncGroup? = null
+      for ((name, ig) in i.groups) {
+        val lg = l.groups[name]
+        if (lg == null) {
+          groups[name] = ig
+          continue
+        }
+        if (ig.stamp == lg.stamp) continue
+        val incomingWins = ig.stamp > lg.stamp
+        groups[name] = if (incomingWins) keepMissing(ig, lg) else lg
+        if (!collect || l.table != "items" || !concurrent(lg, ig)) continue
+        if (name == "schedule") schedules[key(l)] = lg to ig
+        if (name == "text" && kindOf(l, i) == "Note" && lg.value["body"] != ig.value["body"]) lostText = if (incomingWins) lg else ig
+      }
+      val result = l.copy(groups = groups)
+      lostText?.let { copies += noteCopy(result, it) }
+      return result
+    }
+
+    /** A field the sender left out of a group keeps the receiver's value. */
+    private fun keepMissing(winner: SyncGroup, other: SyncGroup): SyncGroup {
+      val missing = other.value.filterKeys { it !in winner.value }
+      return if (missing.isEmpty()) winner else winner.copy(value = JsonObject(winner.value + missing))
+    }
+
+    private fun kindOf(l: SyncRecord, i: SyncRecord): String? = text(l.groups["kind"]?.value?.get("kind")) ?: text(i.groups["kind"]?.value?.get("kind"))
+
+    /** Rule 6: the losing text becomes a new note, the same on every device. */
+    private fun noteCopy(note: SyncRecord, losing: SyncGroup): SyncRecord {
+      val device = losing.stamp.substringAfterLast('-')
+      val from = if (kindOf(device) == "phone") " (from your phone)" else " (from your PC)"
+      val title = (text(losing.value["title"]) ?: "") + from
+      val groups = note.groups.mapValues { (_, g) -> SyncGroup(losing.stamp, null, g.value) }.toMutableMap()
+      groups["text"] = SyncGroup(losing.stamp, null, JsonObject(losing.value + ("title" to JsonPrimitive(title))))
+      return SyncRecord(note.table, SyncJson.noteCopyUid(note.uid, losing.stamp), losing.stamp, null, groups)
+    }
+
+    // Rule 5: deletes reach children, a newer child keeps its parent, and a child waits for a parent it can't find.
+    private fun deletes() {
+      var changed = true
+      while (changed) {
+        changed = false
+        for ((k, parent) in state.entries.toList()) {
+          // A parent that was live here and is deleted now.
+          val wasLive = before[k]?.record?.takeIf { it.gone == null } ?: continue
+          if (parent.gone == null) continue
+          val children = liveChildren(k)
+          if (children.isEmpty()) continue
+          if (children.any { SyncJson.newest(it) > parent.gone }) {
+            val stamp = Hlc.derived(listOf(parent.gone) + SyncJson.stamps(wasLive) + children.map(SyncJson::newest))
+            state[k] = wasLive.copy(gone = null, groups = wasLive.groups.mapValues { (_, g) -> SyncGroup(stamp, parent.gone, g.value) })
+          } else {
+            for (child in children) state[key(child)] = child.copy(gone = Hlc.derived(listOf(parent.gone, SyncJson.newest(child))), groups = emptyMap())
+          }
+          changed = true
+        }
+        for ((k, child) in state.entries.toList()) {
+          if (child.gone != null || k !in sent) continue
+          for ((_, parentKey) in parents(child)) {
+            val parent = state[parentKey]
+            val gone = parent?.gone
+            if (parent != null && gone == null) continue
+            // A child older than its parent's delete goes with it. A newer one, or one whose parent hasn't come yet,
+            // waits in sync_held: its parent's values are gone here, so it can't bring the parent back itself.
+            if (gone != null && SyncJson.newest(child) < gone) state[k] = child.copy(gone = Hlc.derived(listOf(gone, SyncJson.newest(child))), groups = emptyMap())
+            else wait(k, child, parentKey)
+            changed = true
+            break
+          }
+        }
+      }
+    }
+
+    private fun wait(k: String, child: SyncRecord, parentKey: String) {
+      state.remove(k)
+      waiting[k] = HeldRecord(child, parentKey.substringAfter('/'))
+    }
+
+    /** Live records here that name [parentKey] in a reference other than undoes. */
+    private fun liveChildren(parentKey: String): List<SyncRecord> = state.values.filter { it.gone == null && parents(it).any { (_, p) -> p == parentKey } }
+
+    /** Each reference of a record to a parent, as (field, table/uid). A uid is looked for in each table it may name. */
+    fun parents(r: SyncRecord): List<Pair<String, String>> {
+      val table = schema.table(r.table) ?: return emptyList()
+      val values = flat(r)
+      return table.references.filter { it.name != "undoes" }.mapNotNull { field ->
+        val uid = text(values[field.name]) ?: return@mapNotNull null
+        val targets = field.targets(values)
+        val found = targets.firstOrNull { "$it/$uid" in state } ?: targets.firstOrNull() ?: return@mapNotNull null
+        field.name to "$found/$uid"
+      }
+    }
+
+    // Rule 7: live records with the same name (or other join key) join, and the lower uid stays.
+    private fun joins() {
+      for (table in schema.tables.filter { it.joins.isNotEmpty() }) {
+        val byKey = state.values.filter { it.table == table.name && it.gone == null }.groupBy { joinKey(table, it) }
+        for ((joinKey, members) in byKey) {
+          if (joinKey == null || members.size < 2) continue
+          val sorted = members.sortedBy { it.uid }
+          val survivor = sorted.first()
+          val memberKeys = sorted.map(::key).toSet()
+          val children = state.values.filter { it.gone == null && key(it) !in memberKeys && parents(it).any { (_, p) -> p in memberKeys } }
+          val stamp = Hlc.derived(members.map(SyncJson::newest) + children.map(SyncJson::newest))
+          val groups = LinkedHashMap<String, SyncGroup>()
+          for (member in sorted) for ((name, g) in member.groups) if (groups[name].let { it == null || g.stamp > it.stamp }) groups[name] = g
+          state[key(survivor)] = survivor.copy(groups = groups)
+          for (loser in sorted.drop(1)) state[key(loser)] = loser.copy(gone = stamp, groups = emptyMap())
+          val loserKeys = memberKeys - key(survivor)
+          for (child in children) {
+            val moved = child.groups.toMutableMap()
+            val tableOf = schema.table(child.table) ?: continue
+            for (field in tableOf.references) {
+              val uid = text(flat(child)[field.name]) ?: continue
+              if (loserKeys.none { it == "${table.name}/$uid" }) continue
+              val (groupSpec, _) = tableOf.fields.first { it.second === field }
+              val g = moved[groupSpec.name] ?: continue
+              moved[groupSpec.name] = SyncGroup(stamp, null, JsonObject(g.value + (field.name to JsonPrimitive(survivor.uid))))
+            }
+            state[key(child)] = child.copy(groups = moved)
+          }
+        }
+      }
+    }
+
+    private fun joinKey(table: SyncTable, r: SyncRecord): String? {
+      val values = flat(r)
+      for ((i, join) in table.joins.withIndex()) {
+        if (!join.whenValues.all { (f, v) -> text(values[f]) == v }) continue
+        return "$i:" + join.key.joinToString("\u0000") { f -> text(values[f])?.let { if (join.noCase) it.lowercase() else it } ?: "\u0001" }
+      }
+      return null
+    }
+
+    // Rule 4: two current closes of one occurrence become one.
+    private fun duplicateCloses() {
+      val closes = currentCloses()
+      for ((_, group) in closes.groupBy { text(it.entry["item"]) to text(it.entry["due_date"]) }) {
+        if (group.size < 2) continue
+        val actions = group.map { text(it.entry["action"]) }
+        val candidates = if ("Done" in actions && "Past" in actions) group.filter { text(it.entry["action"]) != "Past" } else group
+        val winner = candidates.sortedWith(compareByDescending<Close> { it.stamp }.thenBy { it.record.uid }).first()
+        val stamp = Hlc.derived(group.map { SyncJson.newest(it.record) })
+        for (loser in group - winner) {
+          state[key(loser.record)] = loser.record.copy(gone = stamp, groups = emptyMap())
+          repoint(loser.record.uid, winner.record)
+        }
+      }
+    }
+
+    /** Anything that undoes a close that was joined into another is pointed at the one that stayed. */
+    private fun repoint(loser: String, winner: SyncRecord) {
+      fun moved(r: SyncRecord): SyncRecord? {
+        val entry = r.groups["entry"] ?: return null
+        if (r.table != "item_history" || r.gone != null || text(entry.value["undoes"]) != loser) return null
+        val stamp = Hlc.derived(listOf(SyncJson.newest(r), SyncJson.newest(winner)))
+        return r.copy(groups = r.groups + ("entry" to SyncGroup(stamp, null, JsonObject(entry.value + ("undoes" to JsonPrimitive(winner.uid))))))
+      }
+      for ((k, r) in state.entries.toList()) moved(r)?.let { state[k] = it }
+      for ((k, h) in waiting.entries.toList()) moved(h.record)?.let { waiting[k] = h.copy(record = it) }
+    }
+
+    private inner class Close(val record: SyncRecord) {
+      val entry: JsonObject = record.groups.getValue("entry").value
+      val stamp: String = record.groups.getValue("entry").stamp
+    }
+
+    /** Live History closes, not hidden, that no live row undoes. */
+    private fun currentCloses(): List<Close> {
+      val history = state.values.filter { it.table == "item_history" && it.gone == null && it.groups["entry"] != null }
+      val undone = history.mapNotNull { text(it.groups.getValue("entry").value["undoes"]) }.toSet()
+      return history
+        .filter { text(it.groups.getValue("entry").value["action"]) in CLOSES }
+        .filter { (it.groups["shown"]?.value?.get("hidden") as? JsonPrimitive)?.booleanOrNull != true }
+        .filter { it.uid !in undone }
+        .map(::Close)
+    }
+
+    // Rule 3: Done beats a concurrent change to the same occurrence.
+    private fun finishedOccurrences() {
+      if (schedules.isEmpty()) return
+      val closes = currentCloses()
+      for ((k, pair) in schedules) {
+        val r = state[k]?.takeIf { it.gone == null } ?: continue
+        val (lg, ig) = pair
+        val next = closes.filter { text(it.entry["item"]) == r.uid }.mapNotNull { text(it.entry["next_due_date"]) }.toSet()
+        val localMatches = text(lg.value["due_date"]) in next
+        val incomingMatches = text(ig.value["due_date"]) in next
+        if (localMatches == incomingMatches) continue
+        state[k] = r.copy(groups = r.groups + ("schedule" to if (localMatches) lg else keepMissing(ig, lg)))
+      }
+    }
+
+    fun outcome(clock: HlcClock): MergeOutcome {
+      val records = LinkedHashMap<String, KnownRecord>()
+      val sendBack = LinkedHashSet<String>()
+      val written = LinkedHashSet<String>()
+      val find = { k: String -> state[k] }
+      val findBefore = { k: String -> before[k]?.record }
+      for ((k, r) in state) {
+        val s = sent[k]
+        val b = before[k]
+        val via =
+          when {
+            s != null && r == s -> peer
+            b != null && r == b.record -> b.via
+            else -> null
+          }
+        records[k] = KnownRecord(r, via)
+        if (if (s != null) r != s else b == null || r != b.record) sendBack += k
+        val shownBefore = b?.record?.takeIf { it.gone == null && shows(it, findBefore) }
+        val shownAfter = r.takeIf { it.gone == null && shows(it, find) }
+        if ((shownBefore == null) != (shownAfter == null) || (shownBefore != null && values(shownBefore) != values(shownAfter!!))) written += k
+      }
+      val held = LinkedHashMap<String, HeldRecord>()
+      for ((k, r) in state) if (r.gone == null && !shows(r, find)) held[k] = HeldRecord(r, null)
+      held.putAll(waiting)
+      return MergeOutcome(records, held, sendBack, written, clock)
+    }
+  }
+
+  /**
+   * Whether this app keeps the record in its own table. The PC keeps every one. The phone holds a record whole when it
+   * has no table for it, its kind or source isn't one the phone shows, or a reference it keeps names a held record.
+   */
+  fun shows(r: SyncRecord, find: (String) -> SyncRecord?): Boolean {
+    if (app == SyncApp.PC) return true
+    val table = schema.table(r.table) ?: return false
+    if (table.android == null) return false
+    val values = flat(r)
+    if (table.androidRoutes.any { text(values["kind"]) in it.kinds }) return true
+    val whenOk =
+      table.androidWhen?.all { (field, allowed) ->
+        val value = text(values[field]) ?: table.fields.firstOrNull { it.second.name == field }?.second?.default?.let(::text)
+        value in allowed
+      } ?: true
+    if (!whenOk) return false
+    for (field in table.references) {
+      if (field.androidColumn == null || field.name == "undoes") continue
+      val uid = text(values[field.name]) ?: continue
+      val target = field.targets(values).firstNotNullOfOrNull { t -> find("$t/$uid") } ?: continue
+      if (target.gone == null && !shows(target, find)) return false
+    }
+    return true
+  }
+
+  companion object {
+    val CLOSES = setOf("Done", "Past", "Canceled")
+
+    fun key(r: SyncRecord) = "${r.table}/${r.uid}"
+
+    /** Every group's values in one map. */
+    fun flat(r: SyncRecord): Map<String, JsonElement> = r.groups.values.fold(emptyMap()) { acc, g -> acc + g.value }
+
+    fun values(r: SyncRecord): Map<String, JsonObject> = r.groups.mapValues { it.value.value }
+
+    fun text(e: JsonElement?): String? = (e as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.content
+
+    /**
+     * Two values of a group are concurrent when neither change saw the other: their stamps differ, different devices
+     * made them, the incoming base isn't the local stamp, and the local base isn't the incoming stamp.
+     */
+    fun concurrent(local: SyncGroup, incoming: SyncGroup): Boolean =
+      local.stamp != incoming.stamp &&
+        local.stamp.substringAfterLast('-') != incoming.stamp.substringAfterLast('-') &&
+        incoming.base != local.stamp &&
+        local.base != incoming.stamp
+  }
+}

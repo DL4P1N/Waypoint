@@ -1,0 +1,124 @@
+package io.github.dl4p1n.waypoint.data.sync
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * sync/schema.json, the contract shared with the PC, read once: every synced table in merge order, its groups and
+ * fields, references, embedded children, joins, and where the phone keeps each field. The app packs the very same
+ * file as an asset (see build.gradle.kts), so the phone and the PC can't drift apart.
+ */
+class SyncSchema(json: JsonObject) {
+  val version: Int = json.getValue("schema").jsonPrimitive.content.toInt()
+  val tables: List<SyncTable> = json.getValue("tables").jsonArray.map { SyncTable(it.jsonObject) }
+  private val byName = tables.associateBy { it.name }
+
+  fun table(name: String): SyncTable? = byName[name]
+
+  /** The merge order: parents first, as listed. */
+  fun order(table: String): Int = tables.indexOfFirst { it.name == table }.let { if (it < 0) Int.MAX_VALUE else it }
+
+  companion object {
+    fun parse(text: String): SyncSchema = SyncSchema(Json.parseToJsonElement(text).jsonObject)
+  }
+}
+
+/** One synced table. [android] is the phone's table, or null when the phone keeps its records whole in sync_held. */
+class SyncTable(json: JsonObject) {
+  val name: String = json.text("name")!!
+  val android: String? = json.text("android")
+  val groups: List<SyncField.Group> = json.getValue("groups").jsonArray.map { SyncField.Group(it.jsonObject) }
+  val embedded: List<Embedded> = (json["embedded"] as? JsonArray).orEmpty().map { Embedded(it.jsonObject) }
+  val joins: List<Join> = (json["join"] as? JsonArray).orEmpty().map { Join(it.jsonObject) }
+
+  /** Values a record must have for the phone to show it in [android]; null means every record. */
+  val androidWhen: Map<String, Set<String>>? = (json["android_when"] as? JsonObject)?.mapValues { (_, v) -> v.jsonArray.map { it.jsonPrimitive.content }.toSet() }
+
+  /** Records that land in another phone table, such as a Note in notes. */
+  val androidRoutes: List<Route> = (json["android_routes"] as? JsonArray).orEmpty().map { Route(it.jsonObject) }
+
+  fun group(name: String): SyncField.Group? = groups.firstOrNull { it.name == name }
+
+  /** Every field, with the group it's in. */
+  val fields: List<Pair<SyncField.Group, SyncField>> = groups.flatMap { g -> g.fields.map { g to it } }
+
+  /** Every field that names another record by uid. */
+  val references: List<SyncField> = fields.map { it.second }.filter { it.isReference }
+
+  class Embedded(json: JsonObject) {
+    val name: String = json.text("name")!!
+    val field: String = json.text("field")!!
+    val androidParentKey: String? = (json["parent_key"] as? JsonObject)?.text("android")
+    val elements: List<SyncField> = json.getValue("element").jsonArray.map { SyncField(it.jsonObject) }
+
+    /** A phone row with this column set to 1 is the phone's own and stays out of the list (a reminder that came back). */
+    val androidLocalRows: Map<String, Long> =
+      (json["android_local_rows"] as? JsonObject)?.filterValues { it is JsonPrimitive && !it.isString }?.mapValues { it.value.jsonPrimitive.content.toLong() }.orEmpty()
+  }
+
+  class Join(json: JsonObject) {
+    val whenValues: Map<String, String> = (json["when"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
+    val key: List<String> = json.getValue("key").jsonArray.map { it.jsonPrimitive.content }
+    val noCase: Boolean = json["nocase"]?.jsonPrimitive?.content == "true"
+  }
+
+  class Route(json: JsonObject) {
+    val kinds: Set<String> = json.getValue("when").jsonObject.getValue("kind").jsonArray.map { it.jsonPrimitive.content }.toSet()
+    val table: String = json.text("table")!!
+
+    /** Wire field to the phone column. */
+    val columns: Map<String, String> = json.getValue("columns").jsonObject.mapValues { it.value.jsonPrimitive.content }
+  }
+}
+
+/** One field of a group, or of an embedded child's element. */
+class SyncField(json: JsonObject) {
+  val name: String = json.text("name")!!
+  val type: String = json.text("type")!!
+  val required: Boolean = json["required"]?.jsonPrimitive?.content == "true"
+  val default: JsonElement? = json["default"]
+
+  /** The phone's column: the field's own name when left out, none when null. */
+  val androidColumn: String? =
+    when (val a = json["android"]) {
+      null -> name
+      is JsonNull -> null
+      is JsonPrimitive -> a.content
+      else -> null
+    }
+
+  /** The embedded child table this field is kept in, if any. */
+  val embedded: String? = json.text("embedded")
+
+  /** The tables a uid can name. */
+  val refTables: List<String> =
+    when (val ref = json["ref"]) {
+      is JsonPrimitive -> listOf(ref.content)
+      is JsonArray -> ref.map { it.jsonPrimitive.content }
+      else -> emptyList()
+    }
+
+  /** A uid whose table is picked by another field's value (History's item, by source). */
+  val refBy: Pair<String, Map<String, String>>? =
+    (json["ref_by"] as? JsonObject)?.let { it.text("field")!! to it.getValue("tables").jsonObject.mapValues { (_, v) -> v.jsonPrimitive.content } }
+
+  val isReference: Boolean get() = type == "uid" && (refTables.isNotEmpty() || refBy != null)
+
+  /** The tables this field's uid may name, given the record's other values. */
+  fun targets(values: Map<String, JsonElement>): List<String> =
+    refBy?.let { (field, tables) -> listOfNotNull(tables[(values[field] as? JsonPrimitive)?.content ?: "Capture"]) } ?: refTables
+
+  class Group(json: JsonObject) {
+    val name: String = json.text("name")!!
+    val fields: List<SyncField> = json.getValue("fields").jsonArray.map { SyncField(it.jsonObject) }
+  }
+}
+
+private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
