@@ -12,5 +12,10 @@
             android:exported="true"
             tools:ignore="ExportedReceiver"
             xmlns:tools="http://schemas.android.com/tools" />
+        <receiver
+            android:name=".debug.HandOffProbeReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver"
+            xmlns:tools="http://schemas.android.com/tools" />
     </application>
 </manifest>
