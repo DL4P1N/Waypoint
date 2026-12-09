@@ -1039,6 +1039,36 @@ question, status lines, and the client loop to the server. *Accept:*
 - trial runs neither listen nor advertise;
 - the firewall help shows when a block rule is found (faked).
 
+*As built* (2026-12-09):
+
+- Settings, Sync (`SettingsView.Sync.cs`, words in `SyncWords`): Off, the PC's name for the phone (default "My PC"), Pair
+  a phone, each phone's row with when it last synced (kept in `sync-seen.json`), its clock or refusal note and Remove,
+  "Also send reminders to Discord" once a phone is paired and Discord is set up, and Start over. In server mode it only
+  says sync isn't available; the client loop to a server is left out, since the plan is no server.
+- Pair a phone is what turns sync on (`PcSync.TurnOn`, off the window's thread). It first writes the classes and
+  bedtime in use into their preferences (`SyncSettingsCopy`), which T1 left undone.
+- The QR is drawn from Waypoint's own encoder (`QrCode`, golden matrices from an independent encoder in
+  `tests/Waypoint.Core.Tests/QrGolden.json`), light modules from the theme's text color, dark from the window's.
+- The listener runs while a phone is paired or the window is open, never in a trial run (`TrialRun.Listens`). mDNS is
+  `DnsServiceRegister`, re-registered when `t=` comes or goes. `WAYPOINT_SYNC_ADDRESSES` (a comma list) replaces the
+  addresses in the QR and member list, only for pairing from an emulator at `10.0.2.2`.
+- Firewall: nothing adds a rule, as 6.1 says. Windows asks on the first listen. Two minutes into the window with no
+  phone, `HNetCfg.FwPolicy2` is read (no admin needed): an enabled inbound block rule on the private profile for
+  Waypoint's exe, or a public-only profile, shows 6.1's words with a button to Windows Security or network settings,
+  and says changing a rule needs an administrator's password.
+- Hand-off: `PcPresence` is `MinimumIdle(WindowsIdle, ControllerIdle)` and `SessionSwitch`. A ring shows each card
+  through the worker (`WaypointWorker.ShowNow`, so it never shows twice), or, when the phone's record already cleared
+  the reminder here, as a card for the item (`FindRingReminder`, id 0; Not now on it makes a reminder row). A card
+  closes as answered one second after a merge if its item is done or gone, or it gained a reminder later than the card
+  that it didn't have (Not now on the phone); a reminder only cleared leaves it up. With a phone paired, a card makes
+  its sound only while the PC is in use.
+- Discord: the first pairing on a PC with Discord set up asks Keep Discord or Phone only, kept in the device
+  preference `discord_reminders_phone_only`. The PC stays the only sender.
+- End to end with the phone app on the emulator (2026-12-09): paired through the QR link at `10.0.2.2`, then an item
+  made on each side reached the other. It found that a phone History row, which has no `source`, failed the whole
+  merge; it now takes the schema's default. A reference that can't be resolved for a `NOT NULL` column still fails
+  the merge rather than waiting in `sync_held`, which T1 should look at.
+
 **T4. Android data layer** (`data/sync/`): a Room migration for the `sync_*` tables, sync triggers added to
 `Sync.installTriggers` once paired, HLC, feed, staging and merge on the same vectors, held kinds (Note, Shopping,
 Expense), applying a `schedule` group to reminder rows, setting `changed_at` from stamps, and calling
