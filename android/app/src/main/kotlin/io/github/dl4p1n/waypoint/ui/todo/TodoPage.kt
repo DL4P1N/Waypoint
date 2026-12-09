@@ -9,6 +9,7 @@ import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.capture.CaptureActivity
 import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
+import io.github.dl4p1n.waypoint.ui.budget.BudgetMoneyLine
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.session.Sessions
 import io.github.dl4p1n.waypoint.ui.evening.TonightCard
@@ -47,6 +48,10 @@ fun TodoPage() {
       TonightCard(say = { todo.say(UiMessage(it)) })
     },
     onAdd = { nav?.open(Edit()) },
-    cards = { setupCard -> SuggestionArea(suggestion, starter, onSaveSpot = { Sessions.saveSpot(context) }, setupCard = setupCard) },
+    cards = { setupCard ->
+      SuggestionArea(suggestion, starter, onSaveSpot = { Sessions.saveSpot(context) }, setupCard = setupCard)
+      // The PC's one money line sits under the buttons, before the night's card.
+      BudgetMoneyLine()
+    },
   )
 }

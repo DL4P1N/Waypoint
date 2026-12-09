@@ -44,6 +44,7 @@ import io.github.dl4p1n.waypoint.core.find.FindAnywhere
 import io.github.dl4p1n.waypoint.core.find.FoundTarget
 import io.github.dl4p1n.waypoint.core.find.FoundThing
 import io.github.dl4p1n.waypoint.data.FindRepository
+import io.github.dl4p1n.waypoint.ui.budget.BudgetPurchase
 import io.github.dl4p1n.waypoint.ui.common.AppNav
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
@@ -67,20 +68,20 @@ object FindTags {
 @Composable
 fun FindScreen() {
   val app = WaypointApp.of(LocalContext.current)
-  val find = viewModel { FindViewModel(FindRepository(app.database, app.lists)::read, hasBudget = false) }
+  val find = viewModel { FindViewModel(FindRepository(app.database, app.lists, budget = app.budget)::read, hasBudget = true) }
   val nav = LocalAppNav.current
   FindRoute(find, onOpen = { openFound(nav, it) })
 }
 
-/** Shows a found thing on its page, as the PC does: an item in Edit, its list, the note, or History searched for it. */
+/** Shows a found thing on its page, as the PC does: an item in Edit, its list, the note, History searched for it, or a purchase on Budget. */
 fun openFound(nav: AppNav?, thing: FoundThing) {
   when (val target = thing.target) {
     is FoundTarget.TodoItem -> nav?.open(Edit(target.itemId))
     is FoundTarget.ListEntry -> nav?.open(OpenList(target.listId))
     is FoundTarget.Note -> nav?.open(NoteEditor(target.noteId))
     is FoundTarget.HistoryEntry -> nav?.open(HistoryFound(target.title))
-    // Budget isn't on the phone yet, so there's no purchase to open.
-    is FoundTarget.Purchase -> Unit
+    // Purchases in the purchase's month, with its category open.
+    is FoundTarget.Purchase -> nav?.open(BudgetPurchase(target.id))
   }
 }
 
