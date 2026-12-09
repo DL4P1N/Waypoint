@@ -28,7 +28,7 @@ public sealed class SyncVectorTheoryAttribute : TheoryAttribute
 /// </summary>
 public static class SyncVectorRunner
 {
-    public static readonly IReadOnlySet<string> Built = new HashSet<string> { "hlc", "merge" };
+    public static readonly IReadOnlySet<string> Built = new HashSet<string> { "hlc", "wire", "merge" };
 
     public static void Run(SyncVectorCase vector)
     {
@@ -36,6 +36,9 @@ public static class SyncVectorRunner
         {
             case "hlc":
                 HlcVectorChecks.Run(vector);
+                break;
+            case "wire":
+                WireVectorChecks.Run(vector);
                 break;
             case "merge":
                 MergeVectorChecks.Run(vector);
