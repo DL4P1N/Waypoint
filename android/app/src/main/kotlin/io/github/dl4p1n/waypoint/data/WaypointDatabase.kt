@@ -12,6 +12,8 @@ import io.github.dl4p1n.waypoint.data.session.SavedSpotDao
 import io.github.dl4p1n.waypoint.data.session.SavedSpotEntity
 import io.github.dl4p1n.waypoint.data.session.SessionDao
 import io.github.dl4p1n.waypoint.data.session.SessionEntity
+import io.github.dl4p1n.waypoint.data.suggest.ReminderAnswerEntity
+import io.github.dl4p1n.waypoint.data.suggest.SuggestionDao
 import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
 import io.github.dl4p1n.waypoint.data.sync.SyncClockEntity
 import io.github.dl4p1n.waypoint.data.sync.SyncTriggers
@@ -40,6 +42,7 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
       TodoFilterEntity::class,
       NoteEntity::class,
       NoteFolderEntity::class,
+      ReminderAnswerEntity::class,
       SyncClockEntity::class,
       SyncRowEntity::class,
       SyncFieldEntity::class,
@@ -79,8 +82,11 @@ abstract class WaypointDatabase : RoomDatabase() {
   /** Find anywhere's reads. */
   abstract fun find(): FindDao
 
+  /** What the suggestion on To do keeps and learns from. */
+  abstract fun suggestion(): SuggestionDao
+
   companion object {
-    const val VERSION = 7
+    const val VERSION = 8
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =

@@ -140,7 +140,21 @@ object Migrations {
       }
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING)
+  /** Version 8: how startable reminders were answered (reminder_answers), which the suggestion on To do learns from. */
+  val REMINDER_ANSWERS =
+    object : Migration(7, 8) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        listOf(
+            "CREATE TABLE IF NOT EXISTS `reminder_answers` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `answered_at` TEXT NOT NULL, " +
+              "`item_id` INTEGER, `answer` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_reminder_answers_uid` ON `reminder_answers` (`uid`)",
+            "CREATE INDEX IF NOT EXISTS `index_reminder_answers_item_id` ON `reminder_answers` (`item_id`)",
+          )
+          .forEach(db::execSQL)
+      }
+    }
+
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, REMINDER_ANSWERS)
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =

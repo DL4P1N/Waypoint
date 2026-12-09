@@ -18,6 +18,8 @@ import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.cards.CardRepository
 import io.github.dl4p1n.waypoint.data.session.SessionRepository
+import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
+import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
 import io.github.dl4p1n.waypoint.ui.settings.LookStore
 import java.time.LocalDateTime
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
@@ -54,11 +56,16 @@ class WaypointApp : Application() {
   val repository: TodoRepository by lazy { TodoRepository(database, TodoRepository.systemNow, alarms) }
 
   /** Start sessions and saved spots. Start them from anywhere with ui.session.Sessions. */
-  val sessions: SessionRepository by lazy { SessionRepository(database, TodoRepository.systemNow, repository, alarms) }
+  val sessions: SessionRepository by lazy { SessionRepository(database, TodoRepository.systemNow, repository, alarms).also { it.suggestion = suggestion } }
+
+  /** What the suggestion on To do remembers and learns from: reminder answers, Not now, and passes for today. */
+  val suggestion: SuggestionStore by lazy { SuggestionStore(database.suggestion(), SuggestionMemory.Prefs(getSharedPreferences("settings", MODE_PRIVATE))) }
 
   /** What reminder cards' buttons do. */
   val cards: CardRepository by lazy {
-    CardRepository(database, TodoRepository.systemNow, repository, sessions, alarms, answered = { id -> handOff.forget(listOf(id)) })
+    CardRepository(database, TodoRepository.systemNow, repository, sessions, alarms, answered = { id -> handOff.forget(listOf(id)) }).also {
+      it.suggestion = suggestion
+    }
   }
 
   /** The Lists page's data: Shopping and the user's own lists. Other pages can read observeSummaries() from it. */

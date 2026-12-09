@@ -9,6 +9,7 @@ import io.github.dl4p1n.waypoint.core.cards.CardPlan
 import io.github.dl4p1n.waypoint.core.cards.CardRules
 import io.github.dl4p1n.waypoint.core.cards.TransitionAssist
 import io.github.dl4p1n.waypoint.core.session.Activation
+import io.github.dl4p1n.waypoint.core.suggest.ReminderAnswer
 import io.github.dl4p1n.waypoint.data.FiredReminder
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.ReminderEntity
@@ -17,6 +18,8 @@ import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.session.SessionReply
 import io.github.dl4p1n.waypoint.data.session.SessionRepository
+import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
+import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -55,6 +58,9 @@ class CardRepository(
   private val cards = db.cards()
   private val reminders = db.reminders()
 
+  /** What the suggestion remembers: how a card with Start was answered, as the PC keeps it. */
+  var suggestion: SuggestionStore = SuggestionStore(db.suggestion(), SuggestionMemory.InMemory())
+
   fun now(): LocalDateTime = clock.now()
 
   /** A card went up. One with Start is looked at again after half an hour. */
@@ -76,7 +82,10 @@ class CardRepository(
     val reply =
       when (button) {
         CardButton.Done -> todo.doneFromNotification(card.itemId, card.dueOn)
-        CardButton.NotNow -> todo.notNow(card.itemId, card.reminderId)
+        CardButton.NotNow -> {
+          openItem(card.itemId)?.let { suggestion.answered(it, ReminderAnswer.NotNow, now) }
+          todo.notNow(card.itemId, card.reminderId)
+        }
         CardButton.GotIt -> null
         CardButton.Skip -> openItem(card.itemId)?.let { CardRules.skipReply(it.title) }
         CardButton.MoreTime ->
@@ -102,6 +111,7 @@ class CardRepository(
   /** Start on the card: the card is answered and a session starts on its item. */
   suspend fun start(card: CardRef): SessionReply {
     close(card.itemId)
+    openItem(card.itemId)?.let { suggestion.answered(it, ReminderAnswer.Started, clock.now()) }
     return sessions.start(card.itemId, tinyStep = false, method = Activation.REMINDER_METHOD)
   }
 

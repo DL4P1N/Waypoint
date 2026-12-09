@@ -127,6 +127,7 @@ object WireVectors {
       "activation_sessions" to mapOf("item_id" to "items", "step_id" to "items"),
       "note_folders" to mapOf("parent_id" to "note_folders"),
       "notes" to mapOf("folder_id" to "note_folders"),
+      "reminder_answers" to mapOf("item_id" to "items"),
     )
 
   fun run(case: SyncVectorCase) {

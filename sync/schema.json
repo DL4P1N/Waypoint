@@ -300,13 +300,15 @@
       "name": "reminder_answers",
       "phase": 2,
       "pc": "reminder_answers",
-      "android": null,
+      "android": "reminder_answers",
       "groups": [
         { "name": "answered_at", "fields": [ { "name": "answered_at", "type": "moment", "required": true } ] },
-        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": ["items", "calendar_events"], "required": true, "pc": { "column": "item_ref", "form": "item:<id> or feed:<id>" } } ] },
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": ["items", "calendar_events"], "required": true,
+          "pc": { "column": "item_ref", "form": "item:<id> or feed:<id>" }, "android": "item_id",
+          "note": "On the phone item_id only points into items. An answer about a calendar_events item is held there." } ] },
         { "name": "answer", "fields": [ { "name": "answer", "type": "text", "required": true } ] }
       ],
-      "never_sent": { "pc": ["id"] }
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     },
     {
       "name": "feedback",
