@@ -1,0 +1,192 @@
+package io.github.dl4p1n.waypoint.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.core.calendar.CalendarLinks
+import io.github.dl4p1n.waypoint.core.calendar.ScheduleEntry
+import io.github.dl4p1n.waypoint.core.calendar.ScheduleForm
+import io.github.dl4p1n.waypoint.data.calendar.CalendarRow
+import io.github.dl4p1n.waypoint.data.calendar.ScheduleReply
+import io.github.dl4p1n.waypoint.ui.common.CheckRow
+import io.github.dl4p1n.waypoint.ui.common.LinkButton
+import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
+import io.github.dl4p1n.waypoint.ui.common.Note
+import io.github.dl4p1n.waypoint.ui.common.PrimaryButton
+import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
+import io.github.dl4p1n.waypoint.ui.common.SettingsSectionTitle
+import io.github.dl4p1n.waypoint.ui.common.SubHeading
+import io.github.dl4p1n.waypoint.ui.common.UndoBar
+import io.github.dl4p1n.waypoint.ui.common.WaypointField
+import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import kotlinx.coroutines.launch
+
+object ScheduleTags {
+  const val ADD_ENTRY = "schedule-add"
+  const val READ_SWITCH = "calendar-read-switch"
+  const val LINK_FIELD = "calendar-link-field"
+  const val ADD_LINK = "calendar-add-link"
+  const val REPLY = "schedule-reply"
+
+  fun entry(id: Long) = "schedule-entry-$id"
+
+  fun calendar(id: Long) = "calendar-$id"
+}
+
+/**
+ * Settings, Schedule (docs/general-calendar-plan.md 1.3): the regular schedule, anything that happens every week, and
+ * calendar links. It takes the place of the PC's Classes.
+ */
+@Composable
+fun ScheduleSection() {
+  val app = WaypointApp.of(LocalContext.current)
+  val nav = LocalAppNav.current
+  val scope = rememberCoroutineScope()
+  val entries by remember { app.schedule.observeEntries() }.collectAsStateWithLifecycle(emptyList())
+  val calendars by remember { app.schedule.observeCalendars() }.collectAsStateWithLifecycle(emptyList())
+  var reading by remember { mutableStateOf(app.schedule.readLinks) }
+  ScheduleSectionContent(
+    entries = entries,
+    calendars = calendars,
+    reading = reading,
+    onAddEntry = { nav?.open(ScheduleEntryKey()) },
+    onEditEntry = { nav?.open(ScheduleEntryKey(it)) },
+    onDeleteEntry = { id ->
+      app.schedule.deleteEntry(id).also { app.alarms.rearm() }
+    },
+    onReading = {
+      reading = it
+      app.calendarReading(it)
+    },
+    onAddLink = { link -> app.schedule.addLink(link).also { app.alarms.rearm() } },
+    onRefresh = { id -> scope.launch { app.schedule.refresh(force = true, only = id) } },
+    onDeleteCalendar = { id -> app.schedule.deleteCalendar(id).also { app.alarms.rearm() } },
+  )
+}
+
+/** The section's rows. Each change's reply shows under it, with Undo when there's a way back. */
+@Composable
+fun ScheduleSectionContent(
+  entries: List<Pair<Long, ScheduleEntry>>,
+  calendars: List<CalendarRow>,
+  reading: Boolean,
+  onAddEntry: () -> Unit,
+  onEditEntry: (Long) -> Unit,
+  onDeleteEntry: suspend (Long) -> ScheduleReply,
+  onReading: (Boolean) -> Unit,
+  onAddLink: suspend (String) -> ScheduleReply,
+  onRefresh: (Long) -> Unit,
+  onDeleteCalendar: suspend (Long) -> ScheduleReply,
+) {
+  val scope = rememberCoroutineScope()
+  var reply by remember { mutableStateOf<ScheduleReply?>(null) }
+  var link by remember { mutableStateOf("") }
+  var adding by remember { mutableStateOf(false) }
+  val colors = WaypointTheme.colors
+  Column {
+    SettingsSectionTitle("Schedule")
+    reply?.let { r ->
+      UndoBar(
+        message = r.text,
+        action = if (r.undo != null) "Undo" else null,
+        onAction = {
+          scope.launch {
+            r.undo?.invoke()
+            reply = null
+          }
+        },
+        onClose = { reply = null },
+        modifier = Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag(ScheduleTags.REPLY),
+      )
+    }
+
+    SubHeading(ScheduleForm.TITLE)
+    if (entries.isEmpty()) Note(ScheduleForm.EMPTY)
+    for ((id, entry) in entries) {
+      Row(Modifier.fillMaxWidth().padding(top = 8.dp).testTag(ScheduleTags.entry(id)), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Text(ScheduleForm.label(entry), style = MaterialTheme.typography.bodyLarge, color = colors.text)
+          Text(ScheduleForm.detail(entry), style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
+        }
+        LinkButton("Edit", onClick = { onEditEntry(id) }, modifier = Modifier.semantics { contentDescription = ScheduleForm.changeTitle(entry.name) })
+        LinkButton(
+          "Delete",
+          onClick = { scope.launch { reply = onDeleteEntry(id) } },
+          modifier = Modifier.semantics { contentDescription = "Delete ${entry.name}" },
+        )
+      }
+    }
+    SecondaryButton(ScheduleForm.ADD_BUTTON, onClick = onAddEntry, modifier = Modifier.padding(top = 12.dp).testTag(ScheduleTags.ADD_ENTRY))
+    Note(ScheduleForm.NOTE)
+
+    SubHeading("Calendar links")
+    CheckRow(CalendarLinks.READ_SWITCH, reading, onReading, modifier = Modifier.testTag(ScheduleTags.READ_SWITCH))
+    Note(CalendarLinks.READ_NOTE)
+    for (calendar in calendars) {
+      Column(Modifier.fillMaxWidth().padding(top = 10.dp).testTag(ScheduleTags.calendar(calendar.info.id))) {
+        Text(calendar.info.name, style = MaterialTheme.typography.bodyLarge, color = colors.text)
+        Text(
+          listOf(calendar.info.host, calendar.status).filter { it.isNotBlank() }.joinToString("  ·  "),
+          style = MaterialTheme.typography.bodyMedium,
+          color = colors.secondaryText,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          if (reading) LinkButton("Refresh now", onClick = { onRefresh(calendar.info.id) })
+          LinkButton(
+            "Delete",
+            onClick = { scope.launch { reply = onDeleteCalendar(calendar.info.id) } },
+            modifier = Modifier.semantics { contentDescription = "Delete ${calendar.info.name}" },
+          )
+        }
+      }
+    }
+    if (reading) {
+      val add = {
+        if (!adding) {
+          adding = true
+          scope.launch {
+            val answer = onAddLink(link)
+            if (answer.ok) link = ""
+            reply = answer
+            adding = false
+          }
+        }
+      }
+      WaypointField(
+        value = link,
+        onValueChange = { link = it },
+        placeholder = CalendarLinks.HINT,
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag(ScheduleTags.LINK_FIELD),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { add() }),
+      )
+      PrimaryButton(if (adding) "Reading..." else "Add", onClick = { add() }, enabled = !adding, modifier = Modifier.padding(top = 8.dp).testTag(ScheduleTags.ADD_LINK))
+    }
+  }
+}
+

@@ -29,7 +29,7 @@ private val sections: List<@Composable () -> Unit> =
   listOf(
     { LookSection() },
     { WorkSection() },
-    { ClassesSection() },
+    { ScheduleSection() },
     { BedtimeSection() },
     { FeedbackSection() },
     { SyncSection() },
@@ -55,4 +55,5 @@ fun SettingsScreen() {
 /** Screens that open over Settings. Register each with entry<YourKey> { ... } here, with its key in this package. */
 fun EntryProviderScope<NavKey>.settingsEntries() {
   entry<SyncPair> { SyncPairScreen() }
+  entry<ScheduleEntryKey> { ScheduleEntryScreen(it) }
 }
