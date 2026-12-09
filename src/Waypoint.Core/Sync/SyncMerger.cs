@@ -291,7 +291,8 @@ public sealed class SyncMerger
                 continue;
             }
 
-            _origin[record.Key] = (record, held is null ? _peer : held.Via ?? _peer);
+            // A record let out of waiting counts as come from this peer, as on the phone.
+            _origin[record.Key] = (record, _peer);
             MergeOne(record, incomingKeys, held);
         }
 

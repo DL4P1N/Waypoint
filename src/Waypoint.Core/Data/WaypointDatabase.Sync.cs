@@ -215,18 +215,25 @@ public sealed partial class WaypointDatabase
     /// <summary>
     /// Stamps one group of each row <paramref name="rows"/> gives (a query with a uid column), keeping its held values,
     /// with the base rule of 1.6: the old base if the group's last stamp was this device's, otherwise the last stamp.
+    /// No OR IGNORE or OR REPLACE here: an outer INSERT ... ON CONFLICT DO UPDATE overrides those inside a trigger and
+    /// makes a clash fail, so rows that are there are updated and only missing ones inserted.
     /// </summary>
     private static string StampGroupSql(string table, string group, string rows, string when = "1") => $"""
-        INSERT OR IGNORE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via)
-          SELECT '{table}', u.uid, {StampSql}, {StampSql}, NULL, {SeqSql}, NULL FROM {rows} u WHERE u.uid IS NOT NULL AND ({when});
-        INSERT OR REPLACE INTO sync_fields (table_name, uid, grp, stamp, base, held)
+        INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via)
+          SELECT '{table}', u.uid, {StampSql}, {StampSql}, NULL, {SeqSql}, NULL FROM {rows} u
+          WHERE u.uid IS NOT NULL AND ({when})
+            AND NOT EXISTS (SELECT 1 FROM sync_rows r WHERE r.table_name = '{table}' AND r.uid = u.uid);
+        UPDATE sync_fields SET stamp = {StampSql},
+            base = CASE WHEN substr(stamp, 20) = (SELECT device FROM sync_clock) THEN base ELSE stamp END
+          WHERE table_name = '{table}' AND grp = '{group}' AND uid IN (SELECT u.uid FROM {rows} u WHERE u.uid IS NOT NULL) AND ({when});
+        INSERT INTO sync_fields (table_name, uid, grp, stamp, base, held)
           SELECT '{table}', u.uid, '{group}', {StampSql},
-            CASE WHEN substr(COALESCE(f.stamp, r.born), 20) = (SELECT device FROM sync_clock) THEN f.base ELSE COALESCE(f.stamp, r.born) END,
-            f.held
+            CASE WHEN substr(r.born, 20) = (SELECT device FROM sync_clock) THEN NULL ELSE r.born END,
+            NULL
           FROM {rows} u
           LEFT JOIN sync_rows r ON r.table_name = '{table}' AND r.uid = u.uid
-          LEFT JOIN sync_fields f ON f.table_name = '{table}' AND f.uid = u.uid AND f.grp = '{group}'
-          WHERE u.uid IS NOT NULL AND ({when});
+          WHERE u.uid IS NOT NULL AND ({when})
+            AND NOT EXISTS (SELECT 1 FROM sync_fields f WHERE f.table_name = '{table}' AND f.uid = u.uid AND f.grp = '{group}');
         UPDATE sync_rows SET hlc = {StampSql}, seq = {SeqSql}, via = NULL
           WHERE table_name = '{table}' AND uid IN (SELECT u.uid FROM {rows} u) AND ({when});
         """;
@@ -248,8 +255,12 @@ public sealed partial class WaypointDatabase
                 BEGIN
                   {TickSql};
                   {assignUid}
-                  INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via)
-                    SELECT '{name}', {UidOf(table, "t")}, {StampSql}, {StampSql}, NULL, {SeqSql}, NULL FROM {table.Pc} t WHERE t.rowid = NEW.rowid;
+                  UPDATE sync_rows SET born = {StampSql}, hlc = {StampSql}, gone = NULL, seq = {SeqSql}, via = NULL
+                    WHERE table_name = '{name}' AND uid = (SELECT {UidOf(table, "t")} FROM {table.Pc} t WHERE t.rowid = NEW.rowid);
+                  INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via)
+                    SELECT '{name}', {UidOf(table, "t")}, {StampSql}, {StampSql}, NULL, {SeqSql}, NULL FROM {table.Pc} t
+                    WHERE t.rowid = NEW.rowid
+                      AND NOT EXISTS (SELECT 1 FROM sync_rows r WHERE r.table_name = '{name}' AND r.uid = {UidOf(table, "t")});
                   DELETE FROM sync_fields WHERE table_name = '{name}' AND uid = (SELECT {UidOf(table, "t")} FROM {table.Pc} t WHERE t.rowid = NEW.rowid);
                 END
                 """));

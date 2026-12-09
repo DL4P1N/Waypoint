@@ -92,7 +92,7 @@ public sealed class SyncTriggerTests : IDisposable
         Assert.Null(gone);
         Assert.True(seq > before);
         Assert.Empty(Fields(table, uid));
-        Assert.Equal(HlcStamp.DeviceOf(born), Device[..8]);
+        Assert.Equal(_place.Database.SyncClock.Device, HlcStamp.DeviceOf(born));
     }
 
     [Theory]
@@ -215,6 +215,26 @@ public sealed class SyncTriggerTests : IDisposable
         Assert.Equal(phone, first.Base);
         Assert.Equal(phone, second.Base);
         Assert.Equal("{\"x\":1}", second.Held);
+    }
+
+    [Fact]
+    public void AnUpsertOverARowAlreadyLoggedStampsItInsteadOfFailing()
+    {
+        // INSERT ... ON CONFLICT DO UPDATE overrides any OR IGNORE or OR REPLACE inside the triggers it fires.
+        const string upsert = "INSERT INTO preferences (key, value) VALUES ('wait_hours', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value";
+        Run(upsert, "4");
+        var born = Row("preferences", "pref:wait_hours");
+        Run(upsert, "6");
+        Assert.True(HlcStamp.Compare(Fields("preferences", "pref:wait_hours")["value"].Stamp, born.Hlc) > 0);
+
+        Run("DELETE FROM preferences WHERE key = 'wait_hours'");
+        Run(upsert, "8");
+        Assert.Null(Row("preferences", "pref:wait_hours").Gone);
+
+        const string ensure = "INSERT INTO lists (name, created_at) VALUES ('Packing', '2026-12-08T10:00:00') ON CONFLICT (name) DO UPDATE SET archived_at = NULL";
+        Run("UPDATE lists SET archived_at = '2026-12-08T09:30:00' WHERE id = 1");
+        Run(ensure);
+        Assert.Null(Scalar("SELECT archived_at FROM lists WHERE id = 1"));
     }
 
     [Fact]
