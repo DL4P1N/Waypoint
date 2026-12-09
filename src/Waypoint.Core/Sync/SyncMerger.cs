@@ -295,9 +295,10 @@ public sealed class SyncMerger
             MergeOne(record, incomingKeys, held);
         }
 
-        ResolveRule3();
+        // Duplicate closes are joined and Undos pointed at the close that stayed before rule 3 asks which closes stand.
         JoinCloses();
         RepointUndoes();
+        ResolveRule3();
         CascadeDeletes();
         JoinSameKeys();
         return Finish(received, taken.Count);
