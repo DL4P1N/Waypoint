@@ -20,7 +20,18 @@ class LookStore(private val prefs: SharedPreferences) {
     chosen.value = theme
   }
 
+  private val sound = MutableStateFlow(prefs.getString(SOUND_KEY, null) != "no")
+
+  /** Play a sound with reminder cards, on unless turned off, kept under the PC's name and words ("yes" or "no"). */
+  val cardSound: StateFlow<Boolean> = sound.asStateFlow()
+
+  fun setCardSound(on: Boolean) {
+    prefs.edit().putString(SOUND_KEY, if (on) "yes" else "no").apply()
+    sound.value = on
+  }
+
   private companion object {
     const val KEY = "theme"
+    const val SOUND_KEY = "reminder_card_sound"
   }
 }
