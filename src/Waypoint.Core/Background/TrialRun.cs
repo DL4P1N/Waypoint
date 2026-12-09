@@ -25,6 +25,9 @@ public sealed record TrialRun(bool Active, bool Alerts)
     /// <summary>Reminders, class alerts, the wind-down, and notices the server left for this PC.</summary>
     public bool StartsAlerts => !Active || Alerts;
 
+    /// <summary>Sync with a phone: a trial run never listens on the network or says it's there, even when paired.</summary>
+    public bool Listens => !Active;
+
     /// <summary>The optional card at class start, which also stays off when alerts are turned on for testing.</summary>
     public bool OffersRecording => !Active;
 

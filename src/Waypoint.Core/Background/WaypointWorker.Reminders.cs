@@ -58,7 +58,7 @@ public sealed partial class WaypointWorker
             _activeReminders.Add(ActiveKey(reminder));
         }
 
-        if (Discord is { } discord)
+        if (Discord is { } discord && _database.GetPreference(PhoneOnlyPreference) != "1")
         {
             _ = Tracked(() => SendReminderAsync(discord, reminder));
         }
@@ -66,6 +66,30 @@ public sealed partial class WaypointWorker
         {
             ShowReminder(reminder);
         }
+    }
+
+    /// <summary>
+    /// This PC's own choice, never synced: with a phone paired, "Phone only" keeps reminders off Discord, so they show on
+    /// this PC's cards and ring on the phone. Unset or anything else keeps sending them to Discord.
+    /// </summary>
+    public const string PhoneOnlyPreference = "discord_reminders_phone_only";
+
+    /// <summary>
+    /// Shows a reminder's card now, for a phone's ring while someone is at this PC, without waiting for the next
+    /// check. False when it's already up here or on its way, so it never shows twice.
+    /// </summary>
+    public bool ShowNow(DueReminder reminder)
+    {
+        lock (_activeReminders)
+        {
+            if (!_activeReminders.Add(ActiveKey(reminder)))
+            {
+                return false;
+            }
+        }
+
+        ShowReminder(reminder);
+        return true;
     }
 
     private static (ItemSource, long) ActiveKey(DueReminder reminder) => (reminder.Item.Source, reminder.Id);

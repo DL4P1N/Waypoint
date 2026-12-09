@@ -79,9 +79,15 @@ public sealed partial class WaypointDatabase
         using var transaction = Begin(connection);
         ForgetAfterThis(connection, reminder.Item.Source, reminder.Item.Id);
         using var command = connection.CreateCommand();
-        command.CommandText = $"UPDATE {ReminderTable(reminder.Item)} SET remind_at = $until WHERE id = $id";
+
+        // A card a phone's ring showed for a reminder the phone had already settled has no row of its own here, so
+        // Not now makes one, which syncs back and rings again at that time.
+        command.CommandText = reminder.Id == 0 && reminder.Item.Source == ItemSource.Capture
+            ? "INSERT INTO reminders (item_id, remind_at, message, follow_up) VALUES ($item, $until, NULL, 0)"
+            : $"UPDATE {ReminderTable(reminder.Item)} SET remind_at = $until WHERE id = $id";
         command.Parameters.AddWithValue("$until", FormatReminder(until));
         command.Parameters.AddWithValue("$id", reminder.Id);
+        command.Parameters.AddWithValue("$item", reminder.Item.Id);
         command.ExecuteNonQuery();
         transaction.Commit();
     }
