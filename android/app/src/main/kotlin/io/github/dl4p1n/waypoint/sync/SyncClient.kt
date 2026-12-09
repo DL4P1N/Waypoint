@@ -188,6 +188,24 @@ class SyncClient(
       false
     }
 
+  /**
+   * One question in a short session of its own, for the reminder hand-off (docs/sync-design.md 3): log in, send
+   * [question] (ring or check), read the answer, say bye. Nothing is pushed or pulled. Returns the answer, a refusal,
+   * or null when the listener closed or another device answered. Throws on a broken connection or a bad answer.
+   */
+  suspend fun ask(channel: MessageChannel, credentials: Credentials, peer: String, membersVersion: Int, question: JsonObject): Answer? {
+    channel.send(SyncMessages.hello(credentials.device, credentials.key, store.epoch(), now().toEpochMilli(), store.cursorFor(peer), membersVersion, app))
+    when (val welcome = SyncMessages.read(channel.receive() ?: return null)) {
+      is Answer.Refused -> return welcome
+      is Answer.Welcome -> if (welcome.device != peer || welcome.protocol != SyncMessages.PROTOCOL) return null
+      else -> return null
+    }
+    channel.send(question)
+    val answer = SyncMessages.read(channel.receive() ?: return null)
+    runCatching { channel.send(SyncMessages.bye()) }
+    return answer
+  }
+
   private suspend fun failed(peer: String, staged: Boolean, why: String): SessionResult.Failed {
     if (staged) store.dropStaged(peer)
     return SessionResult.Failed(why)

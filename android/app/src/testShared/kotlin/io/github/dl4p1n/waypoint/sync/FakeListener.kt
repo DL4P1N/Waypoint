@@ -29,7 +29,7 @@ import kotlinx.serialization.json.put
  * sync/vectors/session/listener.json kept just far enough to pair, log in, push, pull and leave. Not the real thing:
  * the PC's own listener is checked by its own tests on the same vectors.
  */
-class FakeListener(keystore: InputStream, password: String = "made-up-test-only") : Closeable {
+class FakeListener(keystore: InputStream, password: String = "made-up-test-only", port: Int = 0) : Closeable {
   class Pairing(val id: ByteArray, val key: ByteArray, val group: ByteArray, val expires: Long, var used: Boolean = false, var wrong: Int = 0)
 
   class FeedEntry(val seq: Long, val via: String?, val record: SyncRecord)
@@ -50,6 +50,16 @@ class FakeListener(keystore: InputStream, password: String = "made-up-test-only"
   val connections = AtomicInteger()
   val handshakes = AtomicInteger()
 
+  /** The PC's presence for ring and check (docs/sync-design.md 3): in use is under 120 seconds idle and not locked. */
+  @Volatile var idleSeconds = 12L
+  @Volatile var locked = false
+  /** Cards the PC shows, and those answered on it. Ring adds to [showing] while the PC is in use. */
+  val showing = CopyOnWriteArrayList<RingReminder>()
+  val answered = CopyOnWriteArrayList<RingReminder>()
+  /** How long the listener waits before answering ring or check, to stand in for a PC that's slow or stuck. */
+  @Volatile var answerDelayMs = 0L
+  val inUse: Boolean get() = idleSeconds < 120 && !locked
+
   val fingerprint: ByteArray
   private val server: SSLServerSocket
   val port: Int get() = server.localPort
@@ -60,7 +70,7 @@ class FakeListener(keystore: InputStream, password: String = "made-up-test-only"
     fingerprint = PairCrypto.fingerprint((store.getCertificate(alias) as X509Certificate).encoded)
     val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, password.toCharArray()) }
     val context = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
-    server = context.serverSocketFactory.createServerSocket(0, 8, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
+    server = context.serverSocketFactory.createServerSocket(port, 8, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
     members =
       Members(
         3,
@@ -77,6 +87,11 @@ class FakeListener(keystore: InputStream, password: String = "made-up-test-only"
 
   fun invite(id: ByteArray, key: ByteArray): PairInvite =
     PairInvite(1, group, device, name, fingerprint, key, id, listOf("127.0.0.1"), port, nowMs() / 1000 + 600).also { showCode(id, key) }
+
+  /** Lets a phone log in that paired some other time: its device id and key, as the member list would have them. */
+  fun know(device: String, key: ByteArray, name: String = "Test phone") {
+    members = members.copy(version = members.version + 1, devices = members.devices.filter { it.id != device } + Member(device, name, "phone", B64.encode(PairCrypto.verifier(key)), emptyList(), emptyList(), null, false))
+  }
 
   fun addToFeed(record: SyncRecord, via: String? = null) {
     feed += FeedEntry((feed.maxOfOrNull { it.seq } ?: 0) + 1, via, record)
@@ -160,6 +175,27 @@ class FakeListener(keystore: InputStream, password: String = "made-up-test-only"
           members = members.copy(version = members.version + 1, devices = members.devices.map { if (it.id == who) it.copy(removed = true, verifier = null) else it })
           channel.send(buildJsonObject { put("type", "ok") })
         }
+        "ring" -> {
+          if (answerDelayMs > 0) Thread.sleep(answerDelayMs)
+          val asked = (m["reminders"] as JsonArray).map { RingReminder(it.jsonObject.text("item")!!, it.jsonObject.text("at")!!) }
+          val here = inUse
+          if (here) showing.addAll(asked.filter { it !in showing })
+          channel.send(buildJsonObject {
+            put("type", "ring")
+            put("answer", if (here) "pc" else "phone")
+            put("in_use", here)
+            put("idle_seconds", idleSeconds)
+          })
+        }
+        "check" -> {
+          if (answerDelayMs > 0) Thread.sleep(answerDelayMs)
+          val asked = (m["reminders"] as JsonArray).map { RingReminder(it.jsonObject.text("item")!!, it.jsonObject.text("at")!!) }
+          channel.send(buildJsonObject {
+            put("type", "check")
+            put("each", JsonArray(asked.map { JsonPrimitive(if (it in answered) "answered" else if (it in showing) "showing" else "not_showing") }))
+            put("in_use", inUse)
+          })
+        }
         "bye" -> return
         else -> return
       }
@@ -218,9 +254,9 @@ class FakeListener(keystore: InputStream, password: String = "made-up-test-only"
       put("yours", SyncMessages.cursor(yours))
       put("members_version", members.version)
       put("presence", buildJsonObject {
-        put("in_use", true)
-        put("idle_seconds", 12)
-        put("showing", JsonArray(emptyList()))
+        put("in_use", inUse)
+        put("idle_seconds", idleSeconds)
+        put("showing", JsonArray(showing.map { r -> buildJsonObject { put("item", r.item); put("at", r.at) } }))
       })
       put("sender", this@FakeListener.device)
       if (m.long("members_version")?.toInt() != members.version) put("members", members.toJson())
