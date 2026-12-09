@@ -166,9 +166,18 @@ object Migrations {
       }
     }
 
-  /** Version 9: how startable reminders were answered (reminder_answers), which the suggestion on To do learns from. */
-  val REMINDER_ANSWERS =
+  /**
+   * Version 9: work hours, one-off shifts and days off, tonight's check-offs, and the settings that sync with the PC
+   * (bedtime choices, working from home, hourly pay), with the PC's columns. All four sync.
+   */
+  val EVENING =
     object : Migration(8, 9) {
+      override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.evening.EveningTables.create(db)
+    }
+
+  /** Version 10: how startable reminders were answered (reminder_answers), which the suggestion on To do learns from. */
+  val REMINDER_ANSWERS =
+    object : Migration(9, 10) {
       override fun migrate(db: SupportSQLiteDatabase) {
         listOf(
             "CREATE TABLE IF NOT EXISTS `reminder_answers` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `answered_at` TEXT NOT NULL, " +
@@ -180,7 +189,7 @@ object Migrations {
       }
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, REMINDER_ANSWERS)
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS)
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =

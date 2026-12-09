@@ -56,9 +56,9 @@ Phase 3 is budget.
 | `dose_taken` | `dose_taken` | Yes | 2 | One per item and day: same item and day join (2.7). |
 | `reminder_answers` | find branch (`reminder_answers`) | Yes | 2 | Rows, added and rarely changed. `item_ref` becomes a uid; the phone keeps `item_id`. The phone learns the suggestion's hard times of day from them. The short-lived `not_now_declined` and `todo_suggestion_skipped` preferences stay on each device, as the PC keeps them. |
 | `feedback` | `feedback` | Yes | 2 | Rows, added and rarely changed. `item_ref` becomes a uid; the phone keeps it as `item_id`. |
-| `work_hours`, `work_dates` | not yet | Yes | 2 | |
-| `bedtime_marks` | not yet | Yes | 2 | One per morning and step: same pair joins. |
-| `preferences` (listed keys) | phone settings | Yes, per key | 2 | Only the keys in 1.8. |
+| `work_hours`, `work_dates` | `work_hours`, `work_dates` | Yes | 2 | Settings, Work hours on both. |
+| `bedtime_marks` | `bedtime_marks` | Yes | 2 | One per morning and step: same pair joins. |
+| `preferences` (listed keys) | `preferences` | Yes, per key | 2 | Only the keys in 1.8. The phone's table holds only those, each row's uid is `pref:<key>`, and its own device settings stay in SharedPreferences. |
 | Budget tables (1.9) | not yet | Yes | 3 | |
 | `captures`, `capture_progress` | | No | | Where typing came from on this PC. An item from another device gets a capture made here, already sorted, with origin `Sync`. |
 | `conversation` | | No | | Ask's chat on this PC. |
@@ -161,6 +161,8 @@ item isn't on.
 - **`dose_taken`**, **`bedtime_marks`**, **`reminder_answers`**, **`feedback`**, **`work_hours`**, **`work_dates`**:
   one group per column. Each gets a `uid` column.
 - **Preferences**: one record per listed key, with uid `pref:<key>` and one group, `value`.
+- **A table the phone gains later.** A record the phone held whole because it had no table for it is written into
+  that table at the next merge after an update brings one, so nothing has to be sent again.
 
 ### 1.5 Sync bookkeeping
 

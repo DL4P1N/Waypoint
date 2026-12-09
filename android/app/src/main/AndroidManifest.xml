@@ -119,6 +119,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".alarms.EveningReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".alarms.SystemEventsReceiver"
             android:exported="true">
             <intent-filter>
