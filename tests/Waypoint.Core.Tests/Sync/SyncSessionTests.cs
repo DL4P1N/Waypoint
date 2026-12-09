@@ -1,0 +1,144 @@
+using System.Text.Json.Nodes;
+using Waypoint.Core.Sync;
+using Waypoint.Core.Sync.Net;
+
+namespace Waypoint.Core.Tests;
+
+/// <summary>The session rules the shared vectors don't reach: the admin's member list, and staging one push at a time.</summary>
+public sealed class SyncSessionTests
+{
+    private const string Pc = SyncListenerTests.Pc;
+    private const string Phone = SyncListenerTests.Phone;
+    private const string Server = "5e5e5e5e5e5e40aa8b8b8b8b8b8b8b8b";
+    private static readonly byte[] ServerKey = Enumerable.Repeat((byte)7, 32).ToArray();
+
+    private static (SyncListenerState State, MemoryFeedStore Store, FakePresence Presence) Listener(string admin)
+    {
+        var store = new MemoryFeedStore(Server, "QEFCQ0RFRkdISUpLTE1OTw");
+        var presence = new FakePresence { IdleSeconds = 3 };
+        var members = new SyncMemberList(5, admin,
+        [
+            new SyncMember(Server, "Made up server", "server", null, ["UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM"], ["100.101.102.103"], 5281, false),
+            new SyncMember(Pc, "Desk PC", "pc", Base64Url.Encode(SyncCrypto.Verifier(ServerKey)), [], [], null, false),
+            new SyncMember(Phone, "Test phone", "phone", Base64Url.Encode(SyncCrypto.Verifier(SyncListenerTests.PhoneKey)), [], [], null, false),
+        ]);
+        var identity = new SyncIdentity(Server, "Made up server", "EBESExQVFhcYGRobHB0eHw", 5281, Server, members);
+        var state = new SyncListenerState(identity, null, store, presence, new SyncPairing(), new byte[32], FixedTime.AtMs(1796745900000));
+        return (state, store, presence);
+    }
+
+    private static SyncSession LoggedIn(SyncListenerState state, string device, byte[] key)
+    {
+        var session = new SyncSession(state);
+        var welcome = session.Handle(TestPhone.Hello(device, key, "UFFSU1RVVldYWVpbXF1eXw", 1796745900000, "", 0, state.Identity.Members.Version));
+        Assert.Equal("welcome", welcome.Answer!["type"]!.GetValue<string>());
+        return session;
+    }
+
+    private static JsonObject Item(string uid) => new()
+    {
+        ["t"] = "items",
+        ["u"] = uid,
+        ["born"] = "1796745600000-0000-77d0e1aa",
+        ["gone"] = null,
+        ["g"] = new JsonObject { ["kind"] = new JsonObject { ["s"] = "1796745600000-0000-77d0e1aa", ["v"] = new JsonObject { ["kind"] = "Task" } } },
+    };
+
+    [Fact]
+    public void TheAdminsNewerMemberListIsTaken()
+    {
+        var (state, _, _) = Listener(admin: Pc);
+        var session = LoggedIn(state, Pc, ServerKey);
+        var newer = state.Identity.Members.Without(Phone).ToJson();
+        JsonSame.Equal(new JsonObject { ["type"] = "ok" }, session.Handle(new JsonObject { ["type"] = "members", ["members"] = newer }).Answer);
+        Assert.True(state.Identity.Members.Find(Phone)!.Removed);
+        Assert.Equal(6, state.Identity.Members.Version);
+    }
+
+    [Fact]
+    public void APhoneCantChangeTheMemberList()
+    {
+        var (state, _, _) = Listener(admin: Pc);
+        var session = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        var step = session.Handle(new JsonObject { ["type"] = "members", ["members"] = state.Identity.Members.Without(Pc).ToJson() });
+        Assert.Null(step.Answer);
+        Assert.True(step.Close);
+        Assert.False(state.Identity.Members.Find(Pc)!.Removed);
+    }
+
+    [Fact]
+    public void ASecondSessionFromOneDeviceCantMixItsPagesIn()
+    {
+        var (state, store, _) = Listener(admin: Pc);
+        var first = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        var second = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        Assert.Equal("took", first.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000001")], 1, more: true)).Answer!["type"]!.GetValue<string>());
+
+        var step = second.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000002")], 1, more: false));
+        Assert.True(step.Close);
+        Assert.Empty(store.Merged);
+
+        // A ring in the middle shows its card but leaves the half-staged push alone.
+        var ask = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        var rang = ask.Handle(new JsonObject
+        {
+            ["type"] = "ring",
+            ["reminders"] = new JsonArray(new JsonObject { ["item"] = "1a000000-0000-4000-8000-000000000003", ["at"] = "2026-12-08T16:00:00", ["record"] = Item("1a000000-0000-4000-8000-000000000003") }),
+        });
+        Assert.Equal("pc", rang.Answer!["answer"]!.GetValue<string>());
+        Assert.Empty(store.Merged);
+
+        var last = first.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000004")], 2, more: false));
+        JsonSame.Equal(new JsonObject { ["type"] = "took", ["through"] = 2, ["merged"] = 2 }, last.Answer);
+
+        // Once it's merged, a ring's record is taken in, and the cursor stays where the push left it.
+        var again = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        again.Handle(new JsonObject
+        {
+            ["type"] = "ring",
+            ["reminders"] = new JsonArray(new JsonObject { ["item"] = "1a000000-0000-4000-8000-000000000003", ["at"] = "2026-12-08T16:00:00", ["record"] = Item("1a000000-0000-4000-8000-000000000003") }),
+        });
+        Assert.Equal(3, store.Merged.Count);
+        Assert.Equal(new SyncCursor("UFFSU1RVVldYWVpbXF1eXw", 2), store.CursorFor(Phone));
+    }
+
+    [Fact]
+    public void ASessionThatEndsMidPushMergesNothingAndFreesTheDevice()
+    {
+        var (state, store, _) = Listener(admin: Pc);
+        var first = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        first.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000001")], 1, more: true));
+        first.End();
+
+        var second = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        JsonSame.Equal(new JsonObject { ["type"] = "took", ["through"] = 1, ["merged"] = 0 },
+            second.Handle(TestPhone.Push([], 1, more: false)).Answer);
+        Assert.Empty(store.Merged);
+    }
+
+    [Fact]
+    public void LoginWaitsAfterTenFailuresInAMinute()
+    {
+        var time = FixedTime.AtMs(1796745900000);
+        var waits = new LoginWaits(time);
+        var address = System.Net.IPAddress.Parse("192.168.1.50");
+        for (var i = 0; i < 9; i++)
+        {
+            waits.Failed(address);
+        }
+
+        Assert.False(waits.IsWaiting(address));
+        time.Now += TimeSpan.FromSeconds(61);
+        waits.Failed(address);
+        Assert.False(waits.IsWaiting(address));
+        for (var i = 0; i < 9; i++)
+        {
+            waits.Failed(address);
+        }
+
+        Assert.True(waits.IsWaiting(address));
+        Assert.False(waits.IsWaiting(System.Net.IPAddress.Parse("192.168.1.51")));
+        time.Now += LoginWaits.Wait;
+        Assert.False(waits.IsWaiting(address));
+    }
+}
