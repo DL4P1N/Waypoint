@@ -48,6 +48,12 @@ public sealed class PcSyncStore : ISyncStore
     /// <summary>The kind of the device a stamp's 8 hex characters name (pc, phone, server), for a note copy's title.</summary>
     public Func<string, string?> DeviceKind { get; set; }
 
+    /// <summary>
+    /// Hears of each record a merge skipped or left waiting in sync_held, by table and uid only, so nothing of the
+    /// person's reaches the log.
+    /// </summary>
+    public Action<string>? Log { get; set; }
+
     /// <summary>table/uid of the records the last merge left different from what the peer sent, so they go back to it.</summary>
     public IReadOnlyList<string> LastSendBack { get; private set; } = [];
 
@@ -88,7 +94,7 @@ public sealed class PcSyncStore : ISyncStore
 
         // A record sent twice in one session counts once, as its latest copy.
         var latest = records.GroupBy(record => (record.Table, record.Uid)).Select(group => group.Last()).ToList();
-        var outcome = _database.MergeSync(peer, latest, now.ToUnixTimeMilliseconds(), DeviceKind, _zone);
+        var outcome = _database.MergeSync(peer, latest, now.ToUnixTimeMilliseconds(), DeviceKind, _zone, Log);
         if (outcome.Refused is not null)
         {
             return new SyncMergeResult(0, [], outcome.Refused);

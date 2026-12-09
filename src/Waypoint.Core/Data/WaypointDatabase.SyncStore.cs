@@ -32,21 +32,38 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Merges records from a peer in one write: the clock is read, the merge decides, and its outcome lands, or none
-    /// of it does. A refused merge changes nothing.
+    /// of it does. A refused merge changes nothing. A record this PC can't write waits in sync_held, or is skipped
+    /// when it can't be read, and the rest still lands; <paramref name="log"/> hears of each, by table and uid only.
     /// </summary>
-    internal MergeOutcome MergeSync(string peer, IReadOnlyList<SyncRecord> incoming, long nowMs, Func<string, string?> deviceKind, TimeZoneInfo zone)
+    internal MergeOutcome MergeSync(string peer, IReadOnlyList<SyncRecord> incoming, long nowMs, Func<string, string?> deviceKind, TimeZoneInfo zone, Action<string>? log = null)
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
-        var outcome = new SyncMerger(MergeProfile.Pc(Sync), new PcMergeSource(connection), peer, deviceKind)
+        var outcome = new SyncMerger(MergeProfile.Pc(Sync), new PcMergeSource(connection), peer, deviceKind) { Log = log }
             .Merge(incoming, ReadSyncClock(connection).Clock, nowMs);
-        if (outcome.Refused is null)
+        if (outcome.Refused is not null)
         {
-            ApplySyncOutcome(connection, outcome, zone);
-            transaction.Commit();
+            return outcome;
         }
 
-        return outcome;
+        var left = ApplySyncOutcome(connection, outcome, zone, log);
+        transaction.Commit();
+        if (left.Count == 0)
+        {
+            return outcome;
+        }
+
+        return new MergeOutcome
+        {
+            Clock = outcome.Clock,
+            Before = outcome.Before,
+            After = outcome.After.ToDictionary(pair => pair.Key, pair => left.ContainsKey(pair.Key) ? null : pair.Value, StringComparer.Ordinal),
+            HeldPut = outcome.HeldPut,
+            HeldRemoved = outcome.HeldRemoved,
+            SendBack = outcome.SendBack.Where(key => !left.ContainsKey(key)).ToList(),
+            Written = outcome.Written.Where(key => !left.ContainsKey(key)).ToList(),
+            Merged = outcome.Merged,
+        };
     }
 
     internal MergeRecord? ReadSyncRecord(string table, string uid)

@@ -317,38 +317,100 @@ public sealed partial class WaypointDatabase
     /// <summary>
     /// Writes a merge's outcome in the caller's write, with the triggers quiet: rows in parent order, references once
     /// everything is in, deletes children first, then sync_rows, sync_fields, sync_held and the clock.
+    /// One record this PC can't write never stops the rest (docs/sync-design.md 2.6): the write goes back to before it,
+    /// and that record, with anything that points at it, waits in sync_held with its stamps and is tried again after
+    /// each merge. One with a value that can't be read is skipped. Each is logged by table and uid only.
     /// </summary>
-    internal static void ApplySyncOutcome(SqliteConnection connection, MergeOutcome outcome, TimeZoneInfo zone)
+    /// <returns>table/uid of each record left out, with what it waits for, or null when it was skipped.</returns>
+    internal static Dictionary<string, string?> ApplySyncOutcome(SqliteConnection connection, MergeOutcome outcome, TimeZoneInfo zone, Action<string>? log = null)
+    {
+        var left = new Dictionary<string, string?>(StringComparer.Ordinal);
+        while (true)
+        {
+            RunSql(connection, "SAVEPOINT sync_apply");
+            try
+            {
+                ApplyOnce(connection, outcome, zone, left);
+                RunSql(connection, "RELEASE sync_apply");
+                return left;
+            }
+            catch (SyncWriteFailed failed) when (!left.ContainsKey(failed.Key))
+            {
+                // Every pass leaves out one more record, so this ends.
+                RunSql(connection, "ROLLBACK TO sync_apply; RELEASE sync_apply");
+                left[failed.Key] = failed.WaitingFor;
+                var slash = failed.Key.IndexOf('/', StringComparison.Ordinal);
+                var named = SyncValues.ForLog(failed.Key[..slash], failed.Key[(slash + 1)..]);
+                log?.Invoke(failed.WaitingFor is null
+                    ? $"Sync skipped a record from another device ({named}), since it has {failed.Why}."
+                    : $"Sync couldn't write a record from another device here yet ({named}, {failed.Why}), so it waits and is tried again after each merge.");
+            }
+        }
+    }
+
+    /// <summary>A record this PC couldn't write: what it waits for (null when it's skipped), and why, without its values.</summary>
+    private sealed class SyncWriteFailed(string key, string? waitingFor, string why) : Exception(why)
+    {
+        public string Key { get; } = key;
+        public string? WaitingFor { get; } = waitingFor;
+        public string Why { get; } = why;
+    }
+
+    /// <summary>Runs one record's write, turning a failure that's about that record into <see cref="SyncWriteFailed"/>.</summary>
+    private static void Guarded(string key, Action write)
+    {
+        try
+        {
+            write();
+        }
+        catch (SqliteException exception) when (exception.SqliteErrorCode is 19 or 20)
+        {
+            // A constraint or a type this table won't take: the record may fit once more of it, or its parent, comes.
+            throw new SyncWriteFailed(key, SyncWriteWaiting + exception.SqliteErrorCode, $"SQLite error {exception.SqliteErrorCode}");
+        }
+        catch (Exception exception) when (exception is FormatException or InvalidOperationException or ArgumentException or OverflowException
+            or KeyNotFoundException or System.Text.Json.JsonException)
+        {
+            throw new SyncWriteFailed(key, null, "a value that can't be read");
+        }
+    }
+
+    /// <summary>sync_held's waiting_for for a record this PC couldn't write: write:&lt;SQLite error code&gt;.</summary>
+    internal const string SyncWriteWaiting = "write:";
+
+    private static void ApplyOnce(SqliteConnection connection, MergeOutcome outcome, TimeZoneInfo zone, Dictionary<string, string?> left)
     {
         RunSql(connection, "UPDATE sync_clock SET applying = 1");
         var written = outcome.Written.ToHashSet(StringComparer.Ordinal);
-        var changes = outcome.After
+        var all = outcome.After
             .Where(pair => pair.Value is not null)
             .Select(pair => (Key: pair.Key, After: pair.Value!, Before: outcome.Before.GetValueOrDefault(pair.Key)))
             .OrderBy(change => Sync.Order(change.After.Table))
             .ThenBy(change => change.After.Uid, StringComparer.Ordinal)
             .ToList();
+        LeaveOutChildren(all.Where(change => written.Contains(change.Key)).Select(change => change.After).ToList(), left);
+        var changes = all.Where(change => !left.ContainsKey(change.Key)).ToList();
 
         // Rows on their way out give up their key first, so a joined record can take its name.
         foreach (var (key, after, before) in changes.Where(change => written.Contains(change.Key) && !change.After.Live))
         {
-            ParkKey(connection, after.Table, after.Uid);
+            Guarded(key, () => ParkKey(connection, after.Table, after.Uid));
         }
 
         var unresolved = new List<(MergeRecord Record, SyncFieldSpec Field)>();
         foreach (var (key, after, before) in changes.Where(change => written.Contains(change.Key) && change.After.Live))
         {
-            WriteRow(connection, after, zone, unresolved);
+            Guarded(key, () => WriteRow(connection, after, zone, unresolved));
         }
 
         foreach (var (record, field) in unresolved)
         {
-            WriteReference(connection, record, field);
+            Guarded(record.Key, () => WriteReference(connection, record, field));
         }
 
         foreach (var (key, after, before) in changes.Where(change => written.Contains(change.Key) && !change.After.Live).Reverse())
         {
-            DeleteRow(connection, after.Table, after.Uid);
+            Guarded(key, () => DeleteRow(connection, after.Table, after.Uid));
         }
 
         var clock = ReadSyncClock(connection);
@@ -379,7 +441,10 @@ public sealed partial class WaypointDatabase
             remove.ExecuteNonQuery();
         }
 
-        foreach (var held in outcome.HeldPut.Values)
+        // A record left out keeps the merge's result, stamps and all, so a later copy still wins or loses by them.
+        var waiting = all.Where(change => left.GetValueOrDefault(change.Key) is not null)
+            .Select(change => new HeldRecord(change.After.Table, change.After.Uid, left[change.Key], change.After.ToRecord(), change.After.Via ?? change.Before?.Via));
+        foreach (var held in outcome.HeldPut.Values.Where(held => !left.ContainsKey(held.Key)).Concat(waiting))
         {
             var json = SyncJson.ToJson(held.Record);
             if (held.Via is not null)
@@ -404,6 +469,33 @@ public sealed partial class WaypointDatabase
             save.Parameters.AddWithValue("$counter", wall == outcome.Clock.Wall ? outcome.Clock.Counter : clock.Clock.Counter);
             save.Parameters.AddWithValue("$seq", seq);
             save.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// Live records that point at a record left out are left out too, waiting for it, so none is written with its
+    /// link lost. A record that points at one that does, in turn, waits as well.
+    /// </summary>
+    private static void LeaveOutChildren(List<MergeRecord> records, Dictionary<string, string?> left)
+    {
+        var changed = left.Count > 0;
+        while (changed)
+        {
+            changed = false;
+            foreach (var record in records.Where(record => record.Live && !left.ContainsKey(record.Key)))
+            {
+                var spec = Sync.Table(record.Table)!;
+                foreach (var (_, field) in spec.AllFields().Where(pair => pair.Field.IsReference && pair.Field.Name != "undoes"))
+                {
+                    if (record.Text(field.Name) is { } target
+                        && field.TargetTables(name => record.Text(name) ?? DefaultText(record.Table, name)).Any(table => left.ContainsKey(SyncMerger.KeyOf(table, target))))
+                    {
+                        left[record.Key] = target;
+                        changed = true;
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -511,6 +603,11 @@ public sealed partial class WaypointDatabase
                         else if (ResolveReference(connection, record, field, node.GetValue<string>()) is { } resolved)
                         {
                             columns[field.Pc.Column!] = resolved;
+                        }
+                        else if (field.Required)
+                        {
+                            // A row can't go in without it, so it waits for its parent rather than failing the write.
+                            throw new SyncWriteFailed(record.Key, node.GetValue<string>(), "its parent isn't here");
                         }
                         else
                         {
@@ -656,7 +753,13 @@ public sealed partial class WaypointDatabase
     private static void WriteReference(SqliteConnection connection, MergeRecord record, SyncFieldSpec field)
     {
         var spec = Sync.Table(record.Table)!;
-        var resolved = record.Text(field.Name) is { } uid ? ResolveReference(connection, record, field, uid) : null;
+        var uid = record.Text(field.Name);
+        var resolved = uid is not null ? ResolveReference(connection, record, field, uid) : null;
+        if (resolved is null && uid is not null && field.Required)
+        {
+            throw new SyncWriteFailed(record.Key, uid, "its parent isn't here");
+        }
+
         using var command = connection.CreateCommand();
         command.CommandText = $"UPDATE {spec.Pc} SET {field.Pc.Column} = $value WHERE {spec.PcUidColumn} = $uid";
         command.Parameters.AddWithValue("$value", resolved ?? DBNull.Value);

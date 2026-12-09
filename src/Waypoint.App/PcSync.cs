@@ -269,7 +269,7 @@ internal sealed class PcSync : IAsyncDisposable
 
     private void Open(string device, string name)
     {
-        var store = new PcSyncStore(_database, device, Path.Combine(_folder, CursorFile));
+        var store = new PcSyncStore(_database, device, Path.Combine(_folder, CursorFile)) { Log = _log };
         var service = SyncService.Open(_folder, _keys(), store, _presence, name, log: _log);
         store.Changed += (_, change) => _post(() => Merged?.Invoke(change));
         _store = store;
