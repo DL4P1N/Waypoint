@@ -280,8 +280,10 @@ class ScheduleRepository(
   fun observeOccurrences(first: LocalDate, last: LocalDate): Flow<List<StoredOccurrence>> =
     db.calendars().observeBetween(first.toString(), last.toString()).map { rows -> rows.map { it.toStored() } }
 
-  suspend fun setDone(occurrence: StoredOccurrence, done: Boolean) {
-    db.calendars().setDone(occurrence.id, done, if (done) moment() else null)
+  suspend fun setDone(occurrence: StoredOccurrence, done: Boolean) = setDone(occurrence.id, done)
+
+  suspend fun setDone(occurrenceId: Long, done: Boolean) {
+    db.calendars().setDone(occurrenceId, done, if (done) moment() else null)
   }
 
   /**
