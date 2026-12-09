@@ -20,7 +20,10 @@ public sealed class BudgetVectorsTests
 {
     private static readonly JsonSerializerOptions Written = new() { WriteIndented = false, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>The phone has no bank profiles: no wording ties checking rows to savings or the brokerage, which it calls "brokerage".</summary>
+    /// <summary>
+    /// A phone that hasn't been sent the PC's bank profiles: no wording ties checking rows to savings or the brokerage,
+    /// which it calls "brokerage". A case with its own profiles is read with those, as the PC's file gives them.
+    /// </summary>
     private static BankProfiles PhoneProfiles => new()
     {
         Checking = new CheckingProfile { SavingsDescriptors = [] },
@@ -38,12 +41,12 @@ public sealed class BudgetVectorsTests
         CultureInfo.CurrentCulture = new CultureInfo("en-US");
         try
         {
-            using var profiles = BankProfiles.Use(PhoneProfiles);
             var actuals = new JsonObject();
             var failures = new List<string>();
             foreach (var testCase in cases)
             {
                 var name = testCase!["name"]!.GetValue<string>();
+                using var profiles = BankProfiles.Use(testCase["profiles"] is { } document ? BankProfiles.Parse(document.GetValue<string>()) : PhoneProfiles);
                 var actual = Run(testCase);
                 actuals[name] = actual.DeepClone();
                 var expected = testCase["expected"]!.AsObject();

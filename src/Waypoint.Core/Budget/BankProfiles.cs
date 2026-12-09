@@ -63,6 +63,9 @@ public sealed class BankProfiles
         return profiles;
     }
 
+    /// <summary>Uses these profiles from now on, for a file that changed while Waypoint runs (<see cref="BankProfilesSync"/>).</summary>
+    internal static void Adopt(BankProfiles profiles) => Volatile.Write(ref _loaded, profiles);
+
     /// <summary>Profiles from JSON. Anything left out keeps its built-in value. Comments and trailing commas are allowed.</summary>
     public static BankProfiles Parse(string json)
     {

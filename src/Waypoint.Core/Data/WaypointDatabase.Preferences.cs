@@ -18,6 +18,15 @@ public sealed partial class WaypointDatabase : IPreferences
         WritePreference(connection, key, value);
     }
 
+    public void DeletePreference(string key)
+    {
+        using var lease = ConnectForWrite(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM preferences WHERE key = $key";
+        command.Parameters.AddWithValue("$key", key);
+        command.ExecuteNonQuery();
+    }
+
     /// <summary>Sets several preferences in one write, for values that only make sense together.</summary>
     public void SetPreferences(params (string Key, string Value)[] values)
     {

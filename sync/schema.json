@@ -420,13 +420,14 @@
       "pc": "preferences",
       "android": "preferences",
       "uid": { "pc": { "from": "key", "form": "pref:<key>" }, "android": "uid" },
-      "only_keys": ["class_schedule", "bedtime_choices", "work_commute_minutes", "hourly_rate", "wait_hours", "monthly_budget_cents", "savings_goal_cents", "savings_goal_by", "savings_goal_set_on", "savings_goal_start_cents"],
-      "never_keys": { "teller_setup": "bank sync's setup stays on the device that fetches from the bank (docs/sync-design.md 1.9)", "pay_proposal": "pay dates read from a file on this PC, waiting for a yes here" },
+      "only_keys": ["class_schedule", "bedtime_choices", "work_commute_minutes", "hourly_rate", "wait_hours", "monthly_budget_cents", "savings_goal_cents", "savings_goal_by", "savings_goal_set_on", "savings_goal_start_cents", "bank_profiles"],
+      "never_keys": { "teller_setup": "bank sync's setup stays on the device that fetches from the bank (docs/sync-design.md 1.9)", "pay_proposal": "pay dates read from a file on this PC, waiting for a yes here", "bank_profiles_copied": "the hash of the bank-profiles.json text this PC last copied into bank_profiles, so only its own file's changes are sent" },
+      "android_private": { "pref:bank_profiles": "the bank names and statement wording are kept apart from the database, in bank_profiles.xml, which Android's backups leave out, as calendar links are" },
       "groups": [
         { "name": "value", "fields": [ { "name": "value", "type": "text", "required": true } ] }
       ],
       "never_sent": { "pc": ["key"], "android": ["id", "changed_at"] },
-      "note": "The phone keeps these rows in its own preferences table, with the uid pref:<key> itself as the row's uid, and only the listed keys. Settings that stay on one device are never in it. Phase 3 added monthly_budget_cents and the savings_goal_ keys, which the phone's Budget reads there."
+      "note": "The phone keeps these rows in its own preferences table, with the uid pref:<key> itself as the row's uid, and only the listed keys. Settings that stay on one device are never in it. Phase 3 added monthly_budget_cents and the savings_goal_ keys, which the phone's Budget reads there. bank_profiles is the text of bank-profiles.json on the PC, which owns it: the PC copies the file in when it changes and never writes the file from sync, and the phone only reads it (docs/sync-design.md 1.9). A uid in android_private isn't a row of the phone's table: the phone keeps that record's values in app-private storage instead, with only its stamps in the database."
     },
     {
       "name": "budget_categories",

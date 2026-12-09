@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using Waypoint.Core.Budget;
 using Waypoint.Core.Data;
 using Waypoint.Core.Schedule;
 using Waypoint.Core.Sync;
@@ -41,6 +42,7 @@ internal sealed class PcSync : IAsyncDisposable
     private readonly object _gate = new();
     private SyncService? _service;
     private PcSyncStore? _store;
+    private FileSystemWatcher? _profilesWatcher;
     private string? _typedFind;
     private bool _pairing;
 
@@ -113,6 +115,7 @@ internal sealed class PcSync : IAsyncDisposable
         }
 
         StartedOverOnOpen = _keys().Load() is null;
+        CopyBankProfiles();
         Open(identity.Device, identity.Name);
         if (StartedOverOnOpen)
         {
@@ -135,6 +138,7 @@ internal sealed class PcSync : IAsyncDisposable
         }
 
         SyncSettingsCopy.Copy(_database, classesInUse, fileBedtime);
+        CopyBankProfiles();
         Open(SyncCrypto.NewDeviceId(), CleanName(name) ?? DefaultName);
     }
 
@@ -253,6 +257,7 @@ internal sealed class PcSync : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _profilesWatcher?.Dispose();
         _advertiser.Dispose();
         if (_service is { } service)
         {
@@ -275,6 +280,47 @@ internal sealed class PcSync : IAsyncDisposable
         _store = store;
         _service = service;
         Hook(service);
+        WatchBankProfiles();
+    }
+
+    /// <summary>
+    /// Copies bank-profiles.json into the synced preference the phone reads, when it changed (docs/sync-design.md 1.9).
+    /// The file here is the source, and is never written from sync.
+    /// </summary>
+    internal void CopyBankProfiles()
+    {
+        try
+        {
+            if (BankProfilesSync.Copy(_database, _folder) is { } said)
+            {
+                _log(said);
+            }
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException exception)
+        {
+            _log($"The bank profiles couldn't be copied for the phone: {exception.Message}");
+        }
+    }
+
+    /// <summary>Follows edits to bank-profiles.json while sync is on, so the phone gets them without a restart.</summary>
+    private void WatchBankProfiles()
+    {
+        if (_profilesWatcher is not null || !Directory.Exists(_folder))
+        {
+            return;
+        }
+
+        var watcher = new FileSystemWatcher(_folder, Waypoint.Core.Budget.BankProfiles.FileName)
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.CreationTime,
+        };
+        FileSystemEventHandler changed = (_, _) => _post(CopyBankProfiles);
+        watcher.Changed += changed;
+        watcher.Created += changed;
+        watcher.Deleted += changed;
+        watcher.Renamed += (_, _) => _post(CopyBankProfiles);
+        watcher.EnableRaisingEvents = true;
+        _profilesWatcher = watcher;
     }
 
     /// <summary>Follows the service's events, which keep coming through after Start over.</summary>
