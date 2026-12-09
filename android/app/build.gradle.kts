@@ -160,6 +160,9 @@ val copySyncSchema =
 
 androidComponents { onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copySyncSchema, CopySyncSchema::outputDir) } }
 
-// The quick-capture cases are shared with the PC at the repo root, outside android/. The JVM tests read them there,
-// so a change to them reruns the tests.
-tasks.withType<Test>().configureEach { inputs.dir(rootDir.resolve("../tests/vectors").normalize()).withPathSensitivity(PathSensitivity.RELATIVE) }
+// The quick-capture and budget cases are shared with the PC at the repo root, outside android/. The JVM tests read
+// them there, so a change to them reruns the tests.
+tasks.withType<Test>().configureEach {
+  inputs.dir(rootDir.resolve("../tests/vectors").normalize()).withPathSensitivity(PathSensitivity.RELATIVE)
+  inputs.dir(rootDir.resolve("../shared/budget").normalize()).withPathSensitivity(PathSensitivity.RELATIVE)
+}

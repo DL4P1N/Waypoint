@@ -1,0 +1,7544 @@
+{
+ "about": [
+  "Shared budget cases: the PC's BudgetPage.Read (src/Waypoint.Core/Remote/BudgetContracts.cs) and the phone's BudgetPage.read",
+  "(android/.../core/budget/BudgetPage.kt) both read each case's rows and must give its expected values.",
+  "tables: rows per PC table, with the PC's column names, as the database keeps them. Purchases and to-dos are items rows;",
+  "an items row also carries its capture: account (the capture text after 'Imported: ', null when typed) and created_at.",
+  "Moments (created_at, added_at, set_at) are local wall time. The PC test writes created_at and set_at as the machine's",
+  "DateTimeOffset, as the PC stores them; the phone test turns set_at into an offset in its own zone.",
+  "import_matches point at items by id; on the phone each item's uid is 'item-<id>'.",
+  "today and month are what Read is asked for. Neither is the real today, so the wait list is read as of today's midnight.",
+  "searches are run through SearchPurchases (PC) and PurchaseSearch.search (phone), limit 50.",
+  "expected: sections are {title, rows}, a row is [label, value, flagged, note]; a purchase row is",
+  "[date, title, amount_cents, category, one_off, reimbursed_cents, source, at]. The phone has no bank profiles, so the PC",
+  "test runs with checking and brokerage wording turned off and the brokerage named 'brokerage', which the phone also says.",
+  "All names, places and amounts are made up."
+ ],
+ "cases": [
+  {
+   "name": "no_monthly_budget",
+   "about": "Typed purchases, a weekly and a monthly cap, a category with no cap, a purchase with no date. No monthly budget, so no safe to spend.",
+   "today": "2026-03-11",
+   "month": "2026-03-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 40000,
+      "period": "Week",
+      "position": 1
+     },
+     {
+      "name": "Fun",
+      "monthly_cents": 10000,
+      "period": "Month",
+      "position": 2
+     },
+     {
+      "name": "Gifts",
+      "monthly_cents": null,
+      "period": "Month",
+      "position": 3
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-03-09",
+      "amount_cents": 4500,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-09T18:20:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-03-11",
+      "amount_cents": 650,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-11T08:05:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Expense",
+      "title": "Lantern Books",
+      "due_date": "2026-03-02",
+      "amount_cents": 2200,
+      "category": "Gifts",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-03T10:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Expense",
+      "title": "Bus pass",
+      "due_date": null,
+      "amount_cents": 3000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-05T07:30:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {}
+   },
+   "searches": [
+    "coffee",
+    "bus",
+    "pinecrest groceries",
+    "pinecrest fun"
+   ],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$48.00 left this week  ·  $93.50 left this month",
+    "left_this_week": 4800,
+    "left_this_month": 9350,
+    "categories": [
+     [
+      "Groceries",
+      40000,
+      "Week"
+     ],
+     [
+      "Fun",
+      10000,
+      "Month"
+     ],
+     [
+      "Gifts",
+      null,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 4500,
+      "week_cap": 9300,
+      "week_cents": 4500,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-03-09",
+        "Pinecrest Grocer",
+        4500,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:20:00"
+       ]
+      ]
+     },
+     {
+      "name": "Fun",
+      "cap": 10000,
+      "month_cents": 650,
+      "week_cap": null,
+      "week_cents": 650,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-03-11",
+        "Bluebird Coffee",
+        650,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "08:05:00"
+       ]
+      ]
+     },
+     {
+      "name": "Gifts",
+      "cap": null,
+      "month_cents": 2200,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-03-02",
+        "Lantern Books",
+        2200,
+        "Gifts",
+        false,
+        0,
+        "Typed",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Buffer",
+      "cap": null,
+      "month_cents": 3000,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-03-05",
+        "Bus pass",
+        3000,
+        "Buffer",
+        false,
+        0,
+        "Typed",
+        "07:30:00"
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 4500,
+      "week_cap": 9300,
+      "week_cents": 4500,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-03-09",
+        "Pinecrest Grocer",
+        4500,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:20:00"
+       ]
+      ]
+     },
+     {
+      "name": "Fun",
+      "cap": 10000,
+      "month_cents": 650,
+      "week_cap": null,
+      "week_cents": 650,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-03-11",
+        "Bluebird Coffee",
+        650,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "08:05:00"
+       ]
+      ]
+     },
+     {
+      "name": "Gifts",
+      "cap": null,
+      "month_cents": 2200,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-03-02",
+        "Lantern Books",
+        2200,
+        "Gifts",
+        false,
+        0,
+        "Typed",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Buffer",
+      "cap": null,
+      "month_cents": 3000,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-03-05",
+        "Bus pass",
+        3000,
+        "Buffer",
+        false,
+        0,
+        "Typed",
+        "07:30:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": [
+       [
+        "Groceries",
+        "$45.00 of $93.00, $48.00 left",
+        false,
+        "Groceries is -$48.00 over this week's $93.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Fun",
+        "$6.50 of $100.00, $93.50 left",
+        false,
+        "Fun is -$93.50 over this month's $100.00 budget."
+       ],
+       [
+        "Gifts",
+        "$22.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Pinecrest Grocer",
+       "$45.00",
+       false,
+       null
+      ],
+      [
+       "Bus pass",
+       "$30.00",
+       false,
+       null
+      ],
+      [
+       "Lantern Books",
+       "$22.00",
+       false,
+       null
+      ],
+      [
+       "Bluebird Coffee",
+       "$6.50",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN MARCH SO FAR",
+      "rows": [
+       [
+        "Groceries",
+        "$45.00  (February $0.00)",
+        false,
+        null
+       ],
+       [
+        "Fun",
+        "$6.50  (February $0.00)",
+        false,
+        null
+       ],
+       [
+        "Gifts",
+        "$22.00  (February $0.00)",
+        false,
+        null
+       ],
+       [
+        "Buffer",
+        "$30.00  (February $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$103.50  (February $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [
+     {
+      "query": "coffee",
+      "rows": [
+       [
+        "2026-03-11",
+        "Bluebird Coffee",
+        650,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "08:05:00"
+       ]
+      ]
+     },
+     {
+      "query": "bus",
+      "rows": [
+       [
+        "2026-03-05",
+        "Bus pass",
+        3000,
+        "Buffer",
+        false,
+        0,
+        "Typed",
+        "07:30:00"
+       ]
+      ]
+     },
+     {
+      "query": "pinecrest groceries",
+      "rows": [
+       [
+        "2026-03-09",
+        "Pinecrest Grocer",
+        4500,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:20:00"
+       ]
+      ]
+     },
+     {
+      "query": "pinecrest fun",
+      "rows": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "weekly_caps_across_a_month_boundary",
+   "about": "A week that starts in March, read on April 2 for the March page. A $286.00 weekly cap, which the PC's decimal math makes $67.00 a week. One-off, repaid, canceled and uncategorized purchases, and a card's balance on March 31.",
+   "today": "2026-04-02",
+   "month": "2026-03-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 28600,
+      "period": "Week",
+      "position": 1
+     },
+     {
+      "name": "Meals out",
+      "monthly_cents": 20000,
+      "period": "Week",
+      "position": 2
+     },
+     {
+      "name": "Fun",
+      "monthly_cents": 10000,
+      "period": "Month",
+      "position": 3
+     },
+     {
+      "name": "Household",
+      "monthly_cents": 15000,
+      "period": "Month",
+      "position": 4
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Maple Card",
+      "kind": "Card",
+      "balance_cents": 12000,
+      "updated_on": "2026-03-25",
+      "limit_cents": 100000,
+      "close_day": 28,
+      "autopay_day": 20,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "Concert tickets",
+      "due_date": "2026-03-10",
+      "amount_cents": 9000,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-10T19:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "TOOL RENTAL 0042",
+      "due_date": "2026-03-15",
+      "amount_cents": 12000,
+      "category": "Household",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Maple Card|2026-03-15|TOOL RENTAL 0042|12000|1",
+      "account": "Maple Card",
+      "created_at": "2026-03-16T06:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-03-28",
+      "amount_cents": 6000,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-28T11:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-03-30",
+      "amount_cents": 4000,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-30T17:10:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 5,
+      "kind": "Expense",
+      "title": "OAK STREET DINER",
+      "due_date": "2026-03-31",
+      "amount_cents": 2500,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Maple Card|2026-03-31|OAK STREET DINER|2500|1",
+      "account": "Maple Card",
+      "created_at": "2026-04-01T09:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 6,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-04-01",
+      "amount_cents": 700,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-01T07:45:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 7,
+      "kind": "Expense",
+      "title": "Lantern Books",
+      "due_date": "2026-04-01",
+      "amount_cents": 3500,
+      "category": "Fun",
+      "one_off": 1,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-01T12:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 8,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-04-02",
+      "amount_cents": 5000,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 2000,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-02T09:30:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 9,
+      "kind": "Expense",
+      "title": "Hardware Depot",
+      "due_date": "2026-04-02",
+      "amount_cents": 8000,
+      "category": "Household",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-02T10:00:00",
+      "canceled": 1,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 10,
+      "kind": "Expense",
+      "title": "Sunrise Bagels",
+      "due_date": "2026-04-02",
+      "amount_cents": 900,
+      "category": "",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-02T08:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "card_payments": [
+     {
+      "import_key": "Maple Card|2026-03-27|PAYMENT THANK YOU|5000|1",
+      "account": "Maple Card",
+      "paid_on": "2026-03-27",
+      "cents": 5000
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "50000"
+    }
+   },
+   "searches": [
+    "coffee",
+    "groceries",
+    "oak diner",
+    "uncategorized",
+    "hardware"
+   ],
+   "expected": {
+    "safe_to_spend": 0,
+    "safe_to_spend_reason": "$39.00 spent today, more than today's $17.00 share of the month.",
+    "hero_note": "$15.00 left this week  ·  $250.00 left this month",
+    "left_this_week": 1500,
+    "left_this_month": 25000,
+    "categories": [
+     [
+      "Groceries",
+      28600,
+      "Week"
+     ],
+     [
+      "Meals out",
+      20000,
+      "Week"
+     ],
+     [
+      "Fun",
+      10000,
+      "Month"
+     ],
+     [
+      "Household",
+      15000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 28600,
+      "month_cents": 10000,
+      "week_cap": null,
+      "week_cents": null,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-03-28",
+        "Pinecrest Grocer",
+        6000,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "11:00:00"
+       ],
+       [
+        "2026-03-30",
+        "Riverbend Market",
+        4000,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "17:10:00"
+       ]
+      ]
+     },
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 2500,
+      "week_cap": null,
+      "week_cents": null,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-03-31",
+        "OAK STREET DINER",
+        2500,
+        "Meals out",
+        false,
+        0,
+        "Maple Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Fun",
+      "cap": 10000,
+      "month_cents": 9000,
+      "week_cap": null,
+      "week_cents": null,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-03-10",
+        "Concert tickets",
+        9000,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "19:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Household",
+      "cap": 15000,
+      "month_cents": 12000,
+      "week_cap": null,
+      "week_cents": null,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-03-15",
+        "TOOL RENTAL 0042",
+        12000,
+        "Household",
+        false,
+        0,
+        "Maple Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Uncategorized",
+      "cap": null,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": null,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 28600,
+      "month_cents": 3000,
+      "week_cap": 6700,
+      "week_cents": 7000,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-04-02",
+        "Pinecrest Grocer",
+        5000,
+        "Groceries",
+        false,
+        2000,
+        "Typed",
+        "09:30:00"
+       ]
+      ]
+     },
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 700,
+      "week_cap": 4700,
+      "week_cents": 3200,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-04-01",
+        "Bluebird Coffee",
+        700,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "07:45:00"
+       ]
+      ]
+     },
+     {
+      "name": "Fun",
+      "cap": 10000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-04-01",
+        "Lantern Books",
+        3500,
+        "Fun",
+        true,
+        0,
+        "Typed",
+        "12:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Household",
+      "cap": 15000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     },
+     {
+      "name": "Uncategorized",
+      "cap": null,
+      "month_cents": 900,
+      "week_cap": null,
+      "week_cents": 900,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-04-02",
+        "Sunrise Bagels",
+        900,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "08:15:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": [
+       [
+        "Groceries",
+        "$70.00 of $67.00, $3.00 over",
+        true,
+        "Groceries is $3.00 over this week's $67.00 budget."
+       ],
+       [
+        "Meals out",
+        "$32.00 of $47.00, $15.00 left",
+        false,
+        "Meals out is -$15.00 over this week's $47.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Fun",
+        "$0.00 of $100.00, $100.00 left",
+        false,
+        "Fun is -$100.00 over this month's $100.00 budget."
+       ],
+       [
+        "Household",
+        "$0.00 of $150.00, $150.00 left",
+        false,
+        "Household is -$150.00 over this month's $150.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Maple Card (confirmed Mar 25)",
+        "$95.00 of $1,000.00, 10%",
+        false,
+        "Maple Card is at 10%."
+       ],
+       [
+        "  Closes Apr 28, in 26 days",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$95.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "-$95.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Groceries is $3.00 over this week's $67.00 budget."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Tool Rental 0042",
+       "$120.00",
+       false,
+       null
+      ],
+      [
+       "Concert tickets",
+       "$90.00",
+       false,
+       null
+      ],
+      [
+       "Pinecrest Grocer",
+       "$60.00",
+       false,
+       null
+      ],
+      [
+       "Riverbend Market",
+       "$40.00",
+       false,
+       null
+      ],
+      [
+       "Oak Street Diner",
+       "$25.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Maple Card",
+      "Card",
+      9500
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Maple Card",
+      "$95.00"
+     ]
+    ],
+    "stale_balances": "Maple Card last set 8 days ago",
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN MARCH",
+      "rows": [
+       [
+        "Groceries",
+        "$100.00  (February $0.00)",
+        false,
+        null
+       ],
+       [
+        "Meals out",
+        "$25.00  (February $0.00)",
+        false,
+        null
+       ],
+       [
+        "Fun",
+        "$90.00  (February $0.00)",
+        false,
+        null
+       ],
+       [
+        "Household",
+        "$120.00  (February $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$335.00  (February $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [
+     {
+      "query": "coffee",
+      "rows": [
+       [
+        "2026-04-01",
+        "Bluebird Coffee",
+        700,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "07:45:00"
+       ]
+      ]
+     },
+     {
+      "query": "groceries",
+      "rows": [
+       [
+        "2026-04-02",
+        "Pinecrest Grocer",
+        5000,
+        "Groceries",
+        false,
+        2000,
+        "Typed",
+        "09:30:00"
+       ],
+       [
+        "2026-03-30",
+        "Riverbend Market",
+        4000,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "17:10:00"
+       ],
+       [
+        "2026-03-28",
+        "Pinecrest Grocer",
+        6000,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "11:00:00"
+       ]
+      ]
+     },
+     {
+      "query": "oak diner",
+      "rows": [
+       [
+        "2026-03-31",
+        "OAK STREET DINER",
+        2500,
+        "Meals out",
+        false,
+        0,
+        "Maple Card",
+        null
+       ]
+      ]
+     },
+     {
+      "query": "uncategorized",
+      "rows": [
+       [
+        "2026-04-02",
+        "Sunrise Bagels",
+        900,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "08:15:00"
+       ]
+      ]
+     },
+     {
+      "query": "hardware",
+      "rows": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "zero_day_spent_today",
+   "about": "More spent today than today's share of what's left, so safe to spend is $0.00 with its reason. A second copy of an imported row doesn't count, and a one-off doesn't either.",
+   "today": "2026-05-20",
+   "month": "2026-05-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Food",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-05-04",
+      "amount_cents": 12000,
+      "category": "Food",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-04T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-05-12",
+      "amount_cents": 6000,
+      "category": "Food",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-12T20:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Expense",
+      "title": "BLUEBIRD COFFEE",
+      "due_date": "2026-05-20",
+      "amount_cents": 2500,
+      "category": "Food",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "msg-a1",
+      "account": "Maple Card",
+      "created_at": "2026-05-20T08:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Expense",
+      "title": "BLUEBIRD COFFEE",
+      "due_date": "2026-05-20",
+      "amount_cents": 2500,
+      "category": "Food",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Maple Card|2026-05-20|BLUEBIRD COFFEE|2500|1",
+      "account": "Maple Card",
+      "created_at": "2026-05-20T21:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 5,
+      "kind": "Expense",
+      "title": "Moving truck",
+      "due_date": "2026-05-20",
+      "amount_cents": 15000,
+      "category": "Food",
+      "one_off": 1,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-20T09:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "import_matches": [
+     {
+      "import_key": "Maple Card|2026-05-20|BLUEBIRD COFFEE|2500|1",
+      "item_id": 3,
+      "typed": 0,
+      "backfilled": 0
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "30000"
+    }
+   },
+   "searches": [
+    "bluebird"
+   ],
+   "expected": {
+    "safe_to_spend": 0,
+    "safe_to_spend_reason": "$25.00 spent today, more than today's $10.00 share of the month.",
+    "hero_note": "$0.00 left this week  ·  $95.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 9500,
+    "categories": [
+     [
+      "Food",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Food",
+      "cap": 30000,
+      "month_cents": 20500,
+      "week_cap": null,
+      "week_cents": 2500,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-05-04",
+        "Pinecrest Grocer",
+        12000,
+        "Food",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ],
+       [
+        "2026-05-12",
+        "Oak Street Diner",
+        6000,
+        "Food",
+        false,
+        0,
+        "Typed",
+        "20:00:00"
+       ],
+       [
+        "2026-05-20",
+        "BLUEBIRD COFFEE",
+        2500,
+        "Food",
+        false,
+        0,
+        "Maple Card",
+        null
+       ],
+       [
+        "2026-05-20",
+        "Moving truck",
+        15000,
+        "Food",
+        true,
+        0,
+        "Typed",
+        "09:00:00"
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Food",
+      "cap": 30000,
+      "month_cents": 20500,
+      "week_cap": null,
+      "week_cents": 2500,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-05-04",
+        "Pinecrest Grocer",
+        12000,
+        "Food",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ],
+       [
+        "2026-05-12",
+        "Oak Street Diner",
+        6000,
+        "Food",
+        false,
+        0,
+        "Typed",
+        "20:00:00"
+       ],
+       [
+        "2026-05-20",
+        "BLUEBIRD COFFEE",
+        2500,
+        "Food",
+        false,
+        0,
+        "Maple Card",
+        null
+       ],
+       [
+        "2026-05-20",
+        "Moving truck",
+        15000,
+        "Food",
+        true,
+        0,
+        "Typed",
+        "09:00:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Food",
+        "$205.00 of $300.00, $95.00 left",
+        false,
+        "Food is -$95.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Pinecrest Grocer",
+       "$120.00",
+       false,
+       null
+      ],
+      [
+       "Oak Street Diner",
+       "$60.00",
+       false,
+       null
+      ],
+      [
+       "Bluebird Coffee",
+       "$25.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN MAY SO FAR",
+      "rows": [
+       [
+        "Food",
+        "$205.00  (April $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$205.00  (April $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [
+     {
+      "query": "bluebird",
+      "rows": [
+       [
+        "2026-05-20",
+        "BLUEBIRD COFFEE",
+        2500,
+        "Food",
+        false,
+        0,
+        "Maple Card",
+        null
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "budget_used_up",
+   "about": "The month's budget is already spent before today, so safe to spend is $0.00 because the budget is used up. Repaid money comes off.",
+   "today": "2026-06-29",
+   "month": "2026-06-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Fun",
+      "monthly_cents": 15000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Everyday Checking",
+      "kind": "Checking",
+      "balance_cents": 9000,
+      "updated_on": "2026-06-29",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "Lantern Books",
+      "due_date": "2026-06-10",
+      "amount_cents": 14000,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-10T12:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "Theater night",
+      "due_date": "2026-06-20",
+      "amount_cents": 9000,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 2000,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-20T19:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "20000"
+    }
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 0,
+    "safe_to_spend_reason": "This month's $200.00 budget is used up.",
+    "hero_note": "$0.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 0,
+    "categories": [
+     [
+      "Fun",
+      15000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Fun",
+      "cap": 15000,
+      "month_cents": 21000,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-06-10",
+        "Lantern Books",
+        14000,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ],
+       [
+        "2026-06-20",
+        "Theater night",
+        9000,
+        "Fun",
+        false,
+        2000,
+        "Typed",
+        "19:00:00"
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Fun",
+      "cap": 15000,
+      "month_cents": 21000,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-06-10",
+        "Lantern Books",
+        14000,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ],
+       [
+        "2026-06-20",
+        "Theater night",
+        9000,
+        "Fun",
+        false,
+        2000,
+        "Typed",
+        "19:00:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Fun",
+        "$210.00 of $150.00, $60.00 over",
+        true,
+        "Fun is $60.00 over this month's $150.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Everyday Checking (as of Jun 29)",
+        "$90.00",
+        true,
+        "Everyday Checking is at $90.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead",
+        "Nothing scheduled",
+        false,
+        null
+       ],
+       [
+        "Projected Aug 3",
+        "$90.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$90.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$90.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Fun is $60.00 over this month's $150.00 budget.",
+     "Everyday Checking is at $90.00, under your $150.00 checking minimum."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": [
+      [
+       "Fun is on pace for about $217.24 this month, against $150.00.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Lantern Books",
+       "$140.00",
+       false,
+       null
+      ],
+      [
+       "Theater night",
+       "$70.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Everyday Checking",
+      "Checking",
+      9000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN JUNE SO FAR",
+      "rows": [
+       [
+        "Fun",
+        "$210.00  (May $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$210.00  (May $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
+   }
+  },
+  {
+   "name": "cards_alerts_and_matches",
+   "about": "A card balance set at 9:15 with an alert purchase that came in after it that day, which counts, and one before it, which doesn't. An imported row matched to a typed purchase moves the card but isn't counted twice; its CSV copy does neither. A typed purchase that was deleted lets its imported row count again. Checking activity after the balance's day, two cards for All cards, a card closing tomorrow, an alert amount, and stale balances.",
+   "today": "2026-07-16",
+   "month": "2026-07-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Meals out",
+      "monthly_cents": 20000,
+      "period": "Week",
+      "position": 1
+     },
+     {
+      "name": "Groceries",
+      "monthly_cents": 40000,
+      "period": "Week",
+      "position": 2
+     },
+     {
+      "name": "Fun",
+      "monthly_cents": 10000,
+      "period": "Month",
+      "position": 3
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Everyday Checking",
+      "kind": "Checking",
+      "balance_cents": 45000,
+      "updated_on": "2026-07-06",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Maple Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-07-14",
+      "limit_cents": 100000,
+      "close_day": 17,
+      "autopay_day": 10,
+      "alert_cents": 50000,
+      "set_at": "2026-07-14T09:15:00",
+      "position": 2
+     },
+     {
+      "name": "Birch Card",
+      "kind": "Card",
+      "balance_cents": 8000,
+      "updated_on": "2026-07-01",
+      "limit_cents": 50000,
+      "close_day": 25,
+      "autopay_day": 20,
+      "alert_cents": 5000,
+      "set_at": null,
+      "position": 3
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-07-14",
+      "amount_cents": 1850,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-14T12:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "HILLTOP CAFE #12",
+      "due_date": "2026-07-14",
+      "amount_cents": 1850,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "msg-001",
+      "account": "Maple Card",
+      "created_at": "2026-07-14T12:05:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Expense",
+      "title": "HILLTOP CAFE #12",
+      "due_date": "2026-07-14",
+      "amount_cents": 1850,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Maple Card|2026-07-14|HILLTOP CAFE #12|1850|1",
+      "account": "Maple Card",
+      "created_at": "2026-07-15T20:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Expense",
+      "title": "PINECREST GROCER",
+      "due_date": "2026-07-14",
+      "amount_cents": 4200,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "msg-002",
+      "account": "Maple Card",
+      "created_at": "2026-07-14T08:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 5,
+      "kind": "Expense",
+      "title": "LANTERN BOOKS",
+      "due_date": "2026-07-15",
+      "amount_cents": 2600,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "msg-003",
+      "account": "Maple Card",
+      "created_at": "2026-07-15T10:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 6,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-07-15",
+      "amount_cents": 500,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-15T08:00:00",
+      "canceled": 1,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 7,
+      "kind": "Expense",
+      "title": "BLUEBIRD COFFEE",
+      "due_date": "2026-07-15",
+      "amount_cents": 500,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "msg-004",
+      "account": "Birch Card",
+      "created_at": "2026-07-15T08:30:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 8,
+      "kind": "Expense",
+      "title": "RIVERBEND MARKET",
+      "due_date": "2026-07-10",
+      "amount_cents": 3000,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "msg-005",
+      "account": "Birch Card",
+      "created_at": "2026-07-10T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "import_matches": [
+     {
+      "import_key": "msg-001",
+      "item_id": 1,
+      "typed": 1,
+      "backfilled": 0
+     },
+     {
+      "import_key": "Maple Card|2026-07-14|HILLTOP CAFE #12|1850|1",
+      "item_id": 2,
+      "typed": 0,
+      "backfilled": 0
+     },
+     {
+      "import_key": "msg-004",
+      "item_id": 6,
+      "typed": 1,
+      "backfilled": 0
+     }
+    ],
+    "card_payments": [
+     {
+      "import_key": "Maple Card|2026-07-15|PAYMENT|10000|1",
+      "account": "Maple Card",
+      "paid_on": "2026-07-15",
+      "cents": 10000
+     },
+     {
+      "import_key": "Birch Card|2026-06-30|PAYMENT|2000|1",
+      "account": "Birch Card",
+      "paid_on": "2026-06-30",
+      "cents": 2000
+     }
+    ],
+    "checking_activity": [
+     {
+      "import_key": "checking|2026-07-06|TIDEWATER PAYROLL|90000|1",
+      "posted_on": "2026-07-06",
+      "description": "TIDEWATER PAYROLL",
+      "cents": 90000
+     },
+     {
+      "import_key": "checking|2026-07-08|TIDEWATER PAYROLL|91000|1",
+      "posted_on": "2026-07-08",
+      "description": "TIDEWATER PAYROLL",
+      "cents": 91000
+     },
+     {
+      "import_key": "checking|2026-07-15|MAPLE CARD PAYMENT|-10000|1",
+      "posted_on": "2026-07-15",
+      "description": "MAPLE CARD PAYMENT",
+      "cents": -10000
+     }
+    ],
+    "preferences": {}
+   },
+   "searches": [
+    "hilltop",
+    "bluebird",
+    "maple"
+   ],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$74.50 left this week  ·  $74.00 left this month",
+    "left_this_week": 7450,
+    "left_this_month": 7400,
+    "categories": [
+     [
+      "Meals out",
+      20000,
+      "Week"
+     ],
+     [
+      "Groceries",
+      40000,
+      "Week"
+     ],
+     [
+      "Fun",
+      10000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 2350,
+      "week_cap": 4700,
+      "week_cents": 2350,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-07-14",
+        "Hilltop Cafe",
+        1850,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ],
+       [
+        "2026-07-15",
+        "BLUEBIRD COFFEE",
+        500,
+        "Meals out",
+        false,
+        0,
+        "Birch Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 7200,
+      "week_cap": 9300,
+      "week_cents": 4200,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-07-10",
+        "RIVERBEND MARKET",
+        3000,
+        "Groceries",
+        false,
+        0,
+        "Birch Card",
+        null
+       ],
+       [
+        "2026-07-14",
+        "PINECREST GROCER",
+        4200,
+        "Groceries",
+        false,
+        0,
+        "Maple Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Fun",
+      "cap": 10000,
+      "month_cents": 2600,
+      "week_cap": null,
+      "week_cents": 2600,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-07-15",
+        "LANTERN BOOKS",
+        2600,
+        "Fun",
+        false,
+        0,
+        "Maple Card",
+        null
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 2350,
+      "week_cap": 4700,
+      "week_cents": 2350,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-07-14",
+        "Hilltop Cafe",
+        1850,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ],
+       [
+        "2026-07-15",
+        "BLUEBIRD COFFEE",
+        500,
+        "Meals out",
+        false,
+        0,
+        "Birch Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 7200,
+      "week_cap": 9300,
+      "week_cents": 4200,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-07-10",
+        "RIVERBEND MARKET",
+        3000,
+        "Groceries",
+        false,
+        0,
+        "Birch Card",
+        null
+       ],
+       [
+        "2026-07-14",
+        "PINECREST GROCER",
+        4200,
+        "Groceries",
+        false,
+        0,
+        "Maple Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Fun",
+      "cap": 10000,
+      "month_cents": 2600,
+      "week_cap": null,
+      "week_cents": 2600,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-07-15",
+        "LANTERN BOOKS",
+        2600,
+        "Fun",
+        false,
+        0,
+        "Maple Card",
+        null
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": [
+       [
+        "Meals out",
+        "$23.50 of $47.00, $23.50 left",
+        false,
+        "Meals out is -$23.50 over this week's $47.00 budget."
+       ],
+       [
+        "Groceries",
+        "$42.00 of $93.00, $51.00 left",
+        false,
+        "Groceries is -$51.00 over this week's $93.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Fun",
+        "$26.00 of $100.00, $74.00 left",
+        false,
+        "Fun is -$74.00 over this month's $100.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Maple Card (confirmed Jul 14)",
+        "$244.50 of $1,000.00, 24%",
+        false,
+        "Maple Card is at 24%."
+       ],
+       [
+        "  Closes tomorrow",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $144.50 to get down to 10%",
+        "",
+        false,
+        null
+       ],
+       [
+        "Birch Card (confirmed Jul 1)",
+        "$115.00 of $500.00, 23%",
+        true,
+        "Birch Card is at $115.00, above the $50.00 you set to hear about."
+       ],
+       [
+        "  Closes Jul 25, in 9 days",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $65.00 to get down to 10%",
+        "",
+        false,
+        null
+       ],
+       [
+        "All cards",
+        "$359.50 of $1,500.00, 24%",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Everyday Checking (as of Jul 6)",
+        "$1,260.00",
+        false,
+        "Everyday Checking is at $1,260.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Aug 10",
+        "$900.50",
+        false,
+        "Checking dips to $900.50 on Aug 10, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Aug 20",
+        "$900.50",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,260.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$359.50",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$900.50",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Birch Card is at $115.00, above the $50.00 you set to hear about."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Pinecrest Grocer",
+       "$42.00",
+       false,
+       null
+      ],
+      [
+       "Riverbend Market",
+       "$30.00",
+       false,
+       null
+      ],
+      [
+       "Lantern Books",
+       "$26.00",
+       false,
+       null
+      ],
+      [
+       "Hilltop Cafe",
+       "$18.50",
+       false,
+       null
+      ],
+      [
+       "Bluebird Coffee",
+       "$5.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Everyday Checking",
+      "Checking",
+      126000
+     ],
+     [
+      "Maple Card",
+      "Card",
+      24450
+     ],
+     [
+      "Birch Card",
+      "Card",
+      11500
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Maple Card",
+      "$244.50"
+     ],
+     [
+      "Birch Card",
+      "$115.00"
+     ]
+    ],
+    "stale_balances": "Birch Card last set 15 days ago, Checking 10 days ago",
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN JULY SO FAR",
+      "rows": [
+       [
+        "Meals out",
+        "$23.50  (June $0.00)",
+        false,
+        null
+       ],
+       [
+        "Groceries",
+        "$72.00  (June $0.00)",
+        false,
+        null
+       ],
+       [
+        "Fun",
+        "$26.00  (June $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$121.50  (June $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [
+     {
+      "query": "hilltop",
+      "rows": [
+       [
+        "2026-07-14",
+        "Hilltop Cafe",
+        1850,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ]
+      ]
+     },
+     {
+      "query": "bluebird",
+      "rows": [
+       [
+        "2026-07-15",
+        "BLUEBIRD COFFEE",
+        500,
+        "Meals out",
+        false,
+        0,
+        "Birch Card",
+        null
+       ]
+      ]
+     },
+     {
+      "query": "maple",
+      "rows": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "biweekly_paycheck_estimated_from_shifts",
+   "about": "A biweekly paycheck that lands earlier on a weekend, estimated from shifts of 7 hours 20 minutes at $17.25 an hour, with a day off and a Saturday shift. A bill from checking, one charged to a card that its autopay picks up, a repeating to-do with an amount, and the last paycheck confirmed.",
+   "today": "2026-09-23",
+   "month": "2026-09-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 40000,
+      "period": "Week",
+      "position": 1
+     },
+     {
+      "name": "Fun",
+      "monthly_cents": 10000,
+      "period": "Month",
+      "position": 2
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Everyday Checking",
+      "kind": "Checking",
+      "balance_cents": 82000,
+      "updated_on": "2026-09-22",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Maple Card",
+      "kind": "Card",
+      "balance_cents": 40000,
+      "updated_on": "2026-09-21",
+      "limit_cents": 150000,
+      "close_day": 2,
+      "autopay_day": 27,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 120000,
+      "days": "",
+      "earlier_on_weekend": 1,
+      "pattern": "Biweekly",
+      "anchor": "2026-09-11",
+      "account": null,
+      "added_on": "2026-08-01"
+     },
+     {
+      "id": 2,
+      "label": "Internet",
+      "amount_cents": -5500,
+      "days": "8",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-08-01"
+     },
+     {
+      "id": 3,
+      "label": "Streaming",
+      "amount_cents": -1500,
+      "days": "28",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": "Maple Card",
+      "added_on": "2026-08-01"
+     }
+    ],
+    "pay_deposits": [
+     {
+      "label": "Paycheck",
+      "due_on": "2026-09-11",
+      "received_on": "2026-09-11",
+      "cents": 97800,
+      "typed_key": null
+     }
+    ],
+    "work_hours": [
+     {
+      "day": "Monday",
+      "start_time": "09:00",
+      "end_time": "16:20"
+     },
+     {
+      "day": "Tuesday",
+      "start_time": "09:00",
+      "end_time": "16:20"
+     },
+     {
+      "day": "Wednesday",
+      "start_time": "09:00",
+      "end_time": "16:20"
+     },
+     {
+      "day": "Thursday",
+      "start_time": "09:00",
+      "end_time": "16:20"
+     },
+     {
+      "day": "Friday",
+      "start_time": "09:00",
+      "end_time": "16:20"
+     }
+    ],
+    "work_dates": [
+     {
+      "work_date": "2026-09-16",
+      "start_time": null,
+      "end_time": null
+     },
+     {
+      "work_date": "2026-09-19",
+      "start_time": "10:00",
+      "end_time": "14:30"
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-09-21",
+      "amount_cents": 7300,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-09-21T17:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-09-23",
+      "amount_cents": 450,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-09-23T07:40:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Task",
+      "title": "Phone plan",
+      "due_date": "2026-10-01",
+      "amount_cents": 4500,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-15T10:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Month/1/",
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Task",
+      "title": "Pay internet",
+      "due_date": "2026-10-08",
+      "amount_cents": 5500,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-15T10:05:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Month/1/",
+      "due_time": null
+     },
+     {
+      "id": 5,
+      "kind": "Task",
+      "title": "internet",
+      "due_date": "2026-10-08",
+      "amount_cents": 5500,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-15T10:06:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Month/1/",
+      "due_time": null
+     },
+     {
+      "id": 6,
+      "kind": "Task",
+      "title": "Water bill",
+      "due_date": "2026-10-03",
+      "amount_cents": 3000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-15T10:07:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "80000",
+     "hourly_rate": "17.25"
+    }
+   },
+   "searches": [
+    "pinecrest"
+   ],
+   "expected": {
+    "safe_to_spend": 8637,
+    "safe_to_spend_reason": null,
+    "hero_note": "$20.00 left this week  ·  $95.50 left this month",
+    "left_this_week": 2000,
+    "left_this_month": 9550,
+    "categories": [
+     [
+      "Groceries",
+      40000,
+      "Week"
+     ],
+     [
+      "Fun",
+      10000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 7300,
+      "week_cap": 9300,
+      "week_cents": 7300,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-09-21",
+        "Pinecrest Grocer",
+        7300,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "17:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Fun",
+      "cap": 10000,
+      "month_cents": 450,
+      "week_cap": null,
+      "week_cents": 450,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-09-23",
+        "Bluebird Coffee",
+        450,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "07:40:00"
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 7300,
+      "week_cap": 9300,
+      "week_cents": 7300,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-09-21",
+        "Pinecrest Grocer",
+        7300,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "17:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Fun",
+      "cap": 10000,
+      "month_cents": 450,
+      "week_cap": null,
+      "week_cents": 450,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-09-23",
+        "Bluebird Coffee",
+        450,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "07:40:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": [
+       [
+        "Groceries",
+        "$73.00 of $93.00, $20.00 left",
+        false,
+        "Groceries is -$20.00 over this week's $93.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Fun",
+        "$4.50 of $100.00, $95.50 left",
+        false,
+        "Fun is -$95.50 over this month's $100.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Maple Card (confirmed Sep 21)",
+        "$400.00 of $1,500.00, 27%",
+        false,
+        "Maple Card is at 27%."
+       ],
+       [
+        "  Closes Oct 2, in 9 days",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $250.00 to get down to 10%",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Everyday Checking (as of Sep 22)",
+        "$820.00",
+        false,
+        "Everyday Checking is at $820.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Oct 8",
+        "$1,244.11",
+        false,
+        "Checking dips to $1,244.11 on Oct 8, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Oct 28",
+        "$3,486.67",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Sep 25",
+        "$979.11",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Sep 23",
+        "$820.00",
+        false,
+        null
+       ],
+       [
+        "Last paycheck, confirmed Sep 11",
+        "$978.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$820.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$400.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$420.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Paycheck, expected Sep 25",
+        "$979.11",
+        false,
+        null
+       ],
+       [
+        "Streaming on Maple Card, Sep 28",
+        "-$15.00",
+        false,
+        null
+       ],
+       [
+        "Phone plan, Oct 1",
+        "-$45.00",
+        false,
+        null
+       ],
+       [
+        "Internet, Oct 8",
+        "-$55.00",
+        false,
+        null
+       ],
+       [
+        "Pay internet, Oct 8",
+        "-$55.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Pinecrest Grocer",
+       "$73.00",
+       false,
+       null
+      ],
+      [
+       "Bluebird Coffee",
+       "$4.50",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $979 on Fri, Sep 25.\n\nHow this is worked out: from your shifts at $17.25 an hour. It pays for Sep 5 to Sep 18: 66 hours on your schedule × $17.25 × 86% take-home, which is a rough guess at withholding. If a pay stub says otherwise, the hours or the share are off. Paid every other week. Last confirmed Sep 11, $978.00.",
+    "pay_form": {
+     "pattern": "biweekly",
+     "days": [],
+     "next": "2026-09-25",
+     "cents": 120000,
+     "hourly_rate": "17.25",
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Everyday Checking",
+      "Checking",
+      82000
+     ],
+     [
+      "Maple Card",
+      "Card",
+      40000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Maple Card",
+      "$400.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN SEPTEMBER SO FAR",
+      "rows": [
+       [
+        "Groceries",
+        "$73.00  (August $0.00)",
+        false,
+        null
+       ],
+       [
+        "Fun",
+        "$4.50  (August $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$77.50  (August $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "1 paycheck",
+        "$978.00",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$978.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Internet",
+     "Streaming"
+    ],
+    "bills_line": "Internet: $55.00 on the 8th of each month, next Oct 8\nStreaming: $15.00 on the 28th of each month on Maple Card, next Sep 28",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [
+     {
+      "query": "pinecrest",
+      "rows": [
+       [
+        "2026-09-21",
+        "Pinecrest Grocer",
+        7300,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "17:00:00"
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "monthly_paycheck_moved_before_a_holiday",
+   "about": "A monthly paycheck on the 7th, which in September 2026 is Labor Day, so it lands on Friday the 4th. The pay form still says the 7th. Rent from checking, and a one-time expected deposit.",
+   "today": "2026-09-02",
+   "month": "2026-09-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 40000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Everyday Checking",
+      "kind": "Checking",
+      "balance_cents": 120000,
+      "updated_on": "2026-09-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 250000,
+      "days": "7",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-07-01"
+     },
+     {
+      "id": 2,
+      "label": "Rent",
+      "amount_cents": -150000,
+      "days": "1",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-07-01"
+     },
+     {
+      "id": 3,
+      "label": "Tax refund",
+      "amount_cents": 30000,
+      "days": "",
+      "earlier_on_weekend": 0,
+      "pattern": "Once",
+      "anchor": "2026-09-15",
+      "account": null,
+      "added_on": "2026-08-20"
+     }
+    ],
+    "pay_deposits": [
+     {
+      "label": "Paycheck",
+      "due_on": "2026-08-07",
+      "received_on": "2026-08-07",
+      "cents": 249000,
+      "typed_key": null
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-09-01",
+      "amount_cents": 8800,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-09-01T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "120000"
+    }
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 3834,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $312.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 31200,
+    "categories": [
+     [
+      "Groceries",
+      40000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 8800,
+      "week_cap": null,
+      "week_cents": 8800,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-09-01",
+        "Riverbend Market",
+        8800,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 8800,
+      "week_cap": null,
+      "week_cents": 8800,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-09-01",
+        "Riverbend Market",
+        8800,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$88.00 of $400.00, $312.00 left",
+        false,
+        "Groceries is -$312.00 over this month's $400.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Everyday Checking (as of Sep 1)",
+        "$1,200.00",
+        false,
+        "Everyday Checking is at $1,200.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Oct 1",
+        "$2,500.00",
+        false,
+        "Checking dips to $2,500.00 on Oct 1, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Oct 7",
+        "$5,000.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Sep 4",
+        "$2,500.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Sep 2",
+        "$1,200.00",
+        false,
+        null
+       ],
+       [
+        "Last paycheck, confirmed Aug 7",
+        "$2,490.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,200.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,200.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Paycheck, expected Sep 4",
+        "$2,500.00",
+        false,
+        null
+       ],
+       [
+        "Tax refund, expected Sep 15",
+        "$300.00",
+        false,
+        null
+       ],
+       [
+        "Rent, Oct 1",
+        "-$1,500.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Riverbend Market",
+       "$88.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $2,500.00 on Fri, Sep 4.\n\nPaid on the 7th of each month. Last confirmed Aug 7, $2,490.00.",
+    "pay_form": {
+     "pattern": "monthly",
+     "days": [
+      7
+     ],
+     "next": "2026-09-07",
+     "cents": 250000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Everyday Checking",
+      "Checking",
+      120000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN SEPTEMBER SO FAR",
+      "rows": [
+       [
+        "Groceries",
+        "$88.00  (August $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$88.00  (August $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Rent"
+    ],
+    "bills_line": "Rent: $1,500.00 on the 1st of each month, next Oct 1",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
+   }
+  },
+  {
+   "name": "twice_monthly_paycheck_from_a_pay_calendar",
+   "about": "Paid on the 1st and 15th, earlier on a weekend, with a pay calendar that sets the dates through September 15. August 15, 2026 is a Saturday. A typed paycheck, and a checking balance under the minimum.",
+   "today": "2026-08-12",
+   "month": "2026-08-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Week",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Everyday Checking",
+      "kind": "Checking",
+      "balance_cents": 12000,
+      "updated_on": "2026-08-11",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 95000,
+      "days": "1,15",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-06-01"
+     },
+     {
+      "id": 2,
+      "label": "Car insurance",
+      "amount_cents": -11000,
+      "days": "20",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-06-01"
+     }
+    ],
+    "pay_calendar": [
+     {
+      "schedule_id": 1,
+      "pay_on": "2026-08-14"
+     },
+     {
+      "schedule_id": 1,
+      "pay_on": "2026-08-31"
+     },
+     {
+      "schedule_id": 1,
+      "pay_on": "2026-09-15"
+     }
+    ],
+    "pay_deposits": [
+     {
+      "label": "Paycheck",
+      "due_on": "2026-07-31",
+      "received_on": "2026-07-31",
+      "cents": 94000,
+      "typed_key": "typed|Paycheck|2026-07-31"
+     }
+    ],
+    "checking_activity": [
+     {
+      "import_key": "typed|Paycheck|2026-07-31",
+      "posted_on": "2026-07-31",
+      "description": "Paycheck (typed)",
+      "cents": 94000
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-08-10",
+      "amount_cents": 6400,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-10T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "60000"
+    }
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 2680,
+    "safe_to_spend_reason": null,
+    "hero_note": "$6.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 600,
+    "left_this_month": 0,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Week"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 6400,
+      "week_cap": 7000,
+      "week_cents": 6400,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-08-10",
+        "Pinecrest Grocer",
+        6400,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 6400,
+      "week_cap": 7000,
+      "week_cents": 6400,
+      "period": "Week",
+      "rows": [
+       [
+        "2026-08-10",
+        "Pinecrest Grocer",
+        6400,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": [
+       [
+        "Groceries",
+        "$64.00 of $70.00, $6.00 left",
+        false,
+        "Groceries is -$6.00 over this week's $70.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": []
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Everyday Checking (as of Aug 11)",
+        "$120.00",
+        true,
+        "Everyday Checking is at $120.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Aug 20",
+        "$960.00",
+        false,
+        "Checking dips to $960.00 on Aug 20, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Sep 16",
+        "$2,860.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Aug 14",
+        "$950.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Aug 12",
+        "$120.00",
+        false,
+        null
+       ],
+       [
+        "Last paycheck, typed Jul 31",
+        "$940.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$120.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$120.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Paycheck, expected Aug 14",
+        "$950.00",
+        false,
+        null
+       ],
+       [
+        "Car insurance, Aug 20",
+        "-$110.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Everyday Checking is at $120.00, under your $150.00 checking minimum."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Pinecrest Grocer",
+       "$64.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $950.00 on Fri, Aug 14.\n\nPaydays are from your pay calendar through Sep 15. Last confirmed Jul 31, $940.00.",
+    "pay_form": {
+     "pattern": "twice_monthly",
+     "days": [
+      1,
+      15
+     ],
+     "next": "2026-08-14",
+     "cents": 95000,
+     "hourly_rate": null,
+     "calendar_through": "2026-09-15"
+    },
+    "current_accounts": [
+     [
+      "Everyday Checking",
+      "Checking",
+      12000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN AUGUST SO FAR",
+      "rows": [
+       [
+        "Groceries",
+        "$64.00  (July $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$64.00  (July $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Car insurance"
+    ],
+    "bills_line": "Car insurance: $110.00 on the 20th of each month, next Aug 20",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
+   }
+  },
+  {
+   "name": "savings_goal_transfers_and_net_worth",
+   "about": "A savings goal with a date and paychecks to pace it, a cushion past its top, savings transfers checked against a checking export (one confirmed, one not seen) and an investing transfer seen in a brokerage deposit email. Other income, credit score notes (seven, six shown), net worth kept by day, last month's summary, and the wait list with one ready and settled waits.",
+   "today": "2026-10-21",
+   "month": "2026-09-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 40000,
+      "period": "Month",
+      "position": 1
+     },
+     {
+      "name": "Meals out",
+      "monthly_cents": 15000,
+      "period": "Month",
+      "position": 2
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Everyday Checking",
+      "kind": "Checking",
+      "balance_cents": 150000,
+      "updated_on": "2026-10-20",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Rainy Day Savings",
+      "kind": "Savings",
+      "balance_cents": 80000,
+      "updated_on": "2026-10-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Cushion",
+      "kind": "Cushion",
+      "balance_cents": 65000,
+      "updated_on": "2026-10-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     },
+     {
+      "name": "Index Fund Account",
+      "kind": "Invested",
+      "balance_cents": 120000,
+      "updated_on": "2026-10-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 4
+     },
+     {
+      "name": "Maple Card",
+      "kind": "Card",
+      "balance_cents": 29000,
+      "updated_on": "2026-10-12",
+      "limit_cents": 80000,
+      "close_day": 3,
+      "autopay_day": 28,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 5
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 140000,
+      "days": "1,15",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-06-01"
+     },
+     {
+      "id": 2,
+      "label": "Savings transfer",
+      "amount_cents": -20000,
+      "days": "16",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-06-01"
+     },
+     {
+      "id": 3,
+      "label": "Roth invest",
+      "amount_cents": -15000,
+      "days": "5",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-06-01"
+     }
+    ],
+    "pay_deposits": [
+     {
+      "label": "Paycheck",
+      "due_on": "2026-09-15",
+      "received_on": "2026-09-15",
+      "cents": 139000,
+      "typed_key": null
+     },
+     {
+      "label": "Paycheck",
+      "due_on": "2026-10-01",
+      "received_on": "2026-10-01",
+      "cents": 140500,
+      "typed_key": null
+     },
+     {
+      "label": "Paycheck",
+      "due_on": "2026-10-15",
+      "received_on": "2026-10-15",
+      "cents": 141000,
+      "typed_key": null
+     }
+    ],
+    "checking_activity": [
+     {
+      "import_key": "checking|2026-10-01|TIDEWATER PAYROLL|140500|1",
+      "posted_on": "2026-10-01",
+      "description": "TIDEWATER PAYROLL",
+      "cents": 140500
+     },
+     {
+      "import_key": "checking|2026-10-15|TIDEWATER PAYROLL|141000|1",
+      "posted_on": "2026-10-15",
+      "description": "TIDEWATER PAYROLL",
+      "cents": 141000
+     },
+     {
+      "import_key": "checking|2026-10-16|ONLINE TRANSFER TO SAV|-20000|1",
+      "posted_on": "2026-10-16",
+      "description": "ONLINE TRANSFER TO SAV",
+      "cents": -20000
+     },
+     {
+      "import_key": "checking|2026-10-19|CITY WATER|-4200|1",
+      "posted_on": "2026-10-19",
+      "description": "CITY WATER",
+      "cents": -4200
+     }
+    ],
+    "brokerage_deposits": [
+     {
+      "id": 1,
+      "received_on": "2026-10-07",
+      "cents": 15000
+     }
+    ],
+    "other_income": [
+     {
+      "id": 1,
+      "received_on": "2025-12-20",
+      "source": "Tutoring",
+      "amount_cents": 5000
+     },
+     {
+      "id": 2,
+      "received_on": "2026-09-12",
+      "source": "Tutoring",
+      "amount_cents": 8000
+     },
+     {
+      "id": 3,
+      "received_on": "2026-10-05",
+      "source": "Tutoring",
+      "amount_cents": 12000
+     }
+    ],
+    "credit_scores": [
+     {
+      "id": 1,
+      "on_date": "2026-04-01",
+      "score": 690,
+      "source": "ScoreCheck",
+      "note": null,
+      "added_at": "2026-04-01T12:00:00"
+     },
+     {
+      "id": 2,
+      "on_date": "2026-05-01",
+      "score": 698,
+      "source": "ScoreCheck",
+      "note": null,
+      "added_at": "2026-05-01T12:00:00"
+     },
+     {
+      "id": 3,
+      "on_date": "2026-06-01",
+      "score": 702,
+      "source": null,
+      "note": "after a payment",
+      "added_at": "2026-06-01T12:00:00"
+     },
+     {
+      "id": 4,
+      "on_date": "2026-07-01",
+      "score": 708,
+      "source": "ScoreCheck",
+      "note": null,
+      "added_at": "2026-07-01T12:00:00"
+     },
+     {
+      "id": 5,
+      "on_date": "2026-08-01",
+      "score": 711,
+      "source": "Card app",
+      "note": "new card",
+      "added_at": "2026-08-01T12:00:00"
+     },
+     {
+      "id": 6,
+      "on_date": "2026-09-01",
+      "score": 715,
+      "source": null,
+      "note": null,
+      "added_at": "2026-09-01T12:00:00"
+     },
+     {
+      "id": 7,
+      "on_date": "2026-10-01",
+      "score": 721,
+      "source": "ScoreCheck",
+      "note": "steady",
+      "added_at": "2026-10-01T12:00:00"
+     }
+    ],
+    "net_worth_snapshots": [
+     {
+      "day": "2026-05-31",
+      "assets_cents": 250000,
+      "owed_cents": 40000,
+      "parts": "{\"Everyday Checking\":50000,\"Rainy Day Savings\":200000,\"Maple Card\":40000}"
+     },
+     {
+      "day": "2026-06-15",
+      "assets_cents": 262000,
+      "owed_cents": 41000,
+      "parts": "{\"Everyday Checking\":62000,\"Rainy Day Savings\":200000,\"Maple Card\":41000}"
+     },
+     {
+      "day": "2026-06-30",
+      "assets_cents": 270000,
+      "owed_cents": 38000,
+      "parts": "{\"Everyday Checking\":70000,\"Rainy Day Savings\":200000,\"Maple Card\":38000}"
+     },
+     {
+      "day": "2026-07-31",
+      "assets_cents": 281000,
+      "owed_cents": 36000,
+      "parts": "{\"Everyday Checking\":81000,\"Rainy Day Savings\":200000,\"Maple Card\":36000}"
+     },
+     {
+      "day": "2026-08-31",
+      "assets_cents": 300000,
+      "owed_cents": 35000,
+      "parts": "{\"Everyday Checking\":100000,\"Rainy Day Savings\":200000,\"Maple Card\":35000}"
+     },
+     {
+      "day": "2026-09-10",
+      "assets_cents": 305000,
+      "owed_cents": 30000,
+      "parts": "{\"Everyday Checking\":105000,\"Rainy Day Savings\":200000,\"Maple Card\":30000}"
+     },
+     {
+      "day": "2026-09-30",
+      "assets_cents": 318000,
+      "owed_cents": 31000,
+      "parts": "{\"Everyday Checking\":118000,\"Rainy Day Savings\":200000,\"Maple Card\":31000}"
+     },
+     {
+      "day": "2026-10-12",
+      "assets_cents": 330000,
+      "owed_cents": 29000,
+      "parts": "{\"Everyday Checking\":130000,\"Rainy Day Savings\":200000,\"Maple Card\":29000}"
+     }
+    ],
+    "wait_list": [
+     {
+      "id": 1,
+      "description": "Desk lamp",
+      "price_cents": 4500,
+      "added_at": "2026-10-18T20:00:00",
+      "hours": 48,
+      "reason": null,
+      "decision": null
+     },
+     {
+      "id": 2,
+      "description": "Rain jacket",
+      "price_cents": 9000,
+      "added_at": "2026-10-20T13:30:00",
+      "hours": 72,
+      "reason": "old one still works",
+      "decision": null
+     },
+     {
+      "id": 3,
+      "description": "Headphones",
+      "price_cents": 12000,
+      "added_at": "2026-08-01T10:00:00",
+      "hours": 48,
+      "reason": null,
+      "decision": "bought"
+     },
+     {
+      "id": 4,
+      "description": "Board game",
+      "price_cents": 6000,
+      "added_at": "2026-08-10T10:00:00",
+      "hours": 48,
+      "reason": null,
+      "decision": "skipped"
+     },
+     {
+      "id": 5,
+      "description": "Sneakers",
+      "price_cents": 9500,
+      "added_at": "2026-09-01T10:00:00",
+      "hours": 48,
+      "reason": null,
+      "decision": "Skipped"
+     },
+     {
+      "id": 6,
+      "description": "Plant stand",
+      "price_cents": 3000,
+      "added_at": "2026-09-20T10:00:00",
+      "hours": 48,
+      "reason": null,
+      "decision": "decided"
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-08-20",
+      "amount_cents": 9100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-20T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-08-22",
+      "amount_cents": 4300,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-22T20:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-09-03",
+      "amount_cents": 10400,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-09-03T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-09-12",
+      "amount_cents": 5200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-09-12T20:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 5,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-09-18",
+      "amount_cents": 1600,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-09-18T09:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 6,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-10-04",
+      "amount_cents": 7700,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-10-04T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 7,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-10-19",
+      "amount_cents": 3900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-10-19T20:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "90000",
+     "wait_hours": "72",
+     "savings_goal_cents": "200000",
+     "savings_goal_by": "2027-03-01",
+     "savings_goal_set_on": "2026-08-01",
+     "savings_goal_start_cents": "200000"
+    }
+   },
+   "searches": [
+    "oak",
+    "diner meals",
+    "pinecrest"
+   ],
+   "expected": {
+    "safe_to_spend": 7127,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $434.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 43400,
+    "categories": [
+     [
+      "Groceries",
+      40000,
+      "Month"
+     ],
+     [
+      "Meals out",
+      15000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 10400,
+      "week_cap": null,
+      "week_cents": null,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-09-03",
+        "Pinecrest Grocer",
+        10400,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Meals out",
+      "cap": 15000,
+      "month_cents": 6800,
+      "week_cap": null,
+      "week_cents": null,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-09-12",
+        "Oak Street Diner",
+        5200,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "20:00:00"
+       ],
+       [
+        "2026-09-18",
+        "Hilltop Cafe",
+        1600,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "09:00:00"
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 7700,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-10-04",
+        "Riverbend Market",
+        7700,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Meals out",
+      "cap": 15000,
+      "month_cents": 3900,
+      "week_cap": null,
+      "week_cents": 3900,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-10-19",
+        "Oak Street Diner",
+        3900,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "20:00:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$77.00 of $400.00, $323.00 left",
+        false,
+        "Groceries is -$323.00 over this month's $400.00 budget."
+       ],
+       [
+        "Meals out",
+        "$39.00 of $150.00, $111.00 left",
+        false,
+        "Meals out is -$111.00 over this month's $150.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Maple Card (confirmed Oct 12)",
+        "$290.00 of $800.00, 36%",
+        true,
+        "Maple Card is at 36%. Paying $50.00 brings it down to 30%."
+       ],
+       [
+        "  Closes Nov 3, in 13 days",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $50.00 to get down to 30%",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $210.00 to get down to 10%",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Everyday Checking (as of Oct 20)",
+        "$1,500.00",
+        false,
+        "Everyday Checking is at $1,500.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Oct 28",
+        "$1,210.00",
+        false,
+        "Checking dips to $1,210.00 on Oct 28, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Nov 25",
+        "$3,660.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Oct 30",
+        "$1,400.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Oct 28",
+        "$1,210.00",
+        false,
+        null
+       ],
+       [
+        "Maple Card autopay, Oct 28",
+        "-$290.00",
+        false,
+        null
+       ],
+       [
+        "Last paycheck, confirmed Oct 15",
+        "$1,410.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Cushion (as of Oct 1)",
+        "$650.00",
+        false,
+        "Cushion is -$150.00 short of $500.00."
+       ],
+       [
+        "$500.00 cushion goal",
+        "Met",
+        false,
+        null
+       ],
+       [
+        "Past $600.00, ready to invest",
+        "$50.00",
+        true,
+        "Cushion has $50.00 more than $600.00, ready to invest when you're ready."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$4,150.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$290.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$3,860.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "WAIT LIST",
+      "rows": [
+       [
+        "Desk lamp is ready to decide on",
+        "$45.00",
+        true,
+        "Desk lamp ($45.00): your wait is over. Bought it, or let it go? Waiting purchases has both."
+       ],
+       [
+        "Rain jacket",
+        "$90.00, ready Oct 23, 1:30 PM",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Paycheck, expected Oct 30",
+        "$1,400.00",
+        false,
+        null
+       ],
+       [
+        "Roth invest, Nov 5 (last one, Oct 5: confirmed)",
+        "-$150.00",
+        false,
+        null
+       ],
+       [
+        "Savings transfer, Nov 16 (last one, Oct 16: confirmed)",
+        "-$200.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "OTHER INCOME",
+      "rows": [
+       [
+        "This year, from 2 payments",
+        "$200.00",
+        false,
+        null
+       ],
+       [
+        "Suggested tax set-aside, about 25%",
+        "$50.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": [
+       [
+        "Savings transfer, Oct 16: Confirmed. Seen in the checking export Oct 16.",
+        "$200.00",
+        false,
+        null
+       ],
+       [
+        "Roth invest, Oct 5: Confirmed. Seen in a brokerage deposit email Oct 7.",
+        "$150.00",
+        false,
+        null
+       ],
+       [
+        "Savings transfer, Sep 16: Not seen yet. Not in the checking export through Oct 19.",
+        "$200.00",
+        false,
+        null
+       ],
+       [
+        "Checked against checking exports through Oct 19 and brokerage deposit emails.",
+        "",
+        false,
+        null
+       ],
+       [
+        "For investing, this shows the money moving. Purchases inside brokerage aren't read.",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "attention": [
+     "Maple Card is at 36%. Paying $50.00 brings it down to 30%.",
+     "Cushion has $50.00 more than $600.00, ready to invest when you're ready.",
+     "Desk lamp ($45.00): your wait is over. Bought it, or let it go? Waiting purchases has both."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Pinecrest Grocer",
+       "$104.00",
+       false,
+       null
+      ],
+      [
+       "Oak Street Diner",
+       "$52.00",
+       false,
+       null
+      ],
+      [
+       "Hilltop Cafe",
+       "$16.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: you let go of 2 of the 3 things you parked, about $155.00 not spent. 1 more came off without saying which.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $1,400.00 on Fri, Oct 30.\n\nPaid on the 1st and 15th of each month. Last confirmed Oct 15, $1,410.00.",
+    "pay_form": {
+     "pattern": "twice_monthly",
+     "days": [
+      1,
+      15
+     ],
+     "next": "2026-10-30",
+     "cents": 140000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Everyday Checking",
+      "Checking",
+      150000
+     ],
+     [
+      "Rainy Day Savings",
+      "Savings",
+      80000
+     ],
+     [
+      "Cushion",
+      "Cushion",
+      65000
+     ],
+     [
+      "Index Fund Account",
+      "Invested",
+      120000
+     ],
+     [
+      "Maple Card",
+      "Card",
+      29000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Maple Card",
+      "$290.00"
+     ]
+    ],
+    "stale_balances": "Maple Card last set 9 days ago",
+    "goal": {
+     "saved_cents": 65000,
+     "set_aside_cents": 15000,
+     "per_paycheck_cents": 15000,
+     "per_month_cents": null,
+     "next_payday": "2026-10-30",
+     "has_savings_account": true
+    },
+    "goal_line": "Savings goal: $650.00 of $2,000.00 by Mar 1, counting from Aug 1. About $150.00 a paycheck keeps it on track.",
+    "summary": [
+     {
+      "title": "SPENT IN SEPTEMBER",
+      "rows": [
+       [
+        "Groceries",
+        "$104.00  (August $91.00)",
+        false,
+        null
+       ],
+       [
+        "Meals out",
+        "$68.00  (August $43.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$172.00  (August $134.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "1 paycheck",
+        "$1,390.00",
+        false,
+        null
+       ],
+       [
+        "Other income",
+        "$80.00",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$1,470.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Aug 31",
+        "$2,650.00",
+        false,
+        null
+       ],
+       [
+        "Sep 30",
+        "$2,870.00",
+        false,
+        null
+       ],
+       [
+        "Change",
+        "+$220.00",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [
+     [
+      "2026-07-31",
+      281000,
+      36000
+     ],
+     [
+      "2026-08-31",
+      300000,
+      35000
+     ],
+     [
+      "2026-09-10",
+      305000,
+      30000
+     ],
+     [
+      "2026-09-30",
+      318000,
+      31000
+     ],
+     [
+      "2026-10-12",
+      330000,
+      29000
+     ]
+    ],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": [
+      [
+       "October 2026, as of Oct 12",
+       "$3,010.00  (+$140.00)",
+       false,
+       null
+      ],
+      [
+       "September 2026, as of Sep 30",
+       "$2,870.00  (+$220.00)",
+       false,
+       null
+      ],
+      [
+       "August 2026, as of Aug 31",
+       "$2,650.00  (+$200.00)",
+       false,
+       null
+      ],
+      [
+       "July 2026, as of Jul 31",
+       "$2,450.00  (+$130.00)",
+       false,
+       null
+      ],
+      [
+       "June 2026, as of Jun 30",
+       "$2,320.00  (+$220.00)",
+       false,
+       null
+      ],
+      [
+       "May 2026, as of May 31",
+       "$2,100.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": [
+      [
+       "Oct 1  ·  ScoreCheck  ·  steady",
+       "721",
+       false,
+       null
+      ],
+      [
+       "Sep 1",
+       "715",
+       false,
+       null
+      ],
+      [
+       "Aug 1  ·  Card app  ·  new card",
+       "711",
+       false,
+       null
+      ],
+      [
+       "Jul 1  ·  ScoreCheck",
+       "708",
+       false,
+       null
+      ],
+      [
+       "Jun 1  ·  after a payment",
+       "702",
+       false,
+       null
+      ],
+      [
+       "May 1  ·  ScoreCheck",
+       "698",
+       false,
+       null
+      ]
+     ]
+    },
+    "bills": [
+     "Savings transfer",
+     "Roth invest"
+    ],
+    "bills_line": "Savings transfer: $200.00 on the 16th of each month, next Nov 16\nRoth invest: $150.00 on the 5th of each month, next Nov 5",
+    "wait_list": [
+     "Desk lamp",
+     "Rain jacket"
+    ],
+    "default_wait_hours": 72,
+    "searches": [
+     {
+      "query": "oak",
+      "rows": [
+       [
+        "2026-10-19",
+        "Oak Street Diner",
+        3900,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "20:00:00"
+       ],
+       [
+        "2026-09-12",
+        "Oak Street Diner",
+        5200,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "20:00:00"
+       ],
+       [
+        "2026-08-22",
+        "Oak Street Diner",
+        4300,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "20:00:00"
+       ]
+      ]
+     },
+     {
+      "query": "diner meals",
+      "rows": [
+       [
+        "2026-10-19",
+        "Oak Street Diner",
+        3900,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "20:00:00"
+       ],
+       [
+        "2026-09-12",
+        "Oak Street Diner",
+        5200,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "20:00:00"
+       ],
+       [
+        "2026-08-22",
+        "Oak Street Diner",
+        4300,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "20:00:00"
+       ]
+      ]
+     },
+     {
+      "query": "pinecrest",
+      "rows": [
+       [
+        "2026-09-03",
+        "Pinecrest Grocer",
+        10400,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ],
+       [
+        "2026-08-20",
+        "Pinecrest Grocer",
+        9100,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "spending_review_over_three_months",
+   "about": "Five months of purchases, ten or more a month: one category over its cap month after month, one well under, one over once. Read on August 12 for the pace, the review, the tip, top merchants, and what's helping.",
+   "today": "2026-08-12",
+   "month": "2026-08-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Meals out",
+      "monthly_cents": 15000,
+      "period": "Month",
+      "position": 1
+     },
+     {
+      "name": "Groceries",
+      "monthly_cents": 40000,
+      "period": "Month",
+      "position": 2
+     },
+     {
+      "name": "Fun",
+      "monthly_cents": 6000,
+      "period": "Month",
+      "position": 3
+     },
+     {
+      "name": "Gifts",
+      "monthly_cents": 10000,
+      "period": "Month",
+      "position": 4
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-03-01",
+      "amount_cents": 1900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-01T12:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-03-03",
+      "amount_cents": 1900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-03T13:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-03-05",
+      "amount_cents": 1900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-05T14:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-03-07",
+      "amount_cents": 1900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-07T15:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 5,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-03-09",
+      "amount_cents": 1900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-09T16:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 6,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-03-11",
+      "amount_cents": 1900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-11T17:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 7,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-03-13",
+      "amount_cents": 1900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-13T18:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 8,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-03-15",
+      "amount_cents": 1900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-15T19:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 9,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-03-17",
+      "amount_cents": 1900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-17T12:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 10,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-03-19",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-19T13:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 11,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-03-21",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-21T14:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 12,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-03-23",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-23T15:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 13,
+      "kind": "Expense",
+      "title": "Lantern Books",
+      "due_date": "2026-03-25",
+      "amount_cents": 2300,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-25T16:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 14,
+      "kind": "Expense",
+      "title": "Rolling Pin Arcade",
+      "due_date": "2026-03-27",
+      "amount_cents": 2300,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-27T17:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 15,
+      "kind": "Expense",
+      "title": "Paper Crane Gifts",
+      "due_date": "2026-03-01",
+      "amount_cents": 800,
+      "category": "Gifts",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-03-01T18:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 16,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-04-01",
+      "amount_cents": 2000,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-01T12:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 17,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-04-03",
+      "amount_cents": 2000,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-03T13:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 18,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-04-05",
+      "amount_cents": 2000,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-05T14:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 19,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-04-07",
+      "amount_cents": 2000,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-07T15:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 20,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-04-09",
+      "amount_cents": 2000,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-09T16:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 21,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-04-11",
+      "amount_cents": 2000,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-11T17:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 22,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-04-13",
+      "amount_cents": 2000,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-13T18:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 23,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-04-15",
+      "amount_cents": 2000,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-15T19:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 24,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-04-17",
+      "amount_cents": 2000,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-17T12:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 25,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-04-19",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-19T13:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 26,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-04-21",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-21T14:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 27,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-04-23",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-23T15:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 28,
+      "kind": "Expense",
+      "title": "Lantern Books",
+      "due_date": "2026-04-25",
+      "amount_cents": 2300,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-25T16:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 29,
+      "kind": "Expense",
+      "title": "Rolling Pin Arcade",
+      "due_date": "2026-04-27",
+      "amount_cents": 2300,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-27T17:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 30,
+      "kind": "Expense",
+      "title": "Paper Crane Gifts",
+      "due_date": "2026-04-01",
+      "amount_cents": 800,
+      "category": "Gifts",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-04-01T18:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 31,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-05-01",
+      "amount_cents": 2100,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-01T12:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 32,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-05-03",
+      "amount_cents": 2100,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-03T13:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 33,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-05-05",
+      "amount_cents": 2100,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-05T14:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 34,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-05-07",
+      "amount_cents": 2100,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-07T15:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 35,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-05-09",
+      "amount_cents": 2100,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-09T16:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 36,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-05-11",
+      "amount_cents": 2100,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-11T17:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 37,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-05-13",
+      "amount_cents": 2100,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-13T18:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 38,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-05-15",
+      "amount_cents": 2100,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-15T19:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 39,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-05-17",
+      "amount_cents": 2100,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-17T12:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 40,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-05-19",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-19T13:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 41,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-05-21",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-21T14:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 42,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-05-23",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-23T15:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 43,
+      "kind": "Expense",
+      "title": "Lantern Books",
+      "due_date": "2026-05-25",
+      "amount_cents": 4000,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-25T16:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 44,
+      "kind": "Expense",
+      "title": "Rolling Pin Arcade",
+      "due_date": "2026-05-27",
+      "amount_cents": 4000,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-27T17:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 45,
+      "kind": "Expense",
+      "title": "Paper Crane Gifts",
+      "due_date": "2026-05-01",
+      "amount_cents": 800,
+      "category": "Gifts",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-05-01T18:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 46,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-06-01",
+      "amount_cents": 2200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-01T12:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 47,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-06-03",
+      "amount_cents": 2200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-03T13:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 48,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-06-05",
+      "amount_cents": 2200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-05T14:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 49,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-06-07",
+      "amount_cents": 2200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-07T15:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 50,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-06-09",
+      "amount_cents": 2200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-09T16:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 51,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-06-11",
+      "amount_cents": 2200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-11T17:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 52,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-06-13",
+      "amount_cents": 2200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-13T18:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 53,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-06-15",
+      "amount_cents": 2200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-15T19:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 54,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-06-17",
+      "amount_cents": 2200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-17T12:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 55,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-06-19",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-19T13:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 56,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-06-21",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-21T14:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 57,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-06-23",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-23T15:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 58,
+      "kind": "Expense",
+      "title": "Lantern Books",
+      "due_date": "2026-06-25",
+      "amount_cents": 2300,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-25T16:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 59,
+      "kind": "Expense",
+      "title": "Rolling Pin Arcade",
+      "due_date": "2026-06-27",
+      "amount_cents": 2300,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-27T17:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 60,
+      "kind": "Expense",
+      "title": "Paper Crane Gifts",
+      "due_date": "2026-06-01",
+      "amount_cents": 800,
+      "category": "Gifts",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-06-01T18:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 61,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-07-01",
+      "amount_cents": 1800,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-01T12:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 62,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-07-03",
+      "amount_cents": 1800,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-03T13:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 63,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-07-05",
+      "amount_cents": 1800,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-05T14:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 64,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-07-07",
+      "amount_cents": 1800,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-07T15:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 65,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-07-09",
+      "amount_cents": 1800,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-09T16:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 66,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-07-11",
+      "amount_cents": 1800,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-11T17:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 67,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-07-13",
+      "amount_cents": 1800,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-13T18:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 68,
+      "kind": "Expense",
+      "title": "Hilltop Cafe",
+      "due_date": "2026-07-15",
+      "amount_cents": 1800,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-15T19:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 69,
+      "kind": "Expense",
+      "title": "Bluebird Coffee",
+      "due_date": "2026-07-17",
+      "amount_cents": 1800,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-17T12:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 70,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-07-19",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-19T13:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 71,
+      "kind": "Expense",
+      "title": "Pinecrest Grocer",
+      "due_date": "2026-07-21",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-21T14:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 72,
+      "kind": "Expense",
+      "title": "Riverbend Market",
+      "due_date": "2026-07-23",
+      "amount_cents": 4100,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-23T15:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 73,
+      "kind": "Expense",
+      "title": "Lantern Books",
+      "due_date": "2026-07-25",
+      "amount_cents": 2300,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-25T16:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 74,
+      "kind": "Expense",
+      "title": "Rolling Pin Arcade",
+      "due_date": "2026-07-27",
+      "amount_cents": 2300,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-07-27T17:15:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 75,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-08-03",
+      "amount_cents": 3000,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-03T19:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 76,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-08-07",
+      "amount_cents": 2500,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-07T19:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 77,
+      "kind": "Expense",
+      "title": "Oak Street Diner",
+      "due_date": "2026-08-11",
+      "amount_cents": 3500,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-11T19:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 78,
+      "kind": "Expense",
+      "title": "Lantern Books",
+      "due_date": "2026-08-11",
+      "amount_cents": 1800,
+      "category": "Fun",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-08-11T23:30:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "70000"
+    }
+   },
+   "searches": [
+    "oak",
+    "gifts",
+    "rolling arcade"
+   ],
+   "expected": {
+    "safe_to_spend": 2960,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $602.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 60200,
+    "categories": [
+     [
+      "Meals out",
+      15000,
+      "Month"
+     ],
+     [
+      "Groceries",
+      40000,
+      "Month"
+     ],
+     [
+      "Fun",
+      6000,
+      "Month"
+     ],
+     [
+      "Gifts",
+      10000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Meals out",
+      "cap": 15000,
+      "month_cents": 9000,
+      "week_cap": null,
+      "week_cents": 3500,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-08-03",
+        "Oak Street Diner",
+        3000,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "19:00:00"
+       ],
+       [
+        "2026-08-07",
+        "Oak Street Diner",
+        2500,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "19:00:00"
+       ],
+       [
+        "2026-08-11",
+        "Oak Street Diner",
+        3500,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "19:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     },
+     {
+      "name": "Fun",
+      "cap": 6000,
+      "month_cents": 1800,
+      "week_cap": null,
+      "week_cents": 1800,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-08-11",
+        "Lantern Books",
+        1800,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "23:30:00"
+       ]
+      ]
+     },
+     {
+      "name": "Gifts",
+      "cap": 10000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Meals out",
+      "cap": 15000,
+      "month_cents": 9000,
+      "week_cap": null,
+      "week_cents": 3500,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-08-03",
+        "Oak Street Diner",
+        3000,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "19:00:00"
+       ],
+       [
+        "2026-08-07",
+        "Oak Street Diner",
+        2500,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "19:00:00"
+       ],
+       [
+        "2026-08-11",
+        "Oak Street Diner",
+        3500,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "19:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Groceries",
+      "cap": 40000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     },
+     {
+      "name": "Fun",
+      "cap": 6000,
+      "month_cents": 1800,
+      "week_cap": null,
+      "week_cents": 1800,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-08-11",
+        "Lantern Books",
+        1800,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "23:30:00"
+       ]
+      ]
+     },
+     {
+      "name": "Gifts",
+      "cap": 10000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Meals out",
+        "$90.00 of $150.00, $60.00 left",
+        false,
+        "Meals out is -$60.00 over this month's $150.00 budget."
+       ],
+       [
+        "Groceries",
+        "$0.00 of $400.00, $400.00 left",
+        false,
+        "Groceries is -$400.00 over this month's $400.00 budget."
+       ],
+       [
+        "Fun",
+        "$18.00 of $60.00, $42.00 left",
+        false,
+        "Fun is -$42.00 over this month's $60.00 budget."
+       ],
+       [
+        "Gifts",
+        "$0.00 of $100.00, $100.00 left",
+        false,
+        "Gifts is -$100.00 over this month's $100.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": [
+      [
+       "Meals out is on pace for about $232.50 this month, against $150.00.",
+       "",
+       false,
+       null
+      ],
+      [
+       "July total: $331.00 against your $710.00 budget.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Meals out: $162.00 against $150.00 in July. 1 fewer of your 9 purchases, at about $18.00 each, would close the gap. The biggest share was Oak Street Diner, $54.00 across 3. It's been over all 3 months, averaging $183.00. Want to set a budget for this?",
+       "",
+       false,
+       null
+      ],
+      [
+       "Groceries and Gifts each used less than half of their budget, so there's room to move some of that to a category that runs over.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Oak Street Diner (3)",
+       "$90.00",
+       false,
+       null
+      ],
+      [
+       "Lantern Books",
+       "$18.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: after a month over budget, the next month was lower 2 of 5 times, about $43.00 less in all (Meals out, Fun).",
+       "",
+       false,
+       null
+      ],
+      [
+       "That compares against today's budgets, and it can't show the review is what made the difference.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": "Meals out was $12.00 over in July. 1 fewer purchase would have kept it within budget.",
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN AUGUST SO FAR",
+      "rows": [
+       [
+        "Meals out",
+        "$90.00  (July $162.00)",
+        false,
+        null
+       ],
+       [
+        "Groceries",
+        "$0.00  (July $123.00)",
+        false,
+        null
+       ],
+       [
+        "Fun",
+        "$18.00  (July $46.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$108.00  (July $331.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [
+     {
+      "query": "oak",
+      "rows": [
+       [
+        "2026-08-11",
+        "Oak Street Diner",
+        3500,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "19:00:00"
+       ],
+       [
+        "2026-08-07",
+        "Oak Street Diner",
+        2500,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "19:00:00"
+       ],
+       [
+        "2026-08-03",
+        "Oak Street Diner",
+        3000,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "19:00:00"
+       ],
+       [
+        "2026-07-13",
+        "Oak Street Diner",
+        1800,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "18:15:00"
+       ],
+       [
+        "2026-07-07",
+        "Oak Street Diner",
+        1800,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "15:15:00"
+       ],
+       [
+        "2026-07-01",
+        "Oak Street Diner",
+        1800,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:15:00"
+       ],
+       [
+        "2026-06-13",
+        "Oak Street Diner",
+        2200,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "18:15:00"
+       ],
+       [
+        "2026-06-07",
+        "Oak Street Diner",
+        2200,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "15:15:00"
+       ],
+       [
+        "2026-06-01",
+        "Oak Street Diner",
+        2200,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:15:00"
+       ],
+       [
+        "2026-05-13",
+        "Oak Street Diner",
+        2100,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "18:15:00"
+       ],
+       [
+        "2026-05-07",
+        "Oak Street Diner",
+        2100,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "15:15:00"
+       ],
+       [
+        "2026-05-01",
+        "Oak Street Diner",
+        2100,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:15:00"
+       ],
+       [
+        "2026-04-13",
+        "Oak Street Diner",
+        2000,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "18:15:00"
+       ],
+       [
+        "2026-04-07",
+        "Oak Street Diner",
+        2000,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "15:15:00"
+       ],
+       [
+        "2026-04-01",
+        "Oak Street Diner",
+        2000,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:15:00"
+       ],
+       [
+        "2026-03-13",
+        "Oak Street Diner",
+        1900,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "18:15:00"
+       ],
+       [
+        "2026-03-07",
+        "Oak Street Diner",
+        1900,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "15:15:00"
+       ],
+       [
+        "2026-03-01",
+        "Oak Street Diner",
+        1900,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:15:00"
+       ]
+      ]
+     },
+     {
+      "query": "gifts",
+      "rows": [
+       [
+        "2026-06-01",
+        "Paper Crane Gifts",
+        800,
+        "Gifts",
+        false,
+        0,
+        "Typed",
+        "18:15:00"
+       ],
+       [
+        "2026-05-01",
+        "Paper Crane Gifts",
+        800,
+        "Gifts",
+        false,
+        0,
+        "Typed",
+        "18:15:00"
+       ],
+       [
+        "2026-04-01",
+        "Paper Crane Gifts",
+        800,
+        "Gifts",
+        false,
+        0,
+        "Typed",
+        "18:15:00"
+       ],
+       [
+        "2026-03-01",
+        "Paper Crane Gifts",
+        800,
+        "Gifts",
+        false,
+        0,
+        "Typed",
+        "18:15:00"
+       ]
+      ]
+     },
+     {
+      "query": "rolling arcade",
+      "rows": [
+       [
+        "2026-07-27",
+        "Rolling Pin Arcade",
+        2300,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "17:15:00"
+       ],
+       [
+        "2026-06-27",
+        "Rolling Pin Arcade",
+        2300,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "17:15:00"
+       ],
+       [
+        "2026-05-27",
+        "Rolling Pin Arcade",
+        4000,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "17:15:00"
+       ],
+       [
+        "2026-04-27",
+        "Rolling Pin Arcade",
+        2300,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "17:15:00"
+       ],
+       [
+        "2026-03-27",
+        "Rolling Pin Arcade",
+        2300,
+        "Fun",
+        false,
+        0,
+        "Typed",
+        "17:15:00"
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
