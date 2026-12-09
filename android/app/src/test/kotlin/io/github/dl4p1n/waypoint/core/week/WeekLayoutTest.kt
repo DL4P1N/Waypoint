@@ -152,4 +152,37 @@ class WeekLayoutTest {
     // The trip is all-day Thursday to Saturday: one strip entry a day.
     assertEquals(listOf(sunday.plusDays(4), sunday.plusDays(5), sunday.plusDays(6)), strip.map { it.date })
   }
+
+  @Test
+  fun on_a_phone_one_block_shows_and_the_rest_wait_in_a_more_chip() {
+    val day = LocalDate.of(2026, 12, 9)
+    val placed = WeekLayout.place(
+      listOf(
+        entry(day, "14:00", "15:00", "Dentist"),
+        entry(day, "14:15", null, "Call the office", WeekBlockKind.Marker),
+        entry(day, "14:30", "15:30", "Study group"),
+        entry(day, "17:00", "18:00", "Soccer"),
+      ),
+      30,
+    )
+    assertEquals(2, placed.map { it.cluster }.distinct().size)
+
+    val phone = WeekLayout.fit(day, placed, maxColumns = 1)
+    assertEquals(listOf("Dentist", "Soccer"), phone.blocks.map { it.entry.title })
+    assertTrue(phone.blocks.all { it.columns == 1 && it.column == 0 })
+    val chip = phone.more.single()
+    assertEquals(14 * 60 + 15, chip.from)
+    assertEquals(listOf("Call the office", "Study group"), chip.entries.map { it.title })
+    assertEquals("+2", chip.label)
+    assertEquals("2 more at 2:15 PM: Call the office, Study group", WeekLayout.moreDescription(chip))
+
+    // Wider, two fit side by side and only the third waits.
+    val tablet = WeekLayout.fit(day, placed, maxColumns = 2)
+    assertEquals(listOf("Dentist", "Call the office", "Soccer"), tablet.blocks.map { it.entry.title })
+    assertEquals(listOf("Study group"), tablet.more.single().entries.map { it.title })
+
+    // With room for all, nothing changes.
+    assertEquals(placed, WeekLayout.fit(day, placed, maxColumns = 3).blocks)
+    assertTrue(WeekLayout.fit(day, placed, maxColumns = 3).more.isEmpty())
+  }
 }

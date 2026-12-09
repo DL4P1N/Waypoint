@@ -59,8 +59,19 @@ data class StripEntry(
   val done: Boolean get() = item?.done == true || occurrence?.done == true
 }
 
-/** An entry with its place in the day: minutes from midnight, and its column out of [columns] side by side. */
-data class PlacedBlock(val entry: WeekEntry, val from: Int, val to: Int, val column: Int, val columns: Int)
+/**
+ * An entry with its place in the day: minutes from midnight, and its column out of [columns] side by side. Blocks that
+ * overlap, directly or through others, share a [cluster] number.
+ */
+data class PlacedBlock(val entry: WeekEntry, val from: Int, val to: Int, val column: Int, val columns: Int, val cluster: Int = 0)
+
+/** Entries that didn't fit beside the others, shown as one "+N" chip at [from] that opens a list of them. */
+data class MoreChip(val date: LocalDate, val from: Int, val entries: List<WeekEntry>) {
+  val label: String get() = "+${entries.size}"
+}
+
+/** A day's blocks as they fit a column of a given width: the ones drawn, and the chips for the rest. */
+data class FittedDay(val blocks: List<PlacedBlock>, val more: List<MoreChip>)
 
 /** Time with nothing on it, in minutes from midnight. */
 data class FreeGap(val date: LocalDate, val from: Int, val to: Int) {
@@ -210,8 +221,10 @@ object WeekLayout {
     val cluster = mutableListOf<PlacedBlock>()
     val columnEnds = mutableListOf<Int>()
     var clusterEnd = Int.MIN_VALUE
+    var clusters = 0
     fun flush() {
-      cluster.mapTo(placed) { it.copy(columns = columnEnds.size) }
+      cluster.mapTo(placed) { it.copy(columns = columnEnds.size, cluster = clusters) }
+      if (cluster.isNotEmpty()) clusters++
       cluster.clear()
       columnEnds.clear()
     }
@@ -229,6 +242,32 @@ object WeekLayout {
     flush()
     return placed
   }
+
+  /**
+   * Fits a day's blocks to at most [maxColumns] side by side, so each stays wide enough to read on a phone. In a
+   * cluster that needs more, the first [maxColumns] columns are drawn and the rest go in one "+N" chip at the earliest
+   * of them, soonest first.
+   */
+  fun fit(date: LocalDate, blocks: List<PlacedBlock>, maxColumns: Int): FittedDay {
+    val most = maxOf(1, maxColumns)
+    val shown = mutableListOf<PlacedBlock>()
+    val more = mutableListOf<MoreChip>()
+    for ((_, group) in blocks.groupBy { it.cluster }) {
+      if (group.first().columns <= most) {
+        shown += group
+        continue
+      }
+      val (kept, hidden) = group.partition { it.column < most }
+      kept.mapTo(shown) { it.copy(columns = most) }
+      val sorted = hidden.sortedWith(compareBy<PlacedBlock> { it.from }.thenBy { it.entry.title })
+      more += MoreChip(date, sorted.first().from, sorted.map { it.entry })
+    }
+    return FittedDay(shown, more)
+  }
+
+  /** What a "+N" chip says to a screen reader: "2 more at 2:00 PM: Call the office, Lab report". */
+  fun moreDescription(chip: MoreChip): String =
+    "${chip.entries.size} more at ${clock(LocalTime.of(chip.from / 60 % 24, chip.from % 60))}: ${chip.entries.joinToString(", ") { it.title }}"
 
   /** The gaps between busy stretches inside the window, leaving out any shorter than [minimum]. */
   fun freeGaps(date: LocalDate, busy: List<Pair<Int, Int>>, windowStart: Int, windowEnd: Int, minimum: Int): List<FreeGap> {

@@ -120,4 +120,27 @@ class WeekScreenTest {
     compose.onNodeWithText("Next: CS 101, today 9:00 AM").assertExists()
     compose.onNodeWithText("ABC 100  ·  Leave by 8:40 AM").assertExists()
   }
+
+  @Test
+  fun overlapping_blocks_on_a_phone_leave_one_readable_and_put_the_rest_behind_more() {
+    val wednesday = sunday.plusDays(3)
+    val lecture = ScheduleEntry("4", "CS 101", EventType.Class, setOf(DayOfWeek.WEDNESDAY), LocalTime.of(14, 0), LocalTime.of(15, 0), place = "ABC 100")
+    val occurrences = listOf(stored(5, "Study group", EventType.Event, wednesday, LocalTime.of(14, 30)))
+    val commitments = Commitments(listOf(lecture), occurrences.mapNotNull { it.toCommitment(zone, CalendarInfo(1, "c", "Family", "calendar.example.com")) }, zone, rules)
+    val items = listOf(Item(11, ItemKind.Reminder, "Call the made-up office", wednesday, LocalTime.of(14, 15)))
+    var done: Pair<Long, Boolean>? = null
+    compose.setContent {
+      WaypointTheme {
+        WeekContent(WeekSources.build(sunday, items, commitments, occurrences, now, zone), now, actions = WeekActions(setDone = { o, d -> done = o.id to d }))
+      }
+    }
+    // A phone's day column holds one block; the other two wait behind +2, soonest first.
+    compose.onNodeWithTag(WeekTags.block("CS 101")).assertExists()
+    compose.onNodeWithTag(WeekTags.block("Study group")).assertDoesNotExist()
+    compose.onNodeWithTag(WeekTags.more(wednesday)).performScrollTo().assertTextEquals("+2").performClick()
+    compose.onNodeWithTag(WeekTags.moreEntry("Call the made-up office")).assertExists()
+    compose.onNodeWithTag(WeekTags.moreEntry("Study group")).performClick()
+    compose.onNodeWithText("Mark done").performClick()
+    assertEquals(5L to true, done)
+  }
 }

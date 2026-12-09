@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -60,6 +61,7 @@ import io.github.dl4p1n.waypoint.core.ItemMarks
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.week.FreeGap
+import io.github.dl4p1n.waypoint.core.week.MoreChip
 import io.github.dl4p1n.waypoint.core.week.PlacedBlock
 import io.github.dl4p1n.waypoint.core.week.StripEntry
 import io.github.dl4p1n.waypoint.core.week.WeekBlockKind
@@ -100,10 +102,20 @@ object WeekTags {
   fun strip(title: String) = "week-strip-$title"
 
   fun free(date: LocalDate) = "week-free-$date"
+
+  /** A day's "+N" chip for blocks that didn't fit side by side. */
+  fun more(date: LocalDate) = "week-more-$date"
+
+  /** One of the entries in a "+N" chip's list. */
+  fun moreEntry(title: String) = "week-more-entry-$title"
 }
 
 private val HOUR_HEIGHT = 48.dp
 private val TIME_COLUMN = 40.dp
+
+/** The narrowest a block gets beside another: narrower and its title can't be read, so the rest go in a "+N" chip. */
+private val MIN_BLOCK_WIDTH = 48.dp
+private val CHIP_WIDTH = 26.dp
 
 /** What a block's menu can do. The page wires these to To do's own row menu, calendar done marks and the schedule form. */
 class WeekActions(
@@ -269,7 +281,9 @@ private fun Grid(view: WeekView, now: LocalDateTime, actions: WeekActions) {
         val width = maxWidth
         for (hour in 0 until hours) Box(Modifier.offset(y = HOUR_HEIGHT * hour).fillMaxWidth().height(1.dp).background(colors.rule))
         day.free.forEach { gap -> Free(gap, plan.firstHour, width) }
-        day.blocks.forEach { block -> Block(block, plan.firstHour, width, today, actions) }
+        val fitted = WeekLayout.fit(day.date, day.blocks, maxColumns = (width / MIN_BLOCK_WIDTH).toInt().coerceIn(1, 3))
+        fitted.blocks.forEach { block -> Block(block, plan.firstHour, width, today, actions) }
+        fitted.more.forEach { chip -> More(chip, plan.firstHour, width, actions) }
         if (day.date == today) {
           val minutes = now.hour * 60 + now.minute - plan.firstHour * 60
           if (minutes in 0..hours * 60) Box(Modifier.offset(y = HOUR_HEIGHT * (minutes / 60f)).fillMaxWidth().height(2.dp).background(colors.accent))
@@ -336,6 +350,49 @@ private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDat
               val detail = listOfNotNull(WeekLayout.clock(entry.start), entry.detail).joinToString("  ·  ")
               Text(detail, style = small(), color = colors.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * A "+N" chip at the right edge, for blocks that didn't fit beside the others. It opens a list of them, soonest first,
+ * and each opens its own menu, as its block would.
+ */
+@Composable
+private fun More(chip: MoreChip, firstHour: Int, width: Dp, actions: WeekActions) {
+  val colors = WaypointTheme.colors
+  var open by remember { mutableStateOf(false) }
+  val top = HOUR_HEIGHT * ((chip.from - firstHour * 60) / 60f)
+  val shape = RoundedCornerShape(8.dp)
+  Box(Modifier.offset(x = width - CHIP_WIDTH, y = top)) {
+    Box(
+      Modifier.width(CHIP_WIDTH)
+        .clip(shape)
+        .background(colors.background)
+        .border(1.dp, colors.secondaryText, shape)
+        .clickable(role = Role.Button) { open = true }
+        .semantics(mergeDescendants = true) { contentDescription = WeekLayout.moreDescription(chip) }
+        .testTag(WeekTags.more(chip.date)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(chip.label, style = small(), fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1, modifier = Modifier.padding(vertical = 2.dp))
+    }
+    WaypointMenu(expanded = open, onDismissRequest = { open = false }) {
+      chip.entries.forEach { entry ->
+        WithMenu(entry.item, entry.occurrence, entry.entryId, actions) { openEntry ->
+          val time = listOfNotNull(WeekLayout.clock(entry.start), entry.end?.let(WeekLayout::clock)).joinToString(" to ")
+          Column(
+            Modifier.widthIn(min = 200.dp)
+              .clickable(role = Role.Button, onClick = openEntry)
+              .semantics(mergeDescendants = true) { contentDescription = WeekSources.describe(entry) }
+              .testTag(WeekTags.moreEntry(entry.title))
+              .padding(horizontal = 16.dp, vertical = 10.dp)
+          ) {
+            Text(entry.title, style = MaterialTheme.typography.bodyMedium, color = if (entry.done) colors.finished else colors.text)
+            Text(listOfNotNull(time, entry.detail).joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
           }
         }
       }
