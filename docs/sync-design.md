@@ -1008,6 +1008,26 @@ pairing codes, login, the session state machine with `ring` and `check` calling 
 - an oversized length, bad JSON, a slow sender and an idle connection each close the session cleanly;
 - 4 sessions at once and a fifth turned away.
 
+*As built* (2026-12-09), for T3 and T8:
+
+- `SyncService.Open(dataFolder, keys, store, presence, name)` loads or makes `sync.json` and `sync.key`, and listens on
+  nothing until `StartListening()`. The PC app's keys are `SyncKeys.ForThisUser(dataFolder)` (DPAPI). The server's
+  are `new SyncKeyFile(path, null)`, an owner-only file. If `sync.key` can't be read (another Windows user or PC), the
+  group starts over, since the certificate can't be proved any more.
+- `StartListening` asks for the identity's port (5281), takes any free port if that's taken, and writes this PC's
+  addresses (home network first, then Tailscale) and port into its own member entry. `NewQr()` and
+  `NewTypedCode()` make codes live for 10 minutes; `Pairing.Cancel()` is for closing the window. A typed code returns
+  the TXT `t=` value to advertise while `Pairing.Codes` has a live typed code.
+- `IPresence` is the app's side of the hand-off: `Read()` (idle seconds, locked, cards showing), `Show()` for a `ring`
+  while in use (each with its record, which is also merged, so the card can show at once), and `StateOf()` for
+  `check`. In use is under 120 seconds idle and not locked, worked out by the listener.
+- A ring's records are merged without moving the cursor, and skipped while the same device has a push half staged
+  in another session; the card still shows from `{item, at}`.
+- Pairing burns every live code once one phone pairs. Refused logins and refused pairing codes count toward the
+  per-address wait; a handshake the phone ends itself does not.
+- `SyncService` raises `Paired`, `MembersChanged` and `SessionEnded` (device, merged, sent, clock note minutes, refusal)
+  on the session's thread.
+
 **T3. PC app** (`src/Waypoint.App`): the Settings Sync section, the Pair a phone window with its QR, the mDNS
 advertiser (`DnsServiceRegister`), the firewall and network checks (6.1), the presence source (idle and lock), the
 reminder card changes in 3 (quiet when not in use, shown on `ring`, closed when answered elsewhere), the Discord
