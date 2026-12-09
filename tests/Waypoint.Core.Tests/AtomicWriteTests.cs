@@ -260,6 +260,11 @@ public sealed class AtomicWriteTests : IDisposable
         _database.ImportTransactions("Made Up Card", [new ImportedTransaction(Day, "MADE UP BAKERY", 3000)]);
         _database.AddRepayment("made-up-payment", new PaymentAppPayment("A Made Up Friend", 1500, null), Day);
         var note = _database.CreateNoteOnce("made-up-client", "Made up note", "Made up body", DateTime.Now, null);
+        using (var connection = _database.Open())
+        {
+            LegacyShape.DropSyncTriggers(connection, "brokerage_deposits");
+        }
+
         Run("DROP INDEX brokerage_deposits_message; ALTER TABLE brokerage_deposits DROP COLUMN message_id");
         Assert.Equal(0, Count("pragma_table_info('brokerage_deposits')", "name = 'message_id'"));
         SqliteConnection.ClearAllPools();

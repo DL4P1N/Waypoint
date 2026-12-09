@@ -156,3 +156,33 @@ internal static class JsonSame
     public static void Equal(JsonNode? expected, JsonNode? actual, string because = "") =>
         Assert.True(Canonical(expected) == Canonical(actual), $"{because}\nexpected: {Canonical(expected)}\nactual:   {Canonical(actual)}");
 }
+
+/// <summary>For tests that build the shape an older database had, which never had sync's triggers.</summary>
+internal static class LegacyShape
+{
+    /// <summary>
+    /// Drops the sync_ triggers on <paramref name="table"/>, so a column they read can be dropped, as an older copy
+    /// lacked it. With sync on (WAYPOINT_SYNC_ALWAYS_ON=1) they're there; the next open makes them again.
+    /// </summary>
+    public static void DropSyncTriggers(Microsoft.Data.Sqlite.SqliteConnection connection, string table)
+    {
+        var names = new List<string>();
+        using (var find = connection.CreateCommand())
+        {
+            find.CommandText = "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = $table AND substr(name, 1, 5) = 'sync_'";
+            find.Parameters.AddWithValue("$table", table);
+            using var reader = find.ExecuteReader();
+            while (reader.Read())
+            {
+                names.Add(reader.GetString(0));
+            }
+        }
+
+        foreach (var name in names)
+        {
+            using var drop = connection.CreateCommand();
+            drop.CommandText = $"DROP TRIGGER \"{name}\"";
+            drop.ExecuteNonQuery();
+        }
+    }
+}

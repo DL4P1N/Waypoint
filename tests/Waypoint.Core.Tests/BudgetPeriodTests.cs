@@ -170,6 +170,7 @@ public sealed class BudgetPeriodTests : IDisposable
 
         using var connection = new SqliteConnection($"Data Source={Path}");
         connection.Open();
+        LegacyShape.DropSyncTriggers(connection, "budget_categories");
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             DELETE FROM preferences WHERE key = 'budget_periods_separated';
