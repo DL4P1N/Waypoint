@@ -40,7 +40,7 @@ class NavigationTest {
 
   @Test
   fun the_pages_are_in_the_pc_order_without_budget() {
-    assertEquals(listOf("To do", "Week", "Lists", "Notes", "History", "Settings"), Pages.map { it.label })
+    assertEquals(listOf("To do", "Week", "Lists", "Notes", "History", "Settings", "Find anywhere"), Pages.map { it.label })
   }
 
   @Test

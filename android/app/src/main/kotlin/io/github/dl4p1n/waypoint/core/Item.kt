@@ -24,7 +24,7 @@ enum class ItemKind {
  * One thing on To do. Body is the whole text of a long capture whose title was cut. UsualDate is the date a
  * repeating item was moved from, so its next date still counts from where it would have been. RemindBefore is the
  * "Remind me" choice, kept so a repeating item gets it again on each new date. FilterId is the user's own To do filter
- * it's filed under, or null for Personal.
+ * it's filed under, or null for Personal. Dose marks a repeating reminder for taking medicine, answered with Took it.
  */
 data class Item(
   val id: Long,
@@ -44,6 +44,7 @@ data class Item(
   val parentItemId: Long? = null,
   val remindBeforeMinutes: Int? = null,
   val filterId: Long? = null,
+  val dose: Boolean = false,
 ) {
   /** Anything that comes back: on a schedule, or until it's done. */
   val repeats: Boolean get() = recurrence != null || repeatMinutes != null

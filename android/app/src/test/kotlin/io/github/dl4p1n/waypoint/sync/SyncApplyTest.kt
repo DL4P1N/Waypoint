@@ -95,7 +95,28 @@ class SyncApplyTest {
     assertFalse(logs.single().contains("Made up") || logs.single().contains("not a date"))
   }
 
+  @Test
+  fun aRecordHeldWholeBeforeThePhoneHadItsTableLandsInItAtTheNextMerge() {
+    // An older phone kept work hours whole in sync_held, with no table for them.
+    val hours =
+      SyncJson.parse(
+        """{"t":"work_hours","u":"$D","born":"${stamp(1)}","gone":null,"g":{
+          "day":{"s":"${stamp(1)}","v":{"day":"Monday"}},
+          "start_time":{"s":"${stamp(1)}","v":{"start_time":"09:00"}},
+          "end_time":{"s":"${stamp(1)}","v":{"end_time":"17:00"}}}}"""
+      )
+    codec.write(hours, ++seq, PC, shown = false)
+    assertEquals(mapOf<Any?, Any?>(D to null), waiting())
+
+    assertEquals(emptyMap<String, String?>(), merge())
+
+    assertEquals(listOf("Monday"), db.select("work_hours", emptyMap()).map { it["day"] })
+    assertEquals(emptyMap<Any?, Any?>(), waiting())
+    assertEquals(hours, codec.read("work_hours", D))
+  }
+
   companion object {
+    private const val D = "7a000000-0000-4000-8000-0000000000d4"
     private const val BASE = 1796754600000L
     private const val PC = "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
     private const val A = "1a000000-0000-4000-8000-0000000000a1"

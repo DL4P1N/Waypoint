@@ -37,7 +37,12 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.dl4p1n.waypoint.core.Doses
 import io.github.dl4p1n.waypoint.core.Item
+import io.github.dl4p1n.waypoint.core.WaitingOn
+import io.github.dl4p1n.waypoint.ui.feedback.FeedbackNoteDialog
+import io.github.dl4p1n.waypoint.ui.waiting.WaitingDialog
+import io.github.dl4p1n.waypoint.ui.waiting.copyFollowUp
 import io.github.dl4p1n.waypoint.core.Messages
 import io.github.dl4p1n.waypoint.core.PickDate
 import io.github.dl4p1n.waypoint.core.Reschedule
@@ -57,9 +62,9 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import kotlinx.coroutines.launch
 
 /** Which list a menu is showing: its own lines, or one of its submenus. */
-private enum class MenuPage { Main, Reschedule, Filters }
+private enum class MenuPage { Main, Reschedule, Filters, StillWaiting }
 
-private enum class OpenDialog { None, PickDate, Rename }
+private enum class OpenDialog { None, PickDate, Rename, Waiting, WaitUntil, Feedback }
 
 /**
  * A row's ⋯ and its menu, in the PC's order and words: doing it, changing it, copying it, and Delete last, each part
@@ -73,7 +78,10 @@ fun ItemMenu(item: Item, viewModel: TodoViewModel, onEdit: (Item) -> Unit = {}) 
   var expanded by remember { mutableStateOf(false) }
   var page by remember { mutableStateOf(MenuPage.Main) }
   var dialog by remember { mutableStateOf(OpenDialog.None) }
+  var feedbackId by remember { mutableStateOf<Long?>(null) }
+  val scope = rememberCoroutineScope()
   val several = state.selection.isSeveral(item.id)
+  val waiting = state.waiting[item.id]
   val close = {
     expanded = false
     page = MenuPage.Main
@@ -96,18 +104,29 @@ fun ItemMenu(item: Item, viewModel: TodoViewModel, onEdit: (Item) -> Unit = {}) 
         when (page) {
           MenuPage.Main -> {
             var last: RowActionGroup? = null
-            for (action in RowActions.forItem(item, state.canMove(item))) {
+            for (action in RowActions.forItem(item, state.canMove(item), waiting = waiting != null, feedback = state.offersWaiting)) {
+              if (!state.offersWaiting && action in extrasOnly) continue
               val group = RowActions.groupOf(action)
               if (last != null && group != last) WaypointMenuDivider()
               last = group
-              MenuLine(RowActions.label(action, expanded = item.id in state.expanded), submenu = RowActions.hasSubmenu(action)) {
+              MenuLine(RowActions.label(action, expanded = item.id in state.expanded, dose = Doses.isDose(item)), submenu = RowActions.hasSubmenu(action)) {
                 when (action) {
                   RowAction.Reschedule -> page = MenuPage.Reschedule
                   RowAction.MoveToFilter -> page = MenuPage.Filters
+                  RowAction.StillWaiting -> page = MenuPage.StillWaiting
                   else -> {
                     close()
                     when (action) {
-                      RowAction.Done -> viewModel.finish(item)
+                      RowAction.Done -> if (Doses.isDose(item) && state.offersWaiting) viewModel.tookIt(item) else viewModel.finish(item)
+                      RowAction.Dose -> viewModel.setDose(item, !Doses.isDose(item))
+                      RowAction.WaitOn -> dialog = OpenDialog.Waiting
+                      RowAction.CopyDraft -> waiting?.let { viewModel.say(UiMessage(copyFollowUp(context, it))) }
+                      RowAction.NotWaiting -> viewModel.stopWaiting(item)
+                      RowAction.DidntHelp ->
+                        scope.launch {
+                          feedbackId = viewModel.didntHelp(item)
+                          if (feedbackId != null) dialog = OpenDialog.Feedback
+                        }
                       RowAction.Reopen -> viewModel.reopen(item)
                       RowAction.Rename -> dialog = OpenDialog.Rename
                       RowAction.Edit -> onEdit(item)
@@ -135,6 +154,20 @@ fun ItemMenu(item: Item, viewModel: TodoViewModel, onEdit: (Item) -> Unit = {}) 
                 viewModel.moveToFilter(item, filter)
               }
             }
+          MenuPage.StillWaiting -> {
+            MenuLine(WaitingOn.A_FEW_MORE_DAYS) {
+              close()
+              viewModel.stillWaiting(item, null)
+            }
+            MenuLine(WaitingOn.NEXT_WEEK) {
+              close()
+              viewModel.stillWaiting(item, viewModel.today().plusDays(7))
+            }
+            MenuLine(WaitingOn.PICK_A_DATE) {
+              close()
+              dialog = OpenDialog.WaitUntil
+            }
+          }
         }
       }
     }
@@ -154,8 +187,34 @@ fun ItemMenu(item: Item, viewModel: TodoViewModel, onEdit: (Item) -> Unit = {}) 
         onDismiss = { dialog = OpenDialog.None },
       )
     OpenDialog.Rename -> RenameDialog(item, onRename = { viewModel.rename(item, it) }, onDismiss = { dialog = OpenDialog.None })
+    OpenDialog.Waiting ->
+      WaitingDialog(
+        title = item.title,
+        today = today,
+        save = { form -> viewModel.markWaiting(item, form.who, form.followUp, form.email) },
+        onDismiss = { dialog = OpenDialog.None },
+      )
+    OpenDialog.WaitUntil ->
+      PickDayDialog(
+        title = waiting?.title ?: item.title,
+        initial = WaitingOn.defaultFollowUp(today),
+        today = today,
+        asksForTime = false,
+        confirm = WaitingOn.WAIT_UNTIL_THEN,
+        onPicked = { date, _ -> viewModel.stillWaiting(item, date) },
+        onDismiss = { dialog = OpenDialog.None },
+      )
+    OpenDialog.Feedback ->
+      FeedbackNoteDialog(
+        about = item.title,
+        onNote = { note -> feedbackId?.let { viewModel.noteFeedback(it, note) } },
+        onDismiss = { dialog = OpenDialog.None },
+      )
   }
 }
+
+/** What only the app's own To do offers: a test of the rows on their own has no doses, waits or feedback to keep. */
+private val extrasOnly = setOf(RowAction.Dose, RowAction.WaitOn, RowAction.CopyDraft, RowAction.StillWaiting, RowAction.NotWaiting, RowAction.DidntHelp)
 
 /**
  * The menu for several selected rows: Mark N done, Reschedule N, Delete N, and Clear selection, each running every

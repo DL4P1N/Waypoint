@@ -118,6 +118,27 @@ class SyncTriggerTest {
   }
 
   @Test
+  fun a_change_written_with_its_own_conflict_clause_is_still_logged() {
+    // Room's @Update writes UPDATE OR ABORT and @Insert writes INSERT OR ABORT, and SQLite hands that clause to every
+    // statement in the triggers it fires, so the triggers can't lean on OR IGNORE or OR REPLACE of their own.
+    val item = "9c000000-0000-4000-8000-000000000001"
+    insert("items", mapOf("uid" to item))
+    sql.execSQL("UPDATE OR ABORT items SET title = 'Made up first change' WHERE uid = ?", arrayOf<Any?>(item))
+    val first = one("SELECT stamp FROM sync_fields WHERE table_name = 'items' AND uid = '$item' AND grp = 'text'")
+    sql.execSQL("UPDATE OR ABORT items SET title = 'Made up second change' WHERE uid = ?", arrayOf<Any?>(item))
+    val second = one("SELECT stamp FROM sync_fields WHERE table_name = 'items' AND uid = '$item' AND grp = 'text'")
+    assertNotNull(first)
+    assertTrue("the group is stamped again", second!! > first!!)
+    assertEquals("its base is kept, as the change was this device's", null, one("SELECT base FROM sync_fields WHERE table_name = 'items' AND uid = '$item' AND grp = 'text'"))
+    assertEquals(second, syncRow("items", item)!!["hlc"])
+
+    sql.execSQL("UPDATE OR ABORT items SET canceled = 1 WHERE uid = ?", arrayOf<Any?>(item))
+    assertNotNull("Delete is logged", syncRow("items", item)!!["gone"])
+    sql.execSQL("UPDATE OR ABORT items SET canceled = 0 WHERE uid = ?", arrayOf<Any?>(item))
+    assertNull("Undo is logged", syncRow("items", item)!!["gone"])
+  }
+
+  @Test
   fun delete_on_to_do_is_sent_as_deleted_and_undo_brings_it_back() {
     val item = "9b000000-0000-4000-8000-000000000001"
     val history = "9b000000-0000-4000-8000-000000000002"

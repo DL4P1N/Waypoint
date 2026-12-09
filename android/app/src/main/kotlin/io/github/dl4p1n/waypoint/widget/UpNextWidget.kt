@@ -1,0 +1,204 @@
+package io.github.dl4p1n.waypoint.widget
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.actionStartActivity
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity as startActivityIntent
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
+import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextDecoration
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import io.github.dl4p1n.waypoint.MainActivity
+import io.github.dl4p1n.waypoint.R
+import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.capture.CaptureActivity
+import io.github.dl4p1n.waypoint.core.ItemMark
+import io.github.dl4p1n.waypoint.core.WidgetLine
+import io.github.dl4p1n.waypoint.core.WidgetRows
+import io.github.dl4p1n.waypoint.data.TodoRepository
+import io.github.dl4p1n.waypoint.ui.theme.WaypointColors
+import kotlinx.coroutines.flow.first
+
+/**
+ * To do's Up next on the home screen, built with Jetpack Glance in the app's dark look and its accent. Each box
+ * finishes its item (or puts it back) the same way the box on To do does, so the change shows in the app and syncs
+ * like any other. Tapping anywhere else opens To do, and + opens its capture box.
+ */
+class UpNextWidget : GlanceAppWidget() {
+  override val sizeMode: SizeMode = SizeMode.Exact
+
+  override suspend fun provideGlance(context: Context, id: GlanceId) {
+    val app = WaypointApp.of(context)
+    val now = app.repository.now()
+    val lines = WidgetRows.lines(app.repository.observeList().first(), now.toLocalDate(), app.settings.hideDone)
+    val colors = app.look.accent.value.colors()
+    provideContent { UpNext(lines, colors) }
+  }
+
+  companion object {
+    /** Redraws every Up next widget, after a change to the items from anywhere: the app, a reminder, or a sync. */
+    suspend fun refresh(context: Context) {
+      if (GlanceAppWidgetManager(context).getGlanceIds(UpNextWidget::class.java).isNotEmpty()) UpNextWidget().updateAll(context)
+    }
+  }
+}
+
+class UpNextWidgetReceiver : GlanceAppWidgetReceiver() {
+  override val glanceAppWidget: GlanceAppWidget = UpNextWidget()
+}
+
+/** A widget box: finishes its item, or puts a done one back, as To do's box does. */
+class ToggleDone : ActionCallback {
+  override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+    val id = parameters[ITEM] ?: return
+    toggle(WaypointApp.of(context).repository, id)
+    UpNextWidget().update(context, glanceId)
+  }
+
+  companion object {
+    val ITEM = ActionParameters.Key<Long>("item_id")
+
+    /**
+     * The box's change, through To do's own finish and reopen, so History, reminders, a repeat's next date and sync
+     * all follow as they do in the app. False when the item is gone.
+     */
+    suspend fun toggle(repository: TodoRepository, id: Long): Boolean {
+      val item = repository.find(id) ?: return false
+      return if (item.done) repository.reopen(id) else repository.finish(id) != null
+    }
+  }
+}
+
+private fun ColorProvider(color: Color) = androidx.glance.unit.ColorProvider(color)
+
+@Composable
+private fun UpNext(lines: List<WidgetLine>, colors: WaypointColors) {
+  val open = actionStartActivity<MainActivity>()
+  val add = startActivityIntent(CaptureActivity.intent(LocalContext.current))
+  Column(GlanceModifier.fillMaxSize().background(colors.background).padding(top = 4.dp)) {
+    Row(GlanceModifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        WidgetRows.TITLE,
+        style = TextStyle(color = ColorProvider(colors.text), fontSize = 20.sp, fontWeight = FontWeight.Normal),
+        modifier = GlanceModifier.defaultWeight().clickable(open).padding(vertical = 8.dp).semantics { contentDescription = WidgetRows.OPEN },
+      )
+      Box(
+        GlanceModifier.size(44.dp).clickable(add).semantics { contentDescription = WidgetRows.ADD },
+        contentAlignment = Alignment.Center,
+      ) {
+        Image(ImageProvider(R.drawable.ic_add), contentDescription = null, colorFilter = ColorFilter.tint(ColorProvider(colors.text)), modifier = GlanceModifier.size(22.dp))
+      }
+    }
+    Spacer(GlanceModifier.fillMaxWidth().height(1.dp).background(colors.rule))
+    if (lines.isEmpty()) {
+      Box(GlanceModifier.fillMaxSize().clickable(open).padding(16.dp), contentAlignment = Alignment.Center) {
+        Text(WidgetRows.EMPTY, style = TextStyle(color = ColorProvider(colors.secondaryText), fontSize = 14.sp))
+      }
+    } else {
+      LazyColumn(GlanceModifier.fillMaxSize()) {
+        items(lines, itemId = { line -> if (line is WidgetLine.Row) line.item.id else -line.hashCode().toLong() - 1 }) { line ->
+          when (line) {
+            is WidgetLine.Heading -> Heading(line.label, colors)
+            is WidgetLine.Row -> ItemRow(line, colors)
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Heading(label: String, colors: WaypointColors) {
+  Text(
+    label,
+    style = TextStyle(color = ColorProvider(colors.secondaryText), fontSize = 13.sp),
+    modifier = GlanceModifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+  )
+}
+
+@Composable
+private fun ItemRow(line: WidgetLine.Row, colors: WaypointColors) {
+  val item = line.item
+  val done = item.done
+  Row(GlanceModifier.fillMaxWidth().padding(start = 8.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Spacer(GlanceModifier.width(3.dp).height(24.dp).background(markColor(line.mark, colors)))
+    Box(
+      GlanceModifier.size(44.dp)
+        .clickable(actionRunCallback<ToggleDone>(actionParametersOf(ToggleDone.ITEM to item.id)))
+        .semantics { contentDescription = WidgetRows.boxLabel(item) },
+      contentAlignment = Alignment.Center,
+    ) {
+      Image(
+        ImageProvider(if (done) R.drawable.widget_box_done else R.drawable.widget_box_open),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(ColorProvider(if (done) colors.finished else colors.boxFrame)),
+        modifier = GlanceModifier.size(18.dp),
+      )
+    }
+    Column(
+      GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>()).padding(vertical = 6.dp).semantics { contentDescription = line.spoken },
+    ) {
+      Text(
+        item.title,
+        maxLines = 2,
+        style =
+          TextStyle(
+            color = ColorProvider(if (done) colors.finished else colors.text),
+            fontSize = 15.sp,
+            textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
+          ),
+      )
+      if (line.detail.isNotEmpty()) {
+        Text(line.detail, maxLines = 1, style = TextStyle(color = ColorProvider(if (done) colors.finished else colors.secondaryText), fontSize = 13.sp))
+      }
+    }
+  }
+}
+
+/** The bar's colour for what the row means, or the finished grey once it's done, as on To do. */
+private fun markColor(mark: ItemMark?, colors: WaypointColors): Color =
+  when (mark) {
+    null -> colors.finished
+    ItemMark.Urgent -> colors.urgent
+    ItemMark.Soon -> colors.soon
+    ItemMark.School -> colors.school
+    ItemMark.Money -> colors.money
+    ItemMark.Personal -> colors.quiet
+  }

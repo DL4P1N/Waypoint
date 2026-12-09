@@ -27,6 +27,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.dl4p1n.waypoint.capture.CaptureActivity
 import io.github.dl4p1n.waypoint.ui.settings.SyncPair
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -101,6 +102,15 @@ fun MainNavigation() {
   // A pairing link the camera app opened (and the app took) opens Pair with your PC, which reads it.
   val pairLink by app.pairLink.collectAsStateWithLifecycle()
   LaunchedEffect(pairLink) { if (pairLink != null && backStack.lastOrNull() != SyncPair) backStack.add(SyncPair) }
+
+  // Something shared to Waypoint, or the Quick Settings tile: To do comes forward, where its capture box takes it.
+  val captureDraft by CaptureActivity.pending.collectAsStateWithLifecycle()
+  LaunchedEffect(captureDraft) {
+    if (captureDraft != null) {
+      drawer.close()
+      showPage(backStack, Route.Todo)
+    }
+  }
 
   CompositionLocalProvider(LocalAppNav provides nav) {
     ModalNavigationDrawer(

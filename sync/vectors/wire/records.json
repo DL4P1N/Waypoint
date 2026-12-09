@@ -232,6 +232,7 @@
               "parent_item_id": null,
               "remind_before": 15,
               "filter_id": null,
+              "dose": 0,
               "uid": "1a000000-0000-4000-8000-000000000001",
               "changed_at": "2026-12-08T16:20:00.000Z"
             }
@@ -290,12 +291,6 @@
                   "created_at": "2026-12-08T15:00:00.000Z"
                 }
               },
-              "dose": {
-                "stamp": "1796742000000-0000-3f2a9c1b",
-                "held": {
-                  "dose": false
-                }
-              },
               "steps": {
                 "stamp": "1796742000000-0000-3f2a9c1b",
                 "held": {
@@ -329,12 +324,6 @@
                   "reimbursed_cents": 0,
                   "import_key": null,
                   "account": null
-                }
-              },
-              "waiting": {
-                "stamp": "1796742000000-0000-3f2a9c1b",
-                "held": {
-                  "waiting": null
                 }
               }
             }
@@ -387,6 +376,12 @@
                 "canceled": false
               }
             },
+            "dose": {
+              "s": "1796749200000-0000-77d0e1aa",
+              "v": {
+                "dose": false
+              }
+            },
             "steps": {
               "s": "1796749200000-0000-77d0e1aa",
               "v": {
@@ -397,6 +392,12 @@
               "s": "1796749200000-0000-77d0e1aa",
               "v": {
                 "filter": null
+              }
+            },
+            "waiting": {
+              "s": "1796749200000-0000-77d0e1aa",
+              "v": {
+                "waiting": null
               }
             }
           }
@@ -442,6 +443,12 @@
                 "canceled": false
               }
             },
+            "dose": {
+              "s": "1796749260000-0000-77d0e1aa",
+              "v": {
+                "dose": false
+              }
+            },
             "steps": {
               "s": "1796749260000-0000-77d0e1aa",
               "v": {
@@ -452,6 +459,12 @@
               "s": "1796749260000-0000-77d0e1aa",
               "v": {
                 "filter": null
+              }
+            },
+            "waiting": {
+              "s": "1796749260000-0000-77d0e1aa",
+              "v": {
+                "waiting": null
               }
             }
           }
@@ -479,6 +492,7 @@
               "parent_item_id": null,
               "remind_before": null,
               "filter_id": null,
+              "dose": 0,
               "uid": "1a000000-0000-4000-8000-000000000002",
               "changed_at": "2026-12-08T17:00:00.000Z"
             },
@@ -500,6 +514,7 @@
               "parent_item_id": 20,
               "remind_before": null,
               "filter_id": null,
+              "dose": 0,
               "uid": "1a000000-0000-4000-8000-000000000003",
               "changed_at": "2026-12-08T17:01:00.000Z"
             }
@@ -631,7 +646,7 @@
           }
         }
       },
-      "why": "The phone has no made, dose, money and other PC groups, and sends no parent_event or course. The PC makes a capture with origin Sync, dated from the born stamp in the zone, and keeps its defaults for what wasn't sent. Only the captures columns listed are checked."
+      "why": "The phone has no made, money and other PC groups, and sends no parent_event or course. The PC makes a capture with origin Sync, dated from the born stamp in the zone, and keeps its defaults for what wasn't sent. Only the captures columns listed are checked."
     },
     {
       "name": "a field the sender doesn't have keeps the receiver's value",
@@ -782,6 +797,7 @@
               "parent_item_id": null,
               "remind_before": 30,
               "filter_id": null,
+              "dose": 0,
               "uid": "1a000000-0000-4000-8000-000000000004",
               "changed_at": "2026-12-08T18:00:00.000Z"
             }
@@ -800,12 +816,6 @@
                 "stamp": "1796738400000-0000-3f2a9c1b",
                 "held": {
                   "created_at": "2026-12-08T14:00:00.000Z"
-                }
-              },
-              "dose": {
-                "stamp": "1796738400000-0000-3f2a9c1b",
-                "held": {
-                  "dose": false
                 }
               },
               "steps": {
@@ -841,12 +851,6 @@
                   "reimbursed_cents": 0,
                   "import_key": null,
                   "account": null
-                }
-              },
-              "waiting": {
-                "stamp": "1796738400000-0000-3f2a9c1b",
-                "held": {
-                  "waiting": null
                 }
               }
             }
@@ -1116,6 +1120,7 @@
               "parent_item_id": null,
               "remind_before": null,
               "filter_id": null,
+              "dose": 0,
               "uid": "1a000000-0000-4000-8000-000000000005",
               "changed_at": "2026-12-08T16:05:00.000Z"
             }
@@ -1166,12 +1171,6 @@
                   "created_at": "2026-12-01T15:00:00.000Z"
                 }
               },
-              "dose": {
-                "stamp": "1796137200000-0000-3f2a9c1b",
-                "held": {
-                  "dose": false
-                }
-              },
               "steps": {
                 "stamp": "1796137200000-0000-3f2a9c1b",
                 "held": {
@@ -1205,12 +1204,6 @@
                   "reimbursed_cents": 0,
                   "import_key": null,
                   "account": null
-                }
-              },
-              "waiting": {
-                "stamp": "1796137200000-0000-3f2a9c1b",
-                "held": {
-                  "waiting": null
                 }
               }
             }
@@ -1484,6 +1477,7 @@
               "parent_item_id": null,
               "remind_before": null,
               "filter_id": null,
+              "dose": 0,
               "uid": "1a000000-0000-4000-8000-000000000005",
               "changed_at": "2026-12-08T16:05:00.000Z"
             }
@@ -1534,12 +1528,6 @@
                   "created_at": "2026-12-01T15:00:00.000Z"
                 }
               },
-              "dose": {
-                "stamp": "1796137200000-0000-3f2a9c1b",
-                "held": {
-                  "dose": false
-                }
-              },
               "steps": {
                 "stamp": "1796137200000-0000-3f2a9c1b",
                 "held": {
@@ -1573,12 +1561,6 @@
                   "reimbursed_cents": 0,
                   "import_key": null,
                   "account": null
-                }
-              },
-              "waiting": {
-                "stamp": "1796137200000-0000-3f2a9c1b",
-                "held": {
-                  "waiting": null
                 }
               }
             }
@@ -2813,6 +2795,7 @@
               "parent_item_id": null,
               "remind_before": null,
               "filter_id": null,
+              "dose": 0,
               "uid": "1a000000-0000-4000-8000-000000000004",
               "changed_at": "2026-12-08T18:00:00.000Z"
             }
@@ -2857,12 +2840,6 @@
                   "created_at": "2026-12-08T14:00:00.000Z"
                 }
               },
-              "dose": {
-                "stamp": "1796738400000-0000-3f2a9c1b",
-                "held": {
-                  "dose": false
-                }
-              },
               "steps": {
                 "stamp": "1796738400000-0000-3f2a9c1b",
                 "held": {
@@ -2896,12 +2873,6 @@
                   "reimbursed_cents": 0,
                   "import_key": null,
                   "account": null
-                }
-              },
-              "waiting": {
-                "stamp": "1796738400000-0000-3f2a9c1b",
-                "held": {
-                  "waiting": null
                 }
               }
             }

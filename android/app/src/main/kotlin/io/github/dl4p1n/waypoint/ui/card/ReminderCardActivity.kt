@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.alarms.CardIntents
+import io.github.dl4p1n.waypoint.core.Feedback
 import io.github.dl4p1n.waypoint.core.cards.CardButton
 import io.github.dl4p1n.waypoint.core.cards.CardPlan
 import io.github.dl4p1n.waypoint.core.cards.TransitionAssist
@@ -32,7 +33,9 @@ import io.github.dl4p1n.waypoint.core.session.SpotCheck
 import io.github.dl4p1n.waypoint.data.cards.CardRef
 import io.github.dl4p1n.waypoint.ui.session.NextStepAnswer
 import io.github.dl4p1n.waypoint.ui.session.SaveSpotDialog
+import io.github.dl4p1n.waypoint.ui.feedback.FeedbackLine
 import io.github.dl4p1n.waypoint.ui.session.SessionActivity
+import io.github.dl4p1n.waypoint.ui.waiting.copyFollowUp
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import kotlinx.coroutines.launch
 
@@ -44,30 +47,40 @@ import kotlinx.coroutines.launch
 class ReminderCardActivity : ComponentActivity() {
   private var card by mutableStateOf<CardRef?>(null)
 
+  /** A button pressed on the notification that needs the card to finish it, such as Follow up, which opens the mail app. */
+  private var pressed by mutableStateOf<CardButton?>(null)
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     card = CardIntents.read(intent)
+    pressed = pressedIn(intent).takeIf { savedInstanceState == null }
     if (card == null) {
       finish()
       return
     }
-    setContent { WaypointTheme { card?.let { ReminderCardRoute(it, onClosed = ::finish) } } }
+    setContent { WaypointTheme { card?.let { ReminderCardRoute(it, pressed, onClosed = ::finish) } } }
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
     CardIntents.read(intent)?.let { card = it }
+    pressed = pressedIn(intent)
   }
 
   companion object {
-    fun intent(context: Context, card: CardRef): Intent = CardIntents.put(Intent(context, ReminderCardActivity::class.java), card)
+    private const val PRESSED = "pressed"
+
+    fun intent(context: Context, card: CardRef, answer: CardButton? = null): Intent =
+      CardIntents.put(Intent(context, ReminderCardActivity::class.java), card).apply { answer?.let { putExtra(PRESSED, it.name) } }
+
+    private fun pressedIn(intent: Intent): CardButton? = intent.getStringExtra(PRESSED)?.let { name -> CardButton.entries.firstOrNull { it.name == name } }
   }
 }
 
 @Composable
-private fun ReminderCardRoute(card: CardRef, onClosed: () -> Unit) {
+private fun ReminderCardRoute(card: CardRef, pressed: CardButton?, onClosed: () -> Unit) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val app = WaypointApp.of(context)
   val scope = rememberCoroutineScope()
@@ -79,11 +92,24 @@ private fun ReminderCardRoute(card: CardRef, onClosed: () -> Unit) {
   var project by remember { mutableStateOf<String?>(null) }
   var busy by remember { mutableStateOf(false) }
 
+  /** Every button but Start: answered here, then the card closes. Follow up also copies the draft and opens the mail app. */
+  suspend fun answer(button: CardButton) {
+    val waiting = if (button == CardButton.FollowUp) app.cards.waitingFor(card.itemId) else null
+    val said = app.cards.answer(card, button)
+    waiting?.let { copyFollowUp(context, it) }
+    if (said != null) app.notifier.reply(card.itemId, said) else app.notifier.cancel(listOf(card.itemId))
+  }
+
   LaunchedEffect(card) {
     val found = app.cards.plan(card)
     if (found == null) {
       // Already answered somewhere else, so there's nothing to ask.
       app.notifier.cancel(listOf(card.itemId))
+      onClosed()
+      return@LaunchedEffect
+    }
+    if (pressed != null && pressed in found.second.buttons && pressed != CardButton.Start) {
+      answer(pressed)
       onClosed()
       return@LaunchedEffect
     }
@@ -106,8 +132,7 @@ private fun ReminderCardRoute(card: CardRef, onClosed: () -> Unit) {
                 // The session card belongs with the rest of the app, not in the card's own task, which ends here.
                 context.startActivity(SessionActivity.startFromCardIntent(context, card).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
               } else {
-                val said = app.cards.answer(card, button)
-                if (said != null) app.notifier.reply(card.itemId, said) else app.notifier.cancel(listOf(card.itemId))
+                answer(button)
               }
               onClosed()
             }
@@ -127,6 +152,15 @@ private fun ReminderCardRoute(card: CardRef, onClosed: () -> Unit) {
           onNextSaved = { said ->
             reply = said
             askingNext = false
+          },
+          feedback = {
+            FeedbackLine(
+              keep = {
+                app.cards.didntHelp(card.itemId)
+                app.feedback.add(Feedback.REMINDER, card.itemId)
+              },
+              note = { id, line -> app.feedback.note(id, line) },
+            )
           },
         )
       }
@@ -168,6 +202,7 @@ fun ReminderCard(
   enabled: Boolean = true,
   askNext: (suspend (String) -> String?)? = null,
   onNextSaved: (String) -> Unit = {},
+  feedback: @Composable () -> Unit = {},
 ) {
   FramedCard(Modifier.testTag("reminder_card")) {
     KindLine(plan.kind)
@@ -177,5 +212,7 @@ fun ReminderCard(
     if (saveSpotShown) CardLink(TransitionAssist.SAVE_SPOT_LABEL, onSaveSpot, Modifier.padding(top = 4.dp))
     ReplyLine(reply)
     askNext?.let { NextStepAnswer(it, onNextSaved) }
+    // Small and last, apart from the card's own buttons, so it's never mistaken for one of them.
+    feedback()
   }
 }

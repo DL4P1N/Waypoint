@@ -70,8 +70,56 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Share to Waypoint, and the Quick Settings tile: both put text in To do's capture box, read on the phone by
+             the same QuickCapture as typing it. It shows nothing itself. -->
+        <activity
+            android:name=".capture.CaptureActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:label="@string/capture_label"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".capture.CaptureTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_add"
+            android:label="@string/capture_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="false" />
+        </service>
+
+        <!-- The home-screen widget: To do's Up next, with boxes that finish items as the app does. -->
+        <receiver
+            android:name=".widget.UpNextWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/up_next_widget" />
+        </receiver>
+
         <receiver
             android:name=".alarms.ReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".alarms.EveningReceiver"
             android:exported="false" />
 
         <receiver

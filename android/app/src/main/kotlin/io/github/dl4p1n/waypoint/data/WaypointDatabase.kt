@@ -8,10 +8,23 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.dl4p1n.waypoint.data.cards.AfterThisEntity
 import io.github.dl4p1n.waypoint.data.cards.CardDao
 import io.github.dl4p1n.waypoint.data.cards.ReminderCardEntity
+import io.github.dl4p1n.waypoint.data.evening.BedtimeMarkEntity
+import io.github.dl4p1n.waypoint.data.evening.EveningDao
+import io.github.dl4p1n.waypoint.data.evening.PreferenceEntity
+import io.github.dl4p1n.waypoint.data.evening.WorkDateEntity
+import io.github.dl4p1n.waypoint.data.evening.WorkHoursEntity
+import io.github.dl4p1n.waypoint.data.extras.DoseDao
+import io.github.dl4p1n.waypoint.data.extras.DoseTakenEntity
+import io.github.dl4p1n.waypoint.data.extras.FeedbackDao
+import io.github.dl4p1n.waypoint.data.extras.FeedbackEntity
+import io.github.dl4p1n.waypoint.data.extras.WaitingDao
+import io.github.dl4p1n.waypoint.data.extras.WaitingOnEntity
 import io.github.dl4p1n.waypoint.data.session.SavedSpotDao
 import io.github.dl4p1n.waypoint.data.session.SavedSpotEntity
 import io.github.dl4p1n.waypoint.data.session.SessionDao
 import io.github.dl4p1n.waypoint.data.session.SessionEntity
+import io.github.dl4p1n.waypoint.data.suggest.ReminderAnswerEntity
+import io.github.dl4p1n.waypoint.data.suggest.SuggestionDao
 import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
 import io.github.dl4p1n.waypoint.data.sync.SyncClockEntity
 import io.github.dl4p1n.waypoint.data.sync.SyncTriggers
@@ -40,6 +53,14 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
       TodoFilterEntity::class,
       NoteEntity::class,
       NoteFolderEntity::class,
+      DoseTakenEntity::class,
+      WaitingOnEntity::class,
+      FeedbackEntity::class,
+      WorkHoursEntity::class,
+      WorkDateEntity::class,
+      BedtimeMarkEntity::class,
+      PreferenceEntity::class,
+      ReminderAnswerEntity::class,
       SyncClockEntity::class,
       SyncRowEntity::class,
       SyncFieldEntity::class,
@@ -76,8 +97,23 @@ abstract class WaypointDatabase : RoomDatabase() {
 
   abstract fun noteFolders(): NoteFolderDao
 
+  abstract fun doses(): DoseDao
+
+  abstract fun waiting(): WaitingDao
+
+  abstract fun feedback(): FeedbackDao
+
+  /** Find anywhere's reads. */
+  abstract fun find(): FindDao
+
+  /** What the suggestion on To do keeps and learns from. */
+  abstract fun suggestion(): SuggestionDao
+
+  /** Work hours, bedtime check-offs and the settings that sync with the PC. */
+  abstract fun evening(): EveningDao
+
   companion object {
-    const val VERSION = 7
+    const val VERSION = 10
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =
