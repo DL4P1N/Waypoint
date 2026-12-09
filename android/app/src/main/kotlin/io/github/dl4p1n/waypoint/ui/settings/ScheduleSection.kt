@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -40,7 +41,6 @@ import io.github.dl4p1n.waypoint.ui.common.Note
 import io.github.dl4p1n.waypoint.ui.common.PrimaryButton
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.common.SettingsSectionTitle
-import io.github.dl4p1n.waypoint.ui.common.SubHeading
 import io.github.dl4p1n.waypoint.ui.common.UndoBar
 import io.github.dl4p1n.waypoint.ui.common.WaypointField
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
@@ -125,7 +125,7 @@ fun ScheduleSectionContent(
       )
     }
 
-    SubHeading(ScheduleForm.TITLE)
+    Label(ScheduleForm.TITLE)
     if (entries.isEmpty()) Note(ScheduleForm.EMPTY)
     for ((id, entry) in entries) {
       Row(Modifier.fillMaxWidth().padding(top = 8.dp).testTag(ScheduleTags.entry(id)), verticalAlignment = Alignment.CenterVertically) {
@@ -142,9 +142,9 @@ fun ScheduleSectionContent(
       }
     }
     SecondaryButton(ScheduleForm.ADD_BUTTON, onClick = onAddEntry, modifier = Modifier.padding(top = 12.dp).testTag(ScheduleTags.ADD_ENTRY))
-    Note(ScheduleForm.NOTE)
+    Note(ScheduleForm.LIST_NOTE)
 
-    SubHeading("Calendar links")
+    Label("Calendar links", Modifier.padding(top = 16.dp))
     CheckRow(CalendarLinks.READ_SWITCH, reading, onReading, modifier = Modifier.testTag(ScheduleTags.READ_SWITCH))
     Note(CalendarLinks.READ_NOTE)
     for (calendar in calendars) {
@@ -190,3 +190,13 @@ fun ScheduleSectionContent(
   }
 }
 
+/** A part's label inside the section or the form ("Regular schedule", "Days"), lined up with what's under it. */
+@Composable
+internal fun Label(text: String, modifier: Modifier = Modifier) {
+  Text(
+    text,
+    style = MaterialTheme.typography.labelMedium,
+    color = WaypointTheme.colors.secondaryText,
+    modifier = modifier.fillMaxWidth().padding(vertical = 4.dp).semantics { heading() },
+  )
+}

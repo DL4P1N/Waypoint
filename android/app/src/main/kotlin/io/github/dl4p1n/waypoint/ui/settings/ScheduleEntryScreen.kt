@@ -53,7 +53,6 @@ import io.github.dl4p1n.waypoint.ui.common.PickDateDialog
 import io.github.dl4p1n.waypoint.ui.common.PickTimeDialog
 import io.github.dl4p1n.waypoint.ui.common.PrimaryButton
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
-import io.github.dl4p1n.waypoint.ui.common.SubHeading
 import io.github.dl4p1n.waypoint.ui.common.WaypointField
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.time.DayOfWeek
@@ -139,7 +138,7 @@ fun ScheduleEntryForm(initial: ScheduleEntry?, onSave: suspend (ScheduleDraft) -
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
       )
 
-      SubHeading(ScheduleForm.TYPE)
+      Label(ScheduleForm.TYPE)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ScheduleForm.TYPES.forEach { type ->
           ChoiceChip(
@@ -151,7 +150,7 @@ fun ScheduleEntryForm(initial: ScheduleEntry?, onSave: suspend (ScheduleDraft) -
         }
       }
 
-      SubHeading(ScheduleForm.DAYS)
+      Label(ScheduleForm.DAYS)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DayOfWeek.entries.forEach { day ->
           ChoiceChip(
@@ -168,7 +167,9 @@ fun ScheduleEntryForm(initial: ScheduleEntry?, onSave: suspend (ScheduleDraft) -
         TimeButton(ScheduleForm.ENDS, draft.end, Modifier.weight(1f).testTag(ScheduleFormTags.ENDS)) { picking = "end" }
       }
 
+      Label(ScheduleForm.PLACE_HINT)
       WaypointField(draft.place, { place -> draft = draft.copy(place = place) }, ScheduleForm.PLACE_HINT, Modifier.fillMaxWidth().testTag(ScheduleFormTags.PLACE))
+      Label(ScheduleForm.TRAVEL_HINT)
       WaypointField(
         draft.travel,
         { travel -> draft = draft.copy(travel = travel.filter { it.isDigit() }.take(3)) },
@@ -182,7 +183,7 @@ fun ScheduleEntryForm(initial: ScheduleEntry?, onSave: suspend (ScheduleDraft) -
       } else Note(ScheduleForm.WORK_NOTE)
       CheckRow(ScheduleForm.PLAN_NIGHT, draft.planNight, { draft = draft.copy(planNight = it) })
 
-      SubHeading(ScheduleForm.TERM)
+      Label(ScheduleForm.TERM)
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SecondaryButton("${ScheduleForm.FIRST_DAY}: ${draft.startsOn?.let(Formats::day) ?: "not set"}", onClick = { picking = "first" }, modifier = Modifier.weight(1f))
         SecondaryButton("${ScheduleForm.LAST_DAY}: ${draft.endsOn?.let(Formats::day) ?: "not set"}", onClick = { picking = "last" }, modifier = Modifier.weight(1f))
