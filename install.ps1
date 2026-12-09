@@ -1,4 +1,4 @@
-# Builds Waypoint.exe, installs it for this user, starts it, and runs it at sign-in.
+# Builds Waypoint.exe and waypoint-mcp.exe, installs them for this user, starts Waypoint, and runs it at sign-in.
 # Run it again to install an update. Your data and settings aren't touched.
 #
 # Each build is kept whole in versions\<time>-<commit>, checked against what was built, and only then swapped in as
@@ -437,6 +437,17 @@ if ($ownStaging) {
         --output $staging `
         --nologo --verbosity quiet
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed. Nothing was changed.' }
+    # waypoint-mcp.exe goes beside Waypoint.exe, so AI apps find it at the same path after every update. An AI app
+    # may still be running the old one while it's switched: Windows lets a running exe be renamed, so that's fine.
+    dotnet publish (Join-Path $PSScriptRoot 'src\Waypoint.Mcp') `
+        -p:PublishProfile=Install `
+        --configuration Release `
+        --output $staging `
+        --nologo --verbosity quiet
+    if ($LASTEXITCODE -ne 0) { throw 'Publishing waypoint-mcp.exe failed. Nothing was changed.' }
+    if (-not (Test-Path -LiteralPath (Join-Path $staging 'waypoint-mcp.exe'))) {
+        throw "The build has no waypoint-mcp.exe in $staging. Nothing was changed."
+    }
 }
 $built = Join-Path $staging 'Waypoint.exe'
 if (-not (Test-Path -LiteralPath $built) -or (Get-Item -LiteralPath $built).Length -eq 0) {
