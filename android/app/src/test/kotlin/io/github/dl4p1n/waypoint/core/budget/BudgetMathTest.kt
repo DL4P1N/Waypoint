@@ -1,0 +1,291 @@
+package io.github.dl4p1n.waypoint.core.budget
+
+import java.math.BigDecimal
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Ports the pure BudgetMath cases of the PC's BudgetTests.cs, PayScheduleTests.cs, BillTests.cs, FileDropTests.cs and ChatMoneyTests.cs. */
+class BudgetMathTest {
+  private val today = LocalDate.of(2026, 11, 2)
+
+  private val paycheck = ScheduledItem("Paycheck", 85000, listOf(10, 25), true)
+  private val transfer = ScheduledItem("Savings transfer", -9500, listOf(12, 28))
+
+  private fun card(name: String, balance: Long, limit: Long, close: Int, autopay: Int) =
+    BudgetAccount(name, AccountKind.Card, balance, LocalDate.of(2026, 10, 7), limit, close, autopay)
+
+  private fun contoso(balance: Long = 30000, closeDay: Int? = 10) =
+    BudgetAccount("Contoso Card", AccountKind.Card, balance, today, 250000, closeDay, 20)
+
+  // Weekly caps
+
+  @Test
+  fun monthly_caps_round_up_to_weekly_dollars() {
+    assertEquals(7000L, BudgetMath.weeklyCap(30000))
+    assertEquals(3500L, BudgetMath.weeklyCap(15000))
+    assertEquals(1200L, BudgetMath.weeklyCap(5000))
+    assertEquals(0L, BudgetMath.weeklyCap(0))
+  }
+
+  @Test
+  fun a_cap_whose_week_is_a_whole_dollar_rounds_up_one_more_dollar_as_the_dotnet_decimal_does() {
+    assertEquals(6700L, BudgetMath.weeklyCap(28600))
+    assertEquals(7000L, BudgetMath.weeklyCap(29900))
+    assertEquals(65200L, BudgetMath.weeklyCap(282100))
+  }
+
+  @Test
+  fun a_weekly_category_cap_of_22500_is_5200() {
+    assertEquals(5200L, BudgetMath.weeklyCap(22500))
+  }
+
+  @Test
+  fun weeks_run_monday_to_sunday() {
+    assertEquals(LocalDate.of(2026, 10, 26), BudgetMath.weekStart(LocalDate.of(2026, 11, 1)))
+    assertEquals(LocalDate.of(2026, 11, 2), BudgetMath.weekStart(LocalDate.of(2026, 11, 2)))
+  }
+
+  // Forecast
+
+  @Test
+  fun forecast_finds_the_lowest_day_of_a_month() {
+    val schedule = listOf(
+      ScheduledItem("Paycheck", 85000, listOf(10, 25), true),
+      ScheduledItem("Savings", -5000, listOf(11, 26)),
+      ScheduledItem("Savings top-up", -50000, listOf(26)),
+      ScheduledItem("Contoso Card pay-down", -10000, listOf(31)),
+    )
+
+    val forecast = BudgetMath.forecast(50000, LocalDate.of(2026, 10, 7), 29, schedule,
+      listOf(card("Lucerne Card", 8000, 80000, 22, 17), card("Contoso Card", 120000, 250000, 9, 3)))
+
+    assertEquals(22000L, forecast.lowestCents)
+    assertEquals(LocalDate.of(2026, 11, 3), forecast.lowestOn)
+    assertEquals(22000L, forecast.endCents)
+  }
+
+  @Test
+  fun paydays_move_earlier_off_a_weekend() {
+    // The 25th of July 2027 is a Sunday, so the check lands Friday the 23rd, and not on Thursday the 22nd.
+    val item = listOf(ScheduledItem("Paycheck", 85000, listOf(10, 25), true))
+    assertEquals(6000000L, BudgetMath.forecast(6000000, LocalDate.parse("2027-07-22").minusDays(1), 1, item, emptyList()).endCents)
+    assertEquals(6085000L, BudgetMath.forecast(6000000, LocalDate.parse("2027-07-23").minusDays(1), 1, item, emptyList()).endCents)
+  }
+
+  @Test
+  fun live_schedule_forecast_is_unchanged_on_non_holiday_dates() {
+    // A Monday, so the window holds two paydays moved for a weekend.
+    val start = LocalDate.of(2026, 1, 5)
+    val flows = BudgetMath.flows(start, 36, listOf(paycheck, transfer), emptyList())
+
+    assertEquals(
+      listOf(
+        LocalDate.of(2026, 1, 9) to 85000L,
+        LocalDate.of(2026, 1, 12) to -9500L,
+        LocalDate.of(2026, 1, 23) to 85000L,
+        LocalDate.of(2026, 1, 28) to -9500L,
+        LocalDate.of(2026, 2, 10) to 85000L,
+      ),
+      flows.map { it.date to it.cents },
+    )
+
+    val forecast = BudgetMath.forecast(50000, start, 35, listOf(paycheck, transfer), emptyList())
+    assertEquals(50000L, forecast.lowestCents)
+    assertEquals(50000L + (85000 * 2) - (9500 * 2), forecast.endCents)
+  }
+
+  @Test
+  fun pay_down_lands_on_the_target_share() {
+    assertEquals(50000L, BudgetMath.payDownTo(125000, 250000, BigDecimal("0.30")))
+    assertEquals(100000L, BudgetMath.payDownTo(125000, 250000, BigDecimal("0.10")))
+    assertEquals(0L, BudgetMath.payDownTo(1000, 250000, BigDecimal("0.10")))
+  }
+
+  // Paydays and holidays
+
+  @Test
+  fun paydays_move_earlier_for_bank_holidays() {
+    val cases = listOf(
+      Triple(LocalDate.of(2026, 11, 11), LocalDate.of(2026, 11, 10), "Veterans Day, a Wednesday"),
+      Triple(LocalDate.of(2026, 12, 25), LocalDate.of(2026, 12, 24), "Christmas, a Friday"),
+      Triple(LocalDate.of(2027, 9, 6), LocalDate.of(2027, 9, 3), "Labor Day, a Monday, so back over the weekend"),
+      Triple(LocalDate.of(2027, 7, 5), LocalDate.of(2027, 7, 2), "July 4 is a Sunday, observed Monday"),
+    )
+    for ((nominal, expected, why) in cases) {
+      val item = ScheduledItem("Paycheck", 100, listOf(nominal.dayOfMonth), true)
+      assertTrue(why, BankHolidays.isHoliday(nominal))
+      assertTrue(why, BudgetMath.falls(item, expected))
+      assertFalse(why, BudgetMath.falls(item, nominal))
+    }
+  }
+
+  @Test
+  fun items_that_do_not_move_ignore_holidays() {
+    assertTrue(BudgetMath.falls(ScheduledItem("Rent", -100, listOf(11)), LocalDate.of(2026, 11, 11)))
+  }
+
+  @Test
+  fun biweekly_and_weekly_land_on_their_cycle_and_before_it() {
+    val biweekly = ScheduledItem("Paycheck", 85000, emptyList(), true, PayPattern.Biweekly, LocalDate.of(2026, 11, 5))
+    val dates = BudgetMath.flows(today, 40, listOf(biweekly), emptyList()).map { it.date }
+    assertEquals(listOf(LocalDate.of(2026, 11, 5), LocalDate.of(2026, 11, 19), LocalDate.of(2026, 12, 3)), dates)
+
+    // Christmas 2026 is a Friday, so that week's pay lands Thursday.
+    val weekly = ScheduledItem("Paycheck", 30000, emptyList(), true, PayPattern.Weekly, LocalDate.of(2026, 11, 27))
+    assertTrue(BudgetMath.falls(weekly, LocalDate.of(2026, 12, 24)))
+    assertFalse(BudgetMath.falls(weekly, LocalDate.of(2026, 12, 25)))
+  }
+
+  @Test
+  fun calendar_dates_win_while_they_last_then_the_pattern_returns() {
+    val dates = listOf(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 18))
+    val pay = ScheduledItem("Paycheck", 85000, listOf(10, 25), true, dates = dates)
+
+    assertTrue(BudgetMath.falls(pay, LocalDate.of(2026, 11, 16)))
+    assertFalse(BudgetMath.falls(pay, LocalDate.of(2026, 11, 10)))
+    assertTrue(BudgetMath.falls(pay, LocalDate.of(2026, 11, 25)))
+  }
+
+  @Test
+  fun a_deposit_matched_before_the_calendar_is_not_counted_again() {
+    val pay = ScheduledItem("Paycheck", 85000, listOf(10, 25), true, dates = listOf(LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 23)))
+    val received = listOf(PayDeposit("Paycheck", LocalDate.of(2026, 11, 7), LocalDate.of(2026, 11, 7), 85000, false))
+
+    val flows = BudgetMath.flows(LocalDate.of(2026, 11, 2), 30, listOf(pay), emptyList(), received)
+
+    assertEquals(listOf(LocalDate.of(2026, 11, 23)), flows.filter { it.cents > 0 }.map { it.date }.take(1))
+  }
+
+  @Test
+  fun one_off_deposits_land_once_and_then_stop() {
+    val day = LocalDate.of(2026, 11, 14)
+    val item = ScheduledItem("Refund", 5000, emptyList(), pattern = PayPattern.Once, anchor = day)
+
+    assertEquals(day, BudgetMath.nextOccurrence(item, today))
+    assertNull(BudgetMath.nextOccurrence(item, day.plusDays(1)))
+  }
+
+  @Test
+  fun a_weekly_bill_starts_from_its_next_due_date() {
+    val bill = ScheduledItem("Bus pass", -1000, emptyList(), pattern = PayPattern.Weekly, anchor = LocalDate.of(2026, 11, 4))
+
+    assertEquals(LocalDate.of(2026, 11, 11), BudgetMath.nextOccurrence(bill, LocalDate.of(2026, 11, 5)))
+  }
+
+  @Test
+  fun a_monthly_schedule_reads_its_next_pay_date() {
+    assertEquals(LocalDate.of(2026, 11, 10), BudgetMath.nextOccurrence(paycheck, today))
+  }
+
+  @Test
+  fun the_next_month_day_comes_around_this_month_or_the_next() {
+    assertEquals(LocalDate.of(2026, 11, 20), BudgetMath.nextMonthDay(today, 20))
+    assertEquals(LocalDate.of(2026, 11, 2), BudgetMath.nextMonthDay(today, 2))
+    assertEquals(LocalDate.of(2026, 12, 1), BudgetMath.nextMonthDay(today, 1))
+    assertEquals(LocalDate.of(2027, 2, 28), BudgetMath.nextMonthDay(LocalDate.of(2027, 2, 1), 31))
+  }
+
+  // Until payday and the lowest point
+
+  @Test
+  fun until_payday_lists_bills_before_the_deposit_and_its_low_point() {
+    val cards = listOf(BudgetAccount("Contoso Card", AccountKind.Card, 20000, today, autopayDay = 4))
+
+    val outlook = BudgetMath.untilPayday(50000, today, listOf(paycheck, transfer), cards)
+
+    assertEquals(LocalDate.of(2026, 11, 10), outlook.payday!!.date)
+    assertEquals(30000L, outlook.lowestCents)
+    assertEquals(LocalDate.of(2026, 11, 4), outlook.lowestOn)
+    assertEquals(listOf("Contoso Card autopay"), outlook.bills.map { it.label })
+  }
+
+  @Test
+  fun until_payday_and_lowest_ahead_include_bills() {
+    val schedule = listOf(paycheck, ScheduledItem("Rent", -40000, listOf(5)))
+
+    val outlook = BudgetMath.untilPayday(50000, today, schedule, emptyList())
+    assertEquals(10000L, outlook.lowestCents)
+    assertEquals(LocalDate.of(2026, 11, 5), outlook.lowestOn)
+    assertEquals(listOf("Rent"), outlook.bills.map { it.label })
+
+    assertEquals(10000L to LocalDate.of(2026, 11, 5), BudgetMath.lowestAhead(50000, today, BudgetMath.FORECAST_DAYS, schedule, emptyList()))
+  }
+
+  @Test
+  fun the_lowest_point_ahead_skips_today() {
+    val day = LocalDate.of(2026, 11, 5)
+    val schedule = listOf(ScheduledItem("Paycheck", 85000, listOf(6)), ScheduledItem("Savings", -9500, listOf(12)))
+
+    val low = BudgetMath.lowestAhead(61000, day, 10, schedule, emptyList())
+
+    assertEquals(61000L + 85000 - 9500 to LocalDate.of(2026, 11, 12), low)
+    assertNull(BudgetMath.lowestAhead(61000, day, 10, emptyList(), emptyList()))
+  }
+
+  // Bills on a card
+
+  @Test
+  fun a_card_bill_reaches_checking_through_the_autopay_for_its_statement() {
+    // Contoso Card closes on the 10th and autopays on the 20th. A charge by the 10th makes the Nov 20 autopay,
+    // and one after it waits for December's.
+    val bills = listOf(
+      ScheduledItem("Streamco", -1200, listOf(5), account = "Contoso Card"),
+      ScheduledItem("Gym", -3000, listOf(15), account = "Contoso Card"),
+    )
+
+    val flows = BudgetMath.flows(today, BudgetMath.FORECAST_DAYS, bills, listOf(contoso()))
+
+    val autopay = flows.single()
+    assertEquals(LocalDate.of(2026, 11, 20), autopay.date)
+    assertEquals(-31200L, autopay.cents)
+    assertTrue(autopay.isCard)
+  }
+
+  @Test
+  fun a_card_bill_without_a_close_day_counts_until_the_day_before_autopay() {
+    val bills = listOf(ScheduledItem("Gym", -3000, listOf(15), account = "Contoso Card"))
+
+    assertEquals(-33000L, BudgetMath.flows(today, BudgetMath.FORECAST_DAYS, bills, listOf(contoso(closeDay = null))).single().cents)
+  }
+
+  @Test
+  fun a_bill_on_a_card_thats_gone_counts_against_checking() {
+    val bills = listOf(ScheduledItem("Gym", -3000, listOf(15), account = "Old card"))
+
+    val flow = BudgetMath.flows(today, BudgetMath.FORECAST_DAYS, bills, emptyList()).single()
+    assertEquals("Gym", flow.label)
+    assertEquals(-3000L, flow.cents)
+  }
+
+  // Matching real deposits
+
+  @Test
+  fun a_deposit_still_matches_the_flat_amount_it_was_scheduled_with() {
+    // Matching real deposits to paydays goes by the flat amount, so an estimate can't stop one from counting.
+    val estimated = paycheck.copy(amounts = mapOf(LocalDate.of(2026, 11, 10) to 68800L))
+
+    assertEquals(LocalDate.of(2026, 11, 10), BudgetMath.expectedNear(estimated, LocalDate.of(2026, 11, 10), 85000))
+  }
+
+  @Test
+  fun a_short_paycheck_matches_its_estimate_and_isnt_still_expected() {
+    // Five 8-hour shifts in the period make the Nov 10 check about $688.00, far under the flat $850.
+    val estimated = paycheck.copy(amounts = mapOf(LocalDate.of(2026, 11, 10) to 68800L))
+    val day = LocalDate.of(2026, 11, 10)
+
+    assertEquals(day, BudgetMath.expectedNear(estimated, day, 57200))
+
+    val deposit = PayDeposit("Paycheck", day, day, 57200, false)
+    assertEquals(LocalDate.of(2026, 11, 25), BudgetMath.nextOccurrence(estimated, day, listOf(deposit)))
+  }
+
+  @Test
+  fun a_deposit_far_from_both_amounts_or_dates_matches_nothing() {
+    assertNull(BudgetMath.expectedNear(paycheck, LocalDate.of(2026, 11, 10), 20000))
+    assertNull(BudgetMath.expectedNear(paycheck, LocalDate.of(2026, 11, 18), 85000))
+  }
+}

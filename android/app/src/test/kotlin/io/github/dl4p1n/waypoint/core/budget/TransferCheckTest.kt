@@ -1,0 +1,146 @@
+package io.github.dl4p1n.waypoint.core.budget
+
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Ports the pure TransferCheck cases of the PC's TransferCheckTests.cs. The phone has no bank profiles, so where the
+ * PC's test profile names Fabrikam, these say "brokerage".
+ */
+class TransferCheckTest {
+  // A Friday. Looking back 35 days reaches Oct 16, so only the Nov 3 and Nov 10 dates are checked.
+  private val today = LocalDate.of(2026, 11, 20)
+  private val addedLongAgo = LocalDate.of(2026, 9, 1)
+  private val transfer = ScheduledItem("Fabrikam transfer", -10000, listOf(3), id = 1)
+  private val investing = ScheduledItem("Invest in index fund", -5000, listOf(10), id = 2)
+  private val phone = ScheduledItem("Phone bill", -4500, listOf(12), id = 3)
+
+  private fun added(day: LocalDate): Map<Long, LocalDate> = mapOf(1L to day, 2L to day, 3L to day)
+
+  private fun checkingSighting(day: Int, cents: Long, description: String) = TransferSighting(LocalDate.of(2026, 11, day), cents, description, false)
+
+  private fun check(now: LocalDate, sightings: List<TransferSighting>, through: LocalDate?, addedOn: LocalDate = addedLongAgo): List<TransferStatus> =
+    TransferCheck.check(now, listOf(transfer, investing, phone), added(addedOn), sightings, through)
+
+  @Test
+  fun a_transfer_in_the_checking_export_is_confirmed_and_one_the_export_covers_without_it_is_missed() {
+    val statuses = check(today, listOf(checkingSighting(4, 10000, "FABRIKAM INV TRANSFER")), LocalDate.of(2026, 11, 18))
+
+    assertEquals(
+      listOf(
+        listOf("Fabrikam transfer", LocalDate.of(2026, 11, 3), TransferState.Confirmed, "Seen in the checking export Nov 4"),
+        listOf("Invest in index fund", LocalDate.of(2026, 11, 10), TransferState.Missed, "Not in the checking export through Nov 18"),
+      ),
+      statuses.map { listOf(it.label, it.due, it.state, it.note) },
+    )
+    assertFalse(statuses[0].investing)
+    assertTrue(statuses[1].investing)
+  }
+
+  @Test
+  fun a_brokerage_deposit_email_confirms_a_transfer() {
+    val statuses = check(today, listOf(TransferSighting(LocalDate.of(2026, 11, 11), 5000, "Fabrikam deposit", true)), null)
+
+    val status = statuses.single { it.label == investing.label }
+    assertEquals(TransferState.Confirmed, status.state)
+    assertEquals("Seen in a brokerage deposit email Nov 11", status.note)
+  }
+
+  @Test
+  fun without_any_source_it_says_it_cant_tell_instead_of_calling_it_missed() {
+    val statuses = check(today, emptyList(), null)
+
+    assertTrue(statuses.all { it.state == TransferState.NotSeenYet })
+    assertTrue(statuses.all { it.note.contains("can't tell") })
+
+    val section = TransferCheck.section(statuses, null, false)
+    assertTrue(section.rows[section.rows.size - 2].label.contains("Nothing to check these against yet"))
+    assertTrue(section.rows[section.rows.size - 2].label.contains("connect email for brokerage deposit alerts"))
+    assertTrue(section.rows.last().label.contains("Purchases inside brokerage aren't read"))
+  }
+
+  @Test
+  fun an_export_that_stops_before_the_grace_period_ends_cant_show_a_miss() {
+    val statuses = check(today, emptyList(), LocalDate.of(2026, 11, 12))
+
+    val status = statuses.single { it.label == investing.label }
+    assertEquals(TransferState.NotSeenYet, status.state)
+    assertEquals("Checking exports only go through Nov 12, so I can't tell yet", status.note)
+    assertEquals(TransferState.Missed, statuses.single { it.label == transfer.label }.state)
+  }
+
+  @Test
+  fun a_recent_transfer_gets_a_few_days_before_it_can_be_missed() {
+    val statuses = check(LocalDate.of(2026, 11, 13), emptyList(), LocalDate.of(2026, 11, 13))
+
+    val status = statuses.last { it.label == investing.label }
+    assertEquals(LocalDate.of(2026, 11, 10), status.due)
+    assertEquals(TransferState.NotSeenYet, status.state)
+    assertEquals("Transfers can take a few business days", status.note)
+  }
+
+  @Test
+  fun a_bill_of_the_same_amount_isnt_taken_for_a_transfer() {
+    val statuses = check(today, listOf(checkingSighting(3, 10000, "RENT PAYMENT ACME APTS")), LocalDate.of(2026, 11, 18))
+
+    assertEquals(TransferState.Missed, statuses.single { it.label == transfer.label }.state)
+    assertTrue(statuses.none { it.label == phone.label })
+  }
+
+  @Test
+  fun a_word_from_the_transfers_name_or_a_close_amount_still_matches_and_each_row_counts_once() {
+    val twice = ScheduledItem("Cushion top up", -2000, listOf(3, 4), id = 4)
+
+    val statuses = TransferCheck.check(today, listOf(twice), emptyMap(), listOf(checkingSighting(4, 2050, "ONLINE CUSHION TOP UP")), LocalDate.of(2026, 11, 18))
+
+    assertEquals(listOf(TransferState.Confirmed, TransferState.Missed), statuses.map { it.state })
+  }
+
+  @Test
+  fun dates_before_a_transfer_was_added_arent_checked() {
+    val statuses = check(today, emptyList(), LocalDate.of(2026, 11, 18), addedOn = LocalDate.of(2026, 11, 5))
+
+    assertEquals(listOf(investing.label), statuses.map { it.label })
+  }
+
+  @Test
+  fun a_bill_added_today_starts_from_today() {
+    val statuses = TransferCheck.check(today, listOf(ScheduledItem("Savings transfer", -2500, listOf(3), id = 5)), mapOf(5L to today), emptyList(), null)
+
+    assertTrue(statuses.isEmpty())
+    assertTrue(TransferCheck.section(statuses, null, false).rows.isEmpty())
+  }
+
+  @Test
+  fun a_bill_on_a_card_is_not_a_transfer() {
+    val onCard = ScheduledItem("Savings transfer", -2500, listOf(3), id = 6, account = "Contoso Card")
+
+    assertTrue(TransferCheck.check(today, listOf(onCard), emptyMap(), emptyList(), null).isEmpty())
+  }
+
+  @Test
+  fun the_section_says_what_it_was_checked_against() {
+    val statuses = check(today, listOf(checkingSighting(4, 10000, "FABRIKAM INV TRANSFER")), LocalDate.of(2026, 11, 17))
+
+    // Newest first, so the Nov 10 investing purchase leads and the Nov 3 transfer follows.
+    val rows = TransferCheck.section(statuses, LocalDate.of(2026, 11, 17), false).rows
+    assertEquals("Fabrikam transfer, Nov 3: Confirmed. Seen in the checking export Nov 4." to "$100.00", rows[1].label to rows[1].value)
+    assertEquals("Checked against checking exports through Nov 17.", rows[rows.size - 2].label)
+
+    assertEquals("Checked against brokerage deposit emails.", TransferCheck.section(statuses, null, true).rows[statuses.size].label)
+    assertEquals(
+      "Checked against checking exports through Nov 17 and brokerage deposit emails.",
+      TransferCheck.section(statuses, LocalDate.of(2026, 11, 17), true).rows[statuses.size].label,
+    )
+  }
+
+  @Test
+  fun a_transfer_the_export_doesnt_show_reads_as_not_seen_yet_rather_than_missed() {
+    assertEquals("Not seen yet", TransferCheck.stateText(TransferState.Missed))
+    assertEquals("Not seen yet", TransferCheck.stateText(TransferState.NotSeenYet))
+    assertEquals("Confirmed", TransferCheck.stateText(TransferState.Confirmed))
+  }
+}
