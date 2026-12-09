@@ -141,15 +141,41 @@ object Migrations {
     }
 
   /**
-   * Version 8: work hours, one-off shifts and days off, tonight's check-offs, and the settings that sync with the PC
+   * Version 8: doses, Waiting on and "This didn't help", as the PC keeps them. items gains dose; dose_taken keeps each
+   * Took it, waiting_on the wait beside an item, and feedback each click. All of them sync.
+   */
+  val DOSES_WAITING_FEEDBACK =
+    object : Migration(7, 8) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        if ("dose" !in columnsOf(db, "items")) db.execSQL("ALTER TABLE `items` ADD COLUMN `dose` INTEGER NOT NULL DEFAULT 0")
+        listOf(
+            "CREATE TABLE IF NOT EXISTS `dose_taken` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `item_id` INTEGER NOT NULL, " +
+              "`due_on` TEXT NOT NULL, `taken_at` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_dose_taken_item_id_due_on` ON `dose_taken` (`item_id`, `due_on`)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_dose_taken_uid` ON `dose_taken` (`uid`)",
+            "CREATE TABLE IF NOT EXISTS `waiting_on` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `item_id` INTEGER NOT NULL, " +
+              "`who` TEXT NOT NULL, `topic` TEXT, `since` TEXT NOT NULL, `follow_up_on` TEXT NOT NULL, `email` TEXT, `replied_at` TEXT, " +
+              "`reply_from` TEXT, `reply_subject` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_waiting_on_item_id` ON `waiting_on` (`item_id`)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_waiting_on_uid` ON `waiting_on` (`uid`)",
+            "CREATE TABLE IF NOT EXISTS `feedback` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `at` TEXT NOT NULL, `feature` TEXT NOT NULL, " +
+              "`item_id` INTEGER, `item_title` TEXT, `note` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_feedback_uid` ON `feedback` (`uid`)",
+          )
+          .forEach(db::execSQL)
+      }
+    }
+
+  /**
+   * Version 9: work hours, one-off shifts and days off, tonight's check-offs, and the settings that sync with the PC
    * (bedtime choices, working from home, hourly pay), with the PC's columns. All four sync.
    */
   val EVENING =
-    object : Migration(7, 8) {
+    object : Migration(8, 9) {
       override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.evening.EveningTables.create(db)
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, EVENING)
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING)
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =

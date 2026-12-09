@@ -1,0 +1,966 @@
+{
+  "about": [
+    "Doses, Waiting on and This didn't help, in the same form as records.json: rows as each database holds them, and the canonical records (sync/schema.json).",
+    "As in records.json, a phone child row made by the codec (reminders, waiting_on) is compared without its uid and changed_at.",
+    "Every value was written by hand in a throwaway script outside the repo; stamps and UTC times were worked out from Chicago wall times (UTC-6). All names are made up."
+  ],
+  "cases": [
+    {
+      "name": "a dose and a day it was taken, as each app keeps them",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000021",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Reminder"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up vitamin",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-01T15:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-09",
+                "due_time": "08:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": "Day/1/",
+                "repeat_minutes": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-09T08:00:00",
+                    "message": null,
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "dose": true
+              }
+            },
+            "steps": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "dose_taken",
+          "u": "4d000000-0000-4000-8000-000000000001",
+          "born": "1796745960000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "item": {
+              "s": "1796745960000-0000-77d0e1aa",
+              "v": {
+                "item": "1a000000-0000-4000-8000-000000000021"
+              }
+            },
+            "due_on": {
+              "s": "1796745960000-0000-77d0e1aa",
+              "v": {
+                "due_on": "2026-12-08"
+              }
+            },
+            "taken_at": {
+              "s": "1796745960000-0000-77d0e1aa",
+              "v": {
+                "taken_at": "2026-12-08T08:12:00"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "captures": [
+            {
+              "id": 45,
+              "text": "Made up vitamin every day at 8am",
+              "created_at": "2026-12-01T09:00:00.0000000-06:00",
+              "sorted_at": "2026-12-01T09:00:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 13,
+              "uid": "1a000000-0000-4000-8000-000000000021",
+              "capture_id": 45,
+              "kind": "Reminder",
+              "title": "Made up vitamin",
+              "due_date": "2026-12-09",
+              "amount_cents": null,
+              "done": 0,
+              "due_time": "08:00",
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": "Day/1/",
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 1,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": [
+            {
+              "id": 81,
+              "item_id": 13,
+              "remind_at": "2026-12-09T08:00:00",
+              "message": null,
+              "follow_up": 0
+            }
+          ],
+          "dose_taken": [
+            {
+              "item_id": 13,
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T08:12:00",
+              "uid": "4d000000-0000-4000-8000-000000000001"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000021": {
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              },
+              "dose": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              }
+            }
+          },
+          "dose_taken/4d000000-0000-4000-8000-000000000001": {
+            "born": "1796745960000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [
+            {
+              "id": 6,
+              "kind": "Reminder",
+              "title": "Made up vitamin",
+              "due_date": "2026-12-09",
+              "due_time": "08:00",
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": "Day/1/",
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": null,
+              "filter_id": null,
+              "dose": 1,
+              "uid": "1a000000-0000-4000-8000-000000000021",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ],
+          "reminders": [
+            {
+              "id": 50,
+              "item_id": 6,
+              "remind_at": "2026-12-09T08:00:00",
+              "message": null,
+              "follow_up": 0,
+              "came_back": 0,
+              "due_on": null,
+              "uid": "1a000000-0000-4000-8000-0000000000c1",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ],
+          "dose_taken": [
+            {
+              "id": 1,
+              "item_id": 6,
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T08:12:00",
+              "uid": "4d000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-08T16:06:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000021": {
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              },
+              "made": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "created_at": "2026-12-01T15:00:00.000Z"
+                }
+              },
+              "steps": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "money": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "amount_cents": null,
+                  "category": null,
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              },
+              "dose": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              }
+            }
+          },
+          "dose_taken/4d000000-0000-4000-8000-000000000001": {
+            "born": "1796745960000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "The phone keeps dose as a column of items and each Took it in dose_taken, as the PC does. The dose_taken item points at the dose by uid."
+    },
+    {
+      "name": "a task waiting on someone, with its nudge, as each app keeps it",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000022",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Task"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Ask about the made up extension",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-01T15:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "due_date": null,
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": [
+                  {
+                    "at": "2026-12-11T10:00:00",
+                    "message": "Follow up with Prof. Ash? Say \"still waiting\" to check again in a few days, or \"draft follow up\" for a short note.",
+                    "follow_up": false
+                  }
+                ]
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "waiting": {
+                  "who": "Prof. Ash",
+                  "topic": "the made up extension",
+                  "since": "2026-12-08T10:05:00",
+                  "follow_up_on": "2026-12-11",
+                  "email": "ash@example.edu",
+                  "replied_at": null,
+                  "reply_from": null,
+                  "reply_subject": null
+                }
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "captures": [
+            {
+              "id": 46,
+              "text": "Ask about the made up extension",
+              "created_at": "2026-12-01T09:00:00.0000000-06:00",
+              "sorted_at": "2026-12-01T09:00:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 14,
+              "uid": "1a000000-0000-4000-8000-000000000022",
+              "capture_id": 46,
+              "kind": "Task",
+              "title": "Ask about the made up extension",
+              "due_date": null,
+              "amount_cents": null,
+              "done": 0,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": [
+            {
+              "id": 82,
+              "item_id": 14,
+              "remind_at": "2026-12-11T10:00:00",
+              "message": "Follow up with Prof. Ash? Say \"still waiting\" to check again in a few days, or \"draft follow up\" for a short note.",
+              "follow_up": 0
+            }
+          ],
+          "waiting_on": [
+            {
+              "item_id": 14,
+              "who": "Prof. Ash",
+              "topic": "the made up extension",
+              "since": "2026-12-08T10:05:00",
+              "follow_up_on": "2026-12-11",
+              "email": "ash@example.edu",
+              "replied_at": null,
+              "reply_from": null,
+              "reply_subject": null
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000022": {
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              },
+              "waiting": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              }
+            }
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [
+            {
+              "id": 7,
+              "kind": "Task",
+              "title": "Ask about the made up extension",
+              "due_date": null,
+              "due_time": null,
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": null,
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": null,
+              "filter_id": null,
+              "dose": 0,
+              "uid": "1a000000-0000-4000-8000-000000000022",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ],
+          "reminders": [
+            {
+              "id": 51,
+              "item_id": 7,
+              "remind_at": "2026-12-11T10:00:00",
+              "message": "Follow up with Prof. Ash? Say \"still waiting\" to check again in a few days, or \"draft follow up\" for a short note.",
+              "follow_up": 0,
+              "came_back": 0,
+              "due_on": null,
+              "uid": "1a000000-0000-4000-8000-0000000000c2",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ],
+          "waiting_on": [
+            {
+              "id": 1,
+              "item_id": 7,
+              "who": "Prof. Ash",
+              "topic": "the made up extension",
+              "since": "2026-12-08T10:05:00",
+              "follow_up_on": "2026-12-11",
+              "email": "ash@example.edu",
+              "replied_at": null,
+              "reply_from": null,
+              "reply_subject": null,
+              "uid": "1a000000-0000-4000-8000-0000000000d1",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000022": {
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              },
+              "made": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "created_at": "2026-12-01T15:00:00.000Z"
+                }
+              },
+              "steps": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "money": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "amount_cents": null,
+                  "category": null,
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              },
+              "waiting": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              }
+            }
+          }
+        }
+      },
+      "why": "The wait travels inside its item as one object, kept in waiting_on on both sides; its nudge is an ordinary reminder in the schedule group. The PC keeps which reminder is the nudge (reminder_id) to itself, so it is left out of the rows."
+    },
+    {
+      "name": "a This didn't help about a reminder, as each app keeps it",
+      "records": [
+        {
+          "t": "items",
+          "u": "1a000000-0000-4000-8000-000000000023",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Reminder"
+              }
+            },
+            "text": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "title": "Call the made up clinic",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-01T15:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-09",
+                "due_time": "15:00",
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": null,
+                "category": null,
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null
+              }
+            },
+            "waiting": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "feedback",
+          "u": "5e000000-0000-4000-8000-000000000001",
+          "born": "1796745960000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "at": {
+              "s": "1796745960000-0000-77d0e1aa",
+              "v": {
+                "at": "2026-12-08T10:06:00"
+              }
+            },
+            "feature": {
+              "s": "1796745960000-0000-77d0e1aa",
+              "v": {
+                "feature": "reminder"
+              }
+            },
+            "item": {
+              "s": "1796745960000-0000-77d0e1aa",
+              "v": {
+                "item": "1a000000-0000-4000-8000-000000000023"
+              }
+            },
+            "item_title": {
+              "s": "1796745960000-0000-77d0e1aa",
+              "v": {
+                "item_title": "Call the made up clinic"
+              }
+            },
+            "note": {
+              "s": "1796745960000-0000-77d0e1aa",
+              "v": {
+                "note": "too early"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "captures": [
+            {
+              "id": 47,
+              "text": "Call the made up clinic at 3pm tomorrow",
+              "created_at": "2026-12-01T09:00:00.0000000-06:00",
+              "sorted_at": "2026-12-01T09:00:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 15,
+              "uid": "1a000000-0000-4000-8000-000000000023",
+              "capture_id": 47,
+              "kind": "Reminder",
+              "title": "Call the made up clinic",
+              "due_date": "2026-12-09",
+              "amount_cents": null,
+              "done": 0,
+              "due_time": "15:00",
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": null,
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "feedback": [
+            {
+              "id": 3,
+              "at": "2026-12-08T10:06:00",
+              "feature": "reminder",
+              "item_ref": "item:15",
+              "item_title": "Call the made up clinic",
+              "note": "too early",
+              "uid": "5e000000-0000-4000-8000-000000000001"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000023": {
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              }
+            }
+          },
+          "feedback/5e000000-0000-4000-8000-000000000001": {
+            "born": "1796745960000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [
+            {
+              "id": 8,
+              "kind": "Reminder",
+              "title": "Call the made up clinic",
+              "due_date": "2026-12-09",
+              "due_time": "15:00",
+              "end_time": null,
+              "done": 0,
+              "done_at": null,
+              "repeat_minutes": null,
+              "recurrence": null,
+              "canceled": 0,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "parent_item_id": null,
+              "remind_before": null,
+              "filter_id": null,
+              "dose": 0,
+              "uid": "1a000000-0000-4000-8000-000000000023",
+              "changed_at": "2026-12-08T16:05:00.000Z"
+            }
+          ],
+          "feedback": [
+            {
+              "id": 1,
+              "at": "2026-12-08T10:06:00",
+              "feature": "reminder",
+              "item_id": 8,
+              "item_title": "Call the made up clinic",
+              "note": "too early",
+              "uid": "5e000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-08T16:06:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000023": {
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "schedule": {
+                "stamp": "1796745900000-0000-3f2a9c1b"
+              },
+              "made": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "created_at": "2026-12-01T15:00:00.000Z"
+                }
+              },
+              "steps": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "money": {
+                "stamp": "1796137200000-0000-3f2a9c1b",
+                "held": {
+                  "amount_cents": null,
+                  "category": null,
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null
+                }
+              }
+            }
+          },
+          "feedback/5e000000-0000-4000-8000-000000000001": {
+            "born": "1796745960000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "The PC keeps the item as item:<id> text and the phone as items.id; both send its uid. The title is kept beside it, so it still reads after the item is gone."
+    }
+  ]
+}

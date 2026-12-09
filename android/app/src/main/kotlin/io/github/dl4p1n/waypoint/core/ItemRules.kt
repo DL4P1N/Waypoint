@@ -27,14 +27,15 @@ sealed interface AfterFired {
 object ItemRules {
   /**
    * Closes an item, or sends a repeating one on to its next date. Its next date counts from the usual date when it
-   * was moved, and finishing yesterday's late doesn't use up today's if today's time hasn't come yet.
+   * was moved, and finishing yesterday's late doesn't use up today's if today's time hasn't come yet. [keepToday]
+   * moves an earlier day's on to today's, if today has one, even once today's time has passed (a dose whose day ended).
    */
-  fun finish(item: Item, now: LocalDateTime): FinishOutcome {
+  fun finish(item: Item, now: LocalDateTime, keepToday: Boolean = false): FinishOutcome {
     val recurs = item.recurrence ?: return FinishOutcome.Closed(now)
     val today = now.toLocalDate()
     val isOverdue = item.dueDate != null && item.dueDate.isBefore(today)
     val todayIsAhead = isOverdue && now.isBefore(ItemGroups.dueMoment(today, item.dueTime))
-    val next = recurs.next(item.usualDate ?: item.dueDate ?: today, if (todayIsAhead) today.minusDays(1) else today)
+    val next = recurs.next(item.usualDate ?: item.dueDate ?: today, if (todayIsAhead || (keepToday && isOverdue)) today.minusDays(1) else today)
     val reminders = ReminderPlan.build(item.kind, next, item.dueTime, item.remindBeforeMinutes, null, now)
     return FinishOutcome.MovedOn(next, reminders)
   }
@@ -50,6 +51,8 @@ object ItemRules {
       reminder.cameBack -> AfterFired.Dismiss
       minutes != null -> AfterFired.Again(now.plusMinutes(minutes.toLong()))
       reminder.followUp -> AfterFired.Dismiss
+      // A dose stays on its day until Took it or Skip answers it, or the day is over (see Doses), as on the PC.
+      Doses.isDose(item) -> AfterFired.Dismiss
       item.recurrence != null -> AfterFired.MoveOn(finish(item, now) as FinishOutcome.MovedOn)
       else -> AfterFired.Dismiss
     }

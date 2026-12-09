@@ -52,9 +52,10 @@ Phase 3 is budget.
 | `items` kind Note | notes branch | Yes | 2 | Recommend the phone keeps notes as `items` kind Note, as the PC does. |
 | `todo_filters` | not yet | Yes | 2 | |
 | `activation_sessions`, `handoffs` | cards branch | Yes | 2 | The PC's `task_ref` text (`item:12`, `feed:4`) becomes a uid on the wire. |
-| `waiting_on` | not yet | Inside its item | 2 | One per item, so it's the item's `waiting` group. |
-| `dose_taken` | not yet | Yes | 2 | One per item and day: same item and day join (2.7). |
-| `reminder_answers`, `feedback` | not yet | Yes | 2 | Rows, added and rarely changed. `item_ref` becomes a uid. |
+| `waiting_on` | `waiting_on` | Inside its item | 2 | One per item, so it's the item's `waiting` group. |
+| `dose_taken` | `dose_taken` | Yes | 2 | One per item and day: same item and day join (2.7). |
+| `reminder_answers` | not yet | Yes | 2 | Rows, added and rarely changed. `item_ref` becomes a uid. |
+| `feedback` | `feedback` | Yes | 2 | Rows, added and rarely changed. `item_ref` becomes a uid; the phone keeps it as `item_id`. |
 | `work_hours`, `work_dates` | `work_hours`, `work_dates` | Yes | 2 | Settings, Work hours on both. |
 | `bedtime_marks` | `bedtime_marks` | Yes | 2 | One per morning and step: same pair joins. |
 | `preferences` (listed keys) | `preferences` | Yes, per key | 2 | Only the keys in 1.8. The phone's table holds only those, each row's uid is `pref:<key>`, and its own device settings stay in SharedPreferences. |
@@ -110,6 +111,8 @@ table, its groups, its references, and the columns that never leave a device.
   phone) is kept in `sync_fields.held` and sent on unchanged, so nothing is lost when it passes through. A record the
   receiver can't show yet (an Expense item on the phone, a table it doesn't have) is kept whole in `sync_held` and
   passed on. When a later version gains the column, table or kind, it takes the held values in, with their stamps.
+  The phone does this as each merge starts (PhoneCodec.adoptHeldFields and SyncAdopt): a held field moves into its
+  new column or child table, and a record held whole that it can now show waits to be let out by that merge.
 
 ### 1.3 `items`, field by field
 
@@ -120,13 +123,13 @@ table, its groups, its references, and the columns that never leave a device.
 | `made` | `created_at` (UTC, never changes) | its capture's `created_at` | held for now |
 | `schedule` | `due_date`, `due_time`, `end_time`, `usual_date`, `recurrence`, `repeat_minutes`, `remind_before`, `reminders` | columns, and its `reminders` rows (`remind_before` held) | columns, and its `reminders` rows |
 | `close` | `done`, `done_at`, `canceled` | same | same |
-| `dose` | `dose` | `dose` | held until doses land |
+| `dose` | `dose` | `dose` | `dose` |
 | `steps` | `parent_item`, `parent_event` | `parent_item_id`, `parent_event_id` | `parent_item_id` (`parent_event` held) |
 | `filter` | `filter`, `course` | `filter_id`, `course` | held |
 | `folder` | `folder` | `folder_id` | held |
 | `about` | `about` | `about` | held |
 | `money` | `amount_cents`, `category`, `one_off`, `reimbursed_cents`, `import_key` | same | held (phase 3) |
-| `waiting` | `waiting`: `{who, topic, since, follow_up_on, email, replied_at, reply_from, reply_subject}` or null | the item's `waiting_on` row | held |
+| `waiting` | `waiting`: `{who, topic, since, follow_up_on, email, replied_at, reply_from, reply_subject}` or null | the item's `waiting_on` row | the item's `waiting_on` row |
 | never sent | | `id`, `capture_id`, `client_id`, `generated_at`, `generated_hash` | `id`, `changed_at` (set from the newest stamp on apply) |
 
 **Why reminders ride inside the item.** Both apps rewrite an item's reminders wholesale: Done on a repeating item,

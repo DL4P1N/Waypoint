@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "7377cfe1bd3fd9eaaca787869f955e81",
+    "identityHash": "0b1916e0f849294a9380a0b4724fb27f",
     "entities": [
       {
         "tableName": "items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `due_date` TEXT, `due_time` TEXT, `end_time` TEXT, `done` INTEGER NOT NULL, `done_at` TEXT, `repeat_minutes` INTEGER, `recurrence` TEXT, `canceled` INTEGER NOT NULL, `body` TEXT, `edited_at` TEXT, `usual_date` TEXT, `parent_item_id` INTEGER, `remind_before` INTEGER, `filter_id` INTEGER, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `due_date` TEXT, `due_time` TEXT, `end_time` TEXT, `done` INTEGER NOT NULL, `done_at` TEXT, `repeat_minutes` INTEGER, `recurrence` TEXT, `canceled` INTEGER NOT NULL, `body` TEXT, `edited_at` TEXT, `usual_date` TEXT, `parent_item_id` INTEGER, `remind_before` INTEGER, `filter_id` INTEGER, `dose` INTEGER NOT NULL DEFAULT 0, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -97,6 +97,13 @@
             "fieldPath": "filterId",
             "columnName": "filter_id",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "dose",
+            "columnName": "dose",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           },
           {
             "fieldPath": "uid",
@@ -1034,8 +1041,8 @@
         ]
       },
       {
-        "tableName": "work_hours",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` TEXT NOT NULL, `start_time` TEXT NOT NULL, `end_time` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+        "tableName": "dose_taken",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `item_id` INTEGER NOT NULL, `due_on` TEXT NOT NULL, `taken_at` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -1044,20 +1051,20 @@
             "notNull": true
           },
           {
-            "fieldPath": "day",
-            "columnName": "day",
+            "fieldPath": "itemId",
+            "columnName": "item_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dueOn",
+            "columnName": "due_on",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "startTime",
-            "columnName": "start_time",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "endTime",
-            "columnName": "end_time",
+            "fieldPath": "takenAt",
+            "columnName": "taken_at",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -1084,19 +1091,29 @@
         },
         "indices": [
           {
-            "name": "index_work_hours_uid",
+            "name": "index_dose_taken_item_id_due_on",
+            "unique": true,
+            "columnNames": [
+              "item_id",
+              "due_on"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_dose_taken_item_id_due_on` ON `${TABLE_NAME}` (`item_id`, `due_on`)"
+          },
+          {
+            "name": "index_dose_taken_uid",
             "unique": true,
             "columnNames": [
               "uid"
             ],
             "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_work_hours_uid` ON `${TABLE_NAME}` (`uid`)"
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_dose_taken_uid` ON `${TABLE_NAME}` (`uid`)"
           }
         ]
       },
       {
-        "tableName": "work_dates",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `work_date` TEXT NOT NULL, `start_time` TEXT, `end_time` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+        "tableName": "waiting_on",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `item_id` INTEGER NOT NULL, `who` TEXT NOT NULL, `topic` TEXT, `since` TEXT NOT NULL, `follow_up_on` TEXT NOT NULL, `email` TEXT, `replied_at` TEXT, `reply_from` TEXT, `reply_subject` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -1105,19 +1122,52 @@
             "notNull": true
           },
           {
-            "fieldPath": "workDate",
-            "columnName": "work_date",
+            "fieldPath": "itemId",
+            "columnName": "item_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "who",
+            "columnName": "who",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "startTime",
-            "columnName": "start_time",
+            "fieldPath": "topic",
+            "columnName": "topic",
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "endTime",
-            "columnName": "end_time",
+            "fieldPath": "since",
+            "columnName": "since",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "followUpOn",
+            "columnName": "follow_up_on",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "email",
+            "columnName": "email",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "repliedAt",
+            "columnName": "replied_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "replyFrom",
+            "columnName": "reply_from",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "replySubject",
+            "columnName": "reply_subject",
             "affinity": "TEXT"
           },
           {
@@ -1143,28 +1193,28 @@
         },
         "indices": [
           {
-            "name": "index_work_dates_uid",
+            "name": "index_waiting_on_item_id",
+            "unique": true,
+            "columnNames": [
+              "item_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_waiting_on_item_id` ON `${TABLE_NAME}` (`item_id`)"
+          },
+          {
+            "name": "index_waiting_on_uid",
             "unique": true,
             "columnNames": [
               "uid"
             ],
             "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_work_dates_uid` ON `${TABLE_NAME}` (`uid`)"
-          },
-          {
-            "name": "index_work_dates_work_date",
-            "unique": false,
-            "columnNames": [
-              "work_date"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_work_dates_work_date` ON `${TABLE_NAME}` (`work_date`)"
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_waiting_on_uid` ON `${TABLE_NAME}` (`uid`)"
           }
         ]
       },
       {
-        "tableName": "bedtime_marks",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `morning` TEXT NOT NULL, `step` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+        "tableName": "feedback",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `at` TEXT NOT NULL, `feature` TEXT NOT NULL, `item_id` INTEGER, `item_title` TEXT, `note` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -1173,16 +1223,31 @@
             "notNull": true
           },
           {
-            "fieldPath": "morning",
-            "columnName": "morning",
+            "fieldPath": "at",
+            "columnName": "at",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "step",
-            "columnName": "step",
+            "fieldPath": "feature",
+            "columnName": "feature",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "itemId",
+            "columnName": "item_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "itemTitle",
+            "columnName": "item_title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "uid",
@@ -1207,71 +1272,13 @@
         },
         "indices": [
           {
-            "name": "index_bedtime_marks_uid",
+            "name": "index_feedback_uid",
             "unique": true,
             "columnNames": [
               "uid"
             ],
             "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_bedtime_marks_uid` ON `${TABLE_NAME}` (`uid`)"
-          },
-          {
-            "name": "index_bedtime_marks_morning",
-            "unique": false,
-            "columnNames": [
-              "morning"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_bedtime_marks_morning` ON `${TABLE_NAME}` (`morning`)"
-          }
-        ]
-      },
-      {
-        "tableName": "preferences",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `value` TEXT NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "value",
-            "columnName": "value",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uid",
-            "columnName": "uid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "changedAt",
-            "columnName": "changed_at",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_preferences_uid",
-            "unique": true,
-            "columnNames": [
-              "uid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_preferences_uid` ON `${TABLE_NAME}` (`uid`)"
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_feedback_uid` ON `${TABLE_NAME}` (`uid`)"
           }
         ]
       },
@@ -1529,7 +1536,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7377cfe1bd3fd9eaaca787869f955e81')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0b1916e0f849294a9380a0b4724fb27f')"
     ]
   }
 }

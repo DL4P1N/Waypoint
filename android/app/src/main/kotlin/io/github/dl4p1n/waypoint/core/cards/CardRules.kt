@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.core.cards
 
+import io.github.dl4p1n.waypoint.core.Doses
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ReminderCards
@@ -21,6 +22,13 @@ object CardLabels {
   /** The one follow-up on a reminder that can be started. It matches [TransitionAssist.FOLLOW_UP_MINUTES]. */
   const val MORE_TIME = "10 more minutes"
   const val SKIP = "Skip"
+
+  /** The main action on a dose's card. It keeps the time, once for that day. */
+  const val TOOK_IT = "Took it"
+
+  /** A waiting-on nudge: Follow up gives a short note to copy, and Still waiting checks back in a few days. */
+  const val FOLLOW_UP = "Follow up"
+  const val STILL_WAITING = "Still waiting"
 
   /** The session card's buttons. End stops it without marking anything done, and Pause keeps the place. */
   const val DID_IT = "Did it"
@@ -63,6 +71,9 @@ enum class CardButton(val label: String) {
   NotNow(CardLabels.NOT_NOW),
   MoreTime(CardLabels.MORE_TIME),
   Skip(CardLabels.SKIP),
+  TookIt(CardLabels.TOOK_IT),
+  FollowUp(CardLabels.FOLLOW_UP),
+  StillWaiting(CardLabels.STILL_WAITING),
 }
 
 /**
@@ -107,7 +118,8 @@ object CardRules {
 
   /**
    * The card for a reminder. [followUp] is set on the one 10 more minutes (or Not now) brought back. [dueOn] is the
-   * date the reminder was for, which a repeating item may have moved on from.
+   * date the reminder was for, which a repeating item may have moved on from. [waiting] is set when the item waits on
+   * someone, so this is its nudge.
    */
   fun plan(
     item: Item,
@@ -117,7 +129,19 @@ object CardRules {
     today: LocalDate,
     lastSpotSaved: LocalDateTime?,
     now: LocalDateTime,
+    waiting: Boolean = false,
   ): CardPlan {
+    val shown = ReminderCards.of(item.copy(dueDate = dueOn ?: item.dueDate), message, today)
+    // A dose gets Took it, then Not now (back once, in ten minutes), then Skip, the same as the PC's card.
+    if (isDoseCard(item, dueOn)) {
+      val buttons = listOfNotNull(CardButton.TookIt, CardButton.NotNow.takeIf { !followUp }, CardButton.Skip)
+      return CardPlan(kindLabel(item.kind), shown.title, shown.detail, buttons, offersSaveSpot = false, snoozeMinutes = TransitionAssist.FOLLOW_UP_MINUTES)
+    }
+    // A wait is on someone else, so there's nothing to start: Follow up, Still waiting, or Done.
+    if (waiting) {
+      val buttons = listOf(CardButton.FollowUp, CardButton.StillWaiting, if (cardFinishes(item)) CardButton.Done else CardButton.GotIt)
+      return CardPlan(kindLabel(item.kind), shown.title, shown.detail, buttons, offersSaveSpot = false, snoozeMinutes = snoozeMinutes(item))
+    }
     val finishes = cardFinishes(item)
     val transition = TransitionAssist.applies(item)
     val buttons = buildList {
@@ -126,7 +150,6 @@ object CardRules {
       if (!transition) add(CardButton.NotNow) else if (TransitionAssist.offersMoreTime(item, followUp)) add(CardButton.MoreTime)
       if (transition) add(CardButton.Skip)
     }
-    val shown = ReminderCards.of(item.copy(dueDate = dueOn ?: item.dueDate), message, today)
     return CardPlan(
       kind = kindLabel(item.kind),
       title = shown.title,
@@ -146,8 +169,11 @@ object CardRules {
   /** When a card swiped away now comes back. */
   fun comeBackAt(item: Item, now: LocalDateTime): LocalDateTime = now.plusMinutes(snoozeMinutes(item).toLong())
 
-  /** A card with Start, unanswered long enough, can mean "after this". */
-  fun mayHold(item: Item): Boolean = cardOffersStart(item)
+  /** A card with Start, unanswered long enough, can mean "after this". A waiting-on nudge never does. */
+  fun mayHold(item: Item, waiting: Boolean = false): Boolean = cardOffersStart(item) && !waiting
+
+  /** Whether a reminder's card is a dose's: a dose with a day to answer for. */
+  fun isDoseCard(item: Item, dueOn: LocalDate?): Boolean = Doses.isDose(item) && (dueOn ?: item.dueDate) != null
 
   /** What the phone says after 10 more minutes and Skip, the same as Discord's replies. */
   fun moreTimeReply(title: String) = "Back once in ${TransitionAssist.FOLLOW_UP_MINUTES} minutes: $title"

@@ -1,0 +1,155 @@
+{
+  "about": [
+    "Shared cases for \"did I take my meds?\" typed in the capture box, read with no sorter. The phone (core/Doses.kt) and the PC (Capture/Doses.cs) both run every case and must agree. A change on either side adds or changes a case here first.",
+    "Each case reads 'in' at 'now', the local wall clock, against 'doses' (the file's, unless the case gives its own): each a repeating reminder marked as a dose, with the times Took it kept, newest first.",
+    "A case expects 'question': null when it isn't a did-I-take-it question at all. Otherwise 'subject' and 'asks_when' are what was asked, and 'reply' is the answer, or null when it's left to be read like anything else typed. 'why' is for people and is not checked. All names are made up."
+  ],
+  "now": "2026-12-09T15:00:00",
+  "doses": [
+    {
+      "title": "Made up vitamin D",
+      "taken": [
+        {
+          "due_on": "2026-12-09",
+          "taken_at": "2026-12-09T08:12:00"
+        },
+        {
+          "due_on": "2026-12-08",
+          "taken_at": "2026-12-08T08:05:00"
+        }
+      ]
+    },
+    {
+      "title": "Allergy pill",
+      "taken": [
+        {
+          "due_on": "2026-12-08",
+          "taken_at": "2026-12-08T22:01:00"
+        }
+      ]
+    },
+    {
+      "title": "Made up iron",
+      "taken": [
+        {
+          "due_on": "2026-12-05",
+          "taken_at": "2026-12-05T09:30:00"
+        }
+      ]
+    },
+    {
+      "title": "Made up fish oil",
+      "taken": [
+        {
+          "due_on": "2026-11-20",
+          "taken_at": "2026-11-20T07:45:00"
+        }
+      ]
+    },
+    {
+      "title": "Made up zinc",
+      "taken": []
+    }
+  ],
+  "cases": [
+    {
+      "in": "did I take my meds?",
+      "subject": "meds",
+      "asks_when": false,
+      "reply": "Made up vitamin D: Yes, at 8:12 AM today.\nAllergy pill: Not marked today. Last marked yesterday at 10:01 PM.\nMade up iron: Not marked today. Last marked on Saturday at 9:30 AM.\nMade up fish oil: Not marked today. Last marked on Nov 20 at 7:45 AM.\nMade up zinc: Not marked today. Nothing marked in the last 30 days."
+    },
+    {
+      "in": "Did I take vitamin D today?",
+      "subject": "vitamin D",
+      "asks_when": false,
+      "reply": "Yes, at 8:12 AM today."
+    },
+    {
+      "in": "have I taken my allergy pill yet",
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Not marked today. Last marked yesterday at 10:01 PM."
+    },
+    {
+      "in": "had I actually taken the allergy pill this morning?",
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Not marked today. Last marked yesterday at 10:01 PM."
+    },
+    {
+      "in": "when did I last take my allergy pill?",
+      "subject": "allergy pill",
+      "asks_when": true,
+      "reply": "Last marked yesterday at 10:01 PM."
+    },
+    {
+      "in": "when did I take the iron",
+      "subject": "iron",
+      "asks_when": true,
+      "reply": "Last marked on Saturday at 9:30 AM."
+    },
+    {
+      "in": "when have I last taken fish oil?",
+      "subject": "fish oil",
+      "asks_when": true,
+      "reply": "Last marked on Nov 20 at 7:45 AM."
+    },
+    {
+      "in": "have I taken zinc",
+      "subject": "zinc",
+      "asks_when": false,
+      "reply": "Not marked today. Nothing marked in the last 30 days."
+    },
+    {
+      "in": "when did I last take zinc",
+      "subject": "zinc",
+      "asks_when": true,
+      "reply": "Nothing marked in the last 30 days."
+    },
+    {
+      "in": "did I take all my medication already!",
+      "subject": "medication",
+      "asks_when": false,
+      "reply": "Made up vitamin D: Yes, at 8:12 AM today.\nAllergy pill: Not marked today. Last marked yesterday at 10:01 PM.\nMade up iron: Not marked today. Last marked on Saturday at 9:30 AM.\nMade up fish oil: Not marked today. Last marked on Nov 20 at 7:45 AM.\nMade up zinc: Not marked today. Nothing marked in the last 30 days.",
+      "why": "A word for all of them, with what comes before and after it taken off."
+    },
+    {
+      "in": "did I take out the trash?",
+      "subject": "out the trash",
+      "asks_when": false,
+      "reply": null,
+      "why": "Names nothing marked as a dose, so it's read like anything else typed."
+    },
+    {
+      "in": "did I take my workout supplement",
+      "subject": "workout supplement",
+      "asks_when": false,
+      "reply": null,
+      "why": "Whole words only, so it can't match by a piece of a word."
+    },
+    {
+      "in": "call the made up bank",
+      "question": null
+    },
+    {
+      "in": "take vitamin D at 9",
+      "question": null,
+      "why": "Not a question: it's something to do."
+    },
+    {
+      "in": "did I take my meds?",
+      "doses": [],
+      "subject": "meds",
+      "asks_when": false,
+      "reply": "No reminders are marked as doses yet, so there are no times to go by."
+    },
+    {
+      "in": "did I take vitamin D?",
+      "doses": [],
+      "subject": "vitamin D",
+      "asks_when": false,
+      "reply": null,
+      "why": "With no doses at all, only a question about all of them is answered."
+    }
+  ]
+}

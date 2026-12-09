@@ -22,6 +22,9 @@ import io.github.dl4p1n.waypoint.data.evening.Evening
 import io.github.dl4p1n.waypoint.data.evening.EveningLocal
 import io.github.dl4p1n.waypoint.data.evening.EveningRepository
 import io.github.dl4p1n.waypoint.data.evening.ScheduleSource
+import io.github.dl4p1n.waypoint.data.extras.DoseRepository
+import io.github.dl4p1n.waypoint.data.extras.FeedbackRepository
+import io.github.dl4p1n.waypoint.data.extras.WaitingRepository
 import io.github.dl4p1n.waypoint.data.session.SessionRepository
 import io.github.dl4p1n.waypoint.ui.settings.LookStore
 import java.time.LocalDateTime
@@ -61,15 +64,24 @@ class WaypointApp : Application() {
   /** Start sessions and saved spots. Start them from anywhere with ui.session.Sessions. */
   val sessions: SessionRepository by lazy { SessionRepository(database, TodoRepository.systemNow, repository, alarms) }
 
+  /** Doses: Mark as a dose, Took it, and "did I take my meds?". */
+  val doses: DoseRepository by lazy { DoseRepository(database, TodoRepository.systemNow, repository, alarms) }
+
+  /** Waiting on someone, with its one follow-up nudge. */
+  val waiting: WaitingRepository by lazy { WaitingRepository(database, TodoRepository.systemNow, alarms) }
+
+  /** This didn't help, kept for Settings, Feedback. */
+  val feedback: FeedbackRepository by lazy { FeedbackRepository(database, TodoRepository.systemNow) }
+
   /** What reminder cards' buttons do. */
   val cards: CardRepository by lazy {
-    CardRepository(database, TodoRepository.systemNow, repository, sessions, alarms, answered = { id -> handOff.forget(listOf(id)) })
+    CardRepository(database, TodoRepository.systemNow, repository, sessions, alarms, answered = { id -> handOff.forget(listOf(id)) }, doses = doses, waits = waiting)
   }
 
   /** The Lists page's data: Shopping and the user's own lists. Other pages can read observeSummaries() from it. */
   val lists: ListsRepository by lazy { ListsRepository(database, repository, TodoRepository.systemNow) }
 
-  val notifier: ReminderNotifier by lazy { ReminderNotifier(this) }
+  val notifier: ReminderNotifier by lazy { ReminderNotifier(this, soundOn = { look.cardSound.value }) }
 
   val settings: Settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
 
@@ -142,9 +154,10 @@ class WaypointApp : Application() {
       }
     val notices =
       object : HandOffNotices {
-        override suspend fun ring(fired: List<FiredReminder>, now: LocalDateTime) = notifier.show(fired, now)
+        // Dose and waiting-on cards take the same path: the PC shows them while it's in use, and otherwise they ring here.
+        override suspend fun ring(fired: List<FiredReminder>, now: LocalDateTime) = notifier.show(fired, now, waitingAmong(fired))
 
-        override suspend fun quiet(fired: List<FiredReminder>, now: LocalDateTime) = notifier.showOnPc(fired, now)
+        override suspend fun quiet(fired: List<FiredReminder>, now: LocalDateTime) = notifier.showOnPc(fired, now, waitingAmong(fired))
 
         override suspend fun clear(itemIds: Collection<Long>) {
           notifier.cancel(itemIds)
@@ -233,6 +246,9 @@ class WaypointApp : Application() {
    * the alarm is set for whichever comes next.
    */
   suspend fun catchUp() {
+    // A dose whose day ended unanswered moves on first, so today's reminder is there to go out. Nothing here may
+    // stop the reminders below from going out.
+    runCatching { doses.moveOnPast() }
     val fired = repository.fireDue()
     fired.forEach { cards.shown(it) }
     handOff.deliver(fired, repository.now())
@@ -246,7 +262,11 @@ class WaypointApp : Application() {
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
   private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), runCatching { evening.nextAt() }.getOrNull()).minOrNull()
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), runCatching { evening.nextAt() }.getOrNull()).minOrNull()
+
+  /** Which of these reminders' items wait on someone, so their cards offer Follow up and Still waiting. */
+  private suspend fun waitingAmong(fired: List<FiredReminder>): Set<Long> =
+    runCatching { waiting.waitingAmong(fired.map { it.item.id }) }.getOrDefault(emptySet())
 
   companion object {
     fun of(context: Context): WaypointApp = context.applicationContext as WaypointApp

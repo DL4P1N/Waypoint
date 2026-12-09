@@ -3,6 +3,13 @@ package io.github.dl4p1n.waypoint.ui.todo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.core.CaptureResult
+import io.github.dl4p1n.waypoint.core.Doses
+import io.github.dl4p1n.waypoint.core.Feedback
+import io.github.dl4p1n.waypoint.core.Waiting
+import io.github.dl4p1n.waypoint.core.WaitingOn
+import io.github.dl4p1n.waypoint.data.extras.DoseRepository
+import io.github.dl4p1n.waypoint.data.extras.FeedbackRepository
+import io.github.dl4p1n.waypoint.data.extras.WaitingRepository
 import io.github.dl4p1n.waypoint.core.FilterSource
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemGroup
@@ -60,6 +67,9 @@ interface ListPrefs {
 /** One of To do's filters, with its words: "Personal  ·  10". Null [filter] is All. */
 data class FilterChoice(val filter: TodoFilter?, val label: String)
 
+/** Doses, Waiting on and This didn't help, for the rows and their menu. Left out where they aren't wanted, such as a test of the rows. */
+class TodoExtras(val doses: DoseRepository, val waiting: WaitingRepository, val feedback: FeedbackRepository)
+
 data class TodoUiState(
   val groups: List<ItemGroup> = emptyList(),
   val doneCount: Int = 0,
@@ -77,11 +87,23 @@ data class TodoUiState(
   val setupLines: List<SetupLine> = emptyList(),
   /** What the bar at the top says, with Undo when there's a way back. */
   val bar: UiMessage? = null,
+  /** Every open item that's waiting on someone, by id. */
+  val waiting: Map<Long, Waiting> = emptyMap(),
+  /** Whether the Waiting on entry is picked, which shows only waits. */
+  val waitingOnly: Boolean = false,
+  /** Whether Waiting on has a place among the filters. */
+  val offersWaiting: Boolean = false,
 ) {
   val isEmpty: Boolean get() = loaded && groups.isEmpty()
 
-  /** "Up next", or the filter's name while one is picked. */
-  val title: String get() = filter?.name ?: TodoPageWords.UP_NEXT
+  /** "Up next", the filter's name while one is picked, or Waiting on. */
+  val title: String get() = if (waitingOnly) WaitingOn.FILTER else filter?.name ?: TodoPageWords.UP_NEXT
+
+  /** "Waiting on  ·  2". */
+  val waitingLabel: String get() = WaitingOn.filterLabel(waiting.size)
+
+  /** A row's line under its title, with its wait after the rest: "Waiting on Prof. Quill until Thu, Nov 12". */
+  fun detail(item: Item): String = listOfNotNull(ItemGroups.rowDetail(item).ifEmpty { null }, WaitingOn.detail(waiting[item.id])).joinToString("  ·  ")
 
   val emptyText: String get() = TodoPageWords.empty(search, filter, setupLines.any { it.key == SetupCard.FIRST_TASK })
 
@@ -120,6 +142,7 @@ class MessageBus {
 /** What only this screen knows: what's picked, typed and open. */
 private data class LocalState(
   val filterId: Long? = null,
+  val waitingOnly: Boolean = false,
   val search: String = "",
   val selection: RowSelection = RowSelection.None,
   val expanded: Set<Long> = emptySet(),
@@ -137,6 +160,7 @@ class TodoViewModel(
   private val bus: MessageBus = MessageBus(),
   private val filterStore: FilterRepository? = null,
   private val lists: ListsRepository? = null,
+  private val extras: TodoExtras? = null,
 ) : ViewModel() {
   /** The user's lists' names, so "add sunscreen to packing" can go on Packing. */
   private val listNames: StateFlow<List<String>>? = lists?.observeNames()?.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -156,12 +180,17 @@ class TodoViewModel(
 
   private val filterList: Flow<List<TodoFilter>> = filterStore?.observe() ?: flowOf(emptyList())
 
+  private val listAndWaits: Flow<Pair<List<Item>, Map<Long, Waiting>>> =
+    combine(repository.observeList(), extras?.waiting?.observe() ?: flowOf(emptyMap())) { items, waits -> items to waits }
+
   val state: StateFlow<TodoUiState> =
-    combine(repository.observeList(), filterList, hideDone, today, local) { items, filters, hide, today, local -> build(items, filters, hide, today, local) }
+    combine(listAndWaits, filterList, hideDone, today, local) { (items, waits), filters, hide, today, local -> build(items, waits, filters, hide, today, local) }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodoUiState())
 
   init {
     viewModelScope.launch { bus.messages.collect { message -> local.update { it.copy(bar = message) } } }
+    // A dose whose day ended unanswered moves on, as the PC does whenever it looks.
+    extras?.let { viewModelScope.launch { runCatching { it.doses.moveOnPast() } } }
     viewModelScope.launch {
       filterStore?.ensurePersonal()
       val decided = SetupCard.decide(prefs.setupCard, repository.observeList().first().isNotEmpty())
@@ -170,11 +199,19 @@ class TodoViewModel(
     }
   }
 
-  private fun build(items: List<Item>, filters: List<TodoFilter>, hide: Boolean, today: LocalDate, local: LocalState): TodoUiState {
-    val filter = filters.firstOrNull { it.id == local.filterId }
+  private fun build(items: List<Item>, waits: Map<Long, Waiting>, filters: List<TodoFilter>, hide: Boolean, today: LocalDate, local: LocalState): TodoUiState {
+    val waitingOnly = local.waitingOnly && extras != null
+    val filter = if (waitingOnly) null else filters.firstOrNull { it.id == local.filterId }
     val shown = ItemGroups.visible(items, today, hide)
     val stepsOf = shown.filter { it.parentItemId != null }.groupBy { it.parentItemId }
-    fun passes(item: Item) = TodoFilters.matches(filter, item, filters) && TodoFilters.matchesSearch(local.search, item, stepsOf[item.id].orEmpty())
+    // The Waiting on entry shows only waits. Anywhere else, one that isn't due yet is left out, unless a search is
+    // typed, so it can always be found.
+    fun passesWaiting(item: Item): Boolean {
+      val wait = waits[item.id]
+      return if (waitingOnly) wait != null else wait == null || wait.isDue(today) || local.search.isNotBlank()
+    }
+    fun passes(item: Item) =
+      TodoFilters.matches(filter, item, filters) && passesWaiting(item) && TodoFilters.matchesSearch(local.search, item, stepsOf[item.id].orEmpty())
     val tops = shown.filter { it.parentItemId == null && passes(it) }
     val topIds = tops.map { it.id }.toSet()
     val groups = ItemGroups.byDay(tops + shown.filter { it.parentItemId in topIds }, today)
@@ -199,6 +236,9 @@ class TodoViewModel(
       expanded = local.expanded intersect shownIds,
       setupLines = lines,
       bar = local.bar,
+      waiting = waits,
+      waitingOnly = waitingOnly,
+      offersWaiting = extras != null,
     )
   }
 
@@ -231,7 +271,13 @@ class TodoViewModel(
 
   fun pickFilter(filter: TodoFilter?) {
     prefs.filterId = filter?.id
-    local.update { it.copy(filterId = filter?.id, selection = RowSelection.None) }
+    local.update { it.copy(filterId = filter?.id, waitingOnly = false, selection = RowSelection.None) }
+    lookedAround()
+  }
+
+  /** The Waiting on entry: only the items waiting on someone, due or not. */
+  fun pickWaiting() {
+    local.update { it.copy(waitingOnly = true, selection = RowSelection.None) }
     lookedAround()
   }
 
@@ -286,9 +332,56 @@ class TodoViewModel(
 
   // One row.
 
-  /** The box: an open item is done, and a done one is open again. Both can be undone from the bar. */
+  /**
+   * The box: an open item is done, and a done one is open again. Both can be undone from the bar. A dose's box is its
+   * Took it, kept once for its day, with no Undo, as on the PC.
+   */
   fun toggleDone(item: Item) {
-    if (item.done) reopen(item) else finish(item)
+    when {
+      item.done -> reopen(item)
+      Doses.isDose(item) && extras != null -> tookIt(item)
+      else -> finish(item)
+    }
+  }
+
+  // Doses.
+
+  /** A dose's Took it. It's kept once for its day, so a second one says when it was already marked. It has no Undo. */
+  fun tookIt(item: Item) =
+    viewModelScope.launch {
+      val doses = extras?.doses ?: return@launch
+      val reply = doses.take(item.id)
+      if (reply != null) say(UiMessage(reply.text)) else finish(item)
+    }
+
+  /** Mark as a dose, or Not a dose. */
+  fun setDose(item: Item, dose: Boolean) =
+    viewModelScope.launch { extras?.doses?.let { say(UiMessage(it.setDose(item.id, dose))) } }
+
+  // Waiting on.
+
+  /** Waiting on someone... saved. Returns what's wrong, or null once it's saved. */
+  suspend fun markWaiting(item: Item, who: String, followUp: LocalDate, email: String?): String? {
+    val waiting = extras?.waiting ?: return null
+    val problem = waiting.mark(item.id, who, followUp, email)
+    if (problem == null) say(UiMessage("Waiting on ${who.trim()}"))
+    return problem
+  }
+
+  fun stillWaiting(item: Item, until: LocalDate?) =
+    viewModelScope.launch { extras?.waiting?.let { say(UiMessage(it.stillWaiting(item.id, until))) } }
+
+  fun stopWaiting(item: Item) =
+    viewModelScope.launch { extras?.waiting?.stop(item.id)?.let { say(UiMessage(WaitingOn.stopped(it.who))) } }
+
+  // This didn't help.
+
+  /** Keeps a This didn't help from the row menu, and returns its id, for the optional line. */
+  suspend fun didntHelp(item: Item): Long? = extras?.feedback?.add(Feedback.ROW, item.id)
+
+  fun noteFeedback(id: Long, note: String?) {
+    if (note.isNullOrBlank()) return
+    viewModelScope.launch { extras?.feedback?.note(id, note) }
   }
 
   fun finish(item: Item) =
@@ -387,6 +480,21 @@ class TodoViewModel(
    * filters is open is filed there, so it lands where it's being looked for.
    */
   fun capture(text: String): Boolean {
+    // "Did I take my meds?" is answered from the taken times kept, with no sorter, so it only ever says what was
+    // marked. One that names nothing marked as a dose is read like anything else typed. "still waiting" and "draft
+    // follow up" answer the last follow-up nudge.
+    val extras = extras
+    if (extras != null && (Doses.parseQuestion(text) != null || WaitingOn.parseWord(text) != null)) {
+      viewModelScope.launch {
+        val answer = extras.doses.reply(text) ?: extras.waiting.applyWord(text)
+        if (answer != null) say(UiMessage(answer)) else captureLine(text)
+      }
+      return true
+    }
+    return captureLine(text)
+  }
+
+  private fun captureLine(text: String): Boolean {
     if (lists != null) {
       // "buy milk" and "add milk to shopping" go on the list, as the PC's sorter sends them.
       ListCaptureRules.read(text, listNames?.value.orEmpty(), repository.now())?.let { toList ->

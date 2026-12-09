@@ -106,7 +106,7 @@ interface EveningDao {
   suspend fun openItems(kinds: List<String>): List<io.github.dl4p1n.waypoint.data.ItemEntity>
 }
 
-/** Version 8's tables, on their own so the migration can be renumbered. */
+/** Version 9's tables, on their own so the migration can be renumbered. */
 object EveningTables {
   val SQL: List<String> =
     listOf(

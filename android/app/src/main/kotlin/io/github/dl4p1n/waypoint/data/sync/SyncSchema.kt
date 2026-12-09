@@ -58,6 +58,9 @@ class SyncTable(json: JsonObject) {
     val androidParentKey: String? = (json["parent_key"] as? JsonObject)?.text("android")
     val elements: List<SyncField> = json.getValue("element").jsonArray.map { SyncField(it.jsonObject) }
 
+    /** One row at most, sent as an object or null (a wait), rather than a list. */
+    val single: Boolean = json["single"]?.jsonPrimitive?.content == "true"
+
     /** A phone row with this column set to 1 is the phone's own and stays out of the list (a reminder that came back). */
     val androidLocalRows: Map<String, Long> =
       (json["android_local_rows"] as? JsonObject)?.filterValues { it is JsonPrimitive && !it.isString }?.mapValues { it.value.jsonPrimitive.content.toLong() }.orEmpty()

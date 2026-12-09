@@ -18,7 +18,14 @@ fun TodoPage() {
   val nav = LocalAppNav.current
   val todo =
     viewModel {
-      TodoViewModel(app.repository, app.settings, app.messages, filterStore = FilterRepository(app.database, TodoRepository.systemNow), lists = app.lists)
+      TodoViewModel(
+        app.repository,
+        app.settings,
+        app.messages,
+        filterStore = FilterRepository(app.database, TodoRepository.systemNow),
+        lists = app.lists,
+        extras = TodoExtras(app.doses, app.waiting, app.feedback),
+      )
     }
   TodoRoute(
     todo,
