@@ -4,7 +4,14 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.dl4p1n.waypoint.alarms.ReminderAlarms
+import io.github.dl4p1n.waypoint.alarms.FileHandOffStore
+import io.github.dl4p1n.waypoint.alarms.HandOffLink
+import io.github.dl4p1n.waypoint.alarms.HandOffNotices
+import io.github.dl4p1n.waypoint.alarms.ReminderHandOff
 import io.github.dl4p1n.waypoint.alarms.ReminderNotifier
+import io.github.dl4p1n.waypoint.data.FiredReminder
+import io.github.dl4p1n.waypoint.sync.RingReminder
+import io.github.dl4p1n.waypoint.sync.SyncMessages
 import io.github.dl4p1n.waypoint.backup.Backups
 import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
@@ -50,7 +57,9 @@ class WaypointApp : Application() {
   val sessions: SessionRepository by lazy { SessionRepository(database, TodoRepository.systemNow, repository, alarms) }
 
   /** What reminder cards' buttons do. */
-  val cards: CardRepository by lazy { CardRepository(database, TodoRepository.systemNow, repository, sessions, alarms) }
+  val cards: CardRepository by lazy {
+    CardRepository(database, TodoRepository.systemNow, repository, sessions, alarms, answered = { id -> handOff.forget(listOf(id)) })
+  }
 
   /** The Lists page's data: Shopping and the user's own lists. Other pages can read observeSummaries() from it. */
   val lists: ListsRepository by lazy { ListsRepository(database, repository, TodoRepository.systemNow) }
@@ -111,6 +120,37 @@ class WaypointApp : Application() {
     )
   }
 
+  /**
+   * The reminder hand-off (docs/sync-design.md 3): a paired phone asks the PC before ringing. An unpaired phone never
+   * asks and rings exactly as it always has.
+   */
+  val handOff: ReminderHandOff by lazy {
+    val link =
+      object : HandOffLink {
+        override suspend fun paired() = sync.pairState() == PairState.PAIRED
+
+        override suspend fun record(itemId: Long) = syncStore.itemRecord(itemId)
+
+        override suspend fun ring(reminders: List<SyncMessages.Ringing>) = sync.ring(reminders)
+
+        override suspend fun check(pc: String, reminders: List<RingReminder>) = sync.check(pc, reminders)
+      }
+    val notices =
+      object : HandOffNotices {
+        override suspend fun ring(fired: List<FiredReminder>, now: LocalDateTime) = notifier.show(fired, now)
+
+        override suspend fun quiet(fired: List<FiredReminder>, now: LocalDateTime) = notifier.showOnPc(fired, now)
+
+        override suspend fun clear(itemIds: Collection<Long>) {
+          notifier.cancel(itemIds)
+          cards.closed(itemIds)
+        }
+      }
+    ReminderHandOff(link, notices, FileHandOffStore(File(noBackupFilesDir, "reminder-handoff.json")), openItem = { id ->
+      database.items().find(id)?.toItem()?.takeIf { !it.done && !it.canceled }
+    })
+  }
+
   /** A waypoint://pair link the phone's camera app opened, waiting for the pairing screen to take it. */
   val pairLink = MutableStateFlow<String?>(null)
 
@@ -158,13 +198,15 @@ class WaypointApp : Application() {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
   /**
-   * Sends any reminders that are due, missed ones included, holds cards with Start that were left up for half an
-   * hour, and says when a two-minute try is up. Then the alarm is set for whichever comes next.
+   * Sends any reminders that are due, missed ones included (asking a paired PC first), checks on the ones the PC is
+   * showing, holds cards with Start that were left up for half an hour, and says when a two-minute try is up. Then
+   * the alarm is set for whichever comes next.
    */
   suspend fun catchUp() {
     val fired = repository.fireDue()
     fired.forEach { cards.shown(it) }
-    notifier.show(fired, repository.now())
+    handOff.deliver(fired, repository.now())
+    handOff.checkDue(repository.now())
     cards.holdUnanswered()
     sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
     alarms.rearm()
@@ -173,7 +215,7 @@ class WaypointApp : Application() {
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
   private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt()).minOrNull()
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt()).minOrNull()
 
   companion object {
     fun of(context: Context): WaypointApp = context.applicationContext as WaypointApp

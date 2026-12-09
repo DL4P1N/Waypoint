@@ -1,15 +1,22 @@
 package io.github.dl4p1n.waypoint.sync
 
 import io.github.dl4p1n.waypoint.data.sync.SyncStore
+import java.io.Closeable
 import java.security.cert.CertificateException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.time.Instant
 import javax.net.ssl.SSLException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 
 /** Finds listeners on the home network by mDNS (docs/sync-design.md 2.2). The phone's one is NsdFinder. */
 fun interface Finder {
@@ -168,6 +175,80 @@ class SyncEngine(
     }
   }
 
+  /**
+   * The reminder hand-off's ask (docs/sync-design.md 3): sends ring with the reminders that just came due to each PC
+   * it can reach, the one synced with last first, and returns the id of the first that answered pc, so its card shows
+   * there. Null means ring on the phone: not paired, no PC reached, every PC said phone, a refusal, a bad answer, or
+   * no answer within [withinMs]. It doesn't wait for a sync that's running, and tries no mDNS, which takes too long.
+   */
+  suspend fun ring(reminders: List<SyncMessages.Ringing>, withinMs: Long = ASK_MS): String? {
+    if (reminders.isEmpty()) return null
+    val question = SyncMessages.ring(reminders)
+    return within(withinMs) { opened ->
+      val paired = askable() ?: return@within null
+      for (listener in paired.listeners) {
+        val answer = askOne(paired, listener, question, opened) as? Answer.Rang ?: continue
+        if (answer.answer == "pc") return@within listener.id
+      }
+      null
+    }
+  }
+
+  /**
+   * The 5-minute check: asks the PC that took the reminders what became of each card. Null when it can't be asked,
+   * so the phone rings.
+   */
+  suspend fun check(pc: String, reminders: List<RingReminder>, withinMs: Long = ASK_MS): Answer.Checked? {
+    if (reminders.isEmpty()) return null
+    val question = SyncMessages.check(reminders)
+    return within(withinMs) { opened ->
+      val paired = askable() ?: return@within null
+      val listener = paired.listeners.firstOrNull { it.id == pc } ?: return@within null
+      (askOne(paired, listener, question, opened) as? Answer.Checked)?.takeIf { it.each.size == reminders.size }
+    }
+  }
+
+  private class Askable(val credentials: Credentials, val members: Members, val listeners: List<Member>)
+
+  private suspend fun askable(): Askable? {
+    if (pairState() != PairState.PAIRED) return null
+    val credentials = identity.credentials() ?: return null
+    val members = identity.members ?: return null
+    return Askable(credentials, members, members.listeners.sortedBy { if (it.id == identity.peer) 0 else 1 })
+  }
+
+  /** One listener asked one question: the address that worked last, then its listed ones, until one answers. */
+  private suspend fun askOne(paired: Askable, listener: Member, question: JsonObject, opened: MutableList<Closeable>): Answer? {
+    val pins = listener.pins.mapNotNull(B64::decode)
+    if (pins.isEmpty()) return null
+    val last = identity.lastGood.takeIf { listener.id == identity.peer }
+    for (endpoint in Addresses.order(last, emptyList(), listener.endpoints, reach())) {
+      val channel = runCatching { connector.open(endpoint, pins) {} }.getOrNull() ?: continue
+      opened += channel
+      return channel.use { runCatching { client.ask(it, paired.credentials, listener.id, paired.members.version, question) }.getOrNull() }
+    }
+    return null
+  }
+
+  /**
+   * Runs blocking network work off the caller, and gives up after [ms]: the caller gets null at once, and whatever
+   * the work had opened is closed so its thread stops too.
+   */
+  private suspend fun <T> within(ms: Long, block: suspend (MutableList<Closeable>) -> T?): T? {
+    val opened = CopyOnWriteArrayList<Closeable>()
+    val work = askScope.async { block(opened) }
+    return try {
+      withTimeoutOrNull(ms) { runCatching { work.await() }.getOrNull() }
+    } finally {
+      if (!work.isCompleted) {
+        work.cancel()
+        opened.forEach { runCatching { it.close() } }
+      }
+    }
+  }
+
+  private val askScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
   /** Pairs with the PC that made the QR, then runs the first sync on the same connection. */
   suspend fun pair(invite: PairInvite): PairOutcome =
     lock.withLock {
@@ -284,6 +365,11 @@ class SyncEngine(
   private fun busy(on: Boolean) {
     if (!on) quietUntil = System.currentTimeMillis() + 3_000
     _status.value = _status.value.copy(busy = on)
+  }
+
+  companion object {
+    /** The whole hand-off ask, connecting included (docs/sync-design.md 3). */
+    const val ASK_MS = 3_000L
   }
 
   private fun isPinFailure(e: Throwable): Boolean {

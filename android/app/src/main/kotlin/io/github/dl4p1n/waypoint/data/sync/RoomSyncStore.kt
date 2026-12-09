@@ -138,6 +138,17 @@ class RoomSyncStore(
 
   override suspend fun cursorFor(peer: String): SyncCursor? = identity.cursor(peer)
 
+  /**
+   * A To do item's uid and its whole record as the phone keeps it now, for the reminder hand-off's ring, or null when
+   * the item is gone, has no uid yet, or the change log is off.
+   */
+  suspend fun itemRecord(itemId: Long): Pair<String, SyncRecord>? = io { sql ->
+    if (clock(sql) == null) return@io null
+    val uid = sql.query("SELECT uid FROM items WHERE id = ?", arrayOf<Any?>(itemId)).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    if (uid.isNullOrEmpty()) return@io null
+    PhoneCodec(schema, zone(), RoomPhoneDb(sql), device8).read("items", uid)?.takeIf { !it.isGone }?.let { uid to it }
+  }
+
   /** The local ids of To do items the merge finished or took away, so their notifications can go. */
   private fun itemsClosed(phoneDb: PhoneDb, outcome: MergeOutcome): List<Long> =
     outcome.written

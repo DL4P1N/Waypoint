@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 /**
  * Debug builds only. Rings a made-up reminder card right now, to try the cards with:
  * adb shell am broadcast -n io.github.dl4p1n.waypoint/.debug.CardsDemoReceiver --es card task|exam|reminder|event|followup
+ * Add --ez onpc true for the quiet notice a phone posts while the reminder shows on the PC instead.
  */
 class CardsDemoReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
@@ -36,7 +37,11 @@ class CardsDemoReceiver : BroadcastReceiver() {
         val followUp = intent.getStringExtra("card") == "followup"
         app.database.reminders().deleteForItem(item.id)
         app.database.reminders().insert(ReminderEntity(itemId = item.id, remindAt = Formats.storeMoment(now)!!, followUp = followUp))
-        app.catchUp()
+        if (intent.getBooleanExtra("onpc", false)) {
+          val fired = app.repository.fireDue()
+          fired.forEach { app.cards.shown(it) }
+          app.notifier.showOnPc(fired, now)
+        } else app.catchUp()
       } finally {
         pending.finish()
       }
