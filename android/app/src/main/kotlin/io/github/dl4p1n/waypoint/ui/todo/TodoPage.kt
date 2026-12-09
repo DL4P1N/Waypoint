@@ -6,6 +6,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.dl4p1n.waypoint.Edit
 import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.capture.CaptureActivity
 import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
@@ -32,7 +33,7 @@ fun TodoPage() {
   TodoRoute(
     todo,
     onOpen = { nav?.open(Edit(it.id)) },
-    bottomBar = { CaptureBar(onAdd = todo::capture) },
+    bottomBar = { CaptureBar(onAdd = todo::capture, drafts = CaptureActivity.pending) },
     topNote = { SetupNote(say = { todo.say(UiMessage(it)) }) },
     onAdd = { nav?.open(Edit()) },
     cards = { setupCard -> SuggestionArea(suggestion, starter, onSaveSpot = { Sessions.saveSpot(context) }, setupCard = setupCard) },
