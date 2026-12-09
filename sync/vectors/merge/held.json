@@ -14,7 +14,7 @@
   ],
   "cases": [
     {
-      "name": "an expense reaches the phone, which holds it whole",
+      "name": "an expense reaches the phone and lands in expenses",
       "rule": "held",
       "here": "phone",
       "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
@@ -58,7 +58,8 @@
                 "category": "Food",
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             }
           }
@@ -93,63 +94,28 @@
                   "category": "Food",
                   "one_off": false,
                   "reimbursed_cents": 0,
-                  "import_key": null
+                  "import_key": null,
+                  "account": null
                 }
               }
             },
             "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
           }
         ],
-        "held": [
-          {
-            "t": "items",
-            "u": "1a000000-0000-4000-8000-000000000006",
-            "waiting_for": null,
-            "record": {
-              "t": "items",
-              "u": "1a000000-0000-4000-8000-000000000006",
-              "born": "1796754600000-0000-3f2a9c1b",
-              "gone": null,
-              "g": {
-                "kind": {
-                  "s": "1796754600000-0000-3f2a9c1b",
-                  "v": {
-                    "kind": "Expense"
-                  }
-                },
-                "text": {
-                  "s": "1796754600000-0000-3f2a9c1b",
-                  "v": {
-                    "title": "Made up lunch",
-                    "body": null,
-                    "edited_at": null
-                  }
-                },
-                "money": {
-                  "s": "1796754600000-0000-3f2a9c1b",
-                  "v": {
-                    "amount_cents": 1250,
-                    "category": "Food",
-                    "one_off": false,
-                    "reimbursed_cents": 0,
-                    "import_key": null
-                  }
-                }
-              }
-            }
-          }
-        ],
+        "held": [],
         "send_back": [],
-        "written": [],
+        "written": [
+          "items/1a000000-0000-4000-8000-000000000006"
+        ],
         "clock": {
           "wall": 1796754660000,
           "counter": 0
         }
       },
-      "why": "It's a known record (in records, so it's passed on to other peers) kept in sync_held, not in items."
+      "why": "Phase 3: the phone keeps kind Expense in its expenses table, so the record is written there, not held."
     },
     {
-      "name": "a held record takes a newer change",
+      "name": "an expense an older version held whole takes a newer change and lands in expenses",
       "rule": "held",
       "here": "phone",
       "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
@@ -192,7 +158,8 @@
                 "category": "Food",
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             }
           },
@@ -227,7 +194,8 @@
                 "category": "Food",
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             }
           }
@@ -262,60 +230,25 @@
                   "category": "Food",
                   "one_off": false,
                   "reimbursed_cents": 0,
-                  "import_key": null
+                  "import_key": null,
+                  "account": null
                 }
               }
             },
             "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
           }
         ],
-        "held": [
-          {
-            "t": "items",
-            "u": "1a000000-0000-4000-8000-000000000006",
-            "waiting_for": null,
-            "record": {
-              "t": "items",
-              "u": "1a000000-0000-4000-8000-000000000006",
-              "born": "1796754600000-0000-3f2a9c1b",
-              "gone": null,
-              "g": {
-                "kind": {
-                  "s": "1796754600000-0000-3f2a9c1b",
-                  "v": {
-                    "kind": "Expense"
-                  }
-                },
-                "text": {
-                  "s": "1796754600000-0000-3f2a9c1b",
-                  "v": {
-                    "title": "Made up lunch",
-                    "body": null,
-                    "edited_at": null
-                  }
-                },
-                "money": {
-                  "s": "1796756400000-0000-3f2a9c1b",
-                  "v": {
-                    "amount_cents": 1400,
-                    "category": "Food",
-                    "one_off": false,
-                    "reimbursed_cents": 0,
-                    "import_key": null
-                  }
-                }
-              }
-            }
-          }
-        ],
+        "held": [],
         "send_back": [],
-        "written": [],
+        "written": [
+          "items/1a000000-0000-4000-8000-000000000006"
+        ],
         "clock": {
           "wall": 1796756460000,
           "counter": 0
         }
       },
-      "why": "It merges like any record; the held copy is replaced.",
+      "why": "A phone from before phase 3 held expenses whole. It merges like any record, and now that the phone shows kind Expense, the result goes in expenses and the held copy goes.",
       "local_held": [
         {
           "t": "items",
@@ -348,7 +281,8 @@
                   "category": "Food",
                   "one_off": false,
                   "reimbursed_cents": 0,
-                  "import_key": null
+                  "import_key": null,
+                  "account": null
                 }
               }
             }

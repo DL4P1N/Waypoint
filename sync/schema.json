@@ -34,8 +34,8 @@
   "kinds": {
     "all": ["Task", "Deadline", "Shopping", "Expense", "Note", "Reminder", "Exam", "Event"],
     "pc": ["Task", "Deadline", "Shopping", "Expense", "Note", "Reminder", "Exam", "Event"],
-    "android": ["Task", "Deadline", "Reminder", "Event", "Exam", "Shopping", "Note"],
-    "android_note": "Android keeps kind Note in its own notes table (see items.android_routes), and has no Expense yet, so it holds Expense records whole"
+    "android": ["Task", "Deadline", "Reminder", "Event", "Exam", "Shopping", "Note", "Expense"],
+    "android_note": "Android keeps kind Note in its own notes table and kind Expense in its own expenses table (see items.android_routes)"
   },
   "tables": [
     {
@@ -131,7 +131,12 @@
           "columns": { "title": "title", "body": "body", "edited_at": "edited_at", "created_at": "created_at", "folder": "folder_id" },
           "convert": { "body": "null on the wire is '' in notes.body, and '' is sent as ''", "created_at": "the wire's UTC instant is kept as local wall time in notes.created_at, in the phone's zone" },
           "never_sent": ["id", "changed_at"],
-          "note": "docs/sync-design.md 1.1 suggested notes as items kind Note on the phone. The phone has its own notes table, so a Note record lands there. Every group it has no column for is held." }
+          "note": "docs/sync-design.md 1.1 suggested notes as items kind Note on the phone. The phone has its own notes table, so a Note record lands there. Every group it has no column for is held." },
+        { "when": { "kind": ["Expense"] }, "table": "expenses",
+          "columns": { "title": "title", "due_date": "due_date", "canceled": "canceled", "created_at": "created_at", "amount_cents": "amount_cents", "category": "category", "one_off": "one_off", "reimbursed_cents": "reimbursed_cents", "import_key": "import_key", "account": "account" },
+          "convert": { "created_at": "the wire's UTC instant is kept as local wall time in expenses.created_at, in the phone's zone, as notes do" },
+          "never_sent": ["id", "changed_at"],
+          "note": "Phase 3: a purchase lands in the phone's expenses table, so To do never sees it. Every group it has no column for is held." }
       ],
       "groups": [
         { "name": "kind", "fields": [ { "name": "kind", "type": "text", "required": true } ] },
@@ -169,7 +174,9 @@
           { "name": "category", "type": "text", "android": null },
           { "name": "one_off", "type": "bool", "required": true, "default": false, "android": null },
           { "name": "reimbursed_cents", "type": "int", "required": true, "default": 0, "android": null },
-          { "name": "import_key", "type": "text", "android": null } ] },
+          { "name": "import_key", "type": "text", "android": null },
+          { "name": "account", "type": "text", "android": null, "pc": { "from": "captures.text", "via": "capture_id", "form": "Imported: <account>" },
+            "note": "The budget account a purchase was read from: its capture's text after 'Imported: ', or null for a typed one. Card balances count a card's own purchases by it." } ] },
         { "name": "waiting", "phase": 2, "fields": [ { "name": "waiting", "type": "waiting", "pc": null, "android": null, "embedded": "waiting_on" } ] }
       ],
       "embedded": [
@@ -362,19 +369,232 @@
       "name": "preferences",
       "phase": 2,
       "pc": "preferences",
-      "android": null,
-      "uid": { "pc": { "from": "key", "form": "pref:<key>" } },
-      "only_keys": ["class_schedule", "bedtime_choices", "work_commute_minutes", "hourly_rate", "wait_hours"],
-      "only_keys_phase_3": ["monthly_budget_cents", "savings_goal_*"],
+      "android": "preferences",
+      "uid": { "pc": { "from": "key", "form": "pref:<key>" }, "android": "the uid column itself is pref:<key>, so the phone's preferences table has no key column" },
+      "only_keys": ["class_schedule", "bedtime_choices", "work_commute_minutes", "hourly_rate", "wait_hours", "monthly_budget_cents", "savings_goal_cents", "savings_goal_by", "savings_goal_set_on", "savings_goal_start_cents"],
+      "never_keys": { "teller_setup": "bank sync's setup stays on the device that fetches from the bank (docs/sync-design.md 1.9)", "pay_proposal": "pay dates read from a file on this PC, waiting for a yes here" },
       "groups": [
         { "name": "value", "fields": [ { "name": "value", "type": "text", "required": true } ] }
       ],
-      "never_sent": { "pc": ["key"] },
-      "note": "The phone keeps settings outside Room, so it holds these records until its settings take them."
+      "never_sent": { "pc": ["key"], "android": ["id", "changed_at"] },
+      "note": "Phase 3: the phone keeps these keys in its own preferences table, found by uid. Budget reads monthly_budget_cents, the savings_goal_ keys, wait_hours and hourly_rate there; the other keys wait there until the phone's settings take them."
+    },
+    {
+      "name": "budget_categories",
+      "phase": 3,
+      "pc": "budget_categories",
+      "android": "budget_categories",
+      "groups": [
+        { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
+        { "name": "cap", "fields": [
+          { "name": "monthly_cents", "type": "int" },
+          { "name": "period", "type": "text", "required": true, "default": "Month" } ],
+          "note": "A cap is read with its period ($50 a week), so the two change together." },
+        { "name": "position", "fields": [ { "name": "position", "type": "int", "required": true, "default": 0 } ] }
+      ],
+      "join": [ { "key": ["name"], "nocase": true } ],
+      "join_note": "docs/sync-design.md 1.9: a category is keyed by name on the PC, so one made with the same name on both joins, as a list name does.",
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "budget_accounts",
+      "phase": 3,
+      "pc": "budget_accounts",
+      "android": "budget_accounts",
+      "groups": [
+        { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
+        { "name": "kind", "fields": [ { "name": "kind", "type": "text", "required": true } ] },
+        { "name": "balance", "fields": [
+          { "name": "balance_cents", "type": "int", "required": true, "default": 0 },
+          { "name": "updated_on", "type": "date", "required": true },
+          { "name": "set_at", "type": "offset_moment" } ],
+          "note": "A balance only means something with the day (and moment) it was set." },
+        { "name": "limit", "fields": [ { "name": "limit_cents", "type": "int" } ] },
+        { "name": "close_day", "fields": [ { "name": "close_day", "type": "int" } ] },
+        { "name": "autopay_day", "fields": [ { "name": "autopay_day", "type": "int" } ] },
+        { "name": "alert", "fields": [ { "name": "alert_cents", "type": "int" } ] },
+        { "name": "position", "fields": [ { "name": "position", "type": "int", "required": true, "default": 0 } ] }
+      ],
+      "join": [ { "key": ["name"], "nocase": true } ],
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "merchant_rules",
+      "phase": 3,
+      "pc": "merchant_rules",
+      "android": "merchant_rules",
+      "groups": [
+        { "name": "match", "fields": [ { "name": "match", "type": "text", "required": true } ] },
+        { "name": "category", "fields": [ { "name": "category", "type": "text", "required": true } ] }
+      ],
+      "join": [ { "key": ["match"], "nocase": true } ],
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "wait_list",
+      "phase": 3,
+      "pc": "wait_list",
+      "android": "wait_list",
+      "groups": [
+        { "name": "what", "fields": [
+          { "name": "description", "type": "text", "required": true },
+          { "name": "price_cents", "type": "int", "required": true } ] },
+        { "name": "added", "fields": [ { "name": "added_at", "type": "moment", "required": true } ] },
+        { "name": "hours", "fields": [ { "name": "hours", "type": "int", "required": true, "default": 48 } ] },
+        { "name": "reason", "fields": [ { "name": "reason", "type": "text" } ] },
+        { "name": "decision", "fields": [ { "name": "decision", "type": "text" } ] },
+        { "name": "checked_in", "fields": [ { "name": "checked_in", "type": "bool", "required": true, "default": false } ] }
+      ],
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "other_income",
+      "phase": 3,
+      "pc": "other_income",
+      "android": "other_income",
+      "groups": [
+        { "name": "received_on", "fields": [ { "name": "received_on", "type": "date", "required": true } ] },
+        { "name": "source", "fields": [ { "name": "source", "type": "text", "required": true } ] },
+        { "name": "amount_cents", "fields": [ { "name": "amount_cents", "type": "int", "required": true } ] }
+      ],
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "checking_activity",
+      "phase": 3,
+      "pc": "checking_activity",
+      "android": "checking_activity",
+      "groups": [
+        { "name": "import_key", "fields": [ { "name": "import_key", "type": "text", "required": true } ] },
+        { "name": "posted_on", "fields": [ { "name": "posted_on", "type": "date", "required": true } ] },
+        { "name": "description", "fields": [ { "name": "description", "type": "text", "required": true } ] },
+        { "name": "cents", "fields": [ { "name": "cents", "type": "int", "required": true } ] }
+      ],
+      "join": [ { "key": ["import_key"] } ],
+      "join_note": "docs/sync-design.md 1.9 suggested uid imp:<import_key>. A join on import_key does the same with the uids sync already gives: the same bank row read twice is one record.",
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "card_payments",
+      "phase": 3,
+      "pc": "card_payments",
+      "android": "card_payments",
+      "groups": [
+        { "name": "import_key", "fields": [ { "name": "import_key", "type": "text", "required": true } ] },
+        { "name": "account", "fields": [ { "name": "account", "type": "text", "required": true } ] },
+        { "name": "paid_on", "fields": [ { "name": "paid_on", "type": "date", "required": true } ] },
+        { "name": "cents", "fields": [ { "name": "cents", "type": "int", "required": true } ] }
+      ],
+      "join": [ { "key": ["import_key"] } ],
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "budget_schedule",
+      "phase": 3,
+      "pc": "budget_schedule",
+      "android": "budget_schedule",
+      "groups": [
+        { "name": "label", "fields": [ { "name": "label", "type": "text", "required": true } ] },
+        { "name": "amount", "fields": [ { "name": "amount_cents", "type": "int", "required": true } ] },
+        { "name": "plan", "fields": [
+          { "name": "pattern", "type": "text", "required": true, "default": "MonthDays" },
+          { "name": "days", "type": "text", "required": true, "default": "" },
+          { "name": "anchor", "type": "date" },
+          { "name": "earlier_on_weekend", "type": "bool", "required": true, "default": false } ],
+          "note": "When a paycheck or bill comes is read from all four at once." },
+        { "name": "account", "fields": [ { "name": "account", "type": "text" } ] },
+        { "name": "added", "fields": [ { "name": "added_on", "type": "date" } ] }
+      ],
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "pay_calendar",
+      "phase": 3,
+      "pc": "pay_calendar",
+      "android": "pay_calendar",
+      "groups": [
+        { "name": "schedule", "fields": [ { "name": "schedule", "type": "uid", "ref": "budget_schedule", "required": true, "pc": "schedule_id", "android": "schedule_id" } ] },
+        { "name": "pay_on", "fields": [ { "name": "pay_on", "type": "date", "required": true } ] }
+      ],
+      "join": [ { "key": ["schedule", "pay_on"] } ],
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "pay_deposits",
+      "phase": 3,
+      "pc": "pay_deposits",
+      "android": "pay_deposits",
+      "groups": [
+        { "name": "label", "fields": [ { "name": "label", "type": "text", "required": true } ] },
+        { "name": "due_on", "fields": [ { "name": "due_on", "type": "date", "required": true } ] },
+        { "name": "received", "fields": [
+          { "name": "received_on", "type": "date", "required": true },
+          { "name": "cents", "type": "int", "required": true },
+          { "name": "typed_key", "type": "text" } ] }
+      ],
+      "join": [ { "key": ["label", "due_on"] } ],
+      "join_note": "docs/sync-design.md 1.9: a paycheck is one deposit per label and due date.",
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "credit_scores",
+      "phase": 3,
+      "pc": "credit_scores",
+      "android": "credit_scores",
+      "groups": [
+        { "name": "on_date", "fields": [ { "name": "on_date", "type": "date", "required": true } ] },
+        { "name": "score", "fields": [ { "name": "score", "type": "int", "required": true } ] },
+        { "name": "source", "fields": [ { "name": "source", "type": "text" } ] },
+        { "name": "note", "fields": [ { "name": "note", "type": "text" } ] },
+        { "name": "added", "fields": [ { "name": "added_at", "type": "text", "required": true, "note": "kept as the PC writes it (DateTime round-trip text)" } ] }
+      ],
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "net_worth_snapshots",
+      "phase": 3,
+      "pc": "net_worth_snapshots",
+      "android": "net_worth_snapshots",
+      "groups": [
+        { "name": "day", "fields": [ { "name": "day", "type": "date", "required": true } ] },
+        { "name": "totals", "fields": [
+          { "name": "assets_cents", "type": "int", "required": true },
+          { "name": "owed_cents", "type": "int", "required": true },
+          { "name": "parts", "type": "text", "required": true } ] }
+      ],
+      "join": [ { "key": ["day"] } ],
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "brokerage_deposits",
+      "phase": 3,
+      "pc": "brokerage_deposits",
+      "android": "brokerage_deposits",
+      "groups": [
+        { "name": "received_on", "fields": [ { "name": "received_on", "type": "date", "required": true } ] },
+        { "name": "cents", "fields": [ { "name": "cents", "type": "int", "required": true } ] },
+        { "name": "message_id", "fields": [ { "name": "message_id", "type": "text" } ] }
+      ],
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "import_matches",
+      "phase": 3,
+      "pc": "import_matches",
+      "android": "import_matches",
+      "groups": [
+        { "name": "import_key", "fields": [ { "name": "import_key", "type": "text", "required": true } ] },
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": "items", "required": true, "pc": "item_id", "android": "item_uid",
+          "note": "On the phone a purchase is in expenses, not items, so this column keeps the uid itself (a TEXT reference column)." } ] },
+        { "name": "typed", "fields": [ { "name": "typed", "type": "bool", "required": true } ] },
+        { "name": "backfilled", "fields": [ { "name": "backfilled", "type": "bool", "required": true, "default": false } ] }
+      ],
+      "join": [ { "key": ["import_key"] } ],
+      "never_sent": { "pc": [], "android": ["id", "changed_at"] }
     }
   ],
   "local_only": {
-    "pc": ["captures", "capture_progress", "conversation", "sent_reminders", "sent_once", "undelivered_notices", "held_notices", "note_files", "pc_note_files", "note_jobs", "note_sources", "note_suggestions", "transcription_jobs", "recordings", "recording_marks", "after_this", "bedtime_sent", "change_stamps"],
+    "pc": ["captures", "capture_progress", "conversation", "sent_reminders", "sent_once", "undelivered_notices", "held_notices", "note_files", "pc_note_files", "note_jobs", "note_sources", "note_suggestions", "transcription_jobs", "recordings", "recording_marks", "after_this", "bedtime_sent", "change_stamps", "repayments"],
     "android": ["reminder_cards", "after_this", "tombstones"]
   },
   "bookkeeping": ["sync_clock", "sync_rows", "sync_fields", "sync_held"]

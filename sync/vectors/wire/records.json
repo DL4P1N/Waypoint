@@ -114,7 +114,8 @@
                 "category": null,
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             },
             "waiting": {
@@ -159,6 +160,7 @@
               "one_off": 0,
               "reimbursed_cents": 0,
               "import_key": null,
+              "account": null,
               "about": null,
               "body": "Bring the blue folder",
               "edited_at": "2026-12-08T10:20:00",
@@ -326,7 +328,8 @@
                   "category": null,
                   "one_off": false,
                   "reimbursed_cents": 0,
-                  "import_key": null
+                  "import_key": null,
+                  "account": null
                 }
               },
               "waiting": {
@@ -553,6 +556,7 @@
               "one_off": 0,
               "reimbursed_cents": 0,
               "import_key": null,
+              "account": null,
               "about": null,
               "body": null,
               "edited_at": null,
@@ -586,6 +590,7 @@
               "one_off": 0,
               "reimbursed_cents": 0,
               "import_key": null,
+              "account": null,
               "about": null,
               "body": null,
               "edited_at": null,
@@ -719,7 +724,8 @@
                 "category": null,
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             },
             "waiting": {
@@ -836,7 +842,8 @@
                   "category": null,
                   "one_off": false,
                   "reimbursed_cents": 0,
-                  "import_key": null
+                  "import_key": null,
+                  "account": null
                 }
               },
               "waiting": {
@@ -945,7 +952,8 @@
                 "category": null,
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             },
             "waiting": {
@@ -1030,6 +1038,7 @@
               "one_off": 0,
               "reimbursed_cents": 0,
               "import_key": null,
+              "account": null,
               "about": null,
               "body": null,
               "edited_at": null,
@@ -1198,7 +1207,8 @@
                   "category": null,
                   "one_off": false,
                   "reimbursed_cents": 0,
-                  "import_key": null
+                  "import_key": null,
+                  "account": null
                 }
               },
               "waiting": {
@@ -1320,7 +1330,8 @@
                 "category": null,
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             },
             "waiting": {
@@ -1396,6 +1407,7 @@
               "one_off": 0,
               "reimbursed_cents": 0,
               "import_key": null,
+              "account": null,
               "about": null,
               "body": null,
               "edited_at": null,
@@ -1564,7 +1576,8 @@
                   "category": null,
                   "one_off": false,
                   "reimbursed_cents": 0,
-                  "import_key": null
+                  "import_key": null,
+                  "account": null
                 }
               },
               "waiting": {
@@ -1932,7 +1945,8 @@
                 "category": null,
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             },
             "waiting": {
@@ -1988,6 +2002,7 @@
               "one_off": 0,
               "reimbursed_cents": 0,
               "import_key": null,
+              "account": null,
               "about": null,
               "body": "Paint it green.\n\n- new hinges",
               "edited_at": "2026-12-08T10:15:00",
@@ -2100,7 +2115,8 @@
                   "category": null,
                   "one_off": false,
                   "reimbursed_cents": 0,
-                  "import_key": null
+                  "import_key": null,
+                  "account": null
                 }
               },
               "schedule": {
@@ -2226,7 +2242,8 @@
                 "category": null,
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             },
             "waiting": {
@@ -2271,6 +2288,7 @@
               "one_off": 0,
               "reimbursed_cents": 0,
               "import_key": null,
+              "account": null,
               "about": null,
               "body": null,
               "edited_at": null,
@@ -2566,7 +2584,8 @@
                 "category": null,
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             },
             "waiting": {
@@ -2724,6 +2743,7 @@
               "one_off": 0,
               "reimbursed_cents": 0,
               "import_key": null,
+              "account": null,
               "about": null,
               "body": null,
               "edited_at": null,
@@ -2882,7 +2902,8 @@
                   "category": null,
                   "one_off": false,
                   "reimbursed_cents": 0,
-                  "import_key": null
+                  "import_key": null,
+                  "account": null
                 }
               },
               "waiting": {
@@ -3253,7 +3274,7 @@
       "why": "The phone has no course column on either table, so it holds course."
     },
     {
-      "name": "an expense is held whole on the phone",
+      "name": "an expense is an item on the PC and an expenses row on the phone",
       "records": [
         {
           "t": "items",
@@ -3340,7 +3361,8 @@
                 "category": "Food",
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             },
             "waiting": {
@@ -3385,6 +3407,7 @@
               "one_off": 0,
               "reimbursed_cents": 0,
               "import_key": null,
+              "account": null,
               "about": null,
               "body": null,
               "edited_at": null,
@@ -3413,39 +3436,65 @@
         "direction": "both",
         "rows": {
           "items": [],
-          "reminders": []
+          "reminders": [],
+          "expenses": [
+            {
+              "id": 1,
+              "title": "Made up lunch",
+              "due_date": "2026-12-08",
+              "canceled": 0,
+              "created_at": "2026-12-08T12:30:00",
+              "amount_cents": 1250,
+              "category": "Food",
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "account": null,
+              "uid": "1a000000-0000-4000-8000-000000000006",
+              "changed_at": "2026-12-08T18:30:00.000Z"
+            }
+          ]
         },
-        "held": [
-          {
-            "t": "items",
-            "u": "1a000000-0000-4000-8000-000000000006",
+        "sync": {
+          "items/1a000000-0000-4000-8000-000000000006": {
             "born": "1796754600000-0000-3f2a9c1b",
             "gone": null,
-            "g": {
-              "kind": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
-                  "kind": "Expense"
+            "fields": {
+              "about": {
+                "stamp": "1796754600000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
                 }
               },
-              "text": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
-                  "title": "Made up lunch",
-                  "body": null,
-                  "edited_at": null
+              "close": {
+                "stamp": "1796754600000-0000-3f2a9c1b",
+                "held": {
+                  "done": true,
+                  "done_at": "2026-12-08T12:30:00"
                 }
               },
-              "made": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
-                  "created_at": "2026-12-08T18:30:00.000Z"
+              "dose": {
+                "stamp": "1796754600000-0000-3f2a9c1b",
+                "held": {
+                  "dose": false
+                }
+              },
+              "filter": {
+                "stamp": "1796754600000-0000-3f2a9c1b",
+                "held": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796754600000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
                 }
               },
               "schedule": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
-                  "due_date": "2026-12-08",
+                "stamp": "1796754600000-0000-3f2a9c1b",
+                "held": {
                   "due_time": null,
                   "end_time": null,
                   "usual_date": null,
@@ -3454,67 +3503,31 @@
                   "reminders": []
                 }
               },
-              "close": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
-                  "done": true,
-                  "done_at": "2026-12-08T12:30:00",
-                  "canceled": false
-                }
-              },
-              "dose": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
-                  "dose": false
-                }
-              },
               "steps": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
+                "stamp": "1796754600000-0000-3f2a9c1b",
+                "held": {
                   "parent_item": null,
                   "parent_event": null
                 }
               },
-              "filter": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
-                  "filter": null,
-                  "course": null
-                }
-              },
-              "folder": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
-                  "folder": null
-                }
-              },
-              "about": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
-                  "about": null
-                }
-              },
-              "money": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
-                  "amount_cents": 1250,
-                  "category": "Food",
-                  "one_off": false,
-                  "reimbursed_cents": 0,
-                  "import_key": null
+              "text": {
+                "stamp": "1796754600000-0000-3f2a9c1b",
+                "held": {
+                  "body": null,
+                  "edited_at": null
                 }
               },
               "waiting": {
-                "s": "1796754600000-0000-3f2a9c1b",
-                "v": {
+                "stamp": "1796754600000-0000-3f2a9c1b",
+                "held": {
                   "waiting": null
                 }
               }
             }
           }
-        ]
+        }
       },
-      "why": "Expense isn't in the phone's android_when kinds."
+      "why": "Phase 3: kind Expense routes to the phone's expenses table. made.created_at is UTC on the wire and local time in expenses.created_at. Every item group, or field, expenses has no column for is held."
     },
     {
       "name": "a deleted record",
