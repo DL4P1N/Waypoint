@@ -94,7 +94,8 @@
                 "category": null,
                 "one_off": false,
                 "reimbursed_cents": 0,
-                "import_key": null
+                "import_key": null,
+                "account": null
               }
             },
             "waiting": {
@@ -290,7 +291,8 @@
                   "category": null,
                   "one_off": false,
                   "reimbursed_cents": 0,
-                  "import_key": null
+                  "import_key": null,
+                  "account": null
                 }
               }
             }

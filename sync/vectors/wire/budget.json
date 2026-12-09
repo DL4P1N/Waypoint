@@ -1,0 +1,1572 @@
+{
+  "about": [
+    "Phase 3, the budget (docs/sync-design.md 1.9): its tables, a purchase's account and the budget's settings, as each database holds them. Read with the about notes in records.json, which apply here too.",
+    "Teller's tokens, certificate and setup (teller_setup) never sync, so nothing of theirs is here.",
+    "Every value is made up. Stamps were worked out from Chicago wall times on 2026-12-08 (UTC-6) by a throwaway script outside the repo."
+  ],
+  "cases": [
+    {
+      "name": "a budget category with a weekly cap",
+      "records": [
+        {
+          "t": "budget_categories",
+          "u": "8b000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "name": "Groceries"
+              }
+            },
+            "cap": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "monthly_cents": 6000,
+                "period": "Week"
+              }
+            },
+            "position": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "position": 1
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "budget_categories": [
+            {
+              "uid": "8b000000-0000-4000-8000-000000000001",
+              "name": "Groceries",
+              "monthly_cents": 6000,
+              "period": "Week",
+              "position": 1
+            }
+          ]
+        },
+        "sync": {
+          "budget_categories/8b000000-0000-4000-8000-000000000001": {
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "budget_categories": [
+            {
+              "id": 1,
+              "name": "Groceries",
+              "monthly_cents": 6000,
+              "period": "Week",
+              "position": 1,
+              "uid": "8b000000-0000-4000-8000-000000000001",
+              "changed_at": "2026-12-08T15:00:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "budget_categories/8b000000-0000-4000-8000-000000000001": {
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "A category is keyed by name on the PC, so its table there has no id. The cap and its period travel as one group."
+    },
+    {
+      "name": "a card and the balance set for it",
+      "records": [
+        {
+          "t": "budget_accounts",
+          "u": "8b000000-0000-4000-8000-000000000002",
+          "born": "1796742300000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "name": "Made-up Card"
+              }
+            },
+            "kind": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Card"
+              }
+            },
+            "balance": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "balance_cents": 42000,
+                "updated_on": "2026-12-07",
+                "set_at": "2026-12-07T09:15:00.0000000-06:00"
+              }
+            },
+            "limit": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "limit_cents": 150000
+              }
+            },
+            "close_day": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "close_day": 20
+              }
+            },
+            "autopay_day": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "autopay_day": 15
+              }
+            },
+            "alert": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "alert_cents": null
+              }
+            },
+            "position": {
+              "s": "1796742300000-0000-3f2a9c1b",
+              "v": {
+                "position": 1
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "budget_accounts": [
+            {
+              "uid": "8b000000-0000-4000-8000-000000000002",
+              "name": "Made-up Card",
+              "kind": "Card",
+              "balance_cents": 42000,
+              "updated_on": "2026-12-07",
+              "set_at": "2026-12-07T09:15:00.0000000-06:00",
+              "limit_cents": 150000,
+              "close_day": 20,
+              "autopay_day": 15,
+              "alert_cents": null,
+              "position": 1
+            }
+          ]
+        },
+        "sync": {
+          "budget_accounts/8b000000-0000-4000-8000-000000000002": {
+            "born": "1796742300000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "budget_accounts": [
+            {
+              "id": 1,
+              "name": "Made-up Card",
+              "kind": "Card",
+              "balance_cents": 42000,
+              "updated_on": "2026-12-07",
+              "set_at": "2026-12-07T09:15:00.0000000-06:00",
+              "limit_cents": 150000,
+              "close_day": 20,
+              "autopay_day": 15,
+              "alert_cents": null,
+              "position": 1,
+              "uid": "8b000000-0000-4000-8000-000000000002",
+              "changed_at": "2026-12-08T15:05:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "budget_accounts/8b000000-0000-4000-8000-000000000002": {
+            "born": "1796742300000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "set_at stays exactly as the PC writes a DateTimeOffset."
+    },
+    {
+      "name": "a checking row and a card payment read from the bank on the PC",
+      "records": [
+        {
+          "t": "checking_activity",
+          "u": "8b000000-0000-4000-8000-000000000003",
+          "born": "1796742600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "import_key": {
+              "s": "1796742600000-0000-3f2a9c1b",
+              "v": {
+                "import_key": "checking|2026-12-07|MADE UP PAYROLL|85000|1"
+              }
+            },
+            "posted_on": {
+              "s": "1796742600000-0000-3f2a9c1b",
+              "v": {
+                "posted_on": "2026-12-07"
+              }
+            },
+            "description": {
+              "s": "1796742600000-0000-3f2a9c1b",
+              "v": {
+                "description": "MADE UP PAYROLL"
+              }
+            },
+            "cents": {
+              "s": "1796742600000-0000-3f2a9c1b",
+              "v": {
+                "cents": 85000
+              }
+            }
+          }
+        },
+        {
+          "t": "card_payments",
+          "u": "8b000000-0000-4000-8000-000000000004",
+          "born": "1796742660000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "import_key": {
+              "s": "1796742660000-0000-3f2a9c1b",
+              "v": {
+                "import_key": "teller|made_up_payment_1"
+              }
+            },
+            "account": {
+              "s": "1796742660000-0000-3f2a9c1b",
+              "v": {
+                "account": "Made-up Card"
+              }
+            },
+            "paid_on": {
+              "s": "1796742660000-0000-3f2a9c1b",
+              "v": {
+                "paid_on": "2026-12-06"
+              }
+            },
+            "cents": {
+              "s": "1796742660000-0000-3f2a9c1b",
+              "v": {
+                "cents": 12000
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "checking_activity": [
+            {
+              "uid": "8b000000-0000-4000-8000-000000000003",
+              "import_key": "checking|2026-12-07|MADE UP PAYROLL|85000|1",
+              "posted_on": "2026-12-07",
+              "description": "MADE UP PAYROLL",
+              "cents": 85000
+            }
+          ],
+          "card_payments": [
+            {
+              "uid": "8b000000-0000-4000-8000-000000000004",
+              "import_key": "teller|made_up_payment_1",
+              "account": "Made-up Card",
+              "paid_on": "2026-12-06",
+              "cents": 12000
+            }
+          ]
+        },
+        "sync": {
+          "checking_activity/8b000000-0000-4000-8000-000000000003": {
+            "born": "1796742600000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "card_payments/8b000000-0000-4000-8000-000000000004": {
+            "born": "1796742660000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "checking_activity": [
+            {
+              "id": 1,
+              "import_key": "checking|2026-12-07|MADE UP PAYROLL|85000|1",
+              "posted_on": "2026-12-07",
+              "description": "MADE UP PAYROLL",
+              "cents": 85000,
+              "uid": "8b000000-0000-4000-8000-000000000003",
+              "changed_at": "2026-12-08T15:10:00.000Z"
+            }
+          ],
+          "card_payments": [
+            {
+              "id": 1,
+              "import_key": "teller|made_up_payment_1",
+              "account": "Made-up Card",
+              "paid_on": "2026-12-06",
+              "cents": 12000,
+              "uid": "8b000000-0000-4000-8000-000000000004",
+              "changed_at": "2026-12-08T15:11:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "checking_activity/8b000000-0000-4000-8000-000000000003": {
+            "born": "1796742600000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "card_payments/8b000000-0000-4000-8000-000000000004": {
+            "born": "1796742660000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "The phone gets bank rows as data only. Their import keys join a row read twice into one."
+    },
+    {
+      "name": "a paycheck and a pay date read from a work calendar",
+      "records": [
+        {
+          "t": "budget_schedule",
+          "u": "8b000000-0000-4000-8000-000000000005",
+          "born": "1796742900000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "label": {
+              "s": "1796742900000-0000-3f2a9c1b",
+              "v": {
+                "label": "Paycheck"
+              }
+            },
+            "amount": {
+              "s": "1796742900000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": 85000
+              }
+            },
+            "plan": {
+              "s": "1796742900000-0000-3f2a9c1b",
+              "v": {
+                "pattern": "Biweekly",
+                "days": "",
+                "anchor": "2026-12-11",
+                "earlier_on_weekend": false
+              }
+            },
+            "account": {
+              "s": "1796742900000-0000-3f2a9c1b",
+              "v": {
+                "account": null
+              }
+            },
+            "added": {
+              "s": "1796742900000-0000-3f2a9c1b",
+              "v": {
+                "added_on": "2026-12-01"
+              }
+            }
+          }
+        },
+        {
+          "t": "pay_calendar",
+          "u": "8b000000-0000-4000-8000-000000000006",
+          "born": "1796742960000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "schedule": {
+              "s": "1796742960000-0000-3f2a9c1b",
+              "v": {
+                "schedule": "8b000000-0000-4000-8000-000000000005"
+              }
+            },
+            "pay_on": {
+              "s": "1796742960000-0000-3f2a9c1b",
+              "v": {
+                "pay_on": "2026-12-25"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "budget_schedule": [
+            {
+              "id": 3,
+              "uid": "8b000000-0000-4000-8000-000000000005",
+              "label": "Paycheck",
+              "amount_cents": 85000,
+              "pattern": "Biweekly",
+              "days": "",
+              "anchor": "2026-12-11",
+              "earlier_on_weekend": 0,
+              "account": null,
+              "added_on": "2026-12-01"
+            }
+          ],
+          "pay_calendar": [
+            {
+              "uid": "8b000000-0000-4000-8000-000000000006",
+              "schedule_id": 3,
+              "pay_on": "2026-12-25"
+            }
+          ]
+        },
+        "sync": {
+          "budget_schedule/8b000000-0000-4000-8000-000000000005": {
+            "born": "1796742900000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "pay_calendar/8b000000-0000-4000-8000-000000000006": {
+            "born": "1796742960000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "budget_schedule": [
+            {
+              "id": 1,
+              "label": "Paycheck",
+              "amount_cents": 85000,
+              "pattern": "Biweekly",
+              "days": "",
+              "anchor": "2026-12-11",
+              "earlier_on_weekend": 0,
+              "account": null,
+              "added_on": "2026-12-01",
+              "uid": "8b000000-0000-4000-8000-000000000005",
+              "changed_at": "2026-12-08T15:15:00.000Z"
+            }
+          ],
+          "pay_calendar": [
+            {
+              "id": 1,
+              "schedule_id": 1,
+              "pay_on": "2026-12-25",
+              "uid": "8b000000-0000-4000-8000-000000000006",
+              "changed_at": "2026-12-08T15:16:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "budget_schedule/8b000000-0000-4000-8000-000000000005": {
+            "born": "1796742900000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "pay_calendar/8b000000-0000-4000-8000-000000000006": {
+            "born": "1796742960000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "pay_calendar names its paycheck by uid on the wire and by each side's own id in the database."
+    },
+    {
+      "name": "the rest of the budget, one row each",
+      "records": [
+        {
+          "t": "merchant_rules",
+          "u": "8b000000-0000-4000-8000-000000000007",
+          "born": "1796743200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "match": {
+              "s": "1796743200000-0000-3f2a9c1b",
+              "v": {
+                "match": "made up market"
+              }
+            },
+            "category": {
+              "s": "1796743200000-0000-3f2a9c1b",
+              "v": {
+                "category": "Groceries"
+              }
+            }
+          }
+        },
+        {
+          "t": "wait_list",
+          "u": "8b000000-0000-4000-8000-000000000008",
+          "born": "1796743260000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "what": {
+              "s": "1796743260000-0000-3f2a9c1b",
+              "v": {
+                "description": "Made up headphones",
+                "price_cents": 7999
+              }
+            },
+            "added": {
+              "s": "1796743260000-0000-3f2a9c1b",
+              "v": {
+                "added_at": "2026-12-08T09:21:00"
+              }
+            },
+            "hours": {
+              "s": "1796743260000-0000-3f2a9c1b",
+              "v": {
+                "hours": 48
+              }
+            },
+            "reason": {
+              "s": "1796743260000-0000-3f2a9c1b",
+              "v": {
+                "reason": "Want to sleep on it"
+              }
+            },
+            "decision": {
+              "s": "1796743260000-0000-3f2a9c1b",
+              "v": {
+                "decision": null
+              }
+            },
+            "checked_in": {
+              "s": "1796743260000-0000-3f2a9c1b",
+              "v": {
+                "checked_in": false
+              }
+            }
+          }
+        },
+        {
+          "t": "other_income",
+          "u": "8b000000-0000-4000-8000-000000000009",
+          "born": "1796743320000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "received_on": {
+              "s": "1796743320000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-05"
+              }
+            },
+            "source": {
+              "s": "1796743320000-0000-3f2a9c1b",
+              "v": {
+                "source": "Made up tutoring"
+              }
+            },
+            "amount_cents": {
+              "s": "1796743320000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": 4000
+              }
+            }
+          }
+        },
+        {
+          "t": "pay_deposits",
+          "u": "8b000000-0000-4000-8000-00000000000a",
+          "born": "1796743380000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "label": {
+              "s": "1796743380000-0000-3f2a9c1b",
+              "v": {
+                "label": "Paycheck"
+              }
+            },
+            "due_on": {
+              "s": "1796743380000-0000-3f2a9c1b",
+              "v": {
+                "due_on": "2026-11-27"
+              }
+            },
+            "received": {
+              "s": "1796743380000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-11-27",
+                "cents": 84210,
+                "typed_key": null
+              }
+            }
+          }
+        },
+        {
+          "t": "credit_scores",
+          "u": "8b000000-0000-4000-8000-00000000000b",
+          "born": "1796743440000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "on_date": {
+              "s": "1796743440000-0000-3f2a9c1b",
+              "v": {
+                "on_date": "2026-12-01"
+              }
+            },
+            "score": {
+              "s": "1796743440000-0000-3f2a9c1b",
+              "v": {
+                "score": 712
+              }
+            },
+            "source": {
+              "s": "1796743440000-0000-3f2a9c1b",
+              "v": {
+                "source": "Made up bureau"
+              }
+            },
+            "note": {
+              "s": "1796743440000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "added": {
+              "s": "1796743440000-0000-3f2a9c1b",
+              "v": {
+                "added_at": "2026-12-08T09:24:00.0000000-06:00"
+              }
+            }
+          }
+        },
+        {
+          "t": "net_worth_snapshots",
+          "u": "8b000000-0000-4000-8000-00000000000c",
+          "born": "1796743500000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "day": {
+              "s": "1796743500000-0000-3f2a9c1b",
+              "v": {
+                "day": "2026-12-07"
+              }
+            },
+            "totals": {
+              "s": "1796743500000-0000-3f2a9c1b",
+              "v": {
+                "assets_cents": 310000,
+                "owed_cents": 42000,
+                "parts": "[]"
+              }
+            }
+          }
+        },
+        {
+          "t": "brokerage_deposits",
+          "u": "8b000000-0000-4000-8000-00000000000d",
+          "born": "1796743560000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "received_on": {
+              "s": "1796743560000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-02"
+              }
+            },
+            "cents": {
+              "s": "1796743560000-0000-3f2a9c1b",
+              "v": {
+                "cents": 5000
+              }
+            },
+            "message_id": {
+              "s": "1796743560000-0000-3f2a9c1b",
+              "v": {
+                "message_id": null
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "merchant_rules": [
+            {
+              "uid": "8b000000-0000-4000-8000-000000000007",
+              "match": "made up market",
+              "category": "Groceries"
+            }
+          ],
+          "wait_list": [
+            {
+              "id": 2,
+              "uid": "8b000000-0000-4000-8000-000000000008",
+              "description": "Made up headphones",
+              "price_cents": 7999,
+              "added_at": "2026-12-08T09:21:00",
+              "hours": 48,
+              "reason": "Want to sleep on it",
+              "decision": null,
+              "checked_in": 0
+            }
+          ],
+          "other_income": [
+            {
+              "id": 1,
+              "uid": "8b000000-0000-4000-8000-000000000009",
+              "received_on": "2026-12-05",
+              "source": "Made up tutoring",
+              "amount_cents": 4000
+            }
+          ],
+          "pay_deposits": [
+            {
+              "uid": "8b000000-0000-4000-8000-00000000000a",
+              "label": "Paycheck",
+              "due_on": "2026-11-27",
+              "received_on": "2026-11-27",
+              "cents": 84210,
+              "typed_key": null
+            }
+          ],
+          "credit_scores": [
+            {
+              "id": 1,
+              "uid": "8b000000-0000-4000-8000-00000000000b",
+              "on_date": "2026-12-01",
+              "score": 712,
+              "source": "Made up bureau",
+              "note": null,
+              "added_at": "2026-12-08T09:24:00.0000000-06:00"
+            }
+          ],
+          "net_worth_snapshots": [
+            {
+              "uid": "8b000000-0000-4000-8000-00000000000c",
+              "day": "2026-12-07",
+              "assets_cents": 310000,
+              "owed_cents": 42000,
+              "parts": "[]"
+            }
+          ],
+          "brokerage_deposits": [
+            {
+              "id": 1,
+              "uid": "8b000000-0000-4000-8000-00000000000d",
+              "received_on": "2026-12-02",
+              "cents": 5000,
+              "message_id": null
+            }
+          ]
+        },
+        "sync": {
+          "merchant_rules/8b000000-0000-4000-8000-000000000007": {
+            "born": "1796743200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "wait_list/8b000000-0000-4000-8000-000000000008": {
+            "born": "1796743260000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "other_income/8b000000-0000-4000-8000-000000000009": {
+            "born": "1796743320000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "pay_deposits/8b000000-0000-4000-8000-00000000000a": {
+            "born": "1796743380000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "credit_scores/8b000000-0000-4000-8000-00000000000b": {
+            "born": "1796743440000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "net_worth_snapshots/8b000000-0000-4000-8000-00000000000c": {
+            "born": "1796743500000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "brokerage_deposits/8b000000-0000-4000-8000-00000000000d": {
+            "born": "1796743560000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "merchant_rules": [
+            {
+              "id": 1,
+              "match": "made up market",
+              "category": "Groceries",
+              "uid": "8b000000-0000-4000-8000-000000000007",
+              "changed_at": "2026-12-08T15:20:00.000Z"
+            }
+          ],
+          "wait_list": [
+            {
+              "id": 1,
+              "description": "Made up headphones",
+              "price_cents": 7999,
+              "added_at": "2026-12-08T09:21:00",
+              "hours": 48,
+              "reason": "Want to sleep on it",
+              "decision": null,
+              "checked_in": 0,
+              "uid": "8b000000-0000-4000-8000-000000000008",
+              "changed_at": "2026-12-08T15:21:00.000Z"
+            }
+          ],
+          "other_income": [
+            {
+              "id": 1,
+              "received_on": "2026-12-05",
+              "source": "Made up tutoring",
+              "amount_cents": 4000,
+              "uid": "8b000000-0000-4000-8000-000000000009",
+              "changed_at": "2026-12-08T15:22:00.000Z"
+            }
+          ],
+          "pay_deposits": [
+            {
+              "id": 1,
+              "label": "Paycheck",
+              "due_on": "2026-11-27",
+              "received_on": "2026-11-27",
+              "cents": 84210,
+              "typed_key": null,
+              "uid": "8b000000-0000-4000-8000-00000000000a",
+              "changed_at": "2026-12-08T15:23:00.000Z"
+            }
+          ],
+          "credit_scores": [
+            {
+              "id": 1,
+              "on_date": "2026-12-01",
+              "score": 712,
+              "source": "Made up bureau",
+              "note": null,
+              "added_at": "2026-12-08T09:24:00.0000000-06:00",
+              "uid": "8b000000-0000-4000-8000-00000000000b",
+              "changed_at": "2026-12-08T15:24:00.000Z"
+            }
+          ],
+          "net_worth_snapshots": [
+            {
+              "id": 1,
+              "day": "2026-12-07",
+              "assets_cents": 310000,
+              "owed_cents": 42000,
+              "parts": "[]",
+              "uid": "8b000000-0000-4000-8000-00000000000c",
+              "changed_at": "2026-12-08T15:25:00.000Z"
+            }
+          ],
+          "brokerage_deposits": [
+            {
+              "id": 1,
+              "received_on": "2026-12-02",
+              "cents": 5000,
+              "message_id": null,
+              "uid": "8b000000-0000-4000-8000-00000000000d",
+              "changed_at": "2026-12-08T15:26:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "merchant_rules/8b000000-0000-4000-8000-000000000007": {
+            "born": "1796743200000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "wait_list/8b000000-0000-4000-8000-000000000008": {
+            "born": "1796743260000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "other_income/8b000000-0000-4000-8000-000000000009": {
+            "born": "1796743320000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "pay_deposits/8b000000-0000-4000-8000-00000000000a": {
+            "born": "1796743380000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "credit_scores/8b000000-0000-4000-8000-00000000000b": {
+            "born": "1796743440000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "net_worth_snapshots/8b000000-0000-4000-8000-00000000000c": {
+            "born": "1796743500000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "brokerage_deposits/8b000000-0000-4000-8000-00000000000d": {
+            "born": "1796743560000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "Waiting purchases, income, credit scores, net worth, brokerage deposits, paychecks that came in and learned stores all map column for column."
+    },
+    {
+      "name": "the monthly budget and the savings goal",
+      "records": [
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796743800000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796743800000-0000-3f2a9c1b",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:savings_goal_cents",
+          "born": "1796743860000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796743860000-0000-3f2a9c1b",
+              "v": {
+                "value": "100000"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "value": "150000",
+              "key": "monthly_budget_cents"
+            },
+            {
+              "value": "100000",
+              "key": "savings_goal_cents"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:monthly_budget_cents": {
+            "born": "1796743800000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "preferences/pref:savings_goal_cents": {
+            "born": "1796743860000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "id": 1,
+              "value": "150000",
+              "uid": "pref:monthly_budget_cents",
+              "changed_at": "2026-12-08T15:30:00.000Z"
+            },
+            {
+              "id": 2,
+              "value": "100000",
+              "uid": "pref:savings_goal_cents",
+              "changed_at": "2026-12-08T15:31:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:monthly_budget_cents": {
+            "born": "1796743800000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "preferences/pref:savings_goal_cents": {
+            "born": "1796743860000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "Phase 3's preference keys. The phone keeps them in its preferences table, found by uid."
+    },
+    {
+      "name": "a purchase read from a card, matched to one typed earlier",
+      "records": [
+        {
+          "t": "items",
+          "u": "8b000000-0000-4000-8000-000000000014",
+          "born": "1796744400000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up groceries",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-07T23:40:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-07",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": 3000,
+                "category": "Groceries",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null,
+                "account": null
+              }
+            },
+            "waiting": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "items",
+          "u": "8b000000-0000-4000-8000-000000000015",
+          "born": "1796744460000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "title": "MADE UP MARKET 042",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:41:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-07",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": 3000,
+                "category": "Groceries",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": "teller|made_up_txn_1",
+                "account": "Made-up Card"
+              }
+            },
+            "waiting": {
+              "s": "1796744460000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "import_matches",
+          "u": "8b000000-0000-4000-8000-000000000016",
+          "born": "1796744520000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "import_key": {
+              "s": "1796744520000-0000-3f2a9c1b",
+              "v": {
+                "import_key": "teller|made_up_txn_1"
+              }
+            },
+            "item": {
+              "s": "1796744520000-0000-3f2a9c1b",
+              "v": {
+                "item": "8b000000-0000-4000-8000-000000000014"
+              }
+            },
+            "typed": {
+              "s": "1796744520000-0000-3f2a9c1b",
+              "v": {
+                "typed": true
+              }
+            },
+            "backfilled": {
+              "s": "1796744520000-0000-3f2a9c1b",
+              "v": {
+                "backfilled": false
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "captures": [
+            {
+              "id": 60,
+              "text": "Made up groceries 30.00",
+              "created_at": "2026-12-07T17:40:00.0000000-06:00",
+              "sorted_at": "2026-12-07T17:40:00.0000000-06:00",
+              "origin": "App"
+            },
+            {
+              "id": 61,
+              "text": "Imported: Made-up Card",
+              "created_at": "2026-12-08T09:41:00.0000000-06:00",
+              "sorted_at": "2026-12-08T09:41:00.0000000-06:00",
+              "origin": "Import"
+            }
+          ],
+          "items": [
+            {
+              "id": 21,
+              "uid": "8b000000-0000-4000-8000-000000000014",
+              "capture_id": 60,
+              "kind": "Expense",
+              "title": "Made up groceries",
+              "due_date": "2026-12-07",
+              "amount_cents": 3000,
+              "done": 0,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": "Groceries",
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            },
+            {
+              "id": 22,
+              "uid": "8b000000-0000-4000-8000-000000000015",
+              "capture_id": 61,
+              "kind": "Expense",
+              "title": "MADE UP MARKET 042",
+              "due_date": "2026-12-07",
+              "amount_cents": 3000,
+              "done": 0,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": "Groceries",
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": "teller|made_up_txn_1",
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "reminders": [],
+          "import_matches": [
+            {
+              "import_key": "teller|made_up_txn_1",
+              "item_id": 21,
+              "typed": 1,
+              "backfilled": 0,
+              "uid": "8b000000-0000-4000-8000-000000000016"
+            }
+          ]
+        },
+        "sync": {
+          "items/8b000000-0000-4000-8000-000000000014": {
+            "born": "1796744400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "items/8b000000-0000-4000-8000-000000000015": {
+            "born": "1796744460000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "import_matches/8b000000-0000-4000-8000-000000000016": {
+            "born": "1796744520000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [],
+          "reminders": [],
+          "expenses": [
+            {
+              "id": 1,
+              "title": "Made up groceries",
+              "due_date": "2026-12-07",
+              "canceled": 0,
+              "created_at": "2026-12-07T17:40:00",
+              "amount_cents": 3000,
+              "category": "Groceries",
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "account": null,
+              "uid": "8b000000-0000-4000-8000-000000000014",
+              "changed_at": "2026-12-08T15:40:00.000Z"
+            },
+            {
+              "id": 2,
+              "title": "MADE UP MARKET 042",
+              "due_date": "2026-12-07",
+              "canceled": 0,
+              "created_at": "2026-12-08T09:41:00",
+              "amount_cents": 3000,
+              "category": "Groceries",
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": "teller|made_up_txn_1",
+              "account": "Made-up Card",
+              "uid": "8b000000-0000-4000-8000-000000000015",
+              "changed_at": "2026-12-08T15:41:00.000Z"
+            }
+          ],
+          "import_matches": [
+            {
+              "id": 1,
+              "import_key": "teller|made_up_txn_1",
+              "item_uid": "8b000000-0000-4000-8000-000000000014",
+              "typed": 1,
+              "backfilled": 0,
+              "uid": "8b000000-0000-4000-8000-000000000016",
+              "changed_at": "2026-12-08T15:42:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "items/8b000000-0000-4000-8000-000000000014": {
+            "born": "1796744400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "about": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "close": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "dose": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "dose": false
+                }
+              },
+              "filter": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "schedule": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "steps": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "text": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "waiting": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "waiting": null
+                }
+              }
+            }
+          },
+          "items/8b000000-0000-4000-8000-000000000015": {
+            "born": "1796744460000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "about": {
+                "stamp": "1796744460000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "close": {
+                "stamp": "1796744460000-0000-3f2a9c1b",
+                "held": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "dose": {
+                "stamp": "1796744460000-0000-3f2a9c1b",
+                "held": {
+                  "dose": false
+                }
+              },
+              "filter": {
+                "stamp": "1796744460000-0000-3f2a9c1b",
+                "held": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796744460000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "schedule": {
+                "stamp": "1796744460000-0000-3f2a9c1b",
+                "held": {
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "steps": {
+                "stamp": "1796744460000-0000-3f2a9c1b",
+                "held": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "text": {
+                "stamp": "1796744460000-0000-3f2a9c1b",
+                "held": {
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "waiting": {
+                "stamp": "1796744460000-0000-3f2a9c1b",
+                "held": {
+                  "waiting": null
+                }
+              }
+            }
+          },
+          "import_matches/8b000000-0000-4000-8000-000000000016": {
+            "born": "1796744520000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "account is the PC capture's text after 'Imported: ', and null for a typed purchase. On the phone both land in expenses, and import_matches keeps the typed purchase's uid itself in item_uid, since a purchase isn't in the phone's items."
+    }
+  ]
+}
