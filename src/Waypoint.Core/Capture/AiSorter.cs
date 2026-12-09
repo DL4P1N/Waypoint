@@ -250,7 +250,7 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
     /// <summary>The reply format, with op names taken from <see cref="AssistantOpKind"/>.</summary>
     public static readonly string Schema = SchemaTemplate.Replace("__OPS__", AssistantOps.SchemaNames);
 
-    private const string NudgeSchema = """
+    internal const string NudgeSchema = """
         {"type":"object","additionalProperties":false,"required":["plans"],"properties":{"plans":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["ref","reminders"],"properties":{"ref":{"type":"string"},"reminders":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["at","message"],"properties":{"at":{"type":"string","description":"YYYY-MM-DDTHH:mm"},"message":{"type":"string"}}}}}}}}}
         """;
 

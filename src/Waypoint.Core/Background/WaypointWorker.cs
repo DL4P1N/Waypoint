@@ -73,6 +73,7 @@ public sealed partial class WaypointWorker
 
     // Attachments are downloaded with a client that doesn't follow redirects, so each hop is checked first.
     private readonly Func<HttpClient?> _downloads;
+    private readonly Func<HttpClient> _calendarHttp;
     private readonly Func<string, FileText> _readFile;
     private readonly DiscordSettings? _fileDiscord;
     private readonly ITokenStore _discordToken;
@@ -109,6 +110,7 @@ public sealed partial class WaypointWorker
         _clock = parts.Clock ?? (() => DateTime.Now);
         var http = parts.Http ?? (() => new HttpClient());
         _http = http;
+        _calendarHttp = parts.Http ?? CalendarLinkFetcher.CreateClient;
         _downloads = parts.Http is null ? () => new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(2) } : () => null;
         _readFile = parts.ReadFile ?? (path => TextRecognition.ReadFile(path, parts.TextRecognizer));
         _connectGateway = parts.ConnectGateway;
@@ -132,7 +134,7 @@ public sealed partial class WaypointWorker
 
         // AI is off on a new install. One from before AI was optional is switched to the Claude plan once, as it was.
         AiSwitchOn.RunOnce(database);
-        Ai = new AiGate(database, new AiRunners(dataDirectory, new AiKeys(parts.TokenStore, dataDirectory), parts.Http), _clock);
+        Ai = new AiGate(database, new AiRunners(dataDirectory, new AiKeys(parts.TokenStore, dataDirectory), parts.Http, database), _clock);
         var sorter = new AiSorter(Ai);
         Captures = new CaptureService(database, parts.CaptureSorter ?? sorter, Schedule, BedtimeSchedule, _clock);
         Views = new PinnedViews(database);
@@ -308,13 +310,16 @@ public sealed partial class WaypointWorker
         }
     }
 
-    /// <summary>Does nothing while no feed is set up, so the hourly timer can run either way.</summary>
+    /// <summary>
+    /// Does nothing while no feed is set up, so the hourly timer can run either way. After failures in a row the feed
+    /// waits longer between reads.
+    /// </summary>
     public Task SyncCalendarAsync(CancellationToken cancellationToken = default) => Tracked(async () =>
     {
         if (Calendar is { } calendar)
         {
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _workStop.Token);
-            await calendar.SyncAsync(stop.Token);
+            await calendar.SyncIfDueAsync(stop.Token);
         }
     });
 

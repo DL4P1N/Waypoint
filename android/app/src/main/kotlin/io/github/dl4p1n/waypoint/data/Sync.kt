@@ -31,6 +31,9 @@ object Sync {
    */
   val LOCAL_ONLY: List<String> = listOf("reminder_cards", "after_this")
 
+  /** Sync's own bookkeeping (docs/sync-design.md 1.5), empty until the phone is paired. Never the user's data. */
+  val BOOKKEEPING: List<String> = listOf("sync_clock", "sync_rows", "sync_fields", "sync_held")
+
   /** A uid made in Kotlin, for code that needs to know a new row's uid before it's saved. */
   fun newUid(): String = UUID.randomUUID().toString()
 

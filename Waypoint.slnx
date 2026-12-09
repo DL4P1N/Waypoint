@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Waypoint.App/Waypoint.App.csproj" />
     <Project Path="src/Waypoint.Core/Waypoint.Core.csproj" />
+    <Project Path="src/Waypoint.Mcp/Waypoint.Mcp.csproj" />
     <Project Path="src/Waypoint.Server/Waypoint.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -53,7 +53,10 @@ public sealed record AiSettings
     /// <summary>"Let them make changes" (MCP write tools).</summary>
     public bool McpWrites { get; init; }
 
-    /// <summary>"Include account balances" in the MCP budget summary.</summary>
+    /// <summary>
+    /// "Share budget numbers" with AI apps (MCP): the budget summary's safe to spend, spending, bills and account
+    /// balances. Off by default, and the summary isn't given at all while it's off.
+    /// </summary>
     public bool McpBalances { get; init; }
 
     /// <summary>Whether <paramref name="feature"/> may use AI: AI on, a provider picked, and the feature ticked.</summary>

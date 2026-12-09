@@ -21,18 +21,22 @@ public static class CalendarFeedSetup
 
     /// <summary>
     /// Tidies a pasted link, or returns null when it isn't one. Calendar apps often hand out webcal:// links, which
-    /// are the same feed over https.
+    /// are the same feed over https. Only https is read: the link is a secret, and plain http would show it, and the
+    /// calendar, to anyone on the network.
     /// </summary>
     public static string? Clean(string? text)
     {
         var link = text?.Trim() ?? "";
-        if (link.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase))
+        foreach (var scheme in (string[])["webcal://", "webcals://"])
         {
-            link = "https://" + link["webcal://".Length..];
+            if (link.StartsWith(scheme, StringComparison.OrdinalIgnoreCase))
+            {
+                link = "https://" + link[scheme.Length..];
+            }
         }
 
         return Uri.TryCreate(link, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            && uri.Scheme == Uri.UriSchemeHttps
             && uri.Host.Length > 0
             ? uri.AbsoluteUri
             : null;

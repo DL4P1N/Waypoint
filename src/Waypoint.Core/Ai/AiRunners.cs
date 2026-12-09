@@ -1,3 +1,5 @@
+using Waypoint.Core.Remote;
+
 namespace Waypoint.Core.Ai;
 
 /// <summary>Makes the runner for the chosen provider. <see cref="AiGate"/> asks it on each call.</summary>
@@ -13,25 +15,46 @@ public interface IAiRunnerFactory
 /// </summary>
 /// <param name="workingDirectory">Where the Claude Code CLI runs: the data folder.</param>
 /// <param name="keys">The saved API keys. Null where none can be saved.</param>
-/// <param name="http">Makes the HTTP client the API runners use.</param>
-public sealed class AiRunners(string workingDirectory, AiKeys? keys = null, Func<HttpClient>? http = null) : IAiRunnerFactory
+/// <param name="http">Makes the HTTP client the API runners use. Null for one shared client that never follows a redirect.</param>
+/// <param name="preferences">Where the OpenAI-compatible runner remembers which structured-output rung works.</param>
+public sealed class AiRunners(string workingDirectory, AiKeys? keys = null, Func<HttpClient>? http = null, IPreferences? preferences = null) : IAiRunnerFactory
 {
+    // One client for every call, so connections are reused. Redirects aren't followed, so a key can't be sent on to
+    // another address.
+    private static readonly Lazy<HttpClient> Shared = new(() =>
+        new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        });
+
     public string WorkingDirectory => workingDirectory;
 
     public AiKeys? Keys => keys;
 
-    public Func<HttpClient> Http => http ?? (() => new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+    public Func<HttpClient> Http => http ?? (() => Shared.Value);
+
+    public IPreferences? Preferences => preferences;
 
     public IAiRunner? Create(AiSettings settings) => settings.Provider switch
     {
         AiProviderKind.ClaudeCli => new ClaudeCliRunner(workingDirectory, settings.QuickModel, settings.WritingModelOrQuick),
-
-        // T1 plugs the API runners in here, reading the key through Keys (AnthropicKey, OpenAiKeyFor(baseUrl)) and
-        // returning null when the key is missing or may not be sent to that URL.
-        AiProviderKind.Anthropic => null,
-        AiProviderKind.OpenAiCompatible => null,
+        AiProviderKind.Anthropic => keys?.AnthropicKey() is { } key ? Anthropic(settings, key) : null,
+        AiProviderKind.OpenAiCompatible => OpenAi(settings, settings.BaseUrl is { } baseUrl ? keys?.OpenAiKeyFor(baseUrl) : null),
         _ => null,
     };
+
+    /// <summary>The Anthropic runner with <paramref name="key"/>, which may be one typed on the page and not saved yet.</summary>
+    public AnthropicApiRunner Anthropic(AiSettings settings, string key) =>
+        new(Http, key, settings.QuickModel, settings.WritingModelOrQuick);
+
+    /// <summary>
+    /// The OpenAI-compatible runner, or null without an address or a model. <paramref name="key"/> is null for a
+    /// model on this PC, or when the saved key belongs to another host, so it's never sent there.
+    /// </summary>
+    public OpenAiCompatibleRunner? OpenAi(AiSettings settings, string? key) =>
+        string.IsNullOrWhiteSpace(settings.BaseUrl) || string.IsNullOrWhiteSpace(settings.QuickModel)
+            ? null
+            : new OpenAiCompatibleRunner(Http, settings.BaseUrl, key, settings.QuickModel, settings.WritingModelOrQuick, preferences);
 }
 
 /// <summary>How long one call may take, by provider and size. Make it smaller's 25 second rescue limit sits on top of these.</summary>

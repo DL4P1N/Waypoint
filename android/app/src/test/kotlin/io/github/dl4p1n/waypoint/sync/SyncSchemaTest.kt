@@ -61,7 +61,9 @@ class SyncSchemaTest {
     assertEquals("Tables in Sync.TABLES that schema.json doesn't list", emptyList<String>(), Sync.TABLES.filterNot { it in synced })
     assertEquals("Tables in schema.json that aren't in Sync.TABLES", emptyList<String>(), synced.filterNot { it in Sync.TABLES })
     assertEquals("Sync.LOCAL_ONLY tables that schema.json doesn't keep here", emptyList<String>(), Sync.LOCAL_ONLY.filterNot { it in localOnly })
-    assertEquals("Room tables that are neither synced nor kept here", emptyList<String>(), room.keys.filterNot { it in synced || it in localOnly }.sorted())
+    val bookkeeping = SyncFiles.schema.getValue("bookkeeping").jsonArray.map { it.jsonPrimitive.content }.toSet()
+    assertEquals("Sync.BOOKKEEPING tables that schema.json doesn't name", emptyList<String>(), Sync.BOOKKEEPING.filterNot { it in bookkeeping })
+    assertEquals("Room tables that are neither synced nor kept here", emptyList<String>(), room.keys.filterNot { it in synced || it in localOnly || it in bookkeeping }.sorted())
   }
 
   @Test

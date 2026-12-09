@@ -114,7 +114,7 @@ public sealed class SettingsViewTests
         Assert.Equal("look", view.SectionShown);
         Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "LookSection").Visibility);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "WorkSection").Visibility);
-        Assert.Equal(["Look", "Work", "Classes", "Bedtime", "Notes and recording", "Discord", "Connections", "Budget", "Feedback"], SettingsView.Sections.Select(section => section.Label));
+        Assert.Equal(["Look", "Work", "Classes", "Bedtime", "Notes and recording", "AI", "Discord", "Connections", "Budget", "Feedback"], SettingsView.Sections.Select(section => section.Label));
 
         view.ShowSection("bedtime");
 
@@ -173,10 +173,10 @@ public sealed class SettingsViewTests
             .Where(button => (button.Content as string)?.StartsWith("Save", StringComparison.Ordinal) == true && button.Content as string != "Save my spot")
             .ToList();
 
-        Assert.Equal(9, saves.Count);
+        Assert.Equal(10, saves.Count);
         Assert.All(saves, button => Assert.Equal("Save", button.Content));
         Assert.Equal(
-            ["Save regular hours", "Save commute", "Save hourly pay", "Save classes", "Save bedtime", "Save Discord", "Save calendar feed", "Save alert email", "Save Teller application ID"],
+            ["Save regular hours", "Save commute", "Save hourly pay", "Save classes", "Save bedtime", "Save AI provider", "Save Discord", "Save calendar feed", "Save alert email", "Save Teller application ID"],
             saves.Select(System.Windows.Automation.AutomationProperties.GetName));
     });
 

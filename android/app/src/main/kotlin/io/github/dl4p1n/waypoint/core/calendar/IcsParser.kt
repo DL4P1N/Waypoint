@@ -283,7 +283,8 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
       val title = collapse(match?.groups?.get("title")?.value ?: summary)
       val group = match?.groups?.get("group")?.value?.let(::collapse)?.takeIf { it.isNotEmpty() }
       val location = event.first("LOCATION")?.let { unescape(it.value, " ").trim() }?.takeIf { it.isNotEmpty() }
-      val description = event.first("DESCRIPTION")?.let { unescape(it.value, "\n") }?.takeIf { it.isNotEmpty() }
+      // Trimmed, so Outlook's empty "\n" is no description.
+      val description = event.first("DESCRIPTION")?.let { unescape(it.value, "\n").trim() }?.takeIf { it.isNotEmpty() }
       val common = { allDay: Boolean, startAt: Instant?, endAt: Instant?, date: LocalDate, endDate: LocalDate? ->
         CalendarOccurrence(
           uid, key, title, group, collapse(summary), allDay, startAt, endAt, date, endDate, location, description,
@@ -405,7 +406,8 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
           }
           "END" -> {
             val name = prop.value.trim().uppercase()
-            if (name == "VEVENT" && stack.lastOrNull() == "VEVENT") {
+            // END:VEVENT ends the event even when a block inside it, such as a VALARM, was never closed.
+            if (name == "VEVENT" && "VEVENT" in stack) {
               current?.let { events += RawEvent(it) }
               current = null
             }
