@@ -70,7 +70,7 @@ public sealed partial class DiscordPhoneTests
         var patches = _discord.Of(HttpMethod.Patch).Count();
 
         var card = worker.OnViewPicked(DiscordViews.CheckMenu, "m2", [late.Id.ToString()]);
-        await Task.Delay(200);
+        await Quiet(worker);
         await worker.RefreshDiscordViewsAsync();
 
         Assert.Equal("Groceries, page 2 of 2", card!.Title);
@@ -85,7 +85,7 @@ public sealed partial class DiscordPhoneTests
         var patches = _discord.Of(HttpMethod.Patch).Count();
 
         var card = worker.OnViewPicked(DiscordViews.DoneMenu, "m1", [ItemRef.Format(items[30])]);
-        await Task.Delay(200);
+        await Quiet(worker);
         await worker.RefreshDiscordViewsAsync();
 
         Assert.Equal("To do, page 2 of 3", card!.Title);

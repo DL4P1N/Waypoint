@@ -183,13 +183,14 @@ public sealed class CalendarFeedSettingsTests : IDisposable
     }
 
     [Fact]
-    public void A_trial_run_saves_the_link_but_reads_nothing()
+    public async Task A_trial_run_saves_the_link_but_reads_nothing()
     {
         var worker = Worker();
 
         Assert.Equal("Saved. The feed is read every hour while Waypoint runs.", worker.SaveCalendarFeed(PageLink));
 
-        Thread.Sleep(100);
+        // A read the save started would be kept track of, so once that work has ended, none is still to come.
+        await worker.WorkSettledAsync().WaitAsync(Waits.Hung);
         Assert.Empty(_feed.Asked);
         Assert.NotNull(worker.Calendar);
     }

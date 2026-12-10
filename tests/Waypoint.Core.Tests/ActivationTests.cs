@@ -47,7 +47,7 @@ public sealed class ActivationTests : IDisposable
     private async Task<CaptureOutcome> Say(ICaptureSorter? sorter, string text)
     {
         CaptureOutcome? outcome = null;
-        var service = new CaptureService(_database, sorter);
+        var service = new CaptureService(_database, sorter, clock: () => Now);
         service.Sorted += result => outcome = result;
         service.Capture(text);
         await service.ProcessPendingAsync();
@@ -280,7 +280,7 @@ public sealed class ActivationTests : IDisposable
 
         Assert.Equal(0, sorter.Calls);
         Assert.StartsWith($"{EnergyPicks.Heading(EnergyLevel.FifteenMinutes)}: {expected.Item.Title}.", outcome.Answer);
-        Assert.Equal(ItemRef.Format(expected.Item), _database.GetActiveSession(DateTime.Now)!.TaskRef);
+        Assert.Equal(ItemRef.Format(expected.Item), _database.GetActiveSession(Now)!.TaskRef);
         Assert.NotNull(outcome.Activation);
     }
 
@@ -573,7 +573,7 @@ public sealed class ActivationTests : IDisposable
 
         Assert.Equal("Waypoint", seen!.WaitingHandoff);
         Assert.Contains("Next: Wire the button", _database.DescribeHandoff("waypoint"));
-        Assert.Null(_database.GetWaitingHandoff(DateTime.Now));
+        Assert.Null(_database.GetWaitingHandoff(Now));
     }
 
     [Fact]

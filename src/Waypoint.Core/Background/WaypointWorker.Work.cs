@@ -67,6 +67,29 @@ public sealed partial class WaypointWorker
     }
 
     /// <summary>
+    /// Finishes once the work kept track of here, such as notices going out, has all ended, without stopping
+    /// anything. For tests, which otherwise can't tell work still going from work that never started.
+    /// </summary>
+    internal async Task WorkSettledAsync()
+    {
+        while (true)
+        {
+            Task idle;
+            lock (_workGate)
+            {
+                if (_workIdle is not { } running)
+                {
+                    return;
+                }
+
+                idle = running.Task;
+            }
+
+            await idle;
+        }
+    }
+
+    /// <summary>
     /// Starts nothing new from now on, cuts short the waits between Discord tries and the feed and nudges being read,
     /// and waits up to <paramref name="limit"/> for the work already started to end. True once it has; false if it
     /// ran out of time or was cancelled, so whatever is waiting on it knows something may still be writing.

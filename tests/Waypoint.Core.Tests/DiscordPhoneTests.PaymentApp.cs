@@ -111,13 +111,13 @@ public sealed partial class DiscordPhoneTests
         Spend("TRADER JOES #123", 2000);
         var worker = Worker(sorter: new NoteSorter());
         await worker.RefreshDiscordViewsAsync();
-        await Task.Delay(50);
+        await Settled(worker);
         var card = await PostCard(worker, Owed());
         var itemsBefore = _database.GetOpenItems().Count;
 
         worker.OnDiscordMessage(new DiscordMessage("r1", "Trader Joes", _now, [], ReplyTo: card));
         await WaitFor(() => RepliesUnder("r1").Count > 0);
-        await Task.Delay(100);
+        await Quiet(worker);
 
         Assert.Empty(_database.GetPendingCaptures());
         Assert.Equal(itemsBefore, _database.GetOpenItems().Count);

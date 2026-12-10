@@ -159,7 +159,7 @@ public sealed class SpendingOutcomesTests : IDisposable
         var empty = SpendingOutcomes.Build(Today, [], Caps, [], LongAgo);
         Assert.Equal([SpendingOutcomes.NotYet], SpendingOutcomes.ForPage(empty).Rows.Select(row => row.Label));
 
-        var decided = Enumerable.Range(1, 3).Select(index => new SettledWait($"Thing {index}", 2000, DateTime.Now.AddDays(-index), "skipped")).ToList();
+        var decided = Enumerable.Range(1, 3).Select(index => new SettledWait($"Thing {index}", 2000, Now.AddDays(-index), "skipped")).ToList();
         var page = SpendingOutcomes.ForPage(SpendingOutcomes.Build(Today, decided, Caps, [], LongAgo)).Rows.Select(row => row.Label).ToList();
         Assert.StartsWith("Wait list: you let go of 3", Assert.Single(page));
     }

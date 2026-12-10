@@ -116,8 +116,8 @@ public sealed class OrderedWorkTests
         await sawCancel.Task.WaitAsync(Wait);
         Assert.Contains(_warnings, warning => warning.Contains("3 pieces of work"));
 
-        // What was skipped is never run late.
-        await Task.Delay(100);
+        // What was skipped is never run late: by the time the loop has ended, each was dropped rather than run.
+        await work.Finished.WaitAsync(Wait);
         Assert.Equal(0, later);
     }
 

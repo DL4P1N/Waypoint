@@ -207,7 +207,8 @@ public sealed class WorkerTests : IDisposable
 
         worker.CheckAlerts();
         await WaitFor(() => discord.PostedTo.Any(url => url.Contains("/channels/alerts/")));
-        await Task.Delay(100);
+        await worker.WorkSettledAsync().WaitAsync(Waits.Hung);
+        await worker.ThreadsSettledAsync().WaitAsync(Waits.Hung);
 
         lock (discord.PostedTo)
         {
@@ -307,7 +308,7 @@ public sealed class WorkerTests : IDisposable
         var worker = Worker(WithDiscord, new FakeDiscord(works: true));
         worker.StartDiscord();
 
-        worker.OnDiscordMessage(new DiscordMessage("123", "buy stamps", DateTimeOffset.Now, []));
+        worker.OnDiscordMessage(new DiscordMessage("123", "buy stamps", new DateTimeOffset(_now), []));
 
         var capture = Assert.Single(_database.GetPendingCaptures());
         Assert.Equal("buy stamps", capture.Text);

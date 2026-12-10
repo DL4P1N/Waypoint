@@ -27,7 +27,7 @@ public sealed class ManualControlsTests : IDisposable
     private StoredItem Add(string title, ItemKind kind = ItemKind.Deadline, DateOnly? due = null, params string[] steps)
     {
         var plan = steps.Select(step => new PlannedStep(step, null)).ToList();
-        _database.CompleteCapture(_database.AddCapture(title), [new SortedItem(kind, title, due ?? DateOnly.FromDateTime(DateTime.Now.AddDays(2)), null, Steps: plan.Count > 0 ? plan : null)]);
+        _database.CompleteCapture(_database.AddCapture(title), [new SortedItem(kind, title, due ?? Today.AddDays(2), null, Steps: plan.Count > 0 ? plan : null)]);
         return _database.GetOpenItems().First(item => item.Title == title);
     }
 

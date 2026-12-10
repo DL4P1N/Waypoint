@@ -2,7 +2,6 @@ package io.github.dl4p1n.waypoint.alarms
 
 import android.Manifest
 import android.app.Notification
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
@@ -47,8 +46,11 @@ class ReminderAlarmsTest {
   private lateinit var repo: TodoRepository
   private lateinit var alarms: ReminderAlarms
 
+  private val notices = ActiveNotices(context)
+
   @Before
   fun open() {
+    notices.clear()
     db = WaypointDatabase.inMemory(context)
     repo = TodoRepository(db, Now { clock })
     alarms = ReminderAlarms(context) { repo.nextReminderAt() }
@@ -61,7 +63,7 @@ class ReminderAlarmsTest {
       context.getSystemService(android.app.AlarmManager::class.java).cancel(it)
       it.cancel()
     }
-    context.getSystemService(NotificationManager::class.java).cancelAll()
+    notices.clear()
     db.close()
   }
 
@@ -178,12 +180,5 @@ class ReminderAlarmsTest {
   }
 
   /** The item's notification once the system has it. Posting is handed to the system, so it can take a moment. */
-  private fun active(itemId: Long): Notification? {
-    val manager = context.getSystemService(NotificationManager::class.java)
-    repeat(50) {
-      manager.activeNotifications.firstOrNull { it.id == itemId.toInt() }?.let { return it.notification }
-      Thread.sleep(100)
-    }
-    return null
-  }
+  private fun active(itemId: Long): Notification? = notices.shown(itemId)
 }
