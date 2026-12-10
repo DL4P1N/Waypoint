@@ -2,7 +2,12 @@
 
 Note (2026-12-09): server mode and `src/Waypoint.Server` have since been retired, so the server parts of this plan (server runs, `/api` routes, server-mode settings) no longer apply.
 
-Status: plan only. Nothing here is built yet.
+Status (2026-12-10): S0, P1, P2, A1 and most of A2 and A3 are built. P3 is built on the PC: the `calendars` and
+`calendar_type_rules` tables, the move from the single feed (4.3, without step 5's classes and step 6's filters, which
+come with the class import), `CalendarLinkSync`, per-calendar and window-aware storage of every occurrence, showing an
+event once (2.4, 2.5), reminders by type (2.7), and Settings → Schedule's calendar list (add, rename, remove with Undo,
+refresh now). Still to come: P4 commitments on the PC, P5's per-calendar settings, "What is this?" and Check these, the
+`regular_schedule` table on the PC and the class import, and P6.
 
 Today Waypoint assumes its user is a student: a class schedule with term dates, one Canvas-style feed whose events are all treated as assignments, "Time to leave" for classes, a "School" color mark, and an AI sorter that is told it works for "a student". This plan makes the frame general:
 
