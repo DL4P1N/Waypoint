@@ -14,6 +14,7 @@ import java.io.FileNotFoundException
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -165,7 +166,7 @@ class Backups(
   /** One file at a time waits to be restored, so choosing again replaces the last one. */
   private fun pickedFile(): File = File(context.cacheDir, "restore-pick.db").also(DatabaseCopy::deleteWithJournal)
 
-  private fun saveCopy(beforeRestore: Boolean): BackupCopy {
+  private suspend fun saveCopy(beforeRestore: Boolean): BackupCopy {
     folder.mkdirs()
     val taken = folder.list()?.toSet().orEmpty()
     val name = BackupFiles.freeName(clock.now(), beforeRestore, taken)
@@ -174,13 +175,18 @@ class Backups(
     return BackupFiles.parse(name)!!
   }
 
-  private fun prune(keep: String? = null) {
+  private suspend fun prune(keep: String? = null) {
     for (copy in BackupFiles.toRemove(listed.value, clock.now(), keep)) File(folder, copy.name).delete()
     refresh()
   }
 
-  private fun refresh() {
-    listed.value = list()
+  /**
+   * Reads the folder here, on the worker, and hands the list over on the main thread. The screen showing it can then
+   * never be drawn from the worker, whatever dispatcher its collector happens to run on.
+   */
+  private suspend fun refresh() {
+    val copies = list()
+    withContext(NonCancellable + Dispatchers.Main.immediate) { listed.value = copies }
   }
 
   private fun list(): List<BackupCopy> = BackupFiles.copies(folder.list()?.toList().orEmpty())
