@@ -200,6 +200,8 @@
           "never_sent": { "pc": ["reminder_id"], "android": ["id", "uid", "changed_at"] } }
       ],
       "kinds_note": "Every record carries all its groups. A side keeps the groups it has no columns for in sync_fields.held.",
+      "join": [ { "when": { "kind": "Expense" }, "key": ["import_key"] } ],
+      "join_note": "Added with the phone's bank file import: a purchase read from a bank file, an alert email or bank sync has an import key made the same way on every device, so the same file imported on the PC and the phone before they sync is one purchase, as checking_activity, card_payments and import_matches join. A purchase with no import key (typed) never joins.",
       "never_sent": {
         "pc": ["id", "capture_id", "client_id", "generated_at", "generated_hash"],
         "android": ["id", "changed_at"]

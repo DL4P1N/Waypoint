@@ -352,6 +352,19 @@ Expenses are already `items` kind Expense with the `money` group.
 - `repayments`, the payment app's emails, stay on the PC.
 - The phone's Budget math is a port of the PC's, checked by `shared/budget/vectors.json`, which both apps run.
 
+**Bank files on the phone (2026-12-10).** The phone's Budget page imports card and checking CSV files too, with a port of
+the PC's importer (`StatementImport`), so it writes the same rows with the same import keys:
+
+- Purchases (`items` kind Expense) now join by `import_key` as well, like `checking_activity`, `card_payments` and
+  `import_matches`. The same file imported on the PC and the phone before they sync is one purchase, and the import
+  match that pointed at the other moves with it. A purchase without an import key, typed by hand, never joins: the
+  phone's join now skips a record whose first key field is null, as the PC's always did.
+  `sync/vectors/merge/import-key-join.json` has the cases.
+- A file imported on one device and synced to the other is already counted there, so importing it again says
+  "Nothing new".
+- The phone reads files with the profiles the PC sent, or the PC's built-in ones before it has, as a PC with no profile
+  file does. `shared/budget/import-vectors.json` and its made-up files in `shared/budget/import` are run by both apps.
+
 **Bank profiles (2026-12-09).** `bank-profiles.json` holds the user's own bank names and statement wording, so it
 syncs too, one way:
 
