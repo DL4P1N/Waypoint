@@ -103,15 +103,9 @@ public sealed class SyncListenerTests
         }
     }
 
-    internal static async Task Eventually(Func<bool> condition, int seconds = 10)
-    {
-        var watch = Stopwatch.StartNew();
-        while (!condition())
-        {
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(seconds), "It didn't happen in time.");
-            await Task.Delay(20);
-        }
-    }
+    /// <summary>Checks again until it's true. The limit is only so a hung test fails rather than hangs.</summary>
+    internal static async Task Eventually(Func<bool> condition) =>
+        Assert.True(await Waits.Until(condition, every: 20), "It didn't happen in time.");
 
     [Fact]
     public async Task AKnownPhoneLogsInOverTls()

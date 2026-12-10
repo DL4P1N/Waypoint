@@ -354,6 +354,21 @@ public sealed partial class DiscordPhoneTests : IDisposable
         await worker.ThreadsSettledAsync();
     }
 
+    /// <summary>
+    /// Waits for everything a press, a message or a round of checks set going: sorting, notices and replies, and the
+    /// rounds of views and posts after them. A test then checks that something didn't happen without guessing a pause.
+    /// </summary>
+    private static Task Quiet(WaypointWorker worker) => QuietCore(worker).WaitAsync(Waits.Hung);
+
+    private static async Task QuietCore(WaypointWorker worker)
+    {
+        await worker.Captures.SortsSettledAsync();
+        await worker.WorkSettledAsync();
+        await worker.ChangedRoundsSettledAsync();
+        await worker.WorkSettledAsync();
+        await Settled(worker);
+    }
+
     private StoredItem AddTask(string title, DateOnly? date) =>
         _database.AddByHand(new HandAddedItem(ItemKind.Task, title, date), _now).Item!;
 
@@ -777,7 +792,7 @@ public sealed partial class DiscordPhoneTests : IDisposable
 
         Assert.NotNull(result!.Card);
         Assert.False(result.Card!.HasSessionButtons);
-        await Task.Delay(100);
+        await Quiet(worker);
         Assert.DoesNotContain(_discord.Of(HttpMethod.Post), post => post.Url.Contains("/channels/capture/") && post.Body.Contains("said again"));
     }
 
@@ -821,7 +836,7 @@ public sealed partial class DiscordPhoneTests : IDisposable
 
         Assert.Equal(WaypointDatabase.SessionAlreadyEnded, (await worker.OnButtonActedAsync(EndPress(old)))!.Outcome);
         Assert.Equal(now.Id, _database.GetActiveSession(_now)?.Id);
-        await Task.Delay(100);
+        await Quiet(worker);
         Assert.Equal(0, captures);
     }
 

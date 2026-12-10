@@ -371,6 +371,16 @@ public sealed class CaptureService(
     }
 
     /// <summary>
+    /// Finishes once any sort already running or waiting to run is over, with what it said when done. For tests,
+    /// which otherwise can't tell a sort still going from one that never started. Not for use after stopping.
+    /// </summary>
+    internal async Task SortsSettledAsync()
+    {
+        await _processing.WaitAsync();
+        _processing.Release();
+    }
+
+    /// <summary>
     /// Stops sorting for good, as before a restore: a sort under way is told to stop, and none starts after. True once
     /// none is running, within <paramref name="limit"/>. Calling it again gives the same answer.
     /// </summary>
@@ -736,7 +746,7 @@ public sealed class CaptureService(
     /// <summary>"still waiting" and "draft follow up" answer the last follow-up nudge, with no sorter. Anything else goes on.</summary>
     private bool TryApplyWaitingWord(PendingCapture capture)
     {
-        return WaitingOn.ParseWord(capture.Text) is { } word && Act(capture, write => write.ApplyWaitingWord(word, DateTime.Now));
+        return WaitingOn.ParseWord(capture.Text) is { } word && Act(capture, write => write.ApplyWaitingWord(word, Now));
     }
 
     /// <summary>A reply with nothing to do but answer, saved with the finished capture as one write.</summary>

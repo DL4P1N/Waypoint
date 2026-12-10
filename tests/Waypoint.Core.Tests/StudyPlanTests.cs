@@ -118,8 +118,8 @@ public sealed class StudyPlanTests : IDisposable
     public async Task A_capture_sorted_days_late_plans_its_sessions_from_now_not_from_when_it_was_written()
     {
         // Far enough ahead that nothing planned is dropped for being past on the real clock.
-        var now = new DateTime(2030, 3, 10, 9, 0, 0);
-        var exam = new DateOnly(2030, 3, 15);
+        var now = new DateTime(2099, 3, 10, 9, 0, 0);
+        var exam = new DateOnly(2099, 3, 15);
         var service = new CaptureService(_database, new OneExamSorter(Exam(exam)), clock: () => now);
         service.Capture("midterm on the 15th", new DateTimeOffset(now.AddDays(-3)));
 

@@ -59,10 +59,24 @@ public sealed class McpPipeHostTests
 
         using var host = new McpPipeHost(_name, _ => new McpPipeReply(McpPipe.Version, true, "{}"), _ => { });
         host.Listen(true);
-        await Task.Delay(200);
+        await Until(PipeIsOpen);
 
         Assert.False(TryConnectFromAfar(_name));
         Assert.True((await SendAsync(new McpPipeRequest(McpPipe.Version, "list_todo"))).Ok);
+    }
+
+    /// <summary>Whether any end of this test's pipe is open, read from the list of pipes, which connects to none of them.</summary>
+    private bool PipeIsOpen() => Directory.GetFiles(@"\\.\pipe\").Contains(@"\\.\pipe\" + _name, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Checks again until it's true. The limit is only so a hung test fails rather than hangs.</summary>
+    private static async Task Until(Func<bool> done)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!done())
+        {
+            Assert.True(waited.Elapsed < TimeSpan.FromMinutes(2), "It never happened.");
+            await Task.Delay(10);
+        }
     }
 
     private static bool TryConnectFromAfar(string name)
@@ -138,7 +152,7 @@ public sealed class McpPipeHostTests
         Assert.True((await SendAsync(new McpPipeRequest(McpPipe.Version, "list_todo"))).Ok);
 
         host.Listen(false);
-        await Task.Delay(200);
+        await Until(() => !PipeIsOpen());
         await Assert.ThrowsAnyAsync<Exception>(() => SendAsync(new McpPipeRequest(McpPipe.Version, "list_todo"), TimeSpan.FromMilliseconds(500)));
     }
 

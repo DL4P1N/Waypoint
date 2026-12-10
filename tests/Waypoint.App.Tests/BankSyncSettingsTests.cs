@@ -93,9 +93,11 @@ public sealed class BankSyncSettingsTests
         return path;
     }
 
+    /// <summary>Pumps the window's thread until it's true. The limit is only so a hung test fails rather than hangs.</summary>
     private static void Until(UiTest ui, Func<bool> done)
     {
-        for (var i = 0; i < 400 && !done(); i++)
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!done() && waited.Elapsed < TimeSpan.FromMinutes(2))
         {
             ui.Pump();
             Thread.Sleep(10);

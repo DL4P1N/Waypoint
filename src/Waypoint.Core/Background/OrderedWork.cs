@@ -92,6 +92,9 @@ public sealed class OrderedWork : IAsyncDisposable
         }
     }
 
+    /// <summary>Finishes once the work has stopped and every piece left has been run or skipped. For tests.</summary>
+    internal Task Finished => _running;
+
     public async ValueTask DisposeAsync() => await StopAsync(DefaultStopLimit);
 
     private async Task<int> StopCoreAsync(TimeSpan limit)

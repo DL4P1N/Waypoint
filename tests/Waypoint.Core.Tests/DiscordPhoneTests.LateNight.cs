@@ -120,7 +120,7 @@ public sealed partial class DiscordPhoneTests
         idle.Idle = TimeSpan.FromMinutes(1);
         _now = LateBedtime.AddMinutes(90);
         worker.CheckAlerts();
-        await Task.Delay(100);
+        await Quiet(worker);
 
         Assert.Equal(1, CheckInsSent());
     }
@@ -176,7 +176,7 @@ public sealed partial class DiscordPhoneTests
 
         _now = LateBedtime.AddMinutes(45);
         worker.CheckAlerts();
-        await Task.Delay(100);
+        await Quiet(worker);
         Assert.Equal(0, CheckInsSent());
 
         _now = LateBedtime.AddMinutes(60);
@@ -185,7 +185,7 @@ public sealed partial class DiscordPhoneTests
 
         _now = LateBedtime.AddMinutes(95);
         worker.CheckAlerts();
-        await Task.Delay(100);
+        await Quiet(worker);
         Assert.Equal(0, CheckInsSent());
     }
 
@@ -201,7 +201,7 @@ public sealed partial class DiscordPhoneTests
         worker.CheckAlerts();
         _now = LateBedtime.AddMinutes(70);
         worker.CheckAlerts();
-        await Task.Delay(100);
+        await Quiet(worker);
         Assert.Equal(0, CheckInsSent());
     }
 

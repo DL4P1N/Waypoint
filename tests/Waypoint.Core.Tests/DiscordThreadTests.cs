@@ -519,10 +519,20 @@ public sealed partial class DiscordThreadTests : IDisposable
         worker.StartDiscord();
         worker.Discord!.DeferAfter = Waits.Never;
         await worker.SyncDiscordThreadsAsync();
-        await Task.Delay(100);
+        await Settled(worker);
         await worker.SyncDiscordThreadsAsync();
+        await Settled(worker);
         _discord.Clear();
         return worker;
+    }
+
+    /// <summary>Waits for the start's round of views, any round a change set going, and the posts they started.</summary>
+    private static async Task Settled(WaypointWorker worker)
+    {
+        await worker.ViewsSettledAsync();
+        await worker.ChangedRoundsSettledAsync();
+        await worker.WorkSettledAsync();
+        await worker.ThreadsSettledAsync();
     }
 
     /// <summary>Passes on an event as the live connection would, then waits for what it set going.</summary>
