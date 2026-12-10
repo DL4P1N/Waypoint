@@ -1,0 +1,90 @@
+package io.github.dl4p1n.waypoint.core.calendar
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Reminders for calendar events by type (plan 2.7, the contract's section 4), with the times of the PC's
+ * Exams_and_appointments_get_reminders_by_type test. Made-up events; the clock and zone are fixed.
+ */
+class CalendarRemindersTest {
+  private val zone = ZoneId.of("America/Chicago")
+  private val day = LocalDate.of(2026, 12, 14)
+  private val threshold = SharedFiles.rules.threshold
+  private val calendar = CalendarInfo(1, "c1", "Made up", "example.com")
+
+  private fun at(date: LocalDate, hour: Int, minute: Int = 0) = LocalDateTime.of(date, LocalTime.of(hour, minute)).atZone(zone).toInstant()
+
+  private fun event(type: EventType, title: String, hour: Int? = 10, id: Long = 1, source: TypeSource = TypeSource.Guess, confidence: Int = 90, hidden: Boolean = false, done: Boolean = false, matched: Long? = null) =
+    StoredOccurrence(
+      id = id, calendarId = 1, eventUid = "u$id", occurrence = "", title = title, group = null, allDay = hour == null,
+      start = hour?.let { at(day, it) }, end = hour?.let { at(day, it + 1) }, date = day, endDate = if (hour == null) day.plusDays(1) else null,
+      location = null, repeats = false, type = type, done = done, confidence = confidence, typeSource = source, hidden = hidden, matchedItemId = matched,
+    )
+
+  private fun times(o: StoredOccurrence, info: CalendarInfo? = calendar) = CalendarReminders.plan(o, info, zone, threshold).map { it.at }
+
+  @Test
+  fun an_exam_gets_a_day_before_and_45_minutes_before_with_got_it() {
+    val plan = CalendarReminders.plan(event(EventType.Exam, "MADE 101 Midterm"), calendar, zone, threshold)
+    assertEquals(listOf(at(day.minusDays(1), 10), at(day, 9, 15)), plan.map { it.at })
+    assertEquals(listOf("Tomorrow at 10:00 AM", "Starts at 10:00 AM"), plan.map { it.text })
+    assertTrue(plan.all { it.gotIt && it.title == "MADE 101 Midterm" })
+  }
+
+  @Test
+  fun an_appointment_gets_the_evening_before_then_30_minutes_or_time_to_leave() {
+    val dentist = event(EventType.Appointment, "Made up dentist", hour = 14)
+    val plan = CalendarReminders.plan(dentist, calendar, zone, threshold)
+    assertEquals(listOf(at(day.minusDays(1), 19), at(day, 13, 30)), plan.map { it.at })
+    assertEquals("Tomorrow: Made up dentist at 2:00 PM", plan[0].text)
+    assertTrue(plan.all { it.gotIt })
+    // With Time to leave on and minutes to get there, the leave alerts take the second one.
+    assertEquals(listOf(at(day.minusDays(1), 19)), times(dentist, calendar.copy(travelMinutes = 20, leaveAlerts = true)))
+    assertEquals(2, times(dentist, calendar.copy(travelMinutes = 0, leaveAlerts = true)).size)
+  }
+
+  @Test
+  fun a_deadline_gets_the_evening_before_and_the_rest_get_none() {
+    val paper = CalendarReminders.plan(event(EventType.Deadline, "Paper 2", hour = 22), calendar, zone, threshold)
+    assertEquals(listOf(at(day.minusDays(1), 19)), paper.map { it.at })
+    assertEquals("Due tomorrow at 10:00 PM", paper[0].text)
+    assertEquals("Due tomorrow", CalendarReminders.plan(event(EventType.Deadline, "Form", hour = null), calendar, zone, threshold).single().text)
+    for (type in listOf(EventType.Class, EventType.Shift, EventType.Event)) assertEquals(emptyList<Any>(), times(event(type, "Made up")))
+    // An all-day exam or appointment has no time to go by.
+    assertEquals(emptyList<Any>(), times(event(EventType.Exam, "Exam week", hour = null)))
+  }
+
+  @Test
+  fun none_when_off_hidden_done_shown_as_an_item_or_unsure_without_usually() {
+    val exam = event(EventType.Exam, "Final")
+    assertEquals(emptyList<Any>(), times(exam, calendar.copy(reminders = false)))
+    assertEquals(emptyList<Any>(), times(exam.copy(hidden = true)))
+    assertEquals(emptyList<Any>(), times(exam.copy(done = true)))
+    assertEquals(emptyList<Any>(), times(exam.copy(matchedItemId = 7)))
+    assertEquals(emptyList<Any>(), times(exam, null))
+    val unsure = exam.copy(typeSource = TypeSource.Guess, confidence = threshold - 1)
+    assertEquals(emptyList<Any>(), times(unsure))
+    assertEquals(2, times(unsure, calendar.copy(usually = EventType.Exam)).size)
+    // A correction is sure, whatever the guesser said.
+    assertEquals(2, times(exam.copy(typeSource = TypeSource.User, confidence = 0)).size)
+  }
+
+  @Test
+  fun the_latest_due_one_shows_once_and_none_after_it_starts() {
+    val plan = CalendarReminders.plan(event(EventType.Exam, "Final"), calendar, zone, threshold)
+    // Both missed: only the 45 minutes one shows.
+    val due = CalendarReminders.due(plan, at(day, 9, 20), emptySet())
+    assertEquals(listOf(plan[1].key), due.map { it.key })
+    assertEquals(emptyList<Any>(), CalendarReminders.due(plan, at(day, 9, 20), setOf(plan[1].key)))
+    assertEquals(emptyList<Any>(), CalendarReminders.due(plan, at(day, 10, 1), emptySet()))
+    assertEquals(listOf(plan[0].key), CalendarReminders.due(plan, at(day.minusDays(1), 10, 0), emptySet()).map { it.key })
+    assertEquals(plan[1].at, CalendarReminders.nextAt(plan, at(day.minusDays(1), 10, 0), setOf(plan[0].key)))
+    assertEquals(plan[0].group, plan[1].group)
+  }
+}

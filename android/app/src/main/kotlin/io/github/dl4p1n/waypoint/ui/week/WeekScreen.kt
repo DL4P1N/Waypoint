@@ -81,6 +81,10 @@ import io.github.dl4p1n.waypoint.ui.settings.ScheduleEntryKey
 import io.github.dl4p1n.waypoint.ui.theme.WaypointColors
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.ui.todo.ItemMenu
+import io.github.dl4p1n.waypoint.ui.todo.MenuLine
+import io.github.dl4p1n.waypoint.ui.todo.TodoTags
+import io.github.dl4p1n.waypoint.ui.todo.WhatIsThisLines
+import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.ui.todo.TodoViewModel
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -121,6 +125,8 @@ private val CHIP_WIDTH = 26.dp
 class WeekActions(
   val itemMenu: @Composable (Item, @Composable (open: () -> Unit) -> Unit) -> Unit = { _, trigger -> trigger {} },
   val setDone: (StoredOccurrence, Boolean) -> Unit = { _, _ -> },
+  /** What is this?: the occurrence's whole series is a type from now on, or hidden (null). */
+  val correct: (StoredOccurrence, EventType?) -> Unit = { _, _ -> },
   val editEntry: (Long) -> Unit = {},
   val showUndated: () -> Unit = {},
 )
@@ -132,7 +138,16 @@ fun WeekScreen() {
   val nav = LocalAppNav.current
   val week = viewModel { WeekViewModel(app.repository.observeList(), app.schedule, now = { app.repository.now() }) }
   val todo =
-    viewModel { TodoViewModel(app.repository, app.settings, app.messages, filterStore = FilterRepository(app.database, TodoRepository.systemNow), lists = app.lists) }
+    viewModel {
+      TodoViewModel(
+        app.repository,
+        app.settings,
+        app.messages,
+        filterStore = FilterRepository(app.database, TodoRepository.systemNow),
+        lists = app.lists,
+        calendar = app.calendarHooks(),
+      )
+    }
   val view by week.state.collectAsStateWithLifecycle()
   val todoState by todo.state.collectAsStateWithLifecycle()
   LaunchedEffect(Unit) { app.schedule.refresh() }
@@ -140,6 +155,9 @@ fun WeekScreen() {
     view = view,
     now = app.repository.now(),
     bar = todoState.bar?.text,
+    barUndo = todoState.bar?.undo != null,
+    barAlso = todoState.bar?.also?.label,
+    onAlso = { todoState.bar?.let(todo::runAlso) },
     onCloseBar = todo::closeBar,
     onUndo = { todoState.bar?.let(todo::undo) },
     onPrevious = week::previous,
@@ -149,6 +167,7 @@ fun WeekScreen() {
       WeekActions(
         itemMenu = { item, trigger -> ItemMenu(item, todo, onEdit = { nav?.open(Edit(it.id)) }, trigger = trigger) },
         setDone = week::setDone,
+        correct = { occurrence, type -> todo.correct(occurrence.id, type) },
         editEntry = { nav?.open(ScheduleEntryKey(it)) },
         showUndated = { nav?.goTo(Route.Todo) },
       ),
@@ -161,6 +180,9 @@ fun WeekContent(
   view: WeekView?,
   now: LocalDateTime,
   bar: String? = null,
+  barUndo: Boolean = true,
+  barAlso: String? = null,
+  onAlso: () -> Unit = {},
   onCloseBar: () -> Unit = {},
   onUndo: () -> Unit = {},
   onPrevious: () -> Unit = {},
@@ -170,7 +192,7 @@ fun WeekContent(
 ) {
   PageScaffold(title = "Week") { padding ->
     Column(Modifier.fillMaxSize().padding(padding)) {
-      bar?.let { UndoBar(message = it, action = "Undo", onAction = onUndo, onClose = onCloseBar) }
+      bar?.let { UndoBar(message = it, action = if (barUndo) "Undo" else null, onAction = onUndo, onClose = onCloseBar, second = barAlso, onSecond = onAlso) }
       Row(Modifier.fillMaxWidth().padding(start = PageMargins.Start - 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         LinkButton(WeekLayout.PREVIOUS, onPrevious, Modifier.testTag(WeekTags.PREVIOUS))
         LinkButton(WeekLayout.THIS_WEEK, onThisWeek, Modifier.testTag(WeekTags.THIS_WEEK), enabled = view?.isThisWeek == false)
@@ -401,18 +423,45 @@ private fun More(chip: MoreChip, firstHour: Int, width: Dp, actions: WeekActions
 }
 
 /**
- * Opens the right menu from a block or strip card: To do's own row menu for a typed item, Mark done or Reopen for a
- * calendar deadline, exam, appointment or event, and Edit for a regular schedule entry. A class or shift from a
- * calendar has none, as on the PC.
+ * Opens the right menu from a block or strip card: To do's own row menu for a typed item, a calendar event's menu
+ * (Mark done or Reopen, but not for a class or shift, and What is this?), and Edit for a regular schedule entry.
  */
 @Composable
 private fun WithMenu(item: Item?, occurrence: StoredOccurrence?, entryId: Long?, actions: WeekActions, content: @Composable (open: () -> Unit) -> Unit) {
   when {
     item != null -> actions.itemMenu(item, content)
-    occurrence != null && occurrence.type != EventType.Class && occurrence.type != EventType.Shift ->
-      SmallMenu(if (occurrence.done) "Reopen" else "Mark done", { actions.setDone(occurrence, !occurrence.done) }, content)
+    occurrence != null -> CalendarMenu(occurrence, actions, content)
     entryId != null -> SmallMenu("Edit", { actions.editEntry(entryId) }, content)
     else -> content {}
+  }
+}
+
+@Composable
+private fun CalendarMenu(occurrence: StoredOccurrence, actions: WeekActions, content: @Composable (open: () -> Unit) -> Unit) {
+  var open by remember { mutableStateOf(false) }
+  var types by remember { mutableStateOf(false) }
+  val close = {
+    open = false
+    types = false
+  }
+  Box {
+    content { open = true }
+    WaypointMenu(expanded = open, onDismissRequest = close) {
+      if (types) {
+        WhatIsThisLines { type ->
+          close()
+          actions.correct(occurrence, type)
+        }
+        return@WaypointMenu
+      }
+      if (occurrence.type != EventType.Class && occurrence.type != EventType.Shift) {
+        WaypointMenuItem(if (occurrence.done) "Reopen" else "Mark done", onClick = {
+          close()
+          actions.setDone(occurrence, !occurrence.done)
+        })
+      }
+      MenuLine(CalendarCorrections.WHAT_IS_THIS, submenu = true, modifier = Modifier.testTag(TodoTags.WHAT_IS_THIS)) { types = true }
+    }
   }
 }
 

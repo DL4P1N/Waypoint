@@ -128,4 +128,24 @@ class MigrationTest {
     assertEquals(listOf("Made up vitamin"), MigrationTesting.rows(db, "SELECT title FROM items").map { it["title"] })
     db.close()
   }
+
+  @Test
+  fun version_13_adds_type_rules_ready_for_sync_and_keeps_calendar_occurrences() {
+    val db = MigrationTesting.upgrade(migrations, from = 12) { old ->
+      old.execSQL("INSERT INTO calendars (id, name, added_at, uid, changed_at) VALUES (1, 'Made-up family', '2026-12-09T09:00:00', 'c1', 't1')")
+      old.execSQL(
+        "INSERT INTO calendar_occurrences (calendar_id, event_uid, occurrence, title, all_day, date, type, guess, confidence, type_source, done) " +
+          "VALUES (1, 'made-up-1', '', 'Made up quiz', 0, '2026-12-11', 'Exam', 'Exam', 80, 'guess', 1)"
+      )
+    }
+    Sync.installTriggers(db)
+    val occurrence = MigrationTesting.rows(db, "SELECT title, done, hidden, matched_item_id, match_source FROM calendar_occurrences").single()
+    assertEquals(mapOf("title" to "Made up quiz", "done" to "1", "hidden" to "0", "matched_item_id" to null, "match_source" to null), occurrence)
+    db.execSQL("INSERT INTO calendar_type_rules (calendar_id, scope, key, type, created_at) VALUES (1, 'series', 'made-up-1', 'Class', '2026-12-09T10:00:00')")
+    val rule = MigrationTesting.rows(db, "SELECT hidden, uid, changed_at FROM calendar_type_rules").single()
+    assertEquals("0", rule["hidden"])
+    assertTrue(uuid.matches(rule["uid"]!!))
+    assertTrue(utc.matches(rule["changed_at"]!!))
+    db.close()
+  }
 }

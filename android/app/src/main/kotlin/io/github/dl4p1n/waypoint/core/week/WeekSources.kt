@@ -32,9 +32,12 @@ object WeekSources {
     val last = days.last()
     fun inWeek(date: LocalDate?) = date != null && !date.isBefore(start) && !date.isAfter(last)
 
+    // A hidden series isn't shown, and an event the user also typed in shows as the typed item (plan 2.5).
+    val shownOccurrences = occurrences.filter { !it.hidden && !it.shownAsItem }
     val byId = occurrences.associateBy { it.id }
-    val commitmentEntries = WeekLayout.commitmentEntries(days.flatMap { commitments.on(it) }, zone, byId)
-    val (calendarBlocks, calendarStrip) = WeekLayout.calendarEntries(occurrences, zone)
+    val commitmentEntries =
+      WeekLayout.commitmentEntries(days.flatMap { commitments.on(it) }, zone, byId).filter { it.occurrence?.let { o -> o.hidden || o.shownAsItem } != true }
+    val (calendarBlocks, calendarStrip) = WeekLayout.calendarEntries(shownOccurrences, zone)
     val tops = items.filter { it.parentItemId == null && !it.canceled && it.kind != ItemKind.Shopping }
     val itemEntries = tops.mapNotNull { WeekLayout.itemEntry(it) }
     val itemStrip = tops.mapNotNull { WeekLayout.itemStrip(it) }

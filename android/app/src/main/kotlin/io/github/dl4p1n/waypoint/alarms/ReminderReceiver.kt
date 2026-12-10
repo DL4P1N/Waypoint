@@ -22,6 +22,10 @@ class ReminderReceiver : BroadcastReceiver() {
           app.catchUp()
           return@launch
         }
+        if (action == ACTION_CALENDAR_GOT_IT) {
+          intent.getStringExtra(EXTRA_CALENDAR_GROUP)?.let(app.notifier::cancelCalendarReminder)
+          return@launch
+        }
         val card = CardIntents.read(intent) ?: return@launch
         if (action == ACTION_DISMISSED) {
           app.cards.dismissed(card)
@@ -46,6 +50,10 @@ class ReminderReceiver : BroadcastReceiver() {
     const val ACTION_TOOK_IT = "io.github.dl4p1n.waypoint.action.TOOK_IT"
     const val ACTION_STILL_WAITING = "io.github.dl4p1n.waypoint.action.STILL_WAITING"
     const val ACTION_DISMISSED = "io.github.dl4p1n.waypoint.action.DISMISSED"
+
+    /** Got it on a calendar exam's or appointment's reminder: it just goes. */
+    const val ACTION_CALENDAR_GOT_IT = "io.github.dl4p1n.waypoint.action.CALENDAR_GOT_IT"
+    const val EXTRA_CALENDAR_GROUP = "calendar_group"
 
     private val buttons =
       mapOf(

@@ -4,7 +4,19 @@ import androidx.room.withTransaction
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.calendar.CalendarFetcher
 import io.github.dl4p1n.waypoint.core.calendar.CalendarInfo
+import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.core.calendar.CalendarLinks
+import io.github.dl4p1n.waypoint.core.calendar.CalendarMatching
+import io.github.dl4p1n.waypoint.core.calendar.CalendarReminder
+import io.github.dl4p1n.waypoint.core.calendar.CalendarReminders
+import io.github.dl4p1n.waypoint.core.calendar.EventType
+import io.github.dl4p1n.waypoint.core.calendar.HiddenSeries
+import io.github.dl4p1n.waypoint.core.calendar.MatchEvent
+import io.github.dl4p1n.waypoint.core.calendar.MatchItem
+import io.github.dl4p1n.waypoint.core.calendar.TypeRuleScope
+import io.github.dl4p1n.waypoint.core.calendar.UnsureRow
+import io.github.dl4p1n.waypoint.core.calendar.UnsureSeries
+import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTyping
 import io.github.dl4p1n.waypoint.core.calendar.Commitments
 import io.github.dl4p1n.waypoint.core.calendar.EventGuesser
@@ -25,7 +37,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -36,8 +50,14 @@ import kotlinx.coroutines.withContext
 /** A calendar as Settings lists it: its name, its host (never the link), and how the last read went. */
 data class CalendarRow(val info: CalendarInfo, val status: String)
 
-/** What a change said, with Undo when it can be taken back. */
-class ScheduleReply(val text: String, val undo: (suspend () -> Unit)? = null, val ok: Boolean = true)
+/**
+ * What a change said, with Undo when it can be taken back, and [also] when the same change can go further (a
+ * correction's "Also for 2 like it").
+ */
+class ScheduleReply(val text: String, val undo: (suspend () -> Unit)? = null, val ok: Boolean = true, val also: AlsoAction? = null)
+
+/** A second action on a reply's bar, which says what it did in a reply of its own. */
+class AlsoAction(val label: String, val run: suspend () -> ScheduleReply)
 
 /**
  * The regular schedule and the calendar links: adding and deleting them, reading the links with the PC's rules, and
@@ -51,11 +71,20 @@ class ScheduleRepository(
   zones: () -> WindowsZones,
   private val clock: () -> Instant = Instant::now,
   private val zone: () -> ZoneId = ZoneId::systemDefault,
+  /** Where a calendar is read again after a correction, so the reply comes at once. Null reads it before replying. */
+  private val background: CoroutineScope? = null,
+  /** Done or open again on a typed item, for Done on a calendar event that shows as one (plan 2.5). */
+  private val itemDone: suspend (itemId: Long, done: Boolean) -> Unit = { _, _ -> },
 ) : ScheduleSource {
   private val rules by lazy(rules)
   private val parser by lazy { IcsParser(this.rules, zones()) }
   private val guesser by lazy { EventGuesser(this.rules) }
+  private val matching by lazy { CalendarMatching(guesser) }
   private val reading = Mutex()
+  private val matchingLock = Mutex()
+
+  /** The guesser's threshold: a guess under it is unsure (Check these). */
+  val threshold: Int get() = rules.threshold
 
   private fun nowLocal(): LocalDateTime = LocalDateTime.ofInstant(clock(), zone())
 
@@ -169,6 +198,7 @@ class ScheduleRepository(
     links.save(uid, link)
     val found = store(db.calendars().find(id)!!.toInfo(), read)
     db.calendars().saveRead(CalendarReadEntity.of(id, fetched.state, found, read.partialRepeats, now))
+    matchTypedItems()
     return ScheduleReply(added(name, found))
   }
 
@@ -208,6 +238,7 @@ class ScheduleRepository(
         }
         db.calendars().saveRead(CalendarReadEntity.of(calendar.id, fetched.state, found, partial, now))
       }
+      if (count > 0) matchTypedItems()
       count
     }
 
@@ -217,7 +248,8 @@ class ScheduleRepository(
    * history isn't rewritten. Returns how many there are now.
    */
   private suspend fun store(calendar: CalendarInfo, read: io.github.dl4p1n.waypoint.core.calendar.IcsRead): Int {
-    val typed = CalendarTyping.type(read.occurrences, calendar.forGuesser(), zone(), guesser)
+    val userRules = db.typeRules().liveFor(calendar.id).mapNotNull { it.toRule() }
+    val typed = CalendarTyping.type(read.occurrences, calendar.forGuesser(), zone(), guesser, userRules)
     val windowStart = LocalDate.ofInstant(clock().minus(Duration.ofDays(IcsParser.WINDOW_DAYS_BEFORE)), zone())
     db.withTransaction {
       val dao = db.calendars()
@@ -245,12 +277,13 @@ class ScheduleRepository(
             guess = t.guess.name,
             confidence = t.confidence,
             typeSource = t.source.name.lowercase(),
+            hidden = t.hidden,
           )
         val old = existing[o.uid to o.occurrence]
         if (old == null) inserts += row
         else {
           keep += old.id
-          val changed = row.copy(id = old.id, done = old.done, doneAt = old.doneAt)
+          val changed = row.copy(id = old.id, done = old.done, doneAt = old.doneAt, matchedItemId = old.matchedItemId, matchSource = old.matchSource)
           if (changed != old) updates += changed
         }
       }
@@ -285,6 +318,8 @@ class ScheduleRepository(
 
   suspend fun setDone(occurrenceId: Long, done: Boolean) {
     db.calendars().setDone(occurrenceId, done, if (done) moment() else null)
+    // Done on either side of a match marks both.
+    db.calendars().occurrence(occurrenceId)?.takeIf { it.matchSource == OccurrenceEntity.MATCH_AUTO }?.matchedItemId?.let { itemDone(it, done) }
   }
 
   /**
@@ -312,5 +347,259 @@ class ScheduleRepository(
   fun commitments(entries: List<ScheduleEntry>, calendars: List<CalendarInfo>, occurrences: List<StoredOccurrence>, zone: ZoneId = zone()): Commitments {
     val byId = calendars.associateBy { it.id }
     return Commitments(entries, occurrences.mapNotNull { it.toCommitment(zone, byId[it.calendarId]) }, zone, rules)
+  }
+
+  // Corrections (docs/general-calendar-plan.md 3.4).
+
+  private fun stem(title: String) = guesser.titleStem(title)
+
+  /** What is this?: every occurrence of [occurrenceId]'s series is [type] from now on, or hidden when [type] is null. */
+  suspend fun correct(occurrenceId: Long, type: EventType?): ScheduleReply {
+    val o = db.calendars().occurrence(occurrenceId) ?: return ScheduleReply("", ok = false)
+    return correct(o.calendarId, o.eventUid, o.title, type)
+  }
+
+  /** The same from Check these, for one series of a calendar. */
+  suspend fun correctSeries(calendarId: Long, eventUid: String, type: EventType?): ScheduleReply {
+    val o = db.calendars().occurrencesOf(calendarId).firstOrNull { it.eventUid == eventUid } ?: return ScheduleReply("", ok = false)
+    return correct(calendarId, eventUid, o.title, type)
+  }
+
+  private suspend fun correct(calendarId: Long, eventUid: String, title: String, type: EventType?): ScheduleReply {
+    val before = db.calendars().occurrencesOf(calendarId)
+    val undoRule = saveRule(calendarId, TypeRuleScope.Series, eventUid, type, title)
+    applyNow(calendarId)
+    afterChange()
+    val text = if (type == null) CalendarCorrections.hid(title) else CalendarCorrections.typed(title, type)
+    val undo: suspend () -> Unit = {
+      undoRule()
+      restore(before)
+      afterChange()
+    }
+    val like = CalendarCorrections.likeIt(before.map { it.toTyping() }, eventUid, ::stem)
+    val also = if (like > 0) AlsoAction(CalendarCorrections.alsoFor(like)) { alsoLikeIt(calendarId, stem(title), title, type, like) } else null
+    return ScheduleReply(text, undo, also = also)
+  }
+
+  /** Also for N like it: a title rule, so every series with the same title stem is [type] too, or hidden. */
+  private suspend fun alsoLikeIt(calendarId: Long, stem: String, title: String, type: EventType?, count: Int): ScheduleReply {
+    val before = db.calendars().occurrencesOf(calendarId)
+    val undoRule = saveRule(calendarId, TypeRuleScope.Title, stem, type, title)
+    applyNow(calendarId)
+    afterChange()
+    val text = if (type == null) CalendarCorrections.moreHid(count) else CalendarCorrections.moreTyped(count, type)
+    return ScheduleReply(text, undo = {
+      undoRule()
+      restore(before)
+      afterChange()
+    })
+  }
+
+  /**
+   * Saves a rule for [type], or one that hides when [type] is null, and gives what puts the rule back as it was. A
+   * rule that's there already is changed, so two devices' corrections of one series stay one rule.
+   */
+  private suspend fun saveRule(calendarId: Long, scope: TypeRuleScope, key: String, type: EventType?, title: String): suspend () -> Unit {
+    val dao = db.typeRules()
+    val name = TypeRuleEntity.scopeOf(scope)
+    val previous = dao.find(calendarId, name, key)
+    if (previous == null) {
+      val id =
+        dao.insert(
+          TypeRuleEntity(calendarId = calendarId, scope = name, key = key, type = type?.name, hidden = type == null, title = title, createdAt = moment())
+        )
+      return { dao.find(id)?.let { dao.update(it.copy(removedAt = moment(), changedAt = "")) } }
+    }
+    val wasLive = previous.removedAt == null
+    dao.update(
+      previous.copy(
+        type = type?.name ?: previous.type.takeIf { wasLive },
+        hidden = type == null,
+        remindBefore = previous.remindBefore.takeIf { wasLive },
+        title = title,
+        removedAt = null,
+        changedAt = "",
+      )
+    )
+    return { dao.find(previous.id)?.let { now -> dao.update(previous.copy(uid = now.uid, changedAt = "")) } }
+  }
+
+  /** Puts rows back as they were typed in [rows], for Undo. */
+  private suspend fun restore(rows: List<OccurrenceEntity>) {
+    val now = db.calendars().occurrencesOf(rows.firstOrNull()?.calendarId ?: return).associateBy { it.id }
+    val back = rows.mapNotNull { old -> now[old.id]?.let { current -> current.withTyping(old.toTyping()).takeIf { it != current } } }
+    if (back.isNotEmpty()) db.calendars().updateOccurrences(back)
+  }
+
+  /** Applies a calendar's live rules to the occurrences it has, straight away, as the next read would. */
+  suspend fun applyNow(calendarId: Long) {
+    val live = db.typeRules().liveFor(calendarId).mapNotNull { it.toRule() }
+    db.withTransaction {
+      val rows = db.calendars().occurrencesOf(calendarId)
+      val typed = CalendarCorrections.apply(rows.map { it.toTyping() }, live, ::stem, rules.userRules)
+      val changed = rows.zip(typed).mapNotNull { (row, t) -> row.withTyping(t).takeIf { it != row } }
+      if (changed.isNotEmpty()) db.calendars().updateOccurrences(changed)
+    }
+  }
+
+  /** Reads a calendar again from scratch, with what was read last forgotten, so its typing is worked out again. */
+  suspend fun readAgain(calendarId: Long) {
+    db.calendars().forgetRead(calendarId)
+    val run: suspend () -> Unit = {
+      runCatching { refresh(force = true, only = calendarId) }
+      afterChange()
+    }
+    val scope = background
+    if (scope != null) scope.launch { run() } else run()
+  }
+
+  /** Something that changes reminders or Time to leave happened: the alarm follows. */
+  var afterChange: suspend () -> Unit = {}
+
+  /**
+   * Sync wrote rows from the PC (table/uid keys). Rules that came for a calendar apply straight away, and a calendar
+   * that changed (its Usually, say) or got rules is read again in full.
+   */
+  suspend fun afterSync(written: List<String>) {
+    val calendars = mutableSetOf<Long>()
+    for (key in written) {
+      val table = key.substringBefore('/')
+      val uid = key.substringAfter('/')
+      when (table) {
+        "calendar_type_rules" -> db.typeRules().findByUid(uid)?.let { calendars += it.calendarId }
+        "calendars" -> db.calendars().findByUid(uid)?.takeIf { it.removedAt == null }?.let { calendars += it.id }
+      }
+    }
+    for (id in calendars) {
+      applyNow(id)
+      readAgain(id)
+    }
+  }
+
+  /** Check these: series Waypoint wasn't sure about, one line each. */
+  fun observeUnsure(): Flow<List<UnsureSeries>> {
+    val today = LocalDateTime.ofInstant(clock(), zone()).toLocalDate()
+    return combine(db.calendars().observeUnsure(threshold, today.toString()), db.calendars().observeActive()) { rows, calendars ->
+      val names = calendars.associate { it.id to it.name }
+      CalendarCorrections.unsure(
+        rows.mapNotNull { o ->
+          val name = names[o.calendarId] ?: return@mapNotNull null
+          val stored = o.toStored()
+          val last = stored.days().last()
+          UnsureRow(o.calendarId, name, o.eventUid, o.title, last, stored.guess, o.confidence, stored.typeSource, o.hidden)
+        },
+        today,
+        threshold,
+      )
+    }
+  }
+
+  /** Hidden: each live hidden rule of a calendar in use, by the title the user saw. */
+  fun observeHidden(): Flow<List<HiddenSeries>> =
+    combine(db.typeRules().observeHidden(), db.calendars().observeActive()) { rules, calendars -> rules to calendars.associate { it.id to it.name } }
+      .map { (rules, names) ->
+        rules.mapNotNull { rule ->
+          val name = names[rule.calendarId] ?: return@mapNotNull null
+          HiddenSeries(rule.id, rule.calendarId, ruleTitle(rule), name)
+        }
+      }
+
+  private suspend fun ruleTitle(rule: TypeRuleEntity): String {
+    rule.title?.takeIf { it.isNotBlank() }?.let { return it }
+    val rows = db.calendars().occurrencesOf(rule.calendarId)
+    val row = if (rule.scope == TypeRuleEntity.SERIES) rows.firstOrNull { it.eventUid == rule.key } else rows.firstOrNull { stem(it.title) == rule.key }
+    return row?.title ?: rule.key
+  }
+
+  /** Show again: the series shows once more, and its calendar is read again. A rule left with nothing to do goes. */
+  suspend fun showAgain(ruleId: Long): ScheduleReply {
+    val dao = db.typeRules()
+    val rule = dao.find(ruleId) ?: return ScheduleReply("", ok = false)
+    val title = ruleTitle(rule)
+    if (rule.type == null && rule.remindBefore == null) dao.update(rule.copy(hidden = false, removedAt = moment(), changedAt = ""))
+    else dao.update(rule.copy(hidden = false, changedAt = ""))
+    applyNow(rule.calendarId)
+    afterChange()
+    readAgain(rule.calendarId)
+    return ScheduleReply(CalendarCorrections.showsAgain(title))
+  }
+
+  // A calendar's own options.
+
+  /**
+   * Saves Usually, Minutes to get there, Reminders and Time to leave for one calendar. A new Usually type has the
+   * calendar read again, so its events are typed again.
+   */
+  suspend fun saveOptions(calendarId: Long, usually: EventType?, travelText: String, reminders: Boolean, leaveAlerts: Boolean): ScheduleReply {
+    val travel = CalendarCorrections.travel(travelText) ?: return ScheduleReply(CalendarCorrections.TRAVEL_PROBLEM, ok = false)
+    val row = db.calendars().find(calendarId) ?: return ScheduleReply("", ok = false)
+    val changed = row.copy(usually = usually?.name, travelMinutes = travel, reminders = reminders, leaveAlerts = leaveAlerts)
+    if (changed != row) db.calendars().update(changed.copy(changedAt = ""))
+    afterChange()
+    if (row.usually != changed.usually) readAgain(calendarId)
+    return ScheduleReply(CalendarCorrections.saved(row.name))
+  }
+
+  // Typed items and calendar events that are the same (plan 2.5).
+
+  /** The typed items that stand in for a calendar event, for Not the same in their menu. */
+  fun observeMatchedItems(): Flow<Set<Long>> = db.calendars().observeMatchedItems().map { it.toSet() }
+
+  /**
+   * Matches open typed items to calendar events they're the same as, so To do and Week show one row: the typed one.
+   * A match whose item went (deleted or canceled) is let go, and Done on the typed item marks the event too. Run
+   * after each read and whenever the items change.
+   */
+  suspend fun matchTypedItems() {
+    matchingLock.withLock {
+      val dao = db.calendars()
+      val matched = dao.matched()
+      if (matched.isNotEmpty()) {
+        val states = matched.mapNotNull { it.matchedItemId }.distinct().chunked(500).flatMap { dao.itemStates(it) }.associateBy { it.id }
+        for (o in matched) {
+          val state = o.matchedItemId?.let { states[it] }
+          if (state == null || state.canceled) dao.clearMatch(o.id)
+          else if (state.done != o.done) dao.setDone(o.id, state.done, if (state.done) moment() else null)
+        }
+      }
+      val today = LocalDateTime.ofInstant(clock(), zone()).toLocalDate()
+      val from = today.minusDays(CalendarMatching.MATCH_DAYS_BACK).toString()
+      val items =
+        dao.openItems(from).mapNotNull { row ->
+          val kind = ItemKind.entries.firstOrNull { it.name == row.kind } ?: return@mapNotNull null
+          MatchItem(row.id, kind, row.title, LocalDate.parse(row.dueDate), Formats.readTime(row.dueTime))
+        }
+      if (items.isEmpty()) return@withLock
+      val zone = zone()
+      val events =
+        dao.matchable(from).mapNotNull { o ->
+          val type = EventType.entries.firstOrNull { it.name == o.type } ?: return@mapNotNull null
+          val start = o.startAt?.let { Instant.parse(it).atZone(zone) }
+          MatchEvent(o.id, type, o.title, start?.toLocalDate() ?: LocalDate.parse(o.date), start?.toLocalTime())
+        }
+      for ((eventId, itemId) in matching.match(items, events)) dao.setMatch(eventId, itemId)
+    }
+  }
+
+  /** Not the same: the typed item and the calendar event show on their own, for good. Null when they weren't matched. */
+  suspend fun notTheSame(itemId: Long, title: String): ScheduleReply? {
+    if (db.calendars().refuseMatch(itemId) == 0) return null
+    afterChange()
+    return ScheduleReply(CalendarCorrections.notTheSame(title))
+  }
+
+  // Reminders by type (plan 2.7).
+
+  /** Every calendar reminder from yesterday to two weeks ahead, past ones too, for the alarm and the notifications. */
+  suspend fun remindersNow(zone: ZoneId = zone()): List<CalendarReminder> {
+    val today = LocalDateTime.ofInstant(clock(), zone).toLocalDate()
+    val occurrences = db.calendars().occurrencesBetween(today.minusDays(1).toString(), today.plusDays(REMINDER_DAYS_AHEAD).toString()).map { it.toStored() }
+    val calendars = db.calendars().active().associate { it.id to it.toInfo() }
+    return CalendarReminders.planAll(occurrences, calendars, zone, threshold)
+  }
+
+  companion object {
+    /** How far ahead reminders for calendar events are worked out, as on the PC. */
+    const val REMINDER_DAYS_AHEAD = 15L
   }
 }

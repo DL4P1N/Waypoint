@@ -7,6 +7,8 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.dl4p1n.waypoint.data.calendar.CalendarDao
 import io.github.dl4p1n.waypoint.data.calendar.CalendarEntity
+import io.github.dl4p1n.waypoint.data.calendar.TypeRuleDao
+import io.github.dl4p1n.waypoint.data.calendar.TypeRuleEntity
 import io.github.dl4p1n.waypoint.data.calendar.CalendarReadEntity
 import io.github.dl4p1n.waypoint.data.calendar.OccurrenceEntity
 import io.github.dl4p1n.waypoint.data.calendar.RegularEntryEntity
@@ -87,6 +89,7 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
       CalendarReadEntity::class,
       OccurrenceEntity::class,
       RegularEntryEntity::class,
+      TypeRuleEntity::class,
       ExpenseEntity::class,
       BudgetCategoryEntity::class,
       BudgetAccountEntity::class,
@@ -158,10 +161,12 @@ abstract class WaypointDatabase : RoomDatabase() {
 
   abstract fun regularSchedule(): RegularScheduleDao
 
+  abstract fun typeRules(): TypeRuleDao
+
   abstract fun budget(): BudgetDao
 
   companion object {
-    const val VERSION = 12
+    const val VERSION = 13
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =

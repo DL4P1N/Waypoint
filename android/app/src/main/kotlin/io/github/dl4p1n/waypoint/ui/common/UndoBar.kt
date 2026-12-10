@@ -1,6 +1,8 @@
 package io.github.dl4p1n.waypoint.ui.common
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +32,7 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 object UndoBarTags {
   const val BAR = "undo-bar"
   const val CLOSE = "undo-bar-close"
+  const val SECOND = "undo-bar-second"
 }
 
 /**
@@ -53,9 +56,20 @@ fun UndoBar(data: SnackbarData, modifier: Modifier = Modifier) {
   )
 }
 
-/** The bar on its own, for a page that shows it somewhere other than a Scaffold's host. */
+/**
+ * The bar on its own, for a page that shows it somewhere other than a Scaffold's host. A [second] action, such as a
+ * correction's "Also for 2 like it", puts the buttons on a line of their own under the message.
+ */
 @Composable
-fun UndoBar(message: String, action: String?, onAction: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun UndoBar(
+  message: String,
+  action: String?,
+  onAction: () -> Unit,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+  second: String? = null,
+  onSecond: () -> Unit = {},
+) {
   val colors = WaypointTheme.colors
   Surface(
     color = colors.surface,
@@ -63,19 +77,27 @@ fun UndoBar(message: String, action: String?, onAction: () -> Unit, onClose: () 
     shape = RectangleShape,
     modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).border(1.dp, colors.rule).testTag(UndoBarTags.BAR),
   ) {
-    Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text(
-        message,
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.weight(1f).padding(end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-      )
-      if (action != null) SecondaryButton(action, onAction)
-      IconButton(
-        onClick = onClose,
-        colors = IconButtonDefaults.iconButtonColors(contentColor = colors.secondaryText),
-        modifier = Modifier.testTag(UndoBarTags.CLOSE),
-      ) {
-        Icon(painterResource(R.drawable.ic_dismiss), contentDescription = "Close", modifier = Modifier.size(20.dp))
+    Column {
+      Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          message,
+          style = MaterialTheme.typography.bodyMedium,
+          modifier = Modifier.weight(1f).padding(end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (action != null && second == null) SecondaryButton(action, onAction)
+        IconButton(
+          onClick = onClose,
+          colors = IconButtonDefaults.iconButtonColors(contentColor = colors.secondaryText),
+          modifier = Modifier.testTag(UndoBarTags.CLOSE),
+        ) {
+          Icon(painterResource(R.drawable.ic_dismiss), contentDescription = "Close", modifier = Modifier.size(20.dp))
+        }
+      }
+      if (second != null) {
+        Row(Modifier.padding(start = 16.dp, end = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          if (action != null) SecondaryButton(action, onAction)
+          SecondaryButton(second, onSecond, modifier = Modifier.testTag(UndoBarTags.SECOND))
+        }
       }
     }
   }

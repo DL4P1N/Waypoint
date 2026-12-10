@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.github.dl4p1n.waypoint.MainActivity
 import io.github.dl4p1n.waypoint.R
+import io.github.dl4p1n.waypoint.core.calendar.CalendarReminder
 import io.github.dl4p1n.waypoint.core.cards.CardButton
 import io.github.dl4p1n.waypoint.core.cards.CardRules
 import io.github.dl4p1n.waypoint.core.session.SessionPrompt
@@ -190,6 +191,40 @@ class ReminderNotifier(
       // Notifications were turned off just now.
     }
   }
+
+  /**
+   * A calendar event's reminder by its type (plan 2.7): its title and what's coming, with Got it for an exam or an
+   * appointment. A later reminder for the same event replaces an earlier one.
+   */
+  fun calendarReminder(reminder: CalendarReminder) {
+    if (!allowed()) return
+    val builder =
+      NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle(reminder.title)
+        .setContentText(reminder.text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(reminder.text))
+        .setContentIntent(openApp())
+        .setAutoCancel(true)
+    if (reminder.gotIt) {
+      val intent =
+        Intent(context, ReminderReceiver::class.java)
+          .setAction(ReminderReceiver.ACTION_CALENDAR_GOT_IT)
+          .putExtra(ReminderReceiver.EXTRA_CALENDAR_GROUP, reminder.group)
+      val pending = PendingIntent.getBroadcast(context, calendarNotification(reminder.group), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+      builder.addAction(0, "Got it", pending)
+    }
+    try {
+      manager.notify(calendarNotification(reminder.group), builder.build())
+    } catch (_: SecurityException) {
+      // Notifications were turned off just now.
+    }
+  }
+
+  fun cancelCalendarReminder(group: String) = manager.cancel(calendarNotification(group))
+
+  /** One notification per calendar event, below every item's id and apart from Time to leave's. */
+  private fun calendarNotification(group: String): Int = -1 - (("remind:" + group).hashCode() and 0x3FFFFFFF)
 
   /** One notification per commitment: below every item's id, and apart from the session check-in. */
   private fun leaveNotification(key: String): Int = -1 - (key.substringBeforeLast('/').hashCode() and 0x3FFFFFFF)
