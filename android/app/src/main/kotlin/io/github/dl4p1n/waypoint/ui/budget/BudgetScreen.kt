@@ -3,6 +3,8 @@ package io.github.dl4p1n.waypoint.ui.budget
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -78,6 +80,7 @@ object BudgetTags {
   const val SAFE = "budget-safe"
   const val SEARCH = "budget-search"
   const val AFFORD = "budget-afford"
+  const val IMPORT = "budget-import"
 
   fun section(section: BudgetSection) = "budget-section-${section.name}"
 
@@ -91,6 +94,9 @@ object BudgetTags {
 
   fun waitMore(id: Long) = "budget-wait-more-$id"
 }
+
+/** The + menu's bank file import, in the PC's words (its Budget page's button and tray menu). */
+const val IMPORT_LABEL = "Import card or bank CSV..."
 
 /** A purchase Find anywhere opened: Purchases in its month, with its category open. */
 @Serializable data class BudgetPurchase(val id: Long) : NavKey
@@ -121,6 +127,8 @@ fun BudgetRoute(viewModel: BudgetViewModel) {
   var adding by remember { mutableStateOf(false) }
   val forms = BudgetForms(state, viewModel)
   val actions = BudgetActions(viewModel, forms, open = { form = it })
+  val resolver = LocalContext.current.applicationContext.contentResolver
+  val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> viewModel.importFiles(uris, resolver) }
 
   PageScaffold(
     title = state.section.title,
@@ -140,6 +148,12 @@ fun BudgetRoute(viewModel: BudgetViewModel) {
               form = forms.open(choice)
             }, modifier = Modifier.testTag(BudgetTags.addChoice(choice)))
           }
+          WaypointMenuDivider()
+          WaypointMenuItem(IMPORT_LABEL, onClick = {
+            adding = false
+            // Android's own file picker: no storage permission, and only the files picked are read.
+            importer.launch(arrayOf("text/csv", "text/*"))
+          }, modifier = Modifier.testTag(BudgetTags.IMPORT))
         }
       }
     },
