@@ -45,8 +45,6 @@ object SyncWords {
 
   fun synced(pc: String, at: LocalTime) = "Synced with $pc at ${time(at)}."
 
-  fun syncedThroughServer(at: LocalTime) = "Synced through your server at ${time(at)}."
-
   fun clocksApart(pc: String, minutes: Long) =
     "This phone's clock and $pc's are $minutes ${if (minutes == 1L) "minute" else "minutes"} apart. Sync still works, but which change is newest may come out wrong until they agree. Turn on Set time automatically on both."
 

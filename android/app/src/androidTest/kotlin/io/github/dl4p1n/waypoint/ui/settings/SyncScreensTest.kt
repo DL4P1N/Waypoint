@@ -41,13 +41,13 @@ class SyncScreensTest {
     compose.setContent { WaypointTheme { SyncSectionContent(shown, zone, onPair, onStop) } }
   }
 
-  private fun paired(problem: String? = null, syncedAt: Long? = quarterPastThree, server: Boolean = false, clockNote: Long? = null) =
-    SyncStatus(PairState.PAIRED, "Desk PC", syncedAt, server, problem, clockNote)
+  private fun paired(problem: String? = null, syncedAt: Long? = quarterPastThree, clockNote: Long? = null) =
+    SyncStatus(PairState.PAIRED, "Desk PC", syncedAt, problem, clockNote)
 
   @Test
   fun off_says_everything_stays_here_and_offers_pairing() {
     var asked = 0
-    section(SyncStatus(PairState.UNPAIRED, null, null, false, null, null), onPair = { asked++ })
+    section(SyncStatus(PairState.UNPAIRED, null, null, null, null), onPair = { asked++ })
     compose.onNodeWithText(SyncWords.SECTION).assertExists()
     compose.onNodeWithText("Sync is off. Everything stays on this phone.").assertExists()
     compose.onNodeWithText("Pair with your PC").performClick()
@@ -56,14 +56,14 @@ class SyncScreensTest {
 
   @Test
   fun a_restored_phone_asks_to_pair_again() {
-    section(SyncStatus(PairState.RESTORED, "Desk PC", null, false, "restored", null))
+    section(SyncStatus(PairState.RESTORED, "Desk PC", null, "restored", null))
     compose.onNodeWithText("This phone was restored from a backup, so pair it with your PC again.").assertExists()
     compose.onNodeWithTag(SyncTags.PAIR).assertExists()
   }
 
   @Test
   fun a_removed_phone_says_so() {
-    section(SyncStatus(PairState.UNPAIRED, null, null, false, "removed", null))
+    section(SyncStatus(PairState.UNPAIRED, null, null, "removed", null))
     compose.onNodeWithText("This phone was removed on your PC. Pair it again to sync.").assertExists()
   }
 
@@ -72,12 +72,6 @@ class SyncScreensTest {
     section(paired())
     compose.onNodeWithText("Synced with Desk PC at 3:15 PM.").assertExists()
     compose.onNodeWithText("Stop syncing with Desk PC").assertExists()
-  }
-
-  @Test
-  fun through_the_server() {
-    section(paired(server = true))
-    compose.onNodeWithText("Synced through your server at 3:15 PM.").assertExists()
   }
 
   @Test

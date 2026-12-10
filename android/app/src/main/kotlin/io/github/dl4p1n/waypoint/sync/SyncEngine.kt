@@ -30,7 +30,6 @@ data class SyncStatus(
   val state: PairState,
   val pcName: String?,
   val syncedAt: Long?,
-  val throughServer: Boolean,
   val problem: String?,
   val clockNote: Long?,
   val busy: Boolean = false,
@@ -75,7 +74,7 @@ class SyncEngine(
 ) {
   private val lock = Mutex()
   private val client get() = SyncClient(data.store, now, app, log = { Log.w("WaypointSync", it) })
-  private val _status = MutableStateFlow(SyncStatus(PairState.UNPAIRED, null, null, false, null, null))
+  private val _status = MutableStateFlow(SyncStatus(PairState.UNPAIRED, null, null, null, null))
   val status: StateFlow<SyncStatus> = _status
 
   /** Works out where the phone stands, and says so. Reads files and the database, so call it off the main thread. */
@@ -86,7 +85,6 @@ class SyncEngine(
         state = state,
         pcName = identity.peerName,
         syncedAt = identity.syncedAt.takeIf { state == PairState.PAIRED },
-        throughServer = identity.syncedWith != null && identity.syncedWith != identity.peer,
         problem = if (state == PairState.RESTORED) "restored" else identity.problem,
         clockNote = identity.clockNote.takeIf { state == PairState.PAIRED },
         busy = _status.value.busy,
@@ -112,7 +110,7 @@ class SyncEngine(
     return PairState.UNPAIRED
   }
 
-  /** One sync with the PC, or the server when the PC can't be reached. Does nothing unless the phone is paired. */
+  /** One sync with the PC. Does nothing unless the phone is paired. */
   suspend fun syncNow(): SyncStatus =
     lock.withLock {
       if (pairState() != PairState.PAIRED) return@withLock refresh()

@@ -129,7 +129,7 @@ fun pairedLine(status: SyncStatus, pc: String, zone: ZoneId): String {
   status.problem?.let { return SyncProblems.words(it, pc) }
   val at = status.syncedAt ?: return SyncWords.paired(pc)
   val time = LocalTime.ofInstant(Instant.ofEpochMilli(at), zone)
-  return if (status.throughServer) SyncWords.syncedThroughServer(time) else SyncWords.synced(pc, time)
+  return SyncWords.synced(pc, time)
 }
 
 @Composable

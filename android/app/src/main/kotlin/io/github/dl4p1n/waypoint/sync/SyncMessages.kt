@@ -36,7 +36,7 @@ data class Member(
 data class Members(val version: Int, val admin: String, val devices: List<Member>) {
   fun find(id: String): Member? = devices.firstOrNull { it.id == id }
 
-  /** The listeners this phone can sync with: every PC or server that isn't removed. The admin comes first. */
+  /** The listeners this phone can sync with: every PC that isn't removed. The admin comes first. */
   val listeners: List<Member> get() = devices.filter { !it.removed && it.kind != "phone" }.sortedBy { if (it.id == admin) 0 else 1 }
 
   fun toJson(): JsonObject = buildJsonObject {

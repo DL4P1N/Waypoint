@@ -77,7 +77,7 @@ class NearbyAccessTest {
       NearbyNote(n.state, n.allow, n.openSettings)
     }
 
-  private fun paired(problem: String?) = SyncStatus(PairState.PAIRED, "Desk PC", null, false, problem, null)
+  private fun paired(problem: String?) = SyncStatus(PairState.PAIRED, "Desk PC", null, problem, null)
 
   @Test
   fun pairing_explains_before_it_asks() {
@@ -156,7 +156,7 @@ class NearbyAccessTest {
   fun nothing_asks_while_unpaired() {
     val registry = answering(grant = true)
     content(registry) { n ->
-      SyncSectionContent(SyncStatus(PairState.UNPAIRED, null, null, false, null, null), ZoneOffset.UTC, {}, {}, n.state, n.allow, n.openSettings)
+      SyncSectionContent(SyncStatus(PairState.UNPAIRED, null, null, null, null), ZoneOffset.UTC, {}, {}, n.state, n.allow, n.openSettings)
     }
     compose.onNodeWithTag(NearbyTags.NOTE).assertDoesNotExist()
     compose.onNodeWithTag(NearbyTags.ALLOW).assertDoesNotExist()
@@ -185,7 +185,7 @@ class NearbyGrantedTest {
     compose.setContent {
       WaypointTheme {
         val n = rememberNearbyAccess()
-        SyncSectionContent(SyncStatus(PairState.PAIRED, "Desk PC", null, false, "not_near", null), ZoneOffset.UTC, {}, {}, n.state, n.allow, n.openSettings)
+        SyncSectionContent(SyncStatus(PairState.PAIRED, "Desk PC", null, "not_near", null), ZoneOffset.UTC, {}, {}, n.state, n.allow, n.openSettings)
         assertEquals(NearbyState.Granted, n.state)
         assertTrue(nearbyGranted(LocalContext.current))
       }
