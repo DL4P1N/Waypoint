@@ -182,7 +182,7 @@ public sealed partial class DiscordPhoneTests
 
         var reply = Assert.Single(RepliesTo("v5"));
         Assert.Contains("Voice note kept", reply);
-        Assert.Contains("isn't available here", reply);
+        Assert.Contains("Speech to text", reply);
         Assert.Empty(_database.GetPendingCaptures());
         Assert.False(NothingKept);
     }
