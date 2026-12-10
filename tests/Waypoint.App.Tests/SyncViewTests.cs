@@ -58,7 +58,7 @@ public sealed class SyncViewTests : IDisposable
     {
         var view = new SettingsView { SyncFirewall = new FixedFirewall(FirewallFinding.Fine), ShowPairWindow = window => window.Show() };
         view.Connect(new EmptySettings(), ui.Database, null, new BedtimeSettings(), () => [], () => { });
-        view.ConnectSync(sync, ClassSchedule.Empty);
+        view.ConnectSync(sync);
         ui.Host(view);
         view.Load();
         view.ShowSection("sync");
@@ -141,7 +141,7 @@ public sealed class SyncViewTests : IDisposable
     private PcSync Paired(UiTest ui, PcPresence? presence = null, bool listens = false)
     {
         var sync = Sync(ui, listens, presence);
-        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        sync.TurnOn("Made up desk", new BedtimeSettings());
         var session = PairPhone(sync, sync.BeginPairing());
         session.End();
         Wait(ui, sync.EndPairingAsync());
@@ -183,7 +183,6 @@ public sealed class SyncViewTests : IDisposable
     [Fact]
     public void Pair_a_phone_turns_sync_on_with_the_name_and_shows_the_code_window() => Ui.Run(ui =>
     {
-        var meeting = new ClassMeeting("Made up 101", "Room 4", [DayOfWeek.Monday], new TimeOnly(9, 0), new TimeOnly(10, 0));
         var sync = Sync(ui, listens: false);
         var view = new SettingsView { SyncFirewall = new FixedFirewall(FirewallFinding.Fine) };
         PairPhoneWindow? shown = null;
@@ -193,7 +192,7 @@ public sealed class SyncViewTests : IDisposable
             window.Show();
         };
         view.Connect(new EmptySettings(), ui.Database, null, new BedtimeSettings(), () => [], () => { });
-        view.ConnectSync(sync, () => new ClassSchedule(DateOnly.MinValue, DateOnly.MaxValue, [meeting], []));
+        view.ConnectSync(sync);
         ui.Host(view);
         view.ShowSection("sync");
         ui.Pump();
@@ -204,7 +203,6 @@ public sealed class SyncViewTests : IDisposable
 
         Assert.True(sync.IsOn);
         Assert.Equal("Made up desk", sync.Name);
-        Assert.Equal("Made up 101", ClassSetup.Read(ui.Database)!.Classes!.Single().Course);
         Assert.Equal(SyncWords.NoPhone, UiTest.Named<TextBlock>(view, "SyncState").Text.Split('\n')[0]);
 
         var window = shown!;
@@ -234,7 +232,7 @@ public sealed class SyncViewTests : IDisposable
     public void Show_the_code_as_text_gives_sixteen_characters_and_the_window_says_when_it_runs_out() => Ui.Run(ui =>
     {
         var sync = Sync(ui);
-        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        sync.TurnOn("Made up desk", new BedtimeSettings());
         var now = DateTimeOffset.UtcNow;
         var window = new PairPhoneWindow(null, sync, new FixedFirewall(FirewallFinding.Fine), () => now);
         window.Show();
@@ -275,7 +273,7 @@ public sealed class SyncViewTests : IDisposable
     public void Two_minutes_without_a_phone_checks_the_firewall_and_says_whats_in_the_way(FirewallFinding finding, string said, string opens) => Ui.Run(ui =>
     {
         var sync = Sync(ui, listens: true);
-        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        sync.TurnOn("Made up desk", new BedtimeSettings());
         var now = DateTimeOffset.UtcNow;
         var firewall = new FixedFirewall(finding);
         var window = new PairPhoneWindow(null, sync, firewall, () => now);
@@ -312,7 +310,7 @@ public sealed class SyncViewTests : IDisposable
     public void Nothing_in_the_way_shows_no_firewall_help() => Ui.Run(ui =>
     {
         var sync = Sync(ui, listens: true);
-        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        sync.TurnOn("Made up desk", new BedtimeSettings());
         var now = DateTimeOffset.UtcNow;
         var window = new PairPhoneWindow(null, sync, new FixedFirewall(FirewallFinding.Fine), () => now);
         window.Show();
@@ -328,7 +326,7 @@ public sealed class SyncViewTests : IDisposable
     {
         var sync = Sync(ui);
         var view = Open(ui, sync);
-        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        sync.TurnOn("Made up desk", new BedtimeSettings());
         var window = new PairPhoneWindow(null, sync, new FixedFirewall(FirewallFinding.Fine));
         window.Show();
         // The window drew this code; the phone scans the same one.
@@ -577,7 +575,7 @@ public sealed class SyncViewTests : IDisposable
     {
         var advertiser = new SilentAdvertiser();
         var sync = Sync(ui, listens: false, advertiser: advertiser);
-        sync.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        sync.TurnOn("Made up desk", new BedtimeSettings());
         var session = PairPhone(sync, sync.BeginPairing());
         session.End();
         sync.NewTypedCode();
@@ -599,7 +597,7 @@ public sealed class SyncViewTests : IDisposable
     {
         var advertiser = new SilentAdvertiser();
         var first = Sync(ui, listens: false);
-        first.TurnOn("Made up desk", ClassSchedule.Empty(), new BedtimeSettings());
+        first.TurnOn("Made up desk", new BedtimeSettings());
         PairPhone(first, first.BeginPairing()).End();
 
         var sync = Sync(ui, listens: true, advertiser: advertiser);

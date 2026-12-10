@@ -40,7 +40,7 @@ public partial class TodayView
             var count = open.Count(item => ToDoFilters.Matches(filter, item, Placement(item)));
             var group = filter.Source switch
             {
-                FilterSource.Class => "class",
+                FilterSource.Group => "class",
                 FilterSource.Custom => "custom",
                 _ => null,
             };
@@ -136,7 +136,7 @@ public partial class TodayView
         var personal = new FormPlace(Personal.Name);
         var places = _filters
             .Where(filter => filter.Source != FilterSource.Personal)
-            .Select(filter => filter.Source == FilterSource.Class ? new FormPlace(filter.Name, Course: filter.Course) : new FormPlace(filter.Name, FilterId: filter.Id))
+            .Select(filter => filter.Source == FilterSource.Group ? new FormPlace(filter.Name, Course: filter.Course) : new FormPlace(filter.Name, FilterId: filter.Id))
             .Prepend(personal)
             .ToList();
         var place = SelectedFilter is { } selected ? places.FirstOrDefault(found => found.Label == selected.Name) : null;

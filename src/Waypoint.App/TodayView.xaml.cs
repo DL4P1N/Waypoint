@@ -145,6 +145,12 @@ public partial class TodayView : UserControl
     /// <summary>Tonight's bedtime schedule, so study windows stop where the wind-down starts.</summary>
     public BedtimeSchedule? Bedtime { get; set; }
 
+    /// <summary>
+    /// Where "What is this?" and Hide this series go for a calendar row (docs/general-calendar-plan.md 3.4). Without
+    /// one, calendar rows don't offer them.
+    /// </summary>
+    public ISettingsData? Corrections { get; set; }
+
     private WaypointDatabase? _localDatabase;
     private ISessionData? _sessions;
 
@@ -529,7 +535,7 @@ public partial class TodayView : UserControl
 
         var classes = WeekLayout.ClassEntries(_classes, start);
         var shifts = WeekLayout.ShiftEntries(Enumerable.Range(0, 7).SelectMany(offset => _database.GetShifts(start.AddDays(offset))));
-        var shownClasses = classes.Where(entry => (filter is null || (filter.Source == FilterSource.Class && filter.Course == entry.Title)) && MatchesSearch(search, entry));
+        var shownClasses = classes.Where(entry => (filter is null || (filter.Source == FilterSource.Group && filter.Course == entry.Title)) && MatchesSearch(search, entry));
         var shownShifts = shifts.Where(entry => (filter is null || filter.Source == FilterSource.Personal) && MatchesSearch(search, entry));
 
         // Calendar classes, shifts, appointments, events and exams come for the whole week, repeats and all, rather

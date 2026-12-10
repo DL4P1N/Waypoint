@@ -19,6 +19,12 @@
                     Padding="10,3"
                     Content="Undo"
                     Click="OnUndoClicked" />
+            <Button x:Name="SecondButton"
+                    DockPanel.Dock="Right"
+                    Margin="12,0,0,0"
+                    Padding="10,3"
+                    Visibility="Collapsed"
+                    Click="OnSecondClicked" />
             <TextBlock x:Name="Message"
                        AutomationProperties.LiveSetting="Polite"
                        VerticalAlignment="Center"

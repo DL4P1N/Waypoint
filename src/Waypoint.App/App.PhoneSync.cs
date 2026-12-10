@@ -48,7 +48,7 @@ public partial class App
             LogError(exception);
         }
 
-        _itemsWindow.ConnectSync(_phoneSync, () => _worker.Schedule);
+        _itemsWindow.ConnectSync(_phoneSync);
     }
 
     /// <summary>Stops listening, for a restore or closing.</summary>
@@ -71,16 +71,21 @@ public partial class App
     }
 
     /// <summary>
-    /// A merge from a phone changed rows here: classes and bedtime are taken up again if they came with it, the pages
-    /// show the change, and the open cards are looked at once a ring's own card is in place.
+    /// A merge from a phone changed rows here: the regular schedule, calendars and their corrections, and bedtime are
+    /// taken up again if they came with it, the pages show the change, and the open cards are looked at once a ring's
+    /// own card is in place.
     /// </summary>
     private void OnSyncMerged(SyncChangedEventArgs change)
     {
-        if (change.Written.Any(row => row.EndsWith("/pref:" + ClassSetup.Preference, StringComparison.Ordinal)) && _schedule is { } schedule)
+        if (change.Written.Any(row => row.StartsWith("regular_schedule/", StringComparison.Ordinal)))
         {
-            schedule.Use(ClassSetup.Combine(_worker.FileSchedule, _database));
-            _database.ScheduleCourses = schedule.Meetings.Select(meeting => meeting.Course).ToList();
+            _worker.ScheduleChanged();
             _itemsWindow.ClassesChanged();
+        }
+
+        if (change.Written.Any(row => row.StartsWith("calendars/", StringComparison.Ordinal) || row.StartsWith("calendar_type_rules/", StringComparison.Ordinal)))
+        {
+            _worker.CalendarRulesArrived(_database.CalendarsTouchedBySync(change.Written));
         }
 
         if (change.Written.Any(row => row.EndsWith("/pref:bedtime_choices", StringComparison.Ordinal)) && _bedtimeSchedule is { } bedtime)

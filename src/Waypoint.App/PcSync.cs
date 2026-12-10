@@ -126,18 +126,17 @@ internal sealed class PcSync : IAsyncDisposable
     }
 
     /// <summary>
-    /// Turns sync on (docs/sync-design.md 1.7): writes the classes and bedtime in use into preferences so the phone
-    /// gets them, then gives every row its uid and makes the change log. Slow on a large database, so it's run off the
+    /// Turns sync on (docs/sync-design.md 1.7): writes the bedtime in use into preferences so the phone gets it, then gives every row its uid and makes the change log. Slow on a large database, so it's run off the
     /// window's thread.
     /// </summary>
-    public void TurnOn(string name, ClassSchedule classesInUse, BedtimeSettings fileBedtime)
+    public void TurnOn(string name, BedtimeSettings fileBedtime)
     {
         if (IsOn)
         {
             return;
         }
 
-        SyncSettingsCopy.Copy(_database, classesInUse, fileBedtime);
+        SyncSettingsCopy.Copy(_database, fileBedtime);
         CopyBankProfiles();
         Open(SyncCrypto.NewDeviceId(), CleanName(name) ?? DefaultName);
     }
