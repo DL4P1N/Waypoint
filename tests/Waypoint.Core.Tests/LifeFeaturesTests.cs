@@ -230,7 +230,7 @@ public sealed class LifeFeaturesTests : IDisposable
         [
             Item("Zoom office hours", ItemKind.Reminder, 0, time: new TimeOnly(19, 0)),
             Item("Paper", ItemKind.Deadline, 0, ItemSource.Calendar),
-            Item("Review session", ItemKind.Deadline, 1, ItemSource.Calendar, new TimeOnly(17, 0)),
+            Item("Review session", ItemKind.Event, 1, ItemSource.Calendar, new TimeOnly(17, 0)),
             Item("Sign up for review session", ItemKind.Deadline, 1, ItemSource.Calendar),
         ], null, null);
 

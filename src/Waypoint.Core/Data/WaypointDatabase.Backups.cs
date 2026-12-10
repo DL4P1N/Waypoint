@@ -6,10 +6,10 @@ using Waypoint.Core.Capture;
 namespace Waypoint.Core.Data;
 
 /// <summary>One saved copy of the database. BeforeRestore marks the copy taken just before a restore.</summary>
-public sealed record BackupFile(string Path, DateTime At, bool BeforeRestore, bool BeforeNoteRepair = false)
+public sealed record BackupFile(string Path, DateTime At, bool BeforeRestore, bool BeforeNoteRepair = false, bool BeforeCalendars = false)
 {
     /// <summary>A copy made for a reason of its own rather than the daily one, so it never counts as that day's.</summary>
-    public bool KeptApart => BeforeRestore || BeforeNoteRepair;
+    public bool KeptApart => BeforeRestore || BeforeNoteRepair || BeforeCalendars;
 }
 
 /// <summary>
@@ -59,6 +59,7 @@ public sealed partial class WaypointDatabase
             var stamp = name[BackupPrefix.Length..];
             var beforeRestore = stamp.EndsWith(BeforeRestoreSuffix, StringComparison.OrdinalIgnoreCase);
             var beforeNoteRepair = stamp.EndsWith(BeforeNoteRepairSuffix, StringComparison.OrdinalIgnoreCase);
+            var beforeCalendars = stamp.EndsWith(BeforeCalendarsSuffix, StringComparison.OrdinalIgnoreCase);
             if (beforeRestore)
             {
                 stamp = stamp[..^BeforeRestoreSuffix.Length];
@@ -67,10 +68,14 @@ public sealed partial class WaypointDatabase
             {
                 stamp = stamp[..^BeforeNoteRepairSuffix.Length];
             }
+            else if (beforeCalendars)
+            {
+                stamp = stamp[..^BeforeCalendarsSuffix.Length];
+            }
 
             if (DateTime.TryParseExact(stamp, BackupStamp, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
             {
-                backups.Add(new BackupFile(path, at, beforeRestore, beforeNoteRepair));
+                backups.Add(new BackupFile(path, at, beforeRestore, beforeNoteRepair, beforeCalendars));
             }
         }
 
@@ -360,7 +365,8 @@ public sealed partial class WaypointDatabase
     {
         var cutoff = now.Date.AddDays(-BackupsKept);
         var backups = GetBackups();
-        // The copy from before the notes' typed marks were repaired is never cleared out, so that repair can always be undone.
+        // The copies from before the notes' typed marks were repaired and before calendars came in are never cleared out,
+        // so those changes can always be undone.
         var old = backups.Where(backup => !backup.KeptApart).Skip(BackupsKept).Where(backup => backup.At.Date <= cutoff)
             .Concat(backups.Where(backup => backup.BeforeRestore).Skip(BeforeRestoreKept))
             .Where(backup => keep is null || !string.Equals(Path.GetFullPath(backup.Path), keep, StringComparison.OrdinalIgnoreCase))

@@ -10,8 +10,8 @@ using Waypoint.Core.Schedule;
 
 namespace Waypoint.Core.Tests;
 
-/// <summary>The calendar feed link typed on the Settings page. No network: the feed is a fake that records what was asked for.</summary>
-public sealed class CalendarFeedSettingsTests : IDisposable
+/// <summary>Calendar links added on the Settings page. No network: the feed is a fake that records what was asked for.</summary>
+public sealed class CalendarLinkSettingsTests : IDisposable
 {
     private const string FileLink = "https://example.test/from-settings-json.ics";
     private const string PageLink = "https://example.test/from-the-page.ics";
@@ -20,7 +20,7 @@ public sealed class CalendarFeedSettingsTests : IDisposable
     private readonly WaypointDatabase _database;
     private readonly FakeFeed _feed = new();
 
-    public CalendarFeedSettingsTests()
+    public CalendarLinkSettingsTests()
     {
         Directory.CreateDirectory(_folder);
         _database = new WaypointDatabase(Path.Combine(_folder, "waypoint.db"));
@@ -123,9 +123,10 @@ public sealed class CalendarFeedSettingsTests : IDisposable
             ConnectGateway: false));
 
     private static string CalendarLine(WaypointWorker worker) =>
-        worker.DescribeConnections().Single(line => line.Name == "Calendar feed").State;
+        worker.DescribeConnections().Single(line => line.Name == "Calendars").State;
 
-    private void WaitForAsked(int count) => Waits.UntilNow(() => _feed.Asked.Count >= count, every: 20);
+    private static string Words(WaypointWorker worker) =>
+        string.Join("\n", worker.GetCalendarLinks().Select(row => $"{row.Name} {row.Host} {row.Status}").Append(CalendarLine(worker)));
 
     [Theory]
     [InlineData("https://example.test/feed.ics", "https://example.test/feed.ics")]
@@ -138,118 +139,131 @@ public sealed class CalendarFeedSettingsTests : IDisposable
     [InlineData("not a link", null)]
     [InlineData("", null)]
     public void A_pasted_link_is_tidied_or_turned_down(string pasted, string? expected) =>
-        Assert.Equal(expected, CalendarFeedSetup.Clean(pasted));
+        Assert.Equal(expected, CalendarLinks.Clean(pasted));
 
     [Fact]
-    public void With_no_feed_the_page_says_where_to_paste_one()
+    public void With_no_calendars_the_page_says_where_to_add_one()
     {
         var worker = Worker();
 
-        Assert.Null(worker.Calendar);
-        Assert.Equal(new CalendarFeedForm(false, false), worker.GetCalendarFeed());
-        Assert.Equal("Not set up. Paste its link below.", CalendarLine(worker));
-        Assert.DoesNotContain("settings.json", CalendarLine(worker));
+        Assert.Empty(worker.GetCalendarLinks());
+        Assert.Equal("Not set up. Add a link under Settings, Schedule.", CalendarLine(worker));
     }
 
     [Fact]
-    public void A_broken_or_blank_link_changes_nothing()
-    {
-        var worker = Worker();
-
-        Assert.Equal(CalendarFeedSetup.NotALink, worker.SaveCalendarFeed("my course calendar"));
-        Assert.Equal("Paste the feed link first.", worker.SaveCalendarFeed("  "));
-
-        Assert.Null(worker.Calendar);
-        Assert.Null(CalendarFeedSetup.Saved(_database));
-    }
-
-    [Fact]
-    public async Task A_saved_link_is_read_straight_away_without_a_restart()
+    public async Task A_broken_or_blank_link_adds_nothing()
     {
         var worker = Worker();
         worker.SyncsCalendar = true;
 
-        var reply = worker.SaveCalendarFeed("webcal://example.test/from-the-page.ics");
+        Assert.Equal(CalendarLinks.NotALink, await worker.AddCalendarLinkAsync("my course calendar"));
+        Assert.Equal(CalendarLinks.NoLink, await worker.AddCalendarLinkAsync("  "));
 
-        Assert.Equal("Saved. Reading the feed now, then every hour.", reply);
-        WaitForAsked(1);
-        Assert.Equal([PageLink], _feed.Asked);
-        Assert.Equal(new CalendarFeedForm(true, true), worker.GetCalendarFeed());
-        Assert.StartsWith("Set up.", CalendarLine(worker));
-        Assert.DoesNotContain("example.test", CalendarLine(worker));
-
-        await worker.SyncCalendarAsync();
-        Assert.Contains(_database.GetOpenItems(), item => item.Title == "Quiz" && item.Source == ItemSource.Calendar);
-    }
-
-    [Fact]
-    public async Task A_trial_run_saves_the_link_but_reads_nothing()
-    {
-        var worker = Worker();
-
-        Assert.Equal("Saved. The feed is read every hour while Waypoint runs.", worker.SaveCalendarFeed(PageLink));
-
-        // A read the save started would be kept track of, so once that work has ended, none is still to come.
-        await worker.WorkSettledAsync().WaitAsync(Waits.Hung);
+        Assert.Empty(worker.GetCalendarLinks());
         Assert.Empty(_feed.Asked);
-        Assert.NotNull(worker.Calendar);
     }
 
     [Fact]
-    public async Task The_pages_link_is_used_over_settings_json_and_removing_it_goes_back()
-    {
-        Worker(FileLink).SaveCalendarFeed(PageLink);
-
-        // Saved on the page, so it's still used after a restart.
-        var worker = Worker(FileLink);
-        Assert.Equal(new CalendarFeedForm(true, true), worker.GetCalendarFeed());
-        await worker.SyncCalendarAsync();
-        Assert.Equal([PageLink], _feed.Asked);
-
-        Assert.Equal("Removed. The calendar link from the setup file is used instead.", worker.RemoveCalendarFeed());
-        Assert.Equal(new CalendarFeedForm(true, false), worker.GetCalendarFeed());
-        await worker.SyncCalendarAsync();
-        Assert.Equal([PageLink, FileLink], _feed.Asked);
-    }
-
-    [Fact]
-    public async Task Removing_the_only_link_stops_reading_and_keeps_what_it_added()
+    public async Task An_added_link_is_read_straight_away_and_only_its_host_is_ever_shown()
     {
         var worker = Worker();
-        worker.SaveCalendarFeed(PageLink);
-        await worker.SyncCalendarAsync();
+        worker.SyncsCalendar = true;
 
-        Assert.Equal("Removed. Nothing more is read from the feed, and what it already added stays.", worker.RemoveCalendarFeed());
+        var reply = await worker.AddCalendarLinkAsync("webcal://example.test/from-the-page.ics");
 
-        Assert.Null(worker.Calendar);
-        Assert.Equal(new CalendarFeedForm(false, false), worker.GetCalendarFeed());
+        Assert.Equal("Added Calendar with 1 event. Waypoint reads it again every hour.", reply);
+        Assert.Equal([PageLink], _feed.Asked);
+        var row = worker.GetCalendarLinks().Single();
+        Assert.Equal(("Calendar", "example.test", true), (row.Name, row.Host, row.HasLink));
+        Assert.StartsWith("Read at", row.Status);
+        Assert.StartsWith("1 calendar link,", CalendarLine(worker));
+        Assert.DoesNotContain("from-the-page", Words(worker) + reply);
+        Assert.Contains(_database.GetOpenItems(), item => item.Title == "Quiz" && item.Source == ItemSource.Calendar);
+
+        Assert.Equal(CalendarLinks.AlreadyAdded, await worker.AddCalendarLinkAsync(PageLink));
+
+        // Read an hour after its last good read, not before.
         await worker.SyncCalendarAsync();
         Assert.Single(_feed.Asked);
-        Assert.Contains(_database.GetOpenItems(), item => item.Title == "Quiz");
     }
 
     [Fact]
-    public void Undo_after_remove_puts_the_same_link_back_but_never_over_a_newer_one()
+    public async Task A_trial_run_reads_and_adds_nothing()
     {
         var worker = Worker();
-        Assert.StartsWith("There's no removed link", worker.PutBackCalendarFeed());
-        worker.SaveCalendarFeed(PageLink);
-        worker.RemoveCalendarFeed();
 
-        Assert.Equal("Put the feed link back.", worker.PutBackCalendarFeed());
-        Assert.Equal(new CalendarFeedForm(true, true), worker.GetCalendarFeed());
-        Assert.NotNull(worker.Calendar);
+        Assert.Equal("Calendar links aren't read in a trial run, so nothing was added.", await worker.AddCalendarLinkAsync(PageLink));
 
-        // A link saved after the remove is the one kept.
-        worker.RemoveCalendarFeed();
-        worker.SaveCalendarFeed("https://example.test/newer.ics");
-        Assert.StartsWith("A feed link is already saved", worker.PutBackCalendarFeed());
-        Assert.Equal("https://example.test/newer.ics", CalendarFeedSetup.Saved(_database));
+        await worker.WorkSettledAsync().WaitAsync(Waits.Hung);
+        Assert.Empty(_feed.Asked);
+        Assert.Empty(worker.GetCalendarLinks());
+    }
 
-        // Only the link this Remove took away comes back: a Remove that took nothing leaves nothing to put back.
-        worker.RemoveCalendarFeed();
-        worker.RemoveCalendarFeed();
-        Assert.StartsWith("There's no removed link", worker.PutBackCalendarFeed());
-        Assert.Null(CalendarFeedSetup.Saved(_database));
+    [Fact]
+    public async Task The_setup_files_link_is_taken_in_once_and_removing_it_sticks()
+    {
+        var worker = Worker(FileLink);
+        var row = worker.GetCalendarLinks().Single();
+        Assert.Equal("example.test", row.Host);
+        Assert.True(_database.GetCalendar(row.Id)!.FromSetupFile);
+        await worker.SyncCalendarAsync();
+        Assert.Equal([FileLink], _feed.Asked);
+
+        Assert.Equal("Removed Calendar and its events.", worker.RemoveCalendarLink(row.Id));
+        Assert.DoesNotContain(_database.GetOpenItems(), item => item.Title == "Quiz");
+
+        // A restart with the same file doesn't bring it back.
+        var again = Worker(FileLink);
+        Assert.Empty(again.GetCalendarLinks());
+    }
+
+    [Fact]
+    public async Task Removing_a_calendar_hides_its_events_and_undo_brings_them_back_done_marks_and_all()
+    {
+        var worker = Worker();
+        worker.SyncsCalendar = true;
+        await worker.AddCalendarLinkAsync(PageLink);
+        var id = worker.GetCalendarLinks().Single().Id;
+        var quiz = _database.GetOpenItems().Single(item => item.Title == "Quiz");
+        _database.SetDone(quiz, true);
+        Assert.Contains(_database.GetFinishedForList(DateTime.Now), item => item.Title == "Quiz");
+
+        worker.RemoveCalendarLink(id);
+        Assert.Empty(worker.GetCalendarLinks());
+        Assert.DoesNotContain(_database.GetFinishedForList(DateTime.Now), item => item.Title == "Quiz");
+        await worker.SyncCalendarAsync();
+        Assert.Single(_feed.Asked);
+
+        Assert.Equal("Put Calendar back.", worker.RestoreCalendarLink(id));
+        var back = _database.GetFinishedForList(DateTime.Now).Single(item => item.Title == "Quiz");
+        Assert.True(back.Done);
+        Assert.Equal("There's nothing to put back.", worker.RestoreCalendarLink(id));
+    }
+
+    [Fact]
+    public async Task A_calendar_can_be_renamed_and_refreshed_now()
+    {
+        var worker = Worker();
+        worker.SyncsCalendar = true;
+        await worker.AddCalendarLinkAsync(PageLink);
+        var id = worker.GetCalendarLinks().Single().Id;
+
+        Assert.Equal("Give it a name first.", worker.RenameCalendarLink(id, "  "));
+        Assert.Equal("Renamed it Made Up Classes.", worker.RenameCalendarLink(id, " Made Up Classes "));
+        Assert.Equal("Made Up Classes", worker.GetCalendarLinks().Single().Name);
+
+        Assert.StartsWith("Read at", await worker.RefreshCalendarLinkAsync(id));
+        Assert.Equal(2, _feed.Asked.Count);
+    }
+
+    [Fact]
+    public void Removed_calendars_go_for_good_after_a_month()
+    {
+        var id = _database.AddCalendar("Made up", PageLink, null, DateTime.Now);
+        _database.RemoveCalendar(id, DateTime.Now.AddDays(-31));
+
+        Assert.Equal(1, _database.PurgeRemovedCalendars(DateTime.Now));
+        Assert.Null(_database.GetCalendar(id));
+        Assert.False(_database.RestoreCalendar(id));
     }
 }

@@ -21,7 +21,7 @@ public sealed record DiscordForm(string? OwnerUserId, string? CaptureChannelId, 
 
 /// <summary>
 /// The settings that belong to whatever runs reminders: work hours, pay rate, bedtime, classes, Discord, and the
-/// calendar feed.
+/// calendar links.
 /// </summary>
 public interface ISettingsData
 {
@@ -69,17 +69,21 @@ public interface ISettingsData
 
     Task<string> TestDiscordAsync();
 
-    /// <summary>Whether a feed is set up and whether it was saved here. The link is never sent back.</summary>
-    CalendarFeedForm GetCalendarFeed();
+    /// <summary>The calendar links, each with its name, host and how its last read went. A link is never sent back.</summary>
+    IReadOnlyList<CalendarLinkRow> GetCalendarLinks();
 
-    /// <summary>Saves a feed link and starts reading it, and says how it went.</summary>
-    string SaveCalendarFeed(string? link);
+    /// <summary>Adds a pasted calendar link, reading it straight away, and says how it went.</summary>
+    Task<string> AddCalendarLinkAsync(string? link);
 
-    /// <summary>Forgets the link saved here, and says what's used now.</summary>
-    string RemoveCalendarFeed();
+    string RenameCalendarLink(long id, string? name);
 
-    /// <summary>Undo for Remove: the link removed last is saved again where it was kept, without being sent back.</summary>
-    string PutBackCalendarFeed();
+    /// <summary>Removes a calendar and its events at once. <see cref="RestoreCalendarLink"/> is its Undo.</summary>
+    string RemoveCalendarLink(long id);
+
+    string RestoreCalendarLink(long id);
+
+    /// <summary>Reads one calendar now, and says how it went.</summary>
+    Task<string> RefreshCalendarLinkAsync(long id);
 
     AlertEmailForm GetAlertEmail();
 
@@ -146,13 +150,17 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
 
     public Task<string> TestDiscordAsync() => worker.TestDiscordAsync();
 
-    public CalendarFeedForm GetCalendarFeed() => worker.GetCalendarFeed();
+    public IReadOnlyList<CalendarLinkRow> GetCalendarLinks() => worker.GetCalendarLinks();
 
-    public string SaveCalendarFeed(string? link) => worker.SaveCalendarFeed(link);
+    public Task<string> AddCalendarLinkAsync(string? link) => worker.AddCalendarLinkAsync(link);
 
-    public string RemoveCalendarFeed() => worker.RemoveCalendarFeed();
+    public string RenameCalendarLink(long id, string? name) => worker.RenameCalendarLink(id, name);
 
-    public string PutBackCalendarFeed() => worker.PutBackCalendarFeed();
+    public string RemoveCalendarLink(long id) => worker.RemoveCalendarLink(id);
+
+    public string RestoreCalendarLink(long id) => worker.RestoreCalendarLink(id);
+
+    public Task<string> RefreshCalendarLinkAsync(long id) => worker.RefreshCalendarLinkAsync(id);
 
     public AlertEmailForm GetAlertEmail() => new(worker.OutlookSettings?.ClientId, worker.OutlookSettings?.OwnAddress);
 

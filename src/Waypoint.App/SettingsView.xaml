@@ -39,6 +39,33 @@
                 <TextBlock Style="{StaticResource Line}" Text="{Binding Label}" />
             </DockPanel>
         </DataTemplate>
+        <DataTemplate x:Key="CalendarRowTemplate">
+            <DockPanel Margin="0,0,0,8">
+                <Button DockPanel.Dock="Right"
+                        Style="{StaticResource SmallButton}"
+                        Content="×"
+                        ToolTip="{Binding RemoveLabel}"
+                        AutomationProperties.Name="{Binding RemoveLabel}"
+                        Click="OnCalendarRemoved" />
+                <Button DockPanel.Dock="Right"
+                        Style="{StaticResource SmallButton}"
+                        Content="Refresh now"
+                        ToolTip="{Binding RefreshLabel}"
+                        AutomationProperties.Name="{Binding RefreshLabel}"
+                        IsEnabled="{Binding HasLink}"
+                        Click="OnCalendarRefreshed" />
+                <Button DockPanel.Dock="Right"
+                        Style="{StaticResource SmallButton}"
+                        Content="Rename"
+                        ToolTip="{Binding RenameLabel}"
+                        AutomationProperties.Name="{Binding RenameLabel}"
+                        Click="OnCalendarRenameStarted" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Line}" TextWrapping="Wrap" Text="{Binding Name}" />
+                    <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="{Binding Detail}" />
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
         <DataTemplate x:Key="ClassRowTemplate">
             <DockPanel Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right"
@@ -159,6 +186,40 @@
                     </StackPanel>
 
                     <StackPanel x:Name="ClassesSection" Visibility="Collapsed">
+                        <!-- Calendar links -->
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="Calendar links" />
+                        <local:UndoBar x:Name="CalendarBar" Margin="0,0,0,10" />
+                        <TextBlock x:Name="NoCalendars" Style="{StaticResource Note}" Margin="0,0,0,6" Text="No calendar links yet." />
+                        <ItemsControl x:Name="CalendarRows" ItemTemplate="{StaticResource CalendarRowTemplate}" />
+                        <StackPanel x:Name="CalendarRenameRow" Visibility="Collapsed">
+                            <TextBlock x:Name="CalendarRenameLabel" Style="{StaticResource FieldLabel}" Text="New name" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="CalendarNewName" Style="{StaticResource FieldBox}" AutomationProperties.Name="New calendar name" />
+                                <Button Grid.Column="1" Margin="8,0,0,0" Padding="14,6" Content="Save" AutomationProperties.Name="Save calendar name" Click="OnCalendarRenamed" />
+                                <Button Grid.Column="2" Margin="8,0,0,0" Padding="14,6" Content="Cancel" AutomationProperties.Name="Stop renaming" Click="OnCalendarRenameCanceled" />
+                            </Grid>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Add a calendar link" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="CalendarLink"
+                                     Style="{StaticResource FieldBox}"
+                                     Tag="Paste a calendar link from Google, Outlook, iCloud, Canvas or anywhere else"
+                                     AutomationProperties.Name="Calendar link" />
+                            <Button x:Name="CalendarAdd" Grid.Column="1" Margin="8,0,0,0" Padding="14,6" Content="Add" AutomationProperties.Name="Add calendar link" Click="OnCalendarAdded" />
+                        </Grid>
+                        <TextBlock x:Name="CalendarStatus" Style="{StaticResource Note}" Visibility="Collapsed" />
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="A link is read straight away, then every hour. Waypoint shows only its host, never the link itself, and it stays on this PC." />
+
                         <!-- Classes -->
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Classes" />
                         <local:UndoBar x:Name="ClassesBar" Margin="0,0,0,10" />
@@ -492,23 +553,6 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <TextBlock Style="{StaticResource FieldLabel}" Text="Calendar feed link, for assignments and events" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="CalendarFeed"
-                                     Style="{StaticResource FieldBox}"
-                                     Tag="Paste the calendar's .ics or webcal link"
-                                     AutomationProperties.Name="Calendar feed link" />
-                            <Button Grid.Column="1" Margin="8,0,0,0" Padding="14,6" Content="Save" AutomationProperties.Name="Save calendar feed" Click="OnCalendarFeedSaved" />
-                            <Button x:Name="CalendarRemove" Grid.Column="2" Margin="8,0,0,0" Padding="14,6" Content="Remove" AutomationProperties.Name="Remove calendar feed" Click="OnCalendarFeedRemoved" />
-                        </Grid>
-                        <TextBlock x:Name="CalendarFeedNote" Style="{StaticResource Note}" Visibility="Collapsed" />
-                        <local:UndoBar x:Name="CalendarBar" Margin="0,6,0,0" />
-                        <TextBlock x:Name="CalendarStatus" Style="{StaticResource Note}" Visibility="Collapsed" />
 
 
                         <!-- Alert email -->

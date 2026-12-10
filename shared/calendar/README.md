@@ -147,6 +147,15 @@ redirects and never down to http, 30 seconds, 10 MB, ETag and Last-Modified sent
 waits of 1, 2, 4, 8, then 24 hours after failures, longer when a 429 or 503 says Retry-After. The link never goes in
 an error, a log or the database: it lives in `calendar_links.xml`, which Android's backups leave out.
 
-One rule sits on top of the shared guesser on the phone (`core/calendar/CalendarTyping.kt`): a work shift is never
-guessed. A guessed Shift takes the calendar's Usually type, else Event, unless the calendar is Usually Work shift or a
-correction says so. The guess itself stays Shift, so the vectors here still hold.
+One rule sits on top of the shared guesser in both apps (`core/calendar/CalendarTyping.kt` on the phone,
+`Calendar/CalendarTyping.cs` on the PC): a work shift is never guessed. A guessed Shift takes the calendar's Usually
+type, else Event, unless the calendar is Usually Work shift or a correction says so. The guess itself stays Shift, so
+the vectors here still hold.
+
+## On the PC
+
+The PC reads its calendar links with `Calendar/CalendarLinkSync.cs`, one calendar at a time and with the same fetch
+rules, and keeps each occurrence as a `calendar_events` row keyed by calendar, the event's UID and the occurrence
+(`Data/WaypointDatabase.CalendarEvents.cs`). A read replaces only the occurrences that start inside its window, so
+done marks on older ones stay. The link is kept in the `calendars` table's `url` column, which never syncs and is
+never shown: only the host is.

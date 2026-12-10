@@ -73,7 +73,9 @@ public sealed record StoredItem(
     Recurrence? Recurs = null,
     string? Account = null,
     string? Body = null,
-    bool Dose = false);
+    bool Dose = false,
+    Calendar.EventType? EventType = null,
+    DateTimeOffset? EndsAt = null);
 
 /// <summary>Raw text that has been saved but not sorted yet.</summary>
 public sealed record PendingCapture(long Id, string Text, DateTimeOffset CreatedAt, CaptureOrigin Origin = CaptureOrigin.App, string? FileName = null);

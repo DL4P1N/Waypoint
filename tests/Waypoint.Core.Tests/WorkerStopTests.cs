@@ -82,7 +82,7 @@ public sealed class WorkerStopTests : IDisposable
         Assert.False(_planner.Asked.IsCompleted);
     }
 
-    /// <summary>A feed with one made up quiz tomorrow. While held, it answers only once the read is cancelled.</summary>
+    /// <summary>A feed with one made up paper due tomorrow. While held, it answers only once the read is cancelled.</summary>
     private sealed class Feed : HttpMessageHandler
     {
         private int _asked;
@@ -100,7 +100,7 @@ public sealed class WorkerStopTests : IDisposable
             }
 
             var tomorrow = DateTime.Today.AddDays(1);
-            var ics = $"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:{tomorrow:yyyyMMdd}\r\nUID:made-up-quiz\r\nSUMMARY:Made up quiz\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+            var ics = $"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:{tomorrow:yyyyMMdd}\r\nUID:made-up-quiz\r\nSUMMARY:Made up paper due\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ics) };
         }
     }

@@ -144,7 +144,7 @@ public sealed partial class WaypointWorker
         UserIdle = parts.Idle;
         _lateCheckIns = new LateCheckIns(BedtimeSchedule, database, parts.Idle);
 
-        // The Settings page's link is used over settings.json's, and saving one there starts it without a restart.
+        // settings.json's calendar link is taken in once as a calendar, and links added in Settings are read straight away.
         _nudgePlanner = parts.NudgePlanner ?? sorter;
         StartCalendar();
 
@@ -207,10 +207,6 @@ public sealed partial class WaypointWorker
     /// <summary>Whether each feature may use AI, and the runner to use. Sorting, nudges, notes and study all ask it.</summary>
     public AiGate Ai { get; }
 
-    /// <summary>Null while no feed is set up. Replaced when a link is saved on the Settings page.</summary>
-    public CalendarFeedSync? Calendar { get; private set; }
-
-    public AssignmentNudges? Nudges { get; private set; }
 
     /// <summary>Set once Discord has been started, and cleared while it reconnects with new settings.</summary>
     public DiscordBridge? Discord { get; private set; }
@@ -311,16 +307,14 @@ public sealed partial class WaypointWorker
     }
 
     /// <summary>
-    /// Does nothing while no feed is set up, so the hourly timer can run either way. After failures in a row the feed
-    /// waits longer between reads.
+    /// Reads each calendar link that's due, so the hourly timer can run whether or not there are any. After failures
+    /// in a row a calendar waits longer between reads. Calendars removed a month ago go for good here.
     /// </summary>
     public Task SyncCalendarAsync(CancellationToken cancellationToken = default) => Tracked(async () =>
     {
-        if (Calendar is { } calendar)
-        {
-            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _workStop.Token);
-            await calendar.SyncIfDueAsync(stop.Token);
-        }
+        _database.PurgeRemovedCalendars(_clock());
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _workStop.Token);
+        await Calendar.SyncDueAsync(stop.Token);
     });
 
     /// <summary>What a connection's status says before the error's own text, which the phone leaves out.</summary>
@@ -332,9 +326,10 @@ public sealed partial class WaypointWorker
         static string Problem(string? error) => error is null ? "" : $"{LastTryFailed} {error}";
 
         var discord = DescribeDiscord(Problem);
-        var calendar = Calendar is null
-            ? "Not set up. Paste its link below."
-            : $"Set up. It updates every hour.{Problem(Calendar.LastError)}";
+        var links = _database.GetCalendars().Count(found => found.HasLink);
+        var calendar = links == 0
+            ? "Not set up. Add a link under Settings, Schedule."
+            : $"{(links == 1 ? "1 calendar link" : $"{links} calendar links")}, each read every hour.{Problem(Calendar.LastError)}";
         var email = Outlook is not { } outlook
             ? "Not set up. Add its app ID below."
             : outlook.IsConnected
@@ -346,7 +341,7 @@ public sealed partial class WaypointWorker
         return
         [
             new ConnectionStatus("Discord", discord),
-            new ConnectionStatus("Calendar feed", calendar),
+            new ConnectionStatus("Calendars", calendar),
             new ConnectionStatus("Alert email", email),
         ];
     }

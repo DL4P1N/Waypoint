@@ -1,20 +1,95 @@
 using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 
 namespace Waypoint.Core.Data;
 
-/// <summary>Calendar feed events: matching them to the feed, and the nudges planned before each assignment.</summary>
+/// <summary>
+/// The part of time one read of a calendar covers (docs/general-calendar-plan.md 2.2): stored occurrences that start
+/// inside it and weren't in the read are deleted, and ones outside it are left alone, so done history isn't rewritten.
+/// <paramref name="Today"/> is the day the read happened on, for telling past deadlines apart.
+/// </summary>
+public sealed record CalendarWindow(DateTimeOffset Start, DateTimeOffset End, DateOnly Today, TimeZoneInfo Zone)
+{
+    /// <summary>The window of a read at <paramref name="now"/>, as the parser keeps it.</summary>
+    public static CalendarWindow For(DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var options = IcsReadOptions.For(now, zone);
+        return new(options.WindowStart, options.WindowEnd, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime), zone);
+    }
+
+    /// <summary>Every stored event counts as inside: whatever isn't in the read goes. Only the old single-feed call uses it.</summary>
+    internal static CalendarWindow Everything(DateTime now) => new(DateTimeOffset.MinValue, DateTimeOffset.MaxValue, DateOnly.FromDateTime(now), TimeZoneInfo.Local);
+}
+
+/// <summary>
+/// Calendar events (docs/general-calendar-plan.md 2): keeping each calendar's occurrences matched to its last read,
+/// showing each event once, matching them to typed items, and the reminders each type gets.
+/// </summary>
 public sealed partial class WaypointDatabase
 {
-    /// <summary>Upcoming assignments that have no nudges yet, soonest first.</summary>
+    /// <summary>The days ahead an Exam from a calendar shows on To do (plan 2.6).</summary>
+    public const int ExamShowsDaysAhead = 14;
+
+    /// <summary>How far ahead reminders for calendar events are worked out.</summary>
+    private const int ReminderDaysAhead = 14;
+
+    /// <summary>A typed item from this many days back can still be matched to a calendar event (plan 2.5).</summary>
+    private const int MatchDaysBack = 30;
+
+    private const string MatchAuto = "auto";
+    private const string MatchRefused = "refused";
+
+    /// <summary>
+    /// SQL that is true when calendar event row <paramref name="e"/> shows anywhere: its series isn't hidden, its
+    /// calendar wasn't removed, the user's typed item doesn't stand in for it (2.5), and no calendar higher in the list
+    /// has the same event (2.4: the same UID and occurrence, or the same title at the same start).
+    /// </summary>
+    private static string EventShows(string e) => $"""
+        ({e}.hidden = 0
+         AND NOT EXISTS (SELECT 1 FROM calendars c WHERE c.id = {e}.calendar_id AND c.removed_at IS NOT NULL)
+         AND NOT ({e}.match_source = '{MatchAuto}' AND EXISTS (SELECT 1 FROM items i WHERE i.id = {e}.matched_item_id AND i.canceled = 0))
+         AND NOT EXISTS (
+            SELECT 1 FROM calendar_events d
+            JOIN calendars dc ON dc.id = d.calendar_id AND dc.removed_at IS NULL
+            JOIN calendars ec ON ec.id = {e}.calendar_id
+            WHERE d.calendar_id <> {e}.calendar_id AND d.hidden = 0
+              AND ((d.event_uid = {e}.event_uid AND d.occurrence = {e}.occurrence)
+                OR (lower(d.title) = lower({e}.title) AND d.due_date = {e}.due_date AND d.due_at IS {e}.due_at))
+              AND (dc.position < ec.position OR (dc.position = ec.position AND dc.id < ec.id))))
+        """;
+
+    /// <summary>
+    /// SQL that is true when event <paramref name="e"/> may get reminders (plan 2.7): its calendar has reminders on,
+    /// and the guesser was sure, or the calendar has a Usually type to fall back on.
+    /// </summary>
+    private static string EventReminds(string e) => $"""
+        (NOT EXISTS (SELECT 1 FROM calendars c WHERE c.id = {e}.calendar_id AND c.reminders = 0)
+         AND NOT ({e}.type_source = 'guess' AND COALESCE({e}.confidence, 0) < {GuessRules.Packed.Threshold}
+                  AND NOT EXISTS (SELECT 1 FROM calendars c WHERE c.id = {e}.calendar_id AND c.usually IS NOT NULL)))
+        """;
+
+    /// <summary>
+    /// Which calendar events To do shows, by type (plan 2.6): a deadline from its day on, an exam within
+    /// <see cref="ExamShowsDaysAhead"/> days, an appointment or event today and tomorrow, and never a class or shift.
+    /// The query must set $today, $examLast and $tomorrow.
+    /// </summary>
+    private static string EventOnToDo(string e) => $"""
+        ({e}.type = 'Deadline'
+         OR ({e}.type = 'Exam' AND COALESCE({e}.due_override, {e}.due_date) <= $examLast)
+         OR ({e}.type IN ('Appointment', 'Event') AND COALESCE({e}.due_override, {e}.due_date) <= $tomorrow))
+        """;
+
+    /// <summary>Deadlines from calendars that have no nudges yet, soonest first.</summary>
     public IReadOnlyList<StoredItem> GetEventsNeedingNudges(DateOnly today, DateOnly through, int limit)
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT {EventColumns} FROM calendar_events
-            WHERE done = 0 AND nudges IS NULL AND {EventDueDate} >= $today AND {EventDueDate} <= $through
+            WHERE done = 0 AND nudges IS NULL AND type = 'Deadline' AND {EventDueDate} >= $today AND {EventDueDate} <= $through
+              AND {EventShows("calendar_events")} AND {EventReminds("calendar_events")}
             ORDER BY {EventDueDate}, id LIMIT $limit
             """;
         command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
@@ -36,7 +111,12 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
+        SaveNudges(connection, plans);
+        transaction.Commit();
+    }
 
+    private static void SaveNudges(SqliteConnection connection, IReadOnlyList<EventNudges> plans)
+    {
         foreach (var plan in plans)
         {
             using var mark = connection.CreateCommand();
@@ -58,8 +138,49 @@ public sealed partial class WaypointDatabase
                 insert.ExecuteNonQuery();
             }
         }
+    }
 
+    /// <summary>
+    /// Plans the fixed reminders of exams and appointments from calendars that are coming up (plan 2.7): an exam 1 day
+    /// and 45 minutes before, an appointment the evening before and then before it starts. Deadlines are planned by
+    /// AssignmentNudges, and classes, shifts and events get none here. Each event is planned once; a moved date plans
+    /// it again. Returns how many events were planned.
+    /// </summary>
+    public int PlanCalendarReminders(DateTime now)
+    {
+        var today = DateOnly.FromDateTime(now);
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        var plans = new List<EventNudges>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"""
+                SELECT e.id, e.title, e.type, {EventDueAt.Replace("due_", "e.due_", StringComparison.Ordinal)}, COALESCE(c.travel_minutes, 0), COALESCE(c.leave_alerts, 0)
+                FROM calendar_events e LEFT JOIN calendars c ON c.id = e.calendar_id
+                WHERE e.done = 0 AND e.nudges IS NULL AND e.type IN ('Exam', 'Appointment') AND e.due_at IS NOT NULL
+                  AND COALESCE(e.due_override, e.due_date) >= $today AND COALESCE(e.due_override, e.due_date) <= $through
+                  AND {EventShows("e")} AND {EventReminds("e")}
+                ORDER BY e.id
+                """;
+            command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$through", today.AddDays(ReminderDaysAhead).ToString("O", CultureInfo.InvariantCulture));
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (reader.IsDBNull(3) || !Enum.TryParse<EventType>(reader.GetString(2), out var type))
+                {
+                    continue;
+                }
+
+                var start = DateTimeOffset.Parse(reader.GetString(3), CultureInfo.InvariantCulture).LocalDateTime;
+                var reminders = ReminderPlan.ForCalendarEvent(type, reader.GetString(1), start, reader.GetInt32(4), reader.GetInt64(5) != 0, now);
+                plans.Add(new EventNudges(reader.GetInt64(0), reminders));
+            }
+        }
+
+        SaveNudges(connection, plans);
         transaction.Commit();
+        return plans.Count;
     }
 
     /// <summary>Ends all nudges for an assignment, and keeps them off if the feed moves its date.</summary>
@@ -69,57 +190,289 @@ public sealed partial class WaypointDatabase
         SkipNudges(connection, eventId);
     }
 
-    /// <summary>Matches stored events to the feed, keeping what's already checked off.</summary>
+    /// <summary>
+    /// Matches stored events to a plain list, as the single calendar feed did, keeping what's already checked off.
+    /// Every event is a deadline in the first calendar, which is made when there's none, and anything not in the list
+    /// goes. Kept for callers that have no calendar of their own, such as tests of the rows a feed event makes.
+    /// </summary>
     public void ReplaceCalendarEvents(IReadOnlyList<CalendarEvent> events)
+    {
+        long calendarId;
+        using (Connect(out var connection))
+        {
+            calendarId = ScalarLong(connection, "SELECT COALESCE(MIN(id), 0) FROM calendars WHERE removed_at IS NULL");
+        }
+
+        if (calendarId == 0)
+        {
+            calendarId = AddCalendar("Calendar", "", EventType.Deadline, DateTime.Now);
+        }
+
+        var typed = events.Select(item => new TypedOccurrence(
+            new CalendarOccurrence(item.Uid, "", item.Title, item.Title, item.Course, item.DueAt is null, item.DueDate, item.DueAt, null, item.DueAt, null, null, false, null),
+            EventType.Deadline,
+            EventType.Deadline,
+            100,
+            TypeSource.User)).ToList();
+        ReplaceCalendarEvents(calendarId, typed, CalendarWindow.Everything(DateTime.Now));
+    }
+
+    /// <summary>
+    /// Keeps one calendar's stored occurrences matched to a read (plan 2.2): ones still there keep their row, done
+    /// mark, moved date and matched item; new ones are added; and ones that start inside the window and are gone are
+    /// deleted. Ones outside the window are left alone. A past, not-done Deadline or Exam that went gets a Past line in
+    /// History. Classes, shifts and events that pass aren't logged, since a weekly class would fill History. Typed
+    /// items are then matched to the new and changed events.
+    /// </summary>
+    public void ReplaceCalendarEvents(long calendarId, IReadOnlyList<TypedOccurrence> events, CalendarWindow window)
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
 
-        using (var markStale = connection.CreateCommand())
-        {
-            markStale.CommandText = "CREATE TEMP TABLE current_uids (uid TEXT PRIMARY KEY)";
-            markStale.ExecuteNonQuery();
-        }
+        RunSql(connection, """
+            DROP TABLE IF EXISTS temp.current_events;
+            CREATE TEMP TABLE current_events (event_uid TEXT NOT NULL, occurrence TEXT NOT NULL, PRIMARY KEY (event_uid, occurrence));
+            """);
 
-        foreach (var calendarEvent in events)
+        using (var upsert = connection.CreateCommand())
         {
-            using var upsert = connection.CreateCommand();
             upsert.CommandText = """
-                INSERT INTO calendar_events (uid, title, course, due_date, due_at)
-                VALUES ($uid, $title, $course, $dueDate, $dueAt)
-                ON CONFLICT (uid) DO UPDATE SET
+                INSERT INTO calendar_events (calendar_id, event_uid, occurrence, title, course, due_date, due_at, ends_at, end_date, location,
+                    repeats, type, guess, confidence, type_source, hidden)
+                VALUES ($calendar, $uid, $occurrence, $title, $course, $dueDate, $dueAt, $endsAt, $endDate, $location,
+                    $repeats, $type, $guess, $confidence, $source, $hidden)
+                ON CONFLICT (calendar_id, event_uid, occurrence) DO UPDATE SET
                     title = excluded.title,
                     course = excluded.course,
                     nudges = CASE
                         WHEN calendar_events.nudges = 'planned' AND calendar_events.due_override IS NULL
-                            AND (calendar_events.due_date <> excluded.due_date OR calendar_events.due_at IS NOT excluded.due_at)
+                            AND (calendar_events.due_date <> excluded.due_date OR calendar_events.due_at IS NOT excluded.due_at
+                                 OR calendar_events.type <> excluded.type)
                         THEN NULL ELSE calendar_events.nudges END,
                     due_date = excluded.due_date,
-                    due_at = excluded.due_at;
-                INSERT OR IGNORE INTO current_uids (uid) VALUES ($uid);
+                    due_at = excluded.due_at,
+                    ends_at = excluded.ends_at,
+                    end_date = excluded.end_date,
+                    location = excluded.location,
+                    repeats = excluded.repeats,
+                    type = excluded.type,
+                    guess = excluded.guess,
+                    confidence = excluded.confidence,
+                    type_source = excluded.type_source,
+                    hidden = excluded.hidden;
+                INSERT OR IGNORE INTO current_events (event_uid, occurrence) VALUES ($uid, $occurrence);
                 """;
-            upsert.Parameters.AddWithValue("$uid", calendarEvent.Uid);
-            upsert.Parameters.AddWithValue("$title", calendarEvent.Title);
-            upsert.Parameters.AddWithValue("$course", (object?)calendarEvent.Course ?? DBNull.Value);
-            upsert.Parameters.AddWithValue("$dueDate", calendarEvent.DueDate.ToString("O", CultureInfo.InvariantCulture));
-            upsert.Parameters.AddWithValue("$dueAt", (object?)calendarEvent.DueAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
-            upsert.ExecuteNonQuery();
+            var parameters = new[] { "$calendar", "$uid", "$occurrence", "$title", "$course", "$dueDate", "$dueAt", "$endsAt", "$endDate", "$location", "$repeats", "$type", "$guess", "$confidence", "$source", "$hidden" }
+                .ToDictionary(name => name, name => upsert.Parameters.Add(name, SqliteType.Text));
+            foreach (var typed in events)
+            {
+                var occurrence = typed.Occurrence;
+                if (occurrence.Title.Length == 0)
+                {
+                    continue;
+                }
+
+                object Value(object? value) => value ?? DBNull.Value;
+                string? Local(DateTimeOffset? at) => at is { } instant ? TimeZoneInfo.ConvertTime(instant, window.Zone).ToString("O", CultureInfo.InvariantCulture) : null;
+                parameters["$calendar"].Value = calendarId;
+                parameters["$uid"].Value = occurrence.Uid;
+                parameters["$occurrence"].Value = occurrence.Occurrence;
+                parameters["$title"].Value = occurrence.Title;
+                parameters["$course"].Value = Value(occurrence.Group);
+                parameters["$dueDate"].Value = occurrence.Date.ToString("O", CultureInfo.InvariantCulture);
+                parameters["$dueAt"].Value = Value(occurrence.AllDay ? null : Local(occurrence.Start));
+                parameters["$endsAt"].Value = Value(occurrence.AllDay ? null : Local(occurrence.End));
+                parameters["$endDate"].Value = Value(occurrence.EndDate?.ToString("O", CultureInfo.InvariantCulture));
+                parameters["$location"].Value = Value(occurrence.Location);
+                parameters["$repeats"].Value = occurrence.Repeats ? 1 : 0;
+                parameters["$type"].Value = typed.Type.ToString();
+                parameters["$guess"].Value = typed.Guess.ToString();
+                parameters["$confidence"].Value = typed.Confidence;
+                parameters["$source"].Value = typed.Source.ToString().ToLowerInvariant();
+                parameters["$hidden"].Value = typed.Hidden ? 1 : 0;
+                upsert.ExecuteNonQuery();
+            }
         }
 
-        // A past event that leaves the feed still happened, so the log keeps it.
-        using var removeStale = connection.CreateCommand();
-        removeStale.CommandText = $"""
-            INSERT INTO item_history (happened_at, action, source, item_id, kind, title, course, due_date)
-            SELECT {EventDueDate} || 'T00:00:00', 'Past', 'Calendar', id, 'Deadline', title, course, {EventDueDate} FROM calendar_events
-            WHERE done = 0 AND {EventDueDate} < $today AND uid NOT IN (SELECT uid FROM current_uids);
-            DELETE FROM calendar_reminders WHERE event_id IN (
-                SELECT id FROM calendar_events WHERE nudges IS NULL OR uid NOT IN (SELECT uid FROM current_uids));
-            DELETE FROM calendar_events WHERE uid NOT IN (SELECT uid FROM current_uids);
-            DROP TABLE current_uids;
+        // Only rows that start inside the window can have left the read. A whole day starts at midnight in the zone.
+        var inWindow = """
+            (CASE WHEN due_at IS NULL THEN due_date >= $startDate AND due_date < $endDate
+                  ELSE julianday(due_at) >= julianday($start) AND julianday(due_at) < julianday($end) END)
             """;
-        removeStale.Parameters.AddWithValue("$today", DateOnly.FromDateTime(DateTime.Now).ToString("O", CultureInfo.InvariantCulture));
-        removeStale.ExecuteNonQuery();
+        using (var removeStale = connection.CreateCommand())
+        {
+            removeStale.CommandText = $"""
+                CREATE TEMP TABLE IF NOT EXISTS gone_events (id INTEGER PRIMARY KEY);
+                DELETE FROM gone_events;
+                INSERT INTO gone_events (id)
+                SELECT id FROM calendar_events
+                WHERE calendar_id = $calendar AND {inWindow}
+                  AND NOT EXISTS (SELECT 1 FROM current_events k WHERE k.event_uid = calendar_events.event_uid AND k.occurrence = calendar_events.occurrence);
 
+                -- A past deadline or exam that leaves the calendar still happened, so the log keeps it.
+                INSERT INTO item_history (happened_at, action, source, item_id, kind, title, course, due_date)
+                SELECT {EventDueDate} || 'T00:00:00', 'Past', 'Calendar', id, CASE type WHEN 'Exam' THEN 'Exam' ELSE 'Deadline' END, title, course, {EventDueDate}
+                FROM calendar_events
+                WHERE id IN (SELECT id FROM gone_events) AND done = 0 AND type IN ('Deadline', 'Exam') AND {EventDueDate} < $today;
+                DELETE FROM calendar_reminders WHERE event_id IN (
+                    SELECT id FROM calendar_events WHERE calendar_id = $calendar AND (nudges IS NULL OR id IN (SELECT id FROM gone_events)));
+                DELETE FROM calendar_events WHERE id IN (SELECT id FROM gone_events);
+                DROP TABLE gone_events;
+                DROP TABLE current_events;
+                """;
+            var zoneStart = window.Start == DateTimeOffset.MinValue ? DateOnly.MinValue : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(window.Start, window.Zone).DateTime);
+            var zoneEnd = window.End == DateTimeOffset.MaxValue ? DateOnly.MaxValue : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(window.End, window.Zone).DateTime);
+            removeStale.Parameters.AddWithValue("$calendar", calendarId);
+            removeStale.Parameters.AddWithValue("$start", window.Start.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+            removeStale.Parameters.AddWithValue("$end", window.End.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+            removeStale.Parameters.AddWithValue("$startDate", zoneStart.ToString("O", CultureInfo.InvariantCulture));
+            removeStale.Parameters.AddWithValue("$endDate", zoneEnd.ToString("O", CultureInfo.InvariantCulture));
+            removeStale.Parameters.AddWithValue("$today", window.Today.ToString("O", CultureInfo.InvariantCulture));
+            removeStale.ExecuteNonQuery();
+        }
+
+        MatchTypedItems(connection, window.Today);
         transaction.Commit();
+    }
+
+    /// <summary>
+    /// Matches open typed items to calendar events they're the same as (plan 2.5), so To do shows one row: the typed
+    /// one, which carries the user's own reminders and steps. A pair the user split with "Not the same" stays split.
+    /// </summary>
+    private static void MatchTypedItems(SqliteConnection connection, DateOnly today)
+    {
+        var items = new List<(long Id, ItemKind Kind, string Title, DateOnly Date, TimeOnly? Time)>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT id, kind, title, due_date, due_time FROM items
+                WHERE done = 0 AND canceled = 0 AND due_date IS NOT NULL AND due_date >= $from
+                  AND kind IN ('Task', 'Deadline', 'Exam', 'Event', 'Reminder')
+                  AND id NOT IN (SELECT matched_item_id FROM calendar_events WHERE matched_item_id IS NOT NULL)
+                """;
+            command.Parameters.AddWithValue("$from", today.AddDays(-MatchDaysBack).ToString("O", CultureInfo.InvariantCulture));
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (Enum.TryParse<ItemKind>(reader.GetString(1), out var kind))
+                {
+                    items.Add((reader.GetInt64(0), kind, reader.GetString(2), DateOnly.Parse(reader.GetString(3), CultureInfo.InvariantCulture),
+                        reader.IsDBNull(4) ? null : TimeOnly.Parse(reader.GetString(4), CultureInfo.InvariantCulture)));
+                }
+            }
+        }
+
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var matches = new List<(long EventId, long ItemId)>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"""
+                SELECT id, title, type, {EventDueDate}, {EventDueAt} FROM calendar_events
+                WHERE matched_item_id IS NULL AND match_source IS NULL AND done = 0 AND {EventDueDate} >= $from
+                ORDER BY id
+                """;
+            command.Parameters.AddWithValue("$from", today.AddDays(-MatchDaysBack).ToString("O", CultureInfo.InvariantCulture));
+            using var reader = command.ExecuteReader();
+            var taken = new HashSet<long>();
+            while (reader.Read())
+            {
+                if (!Enum.TryParse<EventType>(reader.GetString(2), out var type))
+                {
+                    continue;
+                }
+
+                var date = DateOnly.Parse(reader.GetString(3), CultureInfo.InvariantCulture);
+                TimeOnly? time = reader.IsDBNull(4) ? null : TimeOnly.FromDateTime(DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture).LocalDateTime);
+                var title = reader.GetString(1);
+                var item = items.FirstOrDefault(candidate => !taken.Contains(candidate.Id) && CalendarMatching.IsSame(candidate.Kind, candidate.Title, candidate.Date, candidate.Time, type, title, date, time));
+                if (item.Id != 0)
+                {
+                    taken.Add(item.Id);
+                    matches.Add((reader.GetInt64(0), item.Id));
+                }
+            }
+        }
+
+        foreach (var (eventId, itemId) in matches)
+        {
+            using var update = connection.CreateCommand();
+            update.CommandText = $"UPDATE calendar_events SET matched_item_id = $item, match_source = '{MatchAuto}' WHERE id = $id";
+            update.Parameters.AddWithValue("$item", itemId);
+            update.Parameters.AddWithValue("$id", eventId);
+            update.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>The typed item a calendar event is shown as, or null when it shows as itself.</summary>
+    public long? GetMatchedItem(long eventId)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT matched_item_id FROM calendar_events WHERE id = $id AND match_source = '{MatchAuto}'";
+        command.Parameters.AddWithValue("$id", eventId);
+        return command.ExecuteScalar() is long id ? id : null;
+    }
+
+    /// <summary>
+    /// "Not the same" (plan 2.5): splits a calendar event from the typed item it was matched to, for good. Both show
+    /// again, and no read matches that event again. The calendar event's id or the typed item's id can be given.
+    /// </summary>
+    public bool SplitMatch(StoredItem item)
+    {
+        using var lease = ConnectForWrite(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = item.Source == ItemSource.Calendar
+            ? $"UPDATE calendar_events SET match_source = '{MatchRefused}' WHERE id = $id AND match_source = '{MatchAuto}'"
+            : $"UPDATE calendar_events SET match_source = '{MatchRefused}' WHERE matched_item_id = $id AND match_source = '{MatchAuto}'";
+        command.Parameters.AddWithValue("$id", item.Id);
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    /// <summary>Done on either side of a match marks both (plan 2.5). Only the flag moves, so History keeps one line.</summary>
+    private static void MirrorDone(SqliteConnection connection, ItemSource source, long id, bool done, DateTime now)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = source == ItemSource.Calendar
+            ? $"""
+                UPDATE items SET done = $done, done_at = $doneAt
+                WHERE id = (SELECT matched_item_id FROM calendar_events WHERE id = $id AND match_source = '{MatchAuto}') AND done <> $done
+                """
+            : $"""
+                UPDATE calendar_events SET done = $done, done_at = $doneAt, reopened = 0
+                WHERE matched_item_id = $id AND match_source = '{MatchAuto}' AND done <> $done
+                """;
+        command.Parameters.AddWithValue("$done", done ? 1 : 0);
+        command.Parameters.AddWithValue("$doneAt", done ? FormatReminder(now) : DBNull.Value);
+        command.Parameters.AddWithValue("$id", id);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Calendar occurrences from <paramref name="first"/> to <paramref name="last"/> that aren't deadlines, for Week:
+    /// classes, shifts, appointments, events and exams, each once, as rows with their type.
+    /// </summary>
+    public IReadOnlyList<StoredItem> GetCalendarWeek(DateOnly first, DateOnly last)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT {EventColumns} FROM calendar_events
+            WHERE type <> 'Deadline' AND canceled = 0 AND {EventDueDate} >= $first AND {EventDueDate} <= $last AND {EventShows("calendar_events")}
+            ORDER BY {EventDueDate}, {EventDueAt}, id
+            """;
+        command.Parameters.AddWithValue("$first", first.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$last", last.ToString("O", CultureInfo.InvariantCulture));
+        var events = new List<StoredItem>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            events.Add(ReadEvent(reader));
+        }
+
+        return events;
     }
 }

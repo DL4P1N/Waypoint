@@ -4,8 +4,9 @@ using Waypoint.Core.Schedule;
 namespace Waypoint.Core.Capture;
 
 /// <summary>
-/// Plans reminders for feed assignments as they come into view. Events that can't be
-/// planned yet stay unplanned and are tried again after the next sync.
+/// Plans reminders for deadlines from calendars as they come into view (docs/general-calendar-plan.md 2.7). With AI,
+/// up to three planned nudges; without it, 7 PM the evening before. Events the AI couldn't plan yet stay unplanned and
+/// are tried again after the next read.
 /// </summary>
 public sealed class AssignmentNudges(WaypointDatabase database, INudgePlanner planner, ClassSchedule? schedule = null)
 {
@@ -31,8 +32,12 @@ public sealed class AssignmentNudges(WaypointDatabase database, INudgePlanner pl
         try
         {
             var today = DateOnly.FromDateTime(now);
-            var events = database.GetEventsNeedingNudges(today, today.AddDays(DaysAhead), MaxPerRun);
-            if (events.Count > 0 && await planner.PlanAsync(events, now, schedule, cancellationToken) is { } plans)
+            var events = database.GetEventsNeedingNudges(today, today.AddDays(DaysAhead), planner.CanPlan ? MaxPerRun : int.MaxValue);
+            if (events.Count > 0 && !planner.CanPlan)
+            {
+                database.SaveNudges(events.Select(item => Trim(item, [], now)).ToList());
+            }
+            else if (events.Count > 0 && await planner.PlanAsync(events, now, schedule, cancellationToken) is { } plans)
             {
                 database.SaveNudges(events.Select(item => Trim(item, plans, now)).ToList());
             }

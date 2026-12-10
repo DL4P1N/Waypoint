@@ -25,7 +25,7 @@ class CalendarTodoTest {
     )
 
   @Test
-  fun one_off_events_show_by_type_and_repeating_ones_never() {
+  fun events_show_by_type_and_each_repeat_is_its_own_row() {
     val rows = CalendarTodo.rows(
       listOf(
         stored(1, "Paper 2", EventType.Deadline, today.plusDays(5), LocalTime.of(23, 59)),
@@ -39,18 +39,22 @@ class CalendarTodoTest {
         stored(9, "Opening", EventType.Shift, today),
         stored(10, "Team meeting", EventType.Event, today, repeats = true),
         stored(11, "Holiday", EventType.Event, today, start = null),
+        stored(12, "Team meeting", EventType.Event, today.plusDays(7), repeats = true),
+        stored(13, "CS 220 Lecture", EventType.Class, today.plusDays(2), repeats = true),
+        stored(14, "Weekly quiz", EventType.Deadline, today.plusDays(3), repeats = true),
       ),
       today,
       zone,
     )
-    assertEquals(listOf("Paper 2", "Old form", "Chem test", "Dentist", "Holiday"), rows.map { it.title })
+    assertEquals(listOf("Paper 2", "Old form", "Chem test", "Dentist", "Team meeting", "Holiday", "Weekly quiz"), rows.map { it.title })
     assertTrue(rows.all { it.id < 0 })
     assertEquals(ItemKind.Deadline, rows[0].kind)
     assertEquals(LocalTime.of(23, 59), rows[0].dueTime)
     assertEquals(ItemKind.Exam, rows[2].kind)
     assertEquals(ItemKind.Event, rows[3].kind)
     assertEquals(LocalTime.of(11, 0), rows[3].endTime)
-    assertEquals(null, rows[4].dueTime)
+    assertEquals(null, rows[5].dueTime)
+    assertEquals(10L, CalendarTodo.occurrenceId(rows[4]))
     assertEquals(6L, CalendarTodo.occurrenceId(rows[3]))
   }
 

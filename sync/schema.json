@@ -27,7 +27,7 @@
   "ids": {
     "device": "a device id is 16 random bytes, written as 32 lowercase hex characters. Its first 8 hex characters are the device part of every stamp it makes. 00000000 is kept for changes the merge makes by itself (hlc/clock.json derived)",
     "stamp": "<13-digit ms since 1970 UTC>-<4 lowercase hex counter>-<8 lowercase hex device>, compared as plain strings",
-    "uid": "a random version 4 UUID, lowercase, made once per row. calendar_events keep the feed's UID. Preferences use pref:<key>",
+    "uid": "a random version 4 UUID, lowercase, made once per row. calendar_events rows from the old single feed keep the feed's UID. Preferences use pref:<key>",
     "group": "16 random bytes, base64url without padding",
     "epoch": "16 random bytes, base64url without padding, made when sync is turned on and after each restore"
   },
@@ -39,17 +39,69 @@
   },
   "tables": [
     {
+      "name": "calendars",
+      "phase": 2,
+      "pc": "calendars",
+      "android": "calendars",
+      "note": "Calendar links (docs/general-calendar-plan.md 2.4 and 4.2). First in merge order, since calendar_events and calendar_type_rules point at it. The link itself never syncs: it's a secret that stays on the device it was pasted on (the PC's url column, the phone's calendar_links.xml), and so does how reading it went. Each device reads its own links, so a calendar from another device shows with no link here, and the events a link gives stay on the device that read it, except the PC's calendar_events, which sync as before.",
+      "groups": [
+        { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
+        { "name": "host", "fields": [ { "name": "host", "type": "text", "required": true, "default": "" } ] },
+        { "name": "usually", "fields": [ { "name": "usually", "type": "text" } ] },
+        { "name": "travel", "fields": [ { "name": "travel_minutes", "type": "int", "required": true, "default": 0 } ] },
+        { "name": "reminders", "fields": [ { "name": "reminders", "type": "bool", "required": true, "default": true } ] },
+        { "name": "leave", "fields": [ { "name": "leave_alerts", "type": "bool", "required": true, "default": false } ] },
+        { "name": "position", "fields": [ { "name": "position", "type": "int", "required": true, "default": 0 } ] },
+        { "name": "made", "fields": [ { "name": "added_at", "type": "moment", "required": true } ] },
+        { "name": "removed", "fields": [ { "name": "removed_at", "type": "moment" } ] }
+      ],
+      "never_sent": { "pc": ["id", "url", "etag", "last_modified", "body_hash", "checked_at", "content_changed_at", "last_error", "failures", "next_try_at", "tried_at", "found", "notes", "read_on", "from_setup_file"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "calendar_type_rules",
+      "phase": 2,
+      "pc": "calendar_type_rules",
+      "android": null,
+      "note": "Corrections to calendar event types (docs/general-calendar-plan.md 3.4): a series (scope series, key the calendar's UID) or every series with a title stem (scope title) is a type, hidden, or reminded before. Only the PC keeps them so far; the phone holds them whole until its corrections work adds a table.",
+      "groups": [
+        { "name": "calendar", "fields": [ { "name": "calendar", "type": "uid", "ref": "calendars", "required": true, "pc": "calendar_id" } ] },
+        { "name": "rule", "fields": [
+          { "name": "scope", "type": "text", "required": true },
+          { "name": "key", "type": "text", "required": true } ] },
+        { "name": "type", "fields": [ { "name": "type", "type": "text" } ] },
+        { "name": "hidden", "fields": [ { "name": "hidden", "type": "bool", "required": true, "default": false } ] },
+        { "name": "remind", "fields": [ { "name": "remind_before", "type": "int" } ] },
+        { "name": "made", "fields": [ { "name": "created_at", "type": "moment", "required": true } ] },
+        { "name": "removed", "fields": [ { "name": "removed_at", "type": "moment" } ] }
+      ],
+      "never_sent": { "pc": ["id"] }
+    },
+    {
       "name": "calendar_events",
       "phase": 2,
       "pc": "calendar_events",
       "android": null,
-      "uid": { "pc": "uid", "note": "the feed's own UID, so two devices reading one feed agree" },
+      "uid": { "pc": "uid", "note": "a row's own uid. Rows from the old single feed keep theirs, which was the feed's UID; each occurrence read since gets a random one. The calendar's own UID is event_uid" },
+      "note": "One row per occurrence of a calendar event on the PC (docs/general-calendar-plan.md 2.2 and 4.2), keyed there by calendar, event_uid and occurrence. Which typed item an event is shown as (matched_item_id, match_source) is worked out again by each PC after each read, so it stays on the PC.",
       "groups": [
         { "name": "feed", "writer": "sender", "fields": [
           { "name": "title", "type": "text", "required": true },
           { "name": "course", "type": "text" },
           { "name": "due_date", "type": "date", "required": true },
-          { "name": "due_at", "type": "offset_moment" } ] },
+          { "name": "due_at", "type": "offset_moment" },
+          { "name": "calendar", "type": "uid", "ref": "calendars", "pc": "calendar_id" },
+          { "name": "event_uid", "type": "text", "required": true },
+          { "name": "occurrence", "type": "text", "required": true, "default": "" },
+          { "name": "ends_at", "type": "offset_moment" },
+          { "name": "end_date", "type": "date" },
+          { "name": "location", "type": "text" },
+          { "name": "repeats", "type": "bool", "required": true, "default": false } ] },
+        { "name": "type", "writer": "sender", "fields": [
+          { "name": "type", "type": "text", "required": true, "default": "Deadline" },
+          { "name": "guess", "type": "text" },
+          { "name": "confidence", "type": "int" },
+          { "name": "type_source", "type": "text", "required": true, "default": "guess" },
+          { "name": "hidden", "type": "bool", "required": true, "default": false } ] },
         { "name": "close", "fields": [
           { "name": "done", "type": "bool", "required": true, "default": false },
           { "name": "done_at", "type": "moment" },
@@ -70,7 +122,7 @@
             { "name": "follow_up", "type": "bool", "default": false } ],
           "never_sent": { "pc": ["id"] } }
       ],
-      "never_sent": { "pc": ["id"] }
+      "never_sent": { "pc": ["id", "matched_item_id", "match_source"] }
     },
     {
       "name": "todo_filters",
@@ -371,30 +423,11 @@
       "never_sent": { "pc": [], "android": ["id", "changed_at"] }
     },
     {
-      "name": "calendars",
-      "phase": 2,
-      "pc": null,
-      "android": "calendars",
-      "note": "Calendar links (docs/general-calendar-plan.md 2.4 and 4.2). The PC has no calendars table yet, so it keeps these records whole in sync_held until it does. The link itself never syncs: it's a secret that stays on the device it was pasted on, and each device reads its own links, so the events they give (the phone's calendar_occurrences) stay on that device too.",
-      "groups": [
-        { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
-        { "name": "host", "fields": [ { "name": "host", "type": "text", "required": true, "default": "" } ] },
-        { "name": "usually", "fields": [ { "name": "usually", "type": "text" } ] },
-        { "name": "travel", "fields": [ { "name": "travel_minutes", "type": "int", "required": true, "default": 0 } ] },
-        { "name": "reminders", "fields": [ { "name": "reminders", "type": "bool", "required": true, "default": true } ] },
-        { "name": "leave", "fields": [ { "name": "leave_alerts", "type": "bool", "required": true, "default": false } ] },
-        { "name": "position", "fields": [ { "name": "position", "type": "int", "required": true, "default": 0 } ] },
-        { "name": "made", "fields": [ { "name": "added_at", "type": "moment", "required": true } ] },
-        { "name": "removed", "fields": [ { "name": "removed_at", "type": "moment" } ] }
-      ],
-      "never_sent": { "android": ["id", "changed_at"] }
-    },
-    {
       "name": "regular_schedule",
       "phase": 2,
       "pc": null,
       "android": "regular_schedule",
-      "note": "The regular schedule, anything that happens every week (docs/general-calendar-plan.md 1.2 and 4.2). The PC still keeps its classes in the class_schedule preference and moves them here in its own calendar work; until then it keeps these records whole in sync_held. days is DayOfWeek names joined with commas (Monday,Wednesday), skip_dates dates joined with commas.",
+      "note": "The regular schedule, anything that happens every week (docs/general-calendar-plan.md 1.2 and 4.2). The PC still keeps its classes in the class_schedule preference and moves them into its own regular_schedule table in the class import work; until then it keeps these records whole in sync_held. days is DayOfWeek names joined with commas (Monday,Wednesday), skip_dates dates joined with commas.",
       "groups": [
         { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
         { "name": "type", "fields": [ { "name": "type", "type": "text", "required": true } ] },

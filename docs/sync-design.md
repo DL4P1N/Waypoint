@@ -45,7 +45,7 @@ Phase 3 is budget.
 | `items` | `items` | Yes | 1 | Kinds Task, Deadline, Reminder, Event, Exam show on the phone. Note, Shopping and Expense are held on the phone (1.2) until its pages take them. |
 | `reminders` | `reminders` | Inside its item | 1 | The item's `schedule` group carries the full list. See 1.3. |
 | `item_history` | `item_history` | Yes | 1 | Rows. Two closes of one occurrence become one (2.7). |
-| `calendar_events` | new `calendar_events` | Yes | 2 | Its `uid` is the feed's own UID, so two devices reading one feed agree. Only the sender (4.2) reads the feed. |
+| `calendar_events` | new `calendar_events` | Yes | 2 | One row per occurrence a PC read from its calendar links, with a uid of its own (rows from the old single feed keep the feed's UID). Each device reads its own links. |
 | `calendar_reminders` | inside its event | Inside its event | 2 | Same as reminders. |
 | `lists`, `list_entries` | lists branch | Yes | 2 | A list name is unique, so two lists made with one name join (2.7). Shopping is `items` kind Shopping on the PC. |
 | `note_folders` | notes branch | Yes | 2 | |
@@ -154,9 +154,13 @@ item isn't on.
 - **`lists`**: `name`, `position`, `archived` (`archived_at`), `made` (`created_at`).
 - **`list_entries`**: `list`, `text`, `check` (`done`, `done_at`), `removed` (`removed_at`), `made` (`added_at`).
 - **`note_folders`**: `name`, `parent`, `position`, `course`, `made`.
-- **`calendar_events`**: `feed` (`title`, `course`, `due_date`, `due_at`) written by the sender, and the user's own
-  groups `close` (`done`, `done_at`, `canceled`, `reopened`), `override` (`due_override`, `due_override_at`), and
-  `nudges` (`nudges` plus the embedded `calendar_reminders` list).
+- **`calendar_events`**: `feed` (`title`, `course`, `due_date`, `due_at`, `calendar`, `event_uid`, `occurrence`,
+  `ends_at`, `end_date`, `location`, `repeats`) and `type` (`type`, `guess`, `confidence`, `type_source`, `hidden`)
+  written by the reader, and the user's own groups `close` (`done`, `done_at`, `canceled`, `reopened`), `override`
+  (`due_override`, `due_override_at`), and `nudges` (`nudges` plus the embedded `calendar_reminders` list). Which typed
+  item an event is shown as is worked out again on each PC, so it stays there.
+- **`calendars`**: one group per column, without the link or how reading it went. **`calendar_type_rules`**:
+  `calendar`, `rule` (`scope`, `key`), `type`, `hidden`, `remind`, `made`, `removed`; only the PC has them so far.
 - **`activation_sessions`**: one group per column, `task` as a uid. **`handoffs`**: one group per column.
 - **`dose_taken`**, **`bedtime_marks`**, **`reminder_answers`**, **`feedback`**, **`work_hours`**, **`work_dates`**:
   one group per column. Each gets a `uid` column.

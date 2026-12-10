@@ -42,9 +42,9 @@ public sealed partial class WaypointDatabase
         using (var command = connection.CreateCommand())
         {
             command.CommandText = $"""
-                SELECT e.id, e.title, e.course, {EventDueDate}, {EventDueAt}, e.done, r.id, r.message, r.remind_at, r.follow_up
+                SELECT e.id, e.title, e.course, {EventDueDate}, {EventDueAt}, e.done, r.id, r.message, r.remind_at, r.follow_up, e.type
                 FROM calendar_reminders r JOIN calendar_events e ON e.id = r.event_id
-                WHERE e.done = 0 AND r.remind_at <= $now AND {EventDueDate} >= $today
+                WHERE e.done = 0 AND r.remind_at <= $now AND {EventDueDate} >= $today AND {EventShows("e")}
                 """;
             command.Parameters.AddWithValue("$now", FormatReminder(now));
             command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture));

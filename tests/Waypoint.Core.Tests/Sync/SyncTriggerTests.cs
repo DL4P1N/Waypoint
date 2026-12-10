@@ -18,7 +18,9 @@ public sealed class SyncTriggerTests : IDisposable
 
     private static readonly Dictionary<string, string> NewRows = new()
     {
-        ["calendar_events"] = "INSERT INTO calendar_events (uid, title, due_date) VALUES ('evt-test@calendar.invalid', 'Made up quiz', '2026-12-10')",
+        ["calendars"] = "INSERT INTO calendars (name, host, added_at) VALUES ('Made up calendar', 'example.test', '2026-12-08T09:00:00')",
+        ["calendar_type_rules"] = "INSERT INTO calendar_type_rules (calendar_id, scope, key, type, created_at) VALUES (1, 'series', 'made-up-series', 'Class', '2026-12-08T09:00:00')",
+        ["calendar_events"] ="INSERT INTO calendar_events (uid, event_uid, title, due_date) VALUES ('evt-test@calendar.invalid', 'evt-test@calendar.invalid', 'Made up quiz', '2026-12-10')",
         ["todo_filters"] = "INSERT INTO todo_filters (name, source) VALUES ('Errands', 'Custom')",
         ["note_folders"] = "INSERT INTO note_folders (name, created_at) VALUES ('Shed', '2026-12-08T09:00:00')",
         ["lists"] = "INSERT INTO lists (name, created_at) VALUES ('Camping', '2026-12-08T09:00:00')",
@@ -62,7 +64,7 @@ public sealed class SyncTriggerTests : IDisposable
         Run("""
             INSERT INTO captures (id, text, created_at) VALUES (1, 'Made up errand', '2026-12-08T09:00:00.0000000-06:00'), (2, 'Made up vitamin', '2026-12-08T09:00:00.0000000-06:00');
             INSERT INTO items (id, capture_id, kind, title) VALUES (1, 1, 'Task', 'Made up errand'), (2, 2, 'Task', 'Made up vitamin');
-            INSERT INTO calendar_events (id, uid, title, due_date) VALUES (1, 'evt-1@calendar.invalid', 'Made up essay', '2026-12-09'), (2, 'evt-2@calendar.invalid', 'Made up lab', '2026-12-11');
+            INSERT INTO calendar_events (id, uid, event_uid, title, due_date) VALUES (1, 'evt-1@calendar.invalid', 'evt-1@calendar.invalid', 'Made up essay', '2026-12-09'), (2, 'evt-2@calendar.invalid', 'evt-2@calendar.invalid', 'Made up lab', '2026-12-11');
             INSERT INTO todo_filters (id, name, source) VALUES (1, 'Personal', 'Personal'), (2, 'Home', 'Custom');
             INSERT INTO note_folders (id, name, created_at) VALUES (1, 'Garden', '2026-12-08T09:00:00'), (2, 'School', '2026-12-08T09:00:00');
             INSERT INTO lists (id, name, created_at) VALUES (1, 'Packing', '2026-12-08T09:00:00'), (2, 'Groceries', '2026-12-08T09:00:00');
@@ -185,7 +187,7 @@ public sealed class SyncTriggerTests : IDisposable
     [InlineData("calendar_reminders", "INSERT INTO calendar_reminders (event_id, remind_at, message) VALUES (3, '2026-12-09T09:00:00', NULL)", "calendar_events", "nudges")]
     public void EmbeddedChildrenStampTheirParentsGroup(string child, string insert, string parent, string group)
     {
-        Run(parent == "items" ? "INSERT INTO items (id, capture_id, kind, title) VALUES (3, 1, 'Task', 'Made up call')" : "INSERT INTO calendar_events (id, uid, title, due_date) VALUES (3, 'evt-3@calendar.invalid', 'Made up test', '2026-12-12')");
+        Run(parent == "items" ? "INSERT INTO items (id, capture_id, kind, title) VALUES (3, 1, 'Task', 'Made up call')" : "INSERT INTO calendar_events (id, uid, event_uid, title, due_date) VALUES (3, 'evt-3@calendar.invalid', 'evt-3@calendar.invalid', 'Made up test', '2026-12-12')");
         var uid = (string)Scalar($"SELECT uid FROM {parent} WHERE id = 3")!;
 
         Run(insert);

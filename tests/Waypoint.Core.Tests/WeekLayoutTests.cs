@@ -214,4 +214,22 @@ public sealed class WeekLayoutTests
         var entry = Assert.Single(WeekLayout.ShiftEntries([shift]));
         Assert.Equal((WeekBlockKind.Work, "Work", new TimeOnly(21, 0)), (entry.Kind, entry.Title, entry.End));
     }
+
+    [Fact]
+    public void Calendar_occurrences_are_blocks_colored_by_type_until_their_own_end()
+    {
+        static StoredItem Occurrence(Calendar.EventType type, int hour, int? endHour) =>
+            new(1, ItemKind.Event, $"Made up {type}", Monday, null, false, ItemSource.Calendar,
+                DueAt: new DateTimeOffset(Monday.ToDateTime(new TimeOnly(hour, 0))),
+                EventType: type,
+                EndsAt: endHour is { } end ? new DateTimeOffset(Monday.ToDateTime(new TimeOnly(end, 0))) : null);
+
+        Assert.Equal((WeekBlockKind.Class, (TimeOnly?)new TimeOnly(10, 0)), Shape(Occurrence(Calendar.EventType.Class, 9, 10)));
+        Assert.Equal((WeekBlockKind.Work, (TimeOnly?)new TimeOnly(17, 0)), Shape(Occurrence(Calendar.EventType.Shift, 9, 17)));
+        Assert.Equal((WeekBlockKind.Event, (TimeOnly?)new TimeOnly(15, 0)), Shape(Occurrence(Calendar.EventType.Appointment, 14, null)));
+        Assert.Equal((WeekBlockKind.Marker, (TimeOnly?)null), Shape(Occurrence(Calendar.EventType.Exam, 8, null)));
+        Assert.Null(WeekLayout.CalendarEntry(Occurrence(Calendar.EventType.Event, 9, null) with { DueAt = null }));
+
+        static (WeekBlockKind, TimeOnly?) Shape(StoredItem item) => WeekLayout.CalendarEntry(item) is { } entry ? (entry.Kind, entry.End) : default;
+    }
 }

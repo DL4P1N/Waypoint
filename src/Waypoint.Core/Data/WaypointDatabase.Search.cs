@@ -98,7 +98,7 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT {EventColumns} FROM calendar_events WHERE done = 0 AND {EventDueDate} < $today";
+        command.CommandText = $"SELECT {EventColumns} FROM calendar_events WHERE done = 0 AND {EventDueDate} < $today AND type IN ('Deadline', 'Exam') AND {EventShows("calendar_events")}";
         command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture));
 
         var docs = new List<SearchDoc>();

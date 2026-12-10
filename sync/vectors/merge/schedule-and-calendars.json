@@ -1,7 +1,7 @@
 {
   "about": [
     "Merge cases for the regular schedule and calendar links, in the same format as held.json.",
-    "The PC has no regular_schedule or calendars table yet (sync/schema.json gives them pc null), so it keeps the phone's records whole in sync_held and passes them on unchanged. The phone merges them like any record.",
+    "The PC has no regular_schedule table yet (sync/schema.json gives it pc null), so it keeps the phone's records whole in sync_held and passes them on unchanged. Calendars it keeps in its own table, without the link. The phone merges them like any record.",
     "Every value is made up. Stamps are Chicago wall times on 2026-12-09 (UTC-6), worked out by hand; now is a minute after the newest stamp, so the clock moves to now."
   ],
   "cases": [
@@ -309,8 +309,8 @@
       "why": "regular_schedule has pc null, so nothing is written to the PC's own tables."
     },
     {
-      "name": "a calendar from the phone reaches the PC, which holds it whole",
-      "rule": "held",
+      "name": "a calendar from the phone reaches the PC, which keeps it in its own table",
+      "rule": "general",
       "here": "pc",
       "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
       "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
@@ -455,83 +455,17 @@
             "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
           }
         ],
-        "held": [
-          {
-            "t": "calendars",
-            "u": "7c000000-0000-4000-8000-000000000002",
-            "waiting_for": null,
-            "record": {
-              "t": "calendars",
-              "u": "7c000000-0000-4000-8000-000000000002",
-              "born": "1796850300000-0000-77d0e1aa",
-              "gone": null,
-              "g": {
-                "name": {
-                  "s": "1796855400000-0000-77d0e1aa",
-                  "v": {
-                    "name": "Family"
-                  }
-                },
-                "host": {
-                  "s": "1796850300000-0000-77d0e1aa",
-                  "v": {
-                    "host": "calendar.example.com"
-                  }
-                },
-                "usually": {
-                  "s": "1796850300000-0000-77d0e1aa",
-                  "v": {
-                    "usually": null
-                  }
-                },
-                "travel": {
-                  "s": "1796850300000-0000-77d0e1aa",
-                  "v": {
-                    "travel_minutes": 0
-                  }
-                },
-                "reminders": {
-                  "s": "1796850300000-0000-77d0e1aa",
-                  "v": {
-                    "reminders": true
-                  }
-                },
-                "leave": {
-                  "s": "1796850300000-0000-77d0e1aa",
-                  "v": {
-                    "leave_alerts": false
-                  }
-                },
-                "position": {
-                  "s": "1796850300000-0000-77d0e1aa",
-                  "v": {
-                    "position": 0
-                  }
-                },
-                "made": {
-                  "s": "1796850300000-0000-77d0e1aa",
-                  "v": {
-                    "added_at": "2026-12-09T15:05:00"
-                  }
-                },
-                "removed": {
-                  "s": "1796850300000-0000-77d0e1aa",
-                  "v": {
-                    "removed_at": null
-                  }
-                }
-              }
-            }
-          }
-        ],
+        "held": [],
         "send_back": [],
-        "written": [],
+        "written": [
+          "calendars/7c000000-0000-4000-8000-000000000002"
+        ],
         "clock": {
           "wall": 1796855460000,
           "counter": 0
         }
       },
-      "why": "calendars has pc null. The record carries no link."
+      "why": "calendars has a PC table, so the record is written there, with an empty url: the link stays on the phone."
     },
     {
       "name": "the PC's held copy takes the phone's newer times",

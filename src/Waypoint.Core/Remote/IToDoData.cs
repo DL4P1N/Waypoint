@@ -20,6 +20,9 @@ public interface IToDoData : IPreferences
 {
     IReadOnlyList<StoredItem> GetOpenItems();
 
+    /// <summary>Calendar classes, shifts, appointments, events and exams in a week, for the Week grid.</summary>
+    IReadOnlyList<StoredItem> GetCalendarWeek(DateOnly first, DateOnly last);
+
     IReadOnlyList<StoredItem> GetFinishedForList(DateTime now);
 
     IReadOnlyList<ToDoFilter> GetToDoFilters();
@@ -95,6 +98,8 @@ public sealed class LocalToDoData(WaypointDatabase database) : IToDoData
     public void SetPreference(string key, string value) => database.SetPreference(key, value);
 
     public IReadOnlyList<StoredItem> GetOpenItems() => database.GetOpenItems();
+
+    public IReadOnlyList<StoredItem> GetCalendarWeek(DateOnly first, DateOnly last) => database.GetCalendarWeek(first, last);
 
     public IReadOnlyList<StoredItem> GetFinishedForList(DateTime now) => database.GetFinishedForList(now);
 
