@@ -1,5 +1,7 @@
 # AI as an optional extra: any provider, local fallbacks, and a Waypoint MCP server
 
+Note (2026-12-09): server mode and `src/Waypoint.Server` have since been retired, so the server parts of this plan (server runs, `/api` routes, `WAYPOINT_AI` on the server, server-mode settings) no longer apply.
+
 Status: plan only, nothing built. Branch `ai-plan`. Written 2026-12-08 against `main` at `0ae73d2`. The lasting item ids that `main` gained since (`dbffe50`) are what the MCP tools use as refs.
 
 ## 1. Decisions in one place

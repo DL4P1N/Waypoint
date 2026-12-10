@@ -1,5 +1,7 @@
 # Waypoint for everyone: calendar links and local event types
 
+Note (2026-12-09): server mode and `src/Waypoint.Server` have since been retired, so the server parts of this plan (server runs, `/api` routes, server-mode settings) no longer apply.
+
 Status: plan only. Nothing here is built yet.
 
 Today Waypoint assumes its user is a student: a class schedule with term dates, one Canvas-style feed whose events are all treated as assignments, "Time to leave" for classes, a "School" color mark, and an AI sorter that is told it works for "a student". This plan makes the frame general:

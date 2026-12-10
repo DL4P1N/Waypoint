@@ -7,7 +7,7 @@ A personal daily assistant for Windows. It sits in the system tray, keeps everyt
 - **Shift work and sleep**, for anyone with set hours: work shifts, commute or work-from-home settings, and gentle bedtime reminders before early mornings
 - **Budget**: budgets, a pay calendar, paycheck estimates from hourly shifts, "can I afford this?", a wait list, card balances, and a savings goal
 - **Phone**: alerts, capture, and slash commands through a private Discord server
-- **Server mode**: optionally run everything on an always-on Linux box
+- **Phone app**: an Android app that syncs straight with the PC over your Wi-Fi, with no server or account
 
 ## Contents
 
@@ -19,7 +19,7 @@ A personal daily assistant for Windows. It sits in the system tray, keeps everyt
 - [Budget](#budget)
 - [Discord](#discord)
 - [Settings, data, and backups](#settings-data-and-backups)
-- [Running it on a server](#running-it-on-a-server)
+- [Server mode (retired)](#server-mode-retired)
 - [Android app](#android-app)
 - [Project layout](#project-layout)
 
@@ -33,7 +33,7 @@ A personal daily assistant for Windows. It sits in the system tray, keeps everyt
    powershell -ExecutionPolicy Bypass -File .\install.ps1
    ```
 
-This runs the Core and Server tests and stops, changing nothing, if any fail (`-SkipTests` installs without them). It then builds a small `Waypoint.exe` (the `Install` publish profile, which uses the installed runtime) into `%LOCALAPPDATA%\Programs\Waypoint`, adds a Start Menu shortcut, starts the app, and sets it to run at sign-in the first time (later installs leave that as you set it in Settings). Run it again after changing the code. To try changes without installing, use `dotnet run --project src/Waypoint.App`.
+This runs the Core tests and stops, changing nothing, if any fail (`-SkipTests` installs without them). It then builds a small `Waypoint.exe` (the `Install` publish profile, which uses the installed runtime) into `%LOCALAPPDATA%\Programs\Waypoint`, adds a Start Menu shortcut, starts the app, and sets it to run at sign-in the first time (later installs leave that as you set it in Settings). Run it again after changing the code. To try changes without installing, use `dotnet run --project src/Waypoint.App`.
 
 An update can't leave a half-copied install behind:
 
@@ -265,7 +265,7 @@ The night before a class or shift that starts before noon, Waypoint walks you to
 - Once you've saved your spot, that reminder stays quiet and the wrap-up says your spot is saved.
 - If the PC wakes late, you get only the latest reminder, with anything you missed.
 - The window's colors stay the same at night.
-- **Late-night check-ins**: on nights with a wind-down, if the PC is still in use after bedtime (keyboard, mouse, or game controller input in the last 15 minutes), a Discord card comes about every 30 minutes, starting 30 minutes after the bedtime reminder. It says the time, the first class or shift tomorrow and when to leave, and how much sleep is still possible if you stop now. While a wind-down step whose reminder is on isn't checked off, the card leads with it and has **Done:** and the step's name to check it off, so there's no separate repeating reminder for them. Its other buttons: **Save my spot and stop** opens the Save my spot form and ends them for the night, **Stop at...** picks a time for one last reminder, and **Not tonight** ends them. A button on an old card only works for the night it was sent. Once the PC has had no input for 15 minutes, nothing more comes that night. "No more bedtime reminders tonight" ends them too. They only go to Discord, never as a PC notification. Waypoint only reads the time since the last input (and, for controllers, only whether one's state changed), only from bedtime until morning, and never which app is open. Once the night's check-ins end, or the next time the app starts or closes after that night, even the time of the last one is cleared. They are off unless you turn them on under Settings, Bedtime (`lateCheckIns` in the file). Whenever settings.json has a server address, in Server or Local mode, the PC sends that one number to the server about once a minute from 5 minutes before bedtime until morning, since the server may be the one sending alerts. The server keeps only the latest one, in memory. If it hears nothing for 15 minutes after the last input it knows of, it counts the PC as off for the night. An address without http:// or https:// is skipped for this.
+- **Late-night check-ins**: on nights with a wind-down, if the PC is still in use after bedtime (keyboard, mouse, or game controller input in the last 15 minutes), a Discord card comes about every 30 minutes, starting 30 minutes after the bedtime reminder. It says the time, the first class or shift tomorrow and when to leave, and how much sleep is still possible if you stop now. While a wind-down step whose reminder is on isn't checked off, the card leads with it and has **Done:** and the step's name to check it off, so there's no separate repeating reminder for them. Its other buttons: **Save my spot and stop** opens the Save my spot form and ends them for the night, **Stop at...** picks a time for one last reminder, and **Not tonight** ends them. A button on an old card only works for the night it was sent. Once the PC has had no input for 15 minutes, nothing more comes that night. "No more bedtime reminders tonight" ends them too. They only go to Discord, never as a PC notification. Waypoint only reads the time since the last input (and, for controllers, only whether one's state changed), only from bedtime until morning, and never which app is open. Once the night's check-ins end, or the next time the app starts or closes after that night, even the time of the last one is cleared. They are off unless you turn them on under Settings, Bedtime (`lateCheckIns` in the file).
 
 ## Budget
 
@@ -333,7 +333,7 @@ Discord gives you alerts and capture on your phone. With it set up, every alert 
 4. Turn on Developer Mode in Discord, then right-click to copy your user ID and each channel ID.
 5. Enter them under **Discord** in Settings, choose **Save**, then **Send test message**. The two forum IDs go in the optional **Forum channel IDs** boxes.
 
-Keep the token private. A token typed in Settings is kept encrypted on the PC. Alerts are sent from the PC, so it has to be on (unless you use [server mode](#running-it-on-a-server)).
+Keep the token private. A token typed in Settings is kept encrypted on the PC. Alerts are sent from the PC, so it has to be on.
 
 ### Capture channel
 
@@ -473,7 +473,7 @@ The values shown are the defaults where there is one.
 
 ### Bank profiles
 
-The CSV importers and alert email readers know a bank for each of five parts: checking, a card with labeled alert emails, a card whose exports have a type column, a brokerage, and a payment app. Built in, these are example banks (Northwind Bank, Contoso Card, Lucerne Card, Fabrikam, and Tailspin Pay) at `example.com` domains. To map them to your own bank's formats, copy [`bank-profiles.example.json`](bank-profiles.example.json) to `bank-profiles.json` next to `settings.json` (in `%LOCALAPPDATA%\Waypoint`, or the server's data folder), and set each one's account name, sender domains, CSV headers, and statement wording. The wording settings include how checking purchases start and end in the checking export (`purchasePrefix` and `referenceSuffix`, regular expressions), the words before the balance in a checking alert (`balanceWording`), how a transfer to savings reads in the checking export (`savingsDescriptors`), the card alert's subject (`alertSubject`), how a card's own export shows payments and the purchase date (`exportPaymentDescriptors` and `csvDateHeaders`), the rewards card export's DEBIT or CREDIT column (`typeColumn`), and how the payment app's emails word a payment to you, money you sent, and a note (`receivedPattern` and `outgoingPattern`, regular expressions, then `noteAfter`, `noteLabels`, and `notNoteWords`). `merchantNames` adds readable names for merchants, as pairs of statement text and the name to show, tried before the built-in ones. The example file explains each one. It's read at startup, and anything left out keeps its built-in value. With sync on, it's read again whenever it changes, and its text goes to the phone, so the phone's Budget names accounts and moves savings the same way. The file here stays the one to edit: nothing from the phone is written to it. The names are the account names purchases are kept under, so keep them the same as your accounts in Waypoint. `bank-profiles.json` is in `.gitignore`.
+The CSV importers and alert email readers know a bank for each of five parts: checking, a card with labeled alert emails, a card whose exports have a type column, a brokerage, and a payment app. Built in, these are example banks (Northwind Bank, Contoso Card, Lucerne Card, Fabrikam, and Tailspin Pay) at `example.com` domains. To map them to your own bank's formats, copy [`bank-profiles.example.json`](bank-profiles.example.json) to `bank-profiles.json` next to `settings.json` (in `%LOCALAPPDATA%\Waypoint`), and set each one's account name, sender domains, CSV headers, and statement wording. The wording settings include how checking purchases start and end in the checking export (`purchasePrefix` and `referenceSuffix`, regular expressions), the words before the balance in a checking alert (`balanceWording`), how a transfer to savings reads in the checking export (`savingsDescriptors`), the card alert's subject (`alertSubject`), how a card's own export shows payments and the purchase date (`exportPaymentDescriptors` and `csvDateHeaders`), the rewards card export's DEBIT or CREDIT column (`typeColumn`), and how the payment app's emails word a payment to you, money you sent, and a note (`receivedPattern` and `outgoingPattern`, regular expressions, then `noteAfter`, `noteLabels`, and `notNoteWords`). `merchantNames` adds readable names for merchants, as pairs of statement text and the name to show, tried before the built-in ones. The example file explains each one. It's read at startup, and anything left out keeps its built-in value. With sync on, it's read again whenever it changes, and its text goes to the phone, so the phone's Budget names accounts and moves savings the same way. The file here stays the one to edit: nothing from the phone is written to it. The names are the account names purchases are kept under, so keep them the same as your accounts in Waypoint. `bank-profiles.json` is in `.gitignore`.
 
 ### Data and backups
 
@@ -487,171 +487,9 @@ Data lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a d
 | `WAYPOINT_TRIAL=1` | With its own data folder, a rehearsal: notes stay in that folder, the start-with-Windows entry is left alone, and no reminders, alerts, Discord, email, calendar, bank sync, or record offers start. Settings says "Trial run: alerts and connections are off." |
 | `WAYPOINT_TRIAL_ALERTS=1` | In a trial run, turns reminders and alerts back on, and nothing else |
 
-## Running it on a server
+## Server mode (retired)
 
-Waypoint can run on an always-on Linux machine, so reminders, Discord, calendar sync, email, sorting, and backups keep going while the PC is off. The server owns the one database, and the PC app talks to it over Tailscale. The PC keeps working on its own until you switch it. Lecture recording and Whisper stay on the PC.
-
-### 1. Build and copy it
-
-On the PC:
-
-```powershell
-dotnet publish src/Waypoint.Server -c Release -o publish/server
-scp -r publish/server deploy/linux you@waypoint-server:~/
-```
-
-### 2. Install on Ubuntu Server
-
-```bash
-cd ~/linux
-chmod +x install.sh
-sudo ./install.sh ~/server
-```
-
-`install.sh` installs the .NET 10 runtime (adding `ppa:dotnet/backports`, or Microsoft's feed for your Ubuntu release, when Ubuntu's own archive doesn't have it), SQLite, `age`, `tesseract-ocr`, and `poppler-utils`, shows the time zone, turns on automatic security updates, creates a `waypoint` user, and installs the `waypoint` service (restarts on failure and at boot) and the nightly backup. Run it again after publishing a new version. It never replaces `settings.json` or anything in `/etc/waypoint`.
-
-Each version goes in a folder of its own under `/opt/waypoint/releases`, and `/opt/waypoint/current` points at the one in use, so a new version is never copied over a running one. Installing a new version stops the server, copies `waypoint.db` with `sqlite3 .backup` to `/var/backups/waypoint` (the last five are kept), points `current` at the new folder, and starts it. If it doesn't answer `/health` within about a minute, `current` goes back to the previous version, that copy of `waypoint.db` is put back, the previous version is started again, and the script ends with an error. The new version and the one before it are kept, and older ones are removed. An install from before this layout has its files moved into a release folder of their own the first time.
-
-Two things it leaves off until you're ready:
-
-- **Automatic reboots.** Updates install themselves, but the machine never reboots on its own, because with an encryption passphrase it would sit at the unlock prompt and reminders would stop. When `/var/run/reboot-required` exists, reboot by hand while you can unlock it. Once the disk unlocks by itself (see Full-disk encryption and reboots below), run `sudo AUTO_REBOOT=yes ./install.sh ~/server` to allow reboots at 4:30 AM.
-- **The nightly backup timer.** It's turned on only once `AGE_RECIPIENT` and `BACKUP_DIR` are set in `/etc/waypoint/backup.env` and `BACKUP_DIR` is mounted, so it never fails every night unnoticed. Until then the script says what's missing. See Backups and monitoring.
-
-Then, by hand:
-
-1. **Tailscale.** `curl -fsSL https://tailscale.com/install.sh | sh`, then `sudo tailscale up` and sign in. Put the address from `tailscale ip -4` in `/etc/waypoint/waypoint.env` as `Waypoint__Listen=http://100.x.y.z:5280`, then `sudo systemctl restart waypoint`. Until then it only answers on the server itself. Use the IP, not the MagicDNS name: a name or `0.0.0.0` would listen on every network, so they're refused unless `Waypoint__AllowAllInterfaces=true`. Plain HTTP on any address other than the server itself or Tailscale (`100.64.0.0/10` or `fd7a:115c:a1e0::/48`), such as a home network or public address, a name, or `0.0.0.0`, is refused too, since anyone who could reach it would see what's sent, the pairing token included. `Waypoint__AllowPublicHttp=true` allows it, and the server then warns about it at every start and in `/health`. No public ports are needed.
-2. **Claude Code.** Sorting runs `claude -p` as the service user: `sudo -u waypoint -H bash -lc 'curl -fsSL https://claude.ai/install.sh | bash'`, then `sudo -u waypoint -H bash -lc 'claude'` and sign in. If it's installed somewhere unusual, set `WAYPOINT_CLAUDE_PATH`, inside `/home/waypoint` or a system folder. Check it stays signed in after a reboot, and watch `journalctl -u waypoint` after sending a capture.
-
-   **Claude sign-in, if it doesn't last unattended:** run `sudo -u waypoint -H bash -lc 'claude setup-token'`, which signs in with your plan and prints a long-lived token. Put it in `/etc/waypoint/waypoint.env` as `CLAUDE_CODE_OAUTH_TOKEN=<the token>` (that file is readable only by root and the `waypoint` group), then `sudo systemctl restart waypoint`. Waypoint keeps that variable when it runs `claude`, and still removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so nothing is ever billed to an API key. Never put the token in `settings.json` or anything that's backed up unencrypted.
-3. **Time zone.** `timedatectl` should say your zone; set it with `sudo timedatectl set-timezone <Area/City>` (for example America/Chicago). Reminders, the backup timer, and the journal all follow it. If `Waypoint__TimeZone` is set to a different zone, that mismatch is logged and shown on the PC.
-4. **Full-disk encryption** is chosen at install. See below for letting it reboot unattended.
-5. **BIOS:** restore power after a power loss, and no sleep. A small UPS helps.
-
-#### Full-disk encryption and reboots
-
-With a passphrase, every reboot (a power cut, or an update) waits at the unlock prompt until someone types it, and reminders stop meanwhile. Pick one of these before turning on automatic reboots, and keep the passphrase as the fallback:
-
-- **TPM unlock (recommended).** The disk unlocks itself on this machine only. On Ubuntu 24.04, which uses initramfs-tools, clevis is the simplest way:
-
-  ```bash
-  lsblk -o NAME,TYPE,FSTYPE        # the partition with FSTYPE crypto_LUKS, such as /dev/nvme0n1p3
-  sudo apt install clevis clevis-luks clevis-tpm2 clevis-initramfs
-  sudo clevis luks bind -d /dev/nvme0n1p3 tpm2 '{"pcr_ids":"7"}'   # asks for the passphrase once
-  sudo update-initramfs -u -k all
-  sudo reboot                       # it should come up without asking
-  ```
-
-  `systemd-cryptenroll --tpm2-device=auto` does the same on systems whose initrd runs systemd (dracut), but Ubuntu's default initrd doesn't read it. After a firmware or Secure Boot change, the TPM may refuse and the passphrase is asked for again. Run the `clevis luks bind` line again afterward.
-- **Remote unlock with dropbear.** An SSH server in the initrd lets you type the passphrase from another machine: `sudo apt install dropbear-initramfs`, put your SSH public key in `/etc/dropbear/initramfs/authorized_keys`, set `DROPBEAR_OPTIONS="-p 2222 -s -j -k"` in `/etc/dropbear/initramfs/dropbear.conf`, and run `sudo update-initramfs -u`. After a reboot, `ssh -p 2222 root@<its home network address>` and run `cryptroot-unlock`. Tailscale isn't running yet at that point, so this only works from the home network, and someone still has to do it.
-
-Then run `sudo AUTO_REBOOT=yes ./install.sh ~/server` to allow reboots at 4:30 AM.
-
-### 3. Move the data over, once
-
-Do these in order. The PC stays stopped from step 1 until step 6, so the PC and the server's Discord never run at once, and nothing written in between is lost.
-
-1. **Stop Waypoint on the PC.** Choose **Exit** in the tray menu, and check it's gone from Task Manager.
-2. **Copy the data while it's stopped.** Recent changes can still be in `waypoint.db-wal` beside the database, so copy it and `waypoint.db-shm` together with `waypoint.db`, never the database alone:
-
-   ```powershell
-   ssh you@waypoint-server mkdir -p move
-   $from = "$env:LOCALAPPDATA\Waypoint"
-   $files = 'waypoint.db', 'waypoint.db-wal', 'waypoint.db-shm', 'settings.json' | ForEach-Object { Join-Path $from $_ } | Where-Object { Test-Path $_ }
-   scp $files you@waypoint-server:~/move/
-   ```
-
-3. **Point the PC at the server now, before the server has your Discord settings.** Add this to `settings.json` on the PC, but don't start Waypoint yet:
-
-   ```json
-   { "server": { "address": "http://100.x.y.z:5280", "mode": "Server" } }
-   ```
-
-   Server mode with no address doesn't fall back to running everything on the PC. It sends nothing and asks for the address in the tray and the status line.
-4. **On the server,** fold any `-wal` changes into one file with SQLite's online backup, check it, then put it in place. The `-wal` and `-shm` files left by the empty database the server made at its first start have to go too, or SQLite would apply them to your data:
-
-   ```bash
-   cd ~/move
-   sqlite3 waypoint.db ".backup $HOME/move/waypoint-whole.db"
-   sqlite3 waypoint-whole.db "PRAGMA integrity_check;"     # should say ok
-   sudo systemctl stop waypoint
-   sudo rm -f /var/lib/waypoint/waypoint.db-wal /var/lib/waypoint/waypoint.db-shm
-   sudo install -o waypoint -g waypoint -m 600 waypoint-whole.db /var/lib/waypoint/waypoint.db
-   sudo install -o waypoint -g waypoint -m 600 settings.json /var/lib/waypoint/settings.json
-   sudo systemctl start waypoint
-   cd ~ && rm -r ~/move
-   ```
-
-5. Keep the PC's copy in `%LOCALAPPDATA%\Waypoint` where it is. It's the way back.
-6. Start Waypoint on the PC and pair it, as in the next step.
-
-### 4. Pair the PC and switch it over
-
-1. Read the pairing token, written once when the server first starts: `sudo cat /var/lib/waypoint/pairing-token.txt`. Delete the file once paired. Only its hash is kept. To make a new one, delete `/var/lib/waypoint/server-token.sha256` and restart.
-2. Start Waypoint on the PC. With `"mode": "Server"` and the address from step 3 above, it uses the server.
-3. Choose **Pair with server...** in the tray and paste the token. It's kept encrypted to your Windows user.
-
-#### Going back to Local
-
-The server wins over a PC for Discord, so stop it first, and bring its data back, or everything changed on the server since the move is lost:
-
-1. On the server: `sudo systemctl disable --now waypoint`, then copy the database out with the online backup:
-
-   ```bash
-   sudo -u waypoint sqlite3 /var/lib/waypoint/waypoint.db ".backup /var/lib/waypoint/waypoint-back.db"
-   sudo install -o "$USER" -m 600 /var/lib/waypoint/waypoint-back.db ~/waypoint.db
-   sudo rm /var/lib/waypoint/waypoint-back.db
-   ```
-
-2. On the PC: **Exit** Waypoint, and check it's gone from Task Manager. Then put the old database aside whole. A clean Exit folds `waypoint.db-wal` into `waypoint.db`, but if Waypoint was ended some other way, changes can still be in it, so its `-wal` and `-shm` files are renamed along with it, never deleted. SQLite finds them by name and folds them in whenever `waypoint.db.before-server` is opened:
-
-   ```powershell
-   $data = "$env:LOCALAPPDATA\Waypoint"
-   foreach ($end in '', '-wal', '-shm') { if (Test-Path "$data\waypoint.db$end") { Rename-Item "$data\waypoint.db$end" "waypoint.db.before-server$end" } }
-   scp you@waypoint-server:~/waypoint.db "$data\"
-   ```
-
-   Then remove `~/waypoint.db` on the server.
-3. Set `"mode": "Local"` in the PC's `settings.json` and start Waypoint.
-
-The PC's Discord starts within about 7 minutes, once the server's pinned note goes stale. If you skip step 1's copy and keep the PC's old database, the first Local start moves Discord's reading place to now, so captures the server already handled aren't taken again. Changes made on the server are then only in the server's database and its backups.
-
-### 5. Sign in again on the server
-
-- **Alert email**: the PC's sign-in is encrypted to your Windows user, so choose **Connect alert email** in the tray. The PC shows the code and opens Microsoft's page, and the server finishes the sign-in.
-- **Discord**: IDs move with the database, but re-enter the bot token in Settings and choose **Save**. It goes to `/var/lib/waypoint/discord.token`, readable only by the service user, and is never sent back. `discord.botToken` in the server's `settings.json` works too. Pictures and scanned PDFs sent to the capture channel are read with `tesseract` and `pdftoppm`. Whisper doesn't run on the server, so voice notes sent there are kept unread in `/var/lib/waypoint/voice-notes`, and the reply says so.
-
-### How server mode works
-
-The PC runs no alerts, Discord, calendar, email, or backups, so nothing is sent twice. Every page goes through the server.
-
-Only one copy ever uses the bot. The copy running Discord keeps a pinned note in the alerts channel saying where it runs, updated every 2 minutes, and every copy reads the pins every 30 seconds. A PC left in Local mode that finds the server's note sends no reminders or alerts and reads nothing from Discord, and says "Discord is running on ..." in the tray, the status line, and Settings. The server always wins over a PC. A copy takes over only once the other's note is more than 7 minutes old. When the server starts while a PC is still in Local mode, the two can both use the bot for up to 30 seconds, until the PC's next read of the pins: the pins are the only place both can see, so nothing shorter than that read can tell the PC sooner. The bot needs the Pin Messages and Read Message History permissions in the alerts channel for this, and Settings says so if it can't check.
-
-What lives where:
-
-| On the server | On the PC |
-| --- | --- |
-| The database, work hours, pay, classes, bedtime, Discord, alert email, calendar feed | Theme, notes folder location, recording |
-| Notes from files and recordings, edits, and practice questions, written with `claude -p` | Recording and Whisper transcription. Only the text, and audio if kept, is sent. |
-| CSV import | Picking and reading the CSV |
-| Backups, restores, and notes export (from the tray) | Picking a restore, and unpacking the export zip |
-
-- **Classes and bedtime** come from the server, checked each time the PC syncs. The last copy is kept while the server is away.
-- **Notes folder**: `Documents\Waypoint Notes` follows the server's notes, checked every 15 seconds. When both sides changed, both versions are kept.
-- **Attachments**: kept recordings go to `/var/lib/waypoint/attachments`, up to 300 MB each (`Waypoint__MaxAttachmentBytes`). Other requests are limited to 10 MB (`Waypoint__MaxRequestBytes`), and anything without the pairing token is turned away before it's read.
-
-**While the server is away**, the tray and status line say so, and every page shows what it last had, even after a restart. Those last reads are kept in `server-reads.json`, encrypted to your Windows user. Captures wait in `server-queue.json`, and typing in notes waits in `server-notes.json`. If a note changed on the server meanwhile, both versions are kept, and the PC's ends in "(edited on this PC)". A finished transcript waits and is sent once the server is back. Other changes say they can't be made until then.
-
-### Backups and monitoring
-
-- **Nightly backup.** Make a key on another machine with `age-keygen -o waypoint-backup.key` and keep it safe off the server, since it's the only way to read the backups. Put its public key in `AGE_RECIPIENT` in `/etc/waypoint/backup.env`, and set `BACKUP_DIR` to a second disk. Give the backup group the folder: `sudo chgrp waypoint-backup /mnt/waypoint-backup && sudo chmod 2770 /mnt/waypoint-backup` (on FAT or exFAT, mount with `gid=waypoint-backup,umask=007`). The archive is streamed straight into `age` and holds the database, `settings.json`, `bank-profiles.json` if there is one, the Outlook and Discord sign-ins, the pairing token's hash, and a list of attachments. Each attachment is encrypted once into an `attachments-*` folder beside the backups and isn't stored again on later nights, and it's removed once no backup kept there lists it. `RCLONE_REMOTE` can copy each file offsite, after `sudo -u waypoint -g waypoint-backup env RCLONE_CONFIG=/etc/waypoint/rclone/rclone.conf rclone config`. Those settings stay in `/etc/waypoint/rclone`, which only the backup unit's group can open, so the running server can't read the remote's sign-in. The remote keeps the newest `RCLONE_KEEP` backups (60 unless set), and older ones are removed from it after each backup. Run one now with `sudo systemctl start waypoint-backup`.
-- **Turn the timer on.** Mount the backup disk (add it to `/etc/fstab` so it mounts at boot), fill in `/etc/waypoint/backup.env`, then run `sudo ./install.sh ~/server` again. It turns the nightly timer on only when the settings are there and `BACKUP_DIR` is mounted, and otherwise says what's missing. A backup that fails says why in `journalctl -u waypoint-backup`, ends with the unit marked failed (`systemctl status waypoint-backup`), and pings `BACKUP_PING_URL` with `/fail` added, so healthchecks.io alerts the phone at once.
-- **Test a restore** before relying on it, and again every few months. On the machine with the key, copy a backup over with the `attachments-*` folders beside it and run `deploy/linux/waypoint-restore-test.sh waypoint-backup.key waypoint-2026-01-01-0315.tar.gz.age`. It decrypts into a temporary folder, puts back and checks each attachment the backup lists, runs SQLite's integrity check, prints how many items and captures it holds to compare with the app, and cleans up. It ends non-zero if anything fails. With `RESTORE_TO=<new folder>` it keeps what it restored there. To look around further, open the restored `waypoint.db` with the PC app pointed at a copy by `WAYPOINT_DATA_DIR`, with `WAYPOINT_TRIAL=1` so it sends nothing.
-- **Heartbeat.** Make a check at healthchecks.io (or similar) that notifies your phone, and put its ping link in `Waypoint__HeartbeatUrl`. The server only pings while reminders are running and, when Discord is set up, while it works: sends that keep failing or a Discord connection that stays down for more than 10 minutes hold the ping back, so the phone hears about a bad bot token too. `BACKUP_PING_URL` does the same for backups. `/health` answers without a token and says only whether the server is doing its job. Server logs go to the journal (`journalctl -u waypoint`), never to the Windows event log.
-- Keep phone alarms for mornings that matter until the server has proven itself.
-
-### Not built yet
-
-**A phone token that can only read.** Today the one pairing token can do everything, so a phone holding it would be as trusted as the PC. A second token could be made beside it, say with a tray item **Make a phone token...**, and kept the same way, only its hash on the server, in a file of its own. Requests with it would get the `GET` routes for the day's pages and nothing else: no captures, edits, settings, restores, or backups, and no `/api/notes` writes. The check would sit in the same place the pairing token is checked, before routing, as a short list of allowed method and path pairs, so a new route is closed to the phone until it's added on purpose. It could be withdrawn on its own by deleting its file, without pairing the PC again. A later step could let it mark a reminder done, as its own allowed route.
+Earlier versions could run Waypoint on an always-on Linux server, with the PC as a client of it. That has been retired: Waypoint keeps its data on the PC, and the phone syncs with the PC directly (see `docs/sync-design.md`). A PC whose `settings.json` still says `"mode": "Server"` starts on its own database and says once: "Server mode has been retired; Waypoint now keeps your data on this PC. Pair your phone from Settings to sync." The old `"server"` part of `settings.json` is otherwise ignored, and nothing in the data folder is deleted. Files left from server mode, such as `server.token`, `server-reads.json`, `server-queue.json` and `server-notes.json`, can be deleted by hand once anything still wanted from them has been copied out.
 
 ## Android app
 
@@ -677,11 +515,8 @@ JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew connectedDebug
 | --- | --- |
 | `src/Waypoint.Core` | Database, capture flow, and Claude sorter |
 | `src/Waypoint.App` | WPF tray app and windows |
-| `src/Waypoint.Server` | The headless server, its private API, and background work on Linux |
-| `deploy/linux` | systemd units, install script, and backup script |
 | `tests/Waypoint.Core.Tests` | Core library tests |
 | `tests/Waypoint.App.Tests` | In-process WPF tests, with no real input |
-| `tests/Waypoint.Server.Tests` | API tests against an in-memory server |
 | `android` | The Android app for To do and reminders, with its own tests |
 | `assets/icon` | `waypoint.svg`, the one source for the PC and Android icons. `dotnet run --project tools/IconGen` makes them from it |
 | `tools/IconGen` | Draws the icon PNG and ICO files and writes the Android icon drawables from the SVG |

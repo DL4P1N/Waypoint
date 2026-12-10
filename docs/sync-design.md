@@ -5,11 +5,11 @@ merged after it (`android/CONTRIBUTING-android.md`, `data/Sync.kt`).
 
 ## Decisions at a glance
 
-- **Peer to peer, no account.** The phone talks straight to the PC on the home network. An optional server (the
-  user's own box, over Tailscale) is just another peer speaking the same protocol.
+- **Peer to peer, no account, no server.** The phone talks straight to the PC on the home network. Server mode was
+  retired on 2026-12-09 (section 4), so there is no server peer either.
 - **Transport:** one TLS connection on TCP port 5281, carrying length-prefixed JSON messages. The PC listens with
   `TcpListener` and `SslStream`, which are in the base .NET runtime, so the PC needs no web server and no new runtime.
-  The server runs the same listener. The phone is always the client.
+  The phone is always the client.
 - **Crypto:** TLS 1.2 or 1.3 with the PC's self-signed certificate pinned by the SHA-256 fingerprint in the QR code.
   The QR also carries a one-time pairing key that the phone proves it holds (HMAC-SHA256). Pairing gives the phone its
   own device key, which it uses to log in afterwards. Only platform crypto on both sides.
@@ -45,7 +45,7 @@ Phase 3 is budget.
 | `items` | `items` | Yes | 1 | Kinds Task, Deadline, Reminder, Event, Exam show on the phone. Note, Shopping and Expense are held on the phone (1.2) until its pages take them. |
 | `reminders` | `reminders` | Inside its item | 1 | The item's `schedule` group carries the full list. See 1.3. |
 | `item_history` | `item_history` | Yes | 1 | Rows. Two closes of one occurrence become one (2.7). |
-| `calendar_events` | new `calendar_events` | Yes | 2 | Its `uid` is the feed's own UID, so two devices reading one feed agree. Only the sender (4.3) reads the feed. |
+| `calendar_events` | new `calendar_events` | Yes | 2 | Its `uid` is the feed's own UID, so two devices reading one feed agree. Only the sender (4.2) reads the feed. |
 | `calendar_reminders` | inside its event | Inside its event | 2 | Same as reminders. |
 | `lists`, `list_entries` | lists branch | Yes | 2 | A list name is unique, so two lists made with one name join (2.7). Shopping is `items` kind Shopping on the PC. |
 | `note_folders` | notes branch | Yes | 2 | |
@@ -211,9 +211,8 @@ each peer's cursor. A restore brings back an older database, and it must not un-
 phone back. They live in:
 
 - PC: `sync.json` in the data folder, with the device key and the TLS private key in `sync.key`, encrypted to the
-  Windows user with DPAPI (`UserProtection`, as `server.token` is). Backups copy only `waypoint.db`, so neither is in
-  them.
-- Server: the same two files, written owner-only with `FileTokenStore.WriteOwnerOnly`.
+  Windows user with DPAPI (`UserProtection`, as the other saved sign-ins are). Backups copy only `waypoint.db`, so
+  neither is in them.
 - Phone: an app-private file left out of Auto Backup (`data_extraction_rules.xml` on API 31 and up,
   `full_backup_content` below), with the device key encrypted by a non-exportable Android Keystore AES key that never
   leaves the phone. A phone restored from a backup has the database but no identity, so it starts unpaired and says
@@ -291,7 +290,7 @@ also moves when sync applies a note change, so the notes folder and the Discord 
 
 ### 1.7 Giving existing PC rows uids
 
-Done once, in one write, the first time a phone pairs (or a server joins):
+Done once, in one write, the first time a phone pairs:
 
 1. `AddColumnIfMissing(table, "uid", "TEXT")` for each synced table that has none.
 2. `UPDATE <table> SET uid = <uuid SQL> WHERE uid IS NULL`, using the same random v4 SQL as `Sync.NEW_UID_SQL` on
@@ -306,7 +305,7 @@ again later merges cleanly.
 
 ### 1.8 What stays on one device
 
-- **PC `settings.json`**: the calendar feed address, the Discord and alert email setup, server settings. Classes and
+- **PC `settings.json`**: the calendar feed address, the Discord and alert email setup. Classes and
   bedtime have a base in it with the Settings page's choices laid over it in `preferences`. When sync is turned on,
   the PC writes the classes and bedtime in use into those preferences, so the phone gets them even if they were only
   ever in the file.
@@ -315,7 +314,7 @@ again later merges cleanly.
   bank-profiles.json, sent one way, see 1.9). Each key is a whole value, newest wins.
 - **Device preferences** (never sync): `theme`, the reminder card sound, the notes folder roots, every `discord_*`
   key, `pc_last_mode`, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
-- **Secrets** (never sync, never in the database): the server pairing token, the Discord token, the alert email
+- **Secrets** (never sync, never in the database): the Discord token, the alert email
   sign-in, Teller tokens and certificate, the sync device key and TLS key, and pairing codes.
 
 ### 1.9 Budget later, and Teller
@@ -332,12 +331,9 @@ Expenses are already `items` kind Expense with the `money` group.
   connected account. A copy on each device multiplies the ways to lose them, and the phone would gain internet use
   it doesn't need.
 - Only one device should fetch from Teller. Two would double the requests and race each other's imports.
-- So one device holds the **bank fetcher** role, a group setting like the sender (4.3): the server when there is one,
-  otherwise the PC, never the phone. Its credentials stay in that device's secret store (DPAPI on the PC, owner-only
-  files on the server). The phone gets balances and transactions through sync, as data.
-- Moving the fetcher to the server means setting Teller up on the server (copy the certificate there, connect the
-  bank again). The PC then stops fetching. Sync never carries the credentials, so a lost phone or a leaked sync key
-  can never reach the bank.
+- So one device holds the **bank fetcher** role, a group setting like the sender (4.2): the PC, never the phone. Its
+  credentials stay in the PC's secret store (DPAPI). The phone gets balances and transactions through sync, as data.
+- Sync never carries the credentials, so a lost phone or a leaked sync key can never reach the bank.
 
 **As built (2026-12-09).** Phase 3 is in `sync/schema.json` and `sync/vectors/wire/budget.json`:
 
@@ -388,16 +384,16 @@ syncs too, one way:
 
 ### 2.1 Transport
 
-| Option | PC needs | Server | Android | Verdict |
-| --- | --- | --- | --- | --- |
-| HTTP with Kestrel in the PC app | The ASP.NET Core runtime on every PC. `install.ps1` only asks for the Desktop runtime today. | Already Kestrel | `HttpsURLConnection` | One more runtime for every user to install |
-| HTTP with `HttpListener` | Admin rights for a URL reservation on LAN addresses (`netsh http add urlacl`), and `netsh` again to attach a TLS certificate | Separate code | `HttpsURLConnection` | Admin prompts, two code paths |
-| **TLS socket with JSON messages** | Nothing new: `TcpListener`, `SslStream` | The same listener code from Waypoint.Core | `SSLSocket` | **Chosen** |
+| Option | PC needs | Android | Verdict |
+| --- | --- | --- | --- |
+| HTTP with Kestrel in the PC app | The ASP.NET Core runtime on every PC. `install.ps1` only asks for the Desktop runtime today. | `HttpsURLConnection` | One more runtime for every user to install |
+| HTTP with `HttpListener` | Admin rights for a URL reservation on LAN addresses (`netsh http add urlacl`), and `netsh` again to attach a TLS certificate | `HttpsURLConnection` | Admin prompts |
+| **TLS socket with JSON messages** | Nothing new: `TcpListener`, `SslStream` | `SSLSocket` | **Chosen** |
 
 - **Messages.** Each one is a 4-byte big-endian length, then that many bytes of UTF-8 JSON with a `type`. At most
   8 MiB. The client sends, the listener answers, in turn.
-- **Port.** TCP 5281 on the PC and the server. The server's existing API stays on 5280. If 5281 is taken on the
-  PC, it uses any free port and says which in mDNS, the QR and the member list.
+- **Port.** TCP 5281 on the PC. If 5281 is taken, it uses any free port and says which in mDNS, the QR and the
+  member list.
 - **Limits.** 4 sessions at once, 10 seconds to finish the TLS handshake and `hello`, 30 seconds idle, 10 minutes per
   session. After 10 failed logins in a minute from one address, that address waits a minute.
 - **Why not HTTP anyway.** HTTP's tooling (curl) is little help here, since every request needs a pinned
@@ -412,7 +408,7 @@ syncs too, one way:
   own PC among several in one house without the group id being broadcast.
 - **Phone.** `NsdManager.discoverServices("_waypoint-sync._tcp")`, resolved with `registerServiceInfoCallback`
   (API 34 and up) or `resolveService` (below), keeping only services whose `g` matches. No permission or multicast
-  lock is needed on API 26 to 36 (6.3).
+  lock is needed on API 26 to 36 (6.2).
 - **Order of tries,** first success wins, 1.5 seconds per connect:
   1. the address that worked last;
   2. addresses found by mDNS just now;
@@ -462,7 +458,7 @@ pinned. A phone never sends changes to it, so a stolen phone can't add a device.
 
 **Un-pair.** On the phone, "Stop syncing" tells the PC if it can be reached (`leave`), then forgets its key and the
 member list. Its data stays. On the PC, "Remove" marks the device removed and drops its verifier. The change reaches
-the server on its next sync, and a removed phone that connects again is told so and forgets its key.
+the phone the next time it connects, and a removed phone that connects again is told so and forgets its key.
 
 **Pair again.** Same as the first time. The phone gets a new device id. Rows it already shares with the PC have the
 same uids, so nothing doubles.
@@ -489,7 +485,7 @@ Details of the chosen option:
   on, valid for 100 years. The pin is the only trust, so dates and names aren't checked: a phone with a wrong clock
   still connects. It's stored as PFX bytes inside `sync.key`. On Windows, SChannel can't serve a certificate whose key
   is ephemeral, so it's loaded with `X509CertificateLoader.LoadPkcs12(..., X509KeyStorageFlags.UserKeySet)`, not
-  `EphemeralKeySet`. The server's certificate is made the same way and is loaded through OpenSSL on Linux.
+  `EphemeralKeySet`.
 - **The listener** offers TLS 1.2 and 1.3 and asks for no client certificate.
 - **The phone's trust manager** throws unless the SHA-256 of the leaf certificate is one of the pins for that member.
   Because it checks the pin and uses a raw `SSLSocket`, no host name check is skipped and there is no
@@ -497,7 +493,7 @@ Details of the chosen option:
   API 29 and up get TLS 1.3.
 - **Login**: the `hello` message carries the device id and `D`, inside TLS. The listener compares
   `SHA-256("waypoint device v1" || D)` with that member's verifier using `CryptographicOperations.FixedTimeEquals`,
-  as `ServerToken` does. A key sent inside a pinned TLS connection can't be seen or replayed by anyone else on the
+  as the PC's other sign-ins are checked. A key sent inside a pinned TLS connection can't be seen or replayed by anyone else on the
   network.
 - **Group trust**: every member can read and write all the data. A member that goes bad is beyond what any shared
   sync can stop. It still can't add members (2.3) or reach Teller (1.9).
@@ -517,12 +513,12 @@ Details of the chosen option:
 
 `presence` is `{in_use, idle_seconds, showing: [{item, at}]}`, so every session reports whether the PC is in use, as
 asked. A newer member list comes with the `welcome` when `members_version` differs. Refusal reasons are `unknown`,
-`removed`, `clocks` (2.8), and `update` (protocol too old or too new), each with plain words on screen (6.4).
+`removed`, `clocks` (2.8), and `update` (protocol too old or too new), each with plain words on screen (6.3).
 
 ### 2.6 Change exchange
 
 - **Feed.** Each device's changes form a feed ordered by `sync_rows.seq`. Every local change and every applied
-  change gets a new `seq`, so changes pass through a device to its other peers (phone to PC to server).
+  change gets a new `seq`, so changes pass through a device to its other peers (phone to PC and back).
 - **Epoch.** The feed has an epoch, a random id made when sync is turned on and again after a restore. A cursor is
   `{epoch, seq}`. A cursor with an old epoch gets `reset: true`, and the client reads the whole feed again from 0.
 - **Cursors.** The receiver keeps how far it has merged each peer's feed and tells the peer in `hello` or `welcome`,
@@ -553,13 +549,11 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
   read (it doesn't fit `schema.json`, or isn't a record at all) is skipped. Both are logged by table and uid only,
   never their values.
 - **Idempotency.** Merging the same record again changes nothing: equal stamps are a no-op. A push whose answer was
-  lost is just sent again. The once-keys (`X-Waypoint-Once`) that server mode needs for its one-off actions aren't
-  needed for data. `ring` and `check` are questions, so asking twice is harmless.
+  lost is just sent again. There are no once-keys for data. `ring` and `check` are questions, so asking twice is harmless.
 - **When sessions run.**
   - Phone: when the app opens, 5 seconds after a change, every 15 minutes via WorkManager while paired, and when Wi-Fi
-    comes back with changes waiting (a one-time WorkManager job with a network constraint). It tries the PC first,
-    then the server.
-  - PC as the server's client: every minute, and 5 seconds after a change.
+    comes back with changes waiting (a one-time WorkManager job with a network constraint).
+  - PC: it only answers. It never starts a session.
 - **The first sync** after pairing is a union. Each side sends everything, and rows with different uids are all kept.
   The same task typed on both devices before pairing shows twice, and Delete fixes that.
 - **Retention.** Deleted records stay in `sync_rows` for 400 days, then go. A peer that hasn't synced for longer
@@ -599,8 +593,7 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
    Undo does when it puts a row back with its uid. When a delete reaches a parent that still has live children here,
    the children go too, unless one is newer than the delete, which keeps the parent. Most deletes in Waypoint are soft
    (`canceled`, `hidden`, `archived_at`, `removed_at`), so they're ordinary groups.
-6. **Notes edited in two places keep both.** This matches what server mode does today for notes typed while the
-   server was away. If a note's `text` group changed on two devices at the same time and the bodies differ, the newer
+6. **Notes edited in two places keep both.** If a note's `text` group changed on two devices at the same time and the bodies differ, the newer
    stays in the note, and the other becomes a new note with "(from your phone)" or "(from your PC)" after its title.
    Its uid comes from the losing stamp, so every device makes the same copy and it can't appear twice.
 7. **Same name, same thing.** Two live lists with the same name (case ignored, as the PC's unique index does) join.
@@ -641,7 +634,7 @@ for example `1765201509120-0000-3f2a9c1b`. Fixed widths make string order equal 
   usual HLC rule. So a change made after seeing another always stamps higher, even on a device whose clock is behind.
   This is what lets "the newest change wins" survive a phone a few minutes slow.
 - **Clock checks** in `hello` and `welcome`:
-  - More than 2 minutes apart: both sync, and both show the clock note (6.4). Edits made one after the other are
+  - More than 2 minutes apart: both sync, and both show the clock note (6.3). Edits made one after the other are
     still ordered right. Only truly simultaneous edits might pick the wrong winner.
   - More than 24 hours apart: refused with `clocks`, because one far-future stamp would pull every device's clock
     forward for good.
@@ -653,7 +646,7 @@ for example `1765201509120-0000-3f2a9c1b`. Fixed widths make string order equal 
 
 ### 2.9 Restores, reinstalls and starting over
 
-**A restore on the PC or the server** (`RestoreBackup`, which both use):
+**A restore on the PC** (`RestoreBackup`):
 
 1. Just before copying the backup in, it reads the live `sync_clock` and the set of live uids per table.
 2. After the copy, `sync_clock` gets this device's id, a `wall`, `counter` and `seq` at least as high as before, and a
@@ -759,76 +752,30 @@ With two PCs in a group, the phone asks each one it can reach and stays quiet if
 
 ---
 
-## 4. The server as a peer
+## 4. No server
 
-### 4.1 What it is
+Server mode, where the PC was a thin client of a Waypoint server on the user's own Linux box, was **retired on
+2026-12-09** (decision 2, task T9). The server never became a sync peer: `src/Waypoint.Server`, its tests and
+`deploy/linux` are gone, and so are the PC's thin-client parts (`ServerClient`, the `Server*Data` classes, the offline
+notes queue, server backups, pairing with a server, the idle reports and the once-keys).
 
-The server becomes one more member of the group. It holds all the data, always on, reachable over Tailscale. The
-phone syncs with it whenever it can't reach the PC, so changes made away from home reach the PC through it, and the
-other way round. It never rings anyone and isn't part of the hand-off.
+### 4.1 What a PC that was in server mode does
 
-### 4.2 What's reused
+A PC whose `settings.json` still says `"server": { "mode": "Server" }` starts in Local mode on its own `waypoint.db`,
+like any other PC. The first time, it says once, in the tray and in Ask: "Server mode has been retired; Waypoint now
+keeps your data on this PC. Pair your phone from Settings to sync." (`RetiredServerMode`, kept in the PC's
+preferences as `server_mode_retired_notice`). A PC that last ran in server mode (`pc_last_mode` = `server`) also moves
+Discord's reading place to now, so captures the server already handled aren't taken again. The `"server"` part of
+`settings.json` is otherwise ignored, and nothing in the data folder is deleted. There is no server-mode key in
+`schema.json` or the vectors: settings.json and these preferences never sync (1.8).
 
-| Existing piece | Use |
-| --- | --- |
-| `WaypointDatabase` | The same schema, triggers, merge and restore rules as the PC, from Waypoint.Core |
-| `SyncListener` | The PC's listener, hosted as a `BackgroundService` (`SyncHost`) |
-| `ServerOptions` | A new `SyncListen` (for example `100.101.102.103:5281`, off when empty), checked like `Listen`: no wildcard address or host name without `AllowAllInterfaces`. The plain-HTTP rule doesn't apply, since sync is always TLS. |
-| `FileTokenStore.WriteOwnerOnly` | `sync.key` and the join code file |
-| `WaypointWorker` | Runs the sender's jobs (4.3) |
-| `BackupRoutes`, `RestoreBackup`, the backup timer | Unchanged. The restore rule (2.9) is inside `RestoreBackup`. |
-| `ReportedIdle`, `/api/idle` | Unchanged, for late-night check-ins |
-| systemd unit, `install.sh`, `waypoint.env.example` | Add `Waypoint__SyncListen` and a line about the port |
-
-**Joining.** With `SyncListen` set and no group yet, the server writes `sync-join.txt` (owner-only) and logs its path,
-like `pairing-token.txt` today:
-
-```text
-waypoint-join:v=1&d=<server device id>&f=<certificate SHA-256>&k=<one-time key>&i=<id>&a=100.101.102.103&p=5281&e=<expiry>
-```
-
-It works once, for 24 hours. The user copies it over SSH and pastes it into PC Settings, Sync, Add your server. The
-PC pairs as the client, like the phone does in 2.3, then sends the member list and every record. The phone learns the
-server's address and pin from the member list at its next sync with the PC. A server in server mode can also hand
-out a join code through a new `POST /api/sync/join` on its existing API, so a PC already paired with it needs no SSH.
-
-**Existing data.** A server joins empty, or the PC joins it empty. If both have data, Add your server asks:
-
-- "Your server already has Waypoint data. Use the server's data on this PC? This PC's data is kept as a backup."
-- or "Clear the server and fill it from this PC. The server's data is kept as a backup there."
-
-A union of two copies that once came from one database would double every row, so this is never done quietly.
-
-### 4.3 Roles
+### 4.2 Roles
 
 Some work must happen on exactly one device. The **sender** sends to Discord and alert email, reads the calendar
 feed, handles the payment app inbox, runs late-night check-ins and sorts Discord captures. The **bank fetcher** reads
-Teller (1.9).
-
-Each role is a group setting the admin owns. A server takes both by default when it joins. Otherwise the PC has them.
-`PcMode.Sends(run)` becomes "Local, and this device is the sender". A sender that hasn't been reached for a while
-doesn't hand its role over by itself, since that could send things twice. The PC says "Your server hasn't synced since
-Tuesday at 3:15 PM, so Discord and email are waiting for it." Reminders don't need the sender: the PC and the phone
-ring from their own data.
-
-Captures typed on the PC are sorted on the PC, as in Local mode, and the items they make sync. Only Discord captures
-need the sender.
-
-### 4.4 What changes for server mode on the PC
-
-Today server mode makes the PC a thin client. Its pages read and write through `ServerClient` and the `/api` routes,
-with no data of its own, and once-keys guard its one-off changes. Peer sync makes that unnecessary: a Local PC that
-syncs with the server has everything, works offline, and gets the server's always-on sending.
-
-- **Phase A (this work):** server mode is left exactly as it is. A PC in server mode can't pair a phone itself, since
-  it has no local data. It can get a join code for the phone through `POST /api/sync/join` and show it as a QR, so
-  the phone pairs with the server, which it then reaches over Tailscale, at home too. The server is then the group's
-  admin. Without a local PC peer there is no hand-off in that setup: the phone rings.
-- **Phase B:** "Switch to syncing with your server" in Settings. The PC sets its current `waypoint.db` aside as a
-  backup, starts an empty one, joins the server's group (getting the join code through the existing token), pulls
-  everything, and runs Local with the server as sender. `ServerClient`, the `Server*Data` classes, the offline notes
-  queue and the thin-client parts of the `/api` routes can then be retired a release later. That's a large cut in
-  code. See open question 2.
+Teller (1.9). With no server, the PC has both. Reminders don't need the sender: the PC and the phone ring from their
+own data. Captures typed on the PC are sorted on the PC, and the items they make sync. Only Discord captures need the
+sender.
 
 ---
 
@@ -852,13 +799,12 @@ syncs with the server has everything, works offline, and gets the server's alway
   then, "Paired with ..." on the PC shows who paired, and Remove takes it away;
 - reach the bank, since no Teller credential is in sync.
 
-**A lost phone.** Remove it in PC Settings, Sync. Its key stops working on the PC at once, and on the server at the
-server's next sync. What's already on the phone stays there, protected by the phone's lock and Android's file
+**A lost phone.** Remove it in PC Settings, Sync. Its key stops working on the PC at once. What's already on the phone stays there, protected by the phone's lock and Android's file
 encryption. The app doesn't add database encryption of its own, and can't wipe a phone it can't reach. If the phone
 connects again, it's told it was removed and forgets its key.
 
 **A lost PC.** Its database and keys are encrypted to the Windows user, as other sign-ins are. Start over on another
-PC, or remove the old PC's id on the server with `waypoint-server sync-remove <device>`, a small command for this.
+PC and pair the phone again.
 
 **Key rotation.**
 
@@ -874,15 +820,13 @@ PC, or remove the old PC's id on the server with `waypoint-server sync-remove <d
 | Device | Keys | Verifiers |
 | --- | --- | --- |
 | PC | DPAPI (`sync.key`) | SHA-256 only |
-| Server | Owner-only files in `/var/lib/waypoint` | SHA-256 only |
 | Phone | Encrypted with a non-exportable Keystore key, left out of backups | |
 
 **Parsing.** Every message is length-checked before reading. JSON is parsed strictly against `schema.json` types.
 References are checked and text lengths capped. A held value is only data, never code. A session over its limits is
 closed.
 
-**Logs.** Never a key, QR, join code or record's contents: only counts, device ids and errors. The server already
-keeps the pairing token out of the journal, and sync keeps to the same rule.
+**Logs.** Never a key, QR, join code or record's contents: only counts, device ids and errors.
 
 ---
 
@@ -908,12 +852,7 @@ listener only runs while paired or pairing).
 
 `install.ps1` doesn't add a rule, since that would need it to run as admin.
 
-### 6.2 The server's firewall
-
-Ubuntu Server's `ufw` is off by default. If it's on: `sudo ufw allow in on tailscale0 to any port 5281 proto tcp`.
-`install.sh` prints that line.
-
-### 6.3 Android permissions, API 33 to 36
+### 6.2 Android permissions, API 33 to 36
 
 | Permission | Why | Prompt |
 | --- | --- | --- |
@@ -954,7 +893,7 @@ Ubuntu Server's `ufw` is off by default. If it's on: `sudo ufw allow in on tails
   address need it anyway. Whether Tailscale's `100.x` addresses count as local needs checking then.
 - No foreground service and no battery exemption are needed.
 
-### 6.4 Wording
+### 6.3 Wording
 
 Plain, kind, no em dashes. "Done" for finished, "Delete" for removing (and "Remove" only for taking a device off).
 
@@ -967,12 +906,11 @@ Plain, kind, no em dashes. "Done" for finished, "Delete" for removing (and "Remo
 - Device row: "Pixel · Synced at 3:15 PM" with **Remove**. Confirm: "Remove Pixel? It stops syncing with this PC right
   away. What's already on the phone stays there. If the phone is lost, this is the way to cut it off." Buttons:
   **Cancel**, **Remove**.
-- Server: **Add your server**, with a box: "Paste the join code from your server's sync-join.txt."
 - Clocks: "This PC's clock and Pixel's are 7 minutes apart. Sync still works, but which change is newest may come out
   wrong until they agree. Turn on Set time automatically on both."
 - Refused for clocks: "This PC's clock and Pixel's are more than a day apart, so they won't sync until the clocks are
   right."
-- Start over: "Start over? Every paired phone and server stops syncing until you pair it again. Nothing is deleted."
+- Start over: "Start over? Every paired phone stops syncing until you pair it again. Nothing is deleted."
 
 **Phone, Settings, Sync with your PC:**
 
@@ -992,7 +930,7 @@ Plain, kind, no em dashes. "Done" for finished, "Delete" for removing (and "Remo
   - "This phone was removed on your PC. Pair it again to sync."
   - "Update Waypoint on your PC so they can sync again." (or "on this phone")
 - Status: "Synced with Desk PC at 3:15 PM." or "Not near your PC. Changes wait here and sync when you're back on its
-  Wi-Fi." With a server: "Synced through your server at 3:15 PM."
+  Wi-Fi."
 - Stop: **Stop syncing with Desk PC**. Confirm: "Stop syncing? Everything stays on this phone and on your PC. They just
   stop sharing changes. You can pair again any time." Buttons: **Cancel**, **Stop syncing**.
 - Silent reminder: the title, then "Showing on your PC." Channel name: "Reminders shown on your PC".
@@ -1036,8 +974,8 @@ Each task is its own worktree and branch. T0 comes first, then the rest run in p
 | T3 PC app | T2 |
 | T6 Android hand-off | T5 |
 | T7 Across both apps | T1, T2, T4, T5 |
-| T8 Server peer | T1, T2 |
-| T9 Leaving server mode | T8, open question 2 |
+| T8 Server peer | dropped |
+| T9 Leaving server mode | done: server mode removed |
 
 **T0. Contract** (small, first). `sync/schema.json` for phase 1 and 2 tables, the vector sets above with every
 expected value worked out by hand, and the shared interfaces: `ISyncStore` (read the feed, stage, merge, cursors) in
@@ -1057,7 +995,7 @@ staging and merge with every rule in 2.7, embedded reminders, held values and re
 - no trigger name starts with `stamp_`, and `ChangeStampTests` still pass.
 
 **T2. PC listener and pairing** (`src/Waypoint.Core/Sync/Net/`): message framing, `SyncListener`, the certificate and
-`sync.key` (behind an interface: DPAPI in the app, owner-only file on the server), the identity file, the member list,
+`sync.key` (behind an interface: DPAPI in the app), the identity file, the member list,
 pairing codes, login, the session state machine with `ring` and `check` calling an `IPresence`, limits and waits.
 *Accept:*
 
@@ -1070,8 +1008,7 @@ pairing codes, login, the session state machine with `ring` and `check` calling 
 *As built* (2026-12-09), for T3 and T8:
 
 - `SyncService.Open(dataFolder, keys, store, presence, name)` loads or makes `sync.json` and `sync.key`, and listens on
-  nothing until `StartListening()`. The PC app's keys are `SyncKeys.ForThisUser(dataFolder)` (DPAPI). The server's
-  are `new SyncKeyFile(path, null)`, an owner-only file. If `sync.key` can't be read (another Windows user or PC), the
+  nothing until `StartListening()`. The PC app's keys are `SyncKeys.ForThisUser(dataFolder)` (DPAPI). If `sync.key` can't be read (another Windows user or PC), the
   group starts over, since the certificate can't be proved any more.
 - `StartListening` asks for the identity's port (5281), takes any free port if that's taken, and writes this PC's
   addresses (home network first, then Tailscale) and port into its own member entry. `NewQr()` and
@@ -1090,7 +1027,7 @@ pairing codes, login, the session state machine with `ring` and `check` calling 
 **T3. PC app** (`src/Waypoint.App`): the Settings Sync section, the Pair a phone window with its QR, the mDNS
 advertiser (`DnsServiceRegister`), the firewall and network checks (6.1), the presence source (idle and lock), the
 reminder card changes in 3 (quiet when not in use, shown on `ring`, closed when answered elsewhere), the Discord
-question, status lines, and the client loop to the server. *Accept:*
+question and status lines. *Accept:*
 
 - UI tests in the style of `SettingsViewTests` for each screen and its words;
 - with a fake idle, `ring` answers `pc` under 2 minutes and `phone` over, and the locked state counts as not in use;
@@ -1102,8 +1039,7 @@ question, status lines, and the client loop to the server. *Accept:*
 
 - Settings, Sync (`SettingsView.Sync.cs`, words in `SyncWords`): Off, the PC's name for the phone (default "My PC"), Pair
   a phone, each phone's row with when it last synced (kept in `sync-seen.json`), its clock or refusal note and Remove,
-  "Also send reminders to Discord" once a phone is paired and Discord is set up, and Start over. In server mode it only
-  says sync isn't available; the client loop to a server is left out, since the plan is no server.
+  "Also send reminders to Discord" once a phone is paired and Discord is set up, and Start over.
 - Pair a phone is what turns sync on (`PcSync.TurnOn`, off the window's thread). It first writes the classes and
   bedtime in use into their preferences (`SyncSettingsCopy`), which T1 left undone.
 - The QR is drawn from Waypoint's own encoder (`QrCode`, golden matrices from an independent encoder in
@@ -1144,7 +1080,7 @@ and the order of tries, the identity file with its Keystore key and backup rules
 open question 1), and the Settings section and pairing screens. *Accept:*
 
 - the client side of the `session`, `crypto` and `qr` vectors passes;
-- Compose tests for each screen and message in 6.4;
+- Compose tests for each screen and message in 6.3;
 - a test that no socket or `NsdManager` is made while unpaired;
 - a restored identity that can't be decrypted shows "pair again";
 - runs with `RESTRICT_LOCAL_NETWORK` on an Android 16 emulator.
@@ -1166,17 +1102,11 @@ any failure. *Accept:*
   edits on both, syncs, and compares the records.
 - *Convergence check* after every scenario: same uids, same group values, same deletes on every device.
 
-**T8. Server peer** (`src/Waypoint.Server`): `SyncHost`, `SyncListen` options and checks, `sync-join.txt`, the
-`/api/sync/join` route, the roles (4.3), the empty-join choice, `sync-remove`, and the deploy file changes. *Accept:*
+**T8. Server peer:** dropped. With server mode retired there is no server to join the group.
 
-- xUnit with `InMemoryServer`: a PC joins, the phone (a C# test client) syncs through the server while the PC is
-  away, and all three agree;
-- a restore on the server re-stamps;
-- only one device sends to Discord when a server is in the group;
-- a wildcard `SyncListen` is refused without `AllowAllInterfaces`.
-
-**T9. Leaving server mode** (later, after open question 2): Switch to syncing with your server, then retiring the
-thin-client code.
+**T9. Leaving server mode:** done (2026-12-09) by removing server mode outright rather than switching it to a peer.
+The server project, its tests and deploy files, and the PC's thin-client code are gone, with no switch-over screen.
+A PC still set to server mode starts in Local mode and says so once (4.1).
 
 ### 7.3 Order of landing
 
@@ -1185,7 +1115,6 @@ thin-client code.
 3. T2 and T5.
 4. T3 and T6.
 5. T7.
-6. T8.
 
 The phone can ship pairing with only phase 1 tables in `schema.json`. Each later page adds its tables to
 `schema.json`, with vectors, in the same branch as the page.
@@ -1203,10 +1132,12 @@ The phone can ship pairing with only phase 1 tables in `schema.json`. Each later
    The PC also has to draw the QR. A small encoder of our own is reasonable, with golden matrices in the vectors, or
    it could use QRCoder (MIT, one NuGet package). The recommendation is Google's scanner on the phone with the text as
    a fallback, and our own encoder on the PC. Is that all right?
-2. **Can thin-client server mode be retired** once peer sync works, rather than kept beside it (4.4)? If nobody relies
-   on it yet, T9 can skip the switch-over screen and the `ServerClient` stack can go.
+2. **Can thin-client server mode be retired** once peer sync works, rather than kept beside it? Answered: yes, and
+   with no server peer either (decision 2, section 4).
 
 ## Decisions (2026-12-08)
 
 1. **Pairing on the phone:** Google's code scanner (Play services, no camera permission), plus a short typed code for phones without Google services. The PC draws the QR with a small encoder written in Waypoint.
 2. **Server mode:** thin-client server mode will be retired once peer sync is proven, and the server becomes another sync partner (T9).
+   *Changed 2026-12-09:* server mode is retired completely, with no server peer. The end goal is no server. T9 is done
+   by removing it (section 4).
