@@ -19,7 +19,7 @@ param(
     [switch]$Rollback,
     # Installs this already-built folder instead of building. Used to try the installer quickly.
     [string]$PublishedFolder,
-    # Builds without running tests\Waypoint.Core.Tests and tests\Waypoint.Server.Tests first. They're skipped anyway
+    # Builds without running tests\Waypoint.Core.Tests first. They're skipped anyway
     # with -PublishedFolder, since nothing is built.
     [switch]$SkipTests,
     # The registry key for the sign-in entry instead of HKCU\...\CurrentVersion\Run. Given with -InstallRoot, the
@@ -421,7 +421,7 @@ if ($ownStaging) {
         Write-Host 'Skipped the tests, since -SkipTests was given.'
     } else {
         Write-Host 'Running the tests first. This can take a while (half an hour on a busy PC) and shows little until each set is done.'
-        foreach ($project in 'tests\Waypoint.Core.Tests', 'tests\Waypoint.Server.Tests') {
+        foreach ($project in @('tests\Waypoint.Core.Tests')) {
             Write-Host "Running $project... (started $((Get-Date).ToString('HH:mm')))"
             # A test stuck for 10 minutes fails the run rather than leaving the install waiting forever. What it finds
             # goes in the temp folder, so nothing new appears in the repo.

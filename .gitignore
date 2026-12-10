@@ -18,12 +18,10 @@ HANDOFF-*.md
 *.token
 settings.json
 pairing-token.txt
-server-token.sha256
 errors.log
 unread-alerts.txt
 Feedback.txt
 *.age
 *.pem
 *.pfx
-server-*.json
 bank-profiles.json
