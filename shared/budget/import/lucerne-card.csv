@@ -1,0 +1,7 @@
+Transaction Date,Post Date,Description,Category,Type,Amount,Memo
+2026-03-03,2026-03-04,SUNNYSIDE MARKET,Groceries,Sale,-31.20,
+2026-03-04,2026-03-05,CEDAR PIZZA CO,Food & Drink,Sale,-18.75,
+2026-03-05,2026-03-05,LUCERNE CARD PAYMENT,,Payment,120.00,
+2026-03-06,2026-03-06,PAYMENT RETURNED,,Payment,-120.00,
+2026-03-07,2026-03-07,ORCHARD OUTFITTERS RETURN,Shopping,Return,14.00,"Made up note,
+over two lines"

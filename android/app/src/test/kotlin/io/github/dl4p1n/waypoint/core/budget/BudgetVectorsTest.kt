@@ -149,10 +149,10 @@ class BudgetVectorsTest {
 
   // ---- The rows, as the phone keeps them ----
 
-  private fun data(tables: JsonObject): BudgetData {
+  internal fun data(tables: JsonObject): BudgetData {
     val known = setOf(
       "items", "budget_categories", "budget_accounts", "wait_list", "other_income", "checking_activity", "card_payments", "budget_schedule",
-      "pay_calendar", "pay_deposits", "credit_scores", "net_worth_snapshots", "brokerage_deposits", "import_matches", "work_hours", "work_dates", "preferences",
+      "pay_calendar", "pay_deposits", "credit_scores", "net_worth_snapshots", "brokerage_deposits", "import_matches", "work_hours", "work_dates", "preferences", "merchant_rules",
     )
     val unknown = tables.keys - known
     assertTrue("Tables the phone test doesn't read: $unknown", unknown.isEmpty())
@@ -180,6 +180,7 @@ class BudgetVectorsTest {
         OpenItemRow(it.long("id")!!, it.string("title")!!, it.string("kind")!!, it.string("due_date"), it.long("amount_cents"), it.string("recurrence"), it.string("due_time"))
       },
       firstUsedOn = items.mapNotNull { it.string("created_at")?.take(10) }.minOrNull(),
+      merchantRules = rows("merchant_rules").map { MerchantRuleRow(it.string("match")!!, it.string("category")!!) },
       categories = rows("budget_categories").map { CategoryRow(it.string("name")!!, it.long("monthly_cents"), it.string("period") ?: "Month", (it.long("position") ?: 0).toInt()) },
       accounts = rows("budget_accounts").map {
         AccountRow(

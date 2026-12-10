@@ -71,6 +71,18 @@ sealed interface BudgetWrite {
   /** Kept only when no row has its import key yet (INSERT OR IGNORE). */
   data class AddCheckingActivity(val row: CheckingActivityRow) : BudgetWrite
 
+  /** A checking row taken away, such as a stand-in the real row from an export replaces. */
+  data class DeleteCheckingActivity(val importKey: String) : BudgetWrite
+
+  /** A purchase read from a bank file, with its own uid so a match can point at it. Its id is ignored. */
+  data class ImportExpense(val row: ExpenseRow) : BudgetWrite
+
+  /** An imported row matched to a purchase already counted, which keeps it out of the budget. */
+  data class AddImportMatch(val row: ImportMatchRow) : BudgetWrite
+
+  /** A payment to a card read from a bank file. Kept only when no row has its import key yet. */
+  data class AddCardPayment(val row: CardPaymentRow) : BudgetWrite
+
   /** A paycheck that came in, replacing any for the same label and due day. */
   data class RecordDeposit(val row: PayDepositRow) : BudgetWrite
 

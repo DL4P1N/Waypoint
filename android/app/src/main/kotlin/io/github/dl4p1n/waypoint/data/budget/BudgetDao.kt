@@ -69,6 +69,12 @@ interface BudgetDao {
 
   @Query("SELECT * FROM checking_activity ORDER BY id") suspend fun allCheckingActivitys(): List<CheckingActivityEntity>
 
+  @Query("SELECT * FROM checking_activity WHERE import_key = :key") suspend fun checkingByKey(key: String): List<CheckingActivityEntity>
+
+  @Query("SELECT COUNT(*) FROM card_payments WHERE import_key = :key") suspend fun cardPaymentCount(key: String): Int
+
+  @Query("SELECT COUNT(*) FROM import_matches WHERE import_key = :key") suspend fun importMatchCount(key: String): Int
+
   @Insert suspend fun insertCheckingActivity(row: CheckingActivityEntity): Long
 
   @Update suspend fun updateCheckingActivity(row: CheckingActivityEntity)

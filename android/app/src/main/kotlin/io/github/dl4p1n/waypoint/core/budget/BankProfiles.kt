@@ -30,6 +30,11 @@ class BankProfiles(
   val brokerageCheckingDescriptors: List<String>,
   /** Statement text (case ignored) to the name to show, tried before the built-in ones, in order. */
   val merchantNames: List<Pair<String, String>>,
+  /**
+   * What a bank file is read with on the phone (CsvImport and CheckingImport on the PC). Unlike the rest, a phone the
+   * PC hasn't sent profiles to uses the PC's built-in ones here, as a PC with no profile file does.
+   */
+  val statements: StatementProfiles = StatementProfiles.BUILT_IN,
 ) {
   /** The short name a purchase's source is shown by, from the account it was imported to (ShortNameOf). */
   fun shortNameOf(account: String): String {
@@ -54,11 +59,11 @@ class BankProfiles(
     val NONE = BankProfiles(null, null, emptyList(), emptyList(), "brokerage", emptyList(), emptyList())
 
     /** The PC's built-in profiles, which a profile file's left-out values keep. Made-up banks. */
-    private const val CHECKING = "Northwind Bank checking"
-    private const val CARD = "Contoso Card"
-    private const val REWARDS_CARD = "Lucerne Card"
+    internal const val CHECKING = "Northwind Bank checking"
+    internal const val CARD = "Contoso Card"
+    internal const val REWARDS_CARD = "Lucerne Card"
     private const val BROKERAGE = "Fabrikam"
-    private const val PAYMENT_APP = "Tailspin Pay"
+    internal const val PAYMENT_APP = "Tailspin Pay"
 
     @Volatile private var loaded: BankProfiles = NONE
     private val scoped = ThreadLocal<BankProfiles?>()
@@ -121,6 +126,36 @@ class BankProfiles(
         else -> return null
       }
 
+      val typeColumn = rewards.text("typeColumn", "Type")
+      if (typeColumn.isNullOrBlank()) return null
+      val builtIn = StatementProfiles.BUILT_IN
+      val statements = StatementProfiles(
+        checkingName = checkingName,
+        checkingCsvHeaders = checking.list("csvHeaders", builtIn.checkingCsvHeaders),
+        purchasePrefix = checking.text("purchasePrefix", builtIn.purchasePrefix) ?: return null,
+        referenceSuffix = checking.text("referenceSuffix", builtIn.referenceSuffix) ?: return null,
+        cards = listOf(
+          CardStatementProfile(
+            cardName,
+            card.list("paymentDescriptors", builtIn.card.paymentDescriptors),
+            card.list("creditDescriptors", builtIn.card.creditDescriptors),
+            card.list("exportPaymentDescriptors", builtIn.card.exportPaymentDescriptors),
+            card.list("csvDateHeaders", builtIn.card.csvDateHeaders),
+          ),
+          CardStatementProfile(
+            rewardsName,
+            rewards.list("paymentDescriptors", builtIn.rewardsCard.paymentDescriptors),
+            rewards.list("creditDescriptors", builtIn.rewardsCard.creditDescriptors),
+            rewards.list("exportPaymentDescriptors", builtIn.rewardsCard.exportPaymentDescriptors),
+            rewards.list("csvDateHeaders", builtIn.rewardsCard.csvDateHeaders),
+          ),
+        ),
+        rewardsTypeColumn = typeColumn,
+        brokerageCheckingDescriptors = brokerage.list("checkingDescriptors", builtIn.brokerageCheckingDescriptors),
+        paymentAppName = paymentApp.text("name", PAYMENT_APP)!!,
+        paymentAppCheckingDescriptors = paymentApp.list("checkingDescriptors", builtIn.paymentAppCheckingDescriptors),
+      )
+
       return BankProfiles(
         checkingName = checkingName,
         checkingShortName = checking.text("shortName", "Checking"),
@@ -129,6 +164,7 @@ class BankProfiles(
         brokerageName = brokerageName!!,
         brokerageCheckingDescriptors = brokerage.list("checkingDescriptors", listOf("FABRIKAM INV")),
         merchantNames = merchantNames,
+        statements = statements,
       )
     }
 

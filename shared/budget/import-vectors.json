@@ -1,0 +1,267 @@
+{
+ "about": [
+  "Shared bank file imports: the PC's WaypointDatabase.ImportStatement with ImportReply.Describe (tests/Waypoint.Core.Tests/Budget/ImportVectorsTests.cs)",
+  "and the phone's StatementImport with ImportReply.describe (android/.../core/budget/ImportVectorsTest.kt) import each case's files into its tables and must leave the expected rows.",
+  "tables: rows per PC table, as shared/budget/vectors.json has them. An items row carries its capture's account (null when typed) and created_at.",
+  "files: made-up bank files in shared/budget/import, imported one after another in one go, as picking several files at once does. Each is read as",
+  "File.ReadAllText reads it: a byte order mark says its encoding and isn't part of the text. The .gitattributes there keeps their bytes as written.",
+  "profiles, when a case has it, is the text of a bank-profiles.json. A case without it is read with the PC's built-in profiles, which a phone uses until the PC sends its own.",
+  "today is only for a date in a file with no year; none of these files has one.",
+  "expected.reply is what each app says. purchases are every purchase with an import key, oldest first: [due_date, title, amount_cents, category, account, import_key].",
+  "matches are [import_key, the matched purchase's import key or item-<id> for a typed one, typed], checking [import_key, posted_on, description, cents],",
+  "card_payments [import_key, account, paid_on, cents], all sorted by import key; pay_deposits [label, due_on, received_on, cents, typed_key] by label and due date;",
+  "wait_list [description, decision] by id.",
+  "All banks, names, places and amounts are made up."
+ ],
+ "cases": [
+  {
+   "name": "contoso_card_export",
+   "about": "The alert card's export: bank categories, a merchant rule, a restaurant by its TST* prefix, a payment and a rewards credit, two identical rows, a row whose date can't be read and a total line. One purchase is already counted from an alert email and one was typed.",
+   "today": "2026-03-11",
+   "files": ["contoso-card.csv"],
+   "tables": {
+    "budget_categories": [
+     {"name": "Groceries", "monthly_cents": 40000, "period": "Week", "position": 1},
+     {"name": "Meals out", "monthly_cents": 20000, "period": "Week", "position": 2},
+     {"name": "Fun", "monthly_cents": 5000, "period": "Month", "position": 3}
+    ],
+    "merchant_rules": [
+     {"match": "evergreen streaming", "category": "Fun"}
+    ],
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Pinecrest Grocer", "due_date": "2026-03-02", "amount_cents": 4218, "category": "Groceries", "one_off": 0, "reimbursed_cents": 0, "import_key": "<alert-7@contoso.example.com>", "account": "Contoso Card", "created_at": "2026-03-02T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Hardware store", "due_date": "2026-03-05", "amount_cents": 6107, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-03-05T12:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Added 5 purchases to Budget. 2 were already counted. 1 row couldn't be read, so it was left out.",
+    "purchases": [
+     ["2026-03-02", "Pinecrest Grocer", 4218, "Groceries", "Contoso Card", "<alert-7@contoso.example.com>"],
+     ["2026-03-02", "PINECREST GROCER #114", 4218, "Groceries", "Contoso Card", "Contoso Card|2026-03-02|PINECREST GROCER #114|4218|1"],
+     ["2026-03-03", "BLUE KETTLE CAFE, MAIN ST", 1250, "Meals out", "Contoso Card", "Contoso Card|2026-03-03|BLUE KETTLE CAFE, MAIN ST|1250|1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "Meals out", "Contoso Card", "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1"],
+     ["2026-03-05", "MAPLE HARDWARE 0042", 6107, "Buffer", "Contoso Card", "Contoso Card|2026-03-05|MAPLE HARDWARE 0042|6107|1"],
+     ["2026-03-08", "EVERGREEN STREAMING", 1599, "Fun", "Contoso Card", "Contoso Card|2026-03-08|EVERGREEN STREAMING|1599|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|2"]
+    ],
+    "matches": [
+     ["Contoso Card|2026-03-02|PINECREST GROCER #114|4218|1", "<alert-7@contoso.example.com>", false],
+     ["Contoso Card|2026-03-05|MAPLE HARDWARE 0042|6107|1", "item-2", true]
+    ],
+    "checking": [
+     ["alert|Contoso Card|export|2026-03-06|PAYMENT THANK YOU|25000|1", "2026-03-06", "PAYMENT THANK YOU", -25000]
+    ],
+    "card_payments": [
+     ["Contoso Card|2026-03-06|PAYMENT THANK YOU|25000|1", "Contoso Card", "2026-03-06", 25000],
+     ["Contoso Card|2026-03-07|REWARD CREDIT|500|1", "Contoso Card", "2026-03-07", 500]
+    ],
+    "pay_deposits": [],
+    "wait_list": []
+   }
+  },
+  {
+   "name": "lucerne_type_column_and_wait_list",
+   "about": "The rewards card's export, with its Type column: purchases are negative, a payment, a payment sent back, a refund, and a quoted note over two lines. A purchase settles a wait list item, and the payments stand in on checking.",
+   "today": "2026-03-11",
+   "files": ["lucerne-card.csv"],
+   "tables": {
+    "budget_categories": [
+     {"name": "Groceries", "monthly_cents": 40000, "period": "Week", "position": 1},
+     {"name": "Meals out", "monthly_cents": 20000, "period": "Week", "position": 2}
+    ],
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Lucerne Card", "kind": "Card", "balance_cents": 15000, "updated_on": "2026-03-01", "limit_cents": 100000, "close_day": 15, "autopay_day": 5, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "wait_list": [
+     {"id": 1, "description": "Sunnyside market haul", "price_cents": 3000, "added_at": "2026-03-01T09:00:00", "hours": 48, "reason": null, "decision": null},
+     {"id": 2, "description": "Desk lamp", "price_cents": 4500, "added_at": "2026-03-01T09:30:00", "hours": 48, "reason": null, "decision": null}
+    ]
+   },
+   "expected": {
+    "reply": "Added 3 purchases to Budget. 1 from your wait list marked bought.",
+    "purchases": [
+     ["2026-03-03", "SUNNYSIDE MARKET", 3120, "Groceries", "Lucerne Card", "Lucerne Card|2026-03-03|SUNNYSIDE MARKET|3120|1"],
+     ["2026-03-04", "CEDAR PIZZA CO", 1875, "Meals out", "Lucerne Card", "Lucerne Card|2026-03-04|CEDAR PIZZA CO|1875|1"],
+     ["2026-03-07", "ORCHARD OUTFITTERS RETURN", -1400, "Buffer", "Lucerne Card", "Lucerne Card|2026-03-07|ORCHARD OUTFITTERS RETURN|-1400|1"]
+    ],
+    "matches": [],
+    "checking": [
+     ["alert|Lucerne Card|export|2026-03-05|LUCERNE CARD PAYMENT|12000|1", "2026-03-05", "LUCERNE CARD PAYMENT", -12000],
+     ["alert|Lucerne Card|export|2026-03-06|PAYMENT RETURNED|-12000|1", "2026-03-06", "PAYMENT RETURNED", 12000]
+    ],
+    "card_payments": [
+     ["Lucerne Card|2026-03-05|LUCERNE CARD PAYMENT|12000|1", "Lucerne Card", "2026-03-05", 12000],
+     ["Lucerne Card|2026-03-06|PAYMENT RETURNED|-12000|1", "Lucerne Card", "2026-03-06", -12000]
+    ],
+    "pay_deposits": [],
+    "wait_list": [
+     ["Sunnyside market haul", "bought"],
+     ["Desk lamp", null]
+    ]
+   }
+  },
+  {
+   "name": "northwind_checking_export",
+   "about": "A checking export: a purchase with its prefix and reference, a payment app payment, a card payment and a brokerage move that replace their stand-ins, a savings move, a paycheck that replaces a typed one, two identical purchases, a refund, a fee, and a stray quote that breaks one line. A typed purchase matches by amount alone.",
+   "today": "2026-03-11",
+   "files": ["northwind-checking.csv"],
+   "tables": {
+    "budget_categories": [
+     {"name": "Meals out", "monthly_cents": 20000, "period": "Week", "position": 1}
+    ],
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Coffee", "due_date": "2026-03-02", "amount_cents": 675, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-03-02T08:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "checking_activity": [
+     {"import_key": "alert|Contoso Card|export|2026-03-04|PAYMENT THANK YOU|25000|1", "posted_on": "2026-03-04", "description": "PAYMENT THANK YOU", "cents": -25000},
+     {"import_key": "alert|deposit|<deposit-3@fabrikam.example.com>", "posted_on": "2026-03-05", "description": "Fabrikam deposit", "cents": -10000},
+     {"import_key": "typed|Paycheck|2026-03-06", "posted_on": "2026-03-06", "description": "Paycheck (typed)", "cents": 115000}
+    ],
+    "budget_schedule": [
+     {"id": 1, "label": "Paycheck", "amount_cents": 120000, "days": "", "earlier_on_weekend": 1, "pattern": "Biweekly", "anchor": "2026-03-06", "account": null, "added_on": "2026-02-01"}
+    ],
+    "pay_deposits": [
+     {"label": "Paycheck", "due_on": "2026-03-06", "received_on": "2026-03-06", "cents": 115000, "typed_key": "typed|Paycheck|2026-03-06"}
+    ]
+   },
+   "expected": {
+    "reply": "Added 4 purchases to Budget. 2 were already counted. 1 row couldn't be read, so it was left out.",
+    "purchases": [
+     ["2026-03-02", "BLUE KETTLE CAFE", 675, "Meals out", "Northwind Bank checking", "checking|2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675"],
+     ["2026-03-03", "Tailspin Pay", 2000, "Buffer", "Northwind Bank checking", "checking|2026-03-03|TAILSPIN PAY PAYMENT TO MADE UP FRIEND|-2000"],
+     ["2026-03-07", "CEDAR PIZZA CO", 950, "Meals out", "Northwind Bank checking", "checking|2026-03-07|CARD PURCHASE 03/06 CEDAR PIZZA CO REF 5550001112|-950"],
+     [
+      "2026-03-08",
+      "ORCHARD OUTFITTERS",
+      -1400,
+      "Buffer",
+      "Northwind Bank checking",
+      "checking|2026-03-08|PURCHASE RETURN 03/07 ORCHARD OUTFITTERS REF 7777777|1400"
+     ],
+     ["2026-03-10", "MAPLE HARDWARE", 2210, "Buffer", "Northwind Bank checking", "checking|2026-03-10|CARD PURCHASE 03/09 MAPLE HARDWARE REF 4445556667|-2210"]
+    ],
+    "matches": [
+     ["checking|2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675", "item-1", true]
+    ],
+    "checking": [
+     ["2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675|1", "2026-03-02", "CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890", -675],
+     ["2026-03-03|TAILSPIN PAY PAYMENT TO MADE UP FRIEND|-2000|1", "2026-03-03", "TAILSPIN PAY PAYMENT TO MADE UP FRIEND", -2000],
+     ["2026-03-04|CONTOSO CARD AUTOPAY 0304|-25000|1", "2026-03-04", "CONTOSO CARD AUTOPAY 0304", -25000],
+     ["2026-03-05|FABRIKAM INV TRANSFER|-10000|1", "2026-03-05", "FABRIKAM INV TRANSFER", -10000],
+     ["2026-03-05|NORTHWIND SAVINGS TRANSFER|-5000|1", "2026-03-05", "NORTHWIND SAVINGS TRANSFER", -5000],
+     ["2026-03-06|PINECREST CLINIC PAYROLL|118000|1", "2026-03-06", "PINECREST CLINIC PAYROLL", 118000],
+     ["2026-03-07|CARD PURCHASE 03/06 CEDAR PIZZA CO REF 5550001112|-950|1", "2026-03-07", "CARD PURCHASE 03/06 CEDAR PIZZA CO REF 5550001112", -950],
+     ["2026-03-07|CARD PURCHASE 03/06 CEDAR PIZZA CO REF 5550001112|-950|2", "2026-03-07", "CARD PURCHASE 03/06 CEDAR PIZZA CO REF 5550001112", -950],
+     ["2026-03-08|PURCHASE RETURN 03/07 ORCHARD OUTFITTERS REF 7777777|1400|1", "2026-03-08", "PURCHASE RETURN 03/07 ORCHARD OUTFITTERS REF 7777777", 1400],
+     ["2026-03-09|MONTHLY SERVICE FEE|-500|1", "2026-03-09", "MONTHLY SERVICE FEE", -500],
+     ["2026-03-10|CARD PURCHASE 03/09 MAPLE HARDWARE REF 4445556667|-2210|1", "2026-03-10", "CARD PURCHASE 03/09 MAPLE HARDWARE REF 4445556667", -2210]
+    ],
+    "card_payments": [
+     ["Contoso Card|2026-03-04|CONTOSO CARD AUTOPAY 0304|25000|1", "Contoso Card", "2026-03-04", 25000]
+    ],
+    "pay_deposits": [
+     ["Paycheck", "2026-03-06", "2026-03-06", 118000, null]
+    ],
+    "wait_list": []
+   }
+  },
+  {
+   "name": "same_file_twice_and_files_that_cant_be_read",
+   "about": "The same export picked twice, an empty file and a CSV that isn't a bank file. The second copy adds nothing, and the two that can't be read are said after what went in.",
+   "today": "2026-03-11",
+   "files": ["contoso-card.csv", "contoso-card.csv", "empty.csv", "no-columns.csv"],
+   "tables": {
+    "budget_categories": [
+     {"name": "Groceries", "monthly_cents": 40000, "period": "Week", "position": 1}
+    ]
+   },
+   "expected": {
+    "reply": "Added 7 purchases to Budget. 7 were already counted. 2 rows couldn't be read, so they were left out. 2 files couldn't be imported. That file is empty. That CSV doesn't have date, description, and amount columns.",
+    "purchases": [
+     ["2026-03-02", "PINECREST GROCER #114", 4218, "Groceries", "Contoso Card", "Contoso Card|2026-03-02|PINECREST GROCER #114|4218|1"],
+     ["2026-03-03", "BLUE KETTLE CAFE, MAIN ST", 1250, "", "Contoso Card", "Contoso Card|2026-03-03|BLUE KETTLE CAFE, MAIN ST|1250|1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "", "Contoso Card", "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1"],
+     ["2026-03-05", "MAPLE HARDWARE 0042", 6107, "Buffer", "Contoso Card", "Contoso Card|2026-03-05|MAPLE HARDWARE 0042|6107|1"],
+     ["2026-03-08", "EVERGREEN STREAMING", 1599, "Buffer", "Contoso Card", "Contoso Card|2026-03-08|EVERGREEN STREAMING|1599|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|2"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [
+     ["Contoso Card|2026-03-06|PAYMENT THANK YOU|25000|1", "Contoso Card", "2026-03-06", 25000],
+     ["Contoso Card|2026-03-07|REWARD CREDIT|500|1", "Contoso Card", "2026-03-07", 500]
+    ],
+    "pay_deposits": [],
+    "wait_list": []
+   }
+  },
+  {
+   "name": "nothing_could_be_imported",
+   "about": "Only an empty file.",
+   "today": "2026-03-11",
+   "files": ["empty.csv"],
+   "tables": {},
+   "expected": {
+    "reply": "Couldn't import that file. That file is empty.",
+    "purchases": [],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": []
+   }
+  },
+  {
+   "name": "profiles_from_the_pc",
+   "about": "Bank profiles with their own names, columns and wording: a checking export with a byte order mark, Windows line ends, an amount in parentheses and a trailing minus, and a card export whose date column the profile names, with written-out dates, a two-digit year and an exponent.",
+   "today": "2026-03-11",
+   "profiles": "{\n  // Made-up banks for the shared cases.\n  \"checking\": { \"name\": \"Northwind Everyday\", \"shortName\": \"Everyday\", \"csvHeaders\": [\"Posting Date\", \"Running Bal\"], \"purchasePrefix\": \"^POS DEBIT\\\\s*\", \"referenceSuffix\": \"\\\\s+#\\\\d{4,}$\" },\n  \"card\": { \"name\": \"Contoso Travel\", \"csvDateHeaders\": [\"Posted On\"], \"exportPaymentDescriptors\": [\"THANK YOU\"], \"paymentDescriptors\": [\"CONTOSO TRAVEL PMT\"] },\n  \"rewardsCard\": { \"name\": \"Lucerne Rewards\", \"typeColumn\": \"Kind\" },\n  \"paymentApp\": { \"name\": \"Tailspin\", \"checkingDescriptors\": [\"TSPIN\"] },\n  \"merchantNames\": [[\"BLUEKTL\", \"Blue Kettle\"]],\n}\n",
+   "files": ["everyday-checking.csv", "contoso-travel.csv"],
+   "tables": {
+    "budget_categories": [
+     {"name": "Groceries", "monthly_cents": 40000, "period": "Week", "position": 1},
+     {"name": "Takeout", "monthly_cents": 10000, "period": "Month", "position": 2}
+    ],
+    "merchant_rules": [
+     {"match": "bluektl", "category": "Takeout"}
+    ],
+    "budget_accounts": [
+     {"name": "Northwind Everyday", "kind": "Checking", "balance_cents": 50000, "updated_on": "2026-03-02", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}
+    ]
+   },
+   "expected": {
+    "reply": "Added 5 purchases to Budget.",
+    "purchases": [
+     ["2026-03-03", "BLUEKTL 0042", 450, "Takeout", "Northwind Everyday", "checking|2026-03-03|POS DEBIT BLUEKTL 0042 #99881|-450"],
+     ["2026-03-04", "Tailspin", 1200, "Buffer", "Northwind Everyday", "checking|2026-03-04|TSPIN PAYMENT SAM|-1200"],
+     ["2026-03-06", "HARBOR NOODLE BAR", 1125, "Buffer", "Northwind Everyday", "checking|2026-03-06|POS DEBIT HARBOR NOODLE BAR #12345|-1125"],
+     ["2026-03-04", "PINECREST GROCER", 2780, "Buffer", "Contoso Travel", "Contoso Travel|2026-03-04|PINECREST GROCER|2780|1"],
+     ["2026-03-05", "SQ *SUNNYSIDE MARKET", 1200, "Buffer", "Contoso Travel", "Contoso Travel|2026-03-05|SQ *SUNNYSIDE MARKET|1200|1"]
+    ],
+    "matches": [],
+    "checking": [
+     ["2026-03-03|POS DEBIT BLUEKTL 0042 #99881|-450|1", "2026-03-03", "POS DEBIT BLUEKTL 0042 #99881", -450],
+     ["2026-03-04|TSPIN PAYMENT SAM|-1200|1", "2026-03-04", "TSPIN PAYMENT SAM", -1200],
+     ["2026-03-05|CONTOSO TRAVEL PMT 77|-30000|1", "2026-03-05", "CONTOSO TRAVEL PMT 77", -30000],
+     ["2026-03-06|POS DEBIT HARBOR NOODLE BAR #12345|-1125|1", "2026-03-06", "POS DEBIT HARBOR NOODLE BAR #12345", -1125]
+    ],
+    "card_payments": [
+     ["Contoso Travel|2026-03-05|CONTOSO TRAVEL PMT 77|30000|1", "Contoso Travel", "2026-03-05", 30000]
+    ],
+    "pay_deposits": [],
+    "wait_list": []
+   }
+  }
+ ]
+}

@@ -186,7 +186,7 @@ public sealed class BudgetVectorsTests
     }
 
     /// <summary>Writes a case's rows straight into the tables, the way they'd sit after the PC kept them.</summary>
-    private static void Load(string path, JsonObject tables)
+    internal static void Load(string path, JsonObject tables)
     {
         using var connection = new SqliteConnection($"Data Source={path}");
         connection.Open();
