@@ -56,6 +56,7 @@ class HandOffNoticeTest {
 
   @Before
   fun open() {
+    active.clear()
     db = WaypointDatabase.inMemory(context)
     repo = TodoRepository(db, Now { now })
     dir = File(context.cacheDir, "hand-off-" + UUID.randomUUID()).apply { mkdirs() }
@@ -63,13 +64,12 @@ class HandOffNoticeTest {
 
   @After
   fun close() {
-    context.getSystemService(NotificationManager::class.java).cancelAll()
+    active.clear()
     db.close()
     dir.deleteRecursively()
   }
 
-  private fun active(id: Long): Notification? =
-    context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.id == id.toInt() }?.notification
+  private val active = ActiveNotices(context)
 
   /** The app's notices, over the real notifier, as WaypointApp builds them. */
   private val notices =
@@ -123,7 +123,7 @@ class HandOffNoticeTest {
 
     handOff.deliver(repo.fireDue(), now)
 
-    val shown = active(item.id)
+    val shown = active.shown(item.id)
     assertNotNull(shown)
     assertEquals(ReminderNotifier.CHANNEL_REMINDERS, shown!!.channelId)
     assertEquals("Made up call", shown.extras.getString(Notification.EXTRA_TITLE))
@@ -141,7 +141,7 @@ class HandOffNoticeTest {
 
     notifier.showOnPc(fired, now)
 
-    val shown = active(item.id)!!
+    val shown = active.shown(item.id)!!
     assertEquals(ReminderNotifier.CHANNEL_ON_PC, shown.channelId)
     assertEquals("Made up essay", shown.extras.getString(Notification.EXTRA_TITLE))
     assertEquals("Showing on your PC.", shown.extras.getString(Notification.EXTRA_TEXT))
@@ -150,8 +150,10 @@ class HandOffNoticeTest {
     val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(ReminderNotifier.CHANNEL_ON_PC)
     assertEquals("Reminders shown on your PC", channel.name.toString())
     assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
-    // Ringing it later replaces the quiet notice with the reminder itself.
+    // Ringing it later replaces the quiet notice with the reminder itself. Later, as it always is in the app: Android
+    // drops an update that comes too soon after the last post.
+    Thread.sleep(ActiveNotices.UPDATE_GAP_MILLIS)
     notifier.show(fired, now)
-    assertEquals(ReminderNotifier.CHANNEL_REMINDERS, active(item.id)!!.channelId)
+    assertEquals(ReminderNotifier.CHANNEL_REMINDERS, active.shown(item.id) { it.channelId == ReminderNotifier.CHANNEL_REMINDERS }?.channelId)
   }
 }
