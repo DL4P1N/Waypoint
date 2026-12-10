@@ -66,12 +66,11 @@ public sealed class AiSettingsTests
         }
     }
 
-    private static SettingsView Open(UiTest ui, AiSetup? setup, bool onServer = false)
+    private static SettingsView Open(UiTest ui, AiSetup? setup)
     {
         var view = new SettingsView { OpenInBrowser = _ => { }, StartClaudeSignIn = () => { } };
-        var client = new ServerClient(new HttpClient(new AwayServer()) { BaseAddress = new Uri("http://server/") }, "token");
-        view.Connect(new ServerSettingsData(client), ui.Database, null, new BedtimeSettings(), () => [], () => { });
-        view.ConnectAi(setup, onServer);
+        view.Connect(new EmptySettings(), ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        view.ConnectAi(setup);
         ui.Host(view);
         view.Load();
         view.ShowSection("ai");
@@ -296,17 +295,6 @@ public sealed class AiSettingsTests
         Assert.Equal(1, signIns);
         Assert.Contains("For your own use", UiTest.Named<TextBlock>(view, "AiClaudeTerms").Text);
         Assert.Equal("claude-haiku-5-5", UiTest.Named<TextBox>(view, "AiQuickModel").Tag);
-    });
-
-    [Fact]
-    public void In_server_mode_the_page_says_ai_runs_on_the_server_and_shows_no_provider_fields() => Ui.Run(ui =>
-    {
-        var view = Open(ui, null, onServer: true);
-
-        Assert.Equal(Visibility.Visible, UiTest.Named<TextBlock>(view, "AiOnServer").Visibility);
-        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "AiParts").Visibility);
-        Assert.Equal(Visibility.Collapsed, UiTest.Named<CheckBox>(view, "AiOn").Visibility);
-        Assert.DoesNotContain(UiTest.Descendants<PasswordBox>(UiTest.Named<StackPanel>(view, "AiSection")), box => box.IsVisible);
     });
 
     [Fact]

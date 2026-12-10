@@ -80,7 +80,7 @@ public sealed partial class WaypointWorker
             idle = _workIdle?.Task ?? Task.CompletedTask;
         }
 
-        // Everything stopping waits for, on the PC and the server alike. Posts in the notes and lists forums are kept
+        // Everything stopping waits for. Posts in the notes and lists forums are kept
         // track of on their own, so they're added here. Other work kept apart from this count goes in this list too.
         _workStop.Cancel();
         Task[] waits = [idle, ThreadsSettledAsync(), AlertRoundInFlight()];

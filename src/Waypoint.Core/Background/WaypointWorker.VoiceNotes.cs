@@ -143,7 +143,7 @@ public sealed partial class WaypointWorker
         if (_voice is not { IsReady: true } voice)
         {
             await TellOnceAsync(audio, note, _voice is null
-                ? "Speech to text doesn't run on the server, so it's kept there unread."
+                ? "Speech to text isn't available here, so it's kept unread."
                 : "It will be read once speech to text is set up on the PC, from Import audio... on Notes.");
             return;
         }

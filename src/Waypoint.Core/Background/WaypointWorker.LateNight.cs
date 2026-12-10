@@ -22,7 +22,7 @@ public sealed partial class WaypointWorker
     private const string NightFormat = "yyyyMMdd";
     private const string PickedTimeFormat = "yyyyMMddHHmm";
 
-    /// <summary>What the PC's idle time comes from, if anything. The server's is the PC's last report.</summary>
+    /// <summary>What the PC's idle time comes from, if anything.</summary>
     public IUserIdle? UserIdle { get; }
 
     /// <summary>Clears any check-in times saved for a night that's over, such as at app exit.</summary>

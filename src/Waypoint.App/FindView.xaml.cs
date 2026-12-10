@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,17 +12,13 @@ namespace Waypoint.App;
 
 /// <summary>
 /// Find anywhere: one box that looks through To do, Notes and their lists, History, and Budget at once, with no Claude call.
-/// Picking a result shows it on its page. It reads through the same data the pages use, so it works in server mode.
+/// Picking a result shows it on its page. It reads through the same data the pages use.
 /// </summary>
 public partial class FindView : UserControl
 {
     public const string StartHint = "Type to look through To do, Notes, lists, History, and Budget at once.";
 
     public const string SearchingHint = "Searching...";
-
-    public const string PartialHint = "Some places couldn't be searched just now.";
-
-    public const string NoneReachedHint = "Nothing could be searched just now, because the server couldn't be reached. Try again in a moment.";
 
     private readonly DispatcherTimer _typing = new() { Interval = TimeSpan.FromMilliseconds(200) };
 
@@ -65,27 +62,21 @@ public partial class FindView : UserControl
     // Counts each search, so one that comes back after a newer one started is dropped.
     private int _searches;
 
-    // What the results shown were found for, so Enter doesn't ask the server again for the same text.
+    // What the results shown were found for, so Enter doesn't search again for the same text.
     private string? _shownFor;
 
-    /// <summary>Searches for what's in the box now, without waiting for typing to pause. In server mode the results come once the server answers.</summary>
+    /// <summary>Searches for what's in the box now, without waiting for typing to pause.</summary>
     public void Search()
     {
         _typing.Stop();
-        if (_sources is { ToDo: ServerToDoData } sources)
-        {
-            SearchOffThread(sources);
-            return;
-        }
-
         _searches++;
         var text = SearchBox.Text.Trim();
-        Show(text, _sources is null ? Nothing : FindAnywhere.Look(text, _sources));
+        Show(text, _sources is null ? [] : FindAnywhere.Search(text, _sources));
     }
 
     /// <summary>
-    /// Once typing pauses. The search is made off the window's thread, since every page is read for it, or asked over
-    /// the network in server mode, so typing never waits on it. Results for text that's been typed over since are dropped.
+    /// Once typing pauses. The search is made off the window's thread, since every page is read for it, so typing
+    /// never waits on it. Results for text that's been typed over since are dropped.
     /// </summary>
     private void SearchSoon()
     {
@@ -107,10 +98,10 @@ public partial class FindView : UserControl
         var text = SearchBox.Text.Trim();
         _searching.Stop();
         _searching.Start();
-        FindResult found;
+        IReadOnlyList<FoundThing> found;
         try
         {
-            found = await System.Threading.Tasks.Task.Run(() => FindAnywhere.Look(text, sources));
+            found = await System.Threading.Tasks.Task.Run(() => FindAnywhere.Search(text, sources));
         }
         finally
         {
@@ -133,8 +124,6 @@ public partial class FindView : UserControl
         Show(text, found);
         return true;
     }
-
-    private static FindResult Nothing => new([], [], []);
 
     /// <summary>A search is still on its way after a moment, so the hint says so. The results shown stay until it answers.</summary>
     private void OnSearchingTick()
@@ -194,13 +183,9 @@ public partial class FindView : UserControl
         Closed?.Invoke();
     }
 
-    /// <summary>
-    /// Shows the results. "Nothing matches" is only said when every page answered. When some couldn't be reached
-    /// the results that came show with a quiet note, and when none could, the hint says so instead.
-    /// </summary>
-    private void Show(string text, FindResult result)
+    /// <summary>Shows the results, or says nothing matches.</summary>
+    private void Show(string text, IReadOnlyList<FoundThing> found)
     {
-        var found = result.Found;
         _shownFor = text;
         Results.ItemsSource = found;
         if (found.Count > 0)
@@ -209,8 +194,6 @@ public partial class FindView : UserControl
         }
 
         _hint = text.Length < FindAnywhere.MinLength ? StartHint
-            : result.Partial && result.Answered.Count == 0 ? NoneReachedHint
-            : result.Partial ? PartialHint
             : found.Count == 0 ? CardLabels.NothingMatches("on any page", text)
             : FoundCount(found.Count);
         ShowHint(_hint, announce: true);

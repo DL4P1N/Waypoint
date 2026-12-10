@@ -46,12 +46,6 @@ public sealed class SyncViewTests : IDisposable
         public TimeSpan? IdleFor(DateTime now) => Idle;
     }
 
-    private sealed class AwayServer : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw new HttpRequestException("No route to host");
-    }
-
     private PcSync Sync(UiTest ui, bool listens = false, PcPresence? presence = null, ISyncAdvertiser? advertiser = null) =>
         new(_folder, ui.Database, listens, presence ?? new PcPresence(new FakeIdle(), watchLock: false), advertiser ?? new SilentAdvertiser(), action => action(),
             keys: () => new SyncKeyFile(Path.Combine(_folder, SyncKeyFile.FileName), null))
@@ -60,12 +54,11 @@ public sealed class SyncViewTests : IDisposable
             ListenPort = 0,
         };
 
-    private static SettingsView Open(UiTest ui, PcSync? sync, bool onServer = false)
+    private static SettingsView Open(UiTest ui, PcSync sync)
     {
         var view = new SettingsView { SyncFirewall = new FixedFirewall(FirewallFinding.Fine), ShowPairWindow = window => window.Show() };
-        var client = new ServerClient(new HttpClient(new AwayServer()) { BaseAddress = new Uri("http://server/") }, "token");
-        view.Connect(new ServerSettingsData(client), ui.Database, null, new BedtimeSettings(), () => [], () => { });
-        view.ConnectSync(sync, onServer, ClassSchedule.Empty);
+        view.Connect(new EmptySettings(), ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        view.ConnectSync(sync, ClassSchedule.Empty);
         ui.Host(view);
         view.Load();
         view.ShowSection("sync");
@@ -164,16 +157,6 @@ public sealed class SyncViewTests : IDisposable
     }
 
     [Fact]
-    public void In_server_mode_sync_says_it_isnt_available() => Ui.Run(ui =>
-    {
-        var view = Open(ui, null, onServer: true);
-
-        Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "SyncSection").Visibility);
-        Assert.Equal(SyncWords.ServerMode, UiTest.Named<TextBlock>(view, "SyncState").Text);
-        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "SyncControls").Visibility);
-    });
-
-    [Fact]
     public void Off_says_everything_stays_here_and_offers_pair_a_phone() => Ui.Run(ui =>
     {
         var view = Open(ui, Sync(ui, listens: true));
@@ -207,9 +190,8 @@ public sealed class SyncViewTests : IDisposable
             shown = window;
             window.Show();
         };
-        var client = new ServerClient(new HttpClient(new AwayServer()) { BaseAddress = new Uri("http://server/") }, "token");
-        view.Connect(new ServerSettingsData(client), ui.Database, null, new BedtimeSettings(), () => [], () => { });
-        view.ConnectSync(sync, false, () => new ClassSchedule(DateOnly.MinValue, DateOnly.MaxValue, [meeting], []));
+        view.Connect(new EmptySettings(), ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        view.ConnectSync(sync, () => new ClassSchedule(DateOnly.MinValue, DateOnly.MaxValue, [meeting], []));
         ui.Host(view);
         view.ShowSection("sync");
         ui.Pump();
@@ -437,7 +419,7 @@ public sealed class SyncViewTests : IDisposable
         Until(ui, () => sync.Service.Identity.Group != group);
         Assert.False(sync.HasPhone);
         Assert.Equal("Started over. Pair each phone again to sync with it.", UiTest.Named<TextBlock>(view, "SyncNote").Text);
-        Assert.Equal("Start over? Every paired phone and server stops syncing until you pair it again. Nothing is deleted.", $"{SyncWords.StartOverQuestion} {SyncWords.StartOverDetail}");
+        Assert.Equal("Start over? Every paired phone stops syncing until you pair it again. Nothing is deleted.", $"{SyncWords.StartOverQuestion} {SyncWords.StartOverDetail}");
     });
 
     [Fact]

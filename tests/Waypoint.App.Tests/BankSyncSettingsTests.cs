@@ -21,12 +21,6 @@ public sealed class BankSyncSettingsTests
 {
     private const string Enrollment = """{"accessToken":"token_madeup_quillon","user":{"id":"usr_1"},"enrollment":{"id":"enr_9","institution":{"name":"Quillon Savings Bank"}}}""";
 
-    private sealed class AwayServer : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw new HttpRequestException("No route to host");
-    }
-
     /// <summary>A made-up Teller with one checking account and nothing in it.</summary>
     private sealed class QuietTeller : HttpMessageHandler
     {
@@ -63,8 +57,7 @@ public sealed class BankSyncSettingsTests
     private static SettingsView Open(UiTest ui, TellerSync? sync)
     {
         var view = new SettingsView { OpenInBrowser = _ => { }, ConfirmRemove = _ => true };
-        var client = new ServerClient(new HttpClient(new AwayServer()) { BaseAddress = new Uri("http://server/") }, "token");
-        view.Connect(new ServerSettingsData(client), ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        view.Connect(new EmptySettings(), ui.Database, null, new BedtimeSettings(), () => [], () => { });
         view.ConnectBankSync(sync);
         ui.Host(view);
         view.Load();
@@ -113,12 +106,12 @@ public sealed class BankSyncSettingsTests
     }
 
     [Fact]
-    public void In_server_mode_bank_sync_says_it_needs_this_pcs_own_data() => Ui.Run(ui =>
+    public void Without_bank_sync_set_up_the_section_says_it_isnt_available() => Ui.Run(ui =>
     {
         var view = Open(ui, null);
 
         Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "BudgetSection").Visibility);
-        Assert.Equal(SettingsView.BankSyncNeedsLocal, UiTest.Named<TextBlock>(view, "BankSyncState").Text);
+        Assert.Equal(SettingsView.BankSyncUnavailable, UiTest.Named<TextBlock>(view, "BankSyncState").Text);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "BankSyncSteps").Visibility);
     });
 

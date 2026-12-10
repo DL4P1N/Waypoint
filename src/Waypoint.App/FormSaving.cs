@@ -7,10 +7,9 @@ using System.Windows.Controls;
 namespace Waypoint.App;
 
 /// <summary>
-/// A form's save that may be on its way to a slow server. Done at once, as on this PC's database, the form carries on
-/// straight away, the same as before, and a problem is thrown to the click. Otherwise its button says Saving... and
-/// can't be pressed again, and the form stays open until the answer comes, so it's saved once and the form can say how
-/// it went.
+/// A form's save that may take a moment. Done at once, as on this PC's database, the form carries on straight away
+/// and a problem is thrown to the click. Otherwise its button says Saving... and can't be pressed again, and the form
+/// stays open until the answer comes, so it's saved once and the form can say how it went.
 /// </summary>
 internal static class FormSaving
 {

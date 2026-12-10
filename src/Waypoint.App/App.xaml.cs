@@ -54,24 +54,9 @@ public partial class App : System.Windows.Application
     private Waypoint.Core.Budget.Teller.TellerSync? _bank;
     private NoteFileSync? _noteSync;
 
-    // Set in server mode, when the server runs reminders, Discord, and email and this PC only shows and captures.
-    private ServerConnection? _server;
-
-    // Whenever a server address is set, in either mode, this PC tells the server how long since the last input
-    // during the late window, since the server may be the one sending late-night check-ins.
-    private IdleSender? _idleSender;
-
     // Keyboard and mouse, and game controllers, which Windows' last-input time doesn't see. Only read in the late window.
     private static readonly Waypoint.Core.Schedule.MinimumIdle PcIdle = new(WindowsIdle.Instance, new Waypoint.Core.Schedule.ControllerIdle(XInputPackets.Read));
-    private DispatcherTimer? _idleTimer;
-
-    // False in server mode with no address yet: nothing that sends is started, so nothing goes out beside the server.
-    private bool _sends = true;
     private DispatcherTimer? _claimTimer;
-
-    // Server mode with no address: typing waits here, in the file server mode sends from, not in this PC's database.
-    private CaptureQueue? _heldCaptures;
-    private DispatcherTimer? _serverTimer;
 
     // Work that can wait: checking email, the calendar, and Discord, syncing notes, and transcribing. At sign-in it
     // starts a minute later, so Waypoint doesn't compete with everything else starting then.
@@ -134,32 +119,21 @@ public partial class App : System.Windows.Application
         Waypoint.Core.Budget.BankProfiles.Load(dataDirectory);
         _database = new WaypointDatabase(Path.Combine(dataDirectory, "waypoint.db"));
         var settings = WaypointSettings.Load(Path.Combine(dataDirectory, "settings.json"));
-        // Server mode with no address doesn't fall back to running everything here, which would send beside the server.
-        // It starts nothing that sends and says what's missing. Going back to Local after server mode starts Discord
-        // from now, so captures the server already took aren't taken again from this PC's old place.
-        var run = PcMode.Choose(settings.Server);
-        _sends = PcMode.Sends(run);
-        _heldCaptures = PcMode.HeldCaptures(run, dataDirectory);
-        if (run == PcRun.Server)
-        {
-            _server = new ServerConnection(settings.Server!.Address!.Trim(), dataDirectory, _database.GetRecordingMarksForNote);
-        }
+        // Server mode has been retired. A PC still set to it runs on its own database like any other and says so once.
+        // One that last ran in server mode starts Discord from now, so captures the server already took aren't taken
+        // again from this PC's old place.
+        var serverModeRetired = RetiredServerMode.Started(_database, RetiredServerMode.WasOn(settings.Server), DateTimeOffset.Now);
 
-        PcMode.Started(_database, run, DateTimeOffset.Now);
-
-        // Once, before the notes are read: typed headings and lists that were saved as text get their marks back. In
-        // server mode the server does it to its own notes. A problem is only logged, so Waypoint still opens.
-        if (run == PcRun.Local)
-        {
-            Waypoint.Core.Notes.TypedMarkRepair.RunOnce(_database, (message, problem) => LogText(problem is null ? message : $"{message}{Environment.NewLine}{problem}"));
-        }
+        // Once, before the notes are read: typed headings and lists that were saved as text get their marks back. A
+        // problem is only logged, so Waypoint still opens.
+        Waypoint.Core.Notes.TypedMarkRepair.RunOnce(_database, (message, problem) => LogText(problem is null ? message : $"{message}{Environment.NewLine}{problem}"));
 
         // Whisper, set up once for lectures, also turns voice notes sent in Discord's capture channel into text.
         var whisper = new Waypoint.Core.Transcription.WhisperSetup(dataDirectory, new Waypoint.Core.Transcription.HttpFileDownloader(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }));
         var audio = new MediaFoundationAudio();
         var voice = new Waypoint.Core.Transcription.WhisperVoiceTranscriber(_database, whisper, audio, new Waypoint.Core.Transcription.ChildProcessRunner(), dataDirectory);
 
-        // The reminders, alerts, Discord, calendar, and email live in Core, so a server can run the same logic.
+        // The reminders, alerts, Discord, calendar, and email live in Core.
         _posted = new PostedWork(Dispatcher, LogError);
         _worker = new WaypointWorker(
             _database,
@@ -167,43 +141,32 @@ public partial class App : System.Windows.Application
             dataDirectory,
             new WindowHost(this, _posted),
             LogError,
-            new WorkerParts(path => new ProtectedTokenStore(path), TextRecognizer: ImageText.Recognizer, Runner: DiscordRunner.Pc, Idle: PcIdle, Voice: voice))
-        {
-            HoldsConnections = !_sends,
-        };
+            new WorkerParts(path => new ProtectedTokenStore(path), TextRecognizer: ImageText.Recognizer, Runner: DiscordRunner.Pc, Idle: PcIdle, Voice: voice));
         _schedule = _worker.Schedule;
         _bedtimeSchedule = _worker.BedtimeSchedule;
-        var idleReports = new Waypoint.Core.Remote.IdleReporter(_worker.BedtimeSchedule, PcIdle);
         var fileBedtime = _worker.FileBedtime;
         _captures = _worker.Captures;
         _captureWindow = new CaptureWindow(OnCaptureSubmitted, OnFilesDropped);
 
-        // Notes are written by the chosen AI where sorting runs: here in local mode, on the server in server mode.
-        // Each call asks the AI gate, so with AI off or Notes and Study unticked they say AI is off instead.
+        // Notes are written by the chosen AI. Each call asks the AI gate, so with AI off or Notes and Study unticked
+        // they say AI is off instead.
         var noteMaker = new Waypoint.Core.Notes.NoteMaker(
             _database, new Waypoint.Core.Notes.NoteWriter(_worker.Ai.Runner), _schedule);
-        Waypoint.Core.Notes.INotesData notes = (Waypoint.Core.Notes.INotesData?)_server?.Notes
-            ?? new Waypoint.Core.Notes.LocalNotesData(_database, noteMaker, _worker.Ai.Runner);
+        Waypoint.Core.Notes.INotesData notes = new Waypoint.Core.Notes.LocalNotesData(_database, noteMaker, _worker.Ai.Runner);
 
-        // Files sent in Discord's notes channel make notes the same way, where Discord runs. In server mode that's the server.
-        if (_server is null)
-        {
-            _worker.NoteFiles = notes;
-        }
+        // Files sent in Discord's notes channel make notes the same way.
+        _worker.NoteFiles = notes;
 
-        _itemsWindow = new ItemsWindow(_database, OnCaptureSubmitted, ImportCsv, OnFilesDropped, _server?.Data, _server?.Budget, _server?.Sessions, _server?.Lists, _server?.History, notes, _server?.Feedback, _server?.Client)
+        _itemsWindow = new ItemsWindow(_database, OnCaptureSubmitted, ImportCsv, OnFilesDropped, notes: notes)
         {
             Classes = _schedule,
             CardUpFor = item => _cardsUp.Contains(ItemRef.Format(item)),
         };
         // Notes whose typed headings and lists were saved as text are repaired when the database opens. Ask says so once.
         _later.Add(SayTypedMarksRepair);
-        _itemsWindow.NotesPage.ConnectStudy(_server is { } connection
-            ? new Waypoint.Core.Remote.ServerNoteAudio(connection.Notes, _database, dataDirectory)
-            : new Waypoint.Core.Notes.NoteAudio(_database, dataDirectory));
+        _itemsWindow.NotesPage.ConnectStudy(new Waypoint.Core.Notes.NoteAudio(_database, dataDirectory));
 
-        // Recordings are transcribed on this PC, in both modes. Nothing downloads until the user agrees on the Notes
-        // page. Only the transcript goes to the server, as note text, with the audio only if it's kept.
+        // Recordings are transcribed on this PC. Nothing downloads until the user agrees on the Notes page.
         _transcription = new Waypoint.Core.Transcription.TranscriptionQueue(
             _database,
             noteMaker,
@@ -246,27 +209,14 @@ public partial class App : System.Windows.Application
         _itemsWindow.NotesPage.RecordRequested += _recorder.AskToStart;
         _recordOffer = new Waypoint.Core.Recording.ClassStartOffer(_schedule);
 
-        // Every note is also a .md file, so other apps can read and edit them. In server mode the files follow the
-        // server's notes, with the same rules, and wait while it's away or while typing from then is still being saved.
-        _noteSync = _server is { } synced
-            ? new NoteFileSync(
-                synced.Notes.ForSync(),
-                NotesFolder(dataDirectory),
-                () => _itemsWindow.NotesPage.Refresh(),
-                LogError,
-                ServerConnection.SyncInterval,
-                () => synced.Client.IsOnline && synced.Notes.WaitingToSave == 0)
-            : new NoteFileSync(_database, NotesFolder(dataDirectory), () => _itemsWindow.NotesPage.Refresh(), LogError);
-        // The folder is saved only once the move is made. In server mode it needs the server, and says so.
+        // Every note is also a .md file, so other apps can read and edit them.
+        _noteSync = new NoteFileSync(_database, NotesFolder(dataDirectory), () => _itemsWindow.NotesPage.Refresh(), LogError);
+        // The folder is saved only once the move is made.
         _itemsWindow.ConnectNotesFolder(() => _noteSync.Root, root =>
         {
             try
             {
                 _noteSync.MoveTo(root, moved => _database.SetPreference(NotesFolderKey, moved));
-            }
-            catch (Waypoint.Core.Remote.ServerUnavailableException away)
-            {
-                _itemsWindow.ShowReply($"The notes folder wasn't moved. {away.Message}");
             }
             catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException)
             {
@@ -275,41 +225,19 @@ public partial class App : System.Windows.Application
         });
         _later.Add(_noteSync.Start);
 
-        // In server mode what a change touched is read again off the window's thread before the status is shown.
-        _itemsWindow.DataChanged += () =>
-        {
-            if (_server is null)
-            {
-                RefreshStatus();
-            }
-            else
-            {
-                _ = RefreshStatusAheadAsync();
-            }
-        };
+        _itemsWindow.DataChanged += RefreshStatus;
         _captures.Changed += () => Dispatcher.BeginInvoke(RefreshStatus);
         _captures.Sorted += outcome => Dispatcher.BeginInvoke(() => ShowOutcome(outcome));
 
         // The window says only that sorting failed. Why goes here, once for each new reason, until a sort works again.
         _captures.Failed += LogSortFailure;
         _captures.Sorted += _ => _loggedSortFailure = null;
-        _itemsWindow.RetrySorting = () =>
-        {
-            if (_server is null)
-            {
-                _ = _captures.ProcessPendingAsync();
-            }
-            else
-            {
-                _ = SyncWithServerAsync();
-            }
-        };
+        _itemsWindow.RetrySorting = () => _ = _captures.ProcessPendingAsync();
 
-        // In server mode the server runs all of this, so nothing below is started here and nothing is sent twice.
-        // A trial run starts none of it either, since its data folder is often a copy of the installed one's.
+        // A trial run starts none of this, since its data folder is often a copy of the installed one's.
         // A feed can also be set up later on the Settings page, so the hourly sync runs either way and does nothing
         // until there is one. Once it runs, a newly saved link is read straight away.
-        if (_server is null && _sends && Trial.StartsConnections)
+        if (Trial.StartsConnections)
         {
             _calendarTimer = new DispatcherTimer { Interval = WaypointWorker.CalendarSyncInterval };
             _calendarTimer.Tick += (_, _) => _ = _worker.SyncCalendarAsync();
@@ -322,13 +250,13 @@ public partial class App : System.Windows.Application
         }
 
         // Discord can also be set up later on the Settings page, so its poll timer runs either way and does
-        // nothing until it's connected. In server mode the server runs it, so it isn't started here.
+        // nothing until it's connected.
         _discordTimer = new DispatcherTimer { Interval = WaypointWorker.DiscordPollInterval };
         // Off the window thread, since the pinned views and the forum posts it brings up to date read the database.
         _discordTimer.Tick += (_, _) => _ = System.Threading.Tasks.Task.Run(() => _worker.PollDiscordAsync());
-        if (_server is null && _sends && Trial.StartsConnections)
+        if (Trial.StartsConnections)
         {
-            // Only one copy uses the bot. If the server, or another PC, is already using it, this PC sends nothing
+            // Only one copy uses the bot. If another PC is already using it, this PC sends nothing
             // and says so, and takes over only if that copy stops.
             _claimTimer = new DispatcherTimer { Interval = DiscordClaim.CheckEvery };
             _claimTimer.Tick += (_, _) => _ = _worker.CheckDiscordClaimAsync();
@@ -341,7 +269,7 @@ public partial class App : System.Windows.Application
         }
 
         // Alert email can also be set up later on the Settings page, so its timer runs either way and does nothing until then.
-        if (_server is null && _sends && Trial.StartsConnections)
+        if (Trial.StartsConnections)
         {
             _emailTimer = new DispatcherTimer { Interval = WaypointWorker.EmailPollInterval };
             _emailTimer.Tick += (_, _) => _ = _worker.PollEmailAsync();
@@ -352,103 +280,72 @@ public partial class App : System.Windows.Application
             });
         }
 
-        if (_server is null && _sends && Trial.StartsConnections && _worker.Outlook is not null)
+        if (Trial.StartsConnections && _worker.Outlook is not null)
         {
             // "Check my email" in Ask reads it now instead of waiting for the timer.
             _captures.CheckEmail = _ => System.Threading.Tasks.TaskExtensions.Unwrap(Dispatcher.InvokeAsync(_worker.CheckEmailNowAsync).Task);
         }
 
         // Bank sync keeps its certificate, key, and tokens on this PC, encrypted to the Windows user, and talks to
-        // Teller from here. In server mode the budget is the server's, so it isn't set up. It syncs when Waypoint
-        // opens and every few hours after, off the window's thread. A trial run sets it up but doesn't sync on its own.
-        if (_server is null)
+        // Teller from here. It syncs when Waypoint opens and every few hours after, off the window's thread. A trial
+        // run sets it up but doesn't sync on its own.
+        var bank = new Waypoint.Core.Budget.Teller.TellerSync(
+            _database, new ProtectedTokenStore(Path.Combine(dataDirectory, Waypoint.Core.Budget.Teller.TellerSecrets.FileName)), log: LogError);
+        bank.Changed += () => Dispatcher.BeginInvoke(RefreshStatus);
+        _bank = bank;
+        if (Trial.StartsConnections)
         {
-            var bank = new Waypoint.Core.Budget.Teller.TellerSync(
-                _database, new ProtectedTokenStore(Path.Combine(dataDirectory, Waypoint.Core.Budget.Teller.TellerSecrets.FileName)), log: LogError);
-            bank.Changed += () => Dispatcher.BeginInvoke(RefreshStatus);
-            _bank = bank;
-            if (_sends && Trial.StartsConnections)
+            _bankTimer = new DispatcherTimer { Interval = Waypoint.Core.Budget.Teller.TellerSync.Interval };
+            _bankTimer.Tick += (_, _) => _ = System.Threading.Tasks.Task.Run(() => bank.SyncAsync());
+            _later.Add(() =>
             {
-                _bankTimer = new DispatcherTimer { Interval = Waypoint.Core.Budget.Teller.TellerSync.Interval };
-                _bankTimer.Tick += (_, _) => _ = System.Threading.Tasks.Task.Run(() => bank.SyncAsync());
-                _later.Add(() =>
-                {
-                    _bankTimer.Start();
-                    _ = System.Threading.Tasks.Task.Run(() => bank.SyncAsync());
-                });
-            }
+                _bankTimer.Start();
+                _ = System.Threading.Tasks.Task.Run(() => bank.SyncAsync());
+            });
         }
 
         _itemsWindow.ConnectSettings(
-            (ISettingsData?)_server?.Settings ?? new LocalSettingsData(_database, _worker),
+            new LocalSettingsData(_database, _worker),
             _bedtimeSchedule,
             fileBedtime,
-            () => Trial.Describe(_sends
-                ? _server?.Client.LastStatus?.Connections ?? WithBankSync(_worker.DescribeConnections())
-                : [new ConnectionStatus("Server", PcMode.NeedsAddressNotice)]));
+            () => Trial.Describe(WithBankSync(_worker.DescribeConnections())));
         _itemsWindow.ConnectBankSync(_bank);
-        _itemsWindow.ConnectAi(_server is null ? AiSetupFor(dataDirectory) : null, _server is not null);
+        _itemsWindow.ConnectAi(AiSetupFor(dataDirectory));
 
-        // AI apps reach this copy through waypoint-mcp.exe, only while Settings lets them, and only in local mode.
+        // AI apps reach this copy through waypoint-mcp.exe, only while Settings lets them.
         StartAiApps();
 
         // Sync with a phone listens only once one is paired, and never in a trial run.
         StartPhoneSync(dataDirectory);
 
         _statusTimer = new DispatcherTimer { Interval = StatusRefreshInterval };
-        _statusTimer.Tick += async (_, _) => await RefreshStatusAheadAsync();
+        _statusTimer.Tick += (_, _) => RefreshStatus();
         _statusTimer.Start();
 
-        if (_server is null)
+        if (Trial.StartsAlerts)
         {
-            if (Trial.StartsAlerts && _sends)
+            _alertTimer = new DispatcherTimer { Interval = WaypointWorker.AlertCheckInterval };
+            _alertTimer.Tick += (_, _) =>
             {
-                _alertTimer = new DispatcherTimer { Interval = WaypointWorker.AlertCheckInterval };
-                _alertTimer.Tick += (_, _) =>
+                // Separately, so a problem in one can't stop the alerts after it. The checks and the daily backup
+                // run off the window thread, and the cards they show come back to it. The recording offer opens a
+                // window, so it stays here.
+                _ = _worker.StartAlertRound();
+                if (Trial.OffersRecording)
                 {
-                    // Separately, so a problem in one can't stop the alerts after it. The checks and the daily backup
-                    // run off the window thread, and the cards they show come back to it. The recording offer opens a
-                    // window, so it stays here.
-                    _ = _worker.StartAlertRound();
-                    if (Trial.OffersRecording)
-                    {
-                        Guarded(CheckRecordOffer);
-                    }
-                };
-                _alertTimer.Start();
-            }
-
-            // In Local mode a running server can still hold Discord, so with its address set it hears the idle time too.
-            // An address that isn't http or https is skipped here rather than stopping the app.
-            if (Trial.StartsConnections)
-            {
-                _idleSender = IdleSender.ForAddress(settings.Server?.Address, dataDirectory, idleReports);
-            }
-        }
-        else
-        {
-            // Short polling, so changes made from Discord or the phone show up here, and waiting captures go out.
-            _serverTimer = new DispatcherTimer { Interval = ServerConnection.SyncInterval };
-            _serverTimer.Tick += (_, _) => _ = SyncWithServerAsync();
-            _serverTimer.Start();
-            _ = SyncWithServerAsync();
-            _idleSender = new IdleSender(_server.Client, idleReports);
-        }
-
-        // On its own timer, so a slow or failing sync round can't hold up tonight's idle readings.
-        if (_idleSender is { } sender)
-        {
-            _idleTimer = new DispatcherTimer { Interval = ServerConnection.SyncInterval };
-            _idleTimer.Tick += (_, _) => _ = sender.TickAsync(DateTime.Now);
-            _idleTimer.Start();
+                    Guarded(CheckRecordOffer);
+                }
+            };
+            _alertTimer.Start();
         }
 
         _tray = CreateTray();
         RegisterAskKey();
         RefreshStatus();
-        if (!_sends)
+        if (serverModeRetired)
         {
-            ShowToast("Add the server address", ServerAddress.Problem(settings.Server?.Address) is { } refused && !string.IsNullOrWhiteSpace(settings.Server?.Address) ? refused : PcMode.NeedsAddressNotice);
+            ShowToast(RetiredServerMode.NoticeTitle, RetiredServerMode.Notice);
+            _itemsWindow.ShowReply(RetiredServerMode.Notice);
         }
 
         var showListThread = new Thread(() =>
@@ -478,10 +375,7 @@ public partial class App : System.Windows.Application
         ThreadPool.RegisterWaitForSingleObject(
             _exitRequest, (_, _) => Dispatcher.BeginInvoke(RequestExit), null, Timeout.Infinite, executeOnlyOnce: true);
 
-        if (_server is null)
-        {
-            _later.Add(() => _ = _captures.ProcessPendingAsync());
-        }
+        _later.Add(() => _ = _captures.ProcessPendingAsync());
 
         StartLater(e.Args.Contains(StartupSetting.AtLoginArgument));
         // Only the installed copy keeps the sign-in entry, so a copy on its own data folder, trial or not, never
@@ -597,38 +491,6 @@ public partial class App : System.Windows.Application
 
     private const string EmailNotSetUp = "Alert email isn't set up yet. Add its app ID on the Settings page first.";
 
-    /// <summary>
-    /// In server mode email is read on the server, so it signs in there. The code comes back to show here, and the
-    /// server finishes the sign-in once it's entered. The Settings page says when it's connected.
-    /// </summary>
-    private async System.Threading.Tasks.Task ConnectServerEmailAsync(ServerConnection server)
-    {
-        try
-        {
-            var signIn = await System.Threading.Tasks.Task.Run(server.Settings.ConnectAlertEmail);
-            _itemsWindow.ShowList();
-            if (signIn.Problem is not null || signIn.UserCode is null
-                || !Uri.TryCreate(signIn.VerificationUri, UriKind.Absolute, out var link) || link.Scheme != Uri.UriSchemeHttps)
-            {
-                _itemsWindow.ShowReply(signIn.Problem ?? "The server couldn't start the alert email sign-in. Try Connect alert email again.");
-                return;
-            }
-
-            _itemsWindow.ShowReply($"Enter code {signIn.UserCode} on the Microsoft page that just opened, then choose the alerts inbox. The Alert email line on the Settings page says once it's connected.");
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true });
-        }
-        catch (ServerUnavailableException)
-        {
-            _itemsWindow.ShowReply("Can't reach the server, so alert email can't sign in yet. Try again once it's back.");
-            _itemsWindow.ShowList();
-        }
-        catch (Exception exception) when (exception is ServerTimedOutException or InvalidOperationException or JsonException or System.ComponentModel.Win32Exception)
-        {
-            _itemsWindow.ShowReply($"Couldn't connect the alert email. {exception.Message}");
-            _itemsWindow.ShowList();
-        }
-    }
-
     /// <summary>Follows a typed theme change, and leaves the brushes alone otherwise.</summary>
     private void ApplyTheme()
     {
@@ -654,22 +516,10 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (_server is not null)
-        {
-            RefreshFromServer(_server);
-            return;
-        }
-
-        var pending = _database.GetPendingCaptures().Count + (_heldCaptures?.Count ?? 0);
+        var pending = _database.GetPendingCaptures().Count;
         var status = SortStatus.TrayTip(pending, _captures.LastError is not null) ?? TrayIdle;
-        var notice = !_sends ? PcMode.NeedsAddressNotice
-            : _worker.DiscordRunsOn is { } elsewhere ? $"Discord is running on {elsewhere}, so this PC sends no reminders or alerts. Switch this PC to server mode to use that copy's data here."
-            : null;
-        if (!_sends)
-        {
-            status = PcMode.NeedsAddressTray;
-        }
-        else if (_worker.DiscordRunsOn is { } host && status == TrayIdle)
+        var notice = _worker.DiscordRunsOn is { } elsewhere ? $"Discord is running on {elsewhere}, so this PC sends no reminders or alerts." : null;
+        if (_worker.DiscordRunsOn is { } host && status == TrayIdle)
         {
             status = $"Waypoint: Discord is running on {host}";
         }
@@ -693,57 +543,6 @@ public partial class App : System.Windows.Application
             _schedule?.GetNextClass(DateTime.Now),
             _bedtimeSchedule is { } bedtime ? BedtimeRoutine.GetStatus(_database, bedtime, DateTime.Now) : null,
             notice);
-    }
-
-    /// <summary>
-    /// The tray and the window in server mode. Tonight's card is decided on the server, from its bedtime settings.
-    /// While the server is away the pages keep what they last showed, and the status line says so.
-    /// </summary>
-    private void RefreshFromServer(ServerConnection server)
-    {
-        var pending = server.Pending;
-        var status = server.Client.LastStatus;
-        var problem = server.Client.Problem;
-        var text = problem is not null ? $"Waypoint: {problem}"
-            : SortStatus.TrayTip(pending, status?.SortingError is not null) ?? TrayIdle;
-
-        // Anything typed here that the server turned down, or that was found damaged, is told with a way to open it.
-        var refused = server.Queue.Refused;
-        var unreadable = server.Notes.Unreadable;
-        var setAside = unreadable is not null || server.Queue.SetAsideFiles.Count > 0;
-
-        _tray!.Text = Trial.TrayTip(text, MaxTrayTextLength);
-        ApplyTheme();
-        try
-        {
-            _itemsWindow.Refresh(
-                pending,
-                status?.SortingError,
-                status?.CalendarError,
-                status?.NudgeError,
-                status?.ConnectionError,
-                _schedule?.GetNextClass(DateTime.Now),
-                server.Sessions.GetTonight(DateTime.Now),
-                string.Join("\n", new[] { problem, refused, unreadable }.OfType<string>()) is { Length: > 0 } notice ? notice : null,
-                refused is null && unreadable is null ? null : () =>
-                {
-                    var opened = refused is null || OpenKept(server.Queue.WriteRefusedCopy);
-                    if (unreadable is not null)
-                    {
-                        opened &= OpenKept(server.Notes.WriteUnsavedCopy);
-                    }
-
-                    if (opened && setAside)
-                    {
-                        SetAsideSeen(server);
-                    }
-                },
-                setAside ? () => SetAsideSeen(server) : null);
-        }
-        catch (ServerUnavailableException)
-        {
-            // Nothing was read yet, so there's nothing to show. The status line already says why.
-        }
     }
 
     /// <summary>

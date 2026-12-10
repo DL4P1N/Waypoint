@@ -23,9 +23,9 @@ public partial class SettingsView
 {
     public const string TellerSite = "https://teller.io/";
 
-    /// <summary>Said in server mode, where this PC doesn't keep the budget.</summary>
-    public const string BankSyncNeedsLocal =
-        "Bank sync runs only when this PC keeps its own data. In server mode, keep using alert email and CSV import.";
+    /// <summary>Said when bank sync wasn't set up for the page, so there's nothing to show or change.</summary>
+    public const string BankSyncUnavailable =
+        "Bank sync isn't available in this copy of Waypoint, but alert email and CSV import still work.";
 
     /// <summary>What the section says before anything is set up, pointing at the steps right under it.</summary>
     public const string NotSetUpHere = "Not set up yet. Follow the four steps below.";
@@ -76,7 +76,7 @@ public partial class SettingsView
     {
         if (_bank is not { } bank)
         {
-            BankSyncState.Text = BankSyncNeedsLocal;
+            BankSyncState.Text = BankSyncUnavailable;
             BankSyncSteps.Visibility = Visibility.Collapsed;
             TellerLinksLabel.Visibility = Visibility.Collapsed;
             NoTellerLinks.Visibility = Visibility.Collapsed;
@@ -134,7 +134,7 @@ public partial class SettingsView
     {
         if (_bank is not { } bank)
         {
-            ShowTeller(BankSyncNeedsLocal);
+            ShowTeller(BankSyncUnavailable);
             return;
         }
 
@@ -146,7 +146,7 @@ public partial class SettingsView
     {
         if (_bank is not { } bank)
         {
-            ShowTeller(BankSyncNeedsLocal);
+            ShowTeller(BankSyncUnavailable);
             return;
         }
 
@@ -186,7 +186,7 @@ public partial class SettingsView
     {
         if (_bank is not { } bank)
         {
-            ShowTeller(BankSyncNeedsLocal);
+            ShowTeller(BankSyncUnavailable);
             return;
         }
 

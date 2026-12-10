@@ -16,11 +16,6 @@ public sealed partial class WaypointWorker
     {
         _discordWanted = true;
         _discordWantedAt ??= _clock();
-        if (HoldsConnections)
-        {
-            return;
-        }
-
         if (_runner is not null && (!_claimKnown || DiscordRunsOn is not null))
         {
             _ = CheckDiscordClaimAsync();
@@ -29,12 +24,6 @@ public sealed partial class WaypointWorker
 
         ConnectDiscord();
     }
-
-    /// <summary>
-    /// Set by a PC in server mode that has no address yet: Discord never connects here, and Discord settings saved on
-    /// the Settings page are kept for the server instead.
-    /// </summary>
-    public bool HoldsConnections { get; init; }
 
     /// <summary>The machine that uses the bot instead of this one, or null when this one does or may.</summary>
     public string? DiscordRunsOn { get; private set; }
@@ -49,21 +38,11 @@ public sealed partial class WaypointWorker
     /// rather than showing on this PC, unless it takes much longer than it should.
     /// </summary>
     private bool WaitingForDiscord =>
-        _discordWanted && !HoldsConnections && DiscordSettings is not null && Discord is null && DiscordRunsOn is null
+        _discordWanted && DiscordSettings is not null && Discord is null && DiscordRunsOn is null
         && _discordWantedAt is { } since && _clock() - since < DiscordConnectGrace;
 
     /// <summary>Why the one-copy check couldn't be made, until it can.</summary>
     public string? ClaimProblem { get; private set; }
-
-    /// <summary>Whether Discord is working, for the server's heartbeat.</summary>
-    public DiscordHealth DiscordHealth { get; } = new();
-
-    /// <summary>How long Discord can fail before the server stops saying it's healthy.</summary>
-    public static readonly TimeSpan DiscordTroubleAfter = TimeSpan.FromMinutes(10);
-
-    /// <summary>What's wrong with Discord, once it has failed for longer than <see cref="DiscordTroubleAfter"/>, or null.</summary>
-    public string? DiscordTrouble(DateTime now) =>
-        DiscordSettings is null || !_discordWanted || DiscordRunsOn is not null ? null : DiscordHealth.Problem(now, DiscordTroubleAfter);
 
     /// <summary>
     /// Reads and updates the pinned note that says which copy uses the bot, then connects or steps aside to match.
@@ -75,11 +54,6 @@ public sealed partial class WaypointWorker
 
     private async Task CheckClaimOnceAsync(CancellationToken cancellationToken)
     {
-        if (HoldsConnections)
-        {
-            return;
-        }
-
         if (_runner is not { } runner || DiscordSettings is not { } settings)
         {
             DiscordRunsOn = null;
@@ -240,7 +214,6 @@ public sealed partial class WaypointWorker
         Discord = null;
         _gateway = null;
         _discordStop = null;
-        DiscordHealth.Reset();
     }
 
     /// <summary>Saves Discord values from the Settings page and reconnects with them straight away. A blank token keeps the one there is.</summary>
@@ -254,13 +227,6 @@ public sealed partial class WaypointWorker
         if (!string.IsNullOrWhiteSpace(token))
         {
             _discordToken.Save(token.Trim());
-        }
-
-        if (HoldsConnections)
-        {
-            DiscordSettings = DiscordSetup.Combine(_fileDiscord, _discordToken.Load(), _database);
-            _database.SetPreference(Remote.PcMode.HeldDiscordKey, "1");
-            return Remote.PcMode.HeldDiscordReply;
         }
 
         StopDiscord();
@@ -281,5 +247,4 @@ public sealed partial class WaypointWorker
         Discord is not { } discord
             ? "Discord isn't set up yet."
             : await discord.SendTestAsync() is { } problem ? $"The test didn't send: {problem}" : "Sent. Check Discord.";
-
 }

@@ -41,7 +41,7 @@ public sealed class TranscriptionQueue : IDisposable
     private volatile SetupState? _setupState;
 
     /// <param name="writeNotes">Writes a note's notes once its transcript is saved. By default that's <see cref="NoteMaker.WriteAsync"/>.</param>
-    /// <param name="notes">Where the notes are kept. In server mode that's the server, and jobs stay in this PC's database.</param>
+    /// <param name="notes">Where the notes are kept. By default this PC's database.</param>
     public TranscriptionQueue(
         WaypointDatabase database,
         NoteMaker maker,
@@ -116,7 +116,6 @@ public sealed class TranscriptionQueue : IDisposable
     /// <summary>
     /// Adds the job for a note just made for it, with anything that goes with it, in one write. If that can't be
     /// saved, the note, still empty, goes too, so an import never leaves a note waiting on a job that isn't there.
-    /// The note can live on the server, so it can't be part of the same write.
     /// </summary>
     private TranscriptionJob Queue(long noteId, string full, bool keepAudio, DateTime now, Action<WaypointDatabase, TranscriptionJob>? alongside)
     {
@@ -576,7 +575,7 @@ public sealed class TranscriptionQueue : IDisposable
         }
 
         // Saved before anything else, so a failed or slow Haiku call never loses the transcript.
-        var attached = await AttachAsync(job, text, timestamps, cancellationToken);
+        var attached = Attach(job, text, timestamps);
         if (attached.Problem is { } problem)
         {
             if (_notes.GetNote(job.NoteId) is null)
@@ -621,35 +620,9 @@ public sealed class TranscriptionQueue : IDisposable
     private Task<NoteWriteOutcome> WriteNotesAsync(long noteId, CancellationToken cancellationToken) =>
         _notes.WriteNotesAsync(noteId, null, replaceEdits: _notes.GetNoteGeneration(noteId) is { WasGenerated: false }, _clock(), cancellationToken);
 
-    /// <summary>
-    /// In server mode the transcript is saved on the server. While it's away the transcript waits here, already
-    /// made, and is sent once it's back, so the recording never has to be transcribed again.
-    /// </summary>
-    private async Task<StartedNote> AttachAsync(TranscriptionJob job, string text, string? timestamps, CancellationToken cancellationToken)
-    {
-        var told = false;
-        while (true)
-        {
-            try
-            {
-                // Keyed by the job, so a job picked up again after the app stopped before it moved on keeps one transcript.
-                return _notes.AttachTranscript(job.NoteId, job.Name, text, timestamps, _clock(), job.KeptAudioPath, $"transcript-job:{job.Id}:{job.NoteId}");
-            }
-            catch (Remote.ServerUnavailableException)
-            {
-                if (!told)
-                {
-                    told = true;
-                    Raise(new TranscriptionChange(job.Id, job.NoteId, $"{job.Name} is transcribed. The transcript is sent to the server when it's back."));
-                }
-
-                await Task.Delay(ServerRetryPause, cancellationToken);
-            }
-        }
-    }
-
-    /// <summary>How long to wait before trying the server again with a finished transcript. Tests shorten it.</summary>
-    public TimeSpan ServerRetryPause { get; set; } = TimeSpan.FromSeconds(30);
+    /// <summary>Keyed by the job, so a job picked up again after the app stopped before it moved on keeps one transcript.</summary>
+    private StartedNote Attach(TranscriptionJob job, string text, string? timestamps) =>
+        _notes.AttachTranscript(job.NoteId, job.Name, text, timestamps, _clock(), job.KeptAudioPath, $"transcript-job:{job.Id}:{job.NoteId}");
 
     /// <summary>
     /// Keeps a copy of the audio in the data folder. A WAV, such as a recording, is kept compressed when Windows can,
@@ -753,17 +726,10 @@ public sealed class TranscriptionQueue : IDisposable
         _database.SaveTranscriptionJob(job with { WavPath = null }, _clock());
 
         // Nothing of the user's is lost: the note is empty, and their original file is where it always was.
-        // In server mode, with the server away, the empty note is left for the user to delete.
-        try
+        if (_notes.GetNote(job.NoteId) is { } note && string.IsNullOrWhiteSpace(note.Body) && _notes.GetNoteSources(job.NoteId).Count == 0)
         {
-            if (_notes.GetNote(job.NoteId) is { } note && string.IsNullOrWhiteSpace(note.Body) && _notes.GetNoteSources(job.NoteId).Count == 0)
-            {
-                _notes.DeleteNote(job.NoteId, _clock());
-                Delete(job.KeptAudioPath);
-            }
-        }
-        catch (Remote.ServerUnavailableException)
-        {
+            _notes.DeleteNote(job.NoteId, _clock());
+            Delete(job.KeptAudioPath);
         }
     }
 

@@ -36,7 +36,7 @@ public static class NoteSaving
 
     /// <summary>
     /// For each note, the version changed elsewhere that was last kept as its own note, until a save goes through. A
-    /// save turned down after the copy was made, such as by a busy server, is tried again from the text the editor
+    /// save turned down after the copy was made, such as by a busy database, is tried again from the text the editor
     /// loaded, and finds the same version, which is then not kept twice.
     /// </summary>
     private static readonly ConditionalWeakTable<INotesData, ConcurrentDictionary<long, (string Title, string Body)>> Kept = new();

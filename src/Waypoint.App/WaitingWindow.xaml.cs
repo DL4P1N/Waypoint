@@ -21,7 +21,7 @@ public partial class WaitingWindow : Window
     {
     }
 
-    /// <summary>The same form with a save that may be on its way to the server for a moment. See <see cref="FormSaving"/>.</summary>
+    /// <summary>The same form with a save that may take a moment. See <see cref="FormSaving"/>.</summary>
     public static WaitingWindow Saving(Window owner, DateOnly today, string? itemTitle, Func<WaitingWindow, Task<string?>> save) =>
         new(owner, today, itemTitle, save);
 

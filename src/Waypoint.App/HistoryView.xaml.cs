@@ -20,7 +20,6 @@ namespace Waypoint.App;
 /// <summary>
 /// What's been finished, canceled, reopened, or gone by. The column picks which, and its search narrows them.
 /// Unchecking a row puts it back on the list. Nothing is added here, so the column has no +.
-/// In server mode it's the server's history, and while the server is away a change says it can't be made yet.
 /// </summary>
 public partial class HistoryView : UserControl
 {
@@ -59,7 +58,7 @@ public partial class HistoryView : UserControl
 
     private PageWork _work = PageWork.Local;
 
-    /// <summary>How the page reads and changes its data: straight away on this PC, or in order without holding the window in server mode.</summary>
+    /// <summary>How the page reads and changes its data: straight away on this PC's database.</summary>
     internal PageWork Work
     {
         get => _work;
@@ -70,7 +69,7 @@ public partial class HistoryView : UserControl
         }
     }
 
-    /// <summary>Draws the rows again, at once from what was kept in server mode, then from what's read.</summary>
+    /// <summary>Draws the rows again from what's read.</summary>
     private void ShowSoon() => Work.Show(() => Refresh(force: true), () => Refresh(force: false));
 
     /// <summary>Draws the rows again once this page's changes are done, so it never shows a moment between two of them.</summary>
@@ -346,7 +345,7 @@ public partial class HistoryView : UserControl
 
     private async void Reopen(HistoryRow row)
     {
-        // While the server is away the rows are built again, so the box goes back to checked, since nothing was put back.
+        // If the change wasn't made the rows are built again, so the box goes back to checked, since nothing was put back.
         var (ok, _) = await Change(() => _history!.ReopenEntry(row.Entry));
         if (!ok)
         {
@@ -372,27 +371,13 @@ public partial class HistoryView : UserControl
     }
 
     /// <summary>
-    /// Runs a change, off the window's thread in server mode, after the page's earlier changes. If the server is away,
-    /// or too slow to answer, the page says so and nothing else happens.
+    /// Runs a change and tells the bar it happened.
     /// </summary>
     private async Task<(bool Ok, T Result)> Change<T>(Func<T> change, [System.Runtime.CompilerServices.CallerMemberName] string what = "")
     {
-        try
-        {
-            var result = await Work.Run(change, what);
-            Bar.Changed();
-            return (true, result);
-        }
-        catch (ServerUnavailableException away)
-        {
-            Bar.Show(PageMessages.CantChange(away));
-            return (false, default!);
-        }
-        catch (ServerTimedOutException slow)
-        {
-            Bar.Show(slow.Message);
-            return (false, default!);
-        }
+        var result = await Work.Run(change, what);
+        Bar.Changed();
+        return (true, result);
     }
 
     /// <summary>What a row shows, so History's rows and the AI apps rows share one look.</summary>

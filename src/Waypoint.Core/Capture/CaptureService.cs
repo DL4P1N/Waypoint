@@ -96,23 +96,6 @@ public sealed class CaptureService(
         return id;
     }
 
-    /// <summary>
-    /// A capture or file sent from the PC to the server under the PC's own ID. It's saved once however often it's
-    /// sent, and the times after give null.
-    /// </summary>
-    public long? CaptureSent(string clientId, string text, DateTimeOffset? createdAt, string? fileName)
-    {
-        var id = fileName is null
-            ? database.AddSentCapture(clientId, text.Trim(), createdAt, null)
-            : database.AddSentCapture(clientId, text, null, fileName);
-        if (id is not null)
-        {
-            Changed?.Invoke();
-        }
-
-        return id;
-    }
-
     public async Task ProcessPendingAsync(CancellationToken cancellationToken = default)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);

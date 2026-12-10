@@ -57,8 +57,8 @@ public sealed class NoteDraft
     }
 
     /// <summary>
-    /// Goes on as a different note, keeping what's typed, such as the copy made of a note that changed on the server
-    /// while it was away. Nothing is marked saved, so typing not yet saved is saved to the new note.
+    /// Goes on as a different note, keeping what's typed, such as the copy made of a note that changed elsewhere
+    /// while it was open. Nothing is marked saved, so typing not yet saved is saved to the new note.
     /// </summary>
     public void MoveTo(long id)
     {

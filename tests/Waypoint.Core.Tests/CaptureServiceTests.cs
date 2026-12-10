@@ -37,18 +37,6 @@ public sealed class CaptureServiceTests : IDisposable
     }
 
     [Fact]
-    public void A_capture_sent_under_the_same_id_is_saved_once_even_by_a_fresh_database()
-    {
-        var service = new CaptureService(_database, null);
-
-        Assert.NotNull(service.CaptureSent("pc-1", " buy stamps ", DateTimeOffset.Now, null));
-        Assert.Null(new CaptureService(new WaypointDatabase(_path), null).CaptureSent("pc-1", "buy stamps", DateTimeOffset.Now, null));
-        Assert.NotNull(service.CaptureSent("pc-2", "notes.txt text", null, "notes.txt"));
-
-        Assert.Equal(["buy stamps", "notes.txt text"], _database.GetPendingCaptures().Select(capture => capture.Text));
-    }
-
-    [Fact]
     public async Task Capture_stays_pending_without_a_sorter()
     {
         var service = new CaptureService(_database, null);

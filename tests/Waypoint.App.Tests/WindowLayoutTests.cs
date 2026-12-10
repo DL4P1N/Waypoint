@@ -50,8 +50,7 @@ public sealed class WindowLayoutTests
         var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { });
         try
         {
-            var away = new Waypoint.Core.Remote.ServerClient(new System.Net.Http.HttpClient(new AwayServer()) { BaseAddress = new Uri("http://server/") }, "token");
-            window.ConnectSettings(new Waypoint.Core.Remote.ServerSettingsData(away), null, new Waypoint.Core.Schedule.BedtimeSettings(), () => []);
+            window.ConnectSettings(new EmptySettings(), null, new Waypoint.Core.Schedule.BedtimeSettings(), () => []);
             window.ShowActivated = false;
             window.Left = -20000;
             window.Top = -20000;
@@ -72,10 +71,4 @@ public sealed class WindowLayoutTests
             window.Close();
         }
     });
-
-    private sealed class AwayServer : System.Net.Http.HttpMessageHandler
-    {
-        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw new System.Net.Http.HttpRequestException("No route to host");
-    }
 }

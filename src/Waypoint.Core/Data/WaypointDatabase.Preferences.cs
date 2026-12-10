@@ -3,7 +3,7 @@ using Waypoint.Core.Remote;
 
 namespace Waypoint.Core.Data;
 
-/// <summary>Preferences are read through <see cref="IPreferences"/>, so a page can take them from the server instead.</summary>
+/// <summary>Preferences are read through <see cref="IPreferences"/>, so a page can be given another source, such as one made up in a test.</summary>
 public sealed partial class WaypointDatabase : IPreferences
 {
     public string? GetPreference(string key)

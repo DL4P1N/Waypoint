@@ -995,7 +995,7 @@ public sealed partial class DiscordThreadTests : IDisposable
     public async Task Only_the_copy_running_Discord_makes_posts()
     {
         _database.CreateNote("Server note", "Words", _now);
-        _discord.ClaimNote = DiscordClaim.NoteText("homeserver", DiscordRunner.Server, new DateTimeOffset(_now));
+        _discord.ClaimNote = DiscordClaim.NoteText("OTHER-PC", DiscordRunner.Pc, new DateTimeOffset(_now));
 
 
         var pc = MakeWorker(DiscordRunner.Pc);
@@ -1006,15 +1006,6 @@ public sealed partial class DiscordThreadTests : IDisposable
 
         Assert.Null(pc.Discord);
         Assert.Empty(_discord.Posts);
-
-        _discord.ClaimNote = DiscordClaim.NoteText("DESK-PC", DiscordRunner.Pc, new DateTimeOffset(_now));
-        var server = MakeWorker(DiscordRunner.Server);
-        server.StartDiscord();
-        await server.CheckDiscordClaimAsync();
-        await server.SyncDiscordThreadsAsync();
-
-        Assert.NotNull(server.Discord);
-        Assert.Single(_discord.PostsIn(NotesForum));
     }
 
     [Fact]

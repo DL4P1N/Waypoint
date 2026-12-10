@@ -23,9 +23,9 @@ public sealed class ItemsWindowRefreshTests
         try
         {
             window.ShowLastPage();
-            ServerToDoClickTests.PumpUntil(ui, () => history.Searches > 0, "the first refresh");
+            ui.PumpUntil(() => history.Searches > 0, "the first refresh");
             window.Refresh(0, null, null, null, null, null);
-            ServerToDoClickTests.PumpUntil(ui, () => history.Searches > 1, "a refresh while shown");
+            ui.PumpUntil(() => history.Searches > 1, "a refresh while shown");
 
             window.Hide();
             var before = history.Searches;
@@ -38,7 +38,7 @@ public sealed class ItemsWindowRefreshTests
             Assert.Equal(before, history.Searches);
 
             window.ShowLastPage();
-            ServerToDoClickTests.PumpUntil(ui, () => history.Searches > before, "the refresh on showing");
+            ui.PumpUntil(() => history.Searches > before, "the refresh on showing");
             ui.Pump();
             Assert.Equal(before + 1, history.Searches);
         }

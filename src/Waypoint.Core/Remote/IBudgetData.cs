@@ -5,8 +5,8 @@ using Waypoint.Core.Data;
 namespace Waypoint.Core.Remote;
 
 /// <summary>
-/// Everything the Budget page reads and changes, and the CSV import. Local mode passes straight to this PC's
-/// database. Server mode sends the same calls to the server, so the page, its forms, and its menus work the same.
+/// Everything the Budget page reads and changes, and the CSV import. It passes straight to this PC's
+/// database.
 /// </summary>
 public interface IBudgetData : IPreferences
 {

@@ -25,9 +25,6 @@ public sealed record FormChoice(string Label, object Value)
 /// </summary>
 public partial class BudgetFormWindow : Window
 {
-    /// <summary>What the budget says when a change needs the server and it's away. The page keeps what it last showed.</summary>
-    public const string ServerAway = "Can't reach the server, so the budget can't change until it's back.";
-
     private readonly Dictionary<string, Field> _fields = [];
     private readonly HashSet<TextBox> _moneyBoxes = [];
     private readonly DateOnly _today;
@@ -45,12 +42,12 @@ public partial class BudgetFormWindow : Window
     }
 
     /// <summary>
-    /// Runs on Save, with what was typed read first, so in server mode it runs off the window's thread through
-    /// <see cref="Work"/>. Null or a reply that isn't an answer closes the form.
+    /// Runs on Save, with what was typed read first, through <see cref="Work"/>. Null or a reply that isn't an answer
+    /// closes the form.
     /// </summary>
     public Func<BudgetFormWindow, OpReply?>? Submit { get; set; }
 
-    /// <summary>How Save reaches the data: straight away on this PC, or without holding the window in server mode.</summary>
+    /// <summary>How Save reaches the data: straight away on this PC's database.</summary>
     internal PageWork Work { get; set; } = PageWork.Local;
 
     /// <summary>What was typed, as Save read it, while that save is on its way. Null otherwise, when the fields are read as they are.</summary>
@@ -217,16 +214,6 @@ public partial class BudgetFormWindow : Window
             try
             {
                 return (submit?.Invoke(this), null);
-            }
-            catch (ServerUnavailableException away)
-            {
-                // In server mode, with the server away. What was typed stays in the form, so it can be saved once it's back.
-                // One the server was slow to answer may have gone through, and says so.
-                return (null, away.TimedOut ? away.Message : $"{ServerAway} What you typed is still here.");
-            }
-            catch (ServerTimedOutException slow)
-            {
-                return (null, slow.Message);
             }
             finally
             {

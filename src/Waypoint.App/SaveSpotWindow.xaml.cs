@@ -22,7 +22,7 @@ public partial class SaveSpotWindow : Window
     {
     }
 
-    /// <summary>The same form with a save that may be on its way to the server for a moment. See <see cref="FormSaving"/>.</summary>
+    /// <summary>The same form with a save that may take a moment. See <see cref="FormSaving"/>.</summary>
     public static SaveSpotWindow Saving(Window owner, string? project, Func<SaveSpotWindow, Task<OpReply>> save) => new(owner, project, save);
 
     private SaveSpotWindow(Window owner, string? project, Func<SaveSpotWindow, Task<OpReply>> save)

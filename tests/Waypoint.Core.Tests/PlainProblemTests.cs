@@ -31,14 +31,6 @@ public sealed class PlainProblemTests
     }
 
     [Fact]
-    public void Messages_written_for_people_are_kept()
-    {
-        var away = new ServerUnavailableException("Can't reach the server right now. Try again once it's back.");
-
-        Assert.Equal(away.Message, PlainProblem.Describe(away));
-    }
-
-    [Fact]
     public void Report_sends_the_detail_to_the_log()
     {
         // The log hook is shared, and other tests running at the same time report their own problems through it,

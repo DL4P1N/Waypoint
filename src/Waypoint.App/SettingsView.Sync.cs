@@ -11,13 +11,11 @@ namespace Waypoint.App;
 
 /// <summary>
 /// Settings, Sync (docs/sync-design.md 6.4): pairing a phone, this PC's name for it, each paired phone with when it
-/// last synced and Remove, whether reminders still go to Discord, and Start over. Only on a PC that keeps its own
-/// data: in server mode it says sync isn't available.
+/// last synced and Remove, whether reminders still go to Discord, and Start over.
 /// </summary>
 public partial class SettingsView
 {
     private PcSync? _sync;
-    private bool _syncOnServer;
     private Func<ClassSchedule> _classesInUse = ClassSchedule.Empty;
     private bool _syncNameEdited;
 
@@ -44,31 +42,23 @@ public partial class SettingsView
         Application.Current?.MainWindow, "Start over", SyncWords.StartOverQuestion, SyncWords.StartOverDetail, "Start over", "Cancel");
 
     /// <summary>
-    /// The page shows sync from this, or says it isn't available in server mode. <paramref name="classesInUse"/> gives
-    /// the running classes, which are written into preferences when sync is turned on, with the file's bedtime.
+    /// The page shows sync from this. <paramref name="classesInUse"/> gives the running classes, which are written
+    /// into preferences when sync is turned on, with the file's bedtime.
     /// </summary>
-    internal void ConnectSync(PcSync? sync, bool onServer, Func<ClassSchedule> classesInUse)
+    internal void ConnectSync(PcSync sync, Func<ClassSchedule> classesInUse)
     {
         _sync = sync;
-        _syncOnServer = onServer;
         _classesInUse = classesInUse;
-        if (sync is not null)
-        {
-            sync.Changed += ShowSync;
-            sync.Paired += _ => ShowSync();
-        }
-
+        sync.Changed += ShowSync;
+        sync.Paired += _ => ShowSync();
         ShowSync();
     }
 
     /// <summary>What sync says now, without touching a name being typed.</summary>
     private void ShowSync()
     {
-        if (_sync is not { } sync || _syncOnServer)
+        if (_sync is not { } sync)
         {
-            SyncState.Text = SyncWords.ServerMode;
-            SyncPhones.ItemsSource = null;
-            SyncControls.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -94,7 +84,7 @@ public partial class SettingsView
         }
 
         SyncPair.Content = phones.Count == 0 ? "Pair a phone" : "Pair another phone";
-        SyncDiscord.Visibility = phones.Count > 0 && _settings is { OnServer: false } settings && settings.GetDiscord().HasToken ? Visibility.Visible : Visibility.Collapsed;
+        SyncDiscord.Visibility = phones.Count > 0 && _settings is { } settings && settings.GetDiscord().HasToken ? Visibility.Visible : Visibility.Collapsed;
         SyncDiscord.IsChecked = _database?.GetPreference(WaypointWorker.PhoneOnlyPreference) != "1";
         SyncStartOverRow.Visibility = sync.IsOn ? Visibility.Visible : Visibility.Collapsed;
     }

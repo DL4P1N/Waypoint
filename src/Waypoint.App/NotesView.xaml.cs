@@ -86,8 +86,6 @@ public partial class NotesView : UserControl
     private TranscriptionQueue? _transcription;
     private IReadOnlyDictionary<long, TranscriptionJob> _transcribing = new Dictionary<long, TranscriptionJob>();
     private NotePlacement? _draftPlacement;
-    private NewNoteSave? _newNote;
-    private long _newNotes;
     private long? _extrasFor;
     private string _sourcesShown = "";
     private int _sourceCount;
@@ -95,8 +93,8 @@ public partial class NotesView : UserControl
     private PageWork _work = PageWork.Local;
 
     /// <summary>
-    /// How the page reads and changes its data: straight away on this PC, or in order without holding the window in
-    /// server mode. The column and the lists on this page go in the same order.
+    /// How the page reads and changes its data: straight away on this PC's database. The column and the lists on this
+    /// page use the same one.
     /// </summary>
     internal PageWork Work
     {
@@ -109,7 +107,7 @@ public partial class NotesView : UserControl
         }
     }
 
-    /// <summary>Draws the page again, at once from what was kept in server mode, then from what's read.</summary>
+    /// <summary>Draws the page again from what's read.</summary>
     private void ShowSoon(bool force = false) => Work.Show(() => Refresh(force), () => Refresh());
 
     /// <summary>Draws the page again once this page's changes are done, so it never shows a moment between two of them.</summary>
@@ -141,8 +139,7 @@ public partial class NotesView : UserControl
     public void Connect(WaypointDatabase database) => Connect(new LocalNotesData(database), new LocalListsData(database));
 
     /// <summary>
-    /// The notes and lists on this PC, or on the server in server mode. Both work the same. Without
-    /// <paramref name="lists"/> the column has no lists.
+    /// The notes and lists on this PC. Without <paramref name="lists"/> the column has no lists.
     /// </summary>
     public void Connect(INotesData notes, IListsData? lists = null)
     {
@@ -221,60 +218,12 @@ public partial class NotesView : UserControl
         }
     }
 
-    /// <summary>
-    /// After typing kept while the server was away was saved. A note that changed there too kept what was typed
-    /// here as a copy, so an editor still open on it goes on as the copy, and never saves over the server's version.
-    /// </summary>
-    public void FollowSent(IReadOnlyList<Waypoint.Core.Remote.OfflineNoteSent> sent)
-    {
-        foreach (var moved in sent.Where(note => note.KeptBoth))
-        {
-            if (_draft.Id == moved.Id)
-            {
-                _draft.MoveTo(moved.NoteId);
-
-                // It goes on as another note, so a late answer about the one it was is dropped.
-                _opens++;
-
-                // The copy's title says where it came from, unless a new title was typed meanwhile.
-                if (_notes.GetNote(moved.NoteId) is { } copy
-                    && (string.IsNullOrWhiteSpace(_draft.Title) || copy.Title == _draft.Title.Trim() + Waypoint.Core.Remote.OfflineNotes.KeptBothSuffix))
-                {
-                    _loading = true;
-                    TitleBox.Text = copy.Title;
-                    _loading = false;
-                    _draft.Edit(copy.Title, _draft.Body);
-                }
-            }
-
-            (_notes as Waypoint.Core.Remote.ServerNotesData)?.Followed(moved.Id);
-        }
-    }
-
     /// <summary>Saves anything waiting, for when the page or the window goes away.</summary>
     public void Leave()
     {
         _leaves++;
 
-        // Closing: a save still on its way that the server turned down is noted in the log rather than stopping the
-        // rest of closing, and what it sent counts as not saved, so it's saved again here.
-        var finished = false;
-        if (Work.RunsNow)
-        {
-            foreach (var pending in _saves.ToList())
-            {
-                try
-                {
-                    finished |= FinishBackgroundSave(pending) == true;
-                }
-                catch (Exception problem)
-                {
-                    PlainProblem.Report(problem);
-                }
-            }
-        }
-
-        if (Flush() || finished)
+        if (Flush())
         {
             Refresh();
         }
@@ -323,101 +272,20 @@ public partial class NotesView : UserControl
         OpenSoon(noteId, pickRow: true, keepWhenGone: true);
     }
 
-    /// <summary>The note being opened while it's read from the server, when nothing was kept for it yet.</summary>
-    private long? _opening;
-
-    /// <summary>
-    /// Opens a note. In server mode it opens at once from what was kept, and again from what's read if nobody has
-    /// started on it meanwhile, by the same rule a refresh follows. With nothing kept the editor waits while it's
-    /// read, so nothing is typed into the wrong note.
-    /// </summary>
-    private async void OpenSoon(long id, bool pickRow = false, bool keepWhenGone = false)
+    /// <summary>Opens a note. One that's gone is left closed when <paramref name="keepWhenGone"/> is set.</summary>
+    private void OpenSoon(long id, bool pickRow = false, bool keepWhenGone = false)
     {
-        _opening = id;
-        void Opened(NoteDetail? note)
-        {
-            if (note is null && keepWhenGone)
-            {
-                _opening = null;
-                return;
-            }
-
-            Open(WithPendingSave(note));
-            if (pickRow)
-            {
-                PickOpenRow();
-            }
-        }
-
-        Work.Show(() =>
-        {
-            if (_opening == id && _notes.GetNote(id) is var kept && (kept is not null || Work.RunsNow))
-            {
-                Opened(kept);
-            }
-        }, () => ReloadIfAllowed(id));
-        if (_opening != id)
+        var note = _notes.GetNote(id);
+        if (note is null && keepWhenGone)
         {
             return;
         }
 
-        CloseEditor();
-        _opening = id;
-        NothingOpen.Text = "Opening the note...";
-        NoteDetail? read;
-        try
+        Open(note);
+        if (pickRow)
         {
-            read = await Work.Read(() => _notes.GetNote(id));
+            PickOpenRow();
         }
-        catch
-        {
-            if (_opening == id)
-            {
-                _opening = null;
-                NothingOpen.Text = NothingOpenText;
-            }
-
-            throw;
-        }
-
-        if (_opening == id)
-        {
-            NothingOpen.Text = NothingOpenText;
-            Opened(read);
-        }
-    }
-
-    /// <summary>The note on show, read again, replaces the editor only when the editor's own rule allows it.</summary>
-    private void ReloadIfAllowed(long id)
-    {
-        if (_draft.Id != id)
-        {
-            return;
-        }
-
-        if (WithPendingSave(_notes.GetNote(id)) is { } stored && _draft.ShouldReload(stored, Editor.IsKeyboardFocusWithin))
-        {
-            Open(stored, keepMode: true);
-        }
-        else
-        {
-            ShowNoteExtras();
-        }
-    }
-
-    /// <summary>
-    /// The note as it will be once the saves still on their way for it are done, so a note opened again while its
-    /// save is held shows what was typed, and goes on from that text rather than taking it for a change made elsewhere.
-    /// </summary>
-    private NoteDetail? WithPendingSave(NoteDetail? note)
-    {
-        if (note is null)
-        {
-            return null;
-        }
-
-        var last = _saves.LastOrDefault(save => save.Id == note.Id || (_madeAgain.TryGetValue(save.Id, out var again) && again == note.Id));
-        return last is null ? note : note with { Title = last.SentTitle, Body = last.Body };
     }
 
     /// <summary>Picks the open note's row in the list, as clicking it would, when it was opened from elsewhere.</summary>
@@ -452,7 +320,7 @@ public partial class NotesView : UserControl
         Bar.Show($"Recording saved as {note?.Title} in {place}. It's being turned into notes on this PC.");
     }
 
-    /// <summary>The name of the folder a note was put in, for saying where it went. Asks the server in server mode.</summary>
+    /// <summary>The name of the folder a note was put in, for saying where it went.</summary>
     private string PlaceName(long? folderId) => folderId is { } folder ? _notes.GetNoteFolder(folder)?.Name ?? "Unfiled" : "Unfiled";
 
     /// <summary>One note's notes being written. Stop cancels it, and StartedAt stays null while it waits its turn.</summary>

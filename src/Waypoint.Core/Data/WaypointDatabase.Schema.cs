@@ -158,8 +158,6 @@ public sealed partial class WaypointDatabase
         CreateDiscordThreadTables();
         CreateDiscordSendTables();
         AddDiscordSendShownHere();
-        CreateNoteJobTables();
-        CreateSentOnceTables();
         CreateDiscordInboxTables();
         AddDiscordGivenUp();
         AddDiscordSendTriedName();

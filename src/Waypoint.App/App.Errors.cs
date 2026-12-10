@@ -40,26 +40,6 @@ public partial class App
     /// <summary>Once running, staying up matters most, since alerts stop if the app does. A failed start still ends it.</summary>
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        // In server mode a change made while the server is away says so in Ask, and nothing else is wrong. During
-        // startup it's a failed start like any other: handled there, the tray and window would never be made, and the
-        // copy would sit invisible, holding the single-instance lock.
-        if (e.Exception is ServerUnavailableException away && _started)
-        {
-            e.Handled = true;
-            SayInAsk(away.Message);
-            return;
-        }
-
-        // A click's change goes to the server off the window's thread, so a slow answer lands here. It's said the same
-        // way, and kept in the log.
-        if (e.Exception is ServerTimedOutException slow && _started)
-        {
-            LogError(slow);
-            e.Handled = true;
-            SayInAsk(slow.Message);
-            return;
-        }
-
         LogError(e.Exception);
         e.Handled = _started;
 

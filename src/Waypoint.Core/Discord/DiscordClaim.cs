@@ -6,11 +6,13 @@ using System.Text.Json;
 
 namespace Waypoint.Core.Discord;
 
-/// <summary>What kind of copy runs Discord. The server wins over a PC, so a PC left in Local mode steps aside.</summary>
+/// <summary>
+/// What kind of copy runs Discord. Only PCs do now. A note an old Waypoint server left says "server", and is read as
+/// another copy's like any PC's, so the copy that was there first keeps the bot.
+/// </summary>
 public enum DiscordRunner
 {
     Pc,
-    Server,
 }
 
 /// <summary>One copy's note, pinned in the alerts channel. CheckedAt is when that copy last said it's still running.</summary>
@@ -33,15 +35,15 @@ public sealed record ClaimCheck(ClaimState State, string? RunningOn = null, stri
 /// <summary>
 /// Makes sure only one copy of Waypoint uses the bot at a time, so nothing is sent twice. The copy that runs Discord
 /// keeps a pinned note in the alerts channel saying where it runs, and updates it every few minutes. Every copy reads
-/// the pins first: one that finds a fresh note from another copy sends nothing until that note goes stale. The server
-/// wins over a PC, and otherwise the copy that was there first keeps it. A note from this same machine and kind is
-/// this copy's own, from before a restart, so a restart never locks it out.
+/// the pins first: one that finds a fresh note from another copy sends nothing until that note goes stale. The copy that
+/// was there first keeps it. A note from this same machine and kind is this copy's own, from before a restart, so a
+/// restart never locks it out.
 /// </summary>
 public sealed class DiscordClaim(HttpClient http, DiscordSettings settings, string host, DiscordRunner runner, Func<DateTimeOffset> clock)
 {
     /// <summary>
-    /// How often the pins are read. This is how long a PC in Local mode can go on using the bot after the server
-    /// starts, so it's short, and reading the pins is one light request.
+    /// How often the pins are read. This is how long two copies can both use the bot after the second starts, so it's
+    /// short, and reading the pins is one light request.
     /// </summary>
     public static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(30);
 
@@ -126,27 +128,26 @@ public sealed class DiscordClaim(HttpClient http, DiscordSettings settings, stri
     }
 
     /// <summary>
-    /// The host of the copy that should run Discord instead of this one, or null when this one should. Each copy is
-    /// ranked: the server before a PC, then the oldest note first. This copy, with no note yet, comes last of its kind.
+    /// The host of the copy that should run Discord instead of this one, or null when this one should. The oldest note
+    /// comes first. This copy, with no note yet, comes last.
     /// </summary>
     public static string? RunsElsewhere(IReadOnlyList<ClaimNote> notes, string host, DiscordRunner runner, DateTimeOffset now)
     {
         bool Mine(ClaimNote note) => note.Runner == runner && string.Equals(note.Host, host, StringComparison.OrdinalIgnoreCase);
-        static (int, ulong) Rank(DiscordRunner kind, ulong id) => (kind == DiscordRunner.Server ? 0 : 1, id);
 
         var mine = notes.Where(Mine).Select(note => Id(note.MessageId)).DefaultIfEmpty(ulong.MaxValue).Min();
         var best = notes
             .Where(note => !Mine(note) && IsFresh(note, now))
-            .OrderBy(note => Rank(note.Runner, Id(note.MessageId)))
+            .OrderBy(note => Id(note.MessageId))
             .FirstOrDefault();
-        return best is not null && Rank(best.Runner, Id(best.MessageId)).CompareTo(Rank(runner, mine)) < 0 ? best.Host : null;
+        return best is not null && Id(best.MessageId) < mine ? best.Host : null;
     }
 
     /// <summary>The note's text. The last line is what copies read, and the rest is for whoever opens the pins.</summary>
     public static string NoteText(string host, DiscordRunner runner, DateTimeOffset checkedAt) =>
-        $"Waypoint is running on {host}, {(runner == DiscordRunner.Server ? "the server" : "a PC")}. Only this copy sends alerts and reads messages here. "
+        $"Waypoint is running on {host}, a PC. Only this copy sends alerts and reads messages here. "
         + "If it stops for a few minutes, another copy can take over.\n"
-        + $"-# {Marker} runner={(runner == DiscordRunner.Server ? "server" : "pc")} host={Uri.EscapeDataString(host)} at={checkedAt.ToUnixTimeSeconds()}";
+        + $"-# {Marker} runner={runner.ToString().ToLowerInvariant()} host={Uri.EscapeDataString(host)} at={checkedAt.ToUnixTimeSeconds()}";
 
     /// <summary>Reads a note back from a message's text, or null when the message isn't one.</summary>
     public static ClaimNote? ReadNote(string messageId, string? content)
@@ -169,7 +170,8 @@ public sealed class DiscordClaim(HttpClient http, DiscordSettings settings, stri
             return null;
         }
 
-        return new ClaimNote(messageId, Uri.UnescapeDataString(name), kind == "server" ? DiscordRunner.Server : DiscordRunner.Pc, DateTimeOffset.FromUnixTimeSeconds(seconds));
+        // An old server's note, "server", is another copy's like a PC's.
+        return new ClaimNote(messageId, Uri.UnescapeDataString(name), DiscordRunner.Pc, DateTimeOffset.FromUnixTimeSeconds(seconds));
     }
 
     private bool IsMine(ClaimNote note) => note.Runner == runner && string.Equals(note.Host, host, StringComparison.OrdinalIgnoreCase);

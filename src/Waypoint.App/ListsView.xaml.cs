@@ -20,9 +20,8 @@ namespace Waypoint.App;
 /// this only shows the open list: its title, Start over, the list's options, the undo bar, the entries, and Add item.
 /// Rows only rebuild when something changed and nobody is working in them, and an entry being edited changes in
 /// place, so a refresh can't take the text or the focus away.
-/// In server mode the lists are on the server. While it's away the page shows what it last had, and a change says
-/// it can't be made yet and leaves what was typed where it was. A change goes to the server through
-/// <see cref="Work"/>, so a slow server never holds the window, and the page's changes reach it in the order made.
+/// A change that can't be made says so and leaves what was typed where it was. Changes go through
+/// <see cref="Work"/>.
 /// </summary>
 public partial class ListsView : UserControl
 {
@@ -34,7 +33,7 @@ public partial class ListsView : UserControl
 
     public ListsView() => InitializeComponent();
 
-    /// <summary>How the page changes its data: straight away on this PC, or in order without holding the window in server mode.</summary>
+    /// <summary>How the page changes its data: straight away on this PC's database.</summary>
     internal PageWork Work { get; set; } = PageWork.Local;
 
     /// <summary>
@@ -109,8 +108,7 @@ public partial class ListsView : UserControl
         _search = "";
         _revealing = entry.Id;
 
-        // In server mode it's drawn from what was kept, and the entry is found again once the list is read, unless
-        // another list or entry was picked meanwhile.
+        // The entry is found again once the list is read, unless another list or entry was picked meanwhile.
         Work.Show(() =>
         {
             Refresh(force: true);
@@ -229,7 +227,7 @@ public partial class ListsView : UserControl
 
     /// <summary>
     /// New list from the Notes page's +. Gives the name it was made with, or says why it wasn't, such as a list
-    /// that already has that name or the server being away.
+    /// that already has that name.
     /// </summary>
     public async Task<(string? Name, string? Problem)> MakeList(string name)
     {
@@ -253,7 +251,7 @@ public partial class ListsView : UserControl
         return (made.Name, null);
     }
 
-    /// <summary>Saves the lists' new order from the column, which already shows it. Gives why it couldn't, such as the server being away.</summary>
+    /// <summary>Saves the lists' new order from the column, which already shows it. Gives why it couldn't.</summary>
     public async Task<string?> OrderLists(IReadOnlyList<string> names)
     {
         var (problem, _) = await Try(() =>
@@ -678,9 +676,9 @@ public partial class ListsView : UserControl
     }
 
     /// <summary>
-    /// Runs a change, which takes away an earlier message's Undo. If the server is away, or too slow to answer, the
-    /// page says so and nothing else happens. <paramref name="bar"/> is where that's said, this page's own bar unless
-    /// another is given. On this PC's database it's done before this returns, as it always was.
+    /// Runs a change, which takes away an earlier message's Undo. If it can't be made, the page says so and nothing
+    /// else happens. <paramref name="bar"/> is where that's said, this page's own bar unless another is given. It's
+    /// done before this returns.
     /// </summary>
     private async Task<bool> Change(Action change, UndoBar? bar = null) => (await Change(() =>
     {
@@ -716,18 +714,7 @@ public partial class ListsView : UserControl
 
     private async Task<(string? Problem, T Result)> Attempt<T>(Func<T> change)
     {
-        try
-        {
-            return (null, await Work.Run(change));
-        }
-        catch (ServerUnavailableException away)
-        {
-            return (PageMessages.CantChange(away), default!);
-        }
-        catch (ServerTimedOutException slow)
-        {
-            return (slow.Message, default!);
-        }
+        return (null, await Work.Run(change));
     }
 
     private sealed class EntryRow(ListEntry entry) : INotifyPropertyChanged

@@ -14,8 +14,7 @@ public interface IPreferences
 }
 
 /// <summary>
-/// Everything the To do page reads and changes. Local mode passes straight to this PC's database. Server mode
-/// sends the same calls to the server, so the page works the same either way.
+/// Everything the To do page reads and changes. It passes straight to this PC's database.
 /// </summary>
 public interface IToDoData : IPreferences
 {

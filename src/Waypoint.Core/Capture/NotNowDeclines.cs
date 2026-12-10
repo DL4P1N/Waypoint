@@ -6,7 +6,7 @@ namespace Waypoint.Core.Capture;
 /// <summary>
 /// Items just turned down with Not now, on the session card or a reminder. For one snooze window afterwards the
 /// suggestion and the energy buttons pass over them, so the next thing offered isn't the one just declined.
-/// They're kept as a preference so the PC sees the same list in server mode.
+/// They're kept as a preference so every page sees the same list.
 /// </summary>
 public static class NotNowDeclines
 {

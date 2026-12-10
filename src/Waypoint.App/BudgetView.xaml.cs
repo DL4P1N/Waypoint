@@ -80,7 +80,7 @@ public partial class BudgetView : UserControl
 
     private PageWork _work = PageWork.Local;
 
-    /// <summary>How the page reads and changes its data: straight away on this PC, or in order without holding the window in server mode.</summary>
+    /// <summary>How the page reads and changes its data: straight away on this PC's database.</summary>
     internal PageWork Work
     {
         get => _work;
@@ -91,12 +91,11 @@ public partial class BudgetView : UserControl
         }
     }
 
-    /// <summary>Draws the page again, at once from what was kept in server mode, then from what's read.</summary>
+    /// <summary>Draws the page again from what's read.</summary>
     private void ShowSoon() => Work.Show(() => Refresh(force: true), () => Refresh(force: false));
 
     /// <summary>
-    /// <paramref name="database"/> is this PC's database or the server. Forms open with what the page last read, so
-    /// while the server is away they still open, and saving says it has to wait.
+    /// <paramref name="database"/> is this PC's database. Forms open with what the page last read.
     /// </summary>
     public void Connect(IBudgetData database, Action import)
     {
@@ -471,27 +470,11 @@ public partial class BudgetView : UserControl
     }
 
     /// <summary>
-    /// A change from a button or menu. In server mode with the server away, or too slow to answer, it can't be made,
-    /// so the page says so and keeps showing what it last had. False if it wasn't made. In server mode it's made off
-    /// the window's thread, after the page's earlier changes.
+    /// A change from a button or menu. It's made at once and the page shows what it said.
     /// </summary>
     private async Task<bool> Change(Func<string?> change, [CallerMemberName] string what = "")
     {
-        string? reply;
-        try
-        {
-            reply = await Work.Run(change, what);
-        }
-        catch (ServerUnavailableException)
-        {
-            Bar.Show(BudgetFormWindow.ServerAway);
-            return false;
-        }
-        catch (ServerTimedOutException slow)
-        {
-            Bar.Show(slow.Message);
-            return false;
-        }
+        var reply = await Work.Run(change, what);
 
         Changed(reply);
         return true;
@@ -651,23 +634,12 @@ public partial class BudgetView : UserControl
         Open(form);
     }
 
-    /// <summary>Only a question, so nothing changes. It's asked fresh, so in server mode it needs the server.</summary>
+    /// <summary>Only a question, so nothing changes. It's asked fresh each time.</summary>
     private async void OnPatternsClicked(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            var lines = await Work.Read(() => _database.GetSpendingPatterns(Today));
-            Patterns.Text = lines.Count > 0 ? string.Join(Environment.NewLine, lines) : "Nothing stands out yet.";
-            Patterns.Visibility = Visibility.Visible;
-        }
-        catch (ServerUnavailableException)
-        {
-            Bar.Show(BudgetFormWindow.ServerAway);
-        }
-        catch (ServerTimedOutException slow)
-        {
-            Bar.Show(slow.Message);
-        }
+        var lines = await Work.Read(() => _database.GetSpendingPatterns(Today));
+        Patterns.Text = lines.Count > 0 ? string.Join(Environment.NewLine, lines) : "Nothing stands out yet.";
+        Patterns.Visibility = Visibility.Visible;
     }
 
     private void AddCategory()

@@ -261,6 +261,27 @@ internal sealed class UiTest : IDisposable
         }
     }
 
+    /// <summary>Lets the dispatcher run until <paramref name="done"/>, for up to 30 seconds, then checks it.</summary>
+    public void PumpUntil(Func<bool> done, string what)
+    {
+        var until = DateTime.UtcNow.AddSeconds(30);
+        while (!done() && DateTime.UtcNow < until)
+        {
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                frame.Continue = false;
+            };
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+        }
+
+        Pump();
+        Assert.True(done(), $"Timed out waiting for {what}");
+    }
+
     public void Focus(IInputElement element)
     {
         for (var attempt = 0; attempt < 3 && !element.IsKeyboardFocused; attempt++)

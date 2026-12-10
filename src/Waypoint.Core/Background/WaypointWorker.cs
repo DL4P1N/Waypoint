@@ -14,7 +14,7 @@ namespace Waypoint.Core.Background;
 /// pictures and scanned pages in files sent from Discord, and ReadFile, when given, replaces the reading altogether.
 /// Runner, when given, turns on the check that only one copy uses the bot at a time (see <see cref="DiscordClaim"/>),
 /// with HostName as this machine's name in it. Voice turns voice notes sent from the phone into text; without one,
-/// as on the server, they're kept unread.
+/// they're kept unread.
 /// </summary>
 public sealed record WorkerParts(
     Func<string, ITokenStore> TokenStore,
@@ -32,8 +32,8 @@ public sealed record WorkerParts(
 
 /// <summary>
 /// Reminders, class alerts, the wind-down, briefings, Discord, the calendar feed, alert email, and backups.
-/// It knows nothing about windows or timers, so the PC app and the server run the same logic: each calls the
-/// Check and Poll methods on its own schedule and shows what <see cref="IWorkerHost"/> is asked to.
+/// It knows nothing about windows or timers, so the PC app calls the Check and Poll methods on its own schedule
+/// and shows what <see cref="IWorkerHost"/> is asked to.
 /// </summary>
 public sealed partial class WaypointWorker
 {
@@ -190,7 +190,7 @@ public sealed partial class WaypointWorker
         return ClassesSaved(Schedule.Meetings.Length);
     }
 
-    /// <summary>The reply once classes are saved, the same on this PC and from the server.</summary>
+    /// <summary>The reply once classes are saved, the same wherever they were saved from.</summary>
     public static string ClassesSaved(int count) => count switch
     {
         0 => "Saved. There are no classes now.",

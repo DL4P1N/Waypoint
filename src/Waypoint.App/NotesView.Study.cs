@@ -26,8 +26,8 @@ public partial class NotesView
     private bool _studyConnected;
 
     /// <summary>
-    /// How many asks for studying are on their way to the server in server mode. A press meanwhile does nothing, so a
-    /// study note is never asked for twice. On this PC an ask is done before the next press can come.
+    /// How many asks for studying are under way. A press meanwhile does nothing, so a study note is never asked for
+    /// twice.
     /// </summary>
     private int _studyAsks;
 
@@ -58,8 +58,8 @@ public partial class NotesView
     private INotesData? _study => _studyConnected && _notes.CanStudy ? _notes : null;
 
     /// <summary>
-    /// Reads, or with <paramref name="change"/> changes, for studying through the page's queue, so in server mode the
-    /// window never waits on it. Stayed is false when another note or page was opened meanwhile, so the answer is dropped.
+    /// Reads, or with <paramref name="change"/> changes, for studying through the page's work. Stayed is false when
+    /// another note or page was opened meanwhile, so the answer is dropped.
     /// </summary>
     private async Task<(bool Stayed, T Answer)> StudyAsk<T>(Func<T> ask, bool change = false, [CallerMemberName] string what = "")
     {
@@ -159,19 +159,12 @@ public partial class NotesView
     private bool CanStudyFrom(NoteFolder folder) => _study is not null && !string.IsNullOrWhiteSpace(folder.Course);
 
     /// <summary>
-    /// The class folder's right-click entry. One open exam is studied for directly, several are picked from. In
-    /// server mode the exams are read once it's chosen, so the menu never waits on the server.
+    /// The class folder's right-click entry. One open exam is studied for directly, several are picked from.
     /// </summary>
     private IEnumerable<RowMenuEntry> StudyMenu(NoteFolder folder)
     {
         if (!CanStudyFrom(folder) || _study is not { } study)
         {
-            yield break;
-        }
-
-        if (!Work.RunsNow)
-        {
-            yield return new RowMenuEntry("Study for an exam", () => StudyFromFolder(folder, study));
             yield break;
         }
 
@@ -186,21 +179,6 @@ public partial class NotesView
             .Select(exam => new RowMenuEntry(ExamLabel(exam), () => StudyFor(StudyMaker.ExamOf(exam), folder.Id)))
             .ToList()),
     };
-
-    /// <summary>In server mode: the folder's open exams are read, then studied for as the menu would have.</summary>
-    private async void StudyFromFolder(NoteFolder folder, INotesData study)
-    {
-        if (_studyAsking)
-        {
-            return;
-        }
-
-        var (stayed, exams) = await StudyAsk(() => study.ExamsFor(folder.Course!, DateOnly.FromDateTime(DateTime.Now)));
-        if (stayed)
-        {
-            RunStudyEntry(StudyEntry(folder, exams));
-        }
-    }
 
     /// <summary>The class folder's Study button: one exam goes straight to its questions, several are picked from.</summary>
     private void OnStudyButtonClicked(object sender, RoutedEventArgs e)
@@ -233,7 +211,7 @@ public partial class NotesView
 
     /// <summary>
     /// Asks before replacing changes, then writes in the background and opens the note when it's done. A press while
-    /// another waits on the server does nothing, but asking again once the server wants a yes always goes ahead.
+    /// another is under way does nothing, but asking again once a yes is wanted always goes ahead.
     /// </summary>
     private async void StudyFor(StudyExam exam, long folderId, bool replaceEdits = false, bool askedAgain = false)
     {
@@ -316,7 +294,6 @@ public partial class NotesView
                     var opens = _opens;
                     var note = await Work.Read(() => _notes.GetNote(noteId));
 
-                    // In server mode it isn't opened over a note opened, or typed in, while it was read.
                     if (_draft.Id == noteId || (_opens == opens && !Editor.IsKeyboardFocusWithin))
                     {
                         Flush();
@@ -338,12 +315,6 @@ public partial class NotesView
                 }
 
                 var title = (await Work.Read(() => _notes.GetNote(changedId)))?.Title ?? StudyGuide.Title(exam.Title);
-
-                // In server mode anything typed in it while its title was read is saved before the question.
-                if (!Work.RunsNow && _draft.Id == changedId)
-                {
-                    Flush();
-                }
                 var ask = new NoteConfirmWindow(
                     Window.GetWindow(this),
                     $"{title} changed while new questions were being written. Use the new questions?",
@@ -415,11 +386,11 @@ public partial class NotesView
 
     /// <summary>
     /// True when the status button was for a study note and has been handled. It's handled, doing nothing, while
-    /// another press waits on the server, or when another note or page was opened while this was read.
+    /// another press is under way, or when another note or page was opened while this was read.
     /// </summary>
     private async Task<bool> StudyStatusClicked(long noteId)
     {
-        // While another press waits on the server, a study note's button does nothing, and any other note's goes on.
+        // While another press is under way, a study note's button does nothing, and any other note's goes on.
         if (_studyAsking)
         {
             return _studyStatusFor == noteId;

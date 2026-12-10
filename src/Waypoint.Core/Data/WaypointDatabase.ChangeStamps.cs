@@ -13,7 +13,7 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// What changes a note's file or its forum post: the note, its capture's text, its folders, its sources, its
-    /// file records, its forum post, and the notes folder's own settings, each PC's own folder in server mode included. Each change, from anywhere, moves the count.
+    /// file records, its forum post, and the notes folder's own settings. Each change, from anywhere, moves the count.
     /// </summary>
     private static readonly (string Table, string? Columns, string? When)[] NotesStampTriggers =
     [

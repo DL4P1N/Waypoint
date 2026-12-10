@@ -293,8 +293,6 @@
                             <TextBlock FontSize="13" TextWrapping="Wrap" Text="Use AI" Foreground="{DynamicResource PrimaryText}" />
                         </CheckBox>
                         <TextBlock x:Name="AiIntro" Style="{StaticResource Note}" />
-                        <TextBlock x:Name="AiOnServer" Style="{StaticResource Note}" Visibility="Collapsed"
-                                   Text="AI runs on your server, which is set up in its waypoint.env when Waypoint is installed there. Keys stay on the server and never come to this PC." />
 
                         <StackPanel x:Name="AiParts">
                             <TextBlock Style="{StaticResource FieldLabel}" Text="Provider" />
@@ -403,10 +401,6 @@
                         <TextBlock Style="{StaticResource Note}"
                                    Text="Nothing is ever deleted, and money can only be read, never changed. Waypoint has to be open for the tools to work." />
                         <TextBlock x:Name="AiAppsLastUsed" Style="{StaticResource Note}" Visibility="Collapsed" />
-                        <TextBlock x:Name="AiAppsServerNote"
-                                   Style="{StaticResource Note}"
-                                   Visibility="Collapsed"
-                                   Text="AI apps can use Waypoint when it keeps its data on this PC. In server mode they can't yet." />
 
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Claude Desktop" />
                         <StackPanel Orientation="Horizontal">

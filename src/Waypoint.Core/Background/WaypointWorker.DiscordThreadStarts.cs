@@ -188,7 +188,7 @@ public sealed partial class WaypointWorker
 
     /// <summary>
     /// Reads what was typed in the posts while Waypoint was away, and posts started meanwhile or still waiting, from
-    /// the server's list of active posts. A post that gets a message is active again, so archived ones are covered too.
+    /// Discord's list of active posts. A post that gets a message is active again, so archived ones are covered too.
     /// </summary>
     private async Task CatchUpThreadsAsync(DiscordBridge discord, DiscordSettings settings)
     {

@@ -108,7 +108,7 @@ public static class AiSettingsStore
         _ => throw new ArgumentOutOfRangeException(nameof(feature), feature, null),
     };
 
-    /// <summary>The text stored for a provider, which is also the server's <c>WAYPOINT_AI</c> value.</summary>
+    /// <summary>The text stored for a provider.</summary>
     public static string ProviderName(AiProviderKind provider) => provider switch
     {
         AiProviderKind.ClaudeCli => "claude-cli",

@@ -345,40 +345,6 @@ public class LateCheckInsTests
     }
 
     [Fact]
-    public void The_PC_reports_its_idle_time_only_in_the_window_and_about_once_a_minute()
-    {
-        var reporter = new IdleReporter(Bedtimes(), _idle);
-
-        Assert.Null(reporter.Due(Bedtime.AddMinutes(-6)));
-        Assert.Equal(0, _idle.Reads);
-
-        // A few minutes early, so the server has a reading by bedtime.
-        Assert.Equal(new IdleReport(60), reporter.Due(Bedtime.AddMinutes(-5)));
-        Assert.Null(reporter.Due(Bedtime.AddMinutes(-4.5)));
-        Assert.NotNull(reporter.Due(Bedtime.AddMinutes(-4)));
-        Assert.Null(new IdleReporter(Bedtimes(new BedtimeSettings(LateCheckIns: false)), _idle).Due(Bedtime));
-    }
-
-    [Fact]
-    public void The_server_forgets_a_report_after_a_few_minutes()
-    {
-        var reported = new ReportedIdle();
-        Assert.Null(reported.IdleFor(Bedtime));
-
-        reported.Report(new IdleReport(30), Bedtime);
-        Assert.Equal(TimeSpan.FromSeconds(90), reported.IdleFor(Bedtime.AddMinutes(1)));
-        Assert.Null(reported.IdleFor(Bedtime.AddMinutes(3)));
-
-        // So a server with a quiet PC sends nothing, and soon counts it as gone.
-        var checkIns = new LateCheckIns(Bedtimes(), _log, reported);
-        Assert.Null(checkIns.Check(Bedtime.AddMinutes(5)));
-        Assert.Null(checkIns.Check(Bedtime.AddMinutes(19)));
-        Assert.False(_log.WasSent(Morning, BedtimeTask.LateCheckIns));
-        Assert.Null(checkIns.Check(Bedtime.AddMinutes(20)));
-        Assert.True(_log.WasSent(Morning, BedtimeTask.LateCheckIns));
-    }
-
-    [Fact]
     public void A_short_gap_in_readings_isnt_taken_as_bed()
     {
         var checkIns = CheckIns();

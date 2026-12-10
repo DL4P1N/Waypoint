@@ -124,18 +124,6 @@ public partial class App
             return;
         }
 
-        // Read here, sorted there, the same as typing it.
-        if (_server is not null)
-        {
-            if (file.Text is { } text)
-            {
-                _server.Capture(text, file.Name);
-                _ = SyncWithServerAsync();
-            }
-
-            return;
-        }
-
         _captures.CaptureFile(file);
         _ = _captures.ProcessPendingAsync();
     }
@@ -145,35 +133,6 @@ public partial class App
         if (!string.IsNullOrWhiteSpace(text))
         {
             _itemsWindow.ShowPrompt(text);
-        }
-
-        if (_server is not null)
-        {
-            if (!string.IsNullOrWhiteSpace(text))
-            {
-                _server.Capture(text.Trim());
-                _ = SyncWithServerAsync();
-            }
-
-            // Only the waiting count changed here, so the pages are shown from what was read lately.
-            using (_server.Client.UseRecentReads())
-            {
-                RefreshStatus();
-            }
-
-            return;
-        }
-
-        if (_heldCaptures is { } held)
-        {
-            if (!string.IsNullOrWhiteSpace(text))
-            {
-                held.Add(text.Trim(), DateTimeOffset.Now);
-                _itemsWindow.ShowReply("Kept on this PC. It goes to the server once the server address is set in settings.json.");
-            }
-
-            RefreshStatus();
-            return;
         }
 
         _captures.Capture(text);

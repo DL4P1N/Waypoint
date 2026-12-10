@@ -1,8 +1,8 @@
 namespace Waypoint.Core.Platform;
 
 /// <summary>
-/// Reminders use local time, so a server has to be in the user's zone. This reads a zone by either kind of name,
-/// such as America/Chicago or Central Standard Time, on Windows and Linux alike.
+/// Reads a time zone by either kind of name, such as America/Chicago or Central Standard Time, as calendar feeds
+/// give them.
 /// </summary>
 public static class TimeZones
 {

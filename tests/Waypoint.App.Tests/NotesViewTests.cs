@@ -630,26 +630,6 @@ public sealed class NotesViewTests
         Assert.Equal("unsaved words", page.Body.Text);
     });
 
-    [Fact]
-    public void An_open_note_kept_as_a_copy_keeps_saving_to_the_copy() => Ui.Run(ui =>
-    {
-        // What was typed while the server was away went to a copy, since the note changed there too.
-        var id = ui.Database.CreateNote("Groceries", "milk from the phone", DateTime.Now);
-        var copy = ui.Database.CreateNote("Groceries" + Waypoint.Core.Remote.OfflineNotes.KeptBothSuffix, "milk from the pc", DateTime.Now);
-        var page = Make(ui);
-        OpenInSource(ui, page, id);
-        ui.Focus(page.Body);
-        Type(page.Body, "milk from the pc, and more");
-
-        page.View.FollowSent([new Waypoint.Core.Remote.OfflineNoteSent(id, copy, KeptBoth: true)]);
-        page.View.Leave();
-
-        Assert.Equal("milk from the phone", ui.Database.GetNote(id)!.Body);
-        Assert.Equal("milk from the pc, and more", ui.Database.GetNote(copy)!.Body);
-        Assert.Equal("Groceries" + Waypoint.Core.Remote.OfflineNotes.KeptBothSuffix, ui.Database.GetNote(copy)!.Title);
-        Assert.Equal("milk from the pc, and more", page.Body.Text);
-    });
-
     /// <summary>Rewrite sits with Add and Skip, so all three are the small row action used on rows elsewhere.</summary>
     [Fact]
     public void Rewrite_is_the_same_row_action_as_add_and_skip() => Ui.Run(ui =>

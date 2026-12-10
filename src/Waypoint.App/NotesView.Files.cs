@@ -189,7 +189,7 @@ public partial class NotesView
         ShowSoon(force: true);
     }
 
-    /// <summary>The open note's status, sources and suggestions drawn again, if it's this one, from what's read in server mode.</summary>
+    /// <summary>The open note's status, sources and suggestions drawn again, if it's this one.</summary>
     private void ShowExtrasIfOpen(long noteId) => Work.Show(() =>
     {
         if (_draft.Id == noteId)

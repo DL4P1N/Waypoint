@@ -172,7 +172,7 @@ public sealed partial class DiscordPhoneTests
     }
 
     [Fact]
-    public async Task On_the_server_a_voice_note_is_kept_and_the_reply_says_so_plainly_once()
+    public async Task Without_speech_to_text_a_voice_note_is_kept_and_the_reply_says_so_plainly_once()
     {
         var worker = VoiceWorker(voice: null);
 
@@ -182,7 +182,7 @@ public sealed partial class DiscordPhoneTests
 
         var reply = Assert.Single(RepliesTo("v5"));
         Assert.Contains("Voice note kept", reply);
-        Assert.Contains("server", reply);
+        Assert.Contains("isn't available here", reply);
         Assert.Empty(_database.GetPendingCaptures());
         Assert.False(NothingKept);
     }

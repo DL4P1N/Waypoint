@@ -12,7 +12,7 @@
 
   <ItemGroup>
     <!-- The official Model Context Protocol C# SDK (github.com/modelcontextprotocol/csharp-sdk), its smallest package
-         with the stdio server. Only this exe uses it: never the app, Core, or the server. -->
+         with the stdio server. Only this exe uses it: never the app or Core. -->
     <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
   </ItemGroup>
 

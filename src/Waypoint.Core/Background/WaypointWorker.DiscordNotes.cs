@@ -28,8 +28,8 @@ public sealed partial class WaypointWorker
     private const int NoteText = 3800;
 
     /// <summary>
-    /// Makes notes from files sent in the notes channel, the same steps as the Notes page. The PC app and the server
-    /// set it to the one their Notes page uses. Without it, a file there says notes from files aren't available.
+    /// Makes notes from files sent in the notes channel, the same steps as the Notes page. The PC app
+    /// sets it to the one its Notes page uses. Without it, a file there says notes from files aren't available.
     /// </summary>
     public INotesData? NoteFiles { get; set; }
 
@@ -295,7 +295,7 @@ public sealed partial class WaypointWorker
             }
 
             var file = await Task.Run(() => _readFile(path)) with { Name = Redaction.ApplyToName(attachment.FileName) };
-            // Kept under the file's own ID, so a try whose answer was lost, such as from the server, isn't a second note.
+            // Kept under the file's own ID, so a try whose answer was lost isn't a second note.
             started = notes.StartFromFile(file, null, false, _clock(), DiscordClientId(message.Id, attachment.Id));
 
             // The note is saved and writes on from here, so the file isn't made into a note again.

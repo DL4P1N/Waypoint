@@ -267,7 +267,7 @@ public partial class NotesView
         Dispatcher.BeginInvoke(() => FoldersChanged(hadFocus), DispatcherPriority.Background);
     }
 
-    /// <summary>A rename done at once says its problem to the column as it asks. One on its way to the server says it once it's back.</summary>
+    /// <summary>A rename done at once says its problem to the column as it asks. One that takes a moment says it once it's done.</summary>
     private async void OnFolderRenamed(object? sender, ColumnRenameEventArgs e)
     {
         if (_hasLists && ListName(e.Entry.Key) is { } list)

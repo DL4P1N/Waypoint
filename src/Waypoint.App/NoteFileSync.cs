@@ -9,9 +9,7 @@ namespace Waypoint.App;
 
 /// <summary>
 /// Runs the notes folder sync off the UI thread: at start, shortly after anything in the folder changes, and every
-/// few seconds so edits made in Waypoint reach their files. Only one sync runs at a time. In server mode the notes
-/// are the server's, checked less often, and nothing is synced while the server is away, so a sync never acts on
-/// old notes. Edits to the files meanwhile are found and brought in once it's back.
+/// few seconds so edits made in Waypoint reach their files. Only one sync runs at a time.
 /// </summary>
 internal sealed class NoteFileSync : IDisposable
 {
@@ -19,7 +17,6 @@ internal sealed class NoteFileSync : IDisposable
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(3);
 
     private readonly INoteFileStore _database;
-    private readonly Func<bool> _canSync;
     private readonly Action _notesChanged;
     private readonly Action<Exception> _failed;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
@@ -32,10 +29,9 @@ internal sealed class NoteFileSync : IDisposable
     private bool _again;
     private string? _lastProblem;
 
-    public NoteFileSync(INoteFileStore database, string root, Action notesChanged, Action<Exception> failed, TimeSpan? every = null, Func<bool>? canSync = null)
+    public NoteFileSync(INoteFileStore database, string root, Action notesChanged, Action<Exception> failed, TimeSpan? every = null)
     {
         _database = database;
-        _canSync = canSync ?? (() => true);
         _files = new NoteFiles(database, root);
         _notesChanged = notesChanged;
         _failed = failed;
@@ -59,17 +55,12 @@ internal sealed class NoteFileSync : IDisposable
     }
 
     /// <summary>
-    /// Uses a different folder from now on. Every note is written there, and its files come in too. In server mode
-    /// it needs the server, and throws while it's away, leaving the old folder in use. <paramref name="moved"/> is
-    /// told only once the move is made, so the folder is never saved as the place the notes went when they didn't.
+    /// Uses a different folder from now on. Every note is written there, and its files come in too.
+    /// <paramref name="moved"/> is told only once the move is made, so the folder is never saved as the place the
+    /// notes went when they didn't.
     /// </summary>
     public void MoveTo(string root, Action<string>? moved = null)
     {
-        if (!_canSync())
-        {
-            throw new ServerUnavailableException("Can't reach the server right now, so the notes folder can't move yet. Try again once it's back.");
-        }
-
         _database.ClearNoteFileRecords();
         _files = new NoteFiles(_database, root);
         moved?.Invoke(root);
@@ -98,7 +89,7 @@ internal sealed class NoteFileSync : IDisposable
         }
     }
 
-    /// <summary>The same, for a restore on the server, which this PC waits on without holding up the window.</summary>
+    /// <summary>The same, for a restore that is awaited without holding up the window.</summary>
     public async Task<T> WhileHeldAsync<T>(Func<Task<T>> restore)
     {
         _held = true;
@@ -130,11 +121,6 @@ internal sealed class NoteFileSync : IDisposable
     public void Finish()
     {
         Dispose();
-        if (!_canSync())
-        {
-            return;
-        }
-
         try
         {
             _files.Sync(DateTime.Now);
@@ -193,7 +179,7 @@ internal sealed class NoteFileSync : IDisposable
             return;
         }
 
-        if (_held || !_canSync())
+        if (_held)
         {
             return;
         }
@@ -216,10 +202,6 @@ internal sealed class NoteFileSync : IDisposable
                 _notesChanged();
             }
         }
-        catch (ServerUnavailableException)
-        {
-            // The server went away partway. Whatever didn't finish is found again on the next sync.
-        }
         catch (Exception exception) when (IsExpected(exception))
         {
             Report(exception);
@@ -238,7 +220,7 @@ internal sealed class NoteFileSync : IDisposable
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or UnauthorizedAccessException or ArgumentException or Microsoft.Data.Sqlite.SqliteException
-            or ServerUnavailableException or InvalidOperationException or System.Text.Json.JsonException;
+            or InvalidOperationException or System.Text.Json.JsonException;
 
     /// <summary>A problem that keeps happening, such as a folder that can't be written to, is logged once.</summary>
     private void Report(Exception exception)

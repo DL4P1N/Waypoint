@@ -28,30 +28,6 @@ public sealed class NestedColumnTests
 
     private static ColumnEntry Shown(ListBox list, string key) => list.Items.Cast<ColumnEntry>().Single(entry => entry.Key == key);
 
-    /// <summary>A server that can't be reached, or hasn't paired this PC yet.</summary>
-    private sealed class AwayServer : Waypoint.Core.Remote.IPreferences
-    {
-        public string? GetPreference(string key) => null;
-
-        public void SetPreference(string key, string value) =>
-            throw new Waypoint.Core.Remote.ServerUnavailableException("The server didn't accept this PC, so nothing can change until it's paired again.");
-    }
-
-    [Fact]
-    public void Picking_an_entry_works_while_the_server_is_away() => Ui.Run(ui =>
-    {
-        // The window is built at startup, before pairing. Remembering the pick there must not stop the app starting.
-        var column = new NestedColumn { AddMode = ColumnAddMode.None };
-        column.Connect(new AwayServer(), "test_column");
-        ui.Host(column);
-
-        column.SetEntries(Entries());
-        column.Select("b");
-        ui.Pump();
-
-        Assert.Equal("b", column.SelectedKey);
-    });
-
     [Fact]
     public void Search_text_focus_and_selection_survive_a_refresh_while_typing_in_search() => Ui.Run(ui =>
     {

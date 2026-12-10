@@ -20,8 +20,6 @@ namespace Waypoint.App;
 /// <summary>
 /// Work hours, classes, bedtime, theme, and what's connected. Every change goes through the same database methods
 /// as typing it, so nothing here calls the sorter. Bedtime values and classes are kept in preferences, laid over settings.json.
-/// In server mode work hours, pay, classes, bedtime, Discord, and the calendar feed are the server's, and while it's away a change says it
-/// can't be made yet. Theme, recording, and the notes folder are this PC's own either way.
 /// </summary>
 public partial class SettingsView : UserControl
 {
@@ -50,9 +48,6 @@ public partial class SettingsView : UserControl
         new("budget", "Budget", "bank sync teller link bank card checking savings balance certificate teller.zip application id"),
         new("feedback", "Feedback", "this didn't help didnt feedback notes clear"),
     ];
-
-    /// <summary>In server mode, what the page can't change is set up with the server itself, not in a file on this PC.</summary>
-    public const string ServerSetUpElsewhere = "Anything else not on this page is set up on the server when Waypoint is installed there.";
 
     private ISettingsData _settings = null!;
     private WaypointDatabase _database = null!;
@@ -115,8 +110,8 @@ public partial class SettingsView : UserControl
     }
 
     /// <summary>
-    /// This PC's running class schedule. In server mode the server keeps the classes, so a save here is copied into
-    /// it, the way bedtime is, and the week view, recording, and class start offer here use them straight away.
+    /// This PC's running class schedule. A save here is copied into it, the way bedtime is, so the week view,
+    /// recording, and class start offer here use the new classes straight away.
     /// </summary>
     public ClassSchedule? Classes { get; set; }
 
@@ -179,7 +174,7 @@ public partial class SettingsView : UserControl
         ShowSection(found.Key);
     }
 
-    /// <param name="settings">Work hours, pay, bedtime, and Discord: this PC's in local mode, the server's in server mode.</param>
+    /// <param name="settings">Work hours, pay, bedtime, and Discord, all on this PC.</param>
     /// <param name="database">This PC's database, for the theme and recording, which stay on this PC.</param>
     /// <param name="bedtime">This PC's bedtime schedule, kept up to date so the wind-down dims the window on time.</param>
     /// <param name="fileBedtime">The bedtime values from settings.json, which the page's choices sit on top of.</param>
@@ -195,13 +190,7 @@ public partial class SettingsView : UserControl
         Column.Connect(database, SectionKey);
         Column.SetEntries(Sections.Select(section => new ColumnEntry(section.Key, section.Label)).ToList(), force: true);
         ShowSection(Column.SelectedKey ?? Sections[0].Key);
-        DiscordWhere.Text = settings.OnServer
-            ? "What's saved here is used on the server. The token is sent to the server over the paired connection and kept there, readable only by the Waypoint service. It's never sent back."
-            : "What's saved here is used on this PC, and the token is kept encrypted to your Windows user.";
-        if (settings.OnServer)
-        {
-            SetUpElsewhere.Text = ServerSetUpElsewhere;
-        }
+        DiscordWhere.Text = "What's saved here is used on this PC, and the token is kept encrypted to your Windows user.";
     }
 
     private void LoadDiscord()
@@ -224,29 +213,14 @@ public partial class SettingsView : UserControl
         _discordEdits.Filled();
     }
 
-    /// <summary>Saving starts Discord again, which on the server can take a while, so the window isn't held up waiting.</summary>
+    /// <summary>Saving starts Discord again. The worker does that itself, so the window isn't held up waiting.</summary>
     private async void OnDiscordSaved(object sender, RoutedEventArgs e)
     {
         var form = new DiscordForm(DiscordOwner.Text, DiscordCapture.Text, DiscordAlerts.Text, DiscordBudget.Text, false, DiscordNotesForum.Text, DiscordListsForum.Text);
         var token = DiscordToken.Password;
         var settings = _settings;
-        string reply;
         ShowDiscord("Saving...");
-        try
-        {
-            // On this PC the worker starts Discord again itself, so only the server's wait is moved off the window's thread.
-            reply = settings.OnServer ? await Task.Run(() => settings.SaveDiscord(form, token)) : settings.SaveDiscord(form, token);
-        }
-        catch (ServerUnavailableException away)
-        {
-            ShowDiscord(PageMessages.CantChange(away));
-            return;
-        }
-        catch (ServerTimedOutException timedOut)
-        {
-            ShowDiscord(timedOut.Message);
-            return;
-        }
+        var reply = settings.SaveDiscord(form, token);
 
         ShowDiscord(reply);
         DiscordToken.Clear();
@@ -255,7 +229,6 @@ public partial class SettingsView : UserControl
             _discordEdits.Filled();
         }
 
-        // Whether a token is kept now is read in the page's order, so the window isn't held for it in server mode.
         var hasToken = await Work.Read(() => settings.GetDiscord().HasToken);
         DiscordTokenNote.Visibility = hasToken ? Visibility.Visible : Visibility.Collapsed;
         ShowAfterChanges();
@@ -268,14 +241,6 @@ public partial class SettingsView : UserControl
         try
         {
             ShowDiscord(await _settings.TestDiscordAsync());
-        }
-        catch (ServerUnavailableException away)
-        {
-            ShowDiscord(PageMessages.CantChange(away));
-        }
-        catch (ServerTimedOutException timedOut)
-        {
-            ShowDiscord(timedOut.Message);
         }
         finally
         {
@@ -298,7 +263,7 @@ public partial class SettingsView : UserControl
         }
     }
 
-    /// <summary>Saved where email is read: on this PC in local mode, on the server in server mode. Neither value is a secret.</summary>
+    /// <summary>Saved where email is read, on this PC. Neither value is a secret.</summary>
     private async void OnAlertEmailSaved(object sender, RoutedEventArgs e)
     {
         var form = new AlertEmailForm(EmailClientId.Text, EmailOwnAddress.Text);
@@ -348,15 +313,15 @@ public partial class SettingsView : UserControl
         NotesFolderPath.Text = current();
     }
 
-    /// <summary>How the page reads and changes its data: straight away on this PC, or in order without holding the window in server mode.</summary>
+    /// <summary>How the page reads and changes its data: straight away on this PC's database.</summary>
     internal PageWork Work { get; set; } = PageWork.Local;
 
     /// <summary>The lists and status lines again once this page's changes are done.</summary>
     private void ShowAfterChanges() => Work.ShowAfterChanges(nameof(Refresh), Refresh);
 
     /// <summary>
-    /// For the page opened in server mode: filled at once from what was kept, then again from what's read, unless
-    /// something on the page has the keyboard, so what's being typed is never replaced.
+    /// Fills the page, or only refreshes the lists and status lines if something on the page has the keyboard, so
+    /// what's being typed is never replaced.
     /// </summary>
     public void LoadSoon() => Work.Show(Load, () =>
     {
@@ -402,7 +367,7 @@ public partial class SettingsView : UserControl
         ShowSync();
     }
 
-    /// <summary>Where This didn't help is kept. The window sets it: the server's in server mode, or this PC's.</summary>
+    /// <summary>Where This didn't help is kept. The window sets it, to this PC's.</summary>
     public IFeedbackData? FeedbackData { get; set; }
 
     private void ShowFeedback()
@@ -414,8 +379,8 @@ public partial class SettingsView : UserControl
     }
 
     /// <summary>
-    /// Clears the list, with the usual Undo to put it all back. In server mode it's sent off the window's thread, and
-    /// Clear can't be pressed again until it's back, so what Undo puts back is what was cleared.
+    /// Clears the list, with the usual Undo to put it all back. Clear can't be pressed again until it's done, so what
+    /// Undo puts back is what was cleared.
     /// </summary>
     private async void OnFeedbackCleared(object sender, RoutedEventArgs e)
     {
@@ -430,12 +395,6 @@ public partial class SettingsView : UserControl
                 feedback?.ClearFeedback();
                 return cleared;
             });
-        }
-        catch (Exception exception) when (exception is ServerUnavailableException or ServerTimedOutException or InvalidOperationException)
-        {
-            NoFeedback.Text = "Couldn't clear these while the server can't be reached. Try again in a moment.";
-            NoFeedback.Visibility = Visibility.Visible;
-            return;
         }
         finally
         {
@@ -453,15 +412,7 @@ public partial class SettingsView : UserControl
     private async void RestoreFeedback(IReadOnlyList<FeedbackEntry> cleared)
     {
         var feedback = FeedbackData;
-        try
-        {
-            await Work.Run(() => feedback?.RestoreFeedback(cleared));
-        }
-        catch (Exception exception) when (exception is ServerUnavailableException or ServerTimedOutException or InvalidOperationException)
-        {
-            FeedbackBar.Show("Couldn't put these back while the server can't be reached.");
-            return;
-        }
+        await Work.Run(() => feedback?.RestoreFeedback(cleared));
 
         Work.Show(ShowFeedback);
     }
@@ -1207,17 +1158,10 @@ public partial class SettingsView : UserControl
                 _classEdits.Filled();
             }
 
-            // The classes as the server saved them, read off the window's thread, then shown from that.
-            var saved = await Work.Read(() => _settings.GetClasses());
             last = _classSaves == 1;
             if (last)
             {
                 Work.Peek(LoadClasses);
-                if (_settings.OnServer && Classes is { } here)
-                {
-                    here.Use(ClassSetup.FromForm(saved, here));
-                    _database.ScheduleCourses = here.Meetings.Select(meeting => meeting.Course).ToList();
-                }
             }
 
             ShowClassesStatus(reply);
@@ -1322,32 +1266,10 @@ public partial class SettingsView : UserControl
 
     private void ShowClassesStatus(string text) => ShowNote(ClassesStatus, text);
 
-    /// <summary>Runs a change. If the server is away, the section's note says so and nothing else happens.</summary>
-    /// <summary>
-    /// Runs a change, off the window's thread in server mode, after the page's earlier changes. If the server is away,
-    /// or too slow to answer, <paramref name="show"/> says so and nothing else happens.
-    /// </summary>
+    /// <summary>Runs a change through the page's work.</summary>
     private async Task<(bool Ok, T Result)> Change<T>(Func<T> change, Action<string> show, [System.Runtime.CompilerServices.CallerMemberName] string what = "")
     {
-        try
-        {
-            return (true, await Work.Run(change, what));
-        }
-        catch (ServerUnavailableException away)
-        {
-            show(PageMessages.CantChange(away));
-            return (false, default!);
-        }
-        catch (ServerTimedOutException slow)
-        {
-            show(slow.Message);
-            return (false, default!);
-        }
-        catch (ServerRefusedException refused)
-        {
-            show(Waypoint.Core.PlainProblem.Report(refused));
-            return (false, default!);
-        }
+        return (true, await Work.Run(change, what));
     }
 
     private void ShowShiftDate() => ShiftDate.Content = _shiftDate.ToString("ddd, MMM d", CultureInfo.InvariantCulture);

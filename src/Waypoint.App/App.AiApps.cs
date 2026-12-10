@@ -9,7 +9,7 @@ namespace Waypoint.App;
 /// <summary>
 /// AI apps, through waypoint-mcp.exe. The exe relays each tool call over a pipe only this Windows user can open, and
 /// this copy runs it, so it stays the only thing that writes the database. Nothing listens until "Let AI apps use
-/// Waypoint" is on. In server mode the server keeps the data, and AI apps can't use Waypoint yet.
+/// Waypoint" is on.
 /// </summary>
 public partial class App
 {
@@ -21,12 +21,6 @@ public partial class App
         Func<string?> config = () => ClaudeDesktopConfig.FindConfig(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
-        if (_server is not null)
-        {
-            _itemsWindow.SettingsPage.ConnectAiApps(new AiAppsSetup(exe, ChosenDataDirectory, null, config));
-            return;
-        }
-
         _aiApps = new McpPipeHost(McpPipe.PipeName(ChosenDataDirectory), AnswerAiApp, LogText);
         _itemsWindow.SettingsPage.ConnectAiApps(new AiAppsSetup(exe, ChosenDataDirectory, on => _aiApps?.Listen(on), config));
         _itemsWindow.HistoryPage.ConnectAppChanges(new LocalAppChanges(_database));

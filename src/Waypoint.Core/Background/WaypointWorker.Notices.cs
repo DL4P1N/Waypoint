@@ -74,7 +74,6 @@ public sealed partial class WaypointWorker
                     return null;
                 }
 
-                DiscordHealth.Sent(false, _clock());
                 _host.ShowNotice(title, text);
                 return null;
             }
@@ -92,7 +91,6 @@ public sealed partial class WaypointWorker
                 return delivery.Sent;
             },
             Pause);
-        DiscordHealth.Sent(sent, _clock());
         if (sent && send is not null && id is not null)
         {
             _database.SetDiscordSendMessage(send.Key, id);

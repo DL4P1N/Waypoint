@@ -43,7 +43,7 @@ public sealed class UnansweredCardTests
 
         // Not straight away, so closing it isn't met with the same card again.
         Assert.Empty(shown);
-        ServerToDoClickTests.PumpUntil(ui, () => shown.Count > 0, "the card to come back");
+        ui.PumpUntil(() => shown.Count > 0, "the card to come back");
 
         // Shown again as it's due now, and only once: several more waits go by with nothing shown or let go.
         Assert.Equal(reminder.Id, Assert.Single(shown).Id);
@@ -53,7 +53,7 @@ public sealed class UnansweredCardTests
 
         // Done from the To do page: only then is it let go, so the usual checks take it up.
         ui.Database.SetDone(reminder.Item, true);
-        ServerToDoClickTests.PumpUntil(ui, () => released == 1, "the reminder to be let go");
+        ui.PumpUntil(() => released == 1, "the reminder to be let go");
         PumpFor(ui, TimeSpan.FromMilliseconds(200));
         Assert.Single(shown);
         Assert.Equal(1, released);
@@ -73,14 +73,14 @@ public sealed class UnansweredCardTests
             return true;
         }, _ => shown++, () => released++, exception => throw exception);
 
-        ServerToDoClickTests.PumpUntil(ui, () => asked > 0, "the quiet check");
+        ui.PumpUntil(() => asked > 0, "the quiet check");
         PumpFor(ui, TimeSpan.FromMilliseconds(400));
         Assert.Equal(0, shown);
         Assert.Equal(0, released);
         Assert.Equal(1, asked);
 
         ui.Database.SnoozeReminder(reminder, Later.AddMinutes(30));
-        ServerToDoClickTests.PumpUntil(ui, () => released == 1, "the reminder to be let go");
+        ui.PumpUntil(() => released == 1, "the reminder to be let go");
         Assert.Equal(0, shown);
     });
 
@@ -93,7 +93,7 @@ public sealed class UnansweredCardTests
         UnansweredCard.Wait(Soon, comeBack: true, () => UnansweredCard.StillDue(ui.Database, reminder, Later), _ => false,
             _ => throw new InvalidOperationException("Made up problem"), () => released++, problems.Add);
 
-        ServerToDoClickTests.PumpUntil(ui, () => released > 0, "the reminder to be let go");
+        ui.PumpUntil(() => released > 0, "the reminder to be let go");
         PumpFor(ui, TimeSpan.FromMilliseconds(200));
         Assert.Equal(1, released);
         Assert.Equal("Made up problem", Assert.Single(problems).Message);
@@ -122,7 +122,7 @@ public sealed class UnansweredCardTests
         ui.Database.SetDone(finished.Item, true);
         ui.Database.SnoozeReminder(putOff, Later.AddMinutes(30));
 
-        ServerToDoClickTests.PumpUntil(ui, () => released.Count == 2, "both waits to end");
+        ui.PumpUntil(() => released.Count == 2, "both waits to end");
         Assert.Empty(shown);
     });
 
@@ -180,7 +180,7 @@ public sealed class UnansweredCardTests
     private static void PumpFor(UiTest ui, TimeSpan span)
     {
         var until = DateTime.UtcNow + span;
-        ServerToDoClickTests.PumpUntil(ui, () => DateTime.UtcNow >= until, "the time to pass");
+        ui.PumpUntil(() => DateTime.UtcNow >= until, "the time to pass");
     }
 
     /// <summary>A made up reminder for two hours from now, which has come due by <see cref="Later"/>.</summary>

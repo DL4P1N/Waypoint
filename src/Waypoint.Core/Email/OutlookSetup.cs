@@ -5,8 +5,7 @@ namespace Waypoint.Core.Email;
 
 /// <summary>
 /// Alert email can be set up in settings.json or on the Settings page. What's saved on the page sits on top of the
-/// file, the same way Discord's IDs do, so settings.json keeps working and is never rewritten. In server mode the
-/// page saves to the server's database, so the server's file never needs editing for it. Neither value is a secret.
+/// file, the same way Discord's IDs do, so settings.json keeps working and is never rewritten. Neither value is a secret.
 /// </summary>
 public static class OutlookSetup
 {

@@ -153,23 +153,6 @@ public sealed class DiscordClaimTests : IDisposable
     }
 
     [Fact]
-    public async Task The_server_takes_over_from_a_PC_and_the_PC_then_steps_aside()
-    {
-        var channel = new FakeChannel();
-        var pc = Claim(channel, "DESK", DiscordRunner.Pc);
-        await pc.CheckAsync();
-
-        var server = await Claim(channel, "homeserver", DiscordRunner.Server).CheckAsync();
-        _now += DiscordClaim.CheckEvery;
-        var pcAfter = await pc.CheckAsync();
-
-        Assert.Equal(ClaimState.Here, server.State);
-        Assert.Equal(new ClaimCheck(ClaimState.Elsewhere, "homeserver"), pcAfter);
-        var note = Assert.Single(channel.Pinned);
-        Assert.Contains("homeserver, the server", channel.Messages[note]);
-    }
-
-    [Fact]
     public async Task The_pins_are_read_each_check_but_the_note_is_only_rewritten_every_few_minutes()
     {
         var channel = new FakeChannel();
@@ -191,7 +174,7 @@ public sealed class DiscordClaimTests : IDisposable
     public async Task A_note_left_by_a_copy_that_stopped_is_taken_over_and_cleared_away()
     {
         var channel = new FakeChannel();
-        var old = channel.Add(Note("homeserver", DiscordRunner.Server, Start - DiscordClaim.Stale - TimeSpan.FromMinutes(1)));
+        var old = channel.Add(Note("LAPTOP", DiscordRunner.Pc, Start - DiscordClaim.Stale - TimeSpan.FromMinutes(1)));
 
         var check = await Claim(channel, "DESK", DiscordRunner.Pc).CheckAsync();
 
@@ -204,9 +187,9 @@ public sealed class DiscordClaimTests : IDisposable
     public async Task After_a_restart_a_copy_keeps_its_own_note_instead_of_waiting_on_it()
     {
         var channel = new FakeChannel();
-        var before = channel.Add(Note("homeserver", DiscordRunner.Server, Start - TimeSpan.FromMinutes(1)));
+        var before = channel.Add(Note("desk", DiscordRunner.Pc, Start - TimeSpan.FromMinutes(1)));
 
-        var check = await Claim(channel, "HOMESERVER", DiscordRunner.Server).CheckAsync();
+        var check = await Claim(channel, "DESK", DiscordRunner.Pc).CheckAsync();
 
         Assert.Equal(ClaimState.Here, check.State);
         Assert.Equal([before], channel.Pinned);
@@ -215,19 +198,25 @@ public sealed class DiscordClaimTests : IDisposable
     }
 
     [Fact]
-    public void Of_two_servers_or_two_PCs_the_one_there_first_keeps_it()
+    public void Of_two_PCs_the_one_there_first_keeps_it()
     {
         IReadOnlyList<ClaimNote> notes =
         [
-            new("200", "box-b", DiscordRunner.Server, Start),
-            new("100", "box-a", DiscordRunner.Server, Start),
-            new("50", "desk", DiscordRunner.Pc, Start),
+            new("200", "laptop", DiscordRunner.Pc, Start),
+            new("100", "desk", DiscordRunner.Pc, Start),
         ];
 
-        Assert.Equal("box-a", DiscordClaim.RunsElsewhere(notes, "box-b", DiscordRunner.Server, Start));
-        Assert.Null(DiscordClaim.RunsElsewhere(notes, "box-a", DiscordRunner.Server, Start));
-        Assert.Equal("box-a", DiscordClaim.RunsElsewhere(notes, "desk", DiscordRunner.Pc, Start));
-        Assert.Equal("desk", DiscordClaim.RunsElsewhere([new("50", "desk", DiscordRunner.Pc, Start)], "laptop", DiscordRunner.Pc, Start));
+        Assert.Equal("desk", DiscordClaim.RunsElsewhere(notes, "laptop", DiscordRunner.Pc, Start));
+        Assert.Null(DiscordClaim.RunsElsewhere(notes, "desk", DiscordRunner.Pc, Start));
+        Assert.Equal("desk", DiscordClaim.RunsElsewhere([new("50", "desk", DiscordRunner.Pc, Start)], "den", DiscordRunner.Pc, Start));
+    }
+
+    [Fact]
+    public void A_note_an_old_server_left_counts_as_another_copys()
+    {
+        var note = DiscordClaim.ReadNote("9", "-# waypoint-claim runner=server host=old-box at=" + Start.ToUnixTimeSeconds());
+
+        Assert.Equal(new ClaimNote("9", "old-box", DiscordRunner.Pc, Start), note);
     }
 
     [Fact]
@@ -319,10 +308,10 @@ public sealed class DiscordClaimTests : IDisposable
         };
 
     [Fact]
-    public async Task A_PC_in_local_mode_sends_nothing_while_the_server_runs_and_takes_over_once_it_stops()
+    public async Task A_PC_sends_nothing_while_another_copy_runs_and_takes_over_once_it_stops()
     {
         var channel = new FakeChannel();
-        channel.Add(Note("homeserver", DiscordRunner.Server, Start));
+        channel.Add(Note("LAPTOP", DiscordRunner.Pc, Start));
         var due = _now.LocalDateTime.AddMinutes(-1);
         _database.CompleteCapture(_database.AddCapture("Call the bank"), [new SortedItem(ItemKind.Reminder, "Call the bank", DateOnly.FromDateTime(due), null, TimeOnly.FromDateTime(due))]);
         var host = new Host();
@@ -333,26 +322,12 @@ public sealed class DiscordClaimTests : IDisposable
         worker.CheckAlerts();
 
         Assert.Null(worker.Discord);
-        Assert.Equal("homeserver", worker.DiscordRunsOn);
+        Assert.Equal("LAPTOP", worker.DiscordRunsOn);
         Assert.Equal(0, channel.OtherPosts);
         Assert.Equal(0, host.Reminders);
-        Assert.StartsWith("Running on homeserver", worker.DescribeConnections()[0].State);
+        Assert.StartsWith("Running on LAPTOP", worker.DescribeConnections()[0].State);
 
         _now += DiscordClaim.Stale + TimeSpan.FromMinutes(1);
-        await worker.CheckDiscordClaimAsync();
-
-        Assert.NotNull(worker.Discord);
-        Assert.Null(worker.DiscordRunsOn);
-    }
-
-    [Fact]
-    public async Task The_server_connects_even_with_a_fresh_note_from_a_PC()
-    {
-        var channel = new FakeChannel();
-        channel.Add(Note("DESK-PC", DiscordRunner.Pc, Start));
-        var worker = Worker(channel, new Host(), DiscordRunner.Server);
-
-        worker.StartDiscord();
         await worker.CheckDiscordClaimAsync();
 
         Assert.NotNull(worker.Discord);
@@ -363,7 +338,7 @@ public sealed class DiscordClaimTests : IDisposable
     public async Task Without_the_check_turned_on_Discord_connects_straight_away_as_before()
     {
         var channel = new FakeChannel();
-        channel.Add(Note("homeserver", DiscordRunner.Server, Start));
+        channel.Add(Note("LAPTOP", DiscordRunner.Pc, Start));
         var worker = new WaypointWorker(_database, new WaypointSettings(Discord: Settings), _folder, new Host(), exception => throw exception, new WorkerParts(
             _ => new NoTokens(), Clock: () => _now.LocalDateTime, Http: () => new HttpClient(channel), CaptureSorter: new NullSorter(), ConnectGateway: false));
 
@@ -372,44 +347,6 @@ public sealed class DiscordClaimTests : IDisposable
 
         Assert.NotNull(worker.Discord);
         Assert.DoesNotContain(channel.Calls, call => call.Path.Contains("/pins", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void Discord_trouble_counts_only_once_it_has_lasted_ten_minutes_and_a_send_that_works_clears_it()
-    {
-        var health = new DiscordHealth();
-        var at = Start.DateTime;
-
-        health.Sent(false, at);
-        Assert.Null(health.Problem(at.AddMinutes(9), WaypointWorker.DiscordTroubleAfter));
-        Assert.Contains("failed for 11 minutes", health.Problem(at.AddMinutes(11), WaypointWorker.DiscordTroubleAfter));
-
-        health.Sent(true, at.AddMinutes(12));
-        health.Connection(false, at.AddMinutes(12));
-        Assert.Null(health.Problem(at.AddMinutes(13), WaypointWorker.DiscordTroubleAfter));
-        Assert.Contains("down for 15 minutes", health.Problem(at.AddMinutes(27), WaypointWorker.DiscordTroubleAfter));
-
-        health.Connection(true, at.AddMinutes(28));
-        Assert.Null(health.Problem(at.AddMinutes(40), WaypointWorker.DiscordTroubleAfter));
-    }
-
-    [Fact]
-    public async Task A_notice_that_fails_to_send_is_Discord_trouble_once_it_lasts()
-    {
-        var host = new Host();
-        var worker = new WaypointWorker(_database, new WaypointSettings(Discord: Settings), _folder, host, exception => throw exception, new WorkerParts(
-            _ => new NoTokens(), Clock: () => _now.LocalDateTime, Http: () => new HttpClient(new Refuses()), CaptureSorter: new NullSorter(), ConnectGateway: false))
-        {
-            RetryWait = _ => Task.CompletedTask,
-        };
-        worker.StartDiscord();
-
-        await worker.NotifyAsync("Heads up", "Something", CardTone.Attention);
-
-        Assert.Null(worker.DiscordTrouble(_now.LocalDateTime.AddMinutes(5)));
-        Assert.Contains("Sending to Discord has failed", worker.DiscordTrouble(_now.LocalDateTime.AddMinutes(11)));
-        Assert.Null(new WaypointWorker(_database, new WaypointSettings(), _folder, host, exception => throw exception, new WorkerParts(_ => new NoTokens(), ConnectGateway: false))
-            .DiscordTrouble(_now.LocalDateTime.AddHours(1)));
     }
 
     [Fact]
@@ -453,11 +390,5 @@ public sealed class DiscordClaimTests : IDisposable
             await Task.Delay(Timeout.Infinite, cancellationToken);
             throw new OperationCanceledException();
         }
-    }
-
-    private sealed class Refuses : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
     }
 }

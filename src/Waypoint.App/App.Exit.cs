@@ -22,12 +22,9 @@ using Forms = System.Windows.Forms;
 
 namespace Waypoint.App;
 
-/// <summary>Closing the app: waiting for changes on their way to the server, then stopping everything.</summary>
+/// <summary>Closing the app: saving what's open, then stopping everything.</summary>
 public partial class App
 {
-    /// <summary>How long closing waits for changes still on their way to the server, a few slow answers' worth.</summary>
-    private static readonly TimeSpan PageWorkLimit = TimeSpan.FromSeconds(10);
-
     /// <summary>Starts the copy that comes after a restore. The words after it are what to say once it's open.</summary>
     private const string AfterRestoreArgument = "--after-restore";
 
@@ -46,7 +43,7 @@ public partial class App
     /// <summary>
     /// What closing stops, stopped the same way before a restore so nothing started against the old data finishes
     /// against the restored copy. Nothing new is taken first: the windows go, the tray menu is off, and the timers that
-    /// check reminders, Discord, email, the calendar, and the server stop. Each gives whether it stopped in time.
+    /// check reminders, Discord, email, and the calendar stop. Each gives whether it stopped in time.
     /// </summary>
     private List<Func<TimeSpan, System.Threading.Tasks.Task<bool>>> RestoreStops() =>
     [
@@ -99,7 +96,7 @@ public partial class App
 
     private void StopTimers()
     {
-        foreach (var timer in new[] { _alertTimer, _calendarTimer, _discordTimer, _claimTimer, _emailTimer, _bankTimer, _statusTimer, _serverTimer, _idleTimer })
+        foreach (var timer in new[] { _alertTimer, _calendarTimer, _discordTimer, _claimTimer, _emailTimer, _bankTimer, _statusTimer })
         {
             timer?.Stop();
         }
@@ -180,12 +177,9 @@ public partial class App
     private AppClosing Closing() => new()
     {
         Closing = _closing,
-        FinishPageWork = _itemsWindow is { } pages ? pages.FinishWork : null,
-        PageWorkLimit = PageWorkLimit,
         SaveDrafts = _itemsWindow is { } drafts ? drafts.SaveDrafts : null,
         SavePlace = _itemsWindow is { } place ? place.SavePlace : null,
         FinishNoteSync = _noteSync is { } sync ? sync.Finish : null,
-        FlushSavedReads = _server is { } server ? server.Client.FlushSavedReads : null,
         FinishRecording = _recorder is { } recorder ? recorder.Dispose : null,
         Worker = _worker,
         RunPosted = _posted is { } posted ? posted.RunLeft : null,

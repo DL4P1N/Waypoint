@@ -19,7 +19,7 @@ public sealed class ClaudeCliRunner(string workingDirectory, string? quickModel 
     public const string Model = "claude-haiku-5-5";
 
     // Removed so the CLI always uses the signed-in plan and can't bill an API key. CLAUDE_CODE_OAUTH_TOKEN, from
-    // claude setup-token, is that plan's sign-in, so it stays for a server that runs unattended.
+    // claude setup-token, is that plan's sign-in, so it stays.
     private static readonly string[] ClearedEnvironmentVariables =
     [
         "ANTHROPIC_API_KEY",

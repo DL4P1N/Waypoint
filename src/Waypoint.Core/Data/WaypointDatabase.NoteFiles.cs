@@ -38,10 +38,9 @@ public sealed partial class WaypointDatabase
         );
         """);
 
-    // On the server, each PC in server mode keeps a notes folder of its own, so what its files were when they last
-    // matched is kept for that PC alone, by the id it sends. A PC with no record of a note never wrote its file, so
-    // a file missing there says nothing about the note. Records kept before this, in note_files, go to the first PC
-    // that asks for its own.
+    // What a notes folder's files were when they last matched is kept for that folder alone, by its client id. A
+    // folder with no record of a note never wrote its file, so a file missing there says nothing about the note.
+    // Records kept before this, in note_files, go to the first client that asks for its own.
 
     public IReadOnlyList<NoteFileRecord> GetNoteFileRecords(string clientId)
     {
@@ -200,7 +199,7 @@ public sealed partial class WaypointDatabase
 
     public void SetNoteFilesRoot(string root) => SetPreference(NoteFilesRootKey, root);
 
-    // A restore is marked with a new stamp, and each notes folder, this PC's own or each PC's in server mode, says
+    // A restore is marked with a new stamp, and each notes folder says
     // when it has been rewritten from the restored notes. Until then its next sync does that instead of comparing.
 
     private const string NotesRestoredKey = "notes_restored";

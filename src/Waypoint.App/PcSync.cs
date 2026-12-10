@@ -82,7 +82,7 @@ internal sealed class PcSync : IAsyncDisposable
     /// <summary>What phones call this PC.</summary>
     public string Name => _service?.Identity.Name ?? DefaultName;
 
-    /// <summary>The paired phones and servers, not counting this PC or any removed.</summary>
+    /// <summary>The paired phones, not counting this PC or any removed.</summary>
     public IReadOnlyList<SyncMember> Phones =>
         _service is { } service
             ? service.Identity.Members.Devices.Where(device => device.Id != service.Identity.Device && !device.Removed).ToList()

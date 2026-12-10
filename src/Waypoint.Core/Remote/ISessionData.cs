@@ -38,8 +38,8 @@ public interface ISessionData
     BedtimeStatus? GetTonight(DateTime now);
 
     /// <summary>
-    /// The one item held from earlier for "after this", taken so it shows only once. Null when there's none, or when
-    /// the server can't be reached, since it's only ever a reminder riding on something already showing.
+    /// The one item held from earlier for "after this", taken so it shows only once. Null when there's none, since
+    /// it's only ever a reminder riding on something already showing.
     /// </summary>
     StoredItem? TakeAfterThis(DateTime now);
 }
@@ -72,46 +72,3 @@ public sealed class LocalSessionData(WaypointDatabase database, BedtimeSchedule?
     public static string? ReadPayProposal(WaypointDatabase database, DateTime now) =>
         database.GetPayProposal(now) is { } proposal ? database.DescribeProposal(proposal, now) : null;
 }
-
-public sealed record RoutineStepRequest(string Step, bool Done);
-
-/// <summary>The cards' reads, from the server. Its clock decides, so "now" here only matters locally.</summary>
-public sealed class ServerSessionData(ServerClient server) : ISessionData
-{
-    public ActivationSession? GetActiveSession(DateTime now) => server.GetOr("api/session", new SessionValue(null)).Session;
-
-    public OpReply PauseSession(DateTime until, DateTime now) => server.Send<OpReply>(HttpMethod.Post, "api/session/pause", new PauseRequest(null, until));
-
-    public ActivationSession? GetPausedSession() => server.GetOr("api/session/paused", new SessionValue(null)).Session;
-
-    public OpReply ResumeSession() => server.Send<OpReply>(HttpMethod.Post, "api/session/resume");
-
-    public OpReply CancelSession(DateTime now) => server.Send<OpReply>(HttpMethod.Post, "api/session/cancel");
-
-    public OpReply MarkRoutineStep(string step, bool done, DateTime now) => server.Send<OpReply>(HttpMethod.Post, "api/tonight/mark", new RoutineStepRequest(step, done));
-
-    public OpReply SnoozeBedtime(DateTime now) => server.Send<OpReply>(HttpMethod.Post, "api/tonight/snooze");
-
-    public OpReply SkipBedtime(DateTime now) => server.Send<OpReply>(HttpMethod.Post, "api/tonight/skip");
-
-    public string? DescribePayProposal(DateTime now) => server.GetOr("api/pay-proposal", new TextValue(null)).Value;
-
-    public BedtimeStatus? GetTonight(DateTime now) => server.GetOr("api/tonight", new TonightValue(null)).Tonight;
-
-    public StoredItem? TakeAfterThis(DateTime now)
-    {
-        try
-        {
-            return server.Send<HeldItemValue>(HttpMethod.Post, AfterThisPath).Item;
-        }
-        catch (Exception exception) when (exception is ServerUnavailableException or ServerTimedOutException or InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
-    public const string AfterThisPath = "api/after-this/take";
-}
-
-/// <summary>The item held from earlier, or none.</summary>
-public sealed record HeldItemValue(StoredItem? Item);

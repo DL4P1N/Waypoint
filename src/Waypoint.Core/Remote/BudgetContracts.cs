@@ -11,8 +11,7 @@ namespace Waypoint.Core.Remote;
 public sealed record RepaymentQuestion(PaymentAppRepayment Repayment, IReadOnlyList<RepaymentCandidate> Candidates);
 
 /// <summary>
-/// Everything the Budget page and its forms show, read at once. Server mode asks for it in one call, so a refresh
-/// is one round trip, and while the server is away the page and its forms show the last one.
+/// Everything the Budget page and its forms show, read at once, so the page and its forms always agree.
 /// </summary>
 public sealed record BudgetPage(
     IReadOnlyList<WaitItem> WaitList,
@@ -46,7 +45,7 @@ public sealed record BudgetPage(
     /// <summary>How far back the net worth line goes.</summary>
     public const int TrendDays = 90;
 
-    /// <summary>What's shown before anything has been read, with the server away.</summary>
+    /// <summary>What's shown before anything has been read.</summary>
     public static BudgetPage Empty { get; } = new(
         [], [], [], [], [], new ReportSection("", []), null, null, "", [], [], [], [], null, null, "", [], [], new ReportSection("", []), new ReportSection("", []), [], "",
         BudgetMath.WaitHours);
@@ -98,33 +97,3 @@ public sealed record BudgetPage(
     /// <summary>The month as it goes in a path.</summary>
     public static string MonthKey(DateOnly month) => month.ToString("O", CultureInfo.InvariantCulture);
 }
-
-public sealed record ExpenseRequest(string Title, long? Cents, string? Category, DateOnly Date);
-
-public sealed record CategoryRequest(string Name, long? MonthlyCents, BudgetPeriod Period);
-
-public sealed record DepositRequest(string? Name, long? Cents, DateTime? At);
-
-public sealed record PayScheduleRequest(string? Pattern, IReadOnlyList<string> Days, long? Cents, DateTime? Next);
-
-public sealed record BillRequest(string? Name, long? Cents, string? HowOften, IReadOnlyList<string> Days, DateTime? At, string? Account);
-
-public sealed record GoalRequest(long? Cents, DateTime? By);
-
-public sealed record CreditScoreRequest(string? Score, string? Source, DateTime? At, string? Note);
-
-public sealed record AffordCheckRequest(long? Cents, string? Card);
-
-public sealed record RepaymentMatchRequest(string MessageId, long ItemId);
-
-public sealed record AmountRequest(long? Cents);
-
-/// <summary>Bank exports read on the PC. The server imports them, the same as one dropped in Discord.</summary>
-public sealed record StatementsRequest(IReadOnlyList<string> Statements);
-
-/// <summary>The session card's session, or none, which a bare null in JSON can't say as clearly.</summary>
-public sealed record SessionValue(ActivationSession? Session);
-
-public sealed record TonightValue(BedtimeStatus? Tonight);
-
-public sealed record PauseRequest(string? Note, DateTime? Until);

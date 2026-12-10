@@ -74,9 +74,7 @@ public sealed class FeedbackPrompt : StackPanel
     public Action<long, string>? Noted { get; set; }
 
     /// <summary>
-    /// How <see cref="Kept"/> and <see cref="Noted"/> reach where they're kept. On this PC's database they're saved
-    /// before the click returns. In server mode they're sent off the window's thread, and the line opens or thanks
-    /// once the server has them.
+    /// How <see cref="Kept"/> and <see cref="Noted"/> reach where they're kept. They're saved before the click returns.
     /// </summary>
     internal PageWork Work { get; set; } = PageWork.Local;
 
@@ -127,61 +125,11 @@ public sealed class FeedbackPrompt : StackPanel
         var shown = ++_shown;
         _keepingFor = shown;
         _link.Visibility = Visibility.Collapsed;
-        Send(keep, id => Open(id), "Couldn't keep that while the server can't be reached.", shown);
+        Send(keep, id => Open(id));
     }
 
-    /// <summary>
-    /// Sends <paramref name="work"/> through <see cref="Work"/>, then <paramref name="done"/> or says
-    /// <paramref name="problem"/>, unless the prompt has been reset or opened again since. Done at once, as on this
-    /// PC's database, it all happens before this returns.
-    /// </summary>
-    private void Send<T>(Func<T> work, Action<T> done, string problem, int shown)
-    {
-        Task<T> sending;
-        try
-        {
-            sending = Work.Run(work);
-        }
-        catch (Exception exception) when (Unreachable(exception))
-        {
-            Said(problem);
-            return;
-        }
-
-        if (sending.IsCompleted)
-        {
-            done(sending.GetAwaiter().GetResult());
-            return;
-        }
-
-        Later(sending, done, problem, shown);
-    }
-
-    private async void Later<T>(Task<T> sending, Action<T> done, string problem, int shown)
-    {
-        T result;
-        try
-        {
-            result = await sending;
-        }
-        catch (Exception exception) when (Unreachable(exception))
-        {
-            if (shown == _shown)
-            {
-                Said(problem);
-            }
-
-            return;
-        }
-
-        if (shown == _shown)
-        {
-            done(result);
-        }
-    }
-
-    private static bool Unreachable(Exception exception) =>
-        exception is Core.Remote.ServerUnavailableException or Core.Remote.ServerTimedOutException or InvalidOperationException;
+    /// <summary>Saves <paramref name="work"/> through <see cref="Work"/>, then <paramref name="done"/>, before this returns.</summary>
+    private void Send<T>(Func<T> work, Action<T> done) => done(Work.Run(work).GetAwaiter().GetResult());
 
     private void OnNoteKey(object sender, KeyEventArgs e)
     {
@@ -199,7 +147,7 @@ public sealed class FeedbackPrompt : StackPanel
 
     private void Finish(string? note)
     {
-        var shown = ++_shown;
+        ++_shown;
         if (_id is { } id && !string.IsNullOrWhiteSpace(note) && Noted is { } noted)
         {
             // The line goes while the note is on its way, so it's sent once and can't be typed into meanwhile.
@@ -209,7 +157,7 @@ public sealed class FeedbackPrompt : StackPanel
             {
                 noted(id, note);
                 return null;
-            }, _ => Said(Thanks), "The click was kept, but the note couldn't be saved while the server can't be reached.", shown);
+            }, _ => Said(Thanks));
             return;
         }
 

@@ -331,7 +331,7 @@ public partial class NestedColumn : UserControl
         }
     }
 
-    /// <summary>How the page this column is on saves its data. Picking an entry never waits on a slow server.</summary>
+    /// <summary>How the page this column is on saves its data.</summary>
     internal PageWork Work { get; set; } = PageWork.Local;
 
     private async void Choose(string key)
@@ -344,15 +344,7 @@ public partial class NestedColumn : UserControl
         }
 
         var preferenceKey = _preferenceKey;
-        try
-        {
-            await Work.Run(() => database.SetPreference(preferenceKey, key));
-        }
-        catch (Waypoint.Core.Remote.ServerUnavailableException)
-        {
-            // Only which entry was picked is lost, until the next pick. In server mode the window is built at startup,
-            // before pairing or while the server is away, and this mustn't stop the app from starting.
-        }
+        await Work.Run(() => database.SetPreference(preferenceKey, key));
     }
 
     private void OnEntryPicked(object sender, SelectionChangedEventArgs e)

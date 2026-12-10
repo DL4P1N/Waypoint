@@ -57,8 +57,8 @@ public sealed partial class WaypointDatabase
         AddColumnIfMissing("items", "generated_at", "TEXT");
         AddColumnIfMissing("items", "generated_hash", "TEXT");
 
-        // Set by a PC sending a new note or a transcript to the server, so sending it again after an answer that
-        // was lost doesn't make a second one. Empty for everything else.
+        // Set when a note or a transcript is made under an ID of its own, such as a file sent on Discord, so making
+        // it again doesn't make a second one. Empty for everything else.
         AddColumnIfMissing("items", "client_id", "TEXT");
         Execute("CREATE UNIQUE INDEX IF NOT EXISTS items_client_id ON items (client_id)");
         AddColumnIfMissing("note_sources", "client_id", "TEXT");

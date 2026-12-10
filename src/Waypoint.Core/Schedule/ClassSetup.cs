@@ -75,7 +75,7 @@ public static class ClassSetup
         Read(preferences)?.Classes is not null);
 
     /// <summary>
-    /// A schedule from what the page shows, for a PC whose classes are kept on the server. Days with no class and the
+    /// A schedule from what the page shows. Days with no class and the
     /// warning time stay as <paramref name="keep"/> has them, since the page doesn't change those.
     /// </summary>
     public static ClassSchedule FromForm(ClassesForm form, ClassSchedule? keep) =>

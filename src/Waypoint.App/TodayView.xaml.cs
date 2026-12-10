@@ -102,7 +102,7 @@ public partial class TodayView : UserControl
 
     public TodayView() => InitializeComponent();
 
-    /// <summary>How the page reads and changes its data: straight away on this PC, or without holding the window in server mode.</summary>
+    /// <summary>How the page reads and changes its data: straight away on this PC's database.</summary>
     internal PageWork Work { get; set; } = PageWork.Local;
 
     /// <summary>
@@ -149,8 +149,8 @@ public partial class TodayView : UserControl
     private ISessionData? _sessions;
 
     /// <summary>
-    /// Tonight's card and paused sessions, through the same calls as the assistant's ops. The window gives the
-    /// server's in server mode. Without one, this PC's database is used with <see cref="Bedtime"/>.
+    /// Tonight's card and paused sessions, through the same calls as the assistant's ops. Without one
+    /// set, this PC's database is used with <see cref="Bedtime"/>.
     /// </summary>
     public ISessionData? Sessions
     {
@@ -160,7 +160,7 @@ public partial class TodayView : UserControl
 
     private IFeedbackData? _feedback;
 
-    /// <summary>Where This didn't help is kept: the server's in server mode, set by the window, or else this PC's database.</summary>
+    /// <summary>Where This didn't help is kept: what the window sets, or else this PC's database.</summary>
     public IFeedbackData? FeedbackData
     {
         get => _feedback ?? (_localDatabase is { } database ? new LocalFeedbackData(database) : null);
@@ -173,7 +173,7 @@ public partial class TodayView : UserControl
         Connect(new LocalToDoData(database), openMoney, submit, reply, changed);
     }
 
-    /// <summary>The page reads and changes everything through <paramref name="database"/>, which is this PC's database or the server.</summary>
+    /// <summary>The page reads and changes everything through <paramref name="database"/>, which is this PC's database.</summary>
     public void Connect(IToDoData database, Action openMoney, Action<string> submit, Action<string> reply, Action changed)
     {
         _database = database;
@@ -202,7 +202,7 @@ public partial class TodayView : UserControl
         Column.RenameRequested += OnFilterRenamed;
         SuggestionFeedback.Keeping = () =>
         {
-            // Taken as it's pressed, since the card may move on before the server has it.
+            // Taken as it's pressed, since the card may move on before the feedback is saved.
             var feedback = FeedbackData!;
             var reference = _suggested is { } shown ? ItemRef.Format(shown) : null;
             var at = DateTime.Now;

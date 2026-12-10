@@ -3,8 +3,7 @@ using Waypoint.Core.Capture;
 namespace Waypoint.Core.Background;
 
 /// <summary>
-/// What the background work needs from whatever runs it. The PC app shows these on screen. A server has no screen,
-/// so it logs them and keeps trying instead.
+/// What the background work needs from whatever runs it. The PC app shows these on screen.
 /// </summary>
 public interface IWorkerHost
 {

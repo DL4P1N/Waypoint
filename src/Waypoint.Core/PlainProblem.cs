@@ -1,16 +1,15 @@
 using System.ComponentModel;
-using Waypoint.Core.Remote;
 
 namespace Waypoint.Core;
 
 /// <summary>
 /// What went wrong, said plainly for the person using Waypoint. An exception's own text is for the log, since it can
 /// carry file paths, process output, and words only a programmer reads, so it's only shown when Waypoint wrote it for
-/// people, as it does for the server's messages.
+/// people.
 /// </summary>
 public static class PlainProblem
 {
-    /// <summary>Where the detail goes: errors.log on the PC and the journal on the server. Nothing when unset.</summary>
+    /// <summary>Where the detail goes: errors.log on the PC. Nothing when unset.</summary>
     public static Action<Exception>? Log { get; set; }
 
     /// <summary>Puts the detail in the log and gives back the plain sentence.</summary>
@@ -31,8 +30,6 @@ public static class PlainProblem
     /// <summary>One plain sentence, ending in a period.</summary>
     public static string Describe(Exception exception) => exception switch
     {
-        ServerUnavailableException or ServerTimedOutException or ServerBusyException => exception.Message,
-        ServerRefusedException => "The server turned that down.",
         UnauthorizedAccessException => "Windows didn't let Waypoint use that file or folder.",
         FileNotFoundException or DirectoryNotFoundException => "A file or folder it needed isn't there anymore.",
         PathTooLongException => "The folder path is too long for Windows.",

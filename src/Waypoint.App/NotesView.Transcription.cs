@@ -72,7 +72,7 @@ public partial class NotesView
                 continue;
             }
 
-            // Its note is made on the server in server mode, so that's sent off the window's thread.
+            // Its note is made through the page's work, so it follows the page's other changes.
             var (job, line) = await Work.Run(() =>
             {
                 var job = queue.Import(path, keepAudio, picked, picked is not null);
@@ -160,7 +160,7 @@ public partial class NotesView
             return;
         }
 
-        // Cleared once it's on its way, unless something else was typed there while the server was asked.
+        // Cleared once it's sent, unless something else was typed there meanwhile.
         if (await Rewrite(request) && ChangeBox.Text.Trim() == request)
         {
             ChangeBox.Text = "";

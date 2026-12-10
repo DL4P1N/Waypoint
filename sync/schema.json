@@ -644,7 +644,7 @@
     }
   ],
   "local_only": {
-    "pc": ["captures", "capture_progress", "conversation", "sent_reminders", "sent_once", "undelivered_notices", "held_notices", "note_files", "pc_note_files", "note_jobs", "note_sources", "note_suggestions", "transcription_jobs", "recordings", "recording_marks", "after_this", "bedtime_sent", "change_stamps", "repayments"],
+    "pc": ["captures", "capture_progress", "conversation", "sent_reminders", "undelivered_notices", "held_notices", "note_files", "pc_note_files", "note_sources", "note_suggestions", "transcription_jobs", "recordings", "recording_marks", "after_this", "bedtime_sent", "change_stamps", "repayments"],
     "android": ["reminder_cards", "after_this", "tombstones", "calendar_reads", "calendar_occurrences"]
   },
   "bookkeeping": ["sync_clock", "sync_rows", "sync_fields", "sync_held"]

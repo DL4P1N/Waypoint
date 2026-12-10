@@ -9,9 +9,9 @@ namespace Waypoint.App;
 /// <summary>What the AI apps part of Settings needs from the app.</summary>
 /// <param name="ExePath">Where waypoint-mcp.exe is, beside Waypoint.exe.</param>
 /// <param name="DataDirectory">A copy's own data folder, given to the exe too, or null for the usual one.</param>
-/// <param name="Listen">Starts or stops the pipe. Null in server mode, where AI apps can't use Waypoint yet.</param>
+/// <param name="Listen">Starts or stops the pipe.</param>
 /// <param name="ConfigPath">Finds Claude Desktop's settings file, or null when Claude Desktop isn't installed.</param>
-internal sealed record AiAppsSetup(string ExePath, string? DataDirectory, Action<bool>? Listen, Func<string?> ConfigPath);
+internal sealed record AiAppsSetup(string ExePath, string? DataDirectory, Action<bool> Listen, Func<string?> ConfigPath);
 
 /// <summary>
 /// Settings > AI's AI apps part: three switches that start off and save as soon as they're clicked, the snippet and
@@ -26,9 +26,6 @@ public partial class SettingsView
         _aiApps = setup;
         AiAppsSnippet.Text = ClaudeDesktopConfig.Snippet(setup.ExePath, setup.DataDirectory);
         AiAppsCommand.Text = ClaudeDesktopConfig.ClaudeCodeCommand(setup.ExePath, setup.DataDirectory);
-        var available = setup.Listen is not null;
-        AiAppsServerNote.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
-        AiAppsOn.IsEnabled = available;
         LoadAiApps();
     }
 
@@ -55,8 +52,8 @@ public partial class SettingsView
     /// <summary>The two switches under the first only mean something while it's on.</summary>
     private void ShowAiAppsState(bool on)
     {
-        AiAppsChanges.IsEnabled = on && _aiApps?.Listen is not null;
-        AiAppsBudget.IsEnabled = on && _aiApps?.Listen is not null;
+        AiAppsChanges.IsEnabled = on && _aiApps is not null;
+        AiAppsBudget.IsEnabled = on && _aiApps is not null;
     }
 
     private void OnAiAppsSwitched(object sender, RoutedEventArgs e)
@@ -71,7 +68,7 @@ public partial class SettingsView
         McpSettings.Set(preferences, McpSettings.ChangesKey, AiAppsChanges.IsChecked == true);
         McpSettings.Set(preferences, McpSettings.BudgetKey, AiAppsBudget.IsChecked == true);
         ShowAiAppsState(AiAppsOn.IsChecked == true);
-        _aiApps?.Listen?.Invoke(AiAppsOn.IsChecked == true);
+        _aiApps?.Listen(AiAppsOn.IsChecked == true);
     }
 
     private void OnAddToClaudeDesktop(object sender, RoutedEventArgs e) => ChangeClaudeDesktop(path => ClaudeDesktopConfig.Add(path, _aiApps!.ExePath, _aiApps.DataDirectory));

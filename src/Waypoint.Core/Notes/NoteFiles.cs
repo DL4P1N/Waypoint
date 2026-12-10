@@ -431,7 +431,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
             if (record is null)
             {
                 // A file already where the note goes, holding the same text, is the note's own, such as one
-                // imported just as the server went away before it was recorded. It's taken rather than copied.
+                // imported just before the app closed, before it was recorded. It's taken rather than copied.
                 var path = Path.Combine(DirFor(note.FolderId), SafeName(note.Title) + Extension);
                 if (_untracked.Contains(path, PathComparer) && UntrackedHash(path) == Hash(note.Body))
                 {

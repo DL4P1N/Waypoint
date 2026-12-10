@@ -117,35 +117,20 @@ public partial class App
         // The same form as To do's Save my spot, so it works without sorting. Opened once the menu has closed, like Pair.
         menu.Items.Add("Save my spot...", null, (_, _) => Dispatcher.BeginInvoke(_itemsWindow.OpenSaveSpot));
 
-        // Lines group the menu: what's used every day, recording, connecting money and the server, backups, and
+        // Lines group the menu: what's used every day, recording, connecting money and email, backups, and
         // starting with Windows, then Exit on its own.
         menu.Items.Add(new Forms.ToolStripSeparator());
 
-        // Recording stays on this PC in both modes. Its notes go to the server in server mode.
         _recordItem = new Forms.ToolStripMenuItem(_recorder?.IsRecording == true ? "Stop recording" : "Start recording");
         _recordItem.Click += (_, _) => OnRecordItemClicked();
         menu.Items.Add(_recordItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        if (_server is not null)
-        {
-            // The rest work on this PC's database, so in server mode they're left out until they go through the server.
-            // Opened once the tray menu has closed, so the form isn't held inside the menu's own click and shows up
-            // as a window of its own, which is how screen readers and UI Automation find it.
-            menu.Items.Add("Pair with server...", null, (_, _) => Dispatcher.BeginInvoke(PairWithServer));
-            menu.Items.Add("Import card or bank CSV...", null, (_, _) => ImportCsv());
-            menu.Items.Add("Connect alert email", null, (_, _) => _ = ConnectServerEmailAsync(_server));
-            menu.Items.Add(new Forms.ToolStripSeparator());
-            AddServerBackupItems(menu, _server);
-        }
-        else
-        {
-            menu.Items.Add("Import card or bank CSV...", null, (_, _) => ImportCsv());
-            menu.Items.Add("Connect alert email", null, (_, _) => _ = ConnectEmailAsync());
-            menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("Back up now", null, (_, _) => BackUpNow());
-            menu.Items.Add("Restore a backup...", null, (_, _) => RestoreBackup());
-            menu.Items.Add("Export notes...", null, (_, _) => ExportNotes());
-        }
+        menu.Items.Add("Import card or bank CSV...", null, (_, _) => ImportCsv());
+        menu.Items.Add("Connect alert email", null, (_, _) => _ = ConnectEmailAsync());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Back up now", null, (_, _) => BackUpNow());
+        menu.Items.Add("Restore a backup...", null, (_, _) => RestoreBackup());
+        menu.Items.Add("Export notes...", null, (_, _) => ExportNotes());
 
         // The sign-in entry belongs to the installed copy. From a copy on its own data folder, unchecking it would
         // remove the real one, and checking it would point it at this copy, which starts without its data folder.

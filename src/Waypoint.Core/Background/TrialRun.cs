@@ -22,7 +22,7 @@ public sealed record TrialRun(bool Active, bool Alerts)
     /// <summary>Discord, email, and the calendar feed.</summary>
     public bool StartsConnections => !Active;
 
-    /// <summary>Reminders, class alerts, the wind-down, and notices the server left for this PC.</summary>
+    /// <summary>Reminders, class alerts, and the wind-down.</summary>
     public bool StartsAlerts => !Active || Alerts;
 
     /// <summary>Sync with a phone: a trial run never listens on the network or says it's there, even when paired.</summary>

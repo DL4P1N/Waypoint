@@ -16,11 +16,6 @@ public sealed partial class WaypointWorker
             return;
         }
 
-        if (_connectGateway)
-        {
-            DiscordHealth.Connection(_gateway?.IsConnected == true, _clock());
-        }
-
         // Views keep their own pace, so they're checked even when polling isn't needed.
         _ = RefreshDiscordViewsAsync();
         if (!force && _gateway is { IsConnected: true, HasMessages: true } && discord.LastPolled is { } polled && DateTimeOffset.Now - polled < DiscordLivePollInterval)

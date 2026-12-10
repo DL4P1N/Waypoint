@@ -251,18 +251,4 @@ public sealed class CalendarFeedSettingsTests : IDisposable
         Assert.StartsWith("There's no removed link", worker.PutBackCalendarFeed());
         Assert.Null(CalendarFeedSetup.Saved(_database));
     }
-
-    [Fact]
-    public void Undo_against_a_server_from_before_it_says_the_server_needs_updating()
-    {
-        var client = new ServerClient(new HttpClient(new OlderServer()) { BaseAddress = new Uri("http://server/") }, "token");
-
-        Assert.Equal(ServerSettingsData.PutBackNeedsNewerServer, new ServerSettingsData(client).PutBackCalendarFeed());
-    }
-
-    private sealed class OlderServer : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
-    }
 }

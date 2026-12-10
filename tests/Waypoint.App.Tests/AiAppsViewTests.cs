@@ -20,20 +20,12 @@ public sealed class AiAppsViewTests
     private static SettingsView OpenSettings(UiTest ui, AiAppsSetup setup)
     {
         var view = new SettingsView();
-        var client = new ServerClient(new System.Net.Http.HttpClient(new AwayServer()) { BaseAddress = new Uri("http://server/") }, "token");
-        view.Connect(new ServerSettingsData(client), ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        view.Connect(new EmptySettings(), ui.Database, null, new BedtimeSettings(), () => [], () => { });
         view.ConnectAiApps(setup);
         ui.Host(view);
         view.Load();
         ui.Pump();
         return view;
-    }
-
-    /// <summary>A server that's away, so the page's other sections have nothing to read and only this PC's switches change.</summary>
-    private sealed class AwayServer : System.Net.Http.HttpMessageHandler
-    {
-        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw new System.Net.Http.HttpRequestException("No route to host");
     }
 
     [Fact]
@@ -65,15 +57,6 @@ public sealed class AiAppsViewTests
         Assert.True(changes.IsEnabled);
         Assert.Contains(Exe.Replace("\\", "\\\\"), UiTest.Named<TextBox>(view, "AiAppsSnippet").Text);
         Assert.Equal($"claude mcp add --scope user waypoint -- \"{Exe}\"", UiTest.Named<TextBox>(view, "AiAppsCommand").Text);
-    });
-
-    [Fact]
-    public void In_server_mode_the_switch_cant_be_turned_on_and_says_why() => Ui.Run(ui =>
-    {
-        var view = OpenSettings(ui, new AiAppsSetup(Exe, null, null, () => null));
-
-        Assert.False(UiTest.Named<CheckBox>(view, "AiAppsOn").IsEnabled);
-        Assert.Equal(Visibility.Visible, UiTest.Named<TextBlock>(view, "AiAppsServerNote").Visibility);
     });
 
     [Fact]

@@ -39,7 +39,7 @@ public sealed record SyncSecrets(byte[] DeviceKey, byte[] CertificatePfx)
     }
 }
 
-/// <summary>Where sync.key lives: DPAPI to the Windows user in the PC app, an owner-only file on the server.</summary>
+/// <summary>Where sync.key lives: DPAPI to the Windows user in the PC app.</summary>
 public interface ISyncKeyStore
 {
     /// <summary>The secrets, or null when there are none or they can't be read here (another user, another PC, damaged).</summary>
@@ -50,7 +50,7 @@ public interface ISyncKeyStore
 
 /// <summary>
 /// sync.key in the data folder. With an <see cref="IFileProtection"/> (the PC app's DPAPI <c>UserProtection</c>, as the
-/// sign-ins are kept) it's encrypted to the Windows user. Without one it's an owner-only file, for the server
+/// sign-ins are kept) it's encrypted to the Windows user. Without one it's an owner-only file
 /// (docs/sync-design.md 1.5).
 /// </summary>
 public sealed class SyncKeyFile(string path, IFileProtection? protection) : ISyncKeyStore

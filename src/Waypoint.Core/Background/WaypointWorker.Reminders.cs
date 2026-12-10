@@ -176,7 +176,6 @@ public sealed partial class WaypointWorker
                 {
                     if (_database.MarkDiscordSendShownHere(key))
                     {
-                        DiscordHealth.Sent(false, _clock());
                         ShowReminder(reminder);
                         return;
                     }
@@ -198,7 +197,6 @@ public sealed partial class WaypointWorker
                 messageId = delivery.MessageId;
                 return delivery.Sent;
             }, Pause);
-            DiscordHealth.Sent(sent, _clock());
         }
 
         if (!sent)

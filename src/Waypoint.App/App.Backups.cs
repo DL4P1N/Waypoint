@@ -21,6 +21,9 @@ namespace Waypoint.App;
 /// <summary>Backing up and restoring on this PC, exporting notes, and importing bank files.</summary>
 public partial class App
 {
+    private const string RestoreTitle = "Restore a backup";
+    private const string RecordingBlocksRestore = "A lecture is recording. Stop the recording first, then restore.";
+
     private void BackUpNow()
     {
         try
@@ -154,37 +157,7 @@ public partial class App
         ImportStatements(dialog.FileNames.Select(File.ReadAllText));
     }
 
-    /// <summary>
-    /// In server mode the files are read here and imported there, so the server's budget is the one that changes.
-    /// That can take the server a while, so the window isn't held up waiting.
-    /// </summary>
-    private async void ImportStatements(IEnumerable<string> statements)
-    {
-        if (_server is null)
-        {
-            ShowImported(_worker.ImportStatementsReply(statements));
-            return;
-        }
-
-        var server = _server;
-        var read = statements.ToList();
-        try
-        {
-            ShowImported(await System.Threading.Tasks.Task.Run(() => server.Budget.ImportStatements(read)));
-        }
-        catch (ServerUnavailableException)
-        {
-            _itemsWindow.ShowReply("Can't reach the server, so nothing was imported. Import the file again once it's back.");
-        }
-        catch (ServerTimedOutException timedOut)
-        {
-            _itemsWindow.ShowReply(timedOut.Message);
-        }
-        catch (InvalidOperationException exception)
-        {
-            _itemsWindow.ShowReply($"The server couldn't import that. {PlainProblem.Report(exception)} Check that it's a card or checking export, then import it again.");
-        }
-    }
+    private void ImportStatements(IEnumerable<string> statements) => ShowImported(_worker.ImportStatementsReply(statements));
 
     /// <summary>What an import said, then Purchases, when it added any, so they're seen where they went.</summary>
     private void ShowImported(string reply)

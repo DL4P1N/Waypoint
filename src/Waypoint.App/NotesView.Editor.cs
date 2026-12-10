@@ -19,8 +19,6 @@ public partial class NotesView
     /// <summary>Every note opens ready to type in, formatted. Show Markdown (Ctrl+E) swaps in the raw text.</summary>
     private void Open(NoteDetail? note, bool keepMode = false)
     {
-        _opening = null;
-        _newNote = null;
         if (note?.Id != _draft.Id)
         {
             _opens++;
@@ -341,27 +339,10 @@ public partial class NotesView
         // started during class linked to that class and given its title.
         _draftFolder = SelectedFolder?.Folder.Id;
         var picked = Column.SelectedKey != AllKey;
-        Task<NotePlacement>? placing = null;
-        if (Work.RunsNow || _maker is not { } maker)
-        {
-            _draftPlacement = _maker?.PlaceNewNote(_draftFolder, picked, DateTime.Now) is { Course: not null } placement ? placement : null;
-        }
-        else
-        {
-            // In server mode it opens at once, and where it goes is read while the first words are typed.
-            _draftPlacement = null;
-            var folder = _draftFolder;
-            var now = DateTime.Now;
-            placing = Work.Read(() => maker.PlaceNewNote(folder, picked, now));
-        }
+        _draftPlacement = _maker?.PlaceNewNote(_draftFolder, picked, DateTime.Now) is { Course: not null } placement ? placement : null;
 
         _listAskedFor = false;
         Open(null);
-        if (placing is not null)
-        {
-            _newNote = new NewNoteSave(long.MinValue + ++_newNotes) { Placing = placing };
-            TakePlacement(_newNote);
-        }
         _loading = true;
         NotesList.SelectedItem = null;
         _loading = false;
@@ -396,55 +377,12 @@ public partial class NotesView
         DeleteNote(id);
     });
 
-    /// <summary>
-    /// Saves what's typed, then carries on with the open note's ID: straight away, or in server mode once a new
-    /// note's first save is back with it. Nothing is done if another note was opened meanwhile.
-    /// </summary>
+    /// <summary>Saves what's typed, then carries on with the open note's ID.</summary>
     private void FlushThen(Action then)
     {
         Flush();
-        if (_draft.Id is null && _newNote is { } plan && _saves.LastOrDefault(save => save.Id == plan.Key) is { } making)
-        {
-            ThenOnceMade(plan, making, then);
-            return;
-        }
-
         then();
     }
-
-    private async void ThenOnceMade(NewNoteSave plan, BackgroundSave making, Action then)
-    {
-        try
-        {
-            await making.Saving;
-        }
-        catch (Exception)
-        {
-            // Said once the save is marked done, the way any save's problem is.
-        }
-
-        // Marked saved first, since that was waiting on it before this. A first save that failed leaves the note open
-        // with what was typed, its problem said, so it can be tried again rather than the text dropped.
-        if (_newNote == plan && _draft.Id is not null)
-        {
-            then();
-        }
-    }
-
-    /// <summary>A new note's place, once it's read, while nothing has been saved yet: its class title shows as the hint.</summary>
-    private async void TakePlacement(NewNoteSave plan)
-    {
-        var placement = await plan.Placing!.ContinueWith(Placed, TaskScheduler.Default);
-        if (_newNote == plan && _draft.Id is null && !plan.Sent)
-        {
-            _draftPlacement = placement is { Course: not null } ? placement : null;
-            TitleBox.Tag = _draftPlacement?.Title ?? TitleHint;
-        }
-    }
-
-    /// <summary>Where a read said a new note goes, or nowhere in particular if it couldn't be read.</summary>
-    private static NotePlacement? Placed(Task<NotePlacement>? placing) =>
-        placing is { IsCompletedSuccessfully: true } ? placing.Result : null;
 
     private async void DeleteNote(long id)
     {

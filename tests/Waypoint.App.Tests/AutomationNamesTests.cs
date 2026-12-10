@@ -1,7 +1,3 @@
-using System.Net;
-using System.Net.Http;
-using System.Text;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -22,23 +18,14 @@ public sealed class AutomationNamesTests
 {
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 
-    /// <summary>Settings in server mode, so the work-hour rows can be filled without a worker.</summary>
-    private sealed class SettingsServer : HttpMessageHandler
+    /// <summary>Settings with work-hour rows to read out.</summary>
+    private static EmptySettings WithHours() => new()
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            object body = request.RequestUri!.AbsolutePath switch
-            {
-                "/api/settings/weekly" => new[] { new WeeklyHours(DayOfWeek.Monday, new TimeOnly(9, 0), new TimeOnly(17, 0)) },
-                "/api/settings/dates" => new[] { new WorkDate(Today.AddDays(2), new TimeOnly(10, 0), new TimeOnly(14, 0)), new WorkDate(Today.AddDays(3), null, null) },
-                "/api/settings/rate" => new NumberValue(20.00m),
-                "/api/settings/tonight" => new TextValue("Bed by 11:30 PM"),
-                _ => new { },
-            };
-            var json = JsonSerializer.Serialize(body, body.GetType(), RemoteJson.Options);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
-        }
-    }
+        Weekly = [new WeeklyHours(DayOfWeek.Monday, new TimeOnly(9, 0), new TimeOnly(17, 0))],
+        Dates = [new WorkDate(Today.AddDays(2), new TimeOnly(10, 0), new TimeOnly(14, 0)), new WorkDate(Today.AddDays(3), null, null)],
+        Rate = 20.00m,
+        Tonight = "Bed by 11:30 PM",
+    };
 
     /// <summary>Every name in the automation tree under <paramref name="root"/> that reads as code rather than words.</summary>
     private static List<string> CodeNames(UIElement root)
@@ -137,7 +124,7 @@ public sealed class AutomationNamesTests
         Window.GetWindow(notes).Close();
 
         var settings = new SettingsView();
-        settings.Connect(new ServerSettingsData(new ServerClient(new HttpClient(new SettingsServer()) { BaseAddress = new Uri("http://server/") }, "token")), database, null, new BedtimeSettings(), () => [], () => { });
+        settings.Connect(WithHours(), database, null, new BedtimeSettings(), () => [], () => { });
         ui.Host(settings);
         settings.Load();
         ui.Pump();
@@ -205,7 +192,7 @@ public sealed class AutomationNamesTests
         Assert.Equal("What's on your mind?", System.Windows.Automation.AutomationProperties.GetName(UiTest.Named<TextBox>(capture, "Input")));
 
         var settings = new SettingsView();
-        settings.Connect(new ServerSettingsData(new ServerClient(new HttpClient(new SettingsServer()) { BaseAddress = new Uri("http://server/") }, "token")), ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        settings.Connect(WithHours(), ui.Database, null, new BedtimeSettings(), () => [], () => { });
         ui.Host(settings);
         settings.Load();
         ui.Pump();

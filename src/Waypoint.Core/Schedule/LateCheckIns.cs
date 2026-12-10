@@ -3,8 +3,8 @@ using System.Globalization;
 namespace Waypoint.Core.Schedule;
 
 /// <summary>
-/// How long since the last keyboard or mouse input anywhere on the PC. Null when there's no reading, such as on a
-/// server that hasn't heard from the PC yet. Nothing else about how the PC is used is seen or kept.
+/// How long since the last keyboard or mouse input anywhere on the PC. Null when there's no reading. Nothing else
+/// about how the PC is used is seen or kept.
 /// </summary>
 public interface IUserIdle
 {
@@ -41,13 +41,10 @@ public sealed class LateCheckIns(BedtimeSchedule schedule, ILateCheckInLog log, 
 
     /// <summary>
     /// With no reading, the PC counts as gone for the night once this long has passed since the last input a reading
-    /// showed, or since readings were first missed. It's the same as a real idle reading, so a short gap in the
-    /// server's reports, such as waiting on the first one or after a restart, only sends nothing for now.
+    /// showed, or since readings were first missed. It's the same as a real idle reading, so a short gap in readings
+    /// only sends nothing for now.
     /// </summary>
     public static readonly TimeSpan UnknownFor = InUseWithin;
-
-    /// <summary>How early the PC starts reporting to the server, so the server has a reading by bedtime.</summary>
-    public static readonly TimeSpan ReportLead = TimeSpan.FromMinutes(5);
 
     /// <summary>The picks Stop at offers, counted from when it's pressed.</summary>
     public static readonly int[] StopAtMinutes = [15, 30, 45, 60];

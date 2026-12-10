@@ -7,7 +7,7 @@ using Waypoint.Core.Ai;
 
 namespace Waypoint.Core.Notes;
 
-/// <summary>What the notes folder sync reads and changes. The database has these, and so does the server.</summary>
+/// <summary>What the notes folder sync reads and changes. The database has these.</summary>
 public interface INoteFileStore
 {
     IReadOnlyList<NoteFileState> GetNoteFileStates();
@@ -69,9 +69,8 @@ public interface INoteFileStore
 }
 
 /// <summary>
-/// Everything the Notes page and the recording queue read and change. Local mode passes straight to this PC's
-/// database and runs Haiku here. Server mode sends the same calls to the server, which keeps the notes and runs
-/// Haiku there, so the page works the same either way.
+/// Everything the Notes page and the recording queue read and change. The one in use passes straight to this PC's
+/// database and runs Haiku here.
 /// </summary>
 public interface INotesData : INoteFileStore, IPreferences
 {
@@ -187,8 +186,7 @@ public interface INotesData : INoteFileStore, IPreferences
 }
 
 /// <summary>
-/// Today's behavior: every call goes to the database on this PC, and notes are written here with Haiku. The server
-/// runs this same class against its own database, so both ends follow the same rules.
+/// Today's behavior: every call goes to the database on this PC, and notes are written here with Haiku.
 /// </summary>
 public sealed class LocalNotesData(WaypointDatabase database, NoteMaker? maker = null, IAiRunner? studyRunner = null) : INotesData
 {
@@ -318,14 +316,14 @@ public sealed class LocalNotesData(WaypointDatabase database, NoteMaker? maker =
     public StartedNote AttachTranscript(long noteId, string recordingName, string transcript, string? timestampsJson, DateTime now, string? keptAudioPath = null, string? onceKey = null) =>
         Maker.AttachTranscript(noteId, recordingName, transcript, timestampsJson, now, keptAudioPath, onceKey);
 
-    /// <summary>The server's version, kept once however many times a PC sends it with the same id.</summary>
+    /// <summary>Kept once however many times it's sent with the same id.</summary>
     public StartedNote AttachTranscriptOnce(long noteId, string recordingName, string transcript, string? timestampsJson, DateTime now, string? clientId) =>
         Maker.AttachTranscript(noteId, recordingName, transcript, timestampsJson, now, null, clientId);
 
     public Task<NoteWriteOutcome> WriteNotesAsync(long noteId, string? request, bool replaceEdits, DateTime now, CancellationToken cancellationToken = default) =>
         Maker.WriteAsync(noteId, request, replaceEdits, now, cancellationToken);
 
-    /// <summary>The server's version, with the moments marked while recording sent from the PC that recorded them.</summary>
+    /// <summary>The same, with the moments marked while recording.</summary>
     public Task<NoteWriteOutcome> WriteNotesAsync(long noteId, string? request, bool replaceEdits, DateTime now, IReadOnlyList<RecordingMark>? marks, CancellationToken cancellationToken = default) =>
         Maker.WriteAsync(noteId, request, replaceEdits, now, cancellationToken, marks);
 

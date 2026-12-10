@@ -4,7 +4,7 @@ namespace Waypoint.Core.Background;
 
 /// <summary>
 /// Runs work one piece at a time, in the order it was handed in, off the caller's thread. Discord's events and the
-/// server's background work go through this, so a message closed and then reopened is saved in that order.
+/// background work go through this, so a message closed and then reopened is saved in that order.
 /// A failure is passed to the failure callback and the next piece still runs.
 /// </summary>
 /// <remarks>

@@ -36,7 +36,6 @@ internal sealed class ProtectedTokenStore(string path) : ITokenStore
 
 /// <summary>
 /// Encryption to this Windows user with DPAPI, as the sign-ins are kept: only this user on this PC can read it back.
-/// Also used for the server's last answers in server-reads.json.
 /// </summary>
 internal sealed class UserProtection : IFileProtection
 {

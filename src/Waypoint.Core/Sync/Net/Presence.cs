@@ -44,15 +44,3 @@ public interface IPresence
 
     ReminderState StateOf(RingReminder reminder);
 }
-
-/// <summary>No one is ever at it: for a host with no screen, such as the server, where the phone always rings.</summary>
-public sealed class NobodyPresence : IPresence
-{
-    public PresenceReading Read() => new(long.MaxValue / 2, Locked: true, []);
-
-    public void Show(IReadOnlyList<RingRequest> reminders)
-    {
-    }
-
-    public ReminderState StateOf(RingReminder reminder) => ReminderState.NotShowing;
-}

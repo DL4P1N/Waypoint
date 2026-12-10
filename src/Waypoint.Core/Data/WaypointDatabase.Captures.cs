@@ -19,26 +19,6 @@ public sealed partial class WaypointDatabase
         return (long)command.ExecuteScalar()!;
     }
 
-    /// <summary>
-    /// A capture sent from the PC under its own ID. The ID is kept with it, so the PC sending it again, even after
-    /// a restart, saves nothing more. Null when it was already saved.
-    /// </summary>
-    public long? AddSentCapture(string clientId, string text, DateTimeOffset? createdAt, string? fileName)
-    {
-        using var lease = ConnectForWrite(out var connection);
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT OR IGNORE INTO captures (text, created_at, origin, file_name, client_id)
-            VALUES ($text, $createdAt, $origin, $fileName, $clientId) RETURNING id
-            """;
-        command.Parameters.AddWithValue("$fileName", (object?)fileName ?? DBNull.Value);
-        command.Parameters.AddWithValue("$origin", CaptureOrigin.App.ToString());
-        command.Parameters.AddWithValue("$text", text);
-        command.Parameters.AddWithValue("$createdAt", (createdAt?.ToLocalTime() ?? DateTimeOffset.Now).ToString("O", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$clientId", clientId);
-        return command.ExecuteScalar() is long id ? id : null;
-    }
-
     public IReadOnlyList<PendingCapture> GetPendingCaptures()
     {
         using var lease = Connect(out var connection);

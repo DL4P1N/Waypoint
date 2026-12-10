@@ -45,7 +45,7 @@ public partial class AddItemWindow : Window
     {
     }
 
-    /// <summary>The same form with a save that may be on its way to the server for a moment. See <see cref="FormSaving"/>.</summary>
+    /// <summary>The same form with a save that may take a moment. See <see cref="FormSaving"/>.</summary>
     public static AddItemWindow Saving(Window owner, ItemKind kind, DateOnly today, IReadOnlyList<FormPlace> places, FormPlace? place, Func<HandAddedItem, Task<string?>> add) =>
         new(owner, kind, today, places, place, add);
 

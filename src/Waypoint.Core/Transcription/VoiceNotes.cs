@@ -25,8 +25,8 @@ public enum VoiceOutcome
 public sealed record VoiceText(VoiceOutcome Outcome, string Text = "", TimeSpan Length = default);
 
 /// <summary>
-/// Turns a short voice note into text on this machine. The PC uses <see cref="WhisperVoiceTranscriber"/>. A host
-/// without one, such as the server, holds voice notes instead. Tests use a fake, so Whisper never runs there.
+/// Turns a short voice note into text on this machine. The PC uses <see cref="WhisperVoiceTranscriber"/>. Without
+/// one, voice notes are held instead. Tests use a fake, so Whisper never runs there.
 /// </summary>
 public interface IVoiceTranscriber
 {

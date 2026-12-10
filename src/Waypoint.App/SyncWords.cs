@@ -9,7 +9,6 @@ namespace Waypoint.App;
 internal static class SyncWords
 {
     public const string Off = "Sync is off. Waypoint keeps everything on this PC.";
-    public const string ServerMode = "Sync with a phone isn't available in server mode. It works when this PC keeps its own data.";
     public const string NoPhone = "Sync is on, but no phone is paired now. Pair a phone to sync with it.";
     public const string Trial = "This is a trial copy, so it doesn't listen for your phone. Pairing works in the installed Waypoint.";
     public const string GettingReady = "Getting ready to sync...";
@@ -32,7 +31,7 @@ internal static class SyncWords
     public const string AlsoDiscord = "Also send reminders to Discord";
 
     public const string StartOverQuestion = "Start over?";
-    public const string StartOverDetail = "Every paired phone and server stops syncing until you pair it again. Nothing is deleted.";
+    public const string StartOverDetail = "Every paired phone stops syncing until you pair it again. Nothing is deleted.";
 
     /// <summary>"Paired with Pixel. ..." for one phone, or both names for more.</summary>
     public static string Paired(IReadOnlyList<string> names) => names.Count switch

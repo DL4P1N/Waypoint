@@ -27,19 +27,12 @@ public partial class App
     private DispatcherTimer? _answeredCheck;
 
     /// <summary>
-    /// Sets sync up at startup. In server mode the PC has no data of its own, so the section only says sync isn't
-    /// available. A trial run opens it to show the page, but never listens or advertises.
+    /// Sets sync up at startup. A trial run opens it to show the page, but never listens or advertises.
     /// </summary>
     private void StartPhoneSync(string dataDirectory)
     {
         _presence = new PcPresence(PcIdle) { ShowCards = requests => Dispatcher.BeginInvoke(() => Guarded(() => ShowRingCards(requests))) };
         _openCards = new OpenReminderCards(_database, _presence, () => _phoneSync?.IsOn == true, () => _phoneSync?.HasPhone == true);
-        if (_server is not null)
-        {
-            _itemsWindow.ConnectSync(null, onServer: true, () => _worker.Schedule);
-            return;
-        }
-
         var advertiser = Trial.Listens ? (ISyncAdvertiser)new DnsServiceAdvertiser(LogText) : new SilentAdvertiser();
         _phoneSync = new PcSync(dataDirectory, _database, Trial.Listens, _presence, advertiser, action => Dispatcher.BeginInvoke(() => Guarded(action)), LogText);
         _phoneSync.Merged += OnSyncMerged;
@@ -55,7 +48,7 @@ public partial class App
             LogError(exception);
         }
 
-        _itemsWindow.ConnectSync(_phoneSync, onServer: false, () => _worker.Schedule);
+        _itemsWindow.ConnectSync(_phoneSync, () => _worker.Schedule);
     }
 
     /// <summary>Stops listening, for a restore or closing.</summary>

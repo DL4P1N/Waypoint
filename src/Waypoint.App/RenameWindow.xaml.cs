@@ -25,20 +25,6 @@ public partial class RenameWindow : Window
         };
     }
 
-    /// <summary>
-    /// For "Pair with server..." in the tray menu. Its window, box, and button each say what they're for, so a screen
-    /// reader or UI Automation finds it as the pairing form rather than another Rename.
-    /// </summary>
-    public static RenameWindow ForPairing(Window owner)
-    {
-        var form = new RenameWindow(owner, "", "Pair", "The token the server showed when it first started", "Pair with server");
-        AutomationProperties.SetName(form.NameBox, "Server token");
-        AutomationProperties.SetAutomationId(form.NameBox, "PairToken");
-        AutomationProperties.SetAutomationId(form, "PairWithServer");
-        form.EmptyProblem = "Paste the server's token first.";
-        return form;
-    }
-
     public string NewName => NameBox.Text.Trim();
 
     /// <summary>

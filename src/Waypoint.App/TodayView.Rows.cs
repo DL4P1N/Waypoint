@@ -55,8 +55,7 @@ public partial class TodayView
             }
         }
 
-        // While the server is away nothing was saved and the bar says so. The rows are built again below from what
-        // was kept, so the box goes back to how it was.
+        // If nothing was saved the bar says so. The rows are built again below, so the box goes back to how it was.
         if (saved)
         {
             Bar.Forget(About(item));
@@ -89,33 +88,9 @@ public partial class TodayView
     /// <summary>What the bar says when a row's box is checked, with Undo beside it.</summary>
     internal static string DoneMessage(string title) => $"Marked {title} done";
 
-    /// <summary>
-    /// Runs a change after the page's earlier ones. If the server is away, busy, turns it down, or is too slow to
-    /// answer, the bar says so, the rows are read and drawn again so they show what was really kept, and Ok is false.
-    /// A slow answer may still have gone through, which its message says rather than that nothing was saved.
-    /// </summary>
-    private async System.Threading.Tasks.Task<(bool Ok, T Result)> Try<T>(Func<T> change, string what)
-    {
-        try
-        {
-            return (true, await Work.Run(change, what));
-        }
-        catch (ServerUnavailableException away)
-        {
-            Bar.Show(PageMessages.CantChange(away));
-        }
-        catch (ServerTimedOutException slow)
-        {
-            Bar.Show(slow.Message);
-        }
-        catch (Exception problem) when (problem is ServerBusyException or ServerRefusedException)
-        {
-            Bar.Show($"{problem.Message} Nothing was changed.");
-        }
-
-        Redraw();
-        return (false, default!);
-    }
+    /// <summary>Runs a change. Ok is true once it's made.</summary>
+    private async System.Threading.Tasks.Task<(bool Ok, T Result)> Try<T>(Func<T> change, string what) =>
+        (true, await Work.Run(change, what));
 
     /// <summary>Reads the rows again and draws them, after a change that may not have been kept.</summary>
     private void Redraw() => Work.ShowAfterChanges(nameof(Redraw), () =>
@@ -156,9 +131,8 @@ public partial class TodayView
     /// <summary>A row's menu, also used by the week view's blocks so both act the same way.</summary>
     private async void OpenItemMenu(FrameworkElement box, PlacementMode placement, StoredItem item)
     {
-        // Only a calendar item can have been moved from its feed date, and that's asked of the server, so in server
-        // mode its menu opens once the answer comes, unless another menu was asked for meanwhile.
-        // On this PC's database the answer is there at once, and the menu opens on the row as before.
+        // Only a calendar item can have been moved from its feed date, so only it is asked. The answer is there at
+        // once, and the menu opens on the row.
         var asked = ++_menusAsked;
         var reading = item.Source == ItemSource.Calendar ? Work.Read(() => _database.IsMovedFromFeed(item)) : System.Threading.Tasks.Task.FromResult(false);
         var waited = !reading.IsCompleted;
@@ -203,15 +177,8 @@ public partial class TodayView
 
         return [new RowMenuEntry(FeedbackMenuLabel, async () =>
         {
-            try
-            {
-                var reference = ItemRef.Format(item);
-                RowFeedback.Open(await Work.Run(() => feedback.AddFeedback(Feedback.Row, reference, DateTime.Now)), item.Title);
-            }
-            catch (Exception exception) when (exception is ServerUnavailableException or ServerTimedOutException or InvalidOperationException)
-            {
-                _reply("Couldn't keep that while the server can't be reached.");
-            }
+            var reference = ItemRef.Format(item);
+            RowFeedback.Open(await Work.Run(() => feedback.AddFeedback(Feedback.Row, reference, DateTime.Now)), item.Title);
         })];
     }
 
@@ -367,7 +334,7 @@ public partial class TodayView
     private readonly HashSet<string> _deleting = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Rows deleted but still on screen until the list is next built, which in server mode waits for the server. Kept
+    /// Rows deleted but still on screen until the list is next built. Kept
     /// so their Delete isn't run again on what's now a stale row, which would replace the first Undo.
     /// </summary>
     private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);

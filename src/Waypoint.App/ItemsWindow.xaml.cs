@@ -40,8 +40,6 @@ public partial class ItemsWindow : Window
     private Page _page;
     private bool _choosingPage;
     private bool _draftsDiscarded;
-    private Action? _openKept;
-    private Action? _dismissKept;
     private string? _noticeKey;
     private string? _choice;
     private string? _dismissedNotice;
@@ -78,14 +76,12 @@ public partial class ItemsWindow : Window
     }
 
     /// <summary>
-    /// <paramref name="toDo"/> is the server in server mode. Then To do and Ask use it, Budget and the cards above
-    /// Ask use <paramref name="budget"/> and <paramref name="sessions"/>, History uses <paramref name="history"/>,
-    /// and Settings uses the server's settings, so every page works the same in both modes. <paramref name="notes"/>
-    /// and <paramref name="lists"/> are the Notes page's data, since the lists sit in its column, the server's in
-    /// server mode.
+    /// Each page's data is this PC's database unless given. To do and Ask use <paramref name="toDo"/>, Budget and the
+    /// cards above Ask use <paramref name="budget"/> and <paramref name="sessions"/>, and History uses
+    /// <paramref name="history"/>. <paramref name="notes"/> and <paramref name="lists"/> are the Notes page's data,
+    /// since the lists sit in its column.
     /// </summary>
-    /// <param name="server">The server in server mode, so clicks and page switches don't wait on it. See <see cref="PageWork"/>.</param>
-    public ItemsWindow(WaypointDatabase database, Action<string> submitted, Action importCsv, Action<string[]> filesDropped, IToDoData? toDo = null, IBudgetData? budget = null, ISessionData? sessions = null, IListsData? lists = null, IHistoryData? history = null, INotesData? notes = null, IFeedbackData? feedback = null, ServerClient? server = null)
+    public ItemsWindow(WaypointDatabase database, Action<string> submitted, Action importCsv, Action<string[]> filesDropped, IToDoData? toDo = null, IBudgetData? budget = null, ISessionData? sessions = null, IListsData? lists = null, IHistoryData? history = null, INotesData? notes = null, IFeedbackData? feedback = null)
     {
         _localSessions = sessions is null;
         _sessions = sessions ?? new LocalSessionData(database);
@@ -102,12 +98,10 @@ public partial class ItemsWindow : Window
         }
 
         RestorePlace();
-        TodayPage.Work = PageWorkFor(server);
-        NotesPage.Work = PageWorkFor(server);
-        SettingsPage.Work = PageWorkFor(server);
-        _askWork = PageWorkFor(server);
-        PageWork.SavingChanged += ShowSaving;
-        Closed += (_, _) => PageWork.SavingChanged -= ShowSaving;
+        TodayPage.Work = PageWork.Local;
+        NotesPage.Work = PageWork.Local;
+        SettingsPage.Work = PageWork.Local;
+        _askWork = PageWork.Local;
         Chat.ItemsSource = _chat;
         Examples.ItemsSource = AskExamples;
         toDo ??= new LocalToDoData(database);
@@ -115,7 +109,7 @@ public partial class ItemsWindow : Window
         _feedback = feedback ?? new LocalFeedbackData(database);
         TodayPage.FeedbackData = _feedback;
         SettingsPage.FeedbackData = _feedback;
-        // What the card was about is taken as it's pressed, since in server mode it's kept after the card may have moved on.
+        // What the card was about is taken as it's pressed, so it's kept after the card may have moved on.
         SessionFeedback.Keeping = () =>
         {
             var (feedback, reference, at) = (_feedback, _session?.TaskRef, DateTime.Now);
@@ -175,9 +169,9 @@ public partial class ItemsWindow : Window
             ShowReply(text);
             OnDataChanged();
         };
-        MoneyPage.Work = PageWorkFor(server);
+        MoneyPage.Work = PageWork.Local;
         MoneyPage.Connect(budget, importCsv);
-        HistoryPage.Work = PageWorkFor(server);
+        HistoryPage.Work = PageWork.Local;
         HistoryPage.Connect(history, () => TodayPage.Work.Show(() => TodayPage.Refresh(_tonight)));
         FindPage.Connect(new FindSources(toDo, lists, notes, history, budget));
         FindPage.Chosen += ShowFound;
@@ -195,17 +189,8 @@ public partial class ItemsWindow : Window
     private const string OldListsPage = "Lists";
 
     /// <summary>The list the old Lists page had open, or Shopping when it can't be told.</summary>
-    private static string OldOpenList(IListsData lists)
-    {
-        try
-        {
-            return lists.GetPreference("lists_open") is { Length: > 0 } open ? open : WaypointDatabase.ShoppingList;
-        }
-        catch (Waypoint.Core.Remote.ServerUnavailableException)
-        {
-            return WaypointDatabase.ShoppingList;
-        }
-    }
+    private static string OldOpenList(IListsData lists) =>
+        lists.GetPreference("lists_open") is { Length: > 0 } open ? open : WaypointDatabase.ShoppingList;
 
     private enum Page
     {
@@ -228,7 +213,7 @@ public partial class ItemsWindow : Window
         TodayPage.Bedtime = bedtime;
         if (_localSessions)
         {
-            // Tonight's card checks steps against the running schedule. In server mode the server's decides.
+            // Tonight's card checks steps against the running schedule.
             _sessions = new LocalSessionData(_database, bedtime);
             TodayPage.Sessions = _sessions;
         }
@@ -238,15 +223,15 @@ public partial class ItemsWindow : Window
 
     public void ConnectNotesFolder(Func<string> current, Action<string> move) => SettingsPage.ConnectNotesFolder(current, move);
 
-    /// <summary>Bank sync for Settings, Budget, or null in server mode, where it says it needs this PC's own data.</summary>
+    /// <summary>Bank sync for Settings, Budget.</summary>
     public void ConnectBankSync(Waypoint.Core.Budget.Teller.TellerSync? sync) => SettingsPage.ConnectBankSync(sync);
 
-    /// <summary>Settings, Sync: this PC's sync with a phone, or null in server mode, where it says sync isn't available.</summary>
-    internal void ConnectSync(PcSync? sync, bool onServer, Func<Waypoint.Core.Schedule.ClassSchedule> classesInUse) =>
-        SettingsPage.ConnectSync(sync, onServer, classesInUse);
+    /// <summary>Settings, Sync: this PC's sync with a phone.</summary>
+    internal void ConnectSync(PcSync sync, Func<Waypoint.Core.Schedule.ClassSchedule> classesInUse) =>
+        SettingsPage.ConnectSync(sync, classesInUse);
 
-    /// <summary>Settings, AI: this PC's setup, or null in server mode, where AI is set up on the server.</summary>
-    public void ConnectAi(Waypoint.Core.Ai.AiSetup? setup, bool onServer) => SettingsPage.ConnectAi(setup, onServer);
+    /// <summary>Settings, AI: this PC's setup.</summary>
+    public void ConnectAi(Waypoint.Core.Ai.AiSetup setup) => SettingsPage.ConnectAi(setup);
 
     /// <summary>For the cards above Ask, which read the session after a page changed something.</summary>
     private readonly PageWork _askWork;
@@ -297,53 +282,9 @@ public partial class ItemsWindow : Window
         }
     }
 
-    /// <summary>Shows the running class schedule again after it changed in place, such as from the server.</summary>
+    /// <summary>Shows the running class schedule again after it changed in place.</summary>
     public void ClassesChanged() => TodayPage.Classes = TodayPage.Classes;
 
-    private readonly List<PageWork> _works = [];
-
-    private PageWork PageWorkFor(ServerClient? server)
-    {
-        if (server is null)
-        {
-            return PageWork.Local;
-        }
-
-        var work = new PageWork(server);
-        _works.Add(work);
-        return work;
-    }
-
-    /// <summary>
-    /// For closing: waits up to <paramref name="limit"/> in all for changes still on their way to the server, and
-    /// returns those that didn't finish.
-    /// </summary>
-    public IReadOnlyList<string> FinishWork(TimeSpan limit) => PageWork.FinishAll(_works, limit);
-
-    /// <summary>A quiet Saving... under the date while a change is on its way to a slow server, after a moment so a quick one shows nothing.</summary>
-    private void ShowSaving()
-    {
-        if (!PageWork.Saving)
-        {
-            _savingDelay?.Stop();
-            SavingLabel.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        if (_savingDelay is null)
-        {
-            _savingDelay = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-            _savingDelay.Tick += (_, _) =>
-            {
-                _savingDelay.Stop();
-                SavingLabel.Visibility = PageWork.Saving ? Visibility.Visible : Visibility.Collapsed;
-            };
-        }
-
-        _savingDelay.Start();
-    }
-
-    private System.Windows.Threading.DispatcherTimer? _savingDelay;
 
     /// <summary>Saves anything half typed, for when the window closes or the app exits.</summary>
     public void SaveDrafts()
@@ -524,9 +465,8 @@ public partial class ItemsWindow : Window
     private bool? _refreshWhenShown;
 
     /// <summary>
-    /// Only the page on screen refreshes. The others catch up when they're opened. A refresh every so often leaves a
-    /// page alone while a change from it is still on its way, so it can't show what was there before the change.
-    /// Nothing refreshes while the window is hidden, as nothing's on screen, and the page refreshes once it's shown.
+    /// Only the page on screen refreshes. The others catch up when they're opened. Nothing refreshes while the window
+    /// is hidden, as nothing's on screen, and the page refreshes once it's shown.
     /// </summary>
     private void RefreshPage(bool every = false)
     {
@@ -539,39 +479,19 @@ public partial class ItemsWindow : Window
         switch (_page)
         {
             case Page.ToDo:
-                if (!every || !TodayPage.Work.IsBusy)
-                {
-                    TodayPage.Work.Show(() => TodayPage.Refresh(_tonight));
-                }
-
+                TodayPage.Work.Show(() => TodayPage.Refresh(_tonight));
                 break;
             case Page.Notes:
-                if (!every || !NotesPage.Work.IsBusy)
-                {
-                    NotesPage.Work.Show(() => NotesPage.Refresh(), () => NotesPage.Refresh());
-                }
-
+                NotesPage.Work.Show(() => NotesPage.Refresh());
                 break;
             case Page.Budget:
-                if (!every || !MoneyPage.Work.IsBusy)
-                {
-                    MoneyPage.Work.Show(MoneyPage.Refresh);
-                }
-
+                MoneyPage.Work.Show(MoneyPage.Refresh);
                 break;
             case Page.Settings:
-                if (!every || !SettingsPage.Work.IsBusy)
-                {
-                    SettingsPage.Work.Show(SettingsPage.Refresh);
-                }
-
+                SettingsPage.Work.Show(SettingsPage.Refresh);
                 break;
             default:
-                if (!every || !HistoryPage.Work.IsBusy)
-                {
-                    HistoryPage.Work.Show(HistoryPage.Refresh);
-                }
-
+                HistoryPage.Work.Show(HistoryPage.Refresh);
                 break;
         }
     }
@@ -927,10 +847,6 @@ public partial class ItemsWindow : Window
         }
     }
 
-    private void OnStatusOpenClicked(object sender, RoutedEventArgs e) => _openKept?.Invoke();
-
-    private void OnStatusDismissClicked(object sender, RoutedEventArgs e) => _dismissKept?.Invoke();
-
     private void OnChatLinkClicked(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is ChatLink link)
@@ -972,13 +888,9 @@ public partial class ItemsWindow : Window
             ? Descendants(shown).OfType<TextBox>().FirstOrDefault(box => box.Name == "RowText")
             : null;
 
-    /// <param name="openKept">Shows what the server couldn't save, when there's any, through an Open link beside the status.</param>
-    public void Refresh(int pending, string? sortError, string? calendarError, string? nudgeError, string? discordError, ClassOccurrence? nextClass, BedtimeStatus? tonight = null, string? serverProblem = null, Action? openKept = null, Action? dismissKept = null)
+    /// <param name="notice">Shown first on the status line, such as which PC is using Discord.</param>
+    public void Refresh(int pending, string? sortError, string? calendarError, string? nudgeError, string? discordError, ClassOccurrence? nextClass, BedtimeStatus? tonight = null, string? notice = null)
     {
-        _openKept = openKept;
-        _dismissKept = dismissKept;
-        StatusOpen.Visibility = openKept is null ? Visibility.Collapsed : Visibility.Visible;
-        StatusDismiss.Visibility = dismissKept is null ? Visibility.Collapsed : Visibility.Visible;
         TodayLabel.Text = DateTime.Now.ToString("dddd, MMMM d", CultureInfo.InvariantCulture);
         ShowNextClass(nextClass);
         _tonight = tonight;
@@ -990,7 +902,7 @@ public partial class ItemsWindow : Window
 
         var messages = new[]
         {
-            serverProblem,
+            notice,
             // Plain words only. What went wrong is under Connections on Settings, and in errors.log.
             calendarError is not null ? "Couldn't update the calendar, so it may be out of date. It tries again every hour, and Settings shows more under Connections." : null,
             nudgeError is not null ? "Couldn't plan assignment reminders yet. Waypoint will try again on its own." : null,
@@ -1087,7 +999,7 @@ public partial class ItemsWindow : Window
 
     private void ShowSession()
     {
-        // Its buttons are typed words, so in server mode they go to the server like anything typed in Ask.
+        // Its buttons are typed words, handled like anything typed in Ask.
         var before = _session;
         _session = _sessions.GetActiveSession(DateTime.Now);
         if (_session?.Action != before?.Action || _session?.Id != before?.Id)
@@ -1137,8 +1049,7 @@ public partial class ItemsWindow : Window
     }
 
     /// <summary>
-    /// Ends the session through the same call as "cancel" in Ask, without going through sorting. In server mode it's
-    /// sent off the window's thread, and End can't be pressed again until it's back.
+    /// Ends the session through the same call as "cancel" in Ask, without going through sorting.
     /// </summary>
     private async void OnSessionEndClicked(object sender, RoutedEventArgs e)
     {
@@ -1173,7 +1084,6 @@ public partial class ItemsWindow : Window
     /// </summary>
     public void BringBackHeld()
     {
-        // In server mode it's taken off the window's thread, once at a time, and shown when it's back.
         if (_afterThis is null && !_takingHeld)
         {
             System.Threading.Tasks.Task<StoredItem?> taking;

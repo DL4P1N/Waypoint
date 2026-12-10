@@ -83,11 +83,6 @@ public sealed class AppClosingTests : IDisposable
         new AppClosing
         {
             Closing = closingSaid,
-            FinishPageWork = _ =>
-            {
-                Did("page work");
-                return [];
-            },
             SaveDrafts = () =>
             {
                 _database.SetPreference("made_up_draft", "Half typed made up note");
@@ -113,7 +108,7 @@ public sealed class AppClosingTests : IDisposable
         Assert.True(letGo.Wait(TimeSpan.FromSeconds(30)));
         Assert.Empty(problems);
         Assert.Equal("Half typed made up note", _database.GetPreference("made_up_draft"));
-        Assert.Equal(["page work", "drafts saved", "place saved", "intake stopped", "round let go", "released", "closing done"], steps);
+        Assert.Equal(["drafts saved", "place saved", "intake stopped", "round let go", "released", "closing done"], steps);
         ui.Pump();
     });
 

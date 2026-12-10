@@ -12,7 +12,7 @@ public sealed record AiFeatureChoice(AiFeature Feature, string Name, string Send
 
 /// <summary>
 /// What Settings > AI offers and says: the providers, the presets, the feature ticks and what each sends. Kept here,
-/// apart from the page, so the words can be checked in tests and used again by the server's page.
+/// apart from the page, so the words can be checked in tests.
 /// </summary>
 public static class AiChoices
 {

@@ -169,8 +169,8 @@ public partial class NotesView
     }
 
     /// <summary>
-    /// The editor is read only while a note's notes are written, so nothing typed is waiting to be saved here. In
-    /// server mode it's read after anything saved ahead of it, and opened again unless something was typed meanwhile.
+    /// The editor is read only while a note's notes are written, so nothing typed is waiting to be saved here. It's
+    /// read after anything saved ahead of it, and opened again unless something was typed meanwhile.
     /// </summary>
     private async void ReloadIfOpen(long noteId)
     {
@@ -188,37 +188,12 @@ public partial class NotesView
         var stored = await Work.Read(() => _notes.GetNote(noteId));
         if (stored is not null && _draft.Id == noteId && _draft.Title == title && _draft.Body == body)
         {
-            Open(WithPendingSave(stored), keepMode: true);
+            Open(stored, keepMode: true);
         }
     }
 
-    /// <summary>
-    /// The status line, the change box, the suggestions, and Sources for the open note. In server mode, outside a
-    /// drawing of the page, they're drawn at once from what was kept and again once read, if the note is still open.
-    /// </summary>
-    private void ShowNoteExtras() => ShowForOpenNote(DrawNoteExtras);
-
-    /// <summary>
-    /// Draws something of the open note's. Inside a drawing of the page, or on this PC, that's now. Otherwise in server
-    /// mode it's drawn from kept reads and again after a read, and that later drawing is dropped if another note opened.
-    /// </summary>
-    private void ShowForOpenNote(Action draw)
-    {
-        if (Work.RunsNow || Work.Drawing)
-        {
-            draw();
-            return;
-        }
-
-        var id = _draft.Id;
-        Work.Show(() =>
-        {
-            if (_draft.Id == id)
-            {
-                draw();
-            }
-        });
-    }
+    /// <summary>The status line, the change box, the suggestions, and Sources for the open note.</summary>
+    private void ShowNoteExtras() => DrawNoteExtras();
 
     private void DrawNoteExtras()
     {
@@ -272,8 +247,8 @@ public partial class NotesView
         ShowNoteActions(noteId);
     }
 
-    /// <summary>Cheap enough to run every second while notes are written, so the waiting time shows. Read like the extras in server mode.</summary>
-    private void ShowStatus() => ShowForOpenNote(DrawStatus);
+    /// <summary>Cheap enough to run every second while notes are written, so the waiting time shows.</summary>
+    private void ShowStatus() => DrawStatus();
 
     private void DrawStatus()
     {

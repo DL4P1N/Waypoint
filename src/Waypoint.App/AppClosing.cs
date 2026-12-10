@@ -17,20 +17,11 @@ internal sealed class AppClosing
     /// <summary>Set first, so install.ps1 waits for the rest rather than stopping this copy partway through saving.</summary>
     public EventWaitHandle? Closing { get; init; }
 
-    /// <summary>Waits up to the limit for changes on their way to the server, and gives those that didn't finish.</summary>
-    public Func<TimeSpan, IReadOnlyList<string>>? FinishPageWork { get; init; }
-
-    /// <summary>How long closing waits for changes still on their way to the server.</summary>
-    public TimeSpan PageWorkLimit { get; init; }
-
     public Action? SaveDrafts { get; init; }
 
     public Action? SavePlace { get; init; }
 
     public Action? FinishNoteSync { get; init; }
-
-    /// <summary>The pages' saved view waits a moment after each change before it's written, so what's left is written now.</summary>
-    public Action? FlushSavedReads { get; init; }
 
     /// <summary>Finishes the file, so what was recorded is offered as notes next start.</summary>
     public Action? FinishRecording { get; init; }
@@ -78,19 +69,9 @@ internal sealed class AppClosing
 
         Step(() => Closing?.Set());
 
-        // Changes still on their way to the server go first, within a time limit, and any left are noted in the log.
-        Step(() =>
-        {
-            if (FinishPageWork?.Invoke(PageWorkLimit) is { Count: > 0 } left)
-            {
-                LogText($"Closed with {left.Count} {(left.Count == 1 ? "change" : "changes")} still on the way to the server: {string.Join(", ", left)}");
-            }
-        });
-
         Step(() => SaveDrafts?.Invoke());
         Step(() => SavePlace?.Invoke());
         Step(() => FinishNoteSync?.Invoke());
-        Step(() => FlushSavedReads?.Invoke());
         Step(() => FinishRecording?.Invoke());
 
         // A capture or press read just before closing is still saved, within a few seconds. Off this thread, so

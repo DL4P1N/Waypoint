@@ -6,17 +6,16 @@ namespace Waypoint.Core.Notes;
 /// <summary>
 /// One recording on a note. KeptPath is the copy in <c>&lt;data&gt;\audio\</c> when the audio was kept and the file
 /// is still there. OriginalPath is the file it was imported from, when that's still on the PC, so the audio can be
-/// kept later. Lines are the transcript's lines with times, empty when whisper wrote none. OnServer is true in
-/// server mode when the server has the audio, so it can be fetched to this PC.
+/// kept later. Lines are the transcript's lines with times, empty when whisper wrote none.
 /// </summary>
-public sealed record NoteRecording(long SourceId, string Name, string? KeptPath, string? OriginalPath, IReadOnlyList<TranscriptLine> Lines, bool OnServer = false)
+public sealed record NoteRecording(long SourceId, string Name, string? KeptPath, string? OriginalPath, IReadOnlyList<TranscriptLine> Lines)
 {
     public bool IsKept => KeptPath is not null;
 
-    public bool CanKeep => !IsKept && (OriginalPath is not null || OnServer);
+    public bool CanKeep => !IsKept && OriginalPath is not null;
 }
 
-/// <summary>Keeping and deleting a note's audio, on this PC alone or with the server.</summary>
+/// <summary>Keeping and deleting a note's audio on this PC.</summary>
 public interface INoteAudio
 {
     IReadOnlyList<NoteRecording> For(long noteId);

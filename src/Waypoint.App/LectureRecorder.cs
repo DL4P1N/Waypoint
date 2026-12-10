@@ -251,7 +251,7 @@ public sealed class LectureRecorder : IDisposable
 
         try
         {
-            // Its note is made on the server in server mode, so that's sent in the Notes page's order, off the window's thread.
+            // Its note is made through the Notes page's work, so it follows that page's other changes.
             var job = await _window.NotesPage.Work.Run(() => _core.HandOff(recording with { KeepAudio = keep }, _queue));
             _window.ShowNotes();
             _window.NotesPage.ShowRecordedNote(job.NoteId);

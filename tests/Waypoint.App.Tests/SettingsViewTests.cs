@@ -37,18 +37,10 @@ public sealed class SettingsViewTests
         Assert.StartsWith("Not set up.", rows[0].State);
     }
 
-    /// <summary>A server that's away, so only what this PC keeps can change.</summary>
-    private sealed class AwayServer : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw new HttpRequestException("No route to host");
-    }
-
     private static SettingsView Open(UiTest ui, Action? changed = null)
     {
         var view = new SettingsView();
-        var client = new ServerClient(new HttpClient(new AwayServer()) { BaseAddress = new Uri("http://server/") }, "token");
-        view.Connect(new ServerSettingsData(client), ui.Database, null, new BedtimeSettings(), () => [], changed ?? (() => { }));
+        view.Connect(new EmptySettings(), ui.Database, null, new BedtimeSettings(), () => [], changed ?? (() => { }));
         ui.Host(view);
         view.Load();
         ui.Pump();
@@ -195,7 +187,7 @@ public sealed class SettingsViewTests
         Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "WeeklyStatus").Visibility);
 
         UiTest.Call(view, "OnCommuteSaved", view, new RoutedEventArgs());
-        Assert.Equal(PageMessages.CantChangeYet, UiTest.Named<TextBlock>(view, "WorkStatus").Text);
+        Assert.Equal(EmptySettings.NotSaved, UiTest.Named<TextBlock>(view, "WorkStatus").Text);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "ShiftStatus").Visibility);
     });
 
@@ -203,8 +195,6 @@ public sealed class SettingsViewTests
     private sealed class MemorySettings : ISettingsData
     {
         public string? Link { get; private set; }
-
-        public bool OnServer => Remote;
 
         public List<WeeklyHours> Weekly { get; } = [];
 
@@ -231,8 +221,6 @@ public sealed class SettingsViewTests
         }
 
         public ClassesForm Classes { get; set; } = new(null, null, []);
-
-        public bool Remote { get; init; }
 
         public ClassesForm GetClasses() => Classes;
 
@@ -321,15 +309,8 @@ public sealed class SettingsViewTests
             return "Removed. Nothing more is read from the feed, and what it already added stays.";
         }
 
-        public bool RefusePutBack { get; set; }
-
         public string PutBackCalendarFeed()
         {
-            if (RefusePutBack)
-            {
-                throw new ServerRefusedException(500, "The server turned that down (500).");
-            }
-
             Link = _removed;
             return "Put the feed link back.";
         }
@@ -497,30 +478,6 @@ public sealed class SettingsViewTests
     });
 
     [Fact]
-    public void Classes_saved_on_the_server_are_used_on_this_pc_too() => Ui.Run(ui =>
-    {
-        var here = new ClassSchedule(DateOnly.MinValue, DateOnly.MinValue, [], [new DateOnly(2026, 10, 16)]);
-        var settings = new MemorySettings { Remote = true };
-        var view = new SettingsView { Classes = here };
-        view.Connect(settings, ui.Database, null, new BedtimeSettings(), () => [], () => { });
-        ui.Host(view);
-        view.Load();
-        view.ShowSection("classes");
-        ui.Pump();
-
-        UiTest.Named<TextBox>(view, "ClassName").Text = "MATH 140";
-        UiTest.Named<ListBox>(view, "ClassDays").SelectedItems.Add("Tuesday");
-        UiTest.Named<TextBox>(view, "ClassStart").Text = "1:00 PM";
-        UiTest.Named<TextBox>(view, "ClassEnd").Text = "2:20 PM";
-        UiTest.Call(view, "OnClassesSaved", view, new RoutedEventArgs());
-
-        Assert.Equal("MATH 140", Assert.Single(here.Meetings).Course);
-        Assert.Equal([new DateOnly(2026, 10, 16)], here.NoClassDates);
-        Assert.Equal(new DateTime(2026, 11, 10, 13, 0, 0), here.GetNextClass(new DateTime(2026, 11, 10, 9, 0, 0))!.Start);
-        Assert.Contains("MATH 140", ui.Database.ScheduleCourses);
-    });
-
-    [Fact]
     public void Nothing_on_Settings_points_at_settings_json() => Ui.Run(ui =>
     {
         var settings = new MemorySettings();
@@ -528,8 +485,7 @@ public sealed class SettingsViewTests
         var view = OpenClasses(ui, settings);
 
         var words = UiTest.Descendants<TextBlock>(view).Select(block => block.Text)
-            .Concat(UiTest.Descendants<Button>(view).Select(button => button.Content as string ?? ""))
-            .Append(SettingsView.ServerSetUpElsewhere);
+            .Concat(UiTest.Descendants<Button>(view).Select(button => button.Content as string ?? ""));
         Assert.All(words, text => Assert.DoesNotContain("settings.json", text));
         Assert.Contains("setup file", UiTest.Named<TextBlock>(view, "SetUpElsewhere").Text);
         Assert.DoesNotContain("class schedule", UiTest.Named<TextBlock>(view, "SetUpElsewhere").Text);
@@ -655,13 +611,6 @@ public sealed class SettingsViewTests
         Assert.Equal(Visibility.Visible, remove.Visibility);
         Assert.Equal("Put the feed link back.", UiTest.Named<TextBlock>(view, "CalendarStatus").Text);
 
-        // A server that turns Undo down is said plainly rather than left unanswered.
-        settings.RefusePutBack = true;
-        UiTest.Call(view, "OnCalendarFeedRemoved", view, new RoutedEventArgs());
-        undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, undo));
-        ui.Pump();
-        Assert.Null(settings.Link);
-        Assert.Equal(Waypoint.Core.PlainProblem.Report(new ServerRefusedException(500, "")), UiTest.Named<TextBlock>(view, "CalendarStatus").Text);
     });
 
     [Fact]
@@ -844,7 +793,6 @@ public sealed class SettingsFieldHintTests
 
         protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) => method!.Name switch
         {
-            "get_OnServer" => false,
             "SetCommute" => Database.SetCommute((string?)args![0]),
             "GetCommuteMinutes" => Database.GetCommuteMinutes(),
             "GetWeeklyHours" => Database.GetWeeklyHours(),

@@ -19,7 +19,6 @@ public partial class SettingsView
     public const string AiNeedsSetup = "AI can't be set up from here right now.";
 
     private AiSetup? _ai;
-    private bool _aiOnServer;
     private bool _aiLoading;
     private Unsaved? _aiEdits;
     private CancellationTokenSource? _aiTesting;
@@ -32,12 +31,10 @@ public partial class SettingsView
             ArgumentList = { "/k", Waypoint.Core.Platform.ClaudeCliPath.Find() },
         });
 
-    /// <param name="setup">This PC's AI setup, or null in server mode, where AI is set up on the server.</param>
-    /// <param name="onServer">Whether the page is the server's, so it says AI is set up there.</param>
-    public void ConnectAi(AiSetup? setup, bool onServer)
+    /// <param name="setup">This PC's AI setup, or null when there's none, so the page says it isn't set up.</param>
+    public void ConnectAi(AiSetup? setup)
     {
         _ai = setup;
-        _aiOnServer = onServer;
         _aiEdits ??= new(AiNote, () => Unsaved.Join(ProviderPicked()?.ToString() ?? "", AiPresets.SelectedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), AiBaseUrl.Text, AiQuickModel.Text, AiWritingModel.Text, AiKey.Password));
         AiIntro.Text = AiChoices.Intro;
         AiUseClaude.Content = AiChoices.ClaudePlanName;
@@ -60,8 +57,7 @@ public partial class SettingsView
             AiParts.Visibility = Visibility.Collapsed;
             AiFeatureList.Visibility = Visibility.Collapsed;
             AiUsagePart.Visibility = Visibility.Collapsed;
-            AiOnServer.Visibility = _aiOnServer ? Visibility.Visible : Visibility.Collapsed;
-            AiIntro.Text = _aiOnServer ? AiChoices.Intro : $"{AiChoices.Intro} {AiNeedsSetup}";
+            AiIntro.Text = $"{AiChoices.Intro} {AiNeedsSetup}";
             return;
         }
 
