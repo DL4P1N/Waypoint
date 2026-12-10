@@ -174,6 +174,33 @@ public static class ReminderPlan
         return kept;
     }
 
+    /// <summary>An appointment from a calendar with no minutes to get there is reminded this long before it starts.</summary>
+    public static readonly TimeSpan AppointmentLead = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// The fixed reminders of a calendar event by its type (docs/general-calendar-plan.md 2.7), only those still
+    /// ahead. An exam gets 1 day and 45 minutes before. An appointment gets 7 PM the evening before ("Tomorrow: Dentist
+    /// at 10:00 AM"), then one when it's time to leave when its calendar has minutes to get there and Time to leave
+    /// on, else 30 minutes before. Deadlines are planned as assignments are, and the other types get none.
+    /// </summary>
+    public static IReadOnlyList<PlannedReminder> ForCalendarEvent(Calendar.EventType type, string title, DateTime start, int travelMinutes, bool leaveAlerts, DateTime now)
+    {
+        IEnumerable<PlannedReminder> reminders = type switch
+        {
+            Calendar.EventType.Exam => ExamLeadTimes.Select(lead => new PlannedReminder(start - lead, null)),
+            Calendar.EventType.Appointment =>
+            [
+                new PlannedReminder(DateOnly.FromDateTime(start).AddDays(-1).ToDateTime(EveningBefore), $"Tomorrow: {title} at {start.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}"),
+                leaveAlerts && travelMinutes > 0
+                    ? new PlannedReminder(start.AddMinutes(-travelMinutes), "Time to leave")
+                    : new PlannedReminder(start - AppointmentLead, null),
+            ],
+            _ => [],
+        };
+
+        return reminders.Where(reminder => reminder.At > now && reminder.At < start).DistinctBy(reminder => reminder.At).OrderBy(reminder => reminder.At).ToList();
+    }
+
     private static IEnumerable<PlannedReminder> Fixed(SortedItem item, DateTime now)
     {
         if (item.DueDate is not { } day)

@@ -266,6 +266,8 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
         return await AiJson.RunAsync(runner, request, SortedItemParser.ParseResult, cancellationToken);
     }
 
+    public bool CanPlan => gate.For(AiFeature.Nudges) is not null;
+
     public async Task<IReadOnlyList<EventNudges>?> PlanAsync(IReadOnlyList<StoredItem> events, DateTime now, ClassSchedule? schedule, CancellationToken cancellationToken = default)
     {
         if (gate.For(AiFeature.Nudges) is not { } runner)

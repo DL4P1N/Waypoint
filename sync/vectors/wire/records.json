@@ -1597,7 +1597,24 @@
                 "title": "Made up essay",
                 "course": "ENG 101",
                 "due_date": "2026-12-08",
-                "due_at": null
+                "due_at": null,
+                "calendar": null,
+                "event_uid": "evt-0001@calendar.invalid",
+                "occurrence": "",
+                "ends_at": null,
+                "end_date": null,
+                "location": null,
+                "repeats": false
+              }
+            },
+            "type": {
+              "s": "1796731200000-0000-3f2a9c1b",
+              "v": {
+                "type": "Deadline",
+                "guess": null,
+                "confidence": null,
+                "type_source": "guess",
+                "hidden": false
               }
             },
             "close": {
@@ -1674,7 +1691,21 @@
               "canceled": 0,
               "due_override": null,
               "due_override_at": null,
-              "reopened": 0
+              "reopened": 0,
+              "calendar_id": null,
+              "event_uid": "evt-0001@calendar.invalid",
+              "occurrence": "",
+              "ends_at": null,
+              "end_date": null,
+              "location": null,
+              "repeats": 0,
+              "type": "Deadline",
+              "guess": null,
+              "confidence": null,
+              "type_source": "guess",
+              "hidden": 0,
+              "matched_item_id": null,
+              "match_source": null
             }
           ],
           "calendar_reminders": [],
@@ -1732,7 +1763,24 @@
                   "title": "Made up essay",
                   "course": "ENG 101",
                   "due_date": "2026-12-08",
-                  "due_at": null
+                  "due_at": null,
+                  "calendar": null,
+                  "event_uid": "evt-0001@calendar.invalid",
+                  "occurrence": "",
+                  "ends_at": null,
+                  "end_date": null,
+                  "location": null,
+                  "repeats": false
+                }
+              },
+              "type": {
+                "s": "1796731200000-0000-3f2a9c1b",
+                "v": {
+                  "type": "Deadline",
+                  "guess": null,
+                  "confidence": null,
+                  "type_source": "guess",
+                  "hidden": false
                 }
               },
               "close": {

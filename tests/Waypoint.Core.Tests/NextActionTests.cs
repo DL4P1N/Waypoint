@@ -173,7 +173,7 @@ public sealed class NextActionTests
     [Fact]
     public void Feed_events_and_past_feed_items_are_left_out()
     {
-        var hours = Item("Office Hours", ItemKind.Deadline, 0, new TimeOnly(15, 0), ItemSource.Calendar);
+        var hours = Item("Office Hours", ItemKind.Event, 0, new TimeOnly(15, 0), ItemSource.Calendar);
         var past = Item("Old assignment", ItemKind.Deadline, -1, source: ItemSource.Calendar);
         var assignment = Item("Homework 4", ItemKind.Deadline, 2, new TimeOnly(23, 59), ItemSource.Calendar);
 
@@ -364,7 +364,7 @@ public sealed class NextActionTests
     [Fact]
     public void A_feed_lecture_is_a_commitment_and_a_feed_assignment_is_not()
     {
-        var lecture = Item("Lecture 12", ItemKind.Deadline, 0, new TimeOnly(11, 0), ItemSource.Calendar);
+        var lecture = Item("Lecture 12", ItemKind.Event, 0, new TimeOnly(11, 0), ItemSource.Calendar);
         var assignment = Item("Homework 4", ItemKind.Deadline, 0, new TimeOnly(11, 0), ItemSource.Calendar);
 
         Assert.Equal("Lecture 12", Assert.Single(NextAction.Commitments(Now, null, [], [lecture, assignment])).Label);

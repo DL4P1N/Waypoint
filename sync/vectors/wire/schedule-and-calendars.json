@@ -1,7 +1,7 @@
 {
   "about": [
     "Wire cases for the regular schedule and calendar links (docs/general-calendar-plan.md 4.2), in the same format as records.json.",
-    "Only the phone has these tables so far. The PC keeps their records whole in sync_held until its own calendar work adds them; merge/schedule-and-calendars.json checks that, so these cases have no pc part.",
+    "The PC keeps calendars in its own table now, so the calendar case has a pc part too. It has no regular_schedule table yet (the class import work adds it) and keeps those records whole in sync_held; merge/schedule-and-calendars.json checks both, so the schedule cases have no pc part.",
     "A calendar's link never syncs: it stays on the device it was pasted on. Every value is made up, and stamps are Chicago wall times on 2026-12-09 (UTC-6), worked out by hand."
   ],
   "zone": "America/Chicago",
@@ -232,7 +232,52 @@
           }
         }
       },
-      "why": "The rename is its own group, stamped later. changed_at is the newest stamp. There is no link column: links stay on their device."
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "calendars": [
+            {
+              "id": 1,
+              "name": "Family",
+              "host": "calendar.example.com",
+              "url": "",
+              "usually": null,
+              "travel_minutes": 0,
+              "reminders": 1,
+              "leave_alerts": 0,
+              "position": 0,
+              "etag": null,
+              "last_modified": null,
+              "body_hash": null,
+              "checked_at": null,
+              "content_changed_at": null,
+              "last_error": null,
+              "failures": 0,
+              "next_try_at": null,
+              "tried_at": null,
+              "found": 0,
+              "notes": null,
+              "read_on": null,
+              "from_setup_file": 0,
+              "added_at": "2026-12-09T15:05:00",
+              "removed_at": null,
+              "uid": "7c000000-0000-4000-8000-000000000002"
+            }
+          ]
+        },
+        "sync": {
+          "calendars/7c000000-0000-4000-8000-000000000002": {
+            "born": "1796850300000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {
+              "name": {
+                "stamp": "1796855400000-0000-77d0e1aa"
+              }
+            }
+          }
+        }
+      },
+      "why": "The rename is its own group, stamped later. changed_at is the newest stamp. There is no link column: links stay on their device. On the PC a calendar from another device has an empty url, so it's never read there, and how reading a link went never syncs."
     },
     {
       "name": "a deleted work shift keeps its row with removed_at, for Undo",

@@ -122,6 +122,35 @@ public static class WeekLayout
             : null;
     }
 
+    /// <summary>
+    /// A timed calendar occurrence that isn't a deadline (docs/general-calendar-plan.md 2.6): a class in the class
+    /// color, a shift in the work color, and an appointment or event as an event block, each until its own end, or an
+    /// hour when it has none that day. An exam with no length is a marker. A whole-day one gives null, for the strip.
+    /// </summary>
+    public static WeekEntry? CalendarEntry(StoredItem item)
+    {
+        if (item.DueDate is not { } date || item.DueAt is not { } dueAt)
+        {
+            return null;
+        }
+
+        var start = TimeOnly.FromDateTime(dueAt.LocalDateTime);
+        var end = item.EndsAt is { } endsAt && endsAt > dueAt
+            ? DateOnly.FromDateTime(endsAt.LocalDateTime) == date ? TimeOnly.FromDateTime(endsAt.LocalDateTime) : TimeOnly.MaxValue
+            : (TimeOnly?)null;
+        var kind = item.EventType switch
+        {
+            Calendar.EventType.Class => WeekBlockKind.Class,
+            Calendar.EventType.Shift => WeekBlockKind.Work,
+            Calendar.EventType.Exam when end is null => WeekBlockKind.Marker,
+            _ => WeekBlockKind.Event,
+        };
+
+        return kind == WeekBlockKind.Marker
+            ? new WeekEntry(date, start, null, item.Title, kind, item)
+            : new WeekEntry(date, start, end ?? start.Add(EventTimes.DefaultLength), item.Title, kind, item, item.Course);
+    }
+
     /// <summary>True for a dated item that goes in the top strip rather than the grid.</summary>
     public static bool IsAllDay(StoredItem item) => item.DueDate is not null && ItemEntry(item, null) is null;
 

@@ -212,7 +212,7 @@ public sealed class ForeignKeyTests : IDisposable
         {
             "captures" => capture,
             "items" => Insert(connection, $"INSERT INTO items (capture_id, kind, title) VALUES ({capture}, 'Note', 'made up') RETURNING id"),
-            "calendar_events" => Insert(connection, "INSERT INTO calendar_events (uid, title, due_date) VALUES ('made-up-uid', 'made up', '2030-01-01') RETURNING id"),
+            "calendar_events" => Insert(connection, "INSERT INTO calendar_events (uid, event_uid, title, due_date) VALUES ('made-up-uid', 'made-up-uid', 'made up', '2030-01-01') RETURNING id"),
             "lists" => Insert(connection, "INSERT INTO lists (name, created_at) VALUES ('Made up list', '2030-01-01T09:00:00') RETURNING id"),
             "note_folders" => Insert(connection, "INSERT INTO note_folders (name, created_at) VALUES ('Outer', '2030-01-01T09:00:00') RETURNING id"),
             "recordings" => Insert(connection, "INSERT INTO recordings (path, input, title, status, started_at) VALUES ('made-up.wav', 'Microphone', 'made up', 'Done', '2030-01-01T09:00:00') RETURNING id"),

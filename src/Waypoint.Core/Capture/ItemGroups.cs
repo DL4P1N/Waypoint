@@ -7,7 +7,6 @@ public sealed record ItemGroup(string Label, IReadOnlyList<StoredItem> Items);
 
 public static partial class ItemGroups
 {
-    private static readonly string[] FeedEventWords = ["Help Session", "Review Session", "Office Hours", "Holiday", "Fall Break", "Spring Break", "Lecture", "Meeting", "Appointment"];
 
     /// <summary>
     /// Whether an item is something to do. Notes live on Notes, and purchases and shopping are Budget's and the lists',
@@ -24,15 +23,10 @@ public static partial class ItemGroups
             .ToList();
 
     /// <summary>
-    /// Whether something happens at a time rather than being due. The feed labels everything the
-    /// same, so its events are told apart from assignments by their titles.
+    /// Whether something happens at a time rather than being due. A calendar event's kind comes from its type
+    /// (docs/general-calendar-plan.md 2.6): only a deadline is due, and every other type happens at a time.
     /// </summary>
-    public static bool IsScheduled(StoredItem item) =>
-        item.Kind is ItemKind.Reminder or ItemKind.Exam or ItemKind.Event
-        || (item.Source == ItemSource.Calendar
-            && !item.Title.Contains("Signup", StringComparison.OrdinalIgnoreCase)
-            && !item.Title.Contains("Sign up", StringComparison.OrdinalIgnoreCase)
-            && FeedEventWords.Any(word => item.Title.Contains(word, StringComparison.OrdinalIgnoreCase)));
+    public static bool IsScheduled(StoredItem item) => item.Kind is ItemKind.Reminder or ItemKind.Exam or ItemKind.Event;
 
     /// <summary>An item's open steps, in the order they should be done.</summary>
     public static IReadOnlyList<StoredItem> StepsOf(StoredItem parent, IEnumerable<StoredItem> items) =>

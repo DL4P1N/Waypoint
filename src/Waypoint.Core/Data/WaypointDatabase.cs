@@ -13,7 +13,8 @@ public sealed partial class WaypointDatabase
     // A date the user set wins over the feed's, which keeps updating underneath it.
     private const string EventDueDate = "COALESCE(due_override, due_date)";
     private const string EventDueAt = "CASE WHEN due_override IS NULL THEN due_at ELSE due_override_at END";
-    private const string EventColumns = $"id, title, course, {EventDueDate}, {EventDueAt}, done";
+    // The type is always sixth, so a reader of these columns finds it by name whatever comes after.
+    private const string EventColumns = $"id, title, course, {EventDueDate}, {EventDueAt}, done, type, CASE WHEN due_override IS NULL THEN ends_at END AS ends_at";
     private const string NudgesPlanned = "planned";
     private const string NudgesSkipped = "skipped";
     private const string MonthlyBudgetKey = "monthly_budget_cents";
@@ -84,11 +85,15 @@ public sealed partial class WaypointDatabase
 
         using (var command = connection.CreateCommand())
         {
+            // Each type shows for its own stretch of days (plan 2.6), each event once, and classes and shifts never.
+            var today = DateOnly.FromDateTime(DateTime.Now);
             command.CommandText = $"""
                 SELECT {EventColumns} FROM calendar_events
-                WHERE done = 0 AND {EventDueDate} >= $today
+                WHERE done = 0 AND {EventDueDate} >= $today AND {EventOnToDo("calendar_events")} AND {EventShows("calendar_events")}
                 """;
-            command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(DateTime.Now).ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$examLast", today.AddDays(ExamShowsDaysAhead).ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$tomorrow", today.AddDays(1).ToString("O", CultureInfo.InvariantCulture));
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -126,12 +131,12 @@ public sealed partial class WaypointDatabase
 
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = $"SELECT {EventColumns}, done_at FROM calendar_events WHERE done = 1 AND done_at >= $since";
+            command.CommandText = $"SELECT {EventColumns}, done_at FROM calendar_events WHERE done = 1 AND done_at >= $since AND {EventShows("calendar_events")}";
             command.Parameters.AddWithValue("$since", FormatReminder(since));
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                finished.Add((reader.GetString(6), ReadEvent(reader)));
+                finished.Add((reader.GetString(8), ReadEvent(reader)));
             }
         }
 
@@ -176,8 +181,9 @@ public sealed partial class WaypointDatabase
         {
             command.CommandText = $"""
                 SELECT {EventColumns} FROM calendar_events
-                WHERE (done = 1 AND canceled = 0 AND ({EventDueDate} >= $today OR done_at >= $since))
-                   OR (done = 0 AND reopened = 1 AND {EventDueDate} < $today)
+                WHERE ((done = 1 AND canceled = 0 AND ({EventDueDate} >= $today OR done_at >= $since))
+                   OR (done = 0 AND reopened = 1 AND {EventDueDate} < $today))
+                  AND {EventShows("calendar_events")}
                 ORDER BY id
                 """;
             command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
@@ -302,6 +308,7 @@ public sealed partial class WaypointDatabase
         command.Parameters.AddWithValue("$doneAt", done ? FormatReminder(now) : DBNull.Value);
         command.Parameters.AddWithValue("$id", id);
         command.ExecuteNonQuery();
+        MirrorDone(connection, source, id, done, now);
     }
 
     private static StoredItem? FindItem(SqliteConnection connection, ItemSource source, long id)
@@ -325,16 +332,32 @@ public sealed partial class WaypointDatabase
     private static string ReminderTable(StoredItem item) =>
         item.Source == ItemSource.Calendar ? "calendar_reminders" : "reminders";
 
-    private static StoredItem ReadEvent(SqliteDataReader reader) => new(
-        reader.GetInt64(0),
-        ItemKind.Deadline,
-        reader.GetString(1),
-        DateOnly.Parse(reader.GetString(3), CultureInfo.InvariantCulture),
-        null,
-        reader.GetInt64(5) != 0,
-        ItemSource.Calendar,
-        reader.IsDBNull(2) ? null : reader.GetString(2),
-        reader.IsDBNull(4) ? null : DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture));
+    /// <summary>
+    /// A calendar event as a row: a Deadline or Exam keeps that kind, and every other type is an Event with its type
+    /// alongside (plan 1.1). The type is read from the column named type, after the first six. A reader without one
+    /// reads as a deadline, as the feed always was.
+    /// </summary>
+    private static StoredItem ReadEvent(SqliteDataReader reader)
+    {
+        int Column(string name) => Enumerable.Range(6, Math.Max(0, reader.FieldCount - 6)).FirstOrDefault(index => reader.GetName(index) == name, -1);
+        var at = Column("type");
+        var type = at >= 0 && !reader.IsDBNull(at) && Enum.TryParse<Calendar.EventType>(reader.GetString(at), out var read)
+            ? read
+            : Calendar.EventType.Deadline;
+        var ends = Column("ends_at");
+        return new(
+            reader.GetInt64(0),
+            type switch { Calendar.EventType.Deadline => ItemKind.Deadline, Calendar.EventType.Exam => ItemKind.Exam, _ => ItemKind.Event },
+            reader.GetString(1),
+            DateOnly.Parse(reader.GetString(3), CultureInfo.InvariantCulture),
+            null,
+            reader.GetInt64(5) != 0,
+            ItemSource.Calendar,
+            reader.IsDBNull(2) ? null : reader.GetString(2),
+            reader.IsDBNull(4) ? null : DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
+            EventType: type,
+            EndsAt: ends >= 0 && !reader.IsDBNull(ends) ? DateTimeOffset.Parse(reader.GetString(ends), CultureInfo.InvariantCulture) : null);
+    }
 
     private static StoredItem ReadItem(SqliteDataReader reader)
     {

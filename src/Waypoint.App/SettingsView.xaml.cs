@@ -38,12 +38,12 @@ public partial class SettingsView : UserControl
     [
         new("look", "Look", "theme color colour accent gray grey blue amber teal mono dark see-through blur transparent solid"),
         new("work", "Work", "work hours shifts shift day off commute remote home from home hourly pay rate paycheck"),
-        new("classes", "Classes", "class classes schedule course courses term semester days start end time place room travel leave"),
+        new("classes", "Schedule", "schedule calendar calendars link links ics webcal google outlook icloud canvas feed class classes course courses term semester days start end time place room travel leave"),
         new("bedtime", "Bedtime", "sleep ready dim wind-down steps name quiet evening routine"),
         new("notes", "Notes and recording", "notes folder obsidian markdown files record recording class lecture"),
         new("ai", "AI", "ai claude model openai gemini ollama lm studio openrouter anthropic api key mcp apps claude desktop claude code chatgpt model context protocol tools snippet"),
         new("discord", "Discord", "bot token user id channel capture alerts budget test message phone"),
-        new("connections", "Connections", "calendar feed ics course link alert email outlook app id payment app repayment forwarded"),
+        new("connections", "Connections", "alert email outlook app id payment app repayment forwarded"),
         new("sync", "Sync", "sync phone pair pairing android pixel qr code typed code remove start over firewall wi-fi network"),
         new("budget", "Budget", "bank sync teller link bank card checking savings balance certificate teller.zip application id"),
         new("feedback", "Feedback", "this didn't help didnt feedback notes clear"),
@@ -98,7 +98,7 @@ public partial class SettingsView : UserControl
             [ClassName.Text, ClassStart.Text, ClassEnd.Text, ClassPlace.Text, ClassTravel.Text, _editingClass is { } editing ? ClassLabel(editing) : "", .. ClassDays.SelectedItems.Cast<string>()]));
         _discordEdits = new(DiscordNote, () => Unsaved.Join(
             DiscordOwner.Text, DiscordCapture.Text, DiscordAlerts.Text, DiscordBudget.Text, DiscordNotesForum.Text, DiscordListsForum.Text, DiscordToken.Password));
-        _feedEdits = new(CalendarStatus, () => CalendarFeed.Text);
+        _feedEdits = new(CalendarStatus, () => Unsaved.Join(CalendarLink.Text, CalendarRenameRow.Visibility == Visibility.Visible ? CalendarNewName.Text : ""));
         _emailEdits = new(EmailNote, () => Unsaved.Join(EmailClientId.Text, EmailOwnAddress.Text));
         Column.SelectionChanged += entry => ShowSection(entry.Key);
         Column.SearchChanged += OnSearched;
@@ -514,12 +514,13 @@ public partial class SettingsView : UserControl
         LoadDiscord();
         if (!_feedEdits.Edited)
         {
-            CalendarFeed.Clear();
+            CalendarLink.Clear();
+            CalendarRenameRow.Visibility = Visibility.Collapsed;
             _feedEdits.Filled();
         }
 
         CalendarStatus.Visibility = Visibility.Collapsed;
-        ShowCalendarFeed();
+        ShowCalendars();
         LoadAlertEmail();
         if (_aiEdits?.Edited == true)
         {
@@ -535,73 +536,131 @@ public partial class SettingsView : UserControl
         }
     }
 
-    /// <summary>
-    /// What's saved, without the link itself. Remove only shows for a link saved here, since one in the setup file
-    /// can only be changed there.
-    /// </summary>
-    private void ShowCalendarFeed()
+    /// <summary>One calendar in the Calendar links list: its name, its host and how its last read went, never its link.</summary>
+    public sealed record CalendarRowView(long Id, string Name, string Detail, bool HasLink)
     {
-        var form = _settings.GetCalendarFeed();
-        CalendarRemove.Visibility = form.SavedHere ? Visibility.Visible : Visibility.Collapsed;
-        CalendarFeedNote.Text = form switch
-        {
-            { SavedHere: true } => "A feed link is saved. Paste a new one to replace it.",
-            { HasFeed: true } => "A calendar link from the setup file is in use. One saved here is used instead.",
-            _ => "",
-        };
-        CalendarFeedNote.Visibility = CalendarFeedNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        public string RemoveLabel => $"Remove {Name}";
+
+        public string RefreshLabel => $"Refresh {Name} now";
+
+        public string RenameLabel => $"Rename {Name}";
     }
 
-    private async void OnCalendarFeedSaved(object sender, RoutedEventArgs e)
+    /// <summary>The calendar being renamed, while the rename box is open.</summary>
+    private long? _renamingCalendar;
+
+    /// <summary>The calendar links, each with its host and status. The links themselves are never read back.</summary>
+    private void ShowCalendars()
     {
-        var link = CalendarFeed.Text;
-        var (ok, reply) = await Change(() => _settings.SaveCalendarFeed(link), ShowCalendar);
-        if (!ok)
+        var rows = _settings.GetCalendarLinks()
+            .Select(row => new CalendarRowView(row.Id, row.Name, row.Host.Length > 0 ? $"{row.Host} · {row.Status}" : row.Status, row.HasLink))
+            .ToList();
+        CalendarRows.ItemsSource = rows;
+        NoCalendars.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_renamingCalendar is { } renaming && rows.All(row => row.Id != renaming))
+        {
+            StopRenamingCalendar();
+        }
+    }
+
+    /// <summary>Reads the pasted link once straight away. One that was taken is cleared, since it's never shown again.</summary>
+    private async void OnCalendarAdded(object sender, RoutedEventArgs e)
+    {
+        CalendarBar.Changed();
+        var link = CalendarLink.Text;
+        CalendarAdd.IsEnabled = false;
+        ShowCalendar("Reading that calendar...");
+        try
+        {
+            var reply = await _settings.AddCalendarLinkAsync(link);
+            if (reply.StartsWith("Added", StringComparison.Ordinal))
+            {
+                CalendarLink.Clear();
+                _feedEdits.Filled();
+            }
+
+            CalendarsChanged(reply);
+        }
+        finally
+        {
+            CalendarAdd.IsEnabled = true;
+        }
+    }
+
+    /// <summary>Removed straight away, events and all, with an Undo that brings them back as they were.</summary>
+    private async void OnCalendarRemoved(object sender, RoutedEventArgs e)
+    {
+        var row = (CalendarRowView)((FrameworkElement)sender).DataContext;
+        CalendarBar.Changed();
+        var (ok, reply) = await Change(() => _settings.RemoveCalendarLink(row.Id), ShowCalendar);
+        if (ok)
+        {
+            CalendarsChanged("");
+            CalendarBar.Show(reply, () => PutCalendarBack(row.Id));
+        }
+    }
+
+    private async void PutCalendarBack(long id)
+    {
+        var (ok, reply) = await Change(() => _settings.RestoreCalendarLink(id), ShowCalendar);
+        if (ok)
+        {
+            CalendarsChanged(reply);
+        }
+    }
+
+    private async void OnCalendarRefreshed(object sender, RoutedEventArgs e)
+    {
+        var row = (CalendarRowView)((FrameworkElement)sender).DataContext;
+        CalendarBar.Changed();
+        ShowCalendar($"Reading {row.Name}...");
+        CalendarsChanged(await _settings.RefreshCalendarLinkAsync(row.Id));
+    }
+
+    private void OnCalendarRenameStarted(object sender, RoutedEventArgs e)
+    {
+        var row = (CalendarRowView)((FrameworkElement)sender).DataContext;
+        _renamingCalendar = row.Id;
+        CalendarRenameLabel.Text = $"New name for {row.Name}";
+        CalendarNewName.Text = row.Name;
+        CalendarRenameRow.Visibility = Visibility.Visible;
+        CalendarNewName.Focus();
+        CalendarNewName.SelectAll();
+    }
+
+    private async void OnCalendarRenamed(object sender, RoutedEventArgs e)
+    {
+        if (_renamingCalendar is not { } id)
         {
             return;
         }
 
-        // A link that wasn't taken stays in the box to fix. One that was is cleared, since it's never shown again.
-        if (reply.StartsWith("Saved", StringComparison.Ordinal))
-        {
-            CalendarFeed.Clear();
-            _feedEdits.Filled();
-        }
-
-        CalendarFeedChanged(reply);
-    }
-
-    /// <summary>Removed straight away, like a class, with an Undo that saves the same link again where it was kept.</summary>
-    private async void OnCalendarFeedRemoved(object sender, RoutedEventArgs e)
-    {
-        CalendarBar.Changed();
-        var (ok, reply) = await Change(() => _settings.RemoveCalendarFeed(), ShowCalendar);
+        var name = CalendarNewName.Text;
+        var (ok, reply) = await Change(() => _settings.RenameCalendarLink(id, name), ShowCalendar);
         if (ok)
         {
-            ShowCalendar("");
-            CalendarBar.Show(reply, PutBackCalendarFeed);
-            CalendarFeedChanged();
+            if (reply.StartsWith("Renamed", StringComparison.Ordinal))
+            {
+                StopRenamingCalendar();
+            }
+
+            CalendarsChanged(reply);
         }
     }
 
-    private async void PutBackCalendarFeed()
+    private void OnCalendarRenameCanceled(object sender, RoutedEventArgs e) => StopRenamingCalendar();
+
+    private void StopRenamingCalendar()
     {
-        var (ok, reply) = await Change(() => _settings.PutBackCalendarFeed(), ShowCalendar);
-        if (ok)
-        {
-            CalendarFeedChanged(reply);
-        }
+        _renamingCalendar = null;
+        CalendarRenameRow.Visibility = Visibility.Collapsed;
+        CalendarNewName.Clear();
     }
 
-    private void CalendarFeedChanged(string reply)
+    private void CalendarsChanged(string reply)
     {
         ShowCalendar(reply);
-        CalendarFeedChanged();
-    }
-
-    private void CalendarFeedChanged()
-    {
-        Work.Peek(ShowCalendarFeed);
+        Work.Peek(ShowCalendars);
         ShowAfterChanges();
         _changed();
     }

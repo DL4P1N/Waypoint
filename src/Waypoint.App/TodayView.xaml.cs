@@ -532,10 +532,16 @@ public partial class TodayView : UserControl
         var shownClasses = classes.Where(entry => (filter is null || (filter.Source == FilterSource.Class && filter.Course == entry.Title)) && MatchesSearch(search, entry));
         var shownShifts = shifts.Where(entry => (filter is null || filter.Source == FilterSource.Personal) && MatchesSearch(search, entry));
 
-        var weekItems = items.Where(InWeek).ToList();
-        var shown = weekItems.Select(Timed).OfType<WeekEntry>().Concat(shownClasses).Concat(shownShifts).ToList();
-        var busy = everything.Where(InWeek).Select(Timed).OfType<WeekEntry>().Concat(classes).Concat(shifts);
-        var plan = WeekLayout.Build(start, shown, weekItems.Where(WeekLayout.IsAllDay), busy, now);
+        // Calendar classes, shifts, appointments, events and exams come for the whole week, repeats and all, rather
+        // than only the days To do lists them on. With a filter picked, they wait for the calendar filters.
+        static bool FromCalendarWeek(StoredItem item) => item.Source == ItemSource.Calendar && item.EventType is not (null or Waypoint.Core.Calendar.EventType.Deadline);
+        var calendarWeek = _database.GetCalendarWeek(start, last).Where(item => !item.Done).ToList();
+        var shownCalendar = calendarWeek.Where(item => filter is null && MatchesSearch(search, item.Title, item.Course)).ToList();
+        var weekItems = items.Where(item => InWeek(item) && !FromCalendarWeek(item)).ToList();
+        var shown = weekItems.Select(Timed).OfType<WeekEntry>().Concat(shownCalendar.Select(WeekLayout.CalendarEntry).OfType<WeekEntry>()).Concat(shownClasses).Concat(shownShifts).ToList();
+        var busy = everything.Where(item => InWeek(item) && !FromCalendarWeek(item)).Select(Timed).OfType<WeekEntry>()
+            .Concat(calendarWeek.Select(WeekLayout.CalendarEntry).OfType<WeekEntry>()).Concat(classes).Concat(shifts);
+        var plan = WeekLayout.Build(start, shown, weekItems.Where(WeekLayout.IsAllDay).Concat(shownCalendar.Where(item => item.DueAt is null)), busy, now);
 
         var undated = items.Count(item => item.ParentRef is null && ItemGroups.IsToDo(item) && item.DueDate is null);
         var signature = string.Join('\n', shown.Select(entry => $"{entry.Kind}\t{entry.Date}\t{entry.Start}\t{entry.End}\t{entry.Title}")
@@ -549,9 +555,11 @@ public partial class TodayView : UserControl
     }
 
     /// <summary>A class or a shift matches when every word typed is in its name or room.</summary>
-    private static bool MatchesSearch(string search, WeekEntry entry)
+    private static bool MatchesSearch(string search, WeekEntry entry) => MatchesSearch(search, entry.Title, entry.Detail);
+
+    private static bool MatchesSearch(string search, string title, string? detail)
     {
-        var text = $"{entry.Title} {entry.Detail}";
+        var text = $"{title} {detail}";
         return search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .All(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
     }

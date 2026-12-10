@@ -349,7 +349,7 @@ public sealed class WorkerTests : IDisposable
     {
         var connections = Worker().DescribeConnections();
 
-        Assert.Equal(["Discord", "Calendar feed", "Alert email"], connections.Select(connection => connection.Name));
+        Assert.Equal(["Discord", "Calendars", "Alert email"], connections.Select(connection => connection.Name));
         Assert.All(connections, connection => Assert.StartsWith("Not set up", connection.State));
 
         // The server describes these for the PC's Settings page too, so they point at the page, not a file.

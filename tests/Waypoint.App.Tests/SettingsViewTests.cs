@@ -21,10 +21,10 @@ public sealed class SettingsViewTests
         var rows = SettingsView.ConnectionRows(
         [
             new ConnectionStatus("Discord", "Not set up. Fill it in below."),
-            new ConnectionStatus("Calendar feed", "Not set up. Paste its link below."),
+            new ConnectionStatus("Calendars", "Not set up. Add a link under Settings, Schedule."),
         ]);
 
-        Assert.Equal(["Discord", "Calendar feed"], rows.Select(row => row.Name));
+        Assert.Equal(["Discord", "Calendars"], rows.Select(row => row.Name));
         Assert.Equal("Not set up. Details are under Discord.", rows[0].State);
     }
 
@@ -106,7 +106,7 @@ public sealed class SettingsViewTests
         Assert.Equal("look", view.SectionShown);
         Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "LookSection").Visibility);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "WorkSection").Visibility);
-        Assert.Equal(["Look", "Work", "Classes", "Bedtime", "Notes and recording", "AI", "Discord", "Connections", "Sync", "Budget", "Feedback"], SettingsView.Sections.Select(section => section.Label));
+        Assert.Equal(["Look", "Work", "Schedule", "Bedtime", "Notes and recording", "AI", "Discord", "Connections", "Sync", "Budget", "Feedback"], SettingsView.Sections.Select(section => section.Label));
 
         view.ShowSection("bedtime");
 
@@ -137,7 +137,7 @@ public sealed class SettingsViewTests
     [InlineData("wind-down step", "bedtime")]
     [InlineData("notes folder", "notes")]
     [InlineData("token", "discord")]
-    [InlineData("calendar", "connections")]
+    [InlineData("calendar", "classes")]
     public void Search_finds_the_section_a_setting_is_in(string search, string section) =>
         Assert.Equal(section, SettingsView.Find(search)?.Key);
 
@@ -168,7 +168,7 @@ public sealed class SettingsViewTests
         Assert.Equal(11, saves.Count);
         Assert.All(saves, button => Assert.Equal("Save", button.Content));
         Assert.Equal(
-            ["Save regular hours", "Save commute", "Save hourly pay", "Save classes", "Save bedtime", "Save AI provider", "Save Discord", "Save calendar feed", "Save alert email", "Save Teller application ID", "Save this PC's name"],
+            ["Save regular hours", "Save commute", "Save hourly pay", "Save calendar name", "Save classes", "Save bedtime", "Save AI provider", "Save Discord", "Save alert email", "Save Teller application ID", "Save this PC's name"],
             saves.Select(System.Windows.Automation.AutomationProperties.GetName));
     });
 
@@ -194,7 +194,6 @@ public sealed class SettingsViewTests
     /// <summary>Settings kept in memory, with the calendar feed's rules, so the page can be tried without a worker.</summary>
     private sealed class MemorySettings : ISettingsData
     {
-        public string? Link { get; private set; }
 
         public List<WeeklyHours> Weekly { get; } = [];
 
@@ -287,32 +286,51 @@ public sealed class SettingsViewTests
 
         public string SaveAlertEmail(AlertEmailForm form) => "";
 
-        public CalendarFeedForm GetCalendarFeed() => new(Link is not null, Link is not null);
+        /// <summary>Calendars by id, with their links, which the page must never be given back.</summary>
+        public List<(long Id, string Name, string Link, bool Removed, int Reads)> Calendars { get; } = [];
 
-        public string SaveCalendarFeed(string? link)
+        public IReadOnlyList<CalendarLinkRow> GetCalendarLinks() =>
+            Calendars.Where(calendar => !calendar.Removed)
+                .Select(calendar => new CalendarLinkRow(calendar.Id, calendar.Name, CalendarLinks.Host(calendar.Link), $"Read {calendar.Reads} times.", true))
+                .ToList();
+
+        public Task<string> AddCalendarLinkAsync(string? link)
         {
-            if (CalendarFeedSetup.Clean(link) is not { } clean)
+            if (CalendarLinks.Clean(link) is not { } clean)
             {
-                return CalendarFeedSetup.NotALink;
+                return Task.FromResult(CalendarLinks.NotALink);
             }
 
-            Link = clean;
-            return "Saved. Reading the feed now, then every hour.";
+            Calendars.Add((Calendars.Count + 1, "Calendar", clean, false, 1));
+            return Task.FromResult(CalendarLinks.Added("Calendar", 3));
         }
 
-        private string? _removed;
-
-        public string RemoveCalendarFeed()
+        public string RenameCalendarLink(long id, string? name)
         {
-            _removed = Link;
-            Link = null;
-            return "Removed. Nothing more is read from the feed, and what it already added stays.";
+            var at = Calendars.FindIndex(calendar => calendar.Id == id);
+            Calendars[at] = Calendars[at] with { Name = name!.Trim() };
+            return $"Renamed it {name.Trim()}.";
         }
 
-        public string PutBackCalendarFeed()
+        public string RemoveCalendarLink(long id)
         {
-            Link = _removed;
-            return "Put the feed link back.";
+            var at = Calendars.FindIndex(calendar => calendar.Id == id);
+            Calendars[at] = Calendars[at] with { Removed = true };
+            return CalendarLinks.Removed(Calendars[at].Name);
+        }
+
+        public string RestoreCalendarLink(long id)
+        {
+            var at = Calendars.FindIndex(calendar => calendar.Id == id);
+            Calendars[at] = Calendars[at] with { Removed = false };
+            return $"Put {Calendars[at].Name} back.";
+        }
+
+        public Task<string> RefreshCalendarLinkAsync(long id)
+        {
+            var at = Calendars.FindIndex(calendar => calendar.Id == id);
+            Calendars[at] = Calendars[at] with { Reads = Calendars[at].Reads + 1 };
+            return Task.FromResult($"Read at 9:00 AM. 3 events.");
         }
     }
 
@@ -481,7 +499,7 @@ public sealed class SettingsViewTests
     public void Nothing_on_Settings_points_at_settings_json() => Ui.Run(ui =>
     {
         var settings = new MemorySettings();
-        settings.SaveCalendarFeed("https://example.test/feed.ics");
+        settings.AddCalendarLinkAsync("https://example.test/feed.ics");
         var view = OpenClasses(ui, settings);
 
         var words = UiTest.Descendants<TextBlock>(view).Select(block => block.Text)
@@ -567,50 +585,67 @@ public sealed class SettingsViewTests
     });
 
     [Fact]
-    public void The_calendar_feed_is_pasted_in_Connections_and_never_shown_again() => Ui.Run(ui =>
+    public void Calendar_links_are_added_renamed_refreshed_and_removed_in_Schedule_and_never_shown_again() => Ui.Run(ui =>
     {
         var settings = new MemorySettings();
         var view = new SettingsView();
         view.Connect(settings, ui.Database, null, new BedtimeSettings(), () => [], () => { });
         ui.Host(view);
         view.Load();
-        view.ShowSection("connections");
+        view.ShowSection("classes");
         ui.Pump();
-        var box = UiTest.Named<TextBox>(view, "CalendarFeed");
-        var remove = UiTest.Named<Button>(view, "CalendarRemove");
-        Assert.Equal(Visibility.Collapsed, remove.Visibility);
+        var box = UiTest.Named<TextBox>(view, "CalendarLink");
+        var status = UiTest.Named<TextBlock>(view, "CalendarStatus");
+        Assert.Equal(Visibility.Visible, UiTest.Named<TextBlock>(view, "NoCalendars").Visibility);
 
         box.Text = "my calendar";
-        UiTest.Call(view, "OnCalendarFeedSaved", view, new RoutedEventArgs());
-        Assert.Equal(CalendarFeedSetup.NotALink, UiTest.Named<TextBlock>(view, "CalendarStatus").Text);
+        UiTest.Call(view, "OnCalendarAdded", view, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Equal(CalendarLinks.NotALink, status.Text);
         Assert.Equal("my calendar", box.Text);
-        Assert.Null(settings.Link);
+        Assert.Empty(settings.Calendars);
 
-        box.Text = "webcal://example.test/feed.ics";
-        UiTest.Call(view, "OnCalendarFeedSaved", view, new RoutedEventArgs());
-        Assert.Equal("https://example.test/feed.ics", settings.Link);
+        box.Text = "webcal://example.test/made-up.ics";
+        UiTest.Call(view, "OnCalendarAdded", view, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Equal("https://example.test/made-up.ics", settings.Calendars.Single().Link);
         Assert.Equal("", box.Text);
-        Assert.StartsWith("Saved.", UiTest.Named<TextBlock>(view, "CalendarStatus").Text);
-        Assert.Equal("A feed link is saved. Paste a new one to replace it.", UiTest.Named<TextBlock>(view, "CalendarFeedNote").Text);
-        Assert.Equal(Visibility.Visible, remove.Visibility);
+        Assert.StartsWith("Added Calendar", status.Text);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "NoCalendars").Visibility);
 
-        view.Load();
-        Assert.Equal("", UiTest.Named<TextBox>(view, "CalendarFeed").Text);
+        // Only the host is ever shown, never the link.
+        var words = UiTest.Descendants<TextBlock>(view).Select(block => block.Text).Concat(UiTest.Descendants<TextBox>(view).Select(text => text.Text));
+        Assert.DoesNotContain(words, text => text.Contains("made-up.ics", StringComparison.Ordinal));
+        Assert.Contains(UiTest.Descendants<TextBlock>(view), block => block.Text.StartsWith("example.test", StringComparison.Ordinal));
 
-        UiTest.Call(view, "OnCalendarFeedRemoved", view, new RoutedEventArgs());
-        Assert.Null(settings.Link);
-        Assert.Equal(Visibility.Collapsed, remove.Visibility);
+        var row = ((System.Collections.IEnumerable)UiTest.Named<ItemsControl>(view, "CalendarRows").ItemsSource).Cast<SettingsView.CalendarRowView>().Single();
+        var sender = new Button { DataContext = row };
+        UiTest.Call(view, "OnCalendarRenameStarted", sender, new RoutedEventArgs());
+        Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "CalendarRenameRow").Visibility);
+        UiTest.Named<TextBox>(view, "CalendarNewName").Text = "Made Up Family";
+        UiTest.Call(view, "OnCalendarRenamed", sender, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Equal("Made Up Family", settings.Calendars.Single().Name);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "CalendarRenameRow").Visibility);
+
+        UiTest.Call(view, "OnCalendarRefreshed", sender, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Equal(2, settings.Calendars.Single().Reads);
+        Assert.StartsWith("Read at", status.Text);
+
+        UiTest.Call(view, "OnCalendarRemoved", sender, new RoutedEventArgs());
+        ui.Pump();
+        Assert.True(settings.Calendars.Single().Removed);
         var bar = UiTest.Named<UndoBar>(view, "CalendarBar");
-        Assert.StartsWith("Removed.", UiTest.Named<TextBlock>(bar, "Message").Text);
-        Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "CalendarStatus").Visibility);
+        Assert.StartsWith("Removed Made Up Family", UiTest.Named<TextBlock>(bar, "Message").Text);
+        Assert.Equal(Visibility.Visible, UiTest.Named<TextBlock>(view, "NoCalendars").Visibility);
 
         var undo = UiTest.Named<Button>(bar, "UndoButton");
         undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, undo));
         ui.Pump();
-        Assert.Equal("https://example.test/feed.ics", settings.Link);
-        Assert.Equal(Visibility.Visible, remove.Visibility);
-        Assert.Equal("Put the feed link back.", UiTest.Named<TextBlock>(view, "CalendarStatus").Text);
-
+        Assert.False(settings.Calendars.Single().Removed);
+        Assert.StartsWith("Put", status.Text);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "NoCalendars").Visibility);
     });
 
     [Fact]
@@ -625,7 +660,7 @@ public sealed class SettingsViewTests
         var rate = UiTest.Named<TextBox>(view, "HourlyRate");
         var commute = UiTest.Named<TextBox>(view, "Commute");
         var sleep = UiTest.Named<TextBox>(view, "SleepHours");
-        var feed = UiTest.Named<TextBox>(view, "CalendarFeed");
+        var feed = UiTest.Named<TextBox>(view, "CalendarLink");
         var className = UiTest.Named<TextBox>(view, "ClassName");
         var workStatus = UiTest.Named<TextBlock>(view, "WorkStatus");
         Assert.Equal("20.00", rate.Text);

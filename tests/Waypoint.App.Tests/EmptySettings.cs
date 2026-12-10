@@ -1,3 +1,4 @@
+using Waypoint.Core.Background;
 using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
@@ -61,13 +62,17 @@ internal sealed class EmptySettings : ISettingsData
 
     public Task<string> TestDiscordAsync() => Task.FromResult(NotSaved);
 
-    public CalendarFeedForm GetCalendarFeed() => new(false, false);
+    public IReadOnlyList<CalendarLinkRow> GetCalendarLinks() => [];
 
-    public string SaveCalendarFeed(string? link) => NotSaved;
+    public Task<string> AddCalendarLinkAsync(string? link) => Task.FromResult(NotSaved);
 
-    public string RemoveCalendarFeed() => NotSaved;
+    public string RenameCalendarLink(long id, string? name) => NotSaved;
 
-    public string PutBackCalendarFeed() => NotSaved;
+    public string RemoveCalendarLink(long id) => NotSaved;
+
+    public string RestoreCalendarLink(long id) => NotSaved;
+
+    public Task<string> RefreshCalendarLinkAsync(long id) => Task.FromResult(NotSaved);
 
     public AlertEmailForm GetAlertEmail() => new(null, null);
 

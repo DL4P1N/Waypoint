@@ -16,6 +16,12 @@ public interface ICaptureSorter
 public interface INudgePlanner
 {
     /// <summary>
+    /// False when this planner can't plan at all right now, such as with AI turned off. Deadlines then get the plain
+    /// evening-before reminder straight away instead of waiting (docs/general-calendar-plan.md 2.7).
+    /// </summary>
+    bool CanPlan => true;
+
+    /// <summary>
     /// Plans reminders for upcoming calendar events. Returns null if the planner declined,
     /// which leaves the events to be tried again later.
     /// </summary>
