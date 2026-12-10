@@ -122,7 +122,8 @@ public sealed class TellerConnectServer : IAsyncDisposable
             {
                 client = await listener.AcceptTcpClientAsync(_stop.Token).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException or SocketException)
+            // Stopped before this loop got going, the listener says it was never started (InvalidOperationException).
+            catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException or SocketException or InvalidOperationException)
             {
                 return;
             }

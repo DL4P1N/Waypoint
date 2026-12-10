@@ -165,4 +165,16 @@ public sealed class TellerConnectTests
         Assert.Equal(TellerConnectEnd.Stopped, (await server.Result).End);
         Assert.False(server.IsListening);
     }
+
+    [Fact]
+    public async Task Stopping_right_after_starting_still_ends_it_as_stopped()
+    {
+        // Stopped before its listening loop gets going, which once threw "Not listening" out of the stop.
+        await Task.WhenAll(Enumerable.Range(0, 200).Select(async _ =>
+        {
+            var server = TellerConnectServer.Start("app_madeup42", null);
+            await server.DisposeAsync();
+            Assert.Equal(TellerConnectEnd.Stopped, (await server.Result).End);
+        }));
+    }
 }
