@@ -101,7 +101,7 @@ internal static class RowMenu
         var item = new MenuItem { Header = entry.Label };
         foreach (var child in entry.Children ?? [])
         {
-            item.Items.Add(Item(menu, child));
+            item.Items.Add(ReferenceEquals(child, RowMenuEntry.Separator) ? new Separator() : Item(menu, child));
         }
 
         if (item.HasItems)

@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Waypoint.Core;
+using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Remote;
@@ -160,8 +161,63 @@ public partial class TodayView
         List<RowMenuEntry> markWaiting = waiting.Count == 1 ? waiting : [];
         List<RowMenuEntry> followUp = waiting.Count == 1 ? [] : waiting;
 
-        // Doing it, changing it, following up a wait, copying, and Delete apart at the bottom.
-        return RowMenuEntry.Parts(ResumeMenu(item).Concat(Part(RowActionGroup.Do)), Part(RowActionGroup.Change).Concat(markWaiting), followUp, FullTextMenu(item).Concat(Part(RowActionGroup.Copy)), FeedbackMenu(item), Part(RowActionGroup.Remove)).ToList();
+        // Doing it, changing it, what a calendar row is, following up a wait, copying, and Delete apart at the bottom.
+        return RowMenuEntry.Parts(ResumeMenu(item).Concat(Part(RowActionGroup.Do)), Part(RowActionGroup.Change).Concat(markWaiting), CalendarMenu(item), followUp, FullTextMenu(item).Concat(Part(RowActionGroup.Copy)), FeedbackMenu(item), Part(RowActionGroup.Remove)).ToList();
+    }
+
+    /// <summary>
+    /// A calendar row's "What is this?", the six types then Hide this series, for its whole series. A typed item shown
+    /// as one row with a calendar event gets Not the same (docs/general-calendar-plan.md 2.5 and 3.4).
+    /// </summary>
+    private IEnumerable<RowMenuEntry> CalendarMenu(StoredItem item)
+    {
+        if (item.Source == ItemSource.Calendar)
+        {
+            if (Corrections is null)
+            {
+                return [];
+            }
+
+            return [new RowMenuEntry(CorrectionWords.WhatIsThis, Children:
+            [
+                .. CorrectionWords.Types.Select(type => new RowMenuEntry(CorrectionWords.Name(type), () => CorrectSeries(item, type))),
+                RowMenuEntry.Separator,
+                new RowMenuEntry(CorrectionWords.HideSeries, () => CorrectSeries(item, null)),
+            ])];
+        }
+
+        return _database.GetCalendarMatches().ContainsKey(item.Id)
+            ? [new RowMenuEntry(CorrectionWords.NotTheSame, () => NotTheSame(item))]
+            : [];
+    }
+
+    /// <summary>What is this? or Hide this series: it sticks for the whole series, with Undo and Also for N like it.</summary>
+    private async void CorrectSeries(StoredItem item, EventType? type)
+    {
+        if (Corrections is not { } corrections)
+        {
+            return;
+        }
+
+        Bar.Forget(About(item));
+        if (await Try(() => corrections.CorrectSeries(item.Id, type, type is null), nameof(CorrectSeries)) is not (true, { } correction))
+        {
+            return;
+        }
+
+        SeriesCorrections.Show(Bar, corrections, correction, type, change => Try(change, nameof(CorrectSeries)), Acted);
+        Acted();
+    }
+
+    /// <summary>Not the same: the typed item and the calendar event show on their own, for good.</summary>
+    private async void NotTheSame(StoredItem item)
+    {
+        Bar.Forget(About(item));
+        if (await Try(() => _database.SplitMatch(item), nameof(NotTheSame)) is (true, true))
+        {
+            Bar.Show(CorrectionWords.Split(item.Title));
+            Acted();
+        }
     }
 
     /// <summary>The words on the row menu's This didn't help, which opens a line to add a note.</summary>
