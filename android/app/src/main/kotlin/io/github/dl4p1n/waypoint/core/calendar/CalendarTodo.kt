@@ -7,8 +7,9 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
- * Calendar events as To do rows, as docs/general-calendar-plan.md 2.6 says, for events that happen once. A repeating
- * series (a weekly class, a standing meeting) shows on Week and in the top bar instead, so it never fills To do.
+ * Calendar events as To do rows, as docs/general-calendar-plan.md 2.6 says, the same way the PC lists them. Each
+ * occurrence of a repeating series is a row of its own by the same rules, so a weekly class never fills To do while a
+ * weekly appointment shows the day before and on the day.
  *
  * - Deadline: a row on its day, and it stays until it's done.
  * - Exam: a row from 14 days before.
@@ -21,7 +22,7 @@ object CalendarTodo {
   const val EXAM_DAYS = 14L
 
   fun rows(occurrences: List<StoredOccurrence>, today: LocalDate, zone: ZoneId): List<Item> =
-    occurrences.filter { !it.repeats && shows(it, today) }.map { toItem(it, zone) }
+    occurrences.filter { shows(it, today) }.map { toItem(it, zone) }
 
   fun shows(o: StoredOccurrence, today: LocalDate): Boolean {
     val days = ChronoUnit.DAYS.between(today, o.date)
