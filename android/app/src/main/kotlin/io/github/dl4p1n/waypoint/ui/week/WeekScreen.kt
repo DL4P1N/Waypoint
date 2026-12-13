@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -81,6 +82,9 @@ import io.github.dl4p1n.waypoint.ui.common.WaypointMenuItem
 import io.github.dl4p1n.waypoint.ui.settings.ScheduleEntryKey
 import io.github.dl4p1n.waypoint.ui.theme.WaypointColors
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.core.TodoFilter
+import io.github.dl4p1n.waypoint.core.TodoFilters
+import io.github.dl4p1n.waypoint.ui.todo.Choice
 import io.github.dl4p1n.waypoint.ui.todo.ItemMenu
 import io.github.dl4p1n.waypoint.ui.todo.MenuLine
 import io.github.dl4p1n.waypoint.ui.todo.RemindBeforeLines
@@ -102,6 +106,9 @@ object WeekTags {
   const val UNDATED = "week-undated"
 
   fun day(date: LocalDate) = "week-day-$date"
+
+  /** A filter's choice: "week-filter-all", or "week-filter-" and its id. */
+  fun filter(filter: TodoFilter?) = "week-filter-${filter?.id ?: "all"}"
 
   fun block(title: String) = "week-block-$title"
 
@@ -142,7 +149,16 @@ class WeekActions(
 fun WeekScreen() {
   val app = WaypointApp.of(LocalContext.current)
   val nav = LocalAppNav.current
-  val week = viewModel { WeekViewModel(app.repository.observeList(), app.schedule, now = { app.repository.now() }) }
+  val week =
+    viewModel {
+      WeekViewModel(
+        app.repository.observeList(),
+        app.schedule,
+        now = { app.repository.now() },
+        filters = FilterRepository(app.database, TodoRepository.systemNow).observe(),
+        prefs = app.settings,
+      )
+    }
   val todo =
     viewModel {
       TodoViewModel(
@@ -169,6 +185,7 @@ fun WeekScreen() {
     onPrevious = week::previous,
     onThisWeek = week::thisWeek,
     onNext = week::next,
+    onPickFilter = week::pickFilter,
     actions =
       WeekActions(
         itemMenu = { item, trigger -> ItemMenu(item, todo, onEdit = { nav?.open(Edit(it.id)) }, trigger = trigger) },
@@ -196,6 +213,7 @@ fun WeekContent(
   onPrevious: () -> Unit = {},
   onThisWeek: () -> Unit = {},
   onNext: () -> Unit = {},
+  onPickFilter: (TodoFilter?) -> Unit = {},
   actions: WeekActions = WeekActions(),
 ) {
   PageScaffold(title = "Week") { padding ->
@@ -213,6 +231,7 @@ fun WeekContent(
         color = WaypointTheme.colors.text,
         modifier = Modifier.padding(start = PageMargins.Start, bottom = 6.dp).semantics { heading() }.testTag(WeekTags.LABEL),
       )
+      FilterRow(view, onPickFilter)
       if (view.undated > 0) {
         LinkButton(WeekSources.undatedLine(view.undated), actions.showUndated, Modifier.padding(start = PageMargins.Start - 12.dp).testTag(WeekTags.UNDATED))
       }
@@ -221,6 +240,24 @@ fun WeekContent(
       Strips(view, today, actions)
       HorizontalDivider(color = WaypointTheme.colors.rule)
       Grid(view, now, actions)
+    }
+  }
+}
+
+/**
+ * To do's filters across the top: All, each calendar with its course groups one step in, Personal and the user's own.
+ * A calendar shows its events, a group its events, and Personal typed items, the regular schedule and work shifts.
+ */
+@Composable
+private fun FilterRow(view: WeekView, onPick: (TodoFilter?) -> Unit) {
+  if (view.filters.size <= 1) return
+  Row(
+    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = PageMargins.Start - 3.dp, end = PageMargins.End, bottom = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Choice(TodoFilters.ALL, picked = view.filter == null, onClick = { onPick(null) }, modifier = Modifier.testTag(WeekTags.filter(null)))
+    view.filters.forEach { filter ->
+      Choice(filter.name, picked = filter.id == view.filter?.id, onClick = { onPick(filter) }, nested = filter.nested, modifier = Modifier.testTag(WeekTags.filter(filter)))
     }
   }
 }

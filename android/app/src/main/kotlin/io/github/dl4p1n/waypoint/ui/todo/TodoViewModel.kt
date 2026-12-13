@@ -337,6 +337,12 @@ class TodoViewModel(
     lookedAround()
   }
 
+  /** Takes up the filter picked on Week, which remembers its pick in the same place, when To do is shown again. */
+  fun takeUpRememberedFilter() {
+    val remembered = prefs.filterId
+    if (remembered != local.value.filterId) local.update { it.copy(filterId = remembered, waitingOnly = false, selection = RowSelection.None) }
+  }
+
   /** The Waiting on entry: only the items waiting on someone, due or not. */
   fun pickWaiting() {
     local.update { it.copy(waitingOnly = true, selection = RowSelection.None) }

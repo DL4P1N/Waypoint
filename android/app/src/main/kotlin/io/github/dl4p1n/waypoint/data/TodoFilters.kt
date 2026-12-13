@@ -8,13 +8,14 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.withTransaction
+import io.github.dl4p1n.waypoint.core.FilterCalendar
 import io.github.dl4p1n.waypoint.core.FilterSource
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.TodoFilter
 import io.github.dl4p1n.waypoint.core.TodoFilters
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 
 /**
  * To do's filters, with the PC's table and column names. Rows are never deleted: a removed filter gets removed_at, so
@@ -37,7 +38,7 @@ data class TodoFilterEntity(
    * The filter, or null when its source is one this phone doesn't know, such as the PC's Class or Group filters: those
    * are left out rather than stopping the whole list.
    */
-  fun toFilter(): TodoFilter? = FilterSource.entries.firstOrNull { it.name == source }?.let { TodoFilter(id, name, it, position) }
+  fun toFilter(): TodoFilter? = FilterSource.entries.firstOrNull { it.stored && it.name == source }?.let { TodoFilter(id, name, it, position) }
 }
 
 @Dao
@@ -63,8 +64,15 @@ data class FilterMade(val filter: TodoFilter?, val problem: String? = null)
 class FilterRepository(private val db: WaypointDatabase, private val clock: Now) {
   private val filters = db.todoFilters()
 
-  /** The filters in order: Personal, then the user's own. */
-  fun observe(): Flow<List<TodoFilter>> = filters.observeActive().map { list -> TodoFilters.ordered(list.mapNotNull { it.toFilter() }) }
+  /**
+   * The filters in order: each calendar with its course groups under it, then Personal, then the user's own. The
+   * calendars' filters are worked out from the calendars and their events each time, never kept (plan 2.4).
+   */
+  fun observe(): Flow<List<TodoFilter>> =
+    combine(filters.observeActive(), db.calendars().observeActive(), db.calendars().observeGroups(clock.now().toLocalDate().toString())) { stored, calendars, groups ->
+      val calendarFilters = TodoFilters.calendarFilters(calendars.map { FilterCalendar(it.id, it.name, it.position) }, groups)
+      TodoFilters.ordered(stored.mapNotNull { it.toFilter() } + calendarFilters)
+    }
 
   /** Makes Personal if it isn't there yet. */
   suspend fun ensurePersonal() {

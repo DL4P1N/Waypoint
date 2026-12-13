@@ -65,6 +65,8 @@ fun TodoPage() {
   // Back from a session or Save my spot, what's going may have changed.
   LifecycleResumeEffect(suggestion) {
     suggestion.refresh()
+    // A filter picked on Week is open here too.
+    todo.takeUpRememberedFilter()
     onPauseOrDispose {}
   }
   TodoRoute(

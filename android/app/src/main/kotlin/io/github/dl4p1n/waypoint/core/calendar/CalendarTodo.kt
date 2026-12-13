@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.core.calendar
 
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.TodoFilters
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -53,6 +54,8 @@ object CalendarTodo {
       endTime = end?.takeIf { start != null && it.isAfter(start) && it.toLocalDate() == date }?.toLocalTime(),
       done = o.done,
       typeName = CalendarCorrections.name(o.type),
+      calendarId = o.calendarId,
+      course = o.group?.takeIf { it.isNotBlank() }?.let(TodoFilters::shortCourse),
     )
   }
 
