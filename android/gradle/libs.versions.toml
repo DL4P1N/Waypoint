@@ -11,6 +11,8 @@ androidxTestEspresso = "3.7.0"
 coroutines = "1.10.2"
 # Room's migration tests read schemas with 1.8; Navigation alone would pull in 1.7.
 kotlinxSerialization = "1.8.1"
+# Dates and times in the shared module, on Android and iPhone alike (approved 2026-12-13 for the shared module).
+kotlinxDatetime = "0.7.1"
 junit = "4.13.2"
 kotlin = "2.3.20"
 nav3Core = "1.0.1"
@@ -44,6 +46,9 @@ androidx-test-runner = { module = "androidx.test:runner", version.ref = "android
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "kotlinxSerialization" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
+# kotlin.test, part of Kotlin itself, for the shared module's tests that also run on the iPhone simulator.
+kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3Core" }
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3Core" }

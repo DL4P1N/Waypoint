@@ -81,6 +81,9 @@ ksp {
 }
 
 dependencies {
+  // Waypoint's pure-Kotlin logic, shared with the iPhone app.
+  implementation(project(":shared"))
+
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
   androidTestImplementation(composeBom)

@@ -33,5 +33,7 @@ plugins {
 rootProject.name = "Waypoint"
 
 include(":app")
-// Kotlin Multiplatform code for the iPhone app (iosApp/), and later shared with the Android app.
+// Pure-Kotlin logic shared by the Android app and the iPhone app.
 include(":shared")
+// The iPhone app's Compose Multiplatform screens, built into the framework that iosApp/ links.
+include(":composeApp")

@@ -1,8 +1,8 @@
-import Shared
+import ComposeApp
 import SwiftUI
 import UIKit
 
-/// Hosts the shared Compose screen from the Kotlin `Shared` framework.
+/// Hosts the shared Compose screen from the Kotlin `ComposeApp` framework.
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         MainViewControllerKt.MainViewController()

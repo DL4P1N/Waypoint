@@ -1,4 +1,4 @@
-package io.github.dl4p1n.waypoint.shared
+package io.github.dl4p1n.waypoint.composeapp
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement

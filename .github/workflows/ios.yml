@@ -7,7 +7,12 @@ on:
     branches: [main]
     paths:
       - "android/shared/**"
+      - "android/composeApp/**"
       - "android/iosApp/**"
+      # The shared vectors the shared tests read.
+      - "sync/**"
+      - "shared/**"
+      - "tests/vectors/**"
       - "android/gradle/**"
       - "android/build.gradle.kts"
       - "android/settings.gradle.kts"
@@ -61,10 +66,27 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      # The shared logic's tests, with every shared vector, on an iPhone simulator, so the iPhone is known to get the
+      # same answers as the Android app (which runs the same tests on the JVM) and the PC.
+      - name: Run the shared tests on an iPhone simulator
+        # gradlew is not marked executable in git, so run it through bash.
+        run: |
+          SIMULATOR=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          echo "Simulator: $SIMULATOR"
+          test -n "$SIMULATOR" && test "$SIMULATOR" != "null"
+          bash ./gradlew :shared:iosSimulatorArm64Test -PsyncVectors=all -PiosSimulator="$SIMULATOR" --stacktrace
+
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shared-ios-test-report
+          path: android/shared/build/reports/tests
+          if-no-files-found: ignore
+
       # Build the Kotlin framework on its own first, so a Kotlin error shows up plainly here.
       - name: Build the Kotlin framework
-        # gradlew is not marked executable in git, so run it through bash.
-        run: bash ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace
+        run: bash ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --stacktrace
 
       - name: Generate the Xcode project
         working-directory: android/iosApp

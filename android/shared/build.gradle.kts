@@ -1,36 +1,93 @@
-// Kotlin Multiplatform code shared by the iPhone app and, later, the Android app.
-// For now it only holds the first iPhone screen; the Android app does not use it yet.
+// Waypoint's pure-Kotlin logic, shared by the Android app and the iPhone app (through :composeApp).
+// No Compose and no Android classes here: only the Kotlin standard library, kotlinx-serialization and kotlinx-datetime.
 plugins {
   alias(libs.plugins.kotlin.multiplatform)
   alias(libs.plugins.android.kotlin.multiplatform.library)
-  alias(libs.plugins.compose.multiplatform)
-  alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.kotlin.serialization)
 }
+
+// The shared tests read the files the PC tests read (sync/, shared/calendar, shared/budget, tests/vectors) straight
+// from the repo, on the JVM and on the iPhone simulator alike, so this writes the repo's folder into a small Kotlin
+// file. -PsyncVectors=all (or a list such as hlc,wire,merge) also runs the pending sync vectors, as in the app.
+abstract class GenerateTestSettings : DefaultTask() {
+  @get:Input abstract val repoRoot: Property<String>
+
+  @get:Input abstract val syncVectors: Property<String>
+
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+  @TaskAction
+  fun write() {
+    val file = outputDir.get().asFile.resolve("io/github/dl4p1n/waypoint/testing/TestSettings.kt")
+    file.parentFile.mkdirs()
+    fun quote(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + "\""
+    file.writeText(
+      """
+      |// Written by :shared:generateTestSettings. Do not edit.
+      |package io.github.dl4p1n.waypoint.testing
+      |
+      |object TestSettings {
+      |  /** The repo's root folder, with forward slashes. */
+      |  const val REPO_ROOT: String = ${quote(repoRoot.get())}
+      |
+      |  /** The -PsyncVectors value: empty, "all", or a list such as "hlc,wire,merge". */
+      |  const val SYNC_VECTORS: String = ${quote(syncVectors.get())}
+      |}
+      |"""
+        .trimMargin()
+    )
+  }
+}
+
+val generateTestSettings =
+  tasks.register<GenerateTestSettings>("generateTestSettings") {
+    repoRoot.set(rootDir.parentFile.invariantSeparatorsPath)
+    syncVectors.set(providers.gradleProperty("syncVectors").orElse(""))
+    outputDir.set(layout.buildDirectory.dir("generated/testSettings/kotlin"))
+  }
 
 kotlin {
   jvmToolchain(17)
 
-  // An Android target, so the shared code is ready for the Android app and compiles on Windows.
   android {
     namespace = "io.github.dl4p1n.waypoint.shared"
     compileSdk = 36
     minSdk = 26
+    // The tests run on the JVM too (testAndroidHostTest), as part of the app's usual testDebugUnitTest.
+    withHostTest {}
   }
 
-  // The iPhone (iosArm64) and the simulator on Apple-silicon Macs. These only build on macOS.
-  listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
-    target.binaries.framework {
-      // Swift sees this as `import Shared`. Static, so Xcode links it in and nothing needs embedding.
-      baseName = "Shared"
-      isStatic = true
-    }
-  }
+  iosArm64()
+  iosSimulatorArm64()
 
   sourceSets {
     commonMain.dependencies {
-      implementation(libs.cmp.runtime)
-      implementation(libs.cmp.foundation)
-      implementation(libs.cmp.ui)
+      api(libs.kotlinx.serialization.json)
+      api(libs.kotlinx.datetime)
     }
+    commonTest {
+      // The repo's root folder and the -PsyncVectors choice, for tests that read the shared vectors (see below).
+      kotlin.srcDir(generateTestSettings)
+      dependencies { implementation(libs.kotlin.test) }
+    }
+  }
+}
+
+// The app's usual `testDebugUnitTest` also runs these tests on the JVM, so one command still checks everything.
+tasks.register("testDebugUnitTest") {
+  group = "verification"
+  description = "Runs the shared tests on the JVM (testAndroidHostTest)."
+  dependsOn("testAndroidHostTest")
+}
+
+// CI picks an iPhone simulator that its Xcode has and passes it as -PiosSimulator=<id or name>.
+providers.gradleProperty("iosSimulator").orNull?.let { simulator ->
+  tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach { device.set(simulator) }
+}
+
+// The vector files live at the repo root, outside android/, so a change to them reruns the tests.
+tasks.withType<Test>().configureEach {
+  for (folder in listOf("sync", "shared/calendar", "shared/budget", "tests/vectors")) {
+    inputs.dir(rootDir.resolve("../$folder").normalize()).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repo-$folder")
   }
 }
