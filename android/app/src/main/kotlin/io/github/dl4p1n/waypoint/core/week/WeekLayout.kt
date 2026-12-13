@@ -66,7 +66,7 @@ data class StripEntry(
 data class PlacedBlock(val entry: WeekEntry, val from: Int, val to: Int, val column: Int, val columns: Int, val cluster: Int = 0)
 
 /** Entries that didn't fit beside the others, shown as one "+N" chip at [from] that opens a list of them. */
-data class MoreChip(val date: LocalDate, val from: Int, val entries: List<WeekEntry>) {
+data class MoreChip(val date: LocalDate, val from: Int, val entries: List<WeekEntry>, val cluster: Int = 0) {
   val label: String get() = "+${entries.size}"
 }
 
@@ -260,7 +260,7 @@ object WeekLayout {
       val (kept, hidden) = group.partition { it.column < most }
       kept.mapTo(shown) { it.copy(columns = most) }
       val sorted = hidden.sortedWith(compareBy<PlacedBlock> { it.from }.thenBy { it.entry.title })
-      more += MoreChip(date, sorted.first().from, sorted.map { it.entry })
+      more += MoreChip(date, sorted.first().from, sorted.map { it.entry }, group.first().cluster)
     }
     return FittedDay(shown, more)
   }

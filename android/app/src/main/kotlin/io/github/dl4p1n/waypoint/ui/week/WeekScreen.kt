@@ -128,7 +128,7 @@ private val TIME_COLUMN = 40.dp
 
 /** The narrowest a block gets beside another: narrower and its title can't be read, so the rest go in a "+N" chip. */
 private val MIN_BLOCK_WIDTH = 48.dp
-private val CHIP_WIDTH = 26.dp
+private val CHIP_WIDTH = 22.dp
 
 /** What a block's menu can do. The page wires these to To do's own row menu, calendar done marks and the schedule form. */
 class WeekActions(
@@ -349,7 +349,9 @@ private fun Grid(view: WeekView, now: LocalDateTime, actions: WeekActions) {
         for (hour in 0 until hours) Box(Modifier.offset(y = HOUR_HEIGHT * hour).fillMaxWidth().height(1.dp).background(colors.rule))
         day.free.forEach { gap -> Free(gap, plan.firstHour, width) }
         val fitted = WeekLayout.fit(day.date, day.blocks, maxColumns = (width / MIN_BLOCK_WIDTH).toInt().coerceIn(1, 3))
-        fitted.blocks.forEach { block -> Block(block, plan.firstHour, width, today, actions) }
+        // Blocks beside a "+N" chip give up the chip's slot at the right, so the chip never covers their edge.
+        val chipped = fitted.more.map { it.cluster }.toSet()
+        fitted.blocks.forEach { block -> Block(block, plan.firstHour, if (block.cluster in chipped) width - CHIP_WIDTH else width, today, actions) }
         fitted.more.forEach { chip -> More(chip, plan.firstHour, width, actions) }
         if (day.date == today) {
           val minutes = now.hour * 60 + now.minute - plan.firstHour * 60
