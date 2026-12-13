@@ -115,6 +115,12 @@ public interface ISettingsData
     TypeCorrection CorrectLikeIt(TypeCorrection series);
 
     void UndoCorrection(TypeCorrection correction);
+
+    /// <summary>"Remind me before" for a calendar event's whole series (minutes, or -1 for the evening before); null takes it away.</summary>
+    TypeCorrection? SetRemindBefore(long eventId, int? minutes);
+
+    /// <summary>The series' "Remind me before", or null.</summary>
+    int? GetRemindBefore(long eventId);
 }
 
 /// <summary>The settings where the worker runs, on this PC.</summary>
@@ -207,6 +213,10 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
     public TypeCorrection CorrectLikeIt(TypeCorrection series) => worker.CorrectLikeIt(series);
 
     public void UndoCorrection(TypeCorrection correction) => worker.UndoCorrection(correction);
+
+    public TypeCorrection? SetRemindBefore(long eventId, int? minutes) => worker.SetRemindBefore(eventId, minutes);
+
+    public int? GetRemindBefore(long eventId) => worker.GetRemindBefore(eventId);
 
     public AlertEmailForm GetAlertEmail() => new(worker.OutlookSettings?.ClientId, worker.OutlookSettings?.OwnAddress);
 

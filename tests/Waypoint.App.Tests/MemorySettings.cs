@@ -270,5 +270,38 @@ internal sealed class MemorySettings : ISettingsData
     {
         Corrections.Remove(correction);
         Hidden.RemoveAll(series => series.Scope == correction.Scope && series.Key == correction.Key);
+        if (correction.Scope == TypeRuleScope.Series)
+        {
+            foreach (var (eventId, known) in Events.Where(pair => pair.Value.Item1 == correction.CalendarId && pair.Value.Item2 == correction.Key).ToList())
+            {
+                RemindBefore.Remove(eventId);
+            }
+        }
     }
+
+    /// <summary>Remind me before choices by event id.</summary>
+    public Dictionary<long, int> RemindBefore { get; } = [];
+
+    public TypeCorrection? SetRemindBefore(long eventId, int? minutes)
+    {
+        if (!Events.TryGetValue(eventId, out var series))
+        {
+            return null;
+        }
+
+        if (minutes is { } chosen)
+        {
+            RemindBefore[eventId] = chosen;
+        }
+        else
+        {
+            RemindBefore.Remove(eventId);
+        }
+
+        var correction = new TypeCorrection(series.Item1, TypeRuleScope.Series, series.Item2, series.Item3, null, false, 0, null);
+        Corrections.Add(correction);
+        return correction;
+    }
+
+    public int? GetRemindBefore(long eventId) => RemindBefore.TryGetValue(eventId, out var minutes) ? minutes : null;
 }

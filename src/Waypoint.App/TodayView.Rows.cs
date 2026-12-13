@@ -183,6 +183,11 @@ public partial class TodayView
                 .. CorrectionWords.Types.Select(type => new RowMenuEntry(CorrectionWords.Name(type), () => CorrectSeries(item, type))),
                 RowMenuEntry.Separator,
                 new RowMenuEntry(CorrectionWords.HideSeries, () => CorrectSeries(item, null)),
+            ]),
+            new RowMenuEntry(CorrectionWords.RemindBefore, Children:
+            [
+                .. CorrectionWords.RemindChoices.Select(minutes => new RowMenuEntry(CorrectionWords.RemindChoice(minutes), () => RemindBefore(item, minutes))),
+                .. Corrections.GetRemindBefore(item.Id) is null ? Array.Empty<RowMenuEntry>() : [new RowMenuEntry(CorrectionWords.StopReminding, () => RemindBefore(item, null))],
             ])];
         }
 
@@ -206,6 +211,30 @@ public partial class TodayView
         }
 
         SeriesCorrections.Show(Bar, corrections, correction, type, change => Try(change, nameof(CorrectSeries)), Acted);
+        Acted();
+    }
+
+    /// <summary>Remind me before: one reminder for every occurrence of the series, in place of its type's own, with Undo.</summary>
+    private async void RemindBefore(StoredItem item, int? minutes)
+    {
+        if (Corrections is not { } corrections)
+        {
+            return;
+        }
+
+        Bar.Forget(About(item));
+        if (await Try(() => corrections.SetRemindBefore(item.Id, minutes), nameof(RemindBefore)) is not (true, { } correction))
+        {
+            return;
+        }
+
+        Bar.Show(minutes is { } chosen ? CorrectionWords.Reminding(correction.Title, chosen) : CorrectionWords.NotReminding(correction.Title), async () =>
+        {
+            if (await Try(() => corrections.UndoCorrection(correction), nameof(RemindBefore)))
+            {
+                Acted();
+            }
+        });
         Acted();
     }
 

@@ -132,7 +132,7 @@ public sealed partial class WaypointWorker
         // The Settings page's bedtime choices live in preferences and sit on top of settings.json, which is never rewritten.
         FileBedtime = settings.Bedtime ?? new BedtimeSettings();
         database.UpgradeWindDownSteps(FileBedtime);
-        BedtimeSchedule = new BedtimeSchedule(database.GetBedtimeChoices().ApplyTo(FileBedtime), Schedule, database.GetFirstShift);
+        BedtimeSchedule = new BedtimeSchedule(database.GetBedtimeChoices().ApplyTo(FileBedtime), Schedule, database.GetFirstShift, database.GetFirstCalendarCommitment);
 
         // AI is off on a new install. One from before AI was optional is switched to the Claude plan once, as it was.
         AiSwitchOn.RunOnce(database);

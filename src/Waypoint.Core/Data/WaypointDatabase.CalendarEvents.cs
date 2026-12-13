@@ -151,6 +151,10 @@ public sealed partial class WaypointDatabase
         var today = DateOnly.FromDateTime(now);
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
+
+        // "Remind me before" first: it replaces the type's own reminders for its series, whatever the type.
+        var asked = PlanAskedReminders(connection, now, today);
+        SaveNudges(connection, asked);
         var plans = new List<EventNudges>();
         using (var command = connection.CreateCommand())
         {
@@ -180,7 +184,76 @@ public sealed partial class WaypointDatabase
 
         SaveNudges(connection, plans);
         transaction.Commit();
-        return plans.Count;
+        return asked.Count + plans.Count;
+    }
+
+    /// <summary>
+    /// One reminder for each coming event whose series (or title stem) has "Remind me before" (plan 2.7, remind_before):
+    /// that many minutes before it starts, or 7 PM the evening before (-1, and always for an all-day event). Never for a
+    /// hidden series, a calendar with reminders off, or a done event.
+    /// </summary>
+    private static List<EventNudges> PlanAskedReminders(SqliteConnection connection, DateTime now, DateOnly today)
+    {
+        var rules = new Dictionary<long, List<(string Scope, string Key, int Minutes)>>();
+        using (var read = connection.CreateCommand())
+        {
+            read.CommandText = "SELECT calendar_id, scope, key, remind_before FROM calendar_type_rules WHERE removed_at IS NULL AND remind_before IS NOT NULL";
+            using var reader = read.ExecuteReader();
+            while (reader.Read())
+            {
+                if (!rules.TryGetValue(reader.GetInt64(0), out var list))
+                {
+                    rules[reader.GetInt64(0)] = list = [];
+                }
+
+                list.Add((reader.GetString(1), reader.GetString(2), reader.GetInt32(3)));
+            }
+        }
+
+        var plans = new List<EventNudges>();
+        if (rules.Count == 0)
+        {
+            return plans;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT e.id, e.calendar_id, e.event_uid, e.title, {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)}, {EventDueAt.Replace("due_", "e.due_", StringComparison.Ordinal)}
+            FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.reminders <> 0
+            WHERE e.done = 0 AND e.canceled = 0 AND e.nudges IS NULL
+              AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} >= $today AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} <= $through
+              AND {EventShows("e")}
+            ORDER BY e.id
+            """;
+        command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$through", today.AddDays(ReminderDaysAhead).ToString("O", CultureInfo.InvariantCulture));
+        using var events = command.ExecuteReader();
+        while (events.Read())
+        {
+            if (!rules.TryGetValue(events.GetInt64(1), out var list))
+            {
+                continue;
+            }
+
+            var stem = EventGuesser.Packed.TitleStem(events.GetString(3));
+            var rule = list.FirstOrDefault(found => found.Scope == "series" && found.Key == events.GetString(2));
+            if (rule.Key is null)
+            {
+                rule = list.FirstOrDefault(found => found.Scope == "title" && found.Key == stem);
+            }
+
+            if (rule.Key is null)
+            {
+                continue;
+            }
+
+            var day = DateOnly.Parse(events.GetString(4), CultureInfo.InvariantCulture);
+            DateTime? start = events.IsDBNull(5) ? null : DateTimeOffset.Parse(events.GetString(5), CultureInfo.InvariantCulture).LocalDateTime;
+            var at = start is { } timed && rule.Minutes > 0 ? timed.AddMinutes(-rule.Minutes) : day.AddDays(-1).ToDateTime(new TimeOnly(19, 0));
+            plans.Add(new EventNudges(events.GetInt64(0), at > now ? [new PlannedReminder(at, null)] : []));
+        }
+
+        return plans;
     }
 
     /// <summary>Ends all nudges for an assignment, and keeps them off if the feed moves its date.</summary>
@@ -458,6 +531,48 @@ public sealed partial class WaypointDatabase
         }
 
         return next;
+    }
+
+    /// <summary>
+    /// The first calendar class, work shift, appointment or exam on a morning's day (plan 2.7), for bedtime: plain
+    /// events and deadlines don't set the night. Its minutes to get there count only with Time to leave on, and never
+    /// for a work shift, since the user works from home. Null when there's none.
+    /// </summary>
+    public Schedule.ClassOccurrence? GetFirstCalendarCommitment(DateOnly morning)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT e.title, e.location, e.type, {EventDueAt.Replace("due_", "e.due_", StringComparison.Ordinal)}, e.ends_at,
+                CASE WHEN c.leave_alerts <> 0 AND e.type <> 'Shift' THEN c.travel_minutes ELSE 0 END
+            FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id
+            WHERE e.type IN ('Class', 'Shift', 'Appointment', 'Exam') AND e.done = 0 AND e.canceled = 0
+              AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} = $day AND {EventShows("e")}
+            """;
+        command.Parameters.AddWithValue("$day", morning.ToString("O", CultureInfo.InvariantCulture));
+        Schedule.ClassOccurrence? first = null;
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (reader.IsDBNull(3) || !Enum.TryParse<EventType>(reader.GetString(2), out var type))
+            {
+                continue;
+            }
+
+            var start = DateTimeOffset.Parse(reader.GetString(3), CultureInfo.InvariantCulture).LocalDateTime;
+            if (DateOnly.FromDateTime(start) != morning || (first is not null && start >= first.Start))
+            {
+                continue;
+            }
+
+            var end = reader.IsDBNull(4) ? start : DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture).LocalDateTime;
+            var meeting = new Schedule.ClassMeeting(reader.GetString(0), reader.IsDBNull(1) ? "" : reader.GetString(1), [start.DayOfWeek],
+                TimeOnly.FromDateTime(start), TimeOnly.FromDateTime(end), reader.GetInt32(5), type, LeaveAlerts: false,
+                StartsOn: morning, EndsOn: morning);
+            first = new Schedule.ClassOccurrence(meeting, start);
+        }
+
+        return first;
     }
 
     /// <summary>Typed items shown as one row with a calendar event: item id to the name of that event's calendar.</summary>

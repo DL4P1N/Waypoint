@@ -100,10 +100,33 @@ public static class NextAction
         IEnumerable<WorkShift> shifts,
         IEnumerable<StoredItem> items,
         Func<StoredItem, TimeOnly?>? endOf = null,
-        DateTime? bedtime = null)
+        DateTime? bedtime = null,
+        IEnumerable<StoredItem>? calendar = null)
     {
         var today = DateOnly.FromDateTime(now);
         var found = new List<Commitment>();
+        var listed = items.Where(item => item.Source == ItemSource.Calendar).Select(item => item.Id).ToHashSet();
+
+        // Calendar classes, shifts, appointments and exams (plan 2.6) that To do doesn't list, from their start. A plain
+        // event or a deadline isn't something to stop for.
+        foreach (var item in calendar ?? [])
+        {
+            if (item.Done || listed.Contains(item.Id) || item.DueAt is not { } dueAt
+                || item.EventType is not (Calendar.EventType.Class or Calendar.EventType.Shift or Calendar.EventType.Appointment) && item.Kind != ItemKind.Exam)
+            {
+                continue;
+            }
+
+            var starts = dueAt.LocalDateTime;
+            var ends = item.EndsAt?.LocalDateTime is { } end && end > starts ? end : starts.Add(DefaultEventLength);
+            var label = item.EventType switch
+            {
+                Calendar.EventType.Class => "class",
+                Calendar.EventType.Shift => "work",
+                _ => EventLabel(item),
+            };
+            found.Add(new Commitment(starts, ends, label));
+        }
 
         if (classes is not null)
         {
