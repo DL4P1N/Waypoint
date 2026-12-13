@@ -61,32 +61,17 @@ public sealed class AtomicWriteTests : IDisposable
     }
 
     [Fact]
-    public void A_repayment_whose_match_fails_isnt_counted_on_the_purchase()
+    public void A_repayment_whose_answer_fails_isnt_counted_on_the_purchase()
     {
         _database.ImportTransactions("Made Up Card", [new ImportedTransaction(Day, "MADE UP BAKERY", 3000)]);
         var purchase = Scalar("SELECT id FROM items WHERE kind = 'Expense'");
-        Assert.NotNull(_database.AddRepayment("made-up-payment", new PaymentAppPayment("A Made Up Friend", 1500, null), Day));
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("app|made-up-payment", "A Made Up Friend", 1500, null, Day)));
         FailWhen("BEFORE UPDATE OF status ON repayments");
 
-        Assert.ThrowsAny<SqliteException>(() => _database.MatchRepaymentTo("made-up-payment", purchase));
+        Assert.ThrowsAny<SqliteException>(() => _database.MatchRepaymentTo("app|made-up-payment", purchase));
 
-        Assert.Equal(0, Scalar("SELECT reimbursed_cents FROM items WHERE kind = 'Expense'"));
-    }
-
-    [Fact]
-    public void A_deposit_whose_balance_fails_isnt_kept_and_the_same_email_counts_once()
-    {
-        _database.SaveBudgetAccount(new BudgetAccount("Made Up Cushion", AccountKind.Cushion, 40000, Day));
-        FailWhen("BEFORE UPDATE ON budget_accounts");
-
-        Assert.ThrowsAny<SqliteException>(() => _database.AddToCushion(5000, Day.AddDays(1), "made-up-email"));
-        Assert.Equal(0, Count("brokerage_deposits"));
-
-        Run("DROP TRIGGER fail_partway");
-        Assert.True(_database.AddToCushion(5000, Day.AddDays(1), "made-up-email"));
-        Assert.False(_database.AddToCushion(5000, Day.AddDays(1), "made-up-email"));
-        Assert.Equal(1, Count("brokerage_deposits"));
-        Assert.Equal(45000, _database.GetBudgetAccounts().Single().BalanceCents);
+        Assert.Equal(0, _database.GetSpending(Day, Day).Single().ReimbursedCents);
+        Assert.Equal(1, Count("repayments", "status = 'pending' AND item_id IS NULL"));
     }
 
     [Fact]
@@ -194,60 +179,18 @@ public sealed class AtomicWriteTests : IDisposable
     }
 
     [Fact]
-    public void Deposits_with_no_email_id_or_a_blank_one_each_count()
-    {
-        _database.SaveBudgetAccount(new BudgetAccount("Made Up Cushion", AccountKind.Cushion, 40000, Day));
-
-        Assert.True(_database.AddToCushion(100, Day));
-        Assert.True(_database.AddToCushion(100, Day));
-        Assert.True(_database.AddToCushion(100, Day, ""));
-        Assert.True(_database.AddToCushion(100, Day, ""));
-        Assert.True(_database.AddToCushion(100, Day, "   "));
-
-        Assert.Equal(5, Count("brokerage_deposits"));
-        Assert.Equal(0, Count("brokerage_deposits", "message_id IS NOT NULL"));
-        Assert.Equal(40500, _database.GetBudgetAccounts().Single().BalanceCents);
-    }
-
-    [Fact]
-    public void A_deposit_keeps_a_balance_saved_while_it_waited_to_write()
-    {
-        _database.SaveBudgetAccount(new BudgetAccount("Made Up Cushion", AccountKind.Cushion, 40000, Day));
-
-        WhileAnotherWriteIsOpen(
-            () => _database.AddToCushion(5000, Day, "made-up-email"),
-            "UPDATE budget_accounts SET balance_cents = 70000 WHERE kind = 'Cushion'");
-
-        Assert.Equal(75000, _database.GetBudgetAccounts().Single().BalanceCents);
-    }
-
-    [Fact]
-    public void Not_a_repayment_after_it_was_matched_meanwhile_says_already_settled()
+    public void Moved_my_own_money_after_it_was_answered_meanwhile_says_already_answered()
     {
         _database.ImportTransactions("Made Up Card", [new ImportedTransaction(Day, "MADE UP BAKERY", 3000)]);
-        _database.AddRepayment("made-up-payment", new PaymentAppPayment("A Made Up Friend", 1500, null), Day);
+        _database.AddPaymentAppMoney(new PaymentAppRepayment("app|made-up-payment", "A Made Up Friend", 1500, null, Day));
         OpReply? reply = null;
 
         WhileAnotherWriteIsOpen(
-            () => reply = _database.ClearRepaymentById("made-up-payment"),
-            "UPDATE repayments SET status = 'matched' WHERE message_id = 'made-up-payment'");
+            () => reply = _database.ClearRepaymentById("app|made-up-payment"),
+            "UPDATE repayments SET status = 'income' WHERE message_id = 'app|made-up-payment'");
 
-        Assert.Equal("That repayment is already settled", reply!.Text);
-        Assert.Equal(1, Count("repayments", "status = 'matched'"));
-    }
-
-    [Fact]
-    public void A_repayment_whose_settling_changes_nothing_isnt_kept_as_settled()
-    {
-        _database.AddCategory("Made Up Dining", null, BudgetPeriod.Month);
-        _database.SaveMerchantRule("made up bistro", "Made Up Dining");
-        _database.ImportTransactions("Made Up Card", [new ImportedTransaction(Day, "MADE UP BISTRO", 3000)]);
-        Run("CREATE TRIGGER skip_update BEFORE UPDATE ON repayments BEGIN SELECT RAISE(IGNORE); END");
-
-        Assert.Throws<InvalidOperationException>(() => _database.AddRepayment("made-up-payment", new PaymentAppPayment("A Made Up Friend", 1500, null), Day));
-
-        Assert.Equal(0, Count("repayments"));
-        Assert.Equal(0, Scalar("SELECT reimbursed_cents FROM items WHERE kind = 'Expense'"));
+        Assert.Equal(PaymentAppAnswers.AlreadyAnswered, reply!.Text);
+        Assert.Equal(1, Count("repayments", "status = 'income'"));
     }
 
     [Fact]
@@ -255,10 +198,10 @@ public sealed class AtomicWriteTests : IDisposable
     {
         // Made the way an older copy left it: deposits with no email column, a note sent under an id, and a waiting payment.
         _database.SaveBudgetAccount(new BudgetAccount("Made Up Cushion", AccountKind.Cushion, 40000, Day));
-        _database.AddToCushion(5000, Day);
-        _database.AddToCushion(5000, Day);
+        _database.RecordBrokerageDeposit(5000, Day);
+        _database.RecordBrokerageDeposit(5000, Day);
         _database.ImportTransactions("Made Up Card", [new ImportedTransaction(Day, "MADE UP BAKERY", 3000)]);
-        _database.AddRepayment("made-up-payment", new PaymentAppPayment("A Made Up Friend", 1500, null), Day);
+        _database.AddPaymentAppMoney(new PaymentAppRepayment("app|made-up-payment", "A Made Up Friend", 1500, null, Day));
         var note = _database.CreateNoteOnce("made-up-client", "Made up note", "Made up body", DateTime.Now, null);
         using (var connection = _database.Open())
         {
@@ -275,16 +218,14 @@ public sealed class AtomicWriteTests : IDisposable
         Assert.Equal(1, Count("pragma_table_info('brokerage_deposits')", "name = 'message_id'"));
         Assert.Equal(1, Count("sqlite_master", "name = 'brokerage_deposits_message'"));
         Assert.Equal(2, Count("brokerage_deposits", "message_id IS NULL"));
-        Assert.True(upgraded.AddToCushion(100, Day, "made-up-email"));
-        Assert.False(upgraded.AddToCushion(100, Day, "made-up-email"));
-        Assert.True(upgraded.AddToCushion(100, Day));
-        Assert.Equal(50200, upgraded.GetBudgetAccounts().Single().BalanceCents);
+        upgraded.RecordBrokerageDeposit(100, Day);
+        Assert.Equal(3, Count("brokerage_deposits", "message_id IS NULL"));
         Assert.Equal(note, upgraded.CreateNoteOnce("made-up-client", "Made up note", "Made up body", DateTime.Now, null));
         Assert.Equal(1, Count("items", "kind = 'Note'"));
 
         var purchase = Scalar("SELECT id FROM items WHERE kind = 'Expense'");
-        Assert.StartsWith("Marked", upgraded.MatchRepaymentTo("made-up-payment", purchase).Text);
-        Assert.Equal("That repayment is already settled", upgraded.MatchRepaymentTo("made-up-payment", purchase).Text);
+        Assert.StartsWith("Marked", upgraded.MatchRepaymentTo("app|made-up-payment", purchase).Text);
+        Assert.Equal(PaymentAppAnswers.AlreadyAnswered, upgraded.MatchRepaymentTo("app|made-up-payment", purchase).Text);
     }
 
     [Fact]
@@ -376,15 +317,15 @@ public sealed class AtomicWriteTests : IDisposable
     }
 
     [Fact]
-    public void A_second_match_of_the_same_repayment_says_already_settled()
+    public void A_second_match_of_the_same_repayment_says_already_answered()
     {
         _database.ImportTransactions("Made Up Card", [new ImportedTransaction(Day, "MADE UP BAKERY", 3000)]);
-        _database.AddRepayment("made-up-payment", new PaymentAppPayment("A Made Up Friend", 1500, null), Day);
+        _database.AddPaymentAppMoney(new PaymentAppRepayment("app|made-up-payment", "A Made Up Friend", 1500, null, Day));
         var purchase = Scalar("SELECT id FROM items WHERE kind = 'Expense'");
 
-        Assert.StartsWith("Marked", _database.MatchRepaymentTo("made-up-payment", purchase).Text);
-        Assert.Equal("That repayment is already settled", _database.MatchRepaymentTo("made-up-payment", purchase).Text);
-        Assert.Equal(1500, Scalar("SELECT reimbursed_cents FROM items WHERE kind = 'Expense'"));
+        Assert.StartsWith("Marked", _database.MatchRepaymentTo("app|made-up-payment", purchase).Text);
+        Assert.Equal(PaymentAppAnswers.AlreadyAnswered, _database.MatchRepaymentTo("app|made-up-payment", purchase).Text);
+        Assert.Equal(1500, _database.GetSpending(Day, Day).Single().ReimbursedCents);
     }
 
     private StoredItem AddTask(string title)

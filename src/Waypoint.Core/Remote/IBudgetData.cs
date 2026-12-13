@@ -37,7 +37,20 @@ public interface IBudgetData : IPreferences
 
     OpReply MatchRepaymentTo(string messageId, long itemId);
 
+    /// <summary>Moved my own money.</summary>
     OpReply ClearRepayment(string messageId);
+
+    /// <summary>Money I earned or was given.</summary>
+    OpReply CountRepaymentAsIncome(string messageId);
+
+    /// <summary>Paid me back for what I bought: a share for each purchase, and what the rest was when some is left.</summary>
+    OpReply SharePayment(string messageId, IReadOnlyList<(long ItemId, long Cents)> shares, string? rest);
+
+    /// <summary>Takes an answer back, so it's asked again.</summary>
+    OpReply ReopenRepayment(string messageId);
+
+    /// <summary>A card's credit limit, as Set limit on the Budget page or in Ask sets it.</summary>
+    OpReply SetCardLimit(string? card, long? cents, DateOnly today);
 
     OpReply CategorizePurchase(long itemId, string category);
 
@@ -100,6 +113,14 @@ public sealed class LocalBudgetData(WaypointDatabase database) : IBudgetData
     public OpReply MatchRepaymentTo(string messageId, long itemId) => database.MatchRepaymentTo(messageId, itemId);
 
     public OpReply ClearRepayment(string messageId) => database.ClearRepaymentById(messageId);
+
+    public OpReply CountRepaymentAsIncome(string messageId) => database.CountRepaymentAsIncome(messageId);
+
+    public OpReply SharePayment(string messageId, IReadOnlyList<(long ItemId, long Cents)> shares, string? rest) => database.SharePayment(messageId, shares, rest);
+
+    public OpReply ReopenRepayment(string messageId) => database.ReopenRepayment(messageId);
+
+    public OpReply SetCardLimit(string? card, long? cents, DateOnly today) => database.SetCardLimit(card, cents, today);
 
     public OpReply CategorizePurchase(long itemId, string category) => database.CategorizePurchase(itemId, category);
 

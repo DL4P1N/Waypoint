@@ -140,7 +140,7 @@ public sealed class TransferCheckTests : IDisposable
         _database.AddScheduledItem(new ScheduledItem("Invest in index fund", -5000, [10]), AddedLongAgo);
         _database.SaveBudgetAccount(new BudgetAccount("Fabrikam cushion", AccountKind.Cushion, 50000, new DateOnly(2026, 11, 1)));
 
-        _database.AddToCushion(5000, new DateOnly(2026, 11, 11));
+        _database.RecordBrokerageDeposit(5000, new DateOnly(2026, 11, 11));
 
         var status = Assert.Single(_database.GetTransferStatuses(Today));
         Assert.Equal(TransferState.Confirmed, status.State);

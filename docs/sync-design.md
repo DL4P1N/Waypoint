@@ -353,7 +353,7 @@ Expenses are already `items` kind Expense with the `money` group.
   `items`. A reference column of type TEXT holds a uid.
 - The synced preference keys gained `monthly_budget_cents` and the four `savings_goal_` keys. `teller_setup` and
   `pay_proposal` never sync.
-- `repayments`, the payment app's emails, stay on the PC.
+- `repayments` stayed on the PC at first. Since 2026-12-10 it syncs: see "Payment app money" below.
 - The phone's Budget math is a port of the PC's, checked by `shared/budget/vectors.json`, which both apps run.
 
 **Bank files on the phone (2026-12-10).** The phone's Budget page imports card and checking CSV files too, with a port of
@@ -368,6 +368,23 @@ the PC's importer (`StatementImport`), so it writes the same rows with the same 
   "Nothing new".
 - The phone reads files with the profiles the PC sent, or the PC's built-in ones before it has, as a PC with no profile
   file does. `shared/budget/import-vectors.json` and its made-up files in `shared/budget/import` are run by both apps.
+
+**Payment app money (2026-12-10).** Money is no longer read from email on the PC (email only notices replies for
+waiting-on tasks). Money that came in through the payment app, from bank sync, a checking export or the app's own
+export, is never taken as a repayment on its own: each one asks "What was it?" with three equal answers. `repayments`
+now syncs, so the question and its answer are the same on both devices:
+
+- `key` (the PC's `message_id`, the phone's `import_key`) is made the same way on every device:
+  `checking|<date>|<details>|<cents>|<n>`, `app|<id>` or `teller|<id>`. Records join by it, so the same file imported on both before
+  they sync asks once, and the newer answer stays. `sync/vectors/merge/payment-app-money-join.json` has the cases and
+  `sync/vectors/wire/payment-app-money.json` the rows.
+- The `answer` group holds `status` (pending, repaid, income, moved) and `item`, the purchase paid back (the phone's
+  `item_uid` keeps its uid, as `import_matches` does). A purchase's repaid part is worked out from the answers each time
+  it's read (`reimbursed_cents` plus repaid answers, never past what's left), so changing an answer on either device,
+  or both answering before they sync, never counts money twice. Income answers count as other income.
+- The PC's `card_message_id` (which Discord card asked) never syncs. Older PC rows said matched (money written onto the
+  purchase) or cleared; the PC turns them into repaid (taking the money back off the purchase) and moved once, before
+  they're stamped.
 
 **Bank profiles (2026-12-09).** `bank-profiles.json` holds the user's own bank names and statement wording, so it
 syncs too, one way:

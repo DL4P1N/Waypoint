@@ -2,103 +2,82 @@ using Waypoint.Core.Budget;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Discord;
-using Waypoint.Core.Email;
 
 namespace Waypoint.Core.Background;
 
-/// <summary>Alert email, purchases and payment-app notices, and unread-alert logging.</summary>
+/// <summary>Email replies, and asking in Discord what payment app money was.</summary>
 public sealed partial class WaypointWorker
 {
-    /// <summary>Does nothing until alert email is set up, so the timer can run either way.</summary>
+    /// <summary>
+    /// Payment app money from further back than this isn't asked about in Discord, so the first bank file or bank sync
+    /// doesn't bring a pile of cards. It's still asked about on the Budget page.
+    /// </summary>
+    private const int AskInDiscordDays = 14;
+
+    private int _askingAboutMoney;
+
+    /// <summary>
+    /// Notices email replies, once email is set up, and asks in Discord about payment app money that came in. The
+    /// timer runs either way.
+    /// </summary>
     public Task PollEmailAsync() => Tracked(PollEmailOnceAsync);
 
     private async Task PollEmailOnceAsync()
     {
+        await AskAboutPaymentAppMoneyAsync();
         if (Outlook is not { } outlook)
         {
             return;
         }
 
-        await outlook.PollAsync(OnPurchase, OnUnreadAlert, cents => _ = NotifyAsync($"{Briefing.Money(cents)} deposit", "Added to your cushion", CardTone.Money, canWait: true), OnPaymentApp);
+        await outlook.PollAsync();
         _host.Changed();
     }
 
-    /// <summary>The same read as the timer's, saying what came in, for when it's asked for in Ask.</summary>
+    /// <summary>The same read as the timer's, for when it's asked for in Ask.</summary>
     public Task<string> CheckEmailNowAsync() => Tracked(CheckEmailOnceAsync, "Waypoint is stopping, so email wasn't checked this time.");
 
     private async Task<string> CheckEmailOnceAsync()
     {
         if (Outlook is not { } outlook)
         {
-            return "Alert email isn't set up yet. Add its app ID on the Settings page.";
+            return "Email isn't set up yet. Add its app ID on the Settings page.";
         }
 
-        var purchases = 0;
-        var deposits = 0;
-        await outlook.PollAsync(
-            purchase =>
-            {
-                purchases++;
-                OnPurchase(purchase);
-            },
-            OnUnreadAlert,
-            cents =>
-            {
-                deposits++;
-                _ = NotifyAsync($"{Briefing.Money(cents)} deposit", "Added to your cushion", CardTone.Money, canWait: true);
-            },
-            OnPaymentApp);
+        await outlook.PollAsync();
         _host.Changed();
-        if (outlook.LastError is { } error)
-        {
-            return $"Couldn't read email: {error}";
-        }
-
-        var found = new[] { Count(purchases, "new purchase"), Count(deposits, "deposit") }.Where(part => part.Length > 0).ToList();
-        var skipped = outlook.SkippedSender is { } note ? $" {note}" : "";
-        return (found.Count == 0 ? "Checked email. Nothing new came in." : $"Checked email: {string.Join(" and ", found)}.") + skipped;
-
-        static string Count(int count, string what) => count switch
-        {
-            0 => "",
-            1 => $"1 {what}",
-            _ => $"{count} {what}s",
-        };
+        return outlook.LastError is { } error ? $"Couldn't read email: {error}" : "Checked email for replies.";
     }
-
-    private void OnPurchase(EmailPurchase purchase)
-    {
-        var left = _database.GetSafeToSpend(DateOnly.FromDateTime(_clock())) is { } cents ? $"\nSafe to spend today: {Briefing.Money(cents)}" : "";
-        var headline = $"{Briefing.Money(purchase.Transaction.AmountCents)} at {MerchantName.Clean(purchase.Transaction.Description)}";
-        _ = NotifyAsync(headline, $"Card: {purchase.Account}{left}", CardTone.Money, toBudgetChannel: true, canWait: true);
-    }
-
-    private void OnPaymentApp(PaymentAppOutcome outcome) => _ = Tracked(() => PostPaymentAppAsync(outcome));
 
     /// <summary>
-    /// Says a payment was matched, or asks which purchase it was for where typing is read. The card's ID is kept
-    /// with the payment, so a reply to it settles that payment without going through sorting.
+    /// One Discord card for each payment app payment that came in lately and hasn't been asked about, wherever it was
+    /// read: bank sync, a bank file here, or the phone. The card's ID is kept with the payment, so a reply to it or a
+    /// button on it is about that payment. Only one round runs at a time, so a card is never sent twice.
     /// </summary>
-    public async Task PostPaymentAppAsync(PaymentAppOutcome outcome)
+    public async Task AskAboutPaymentAppMoneyAsync()
     {
-        if (outcome.Matched)
+        if (Discord is null || Interlocked.Exchange(ref _askingAboutMoney, 1) == 1)
         {
-            await NotifyAsync("Repaid", outcome.Text, CardTone.Money, toBudgetChannel: true, canWait: true);
             return;
         }
 
-        var waiting = _database.GetWaitingRepayments().FirstOrDefault(repayment => repayment.MessageId == outcome.MessageId);
-        IReadOnlyList<RepaymentCandidate> candidates = waiting is null ? [] : _database.GetRepaymentCandidates(waiting, WaypointDatabase.MaxCardCandidates);
-        var ask = candidates.Count > 0 ? "Pick the purchase below, or reply with its name." : "Reply with the purchase's name.";
-        var card = await SendNoticeAsync(BankProfiles.Current.PaymentApp.Name, $"{outcome.Text}\n{ask}", CardTone.Attention, toCaptureChannel: true, actions: PaymentAppButtons(candidates, outcome.MessageId));
-        if (card is not null && outcome.MessageId is { } payment)
+        try
         {
-            _database.SetRepaymentCard(payment, card);
+            var since = DateOnly.FromDateTime(_clock()).AddDays(-AskInDiscordDays);
+            foreach (var money in _database.GetUnaskedRepayments(since))
+            {
+                var card = await SendNoticeAsync(BankProfiles.Current.PaymentApp.Name, PaymentAppAnswers.Ask(money), CardTone.Attention, toCaptureChannel: true, actions: PaymentAppButtons(money.MessageId, null));
+                if (card is null)
+                {
+                    return;
+                }
+
+                _database.SetRepaymentCard(money.MessageId, card);
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref _askingAboutMoney, 0);
         }
     }
-
-    /// <summary>Saved beside the database, so the parser can learn their format. Only the newest are kept.</summary>
-    private void OnUnreadAlert(UnreadAlert alert) =>
-        UnreadAlertLog.Append(Path.Combine(_dataDirectory, UnreadAlertsFile), alert);
-
 }

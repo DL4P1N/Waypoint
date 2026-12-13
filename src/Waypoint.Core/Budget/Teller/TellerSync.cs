@@ -461,6 +461,12 @@ public sealed class TellerSync
                     {
                         _database.AddBankCardPayments(card.Key, card.Select(payment => (payment.Id, payment.Payment)).ToList());
                     }
+
+                    // Never taken as a repayment: the Budget page asks what each one was.
+                    foreach (var money in mapped.AppMoney)
+                    {
+                        _database.AddPaymentAppMoney(money);
+                    }
                 }
 
                 if (account.HasBalances)

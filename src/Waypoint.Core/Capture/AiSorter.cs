@@ -152,16 +152,16 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
         - credit_score_add: "credit score 720 on ScoreCheck". text is the score as digits, name is where they saw it or
           null, at is the day if they said one or null for today, and entries is a short note in their words if they gave
           one. credit_score_show: "what's my credit score been?". Don't set answer, and never comment on the score.
-        - email_check: "check my email", "refresh my balances", "any new purchases?". The app reads new bank and card
-          emails and then says the balances, so don't set answer.
+        - email_check: "check my email", "did anyone reply?". The app reads new email for replies from people they're
+          waiting on, so don't set answer. Money never comes from email.
         - Asked what an account or card is at, or how much money they have, answer from Balances. Card balances already
-          include purchases from email alerts since the balance was confirmed. Checking only changes when they set it,
-          so say the date it's as of.
+          include purchases from bank sync and bank files since the balance was confirmed. Say the date a balance is as of.
         - wait_hours_set: change how long the wait list waits, with text as the hours. spending_patterns: "show spending patterns".
           spending_helped: "what's helping my spending?" or "is the wait list working?".
         - theme_set: "use the amber theme", with name as the theme. name is null if they ask what themes there are.
-        - repayment_match: which purchase a waiting repayment was for. name is a word from the purchase, text is the payer
-          if there's more than one waiting. repayment_clear: "that wasn't a repayment", with text as the payer if needed.
+        - repayment_match: only when they say waiting payment app money paid back a purchase. name is a word from the
+          purchase, text is the payer if there's more than one waiting. repayment_clear: "that was my own money moved"
+          or "that wasn't a repayment", with text as the payer if needed. Never guess a purchase they didn't name.
         - waiting_add: the user is waiting to hear back from someone, or needs to follow up later, such as "I emailed
           Prof. Quill about the extension", "waiting on HR to reply", or "need to follow up about the refund". name is who,
           as they said it, text a short title such as "Hear back from Prof. Quill about the extension", next the ref of a

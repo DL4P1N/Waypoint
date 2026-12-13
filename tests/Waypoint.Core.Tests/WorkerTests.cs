@@ -349,7 +349,7 @@ public sealed class WorkerTests : IDisposable
     {
         var connections = Worker().DescribeConnections();
 
-        Assert.Equal(["Discord", "Calendars", "Alert email"], connections.Select(connection => connection.Name));
+        Assert.Equal(["Discord", "Calendars", "Email"], connections.Select(connection => connection.Name));
         Assert.All(connections, connection => Assert.StartsWith("Not set up", connection.State));
 
         // The server describes these for the PC's Settings page too, so they point at the page, not a file.
@@ -358,29 +358,28 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
-    public void Alert_email_set_up_on_the_settings_page_is_used_straight_away()
+    public void Email_set_up_on_the_settings_page_is_used_straight_away()
     {
         var worker = Worker();
         Assert.Null(worker.Outlook);
 
-        var reply = worker.SaveAlertEmail("12345678-abcd-1234-abcd-1234567890ab", "me@example.com");
+        var reply = worker.SaveAlertEmail("12345678-abcd-1234-abcd-1234567890ab");
 
-        Assert.Equal("Saved. Choose Connect alert email in the tray menu to sign in.", reply);
+        Assert.Equal("Saved. Choose Connect email in the tray menu to sign in.", reply);
         Assert.NotNull(worker.Outlook);
-        Assert.Equal("me@example.com", worker.OutlookSettings?.OwnAddress);
-        Assert.StartsWith("Set up, but not signed in", worker.DescribeConnections()[2].State);
+        Assert.Equal("12345678-abcd-1234-abcd-1234567890ab", worker.OutlookSettings?.ClientId);
+        Assert.Equal("Set up, but not signed in yet. Use Connect email in the tray menu.", worker.DescribeConnections()[2].State);
 
         // A worker started later finds it too, laid over settings.json.
         Assert.Equal("12345678-abcd-1234-abcd-1234567890ab", Worker(new WaypointSettings(Outlook: new OutlookSettings("from-the-file"))).OutlookSettings?.ClientId);
     }
 
     [Fact]
-    public void A_bad_alert_email_app_id_or_address_is_turned_down()
+    public void A_bad_email_app_id_is_turned_down()
     {
         var worker = Worker();
 
-        Assert.Contains("Application (client) ID", worker.SaveAlertEmail("not an id", null));
-        Assert.Contains("email address", worker.SaveAlertEmail("12345678-abcd-1234-abcd-1234567890ab", "not an address"));
+        Assert.Contains("Application (client) ID", worker.SaveAlertEmail("not an id"));
         Assert.Null(worker.Outlook);
 
         // Cleared on the page, settings.json is used again.
@@ -393,7 +392,7 @@ public sealed class WorkerTests : IDisposable
         var worker = Worker();
 
         await worker.PollEmailAsync();
-        Assert.Contains("Settings page", await worker.CheckEmailNowAsync());
+        Assert.Equal("Email isn't set up yet. Add its app ID on the Settings page.", await worker.CheckEmailNowAsync());
     }
 
     private static async Task WaitFor(Func<bool> condition) => Assert.True(await Waits.Until(condition));

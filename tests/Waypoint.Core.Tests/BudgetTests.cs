@@ -482,15 +482,14 @@ public sealed class BudgetTests : IDisposable
     }
 
     [Fact]
-    public void A_confirmed_deposit_grows_the_cushion_and_the_extra_gets_a_reminder()
+    public void A_transfer_that_grows_the_cushion_past_the_top_gets_a_reminder_for_the_extra()
     {
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank checking", AccountKind.Checking, 100000, new DateOnly(2026, 10, 7)));
         _database.SaveBudgetAccount(new BudgetAccount("Cushion fund", AccountKind.Cushion, 52000, new DateOnly(2026, 10, 7)));
 
-        _database.AddToCushion(18000, Today);
+        _database.ImportChecking([new CheckingRow(Today, "FABRIKAM INV TRANSFER", -18000, CheckingKind.Other)]);
 
-        var cushion = _database.GetBudgetAccounts().Single();
-        Assert.Equal(70000, cushion.BalanceCents);
-        Assert.Equal(Today, cushion.UpdatedOn);
+        Assert.Equal(70000, _database.GetCurrentAccounts(Today).Single(account => account.Kind == AccountKind.Cushion).BalanceCents);
         Assert.Contains(BudgetReport.Attention(_database.GetBudgetReport(Today)), line => line.Contains("ready to invest") && line.Contains("$100.00"));
     }
 

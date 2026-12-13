@@ -7,7 +7,7 @@ using Waypoint.Core.Schedule;
 
 namespace Waypoint.Core.Remote;
 
-/// <summary>A Tailspin Pay payment no purchase clearly fit, with the purchases it could be for.</summary>
+/// <summary>Payment app money waiting for an answer, with the purchases it could have paid back.</summary>
 public sealed record RepaymentQuestion(PaymentAppRepayment Repayment, IReadOnlyList<RepaymentCandidate> Candidates);
 
 /// <summary>
@@ -40,7 +40,8 @@ public sealed record BudgetPage(
     ReportSection? Outcomes = null,
     PayScheduleForm? PayForm = null,
     string? SafeToSpendReason = null,
-    string? StaleBalances = null)
+    string? StaleBalances = null,
+    IReadOnlyList<PaymentAppRepayment>? AnsweredRepayments = null)
 {
     /// <summary>How far back the net worth line goes.</summary>
     public const int TrendDays = 90;
@@ -91,7 +92,8 @@ public sealed record BudgetPage(
             database.GetSpendingOutcomes(today),
             database.GetPayScheduleForm(today),
             database.GetSafeToSpendReason(today),
-            database.GetStaleBalances(today));
+            database.GetStaleBalances(today),
+            database.GetAnsweredRepayments(today));
     }
 
     /// <summary>The month as it goes in a path.</summary>

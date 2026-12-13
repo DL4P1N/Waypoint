@@ -31,7 +31,7 @@ public sealed class SettingsViewTests
     [Fact]
     public void Discord_shows_even_when_nothing_reports_on_it()
     {
-        var rows = SettingsView.ConnectionRows([new ConnectionStatus("Alert email", "Not set up.")]);
+        var rows = SettingsView.ConnectionRows([new ConnectionStatus("Email", "Not set up.")]);
 
         Assert.Equal("Discord", rows[0].Name);
         Assert.StartsWith("Not set up.", rows[0].State);
@@ -168,7 +168,7 @@ public sealed class SettingsViewTests
         Assert.Equal(11, saves.Count);
         Assert.All(saves, button => Assert.Equal("Save", button.Content));
         Assert.Equal(
-            ["Save regular hours", "Save commute", "Save hourly pay", "Save calendar name", "Save classes", "Save bedtime", "Save AI provider", "Save Discord", "Save alert email", "Save Teller application ID", "Save this PC's name"],
+            ["Save regular hours", "Save commute", "Save hourly pay", "Save calendar name", "Save classes", "Save bedtime", "Save AI provider", "Save Discord", "Save email", "Save Teller application ID", "Save this PC's name"],
             saves.Select(System.Windows.Automation.AutomationProperties.GetName));
     });
 
@@ -282,9 +282,16 @@ public sealed class SettingsViewTests
 
         public Task<string> TestDiscordAsync() => Task.FromResult("");
 
-        public AlertEmailForm GetAlertEmail() => new(null, null);
+        public AlertEmailForm GetAlertEmail() => new(SavedEmail?.ClientId);
 
-        public string SaveAlertEmail(AlertEmailForm form) => "";
+        /// <summary>The email form last saved from the page.</summary>
+        public AlertEmailForm? SavedEmail { get; private set; }
+
+        public string SaveAlertEmail(AlertEmailForm form)
+        {
+            SavedEmail = form;
+            return "Saved. Choose Connect email in the tray menu to sign in.";
+        }
 
         /// <summary>Calendars by id, with their links, which the page must never be given back.</summary>
         public List<(long Id, string Name, string Link, bool Removed, int Reads)> Calendars { get; } = [];
@@ -333,6 +340,30 @@ public sealed class SettingsViewTests
             return Task.FromResult($"Read at 9:00 AM. 3 events.");
         }
     }
+
+    [Fact]
+    public void Email_asks_only_for_its_app_id_since_money_never_comes_from_email() => Ui.Run(ui =>
+    {
+        var settings = new MemorySettings();
+        var view = new SettingsView();
+        view.Connect(settings, ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        ui.Host(view);
+        view.Load();
+        ui.Pump();
+
+        Assert.Null(view.FindName("EmailOwnAddress"));
+        Assert.Null(view.FindName("EmailOwnAddressLabel"));
+        var box = UiTest.Named<TextBox>(view, "EmailClientId");
+        Assert.Equal("Email app ID", System.Windows.Automation.AutomationProperties.GetName(box));
+        Assert.Contains(UiTest.Descendants<TextBlock>(view), text => text.Text.Contains("never email", StringComparison.Ordinal));
+
+        box.Text = "12345678-abcd-1234-abcd-1234567890ab";
+        UiTest.Call(view, "OnAlertEmailSaved", view, new RoutedEventArgs());
+        ui.PumpUntil(() => UiTest.Named<TextBlock>(view, "EmailNote").Text.Length > 0, "the email reply");
+
+        Assert.Equal(new AlertEmailForm("12345678-abcd-1234-abcd-1234567890ab"), settings.SavedEmail);
+        Assert.Equal("Saved. Choose Connect email in the tray menu to sign in.", UiTest.Named<TextBlock>(view, "EmailNote").Text);
+    });
 
     [Fact]
     public void Feedback_sits_last_and_lists_and_clears_what_was_kept() => Ui.Run(ui =>

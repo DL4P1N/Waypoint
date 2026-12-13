@@ -209,6 +209,7 @@ public sealed partial class WaypointDatabase
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         var repeats = new Dictionary<string, int>();
+        var questions = 0;
         foreach (var row in rows)
         {
             var key = $"{row.Date:O}|{row.Description}|{row.Cents}";
@@ -225,7 +226,14 @@ public sealed partial class WaypointDatabase
                 continue;
             }
 
-            // A new real row for money an email or a card export already took out of checking replaces its stand-in.
+            // Money in from the payment app is asked about on the Budget page. Only a row new to checking asks.
+            if (CheckingImport.IsPaymentAppMoney(row.Description, row.Cents)
+                && AddPaymentAppMoney(connection, new PaymentAppRepayment($"{CheckingMoneyPrefix}{key}|{repeats[key]}", BankProfiles.Current.PaymentApp.Name, row.Cents, null, row.Date)))
+            {
+                questions++;
+            }
+
+            // A new real row for money a card export (or, in older copies, an email) already took out of checking replaces its stand-in.
             // One imported before already did, so an export imported again leaves other stand-ins alone.
             if (row.Kind == CheckingKind.CardPayment && row.Card is not null)
             {
@@ -245,7 +253,7 @@ public sealed partial class WaypointDatabase
         var result = ImportTransactions(connection, CheckingImport.CheckingAccount, spending, waiting);
         ConfirmDeposits(connection, deposits);
         transaction.Commit();
-        return result;
+        return result with { Questions = questions };
     }
 
     /// <summary>Records card payments. The same payment seen twice, even from two exports a few days apart, adds nothing.</summary>
@@ -254,20 +262,6 @@ public sealed partial class WaypointDatabase
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         AddCardPayments(connection, account, payments);
-        transaction.Commit();
-    }
-
-    /// <summary>
-    /// A card payment listed in a checking alert. The money left checking, so it lowers checking as well as the card.
-    /// On checking it stands in until a checking export brings the real row, which replaces it, and it isn't added
-    /// when checking already has that payment, so it only ever counts once there. Both are one write.
-    /// </summary>
-    public void AddCardPaymentFromChecking(string account, ImportedTransaction payment)
-    {
-        using var lease = Connect(out var connection);
-        using var transaction = Begin(connection);
-        AddCardPayments(connection, account, [payment]);
-        AddStandIn(connection, CardStandIn(account), $"{payment.Date:O}|{payment.Description}|{payment.AmountCents}", payment.Date, payment.Description, -payment.AmountCents, PaymentMatchDays);
         transaction.Commit();
     }
 
@@ -589,71 +583,6 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// Sets checking from a bank alert that says its balance, sent at <paramref name="alertAt"/>. One older than the
-    /// balance already kept is left alone: from an earlier day, or from earlier the same day than a balance typed in
-    /// or another alert already read. The alert's time is kept with the balance, so alerts read out of order still
-    /// end on the newest. Read and saved in one write, so a balance saved from the Budget page meanwhile isn't lost.
-    /// </summary>
-    public bool SetCheckingFromAlert(long cents, DateTimeOffset alertAt)
-    {
-        var on = DateOnly.FromDateTime(alertAt.LocalDateTime);
-        using var lease = Connect(out var connection);
-        using var transaction = Begin(connection);
-        if (ReadBudgetAccounts(connection).FirstOrDefault(account => account.Kind == AccountKind.Checking) is not { } checking
-            || on < checking.UpdatedOn
-            || (on == checking.UpdatedOn && checking.SetAt is { } setAt && alertAt <= setAt))
-        {
-            return false;
-        }
-
-        SaveBudgetAccount(connection, checking with { BalanceCents = cents, UpdatedOn = on, SetAt = alertAt });
-        transaction.Commit();
-        return true;
-    }
-
-    /// <summary>
-    /// Adds a confirmed deposit to the cushion, and keeps it so a scheduled transfer can be matched to it. Transfers
-    /// seen in checking up to that day are kept in the new balance, and the checking row for this one won't add it again.
-    /// The deposit and the balance are one write. With the email's id, the same email read again adds nothing, and
-    /// this returns false. A blank id is no id, so it never stands in for another email.
-    /// </summary>
-    public bool AddToCushion(long cents, DateOnly today, string? messageId = null)
-    {
-        // The balance is read inside the write, so one saved from the Budget page meanwhile is added to, not replaced.
-        using var lease = Connect(out var connection);
-        using var transaction = Begin(connection);
-        var cushion = ReadBudgetAccounts(connection).FirstOrDefault(account => account.Kind == AccountKind.Cushion);
-        if (!RecordBrokerageDeposit(connection, cents, today, string.IsNullOrWhiteSpace(messageId) ? null : messageId))
-        {
-            return false;
-        }
-
-        if (cushion is not null)
-        {
-            var current = today > cushion.UpdatedOn ? cushion.BalanceCents + CushionActivity(connection, cushion.UpdatedOn, today) : cushion.BalanceCents;
-            SaveBudgetAccount(connection, cushion with { BalanceCents = current + cents, UpdatedOn = today > cushion.UpdatedOn ? today : cushion.UpdatedOn });
-        }
-
-        // The money came out of checking, which only hears of it in its own export, so it stands in there until then.
-        // Each deposit email of this amount nearby needs its own row in checking, real or standing in.
-        AddStandIn(connection, DepositStandIn, $"{today:O}|{cents}|{(string.IsNullOrWhiteSpace(messageId) ? Guid.NewGuid().ToString("N") : messageId)}", today,
-            $"{BankProfiles.Current.Brokerage.Name} deposit (from email)", -cents, CushionMatchDays, DepositsNear(connection, today, cents));
-        transaction.Commit();
-        return true;
-    }
-
-    /// <summary>How many brokerage deposit emails of this amount came in within a few days of this one, itself included.</summary>
-    private static int DepositsNear(SqliteConnection connection, DateOnly day, long cents)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM brokerage_deposits WHERE cents = $cents AND received_on BETWEEN $from AND $through";
-        command.Parameters.AddWithValue("$cents", cents);
-        command.Parameters.AddWithValue("$from", day.AddDays(-CushionMatchDays).ToString("O", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$through", day.AddDays(CushionMatchDays).ToString("O", CultureInfo.InvariantCulture));
-        return (int)(long)command.ExecuteScalar()!;
-    }
-
-    /// <summary>
     /// Money moved to the brokerage in checking after one day, through another. A transfer whose deposit email was already
     /// added to the cushion is left out, each email standing in for one checking row of the same amount a few days apart.
     /// </summary>
@@ -745,7 +674,7 @@ public sealed partial class WaypointDatabase
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
         command.CommandText = $"""
-            SELECT {SpendDay}, i.title, i.amount_cents, CASE WHEN i.category = $none THEN $uncategorized ELSE COALESCE(i.category, $default) END, i.one_off, i.reimbursed_cents, c.text, c.created_at, i.id
+            SELECT {SpendDay}, i.title, i.amount_cents, CASE WHEN i.category = $none THEN $uncategorized ELSE COALESCE(i.category, $default) END, i.one_off, {RepaidSql("i")}, c.text, c.created_at, i.id
             FROM items i JOIN captures c ON c.id = i.capture_id
             WHERE i.kind = 'Expense' AND i.canceled = 0 AND i.amount_cents IS NOT NULL AND {SpendDay} BETWEEN $from AND $through
               AND {CountedSql("i")}
@@ -816,7 +745,13 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT received_on, source, amount_cents FROM other_income WHERE substr(received_on, 1, 4) = $year ORDER BY received_on";
+        // Payment app money answered as earned or given counts as income too.
+        command.CommandText = $"""
+            SELECT received_on, source, amount_cents FROM other_income WHERE substr(received_on, 1, 4) = $year
+            UNION ALL
+            SELECT * FROM ({MoneyIncomeSql}) WHERE substr(received_on, 1, 4) = $year
+            ORDER BY 1
+            """;
         command.Parameters.AddWithValue("$year", year.ToString(CultureInfo.InvariantCulture));
 
         var income = new List<OtherIncome>();
@@ -979,6 +914,19 @@ public sealed partial class WaypointDatabase
         insert.Parameters.AddWithValue("$category", MatchCategory(connection, row.Description) ?? suggested ?? Fallback(connection, row));
         insert.Parameters.AddWithValue("$key", importKey);
         return (long)insert.ExecuteScalar()!;
+    }
+
+    /// <summary>The Budget page's Set a card limit, for one card. The reply is the same as setting it in Ask.</summary>
+    public OpReply SetCardLimit(string? card, long? cents, DateOnly today)
+    {
+        if (string.IsNullOrWhiteSpace(card))
+        {
+            return new OpReply("Which card?", true);
+        }
+
+        return cents is > 0
+            ? new OpReply(ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetLimit, card, cents, null), today))
+            : new OpReply("What's the card's limit?", true);
     }
 
     /// <summary>Applies a typed budget update and returns what to tell the user.</summary>

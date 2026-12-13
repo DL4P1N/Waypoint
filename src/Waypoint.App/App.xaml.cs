@@ -268,7 +268,7 @@ public partial class App : System.Windows.Application
             });
         }
 
-        // Alert email can also be set up later on the Settings page, so its timer runs either way and does nothing until then.
+        // Email, for noticing replies, can also be set up later on the Settings page, so its timer runs either way and does nothing until then.
         if (Trial.StartsConnections)
         {
             _emailTimer = new DispatcherTimer { Interval = WaypointWorker.EmailPollInterval };
@@ -480,16 +480,16 @@ public partial class App : System.Windows.Application
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(code.VerificationUri) { UseShellExecute = true });
 
             var connected = await outlook.FinishSignInAsync(code);
-            _itemsWindow.ShowReply(connected ? "Alert email connected." : "That sign-in didn't finish. Try Connect alert email again.");
+            _itemsWindow.ShowReply(connected ? "Email connected." : "That sign-in didn't finish. Try Connect email again.");
             _ = _worker.PollEmailAsync();
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or KeyNotFoundException or System.ComponentModel.Win32Exception)
         {
-            _itemsWindow.ShowReply($"Couldn't connect the alert email. {PlainProblem.Report(exception)} Try Connect alert email again in a moment.");
+            _itemsWindow.ShowReply($"Couldn't connect email. {PlainProblem.Report(exception)} Try Connect email again in a moment.");
         }
     }
 
-    private const string EmailNotSetUp = "Alert email isn't set up yet. Add its app ID on the Settings page first.";
+    private const string EmailNotSetUp = "Email isn't set up yet. Add its app ID on the Settings page first.";
 
     /// <summary>Follows a typed theme change, and leaves the brushes alone otherwise.</summary>
     private void ApplyTheme()

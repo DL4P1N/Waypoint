@@ -25,7 +25,7 @@ public partial class SettingsView
 
     /// <summary>Said when bank sync wasn't set up for the page, so there's nothing to show or change.</summary>
     public const string BankSyncUnavailable =
-        "Bank sync isn't available in this copy of Waypoint, but alert email and CSV import still work.";
+        "Bank sync isn't available in this copy of Waypoint, but CSV import still works.";
 
     /// <summary>What the section says before anything is set up, pointing at the steps right under it.</summary>
     public const string NotSetUpHere = "Not set up yet. Follow the four steps below.";

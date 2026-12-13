@@ -122,7 +122,10 @@ public static partial class CsvImport
         cells.Select(header => header.Trim().Trim('\uFEFF').ToLowerInvariant()).ToList();
 
     /// <summary>A bank or card export, which the import reads, rather than a CSV that's just a file.</summary>
-    public static bool IsStatement(string csv) => CheckingImport.IsChecking(csv) || IsCardExport(csv);
+    public static bool IsStatement(string csv) => CheckingImport.IsChecking(csv) || IsCardExport(csv) || PaymentAppImport.IsExport(csv);
+
+    /// <summary>Every record of a file, its header included.</summary>
+    internal static IEnumerable<CsvRecord> AllRecords(string csv) => Records(csv);
 
     /// <summary>Only a real card export is imported. Any other CSV with a date and an amount is just a file.</summary>
     public static bool IsCardExport(string csv)

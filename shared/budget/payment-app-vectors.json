@@ -1,0 +1,356 @@
+{
+ "about": [
+  "Shared payment app answers: the PC's WaypointDatabase (tests/Waypoint.Core.Tests/Budget/PaymentAppVectorsTests.cs) and the phone run each case and must give the expected values.",
+  "Money that came in through the payment app is asked about. It can pay back several purchases, each with its own share, and what's left over was money earned or given (income) or my own money moved (moved).",
+  "today: the day the case runs on. tables: rows per PC table, as shared/budget/vectors.json has them. An items row carries its capture's account (null when typed) and created_at.",
+  "repayments rows: message_id (the payment's key), payer, cents, note, received_on, status (pending, repaid, income or moved) and rest (null, income or moved, for what's left of a repaid one).",
+  "repayment_shares rows: repayment_key, item_id, cents. A purchase's repaid part is reimbursed_cents plus the shares of repaid payments on it, never past what it cost.",
+  "steps run in order, each giving one reply:",
+  "  share: SharePayment(key, shares as [item_id, cents] pairs, rest), the Budget page's form, which has to say the rest when money is left. Its reply text.",
+  "  pick: MatchRepaymentTo(key, item), a Discord card's purchase button: what's left of the payment, up to what's left on that purchase, and the rest asked next. Its reply text.",
+  "  typed: MatchRepaymentNamed(key, text, today), a typed reply naming one or more purchases, split by and, commas, &, +, ; or plus, shared in the order named. Its reply text.",
+  "  income / moved: CountRepaymentAsIncome / ClearRepaymentById(key): the whole payment, or the rest of one partly paid back. Its reply text.",
+  "  reopen: ReopenRepayment(key): every share is taken back and it's asked again. Its reply text.",
+  "  split: PaymentAppAnswers.Split(cents, picked as [item_id, left_cents] pairs) on its own. The reply is the shares, [item_id, cents] pairs.",
+  "expected.replies: one per step. left: [item_id, amount_cents less the repaid part] for every purchase, by id. income: [received_on, source, cents] from GetOtherIncome for today's year.",
+  "waiting: keys still waiting, oldest first. answered: PaymentAppAnswers.Answered for each answered one from the last 30 days, newest first. shares: [repayment_key, item_id, cents] by key, then item.",
+  "All names, places and amounts are made up."
+ ],
+ "cases": [
+  {
+   "name": "split_across_three_exactly",
+   "about": "One payment pays back three purchases, with shares that come to all of it, so nothing is left to ask about.",
+   "today": "2026-12-10",
+   "tables": {
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Lantern Noodle Bar", "due_date": "2026-12-05", "amount_cents": 2400, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-05T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Juniper Grocery", "due_date": "2026-12-06", "amount_cents": 5600, "category": "Groceries", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-06T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "Cedar Pizza Co", "due_date": "2026-12-07", "amount_cents": 3100, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-07T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "repayments": [
+     {"message_id": "app|alex-1", "payer": "Alex Rivera", "cents": 6000, "note": "dinners and groceries", "received_on": "2026-12-08", "status": "pending", "rest": null}
+    ]
+   },
+   "steps": [
+    {"do": "share", "key": "app|alex-1", "shares": [[1, 1500], [2, 3000], [3, 1500]], "rest": null}
+   ],
+   "expected": {
+    "replies": [
+     "Marked $60.00 from Alex Rivera repaid on Lantern Noodle Bar, Juniper Grocery and Cedar Pizza Co"
+    ],
+    "left": [
+     [1, 900],
+     [2, 2600],
+     [3, 1600]
+    ],
+    "income": [],
+    "waiting": [],
+    "answered": [
+     "$60.00 from Alex Rivera, Dec 8: paid back Lantern Noodle Bar, Juniper Grocery and Cedar Pizza Co"
+    ],
+    "shares": [
+     ["app|alex-1", 1, 1500],
+     ["app|alex-1", 2, 3000],
+     ["app|alex-1", 3, 1500]
+    ]
+   }
+  },
+  {
+   "name": "split_with_the_rest_as_income",
+   "about": "Two shares, and the $25.00 left over was money earned or given, so it counts as income and not against spending.",
+   "today": "2026-12-10",
+   "tables": {
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Lantern Noodle Bar", "due_date": "2026-12-05", "amount_cents": 2400, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-05T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Juniper Grocery", "due_date": "2026-12-06", "amount_cents": 5600, "category": "Groceries", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-06T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "Cedar Pizza Co", "due_date": "2026-12-07", "amount_cents": 3100, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-07T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "repayments": [
+     {"message_id": "app|alex-1", "payer": "Alex Rivera", "cents": 6000, "note": "dinners and groceries", "received_on": "2026-12-08", "status": "pending", "rest": null}
+    ]
+   },
+   "steps": [
+    {"do": "share", "key": "app|alex-1", "shares": [[1, 2400], [3, 1100]], "rest": "income"}
+   ],
+   "expected": {
+    "replies": [
+     "Marked $35.00 from Alex Rivera repaid on Lantern Noodle Bar and Cedar Pizza Co. The other $25.00 counts as income"
+    ],
+    "left": [
+     [1, 0],
+     [2, 5600],
+     [3, 2000]
+    ],
+    "income": [
+     ["2026-12-08", "Alex Rivera", 2500]
+    ],
+    "waiting": [],
+    "answered": [
+     "$60.00 from Alex Rivera, Dec 8: paid back Lantern Noodle Bar and Cedar Pizza Co, and $25.00 was money earned or given"
+    ],
+    "shares": [
+     ["app|alex-1", 1, 2400],
+     ["app|alex-1", 3, 1100]
+    ]
+   }
+  },
+  {
+   "name": "split_then_changed",
+   "about": "A split across three purchases is taken back: every purchase is whole again, and the payment asks again. Answered again, it can be income.",
+   "today": "2026-12-10",
+   "tables": {
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Lantern Noodle Bar", "due_date": "2026-12-05", "amount_cents": 2400, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-05T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Juniper Grocery", "due_date": "2026-12-06", "amount_cents": 5600, "category": "Groceries", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-06T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "Cedar Pizza Co", "due_date": "2026-12-07", "amount_cents": 3100, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-07T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "repayments": [
+     {"message_id": "app|alex-1", "payer": "Alex Rivera", "cents": 6000, "note": "dinners and groceries", "received_on": "2026-12-08", "status": "pending", "rest": null}
+    ]
+   },
+   "steps": [
+    {"do": "share", "key": "app|alex-1", "shares": [[1, 1500], [2, 3000], [3, 1500]], "rest": null},
+    {"do": "reopen", "key": "app|alex-1"},
+    {"do": "reopen", "key": "app|alex-1"}
+   ],
+   "expected": {
+    "replies": [
+     "Marked $60.00 from Alex Rivera repaid on Lantern Noodle Bar, Juniper Grocery and Cedar Pizza Co",
+     "Asking again about $60.00 from Alex Rivera",
+     "That payment is already waiting for an answer"
+    ],
+    "left": [
+     [1, 2400],
+     [2, 5600],
+     [3, 3100]
+    ],
+    "income": [],
+    "waiting": [
+     "app|alex-1"
+    ],
+    "answered": [],
+    "shares": []
+   }
+  },
+  {
+   "name": "picks_then_the_rest_moved",
+   "about": "As a Discord card's purchase buttons: each pick gets what's left of the payment, up to what's left on that purchase, and the rest is asked about until it's said. Here it was the person's own money moved.",
+   "today": "2026-12-10",
+   "tables": {
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Lantern Noodle Bar", "due_date": "2026-12-05", "amount_cents": 2400, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-05T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Juniper Grocery", "due_date": "2026-12-06", "amount_cents": 5600, "category": "Groceries", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-06T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "Cedar Pizza Co", "due_date": "2026-12-07", "amount_cents": 3100, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-07T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "repayments": [
+     {"message_id": "app|alex-1", "payer": "Alex Rivera", "cents": 6000, "note": "dinners and groceries", "received_on": "2026-12-08", "status": "pending", "rest": null}
+    ]
+   },
+   "steps": [
+    {"do": "pick", "key": "app|alex-1", "item": 3},
+    {"do": "pick", "key": "app|alex-1", "item": 1},
+    {"do": "moved", "key": "app|alex-1"},
+    {"do": "income", "key": "app|alex-1"}
+   ],
+   "expected": {
+    "replies": [
+     "Marked $31.00 from Alex Rivera repaid on Cedar Pizza Co. $29.00 is left. What was the rest?",
+     "Marked $55.00 from Alex Rivera repaid on Cedar Pizza Co and Lantern Noodle Bar. $5.00 is left. What was the rest?",
+     "Marked $55.00 from Alex Rivera repaid on Cedar Pizza Co and Lantern Noodle Bar. The other $5.00 won't count in your budget",
+     "That payment is already answered"
+    ],
+    "left": [
+     [1, 0],
+     [2, 5600],
+     [3, 0]
+    ],
+    "income": [],
+    "waiting": [],
+    "answered": [
+     "$60.00 from Alex Rivera, Dec 8: paid back Cedar Pizza Co and Lantern Noodle Bar, and $5.00 was my own money moved"
+    ],
+    "shares": [
+     ["app|alex-1", 1, 2400],
+     ["app|alex-1", 3, 3100]
+    ]
+   }
+  },
+  {
+   "name": "typed_several_names",
+   "about": "A typed reply naming two purchases shares the money over them in the order named. A name that isn't found leaves the payment waiting and lists what it could be.",
+   "today": "2026-12-10",
+   "tables": {
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Lantern Noodle Bar", "due_date": "2026-12-05", "amount_cents": 2400, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-05T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Juniper Grocery", "due_date": "2026-12-06", "amount_cents": 5600, "category": "Groceries", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-06T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "Cedar Pizza Co", "due_date": "2026-12-07", "amount_cents": 3100, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-07T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "repayments": [
+     {"message_id": "app|alex-1", "payer": "Alex Rivera", "cents": 6000, "note": "dinners and groceries", "received_on": "2026-12-08", "status": "pending", "rest": null},
+     {"message_id": "app|sam-1", "payer": "Sam Lee", "cents": 1200, "note": null, "received_on": "2026-12-09", "status": "pending", "rest": null}
+    ]
+   },
+   "steps": [
+    {"do": "typed", "key": "app|alex-1", "text": "lantern noodle and Juniper Grocery"},
+    {"do": "typed", "key": "app|sam-1", "text": "pizza, Harbor Books"},
+    {"do": "typed", "key": "app|sam-1", "text": "cedar pizza"}
+   ],
+   "expected": {
+    "replies": [
+     "Marked $60.00 from Alex Rivera repaid on Lantern Noodle Bar and Juniper Grocery",
+     "Couldn't find a recent Harbor Books purchase. Recent ones: Cedar Pizza Co, Dec 7, $31.00 left; Juniper Grocery, Dec 6, $20.00 left.",
+     "Marked $12.00 from Sam Lee repaid on Cedar Pizza Co"
+    ],
+    "left": [
+     [1, 0],
+     [2, 2000],
+     [3, 1900]
+    ],
+    "income": [],
+    "waiting": [],
+    "answered": [
+     "$12.00 from Sam Lee, Dec 9: paid back Cedar Pizza Co",
+     "$60.00 from Alex Rivera, Dec 8: paid back Lantern Noodle Bar and Juniper Grocery"
+    ],
+    "shares": [
+     ["app|alex-1", 1, 2400],
+     ["app|alex-1", 2, 3600],
+     ["app|sam-1", 3, 1200]
+    ]
+   }
+  },
+  {
+   "name": "shares_that_cant_be_kept",
+   "about": "Shares that come to more than the payment, one more than is left on its purchase, none above $0.00, money left with the rest not said, and a payment already answered are all turned down and change nothing. Then a good split with the rest moved.",
+   "today": "2026-12-10",
+   "tables": {
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Lantern Noodle Bar", "due_date": "2026-12-05", "amount_cents": 2400, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-05T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Juniper Grocery", "due_date": "2026-12-06", "amount_cents": 5600, "category": "Groceries", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-06T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "Cedar Pizza Co", "due_date": "2026-12-07", "amount_cents": 3100, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-07T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "repayments": [
+     {"message_id": "app|alex-1", "payer": "Alex Rivera", "cents": 6000, "note": "dinners and groceries", "received_on": "2026-12-08", "status": "pending", "rest": null},
+     {"message_id": "app|sam-1", "payer": "Sam Lee", "cents": 1200, "note": null, "received_on": "2026-12-09", "status": "pending", "rest": null}
+    ]
+   },
+   "steps": [
+    {"do": "share", "key": "app|alex-1", "shares": [[1, 2400], [2, 4000]], "rest": null},
+    {"do": "share", "key": "app|alex-1", "shares": [[1, 3000]], "rest": "income"},
+    {"do": "share", "key": "app|alex-1", "shares": [[1, 0]], "rest": "income"},
+    {"do": "share", "key": "app|alex-1", "shares": [[1, 1000]], "rest": null},
+    {"do": "income", "key": "app|sam-1"},
+    {"do": "share", "key": "app|sam-1", "shares": [[3, 1200]], "rest": null},
+    {"do": "share", "key": "app|alex-1", "shares": [[2, 5600]], "rest": "moved"}
+   ],
+   "expected": {
+    "replies": [
+     "The shares come to more than $60.00. Make them add up to that or less.",
+     "That's more than is left to pay back on Lantern Noodle Bar ($24.00).",
+     "Pick at least one purchase, with a share above $0.00.",
+     "Some of it is left. Say what the rest was: money earned or given, or your own money moved.",
+     "$12.00 from Sam Lee counts as income",
+     "That payment is already answered",
+     "Marked $56.00 from Alex Rivera repaid on Juniper Grocery. The other $4.00 won't count in your budget"
+    ],
+    "left": [
+     [1, 2400],
+     [2, 0],
+     [3, 3100]
+    ],
+    "income": [
+     ["2026-12-09", "Sam Lee", 1200]
+    ],
+    "waiting": [],
+    "answered": [
+     "$12.00 from Sam Lee, Dec 9: money earned or given",
+     "$60.00 from Alex Rivera, Dec 8: paid back Juniper Grocery, and $4.00 was my own money moved"
+    ],
+    "shares": [
+     ["app|alex-1", 2, 5600]
+    ]
+   }
+  },
+  {
+   "name": "partly_paid_back_from_the_other_device",
+   "about": "A payment the other device already shared in part, with the rest not said, asks what the rest was. More shares add to the ones there, and the same purchase twice is one share.",
+   "today": "2026-12-10",
+   "tables": {
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Lantern Noodle Bar", "due_date": "2026-12-05", "amount_cents": 2400, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-05T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Juniper Grocery", "due_date": "2026-12-06", "amount_cents": 5600, "category": "Groceries", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-06T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "Cedar Pizza Co", "due_date": "2026-12-07", "amount_cents": 3100, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-07T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "repayments": [
+     {"message_id": "app|riley-1", "payer": "Riley Park", "cents": 2000, "note": "groceries", "received_on": "2026-12-09", "status": "repaid", "rest": null}
+    ],
+    "repayment_shares": [
+     {"repayment_key": "app|riley-1", "item_id": 2, "cents": 1500}
+    ]
+   },
+   "steps": [
+    {"do": "share", "key": "app|riley-1", "shares": [[2, 300]], "rest": null},
+    {"do": "share", "key": "app|riley-1", "shares": [[2, 300]], "rest": "income"},
+    {"do": "moved", "key": "app|riley-1"}
+   ],
+   "expected": {
+    "replies": [
+     "Some of it is left. Say what the rest was: money earned or given, or your own money moved.",
+     "Marked $18.00 from Riley Park repaid on Juniper Grocery. The other $2.00 counts as income",
+     "That payment is already answered"
+    ],
+    "left": [
+     [1, 2400],
+     [2, 3800],
+     [3, 3100]
+    ],
+    "income": [
+     ["2026-12-09", "Riley Park", 200]
+    ],
+    "waiting": [],
+    "answered": [
+     "$20.00 from Riley Park, Dec 9: paid back Juniper Grocery, and $2.00 was money earned or given"
+    ],
+    "shares": [
+     ["app|riley-1", 2, 1800]
+    ]
+   }
+  },
+  {
+   "name": "the_usual_split",
+   "about": "PaymentAppAnswers.Split on its own: each picked purchase is filled up to what's left on it, in the order picked, until the money runs out.",
+   "today": "2026-12-10",
+   "tables": {
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Lantern Noodle Bar", "due_date": "2026-12-05", "amount_cents": 2400, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-05T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Juniper Grocery", "due_date": "2026-12-06", "amount_cents": 5600, "category": "Groceries", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-06T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "Cedar Pizza Co", "due_date": "2026-12-07", "amount_cents": 3100, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-12-07T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "repayments": []
+   },
+   "steps": [
+    {"do": "split", "cents": 6000, "picked": [[1, 2400], [2, 5600], [3, 3100]]},
+    {"do": "split", "cents": 1000, "picked": [[1, 0], [2, -5], [3, 3100]]},
+    {"do": "split", "cents": 0, "picked": [[1, 2400]]},
+    {"do": "split", "cents": 9000, "picked": [[3, 3100], [1, 2400]]}
+   ],
+   "expected": {
+    "replies": [
+     [[1, 2400], [2, 3600]],
+     [[3, 1000]],
+     [],
+     [[3, 3100], [1, 2400]]
+    ],
+    "left": [
+     [1, 2400],
+     [2, 5600],
+     [3, 3100]
+    ],
+    "income": [],
+    "waiting": [],
+    "answered": [],
+    "shares": []
+   }
+  }
+ ]
+}

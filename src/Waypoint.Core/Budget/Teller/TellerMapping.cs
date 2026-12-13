@@ -6,7 +6,8 @@ namespace Waypoint.Core.Budget.Teller;
 /// <summary>What one account's transactions come to in the budget.</summary>
 /// <param name="Purchases">Spending, pending or posted. A refund is a purchase with a negative amount, as in a card export.</param>
 /// <param name="CardPayments">Posted card payments, by the card they paid: the card itself, or the card a checking row paid.</param>
-public sealed record TellerMapped(IReadOnlyList<BankRow> Purchases, IReadOnlyList<(string Card, string Id, ImportedTransaction Payment)> CardPayments);
+/// <param name="AppMoney">Posted money that came into checking from the payment app, to ask what it was.</param>
+public sealed record TellerMapped(IReadOnlyList<BankRow> Purchases, IReadOnlyList<(string Card, string Id, ImportedTransaction Payment)> CardPayments, IReadOnlyList<PaymentAppRepayment> AppMoney);
 
 /// <summary>
 /// Turns Teller's accounts and transactions into the budget's own: cards, checking, and savings, with purchases,
@@ -94,6 +95,7 @@ public static partial class TellerMapping
     {
         var purchases = new List<BankRow>();
         var payments = new List<(string, string, ImportedTransaction)>();
+        var appMoney = new List<PaymentAppRepayment>();
         foreach (var transaction in transactions)
         {
             var cents = (long)Math.Round(transaction.Amount * 100, MidpointRounding.AwayFromZero);
@@ -125,10 +127,13 @@ public static partial class TellerMapping
                 case AccountKind.Checking when cents < 0 && IsCheckingSpending(transaction):
                     purchases.Add(new BankRow(transaction.Id, transaction.Pending, Purchase(transaction with { Description = CheckingImport.PurchaseTitle(transaction.Description) }, -cents)));
                     break;
+                case AccountKind.Checking when cents > 0 && !transaction.Pending && CheckingImport.IsPaymentAppMoney(transaction.Description, cents):
+                    appMoney.Add(new PaymentAppRepayment(WaypointDatabase.BankSyncMoneyPrefix + transaction.Id, BankProfiles.Current.PaymentApp.Name, cents, null, transaction.Date));
+                    break;
             }
         }
 
-        return new TellerMapped(purchases, payments);
+        return new TellerMapped(purchases, payments, appMoney);
     }
 
     private static ImportedTransaction Purchase(TellerTransaction transaction, long cents)
@@ -149,7 +154,7 @@ public static partial class TellerMapping
     private static bool IsCheckingSpending(TellerTransaction transaction) =>
         string.Equals(transaction.Type, "card_payment", StringComparison.OrdinalIgnoreCase)
         || CheckingImport.IsPurchase(transaction.Description)
-        || (BankProfiles.Current.PaymentApp.Starts(transaction.Description) && transaction.Description.Contains("PAYMENT", StringComparison.OrdinalIgnoreCase));
+        || CheckingImport.IsPaymentAppPayment(transaction.Description);
 
     /// <summary>
     /// The balance the budget keeps for an account, in cents: what's owed on a card (Teller's ledger, since a card's

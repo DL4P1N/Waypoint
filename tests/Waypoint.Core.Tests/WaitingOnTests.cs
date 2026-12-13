@@ -300,12 +300,11 @@ public sealed class WaitingOnTests : IDisposable
             {"value":[{"id":"m1","subject":"Re: Extension","receivedDateTime":"2026-01-06T15:00:00Z","from":{"emailAddress":{"address":"dquill@school.example","name":"Dana Quill"}},"body":{"content":"Yes, Friday is fine."}}]}
             """;
         var mail = new OutlookMail(new HttpClient(new FakeServer(body)), _database, new OutlookSettings("id"), new MemoryTokens());
-        var purchases = 0;
 
-        await mail.PollAsync(_ => purchases++, _ => { });
+        var read = await mail.PollAsync();
 
         Assert.Null(mail.LastError);
-        Assert.Equal(0, purchases);
+        Assert.Equal(1, read);
         var waiting = _database.GetWaiting().Single();
         Assert.Equal("Dana Quill", waiting.ReplyFrom);
         Assert.Equal("Re: Extension", waiting.ReplySubject);

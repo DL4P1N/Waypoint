@@ -1,12 +1,15 @@
-using System.Net;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Budget;
+using Waypoint.Core.Budget.Teller;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
-using Waypoint.Core.Email;
 
 namespace Waypoint.Core.Tests;
 
+/// <summary>
+/// Payment app money is a question with three equal answers: paid me back for a purchase, money earned or given, or my
+/// own money moved. It's never matched without asking, and an answer can be changed.
+/// </summary>
 public sealed class PaymentAppTests : IDisposable
 {
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"waypoint-test-{Guid.NewGuid()}.db");
@@ -26,176 +29,248 @@ public sealed class PaymentAppTests : IDisposable
         File.Delete(_path);
     }
 
-    private void Spend(string title, long cents, string category = "Meals out", int daysAgo = 1)
+    private long Spend(string title, long cents, string category = "Meals out", int daysAgo = 1)
     {
         var capture = _database.AddCapture(title);
         _database.CompleteCapture(capture, [new SortedItem(ItemKind.Expense, title, _today.AddDays(-daysAgo), cents, Category: category)]);
+        return _database.GetSpending(_today.AddDays(-90), _today).Single(row => row.Title == title).Id;
     }
 
-    private long Repaid(string title) =>
-        _database.GetSpending(_today.AddDays(-90), _today).Single(row => row.Title == title).ReimbursedCents;
+    private SpendingRow Row(string title) => _database.GetSpending(_today.AddDays(-90), _today).Single(row => row.Title == title);
 
-    private PaymentAppOutcome? Add(string id, long cents, string? note = null, string payer = "Sam Lee") =>
-        _database.AddRepayment(id, new PaymentAppPayment(payer, cents, note), _today);
+    private long Repaid(string title) => Row(title).ReimbursedCents;
 
-    [Theory]
-    [InlineData("Sam Lee sent you $12.00", "Sam Lee", 1200)]
-    [InlineData("Sam Lee sent you $1,012.50", "Sam Lee", 101250)]
-    [InlineData("Fwd: Sam Lee sent you $12.00", "Sam Lee", 1200)]
-    public void Reads_incoming_payments(string subject, string payer, long cents)
-    {
-        var payment = AlertParser.ReadPaymentApp("notify@tailspinpay.example.com", subject, "");
+    private bool Add(string id, long cents, string? note = null, string payer = "Sam Lee", int daysAgo = 0) =>
+        _database.AddPaymentAppMoney(new PaymentAppRepayment($"app|{id}", payer, cents, note, _today.AddDays(-daysAgo)));
 
-        Assert.Equal(payer, payment?.Payer);
-        Assert.Equal(cents, payment?.Cents);
-    }
+    private PaymentAppRepayment Answered(string id) => _database.GetAnsweredRepayments(_today).Single(money => money.MessageId == $"app|{id}");
 
-    [Theory]
-    [InlineData("You sent Sam Lee $12.00")]
-    [InlineData("Sam Lee asked you for $12.00")]
-    [InlineData("You requested $12.00 from Sam Lee")]
-    [InlineData("Your Tailspin Pay statement is ready")]
-    public void Outgoing_requests_and_statements_are_not_repayments(string subject) =>
-        Assert.Null(AlertParser.ReadPaymentApp("notify@tailspinpay.example.com", subject, ""));
+    private long IncomeThisYear() => _database.GetOtherIncome(_today.Year).Sum(income => income.AmountCents);
 
     [Fact]
-    public void Lookalike_senders_dont_count()
-    {
-        Assert.Null(AlertParser.ReadPaymentApp("notify@nottailspinpay.example.com.evil.test", "Sam sent you $12.00", ""));
-        Assert.Null(AlertParser.ReadPaymentApp("friend@example.com", "Sam sent you $12.00", "just a joke"));
-    }
-
-    [Fact]
-    public void A_forward_counts_when_the_quoted_headers_say_tailspinPay()
-    {
-        var payment = AlertParser.ReadPaymentApp("Me@Example.com", "Fw: Sam sent you $12.00", "From: Tailspin Pay <notify@tailspinpay.example.com>\nSubject: Sam sent you\n", "me@example.com");
-
-        Assert.Equal(1200, payment?.Cents);
-    }
-
-    [Fact]
-    public void A_forward_from_anyone_but_you_doesnt_count()
-    {
-        const string body = "From: Tailspin Pay <notify@tailspinpay.example.com>\nSubject: Sam sent you\n";
-
-        Assert.Null(AlertParser.ReadPaymentApp("stranger@example.com", "Fw: Sam sent you $12.00", body, "me@example.com"));
-        Assert.Null(AlertParser.ReadPaymentApp("me@example.com", "Fw: Sam sent you $12.00", body));
-        Assert.Null(AlertParser.ReadPaymentApp("me@example.com", "Fw: Sam sent you $12.00", "From: Tailspin Pay <notify@tailspinpay.example.com.evil.test>\n", "me@example.com"));
-        Assert.Null(AlertParser.ReadPaymentApp("me@example.com", "Fw: Sam sent you $12.00", "From: x@evil.test notify@tailspinpay.example.com.evil.test\n", "me@example.com"));
-    }
-
-    [Theory]
-    [InlineData("notify@tailspinpay.example.com", true)]
-    [InlineData("notify@email.tailspinpay.example.com", true)]
-    [InlineData("notify@tailspinpay.example.com.evil.test", false)]
-    [InlineData("notify@nottailspinpay.example.com", false)]
-    [InlineData("tailspinpay.example.com@gmail.com", false)]
-    public void Only_tailspinPays_own_domain_counts(string from, bool counts) =>
-        Assert.Equal(counts, AlertParser.IsPaymentApp(from, ""));
-
-    [Theory]
-    [InlineData("Sam sent you\n\ntacos 🌮\n\nView payment", "tacos 🌮")]
-    [InlineData("Note: tacos", "tacos")]
-    [InlineData("Sam sent you\nView payment details", null)]
-    public void Finds_the_note_when_there_is_one(string body, string? note) =>
-        Assert.Equal(note, AlertParser.ReadPaymentApp("notify@tailspinpay.example.com", "Sam sent you $12.00", body)?.Note);
-
-    [Fact]
-    public void One_food_charge_it_fits_inside_is_a_clear_match()
+    public void Money_that_came_in_is_never_matched_without_asking_even_with_one_food_purchase()
     {
         Spend("Chipotle", 3000);
-        var safeBefore = _database.GetSpending(_today.AddDays(-5), _today).Sum(row => row.NetCents);
 
-        var outcome = Add("m1", 1200);
+        Assert.True(Add("m1", 1200));
 
-        Assert.True(outcome?.Matched);
-        Assert.Contains("Chipotle", outcome!.Text);
-        Assert.Equal(1200, Repaid("Chipotle"));
-        Assert.Equal(safeBefore - 1200, _database.GetSpending(_today.AddDays(-5), _today).Sum(row => row.NetCents));
-    }
-
-    [Fact]
-    public void Non_food_and_old_charges_dont_match()
-    {
-        Spend("Movie", 3000, "Fun");
-        Spend("Old dinner", 3000, daysAgo: 30);
-
-        var outcome = Add("m1", 1200);
-
-        Assert.False(outcome?.Matched);
-        Assert.Equal("Sam Lee paid you $12.00. Which purchase was it for?", outcome!.Text);
-        Assert.Equal(0, Repaid("Movie"));
-        Assert.Equal(0, Repaid("Old dinner"));
-    }
-
-    [Fact]
-    public void Two_possible_charges_ask_and_pending_money_doesnt_count()
-    {
-        Spend("Chipotle", 3000);
-        Spend("Thai Place", 3000);
-
-        var outcome = Add("m1", 1200, "dinner");
-
-        Assert.False(outcome?.Matched);
-        Assert.Contains("for dinner", outcome!.Text);
         Assert.Equal(0, Repaid("Chipotle"));
-        Assert.Equal(0, Repaid("Thai Place"));
+        var waiting = Assert.Single(_database.GetWaitingRepayments());
+        Assert.Equal(PaymentAppAnswers.Waiting, waiting.Answer);
+        Assert.Empty(waiting.Shares ?? []);
+        Assert.Empty(_database.GetAnsweredRepayments(_today));
+    }
+
+    [Fact]
+    public void The_same_payment_is_kept_once()
+    {
+        Assert.True(Add("m1", 1200));
+
+        Assert.False(Add("m1", 1200));
         Assert.Single(_database.GetWaitingRepayments());
     }
 
     [Fact]
-    public void A_note_can_settle_which_of_two_it_was()
+    public void The_question_and_the_answers_read_the_same_everywhere()
     {
-        Spend("Chipotle", 3000);
+        var money = new PaymentAppRepayment("app|m1", "Alex Rivera", 2000, "tacos", new DateOnly(2026, 12, 3));
+
+        Assert.Equal("$20.00 came in from Alex Rivera for tacos on Dec 3. What was it?", PaymentAppAnswers.Question(money));
+        Assert.Equal("$20.00 came in from Alex Rivera on Dec 3. What was it?", PaymentAppAnswers.Question(money with { Note = null }));
+        Assert.Equal("$20.00 from Alex Rivera, Dec 3: paid back Blue Plate", PaymentAppAnswers.Answered(money with { Answer = PaymentAppAnswers.PaidBack, Shares = [new RepaymentShare(7, "TST*BLUE PLATE", 2000)] }));
+        Assert.Equal("$20.00 from Alex Rivera, Dec 3: money earned or given", PaymentAppAnswers.Answered(money with { Answer = PaymentAppAnswers.Income }));
+        Assert.Equal("$20.00 from Alex Rivera, Dec 3: my own money moved", PaymentAppAnswers.Answered(money with { Answer = PaymentAppAnswers.Moved }));
+    }
+
+    [Fact]
+    public void Paid_back_comes_off_that_purchase_and_shows_as_answered()
+    {
+        var chipotle = Spend("Chipotle", 3000);
         Spend("Thai Place", 3000);
+        Add("m1", 1200);
+        var before = _database.GetSpending(_today.AddDays(-5), _today).Sum(row => row.NetCents);
 
-        Assert.True(Add("m1", 1200, "chipotle run")?.Matched);
+        var reply = _database.MatchRepaymentTo("app|m1", chipotle);
+
+        Assert.Equal("Marked $12.00 from Sam Lee repaid on Chipotle", reply.Text);
         Assert.Equal(1200, Repaid("Chipotle"));
+        Assert.Equal(0, Repaid("Thai Place"));
+        Assert.Equal(before - 1200, _database.GetSpending(_today.AddDays(-5), _today).Sum(row => row.NetCents));
+        Assert.Empty(_database.GetWaitingRepayments());
+        var answered = Answered("m1");
+        Assert.Equal(PaymentAppAnswers.PaidBack, answered.Answer);
+        Assert.Equal([new RepaymentShare(chipotle, "Chipotle", 1200)], answered.Shares);
+        Assert.Equal(0, IncomeThisYear());
     }
 
     [Fact]
-    public void A_charge_smaller_than_the_payment_isnt_a_match()
+    public void Paid_back_never_comes_off_past_what_the_purchase_cost()
     {
-        Spend("Chipotle", 800);
+        var bakery = Spend("Corner Bakery", 1000);
+        Add("m1", 600);
+        Add("m2", 800, payer: "Alex Rivera");
+        Add("m3", 300, payer: "Riley Park");
 
-        Assert.False(Add("m1", 1200)?.Matched);
+        Assert.Equal("Marked $6.00 from Sam Lee repaid on Corner Bakery", _database.MatchRepaymentTo("app|m1", bakery).Text);
+        Assert.Equal("Marked $4.00 from Alex Rivera repaid on Corner Bakery. $4.00 is left. What was the rest?", _database.MatchRepaymentTo("app|m2", bakery).Text);
+
+        Assert.Equal(1000, Repaid("Corner Bakery"));
+        Assert.Equal(0, Row("Corner Bakery").NetCents);
+
+        // Once nothing is left, it can't be picked.
+        Assert.Equal("Couldn't find that purchase", _database.MatchRepaymentTo("app|m3", bakery).Text);
+        Assert.Equal(["app|m2", "app|m3"], _database.GetWaitingRepayments().Select(money => money.MessageId));
     }
 
     [Fact]
-    public void A_tiny_share_of_a_big_charge_asks()
+    public void Paid_back_adds_to_a_repayment_recorded_on_the_purchase_without_counting_twice()
     {
-        Spend("Megamart food run", 15000);
+        var bakery = Spend("Corner Bakery", 3000);
+        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.Reimburse, "Corner Bakery", 1000, null), _today);
+        Assert.Equal(1000, Repaid("Corner Bakery"));
+        Add("m1", 2500);
 
-        Assert.False(Add("m1", 500)?.Matched);
+        _database.MatchRepaymentTo("app|m1", bakery);
+
+        // Only what was left of the charge comes off, and reading it again doesn't add it again.
+        Assert.Equal(3000, Repaid("Corner Bakery"));
+        Assert.Equal(3000, Repaid("Corner Bakery"));
+        Assert.Equal(0, Row("Corner Bakery").NetCents);
     }
 
     [Fact]
-    public void Earlier_repayments_shrink_what_a_charge_can_still_take()
+    public void Money_earned_or_given_counts_as_income_and_not_against_spending()
     {
         Spend("Chipotle", 3000);
-        Add("m1", 2000);
+        Add("m1", 4500, "dog sitting", payer: "Alex Rivera");
 
-        Assert.False(Add("m2", 1500, payer: "Alex")?.Matched);
-        Assert.Equal(2000, Repaid("Chipotle"));
+        var reply = _database.CountRepaymentAsIncome("app|m1");
+
+        Assert.Equal("$45.00 from Alex Rivera counts as income", reply.Text);
+        Assert.Equal(0, Repaid("Chipotle"));
+        Assert.Empty(_database.GetWaitingRepayments());
+        Assert.Equal(PaymentAppAnswers.Income, Answered("m1").Answer);
+        var income = Assert.Single(_database.GetOtherIncome(_today.Year));
+        Assert.Equal(("Alex Rivera", 4500L, _today), (income.Source, income.AmountCents, income.Date));
     }
 
     [Fact]
-    public void Reading_the_same_email_again_changes_nothing()
+    public void Moved_my_own_money_isnt_counted_anywhere()
     {
         Spend("Chipotle", 3000);
         Add("m1", 1200);
 
-        Assert.Null(Add("m1", 1200));
-        Assert.Equal(1200, Repaid("Chipotle"));
+        var reply = _database.ClearRepaymentById("app|m1");
+
+        Assert.Equal("$12.00 from Sam Lee won't count in your budget", reply.Text);
+        Assert.Equal(0, Repaid("Chipotle"));
+        Assert.Equal(0, IncomeThisYear());
+        Assert.Equal(PaymentAppAnswers.Moved, Answered("m1").Answer);
     }
 
     [Fact]
-    public void The_same_question_isnt_asked_twice()
+    public void An_answered_payment_cant_be_answered_again_until_its_reopened()
     {
-        Assert.NotNull(Add("m1", 1200));
+        var chipotle = Spend("Chipotle", 3000);
+        Add("m1", 1200);
+        _database.ClearRepaymentById("app|m1");
 
-        Assert.Null(Add("m1", 1200));
+        Assert.Equal(PaymentAppAnswers.AlreadyAnswered, _database.MatchRepaymentTo("app|m1", chipotle).Text);
+        Assert.Equal(PaymentAppAnswers.AlreadyAnswered, _database.CountRepaymentAsIncome("app|m1").Text);
+        Assert.Equal(PaymentAppAnswers.AlreadyAnswered, _database.ClearRepaymentById("app|m1").Text);
+        Assert.Equal(0, Repaid("Chipotle"));
+    }
+
+    [Fact]
+    public void Changing_a_paid_back_answer_puts_the_purchase_back()
+    {
+        var chipotle = Spend("Chipotle", 3000);
+        Add("m1", 1200);
+        _database.MatchRepaymentTo("app|m1", chipotle);
+
+        var reply = _database.ReopenRepayment("app|m1");
+
+        Assert.Equal("Asking again about $12.00 from Sam Lee", reply.Text);
+        Assert.Equal(0, Repaid("Chipotle"));
+        var waiting = Assert.Single(_database.GetWaitingRepayments());
+        Assert.Empty(waiting.Shares ?? []);
+        Assert.Empty(_database.GetAnsweredRepayments(_today));
+        Assert.Equal("That payment is already waiting for an answer", _database.ReopenRepayment("app|m1").Text);
+
+        // It can then be answered another way.
+        _database.CountRepaymentAsIncome("app|m1");
+        Assert.Equal(1200, IncomeThisYear());
+        Assert.Equal(0, Repaid("Chipotle"));
+    }
+
+    [Fact]
+    public void Changing_an_income_answer_takes_it_out_of_income()
+    {
+        Add("m1", 4500);
+        _database.CountRepaymentAsIncome("app|m1");
+        Assert.Equal(4500, IncomeThisYear());
+
+        _database.ReopenRepayment("app|m1");
+
+        Assert.Equal(0, IncomeThisYear());
         Assert.Single(_database.GetWaitingRepayments());
+    }
+
+    [Fact]
+    public void Answered_ones_show_for_a_few_weeks_newest_first()
+    {
+        Add("old", 500, daysAgo: WaypointDatabase.AnsweredShownDays + 5);
+        Add("older", 600, daysAgo: 10);
+        Add("newer", 700, daysAgo: 2);
+        foreach (var id in new[] { "old", "older", "newer" })
+        {
+            _database.ClearRepaymentById($"app|{id}");
+        }
+
+        Assert.Equal(["app|newer", "app|older"], _database.GetAnsweredRepayments(_today).Select(money => money.MessageId));
+    }
+
+    [Fact]
+    public void Older_matched_and_cleared_payments_become_todays_answers_without_counting_twice()
+    {
+        var bakery = Spend("Corner Bakery", 3000);
+        Spend("Thai Place", 2000);
+        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.Reimburse, "Corner Bakery", 500, null), _today);
+
+        // As an older copy left it: the matched money written onto the purchase itself, and a cleared one.
+        using (var connection = _database.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                UPDATE items SET reimbursed_cents = reimbursed_cents + 1200 WHERE id = $item;
+                INSERT INTO repayments (message_id, payer, cents, note, received_on, status, item_id) VALUES
+                  ('old-matched', 'Sam Lee', 1200, NULL, $day, 'matched', $item),
+                  ('old-cleared', 'Alex Rivera', 900, NULL, $day, 'cleared', NULL);
+                """;
+            command.Parameters.AddWithValue("$item", bakery);
+            command.Parameters.AddWithValue("$day", _today.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Equal(1700, Repaid("Corner Bakery"));
+        SqliteConnection.ClearAllPools();
+
+        var upgraded = new WaypointDatabase(_path);
+        _ = new WaypointDatabase(_path);
+
+        var spending = upgraded.GetSpending(_today.AddDays(-90), _today);
+        Assert.Equal(1700, spending.Single(row => row.Title == "Corner Bakery").ReimbursedCents);
+        Assert.Equal(0, spending.Single(row => row.Title == "Thai Place").ReimbursedCents);
+        var answered = upgraded.GetAnsweredRepayments(_today);
+        var matched = answered.Single(money => money.MessageId == "old-matched");
+        Assert.Equal(PaymentAppAnswers.PaidBack, matched.Answer);
+        Assert.Equal([new RepaymentShare(bakery, "Corner Bakery", 1200)], matched.Shares);
+        Assert.Equal(PaymentAppAnswers.Moved, answered.Single(money => money.MessageId == "old-cleared").Answer);
+        Assert.Empty(upgraded.GetWaitingRepayments());
+
+        // Changing the old answer takes the money back off the purchase, and leaves what was recorded by hand.
+        upgraded.ReopenRepayment("old-matched");
+        Assert.Equal(500, upgraded.GetSpending(_today.AddDays(-90), _today).Single(row => row.Title == "Corner Bakery").ReimbursedCents);
     }
 
     [Fact]
@@ -206,9 +281,9 @@ public sealed class PaymentAppTests : IDisposable
 
         var reply = _database.MatchRepayment(null, "chipotle", _today);
 
-        Assert.Contains("$10.00", reply.Text);
+        Assert.Equal("Marked $10.00 from Sam Lee repaid on Chipotle. $2.00 is left. What was the rest?", reply.Text);
         Assert.Equal(1000, Repaid("Chipotle"));
-        Assert.Empty(_database.GetWaitingRepayments());
+        Assert.Equal(200, Assert.Single(_database.GetWaitingRepayments()).LeftCents);
     }
 
     [Fact]
@@ -217,7 +292,7 @@ public sealed class PaymentAppTests : IDisposable
         Spend("Chipotle", 3000);
         Spend("Tacos", 3000);
         Add("m1", 1200, payer: "Sam Lee");
-        Add("m2", 800, payer: "Alex Kim");
+        Add("m2", 800, payer: "Alex Rivera");
 
         _database.MatchRepayment("alex", "tacos", _today);
 
@@ -260,7 +335,7 @@ public sealed class PaymentAppTests : IDisposable
 
         var reply = _database.MatchRepayment(null, "Trader Joes", _today);
 
-        Assert.Contains("TRADER JOES #123", reply.Text);
+        Assert.Equal("Marked $6.40 from Riley Park repaid on Trader Joes", reply.Text);
         Assert.Equal(640, Repaid("TRADER JOES #123"));
         Assert.Empty(_database.GetWaitingRepayments());
     }
@@ -295,7 +370,21 @@ public sealed class PaymentAppTests : IDisposable
     }
 
     [Fact]
-    public void Not_a_repayment_clears_it_without_touching_spending()
+    public void A_fully_repaid_purchase_isnt_offered_again()
+    {
+        var bakery = Spend("Corner Bakery", 1000, daysAgo: 2);
+        Spend("Thai Place", 2000, daysAgo: 3);
+        Add("m1", 1000);
+        Add("m2", 500, payer: "Alex Rivera");
+        _database.MatchRepaymentTo("app|m1", bakery);
+
+        var candidates = _database.GetRepaymentCandidates(Assert.Single(_database.GetWaitingRepayments()));
+
+        Assert.Equal(["Thai Place"], candidates.Select(candidate => candidate.Title));
+    }
+
+    [Fact]
+    public void Moved_my_own_money_by_payer_leaves_spending_alone()
     {
         Spend("Chipotle", 3000);
         Spend("Tacos", 3000);
@@ -305,6 +394,7 @@ public sealed class PaymentAppTests : IDisposable
 
         Assert.Empty(_database.GetWaitingRepayments());
         Assert.Equal(0, Repaid("Chipotle"));
+        Assert.Equal(PaymentAppAnswers.NoneWaiting, _database.ClearRepayment(null).Text);
     }
 
     [Fact]
@@ -332,16 +422,43 @@ public sealed class PaymentAppTests : IDisposable
     }
 
     [Fact]
-    public void A_transfer_to_the_bank_is_balance_only_and_outgoing_tailspinPay_stays_spending()
+    public void Money_in_from_the_app_in_checking_is_a_question_and_money_out_stays_spending()
     {
         var rows = CheckingImport.Parse("""
             Date,Details,Amount,Balance
             11/02/2026,TAILSPIN PAY TO BANK 261102,600.00,1588.00
             11/02/2026,TAILSPIN PAY PAYMENT 261102,-12.00,988.00
+            11/02/2026,TAILSPIN PAY PAYMENT FROM ALEX,25.00,1013.00
             """);
 
-        Assert.Equal(CheckingKind.Other, rows.Single(row => row.Cents > 0).Kind);
+        Assert.Equal(CheckingKind.Other, rows.Single(row => row.Cents == 60000).Kind);
         Assert.Equal(CheckingKind.Spending, rows.Single(row => row.Cents < 0).Kind);
+        Assert.NotEqual(CheckingKind.Spending, rows.Single(row => row.Cents == 2500).Kind);
+        Assert.True(CheckingImport.IsPaymentAppMoney("TAILSPIN PAY TO BANK 261102", 60000));
+        Assert.False(CheckingImport.IsPaymentAppMoney("TAILSPIN PAY PAYMENT 261102", -1200));
+        Assert.False(CheckingImport.IsPaymentAppMoney("PAYROLL TAILSPIN PAY", 60000));
+    }
+
+    [Fact]
+    public void A_checking_export_asks_once_about_app_money_and_never_counts_it_as_spending()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount(CheckingImport.CheckingAccount, AccountKind.Checking, 100000, _today.AddDays(-30)));
+        var day = _today.AddDays(-2);
+        var csv = $"""
+            Date,Details,Amount,Balance
+            {day:MM/dd/yyyy},TAILSPIN PAY PAYMENT FROM SAM,20.00,1020.00
+            {day:MM/dd/yyyy},TAILSPIN PAY PAYMENT 1,-8.00,1012.00
+            """;
+
+        var first = _database.ImportStatement(csv);
+        var again = _database.ImportStatement(csv);
+
+        Assert.Equal((1, 1), (first.Added, first.Questions));
+        Assert.Equal((0, 0), (again.Added, again.Questions));
+        var waiting = Assert.Single(_database.GetWaitingRepayments());
+        Assert.StartsWith(WaypointDatabase.CheckingMoneyPrefix, waiting.MessageId);
+        Assert.Equal(("Tailspin Pay", 2000L, day), (waiting.Payer, waiting.Cents, waiting.ReceivedOn));
+        Assert.Equal([800L], _database.GetSpending(day, _today).Select(row => row.AmountCents));
     }
 
     [Fact]
@@ -356,42 +473,246 @@ public sealed class PaymentAppTests : IDisposable
         Assert.Empty(_database.GetPayDeposits());
     }
 
-    private sealed class MemoryTokens : ITokenStore
+    [Fact]
+    public void Bank_sync_brings_posted_app_money_in_checking_to_ask_about()
     {
-        public string? Load() => "token";
+        var day = new DateOnly(2026, 12, 3);
+        TellerTransaction[] transactions =
+        [
+            new("tx-in", "acct", day, "TAILSPIN PAY TRANSFER", 20.00m, false),
+            new("tx-pending", "acct", day, "TAILSPIN PAY TRANSFER", 30.00m, true),
+            new("tx-out", "acct", day, "TAILSPIN PAY PAYMENT", -15.00m, false),
+            new("tx-pay", "acct", day, "PAYROLL CONTOSO", 900.00m, false),
+        ];
 
-        public void Save(string token)
-        {
-        }
+        var mapped = TellerMapping.Map(AccountKind.Checking, "Northwind Bank checking", transactions);
+
+        var money = Assert.Single(mapped.AppMoney);
+        Assert.Equal(new PaymentAppRepayment("teller|tx-in", "Tailspin Pay", 2000, null, day), money);
+        Assert.Equal([1500L], mapped.Purchases.Select(row => row.Row.AmountCents));
+        Assert.Empty(TellerMapping.Map(AccountKind.Card, "Contoso Card", [new("tx-card", "acct", day, "TAILSPIN PAY TRANSFER", 20.00m, false)]).AppMoney);
     }
-
-    private sealed class FakeServer(string messages) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(request.RequestUri!.ToString().Contains("/token")
-                    ? """{"access_token":"a","refresh_token":"new"}"""
-                    : messages),
-            });
-    }
-
-    private static string Message(string id, string subject, string body = "") =>
-        $$$"""{"id":"{{{id}}}","subject":"{{{subject}}}","receivedDateTime":"2026-11-02T18:00:00Z","from":{"emailAddress":{"address":"notify@tailspinpay.example.com"}},"body":{"content":"{{{body}}}"}}""";
 
     [Fact]
-    public async Task Polling_handles_a_repayment_once_and_keeps_unknown_tailspinPay_mail()
+    public void The_same_money_from_a_checking_export_and_bank_sync_is_asked_about_once()
     {
-        var messages = $$"""{"value":[{{Message("m1", "Sam sent you $12.00")}},{{Message("m2", "You sent Alex $5.00")}},{{Message("m3", "Something new from Tailspin Pay")}}]}""";
-        var mail = new OutlookMail(new HttpClient(new FakeServer(messages)), _database, new OutlookSettings("id"), new MemoryTokens());
-        var outcomes = new List<PaymentAppOutcome>();
-        var unread = new List<UnreadAlert>();
+        var day = _today.AddDays(-3);
 
-        await mail.PollAsync(_ => { }, unread.Add, null, outcomes.Add);
-        await mail.PollAsync(_ => { }, unread.Add, null, outcomes.Add);
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment($"checking|{day:O}|TAILSPIN PAY|2000|1", "Tailspin Pay", 2000, null, day)));
+        Assert.False(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-1", "Tailspin Pay", 2000, null, day.AddDays(1))));
+        Assert.False(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-2", "Tailspin Pay", 2000, null, day.AddDays(-2))));
 
-        Assert.Null(mail.LastError);
-        Assert.Single(outcomes);
-        Assert.Equal("Something new from Tailspin Pay", Assert.Single(unread).Subject);
+        // A different amount, or the same one days later, is other money.
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-3", "Tailspin Pay", 2100, null, day)));
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-4", "Tailspin Pay", 2000, null, day.AddDays(3))));
+
+        // The other way round too.
+        Assert.False(_database.AddPaymentAppMoney(new PaymentAppRepayment($"checking|{day:O}|TAILSPIN PAY|2100|1", "Tailspin Pay", 2100, null, day)));
+
+        // The app's own export isn't a bank row, so it's kept beside them.
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("app|t-1", "Sam Lee", 2000, null, day)));
+        Assert.Equal(4, _database.GetWaitingRepayments().Count);
+    }
+
+    private const string TailspinExport = """
+        Account Statement - (@made-up-user) ,,,,,,,
+        ,ID,Datetime,Type,Status,Note,From,To,Amount (total)
+        ,4012,2026-12-03T14:22:10,Payment,Complete,tacos,Alex Rivera,Made Up Me,+ $20.00
+        ,4013,2026-12-04T09:05:00,Payment,Complete,rent share,Made Up Me,Sam Lee,- $15.00
+        ,4014,2026-12-05T18:40:31,Payment,Pending,movie,Sam Lee,Made Up Me,+ $12.00
+        ,,,,,,,,$1050.00
+        ,4015,not a date,Payment,Complete,lunch,Sam Lee,Made Up Me,+ $9.00
+        ,4016,2026-12-06T08:00:00,Payment,Complete,,Sam Lee,Made Up Me,"+ $1,005.50"
+        """;
+
+    private static BankProfiles TailspinColumns() => BankProfiles.Parse("""
+        { "paymentApp": { "csvColumns": { "date": "Datetime", "amount": "Amount (total)" } } }
+        """);
+
+    [Fact]
+    public void The_payment_apps_own_export_brings_only_money_that_came_in()
+    {
+        using var _ = BankProfiles.Use(TailspinColumns());
+
+        Assert.True(PaymentAppImport.IsExport(TailspinExport));
+        Assert.False(PaymentAppImport.IsExport("Date,Details,Amount,Balance\n11/02/2026,SHOP,-1.00,1.00\n"));
+        var (money, unreadable) = PaymentAppImport.Read(TailspinExport);
+
+        Assert.Equal(1, unreadable);
+        Assert.Equal(
+        [
+            new PaymentAppRepayment("app|4012", "Alex Rivera", 2000, "tacos", new DateOnly(2026, 12, 3)),
+            new PaymentAppRepayment("app|4016", "Sam Lee", 100550, null, new DateOnly(2026, 12, 6)),
+        ],
+        money);
+    }
+
+    [Fact]
+    public void Importing_the_payment_apps_export_asks_about_each_payment_once()
+    {
+        using var _ = BankProfiles.Use(TailspinColumns());
+
+        var first = _database.ImportStatement(TailspinExport);
+        var again = _database.ImportStatement(TailspinExport);
+
+        Assert.Equal((0, 0, 1, 2), (first.Added, first.Skipped, first.Unreadable, first.Questions));
+        Assert.Equal((0, 2, 0), (again.Added, again.Skipped, again.Questions));
+        Assert.Equal(["app|4012", "app|4016"], _database.GetWaitingRepayments().Select(money => money.MessageId));
+        Assert.Empty(_database.GetSpending(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)));
+        Assert.Equal(
+            "2 payments from Tailspin Pay are waiting on Budget to say what they were. 1 row couldn't be read, so it was left out.",
+            ImportReply.Describe([first], []));
+    }
+
+    [Fact]
+    public void One_payment_can_pay_back_three_purchases()
+    {
+        var noodles = Spend("Lantern Noodle Bar", 2400, daysAgo: 3);
+        var grocery = Spend("Juniper Grocery", 5600, "Fun", daysAgo: 2);
+        var pizza = Spend("Cedar Pizza Co", 3100, daysAgo: 1);
+        Add("m1", 6000, "dinners and groceries", payer: "Alex Rivera");
+
+        var reply = _database.SharePayment("app|m1", [(noodles, 1500), (grocery, 3000), (pizza, 1500)], null);
+
+        Assert.Equal("Marked $60.00 from Alex Rivera repaid on Lantern Noodle Bar, Juniper Grocery and Cedar Pizza Co", reply.Text);
+        Assert.Equal((1500, 3000, 1500), (Repaid("Lantern Noodle Bar"), Repaid("Juniper Grocery"), Repaid("Cedar Pizza Co")));
+        Assert.Empty(_database.GetWaitingRepayments());
+        Assert.Equal(0, IncomeThisYear());
+        var answered = Answered("m1");
+        Assert.Equal([noodles, grocery, pizza], answered.Shares!.Select(share => share.ItemId).Order());
+        Assert.Equal(0, answered.LeftCents);
+    }
+
+    [Fact]
+    public void What_a_split_leaves_over_can_be_income()
+    {
+        var noodles = Spend("Lantern Noodle Bar", 2400);
+        var pizza = Spend("Cedar Pizza Co", 3100);
+        Add("m1", 6000, payer: "Alex Rivera");
+
+        var reply = _database.SharePayment("app|m1", [(noodles, 2400), (pizza, 1100)], PaymentAppAnswers.Income);
+
+        Assert.Equal("Marked $35.00 from Alex Rivera repaid on Lantern Noodle Bar and Cedar Pizza Co. The other $25.00 counts as income", reply.Text);
+        Assert.Equal((2400, 1100), (Repaid("Lantern Noodle Bar"), Repaid("Cedar Pizza Co")));
+        var income = Assert.Single(_database.GetOtherIncome(_today.Year));
+        Assert.Equal(("Alex Rivera", 2500L), (income.Source, income.AmountCents));
+        Assert.Empty(_database.GetWaitingRepayments());
+    }
+
+    [Fact]
+    public void What_a_split_leaves_over_can_be_moved_money()
+    {
+        var grocery = Spend("Juniper Grocery", 5600);
+        Add("m1", 6000, payer: "Alex Rivera");
+
+        var reply = _database.SharePayment("app|m1", [(grocery, 5600)], PaymentAppAnswers.Moved);
+
+        Assert.Equal("Marked $56.00 from Alex Rivera repaid on Juniper Grocery. The other $4.00 won't count in your budget", reply.Text);
+        Assert.Equal(5600, Repaid("Juniper Grocery"));
+        Assert.Equal(0, IncomeThisYear());
+        Assert.Equal("$60.00 from Alex Rivera, " + _today.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture) + ": paid back Juniper Grocery, and $4.00 was my own money moved",
+            PaymentAppAnswers.Answered(Answered("m1")));
+    }
+
+    [Fact]
+    public void A_partly_paid_back_payment_asks_what_the_rest_was_until_its_said()
+    {
+        var pizza = Spend("Cedar Pizza Co", 3100);
+        var noodles = Spend("Lantern Noodle Bar", 2400, daysAgo: 2);
+        Add("m1", 6000, payer: "Alex Rivera");
+
+        Assert.Equal("Marked $31.00 from Alex Rivera repaid on Cedar Pizza Co. $29.00 is left. What was the rest?", _database.MatchRepaymentTo("app|m1", pizza).Text);
+
+        var waiting = Assert.Single(_database.GetWaitingRepayments());
+        Assert.Equal((PaymentAppAnswers.PaidBack, 2900L), (waiting.Answer, waiting.LeftCents));
+        Assert.True(waiting.IsWaiting);
+        Assert.Equal("$31.00 of Alex Rivera's $60.00 paid back Cedar Pizza Co. $29.00 is left. What was the rest?", PaymentAppAnswers.Ask(waiting));
+        Assert.Equal(["Lantern Noodle Bar"], _database.GetRepaymentCandidates(waiting).Select(candidate => candidate.Title));
+
+        // Another pick adds to it, and the rest is then said.
+        _database.MatchRepaymentTo("app|m1", noodles);
+        Assert.Equal("Marked $55.00 from Alex Rivera repaid on Cedar Pizza Co and Lantern Noodle Bar. The other $5.00 counts as income", _database.CountRepaymentAsIncome("app|m1").Text);
+        Assert.Equal(500, IncomeThisYear());
+        Assert.Empty(_database.GetWaitingRepayments());
+        Assert.Equal((3100, 2400), (Repaid("Cedar Pizza Co"), Repaid("Lantern Noodle Bar")));
+    }
+
+    [Fact]
+    public void Typed_names_share_the_money_over_each_in_the_order_named()
+    {
+        Spend("Lantern Noodle Bar", 2400);
+        Spend("Juniper Grocery", 5600, "Fun");
+        Spend("Cedar Pizza Co", 3100);
+        Add("m1", 6000, payer: "Alex Rivera");
+
+        var reply = _database.MatchRepaymentNamed("app|m1", "lantern noodle and juniper grocery", _today);
+
+        Assert.Equal("Marked $60.00 from Alex Rivera repaid on Lantern Noodle Bar and Juniper Grocery", reply.Text);
+        Assert.Equal((2400, 3600, 0), (Repaid("Lantern Noodle Bar"), Repaid("Juniper Grocery"), Repaid("Cedar Pizza Co")));
+        Assert.Empty(_database.GetWaitingRepayments());
+    }
+
+    [Fact]
+    public void Changing_a_split_answer_puts_every_purchase_back()
+    {
+        var noodles = Spend("Lantern Noodle Bar", 2400);
+        var grocery = Spend("Juniper Grocery", 5600, "Fun");
+        var pizza = Spend("Cedar Pizza Co", 3100);
+        Add("m1", 6000, payer: "Alex Rivera");
+        _database.SharePayment("app|m1", [(noodles, 1500), (grocery, 3000), (pizza, 1000)], PaymentAppAnswers.Income);
+        Assert.Equal(500, IncomeThisYear());
+
+        Assert.Equal("Asking again about $60.00 from Alex Rivera", _database.ReopenRepayment("app|m1").Text);
+
+        Assert.Equal((0, 0, 0), (Repaid("Lantern Noodle Bar"), Repaid("Juniper Grocery"), Repaid("Cedar Pizza Co")));
+        Assert.Equal(0, IncomeThisYear());
+        var waiting = Assert.Single(_database.GetWaitingRepayments());
+        Assert.Equal((PaymentAppAnswers.Waiting, 6000L), (waiting.Answer, waiting.LeftCents));
+        Assert.Empty(waiting.Shares ?? []);
+    }
+
+    [Fact]
+    public void Shares_that_cant_be_kept_are_turned_down_and_change_nothing()
+    {
+        var noodles = Spend("Lantern Noodle Bar", 2400);
+        var grocery = Spend("Juniper Grocery", 5600, "Fun");
+        Add("m1", 6000, payer: "Alex Rivera");
+
+        Assert.Equal(new OpReply("The shares come to more than $60.00. Make them add up to that or less.", true), _database.SharePayment("app|m1", [(noodles, 2400), (grocery, 4000)], null));
+        Assert.Equal(new OpReply("That's more than is left to pay back on Lantern Noodle Bar ($24.00).", true), _database.SharePayment("app|m1", [(noodles, 3000)], PaymentAppAnswers.Income));
+        Assert.Equal(new OpReply("Pick at least one purchase, with a share above $0.00.", true), _database.SharePayment("app|m1", [(noodles, 0)], PaymentAppAnswers.Income));
+        Assert.Equal(new OpReply("Pick at least one purchase, with a share above $0.00.", true), _database.SharePayment("app|m1", [], PaymentAppAnswers.Income));
+        Assert.Equal(new OpReply(PaymentAppAnswers.SayTheRest, true), _database.SharePayment("app|m1", [(noodles, 1000)], null));
+        Assert.Equal("Couldn't find that purchase", _database.SharePayment("app|m1", [(999, 1000)], PaymentAppAnswers.Income).Text);
+        Assert.Throws<ArgumentException>(() => _database.SharePayment("app|m1", [(noodles, 1000)], PaymentAppAnswers.PaidBack));
+
+        Assert.Equal((0, 0), (Repaid("Lantern Noodle Bar"), Repaid("Juniper Grocery")));
+        Assert.Equal(6000, Assert.Single(_database.GetWaitingRepayments()).LeftCents);
+
+        _database.ClearRepaymentById("app|m1");
+        Assert.Equal(PaymentAppAnswers.AlreadyAnswered, _database.SharePayment("app|m1", [(noodles, 1000)], PaymentAppAnswers.Income).Text);
+    }
+
+    [Fact]
+    public void The_usual_split_fills_each_purchase_in_the_order_picked()
+    {
+        Assert.Equal([(1L, 2400L), (2L, 3600L)], PaymentAppAnswers.Split(6000, [(1, 2400), (2, 5600), (3, 3100)]));
+        Assert.Equal([(3L, 1000L)], PaymentAppAnswers.Split(1000, [(1, 0), (2, -5), (3, 3100)]));
+        Assert.Empty(PaymentAppAnswers.Split(0, [(1, 2400)]));
+        Assert.Equal([(3L, 3100L), (1L, 2400L)], PaymentAppAnswers.Split(9000, [(3, 3100), (1, 2400)]));
+    }
+
+    [Fact]
+    public void The_import_reply_says_how_many_payments_are_waiting()
+    {
+        Assert.Equal("1 payment from Tailspin Pay is waiting on Budget to say what it was.", ImportReply.Describe([new ImportResult(0, 0, Questions: 1)], []));
+        Assert.Equal("3 payments from Tailspin Pay are waiting on Budget to say what they were.", ImportReply.Describe([new ImportResult(0, 0, Questions: 3)], []));
+        Assert.Equal(
+            "Added 2 purchases to Budget. 1 was already counted. 1 payment from Tailspin Pay is waiting on Budget to say what it was.",
+            ImportReply.Describe([new ImportResult(2, 1, Questions: 1)], []));
+        Assert.Equal(
+            "Nothing new. That one was already counted. 2 payments from Tailspin Pay are waiting on Budget to say what they were.",
+            ImportReply.Describe([new ImportResult(0, 1), new ImportResult(0, 0, Questions: 2)], []));
+        Assert.Equal("There was nothing to add from that file.", ImportReply.Describe([new ImportResult(0, 0)], []));
     }
 }

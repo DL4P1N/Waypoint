@@ -74,7 +74,7 @@ internal sealed class EmptySettings : ISettingsData
 
     public Task<string> RefreshCalendarLinkAsync(long id) => Task.FromResult(NotSaved);
 
-    public AlertEmailForm GetAlertEmail() => new(null, null);
+    public AlertEmailForm GetAlertEmail() => new(null);
 
     public string SaveAlertEmail(AlertEmailForm form) => NotSaved;
 }

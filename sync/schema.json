@@ -676,10 +676,47 @@
       ],
       "join": [ { "key": ["import_key"] } ],
       "never_sent": { "pc": [], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "repayments",
+      "phase": 3,
+      "pc": "repayments",
+      "android": "repayments",
+      "note": "Payment app money that came in, and what the person said it was (2026-12-10): status is pending (waiting), repaid (paid me back for what I bought: the purchases and their shares are in repayment_shares), income (money earned or given) or moved (my own money, not counted). rest says what money left after the shares was (income or moved); a repaid payment whose shares don't cover it and whose rest is null is still waiting. A purchase's repaid part is worked out from the shares when it's read, so an answer changed on either device never counts money twice. Older PC rows said matched (with item_id) or cleared; the PC turns them into repaid with one share, and moved, before they're first sent, and item_id is left empty from then on.",
+      "groups": [
+        { "name": "key", "fields": [ { "name": "key", "type": "text", "required": true, "pc": "message_id", "android": "import_key",
+          "note": "Where it was read, made the same way on every device: checking|<date>|<details>|<cents>|<n> from a checking export, app|<id> from the payment app's export, teller|<id> from bank sync. Older PC rows have an email's ID." } ] },
+        { "name": "payer", "fields": [ { "name": "payer", "type": "text", "required": true } ] },
+        { "name": "cents", "fields": [ { "name": "cents", "type": "int", "required": true } ] },
+        { "name": "note", "fields": [ { "name": "note", "type": "text" } ] },
+        { "name": "received_on", "fields": [ { "name": "received_on", "type": "date", "required": true } ] },
+        { "name": "answer", "fields": [
+          { "name": "status", "type": "text", "required": true, "default": "pending" },
+          { "name": "rest", "type": "text" } ] }
+      ],
+      "join": [ { "key": ["key"] } ],
+      "join_note": "The same file imported on the PC and the phone before they sync asks once.",
+      "never_sent": { "pc": ["card_message_id", "item_id"], "android": ["id", "changed_at"] }
+    },
+    {
+      "name": "repayment_shares",
+      "phase": 3,
+      "pc": "repayment_shares",
+      "android": "repayment_shares",
+      "note": "Part of a payment app payment that paid back one purchase (2026-12-12). One payment can pay back several purchases, each with its own share; the shares add up to the payment or less. They count only while their payment's status is repaid, and taking the answer back deletes them.",
+      "groups": [
+        { "name": "repayment", "fields": [ { "name": "repayment_key", "type": "text", "required": true,
+          "note": "The payment's key (repayments.key), which is the same on every device and survives a join." } ] },
+        { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": "items", "required": true, "pc": "item_id", "android": "item_uid",
+          "note": "On the phone a purchase is in expenses, not items, so this column keeps the uid itself (a TEXT reference column), as import_matches.item_uid does." } ] },
+        { "name": "cents", "fields": [ { "name": "cents", "type": "int", "required": true } ] }
+      ],
+      "join_note": "Shares don't join: answering the same payment on both devices before they sync is rare, and a purchase's repaid part never goes past what it cost, nor the rest below nothing.",
+      "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     }
   ],
   "local_only": {
-    "pc": ["captures", "capture_progress", "conversation", "sent_reminders", "undelivered_notices", "held_notices", "note_files", "pc_note_files", "note_sources", "note_suggestions", "transcription_jobs", "recordings", "recording_marks", "after_this", "bedtime_sent", "change_stamps", "repayments"],
+    "pc": ["captures", "capture_progress", "conversation", "sent_reminders", "undelivered_notices", "held_notices", "note_files", "pc_note_files", "note_sources", "note_suggestions", "transcription_jobs", "recordings", "recording_marks", "after_this", "bedtime_sent", "change_stamps"],
     "android": ["reminder_cards", "after_this", "tombstones", "calendar_reads", "calendar_occurrences"]
   },
   "bookkeeping": ["sync_clock", "sync_rows", "sync_fields", "sync_held"]

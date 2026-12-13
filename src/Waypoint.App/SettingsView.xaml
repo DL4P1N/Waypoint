@@ -555,17 +555,15 @@
 
 
 
-                        <!-- Alert email -->
-                        <TextBlock Style="{StaticResource FieldLabel}" Text="Alert email app ID" />
-                        <TextBox x:Name="EmailClientId" Style="{StaticResource FieldBox}" AutomationProperties.Name="Alert email app ID" />
-                        <TextBlock x:Name="EmailOwnAddressLabel" Style="{StaticResource FieldLabel}" Text="Payment app emails are forwarded from (optional)" />
-                        <TextBox x:Name="EmailOwnAddress" Style="{StaticResource FieldBox}" AutomationProperties.Name="Address payment app emails are forwarded from" />
+                        <!-- Email, for noticing replies -->
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Email app ID" />
+                        <TextBox x:Name="EmailClientId" Style="{StaticResource FieldBox}" AutomationProperties.Name="Email app ID" />
                         <StackPanel Margin="0,10,0,0" Orientation="Horizontal">
-                            <Button Padding="14,6" Content="Save" AutomationProperties.Name="Save alert email" Click="OnAlertEmailSaved" />
+                            <Button Padding="14,6" Content="Save" AutomationProperties.Name="Save email" Click="OnAlertEmailSaved" />
                         </StackPanel>
                         <TextBlock x:Name="EmailNote" Style="{StaticResource Note}" Visibility="Collapsed" />
                         <TextBlock Style="{StaticResource Note}"
-                                   Text="The app ID is the Application (client) ID of the app made for Waypoint in Azure. Once it's saved, choose Connect alert email in the tray menu to sign in." />
+                                   Text="Email is only read to notice a reply from someone you're waiting on. Money comes from bank sync and bank files, never email. The app ID is the Application (client) ID of the app made for Waypoint in Azure. Once it's saved, choose Connect email in the tray menu to sign in." />
 
                         <TextBlock x:Name="SetUpElsewhere"
                                    Style="{StaticResource Note}"
@@ -578,7 +576,7 @@
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Bank sync with Teller" />
                         <TextBlock x:Name="BankSyncState" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryText}" />
                         <TextBlock Style="{StaticResource Note}"
-                                   Text="Waypoint can read your bank and card balances and purchases through Teller, with a free Teller account of your own. Alert email and CSV import keep working too, and a purchase that comes in more than one way counts once." />
+                                   Text="Waypoint can read your bank and card balances and purchases through Teller, with a free Teller account of your own. CSV import keeps working too, and a purchase that comes in more than one way counts once." />
 
                         <StackPanel x:Name="BankSyncSteps">
                             <TextBlock Style="{StaticResource FieldLabel}" Text="1. Make a free Teller account" />

@@ -115,7 +115,7 @@ Type "I emailed Prof. Quill about the extension" or "waiting on HR to reply". Wa
 
 On To do, **Waiting on** in the column shows every wait, + has a Waiting on form where only Who needs filling in, and right-clicking a task offers **Waiting on someone...**. A wait's own menu has Copy follow-up draft, Still waiting, and Not waiting anymore.
 
-If alert email is connected and a message arrives from them, matched by the address you gave or their name, the wait comes back with one reminder saying they wrote back. Only the sender and subject are looked at.
+If email is connected (Settings, Connections, and **Connect email** in the tray menu) and a message arrives from them, matched by the address you gave or their name, the wait comes back with one reminder saying they wrote back. Only the sender and subject are looked at.
 
 ### Dropping files
 
@@ -287,20 +287,20 @@ The Budget overview's **Worth a look** says what's going on and what would help:
 
 ### Importing
 
-**Import card or bank CSV...**, in the tray or on Budget, adds purchases from an export and opens Purchases, which says how many still need a category. Grocery store purchases go in Groceries. Which bank an export or alert email belongs to comes from the [bank profiles](#bank-profiles).
+**Import card or bank CSV...**, in the tray or on Budget, adds purchases from an export and opens Purchases, which says how many still need a category. Grocery store purchases go in Groceries. Which bank an export belongs to comes from the [bank profiles](#bank-profiles). Money is never read from email: bank sync and bank files bring it in.
 
-Money that leaves checking shows up in checking right away, even before a checking export has it: a card payment listed in the checking bank's alert email or in the card's own export (but not a rewards or statement credit), and a brokerage deposit confirmation email. Each lowers checking as well as raising or paying down the other account. When a checking export later brings the same payment or transfer, its row takes the stand-in's place, so the money only comes out of checking once. A transfer to savings in a checking export raises the first savings account by the same amount; the checking profile's `savingsDescriptors` says how those transfers read.
+Money that leaves checking shows up in checking right away, even before a checking export has it: a card payment in the card's own export (but not a rewards or statement credit). It lowers checking as well as paying down the card. When a checking export later brings the same payment or transfer, its row takes the stand-in's place, so the money only comes out of checking once. A transfer to savings in a checking export raises the first savings account by the same amount; the checking profile's `savingsDescriptors` says how those transfers read.
 
 ### Bank sync with Teller
 
-Waypoint can read your bank and card accounts through [Teller](https://teller.io), using a free Teller developer account of your own. Alert email and CSV import keep working beside it. Set it up under **Settings**, **Budget**, **Bank sync with Teller**:
+Waypoint can read your bank and card accounts through [Teller](https://teller.io), using a free Teller developer account of your own. CSV import keeps working beside it. Set it up under **Settings**, **Budget**, **Bank sync with Teller**:
 
 1. **Make a free Teller account** at teller.io, and use its development environment: it's free, reads real banks, and allows 100 bank logins.
 2. **Copy your application ID** (it starts with `app_`) from the Teller dashboard into the box, and **Save**.
 3. **Pick the teller.zip you downloaded** after making a certificate in the dashboard. It holds `certificate.pem` and `private_key.pem`.
 4. **Link a bank.** Teller Connect opens in your default browser, on a page Waypoint serves only on this PC (`http://127.0.0.1` at a random port, under a one-time address). Log in to your bank there. Your bank password goes to Teller and your bank, never to Waypoint.
 
-Each linked bank shows its accounts, what each counts as in the budget (**Change** picks another account of the same kind), **Link again** for when the bank wants you to log in again, and **Remove**. It syncs when Waypoint opens, every few hours after, and on **Sync now**. Card and checking purchases land like imported ones, pending ones straight away. A card's own balance and checking's available balance are set from the bank. A purchase that also came by alert email, a CSV, or typing counts once, and a pending charge that posts, even under a new ID or with a tip added, stays one purchase. Problems are said in plain words on the same page and under Connections: a bank that wants you to log in again, a certificate Teller turned down, being offline, and running out of the 100 free logins. Bank sync runs only when the PC keeps its own data, not in server mode.
+Each linked bank shows its accounts, what each counts as in the budget (**Change** picks another account of the same kind), **Link again** for when the bank wants you to log in again, and **Remove**. It syncs when Waypoint opens, every few hours after, and on **Sync now**. Card and checking purchases land like imported ones, pending ones straight away. A card's own balance and checking's available balance are set from the bank. A purchase that also came by a CSV or typing counts once, and a pending charge that posts, even under a new ID or with a tip added, stays one purchase. Problems are said in plain words on the same page and under Connections: a bank that wants you to log in again, a certificate Teller turned down, being offline, and running out of the 100 free logins. Bank sync runs only when the PC keeps its own data, not in server mode.
 
 **Privacy.** Your bank data goes only between your PC and Teller, using your own certificate. There's no Waypoint server and no shared key. The certificate, private key, and each bank's access token are kept in `teller.token` in the data folder, encrypted to your Windows user, and never in `settings.json` or the database. Teller's terms say never to share or distribute your private key, so don't.
 
@@ -312,7 +312,7 @@ Set one goal: "I want to save $500 by March", or **+** then **Savings goal**. A 
 
 ### Transfers and investing
 
-Scheduled transfers are added like bills: "Fabrikam transfer is $100 on the 3rd" or "invest $50 on the 10th". Until payday shows each from the last five weeks as **Confirmed** or **Not seen yet**, checked against imported checking CSVs and Fabrikam deposit emails only. A transfer gets 4 days to show up. For investing, Waypoint sees the money move, not the purchase inside Fabrikam.
+Scheduled transfers are added like bills: "Fabrikam transfer is $100 on the 3rd" or "invest $50 on the 10th". Until payday shows each from the last five weeks as **Confirmed** or **Not seen yet**, checked against imported checking CSVs only (bank sync doesn't confirm them yet). A transfer gets 4 days to show up. For investing, Waypoint sees the money move, not the purchase inside Fabrikam.
 
 ### Net worth, history, and credit score
 
@@ -401,11 +401,15 @@ Notes and lists can each live in a Discord forum channel, one post per note and 
 
 The pinned History view shows recent activity with **All**, **Completed**, **Canceled**, **Reopened**, and **Past** buttons, **Search**, and a **Reopen one** menu that puts something back the same way the History page does.
 
-### Payment app repayments
+### Payment app money
 
-When someone pays you back on your payment app (Tailspin Pay in the built-in [bank profiles](#bank-profiles)), Waypoint can count it against the purchase. Forward the app's email to your alerts inbox, and put the address it's forwarded from under **Alert email** in Settings. Alerts only count from the sender domains in the bank profiles, or their subdomains, and only when Outlook says the email passed DMARC.
+Money that comes in through your payment app (Tailspin Pay in the built-in [bank profiles](#bank-profiles)) is never assumed to be a repayment. It's seen in three places: a transfer from the app into checking, through bank sync or a checking CSV, and the app's own CSV export (**Import card or bank CSV...** reads it too, with who sent each payment and their note). Each one asks on Budget's Overview, and in a card in the capture channel when Discord is set up, "$18.50 came in from Alex Rivera for tacos on Dec 1. What was it?", with three equal answers:
 
-If one recent food purchase clearly fits, it's marked repaid. Otherwise a card in the capture channel asks which purchase it was, with a button for each of up to four recent purchases and **Not a repayment**. You can also reply to the card with the purchase's name ("Trader Joes" finds "TRADER JOES #123"), "not a repayment", or "skip", or type "that was Chipotle" in Ask.
+- **Paid me back for a purchase**, then pick which one from recent purchases with money left to pay back. It comes off that purchase's spending, never past what it cost.
+- **Money I earned or was given** counts as income.
+- **Moved my own money** isn't counted anywhere.
+
+Answers from the last 30 days stay under **Answered lately** with **Change**, which asks again and takes back what the old answer did. Questions and answers sync with the phone, which asks the same way. In Discord you can also reply to the card with the purchase's name ("Trader Joes" finds "TRADER JOES #123"), "income" or "a gift", or "my own money", or type "that was Chipotle" in Ask. The same money seen by bank sync and in a checking CSV a day or two apart asks once.
 
 ## Settings, data, and backups
 
@@ -473,7 +477,7 @@ The values shown are the defaults where there is one.
 
 ### Bank profiles
 
-The CSV importers and alert email readers know a bank for each of five parts: checking, a card with labeled alert emails, a card whose exports have a type column, a brokerage, and a payment app. Built in, these are example banks (Northwind Bank, Contoso Card, Lucerne Card, Fabrikam, and Tailspin Pay) at `example.com` domains. To map them to your own bank's formats, copy [`bank-profiles.example.json`](bank-profiles.example.json) to `bank-profiles.json` next to `settings.json` (in `%LOCALAPPDATA%\Waypoint`), and set each one's account name, sender domains, CSV headers, and statement wording. The wording settings include how checking purchases start and end in the checking export (`purchasePrefix` and `referenceSuffix`, regular expressions), the words before the balance in a checking alert (`balanceWording`), how a transfer to savings reads in the checking export (`savingsDescriptors`), the card alert's subject (`alertSubject`), how a card's own export shows payments and the purchase date (`exportPaymentDescriptors` and `csvDateHeaders`), the rewards card export's DEBIT or CREDIT column (`typeColumn`), and how the payment app's emails word a payment to you, money you sent, and a note (`receivedPattern` and `outgoingPattern`, regular expressions, then `noteAfter`, `noteLabels`, and `notNoteWords`). `merchantNames` adds readable names for merchants, as pairs of statement text and the name to show, tried before the built-in ones. The example file explains each one. It's read at startup, and anything left out keeps its built-in value. With sync on, it's read again whenever it changes, and its text goes to the phone, so the phone's Budget names accounts, moves savings, and reads a bank file picked on the phone (**Import card or bank CSV...** in its + menu) the same way. Until it has, the phone reads bank files with the built-in example banks. The file here stays the one to edit: nothing from the phone is written to it. The names are the account names purchases are kept under, so keep them the same as your accounts in Waypoint. `bank-profiles.json` is in `.gitignore`.
+The CSV importers and bank sync know a bank for each of five parts: checking, a card whose exports have no type column, a card whose exports have one, a brokerage, and a payment app. Built in, these are example banks (Northwind Bank, Contoso Card, Lucerne Card, Fabrikam, and Tailspin Pay). To map them to your own bank's formats, copy [`bank-profiles.example.json`](bank-profiles.example.json) to `bank-profiles.json` next to `settings.json` (in `%LOCALAPPDATA%\Waypoint`), and set each one's account name, CSV headers, and statement wording. The wording settings include how checking purchases start and end in the checking export (`purchasePrefix` and `referenceSuffix`, regular expressions), how a transfer to savings reads in the checking export (`savingsDescriptors`), how a card's own export shows payments and the purchase date (`exportPaymentDescriptors` and `csvDateHeaders`), the rewards card export's DEBIT or CREDIT column (`typeColumn`), how the payment app's rows start in checking (`checkingDescriptors`), and the payment app's own export (`csvColumns` and `csvDoneStatuses`). Keys older copies used for alert emails (`senderDomains`, `balanceWording`, `alertSubject`, `receivedPattern`, `outgoingPattern`, `noteAfter`, `noteLabels`, `notNoteWords`) are ignored, so a file that still has them loads as before. `merchantNames` adds readable names for merchants, as pairs of statement text and the name to show, tried before the built-in ones. The example file explains each one. It's read at startup, and anything left out keeps its built-in value. With sync on, it's read again whenever it changes, and its text goes to the phone, so the phone's Budget names accounts, moves savings, and reads a bank file picked on the phone (**Import card or bank CSV...** in its + menu) the same way. Until it has, the phone reads bank files with the built-in example banks. The file here stays the one to edit: nothing from the phone is written to it. The names are the account names purchases are kept under, so keep them the same as your accounts in Waypoint. `bank-profiles.json` is in `.gitignore`.
 
 ### Data and backups
 

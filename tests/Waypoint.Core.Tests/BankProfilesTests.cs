@@ -1,7 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Budget;
 using Waypoint.Core.Data;
-using Waypoint.Core.Email;
 
 namespace Waypoint.Core.Tests;
 
@@ -12,11 +11,11 @@ public sealed class BankProfilesTests : IDisposable
     // Names other than the built-in ones, the way an install with its own bank-profiles.json has them.
     private static readonly BankProfiles Own = BankProfiles.Parse("""
         {
-          "checking": { "name": "Woodgrove Bank checking", "senderDomains": ["woodgrove.example.com"] },
-          "card": { "name": "Litware", "senderDomains": ["litware.example.com"], "paymentDescriptors": ["LITWARE"], "creditDescriptors": ["LITWARE BONUS"] },
-          "rewardsCard": { "name": "Proseware Visa", "shortName": "Proseware", "senderDomains": ["proseware.example.com"], "paymentDescriptors": ["PROSEWARE"], "typeColumn": "Kind" },
-          "brokerage": { "name": "Adatum", "senderDomains": ["adatum.example.com"], "checkingDescriptors": ["ADATUM INV"] },
-          "paymentApp": { "name": "Wingtip", "senderDomains": ["wingtip.example.com"], "checkingDescriptors": ["WINGTIP"] }
+          "checking": { "name": "Woodgrove Bank checking" },
+          "card": { "name": "Litware", "paymentDescriptors": ["LITWARE"], "creditDescriptors": ["LITWARE BONUS"] },
+          "rewardsCard": { "name": "Proseware Visa", "shortName": "Proseware", "paymentDescriptors": ["PROSEWARE"], "typeColumn": "Kind" },
+          "brokerage": { "name": "Adatum", "checkingDescriptors": ["ADATUM INV"] },
+          "paymentApp": { "name": "Wingtip", "checkingDescriptors": ["WINGTIP"] }
         }
         """);
 
@@ -72,36 +71,6 @@ public sealed class BankProfilesTests : IDisposable
     }
 
     [Fact]
-    public void Alerts_count_only_from_the_profile_domains()
-    {
-        using var _ = BankProfiles.Use(Own);
-
-        Assert.Equal("Litware", AlertParser.AccountFor("alerts@litware.example.com"));
-        Assert.Equal("Litware", AlertParser.AccountFor("alerts@Notify.Litware.Example.com"));
-        Assert.Equal("Proseware Visa", AlertParser.AccountFor("alerts@proseware.example.com"));
-        Assert.Null(AlertParser.AccountFor("alerts@litware.example.com.evil.test"));
-        Assert.Null(AlertParser.AccountFor("alerts@notlitware.example.com"));
-        Assert.Null(AlertParser.AccountFor("litware.example.com@gmail.com"));
-        Assert.Null(AlertParser.AccountFor("alerts@contoso.example.com"));
-
-        var purchase = AlertParser.Read("alerts@litware.example.com", "Purchase alert", "Merchant: CAFE Date: October 3, 2026 Amount: $20.00", Anchor, "m1");
-        Assert.Equal("Litware", purchase?.Account);
-
-        Assert.True(AlertParser.IsCheckingAlert("alerts@woodgrove.example.com"));
-        Assert.False(AlertParser.IsCheckingAlert("alerts@northwind.example.com"));
-        Assert.Equal([("Litware", 45000L)], AlertParser.ReadCardPayments("LITWARE PAYMENT 261101 $450.00", Anchor).Select(found => (found.Account, found.Payment.AmountCents)));
-
-        Assert.Equal(10000, AlertParser.ReadDeposit("alerts@adatum.example.com", "Deposit received", "$100.00"));
-        Assert.Null(AlertParser.ReadDeposit("alerts@adatum.example.com.evil.test", "Deposit received", "$100.00"));
-
-        Assert.True(AlertParser.IsPaymentApp("pay@wingtip.example.com", ""));
-        Assert.False(AlertParser.IsPaymentApp("pay@wingtip.example.com.evil.test", ""));
-        Assert.True(AlertParser.IsPaymentApp("me@example.com", "From: Wingtip <pay@wingtip.example.com>\n", "me@example.com"));
-        Assert.False(AlertParser.IsPaymentApp("me@example.com", "From: Wingtip <pay@wingtip.example.com.evil.test>\n", "me@example.com"));
-        Assert.False(AlertParser.IsPaymentApp("me@example.com", "From: Tailspin Pay <pay@tailspinpay.example.com>\n", "me@example.com"));
-    }
-
-    [Fact]
     public void Transfers_and_short_names_follow_the_profile()
     {
         using var _ = BankProfiles.Use(Own);
@@ -120,10 +89,9 @@ public sealed class BankProfilesTests : IDisposable
             {
               "checking": {
                 "purchasePrefix": "^DEBIT BUY(?: ON \\d{1,2}-\\d{1,2})?\\s*",
-                "referenceSuffix": "\\s+TRACE#\\d+.*$",
-                "balanceWording": "balance (?:now|left)"
+                "referenceSuffix": "\\s+TRACE#\\d+.*$"
               },
-              "card": { "alertSubject": "Card charge notice", "exportPaymentDescriptors": ["EASY SETTLE"], "csvDateHeaders": ["Swiped On"] }
+              "card": { "exportPaymentDescriptors": ["EASY SETTLE"], "csvDateHeaders": ["Swiped On"] }
             }
             """));
 
@@ -135,14 +103,6 @@ public sealed class BankProfilesTests : IDisposable
         Assert.Equal([CheckingKind.Spending, CheckingKind.Other], rows.Select(row => row.Kind));
         Assert.Equal("CORNER MART OAKHAVEN", CheckingImport.PurchaseTitle(rows[0].Description));
 
-        Assert.Equal(-1250, AlertParser.ReadAvailableBalance("Your balance now: -$12.50"));
-        Assert.Equal(4000, AlertParser.ReadAvailableBalance("Checking balance left is $40.00 today."));
-        Assert.Null(AlertParser.ReadAvailableBalance("Your available balance is $40.00"));
-
-        Assert.True(AlertParser.LooksLikeMoney("alerts@contoso.example.com", "Card charge notice"));
-        Assert.Null(AlertParser.Read("alerts@contoso.example.com", "Purchase alert", "Merchant: CAFE Date: October 3, 2026 Amount: $20.00", Anchor, "m1"));
-        Assert.Equal("CAFE", AlertParser.Read("alerts@contoso.example.com", "Card charge notice", "Merchant: CAFE Date: October 3, 2026 Amount: $20.00", Anchor, "m1")?.Transaction.Description);
-
         const string export = """
             Swiped On,Description,Amount,Category
             10/01/2026,EASY SETTLE THANKS,-800.00,Payments
@@ -151,31 +111,6 @@ public sealed class BankProfilesTests : IDisposable
         Assert.True(CsvImport.IsCardExport(export));
         Assert.Equal(80000, CsvImport.ParsePayments(export).Single().AmountCents);
         Assert.Equal((new DateOnly(2026, 10, 3), 2000L), CsvImport.Parse(export).Select(row => (row.Date, row.AmountCents)).Single());
-    }
-
-    [Fact]
-    public void Payment_app_wording_follows_the_profile()
-    {
-        using var _ = BankProfiles.Use(BankProfiles.Parse("""
-            {
-              "paymentApp": {
-                "receivedPattern": "^(?<payer>.+?) moved \\$(?<amount>[\\d,]+\\.\\d{2}) to you$",
-                "outgoingPattern": "^you moved\\b",
-                "noteAfter": "moved",
-                "noteLabels": ["Memo"],
-                "notNoteWords": ["open the app"]
-              }
-            }
-            """));
-        const string from = "notify@tailspinpay.example.com";
-
-        var payment = AlertParser.ReadPaymentApp(from, "Fwd: Sam Lee moved $1,012.50 to you", "Memo: rent");
-        Assert.Equal(("Sam Lee", 101250L, "rent"), (payment?.Payer, payment?.Cents, payment?.Note));
-        Assert.Equal("tacos", AlertParser.ReadPaymentApp(from, "Sam moved $12.00 to you", "Sam moved $12.00\ntacos\nOpen the app")?.Note);
-        Assert.Null(AlertParser.ReadPaymentApp(from, "Sam moved $12.00 to you", "Sam moved $12.00\nOpen the app")?.Note);
-        Assert.Null(AlertParser.ReadPaymentApp(from, "Sam sent you $12.00", ""));
-        Assert.True(AlertParser.IsPaymentAppOutgoing("You moved $5.00 to Alex"));
-        Assert.False(AlertParser.IsPaymentAppOutgoing("You sent Alex $5.00"));
     }
 
     [Fact]
@@ -195,8 +130,7 @@ public sealed class BankProfilesTests : IDisposable
     public void Statement_wording_that_isnt_a_regular_expression_stops_the_start()
     {
         Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "checking": { "purchasePrefix": "(unclosed" } }"""));
-        Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "paymentApp": { "outgoingPattern": "(unclosed" } }"""));
-        Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "paymentApp": { "receivedPattern": "(.+) sent you" } }"""));
+        Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "checking": { "referenceSuffix": "[unclosed" } }"""));
         Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "rewardsCard": { "typeColumn": " " } }"""));
     }
 
@@ -211,8 +145,9 @@ public sealed class BankProfilesTests : IDisposable
             """);
 
         Assert.Equal("Litware", profiles.Card.Name);
-        Assert.Equal("Purchase alert", profiles.Card.AlertSubject);
-        Assert.Equal(["contoso.example.com"], profiles.Card.SenderDomains);
+        Assert.Equal(["CONTOSO CARD"], profiles.Card.PaymentDescriptors);
+        Assert.Equal("ID", profiles.PaymentApp.CsvColumns.Id);
+        Assert.Equal(["Complete"], profiles.PaymentApp.CsvDoneStatuses);
         Assert.Equal("Northwind Bank checking", profiles.Checking.Name);
         Assert.Equal("Lucerne Card", profiles.RewardsCard.Name);
     }
@@ -272,17 +207,72 @@ public sealed class BankProfilesTests : IDisposable
         }
 
         Assert.NotNull(folder);
-        var profiles = BankProfiles.Parse(File.ReadAllText(Path.Combine(folder.FullName, "bank-profiles.example.json")));
-        var domains = profiles.Checking.SenderDomains.Concat(profiles.Cards.SelectMany(card => card.SenderDomains))
-            .Concat(profiles.Brokerage.SenderDomains).Concat(profiles.PaymentApp.SenderDomains).ToList();
-        Assert.NotEmpty(domains);
+        var text = File.ReadAllText(Path.Combine(folder.FullName, "bank-profiles.example.json"));
+        var profiles = BankProfiles.Parse(text);
+        var domains = System.Text.RegularExpressions.Regex.Matches(text, @"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            .Select(match => match.Value).ToList();
         Assert.All(domains, domain => Assert.EndsWith(".example.com", domain));
 
-        // The example shows the built-in wording, so copying it changes nothing.
+        // The example shows the built-in values, so copying it changes nothing.
         var builtIn = new PaymentAppProfile();
-        Assert.Equal((builtIn.ReceivedPattern, builtIn.OutgoingPattern), (profiles.PaymentApp.ReceivedPattern, profiles.PaymentApp.OutgoingPattern));
+        Assert.Equal(builtIn.CheckingDescriptors, profiles.PaymentApp.CheckingDescriptors);
+        Assert.Equal(
+            (builtIn.CsvColumns.Id, builtIn.CsvColumns.Date, builtIn.CsvColumns.From, builtIn.CsvColumns.Amount),
+            (profiles.PaymentApp.CsvColumns.Id, profiles.PaymentApp.CsvColumns.Date, profiles.PaymentApp.CsvColumns.From, profiles.PaymentApp.CsvColumns.Amount));
         Assert.Equal(new RewardsCardProfile().TypeColumn, profiles.RewardsCard.TypeColumn);
         Assert.All(profiles.MerchantNames, pair => Assert.Equal(2, pair.Count));
+    }
+
+    [Fact]
+    public void A_file_with_the_old_email_settings_still_reads()
+    {
+        // Made the way an older copy's file was, when alert emails were read. Those settings are passed over.
+        var profiles = BankProfiles.Parse("""
+            {
+              "checking": {
+                "name": "Woodgrove Bank checking",
+                "senderDomains": ["woodgrove.example.com"],
+                "balanceWording": "available balance",
+                "availableBalancePattern": "balance: (?<amount>.+)"
+              },
+              "card": { "name": "Litware", "senderDomains": ["litware.example.com"], "alertSubject": "Purchase alert" },
+              "rewardsCard": { "name": "Proseware Visa", "senderDomains": ["proseware.example.com"] },
+              "brokerage": { "name": "Adatum", "senderDomains": ["adatum.example.com"] },
+              "paymentApp": {
+                "name": "Wingtip",
+                "senderDomains": ["wingtip.example.com"],
+                "checkingDescriptors": ["WINGTIP"],
+                "receivedPattern": "^(?<payer>.+?) sent you \\$(?<amount>[\\d,]+\\.\\d{2})$",
+                "outgoingPattern": "^you sent\\b",
+                "noteAfter": "sent you",
+                "noteLabels": ["Note"],
+                "notNoteWords": ["view payment"]
+              }
+            }
+            """);
+
+        Assert.Equal("Woodgrove Bank checking", profiles.Checking.Name);
+        Assert.Equal("Litware", profiles.Card.Name);
+        Assert.Equal("Proseware Visa", profiles.RewardsCard.Name);
+        Assert.Equal("Adatum", profiles.Brokerage.Name);
+        Assert.Equal("Wingtip", profiles.PaymentApp.Name);
+        Assert.Equal(["WINGTIP"], profiles.PaymentApp.CheckingDescriptors);
+        Assert.Equal("Amount", profiles.PaymentApp.CsvColumns.Amount);
+    }
+
+    [Fact]
+    public void The_payment_apps_export_columns_follow_the_profile_and_need_the_main_ones()
+    {
+        var profiles = BankProfiles.Parse("""
+            { "paymentApp": { "csvColumns": { "id": "Ref", "date": "When", "from": "Sender", "amount": "Total", "note": "", "status": "" }, "csvDoneStatuses": [] } }
+            """);
+
+        Assert.Equal(("Ref", "When", "Sender", "Total"), (profiles.PaymentApp.CsvColumns.Id, profiles.PaymentApp.CsvColumns.Date, profiles.PaymentApp.CsvColumns.From, profiles.PaymentApp.CsvColumns.Amount));
+        Assert.Empty(profiles.PaymentApp.CsvDoneStatuses);
+        Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "paymentApp": { "csvColumns": { "id": " " } } }"""));
+        Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "paymentApp": { "csvColumns": { "date": "" } } }"""));
+        Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "paymentApp": { "csvColumns": { "from": "" } } }"""));
+        Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "paymentApp": { "csvColumns": { "amount": "" } } }"""));
     }
 
     [Fact]

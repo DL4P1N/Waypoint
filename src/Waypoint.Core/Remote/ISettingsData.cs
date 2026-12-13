@@ -8,10 +8,9 @@ using Waypoint.Core.Schedule;
 namespace Waypoint.Core.Remote;
 
 /// <summary>
-/// Alert email's app ID and the address Tailspin Pay emails are forwarded from, as the Settings page shows them. Neither is
-/// a secret. The sign-in itself is never shown or sent.
+/// Email's app ID, as the Settings page shows it. It isn't a secret. The sign-in itself is never shown or sent.
 /// </summary>
-public sealed record AlertEmailForm(string? ClientId, string? OwnAddress);
+public sealed record AlertEmailForm(string? ClientId);
 
 /// <summary>
 /// The Discord IDs shown on the Settings page. The token itself is never shown or sent back, only whether one is saved.
@@ -87,7 +86,7 @@ public interface ISettingsData
 
     AlertEmailForm GetAlertEmail();
 
-    /// <summary>Saves alert email's app ID and forwarding address and uses them straight away, or says why not.</summary>
+    /// <summary>Saves email's app ID and uses it straight away, or says why not.</summary>
     string SaveAlertEmail(AlertEmailForm form);
 }
 
@@ -162,7 +161,7 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
 
     public Task<string> RefreshCalendarLinkAsync(long id) => worker.RefreshCalendarLinkAsync(id);
 
-    public AlertEmailForm GetAlertEmail() => new(worker.OutlookSettings?.ClientId, worker.OutlookSettings?.OwnAddress);
+    public AlertEmailForm GetAlertEmail() => new(worker.OutlookSettings?.ClientId);
 
-    public string SaveAlertEmail(AlertEmailForm form) => worker.SaveAlertEmail(form.ClientId, form.OwnAddress);
+    public string SaveAlertEmail(AlertEmailForm form) => worker.SaveAlertEmail(form.ClientId);
 }

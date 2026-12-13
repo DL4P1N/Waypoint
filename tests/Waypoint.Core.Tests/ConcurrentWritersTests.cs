@@ -232,13 +232,13 @@ public sealed class ConcurrentWritersTests : IDisposable
         {
             _window.ImportTransactions("Made Up Card", [new ImportedTransaction(Day.AddDays(round), $"MADE UP BAKERY {round}", 3000)]);
             var purchase = Scalar($"SELECT id FROM items WHERE title LIKE '%BAKERY {round}' COLLATE NOCASE");
-            Assert.NotNull(_window.AddRepayment($"made-up-payment-{round}", new PaymentAppPayment("A Made Up Friend", 1500, null), Day));
+            Assert.True(_window.AddPaymentAppMoney(new PaymentAppRepayment($"app|made-up-payment-{round}", "A Made Up Friend", 1500, null, Day)));
             var replies = new List<string>();
 
             NoneFailed(Run(
                 () =>
                 {
-                    var reply = _worker.MatchRepaymentTo($"made-up-payment-{round}", purchase).Text;
+                    var reply = _worker.MatchRepaymentTo($"app|made-up-payment-{round}", purchase).Text;
                     lock (replies)
                     {
                         replies.Add(reply);
@@ -246,16 +246,16 @@ public sealed class ConcurrentWritersTests : IDisposable
                 },
                 () =>
                 {
-                    var reply = _window.MatchRepaymentTo($"made-up-payment-{round}", purchase).Text;
+                    var reply = _window.MatchRepaymentTo($"app|made-up-payment-{round}", purchase).Text;
                     lock (replies)
                     {
                         replies.Add(reply);
                     }
                 }));
 
-            Assert.Equal(1500, Scalar($"SELECT reimbursed_cents FROM items WHERE id = {purchase}"));
+            Assert.Equal(1500, Scalar($"SELECT {WaypointDatabase.RepaidSql("i")} FROM items i WHERE i.id = {purchase}"));
             Assert.Single(replies, reply => reply.StartsWith("Marked", StringComparison.Ordinal));
-            Assert.Single(replies, reply => reply == "That repayment is already settled");
+            Assert.Single(replies, reply => reply == PaymentAppAnswers.AlreadyAnswered);
         }
     }
 

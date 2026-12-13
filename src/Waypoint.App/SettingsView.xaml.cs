@@ -43,7 +43,7 @@ public partial class SettingsView : UserControl
         new("notes", "Notes and recording", "notes folder obsidian markdown files record recording class lecture"),
         new("ai", "AI", "ai claude model openai gemini ollama lm studio openrouter anthropic api key mcp apps claude desktop claude code chatgpt model context protocol tools snippet"),
         new("discord", "Discord", "bot token user id channel capture alerts budget test message phone"),
-        new("connections", "Connections", "alert email outlook app id payment app repayment forwarded"),
+        new("connections", "Connections", "email outlook app id replies waiting"),
         new("sync", "Sync", "sync phone pair pairing android pixel qr code typed code remove start over firewall wi-fi network"),
         new("budget", "Budget", "bank sync teller link bank card checking savings balance certificate teller.zip application id"),
         new("feedback", "Feedback", "this didn't help didnt feedback notes clear"),
@@ -99,14 +99,9 @@ public partial class SettingsView : UserControl
         _discordEdits = new(DiscordNote, () => Unsaved.Join(
             DiscordOwner.Text, DiscordCapture.Text, DiscordAlerts.Text, DiscordBudget.Text, DiscordNotesForum.Text, DiscordListsForum.Text, DiscordToken.Password));
         _feedEdits = new(CalendarStatus, () => Unsaved.Join(CalendarLink.Text, CalendarRenameRow.Visibility == Visibility.Visible ? CalendarNewName.Text : ""));
-        _emailEdits = new(EmailNote, () => Unsaved.Join(EmailClientId.Text, EmailOwnAddress.Text));
+        _emailEdits = new(EmailNote, () => Unsaved.Join(EmailClientId.Text));
         Column.SelectionChanged += entry => ShowSection(entry.Key);
         Column.SearchChanged += OnSearched;
-
-        // The payment app goes by the name its bank profile gives.
-        var app = BankProfiles.Current.PaymentApp.Name;
-        EmailOwnAddressLabel.Text = $"{app} emails are forwarded from (optional)";
-        System.Windows.Automation.AutomationProperties.SetName(EmailOwnAddress, $"Address {app} emails are forwarded from");
     }
 
     /// <summary>
@@ -258,15 +253,14 @@ public partial class SettingsView : UserControl
         if (!_emailEdits.Edited)
         {
             EmailClientId.Text = form.ClientId ?? "";
-            EmailOwnAddress.Text = form.OwnAddress ?? "";
             _emailEdits.Filled();
         }
     }
 
-    /// <summary>Saved where email is read, on this PC. Neither value is a secret.</summary>
+    /// <summary>Saved where email is read, on this PC. The app ID isn't a secret.</summary>
     private async void OnAlertEmailSaved(object sender, RoutedEventArgs e)
     {
-        var form = new AlertEmailForm(EmailClientId.Text, EmailOwnAddress.Text);
+        var form = new AlertEmailForm(EmailClientId.Text);
         var (ok, reply) = await Change(() => _settings.SaveAlertEmail(form), text => ShowNote(EmailNote, text));
         if (!ok)
         {

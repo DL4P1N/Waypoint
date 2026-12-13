@@ -1,17 +1,17 @@
 // Copy this file to bank-profiles.json next to settings.json (%LOCALAPPDATA%\Waypoint on Windows, the server's
-// data folder on Linux) and change the values to match your own bank's exports and alert emails. Waypoint reads it
-// once at startup. Anything left out keeps the built-in value shown here. Comments and trailing commas are fine.
+// data folder on Linux) and change the values to match your own bank's exports. Waypoint reads it once at startup.
+// Anything left out keeps the built-in value shown here. Comments and trailing commas are fine.
 //
 // Names are also the account names purchases are kept under, so once purchases are imported, keep each name the
-// same as the account in Waypoint. Sender domains are the only places an alert counts from: a subdomain such as
-// alerts.northwind.example.com counts, and a lookalike such as northwind.example.com.evil.test doesn't.
+// same as the account in Waypoint. Money is never read from email, so older keys for alert emails (senderDomains,
+// balanceWording, alertSubject, receivedPattern, outgoingPattern, noteAfter, noteLabels, notNoteWords) are ignored
+// and can stay or go.
 {
-  // The checking account: its export and its balance and daily summary emails.
+  // The checking account and its export.
   "checking": {
     "name": "Northwind Bank checking",
     // How its purchases are labeled in lists.
     "shortName": "Checking",
-    "senderDomains": ["northwind.example.com"],
     // Column names that are all in the first line of a checking export.
     "csvHeaders": ["Details", "Balance"],
     // A regular expression (case ignored) for how a card purchase starts in the export. Rows it matches at the
@@ -19,36 +19,28 @@
     "purchasePrefix": "^(?:CARD )?PURCHASE(?: RETURN)?(?:\\s+\\d{2}/\\d{2})?\\s*",
     // A regular expression (case matters) for the reference number, and anything after it, at the end of a purchase.
     "referenceSuffix": "\\s+REF\\s?\\d{6,}.*$",
-    // A regular expression (case ignored) for the words just before the balance in a balance alert. The amount
-    // follows after a colon or "is", as in "available balance: $40.00" or "available balance is -$150.00".
-    "balanceWording": "available balance",
     // How a transfer between checking and savings reads in the export (case ignored). Money moved to savings raises
     // the first savings account by the same amount, and money moved back lowers it.
     "savingsDescriptors": ["NORTHWIND SAVINGS"]
   },
 
-  // The card whose alerts say "Merchant:", "Date:" and "Amount:", and whose exports have no type column.
+  // The card whose exports have no type column.
   "card": {
     "name": "Contoso Card",
-    "senderDomains": ["contoso.example.com"],
-    // How paying this card starts in a checking export, and appears in a checking summary email.
+    // How paying this card starts in a checking export.
     "paymentDescriptors": ["CONTOSO CARD"],
     // Rewards credits in the card's export. They lower the balance but aren't refunds.
     "creditDescriptors": ["REWARD CREDIT"],
     // How paying the card reads in its own export, besides PAYMENT, AUTOPAY and STATEMENT CREDIT, which always count.
     "exportPaymentDescriptors": [],
     // The purchase date column in the card's export, besides "Transaction Date" and "Date".
-    "csvDateHeaders": ["Purchase Date"],
-    // The one subject a purchase alert has. The card's other emails about the same purchase are skipped. Include
-    // "purchase", "transaction" or "charge" in it, so an alert that can't be read is kept to fix the reader from.
-    "alertSubject": "Purchase alert"
+    "csvDateHeaders": ["Purchase Date"]
   },
 
-  // The card whose exports have a type column (DEBIT or CREDIT). Its alerts are read by their wording.
+  // The card whose exports have a type column (DEBIT or CREDIT).
   "rewardsCard": {
     "name": "Lucerne Card",
     "shortName": "Lucerne Card",
-    "senderDomains": ["lucerne.example.com"],
     "paymentDescriptors": ["LUCERNE CARD"],
     "creditDescriptors": [],
     "exportPaymentDescriptors": [],
@@ -58,32 +50,24 @@
     "typeColumn": "Type"
   },
 
-  // Where savings transfers and investing go. Its deposit emails add to the cushion.
+  // Where savings transfers and investing go.
   "brokerage": {
     "name": "Fabrikam",
-    "senderDomains": ["fabrikam.example.com"],
     // How money moved to it appears in a checking export.
     "checkingDescriptors": ["FABRIKAM INV"]
   },
 
-  // The payment app people pay you back through.
+  // The payment app people send you money through. Money that comes in through it is never taken as a repayment on
+  // its own: the Budget page asks what each payment was.
   "paymentApp": {
     "name": "Tailspin Pay",
-    "senderDomains": ["tailspinpay.example.com"],
-    // How the app's rows start in a checking export.
+    // How the app's rows start in a checking export. Money in from the app is asked about; money out is spending.
     "checkingDescriptors": ["TAILSPIN PAY"],
-    // A regular expression (case ignored) for the subject of an email saying someone paid you, with groups named
-    // payer and amount. A forward's "Fw:" or "Fwd:" is taken off first.
-    "receivedPattern": "^(?!you\\b)(?<payer>.{1,60}?) sent you \\$\\s?(?<amount>[\\d,]+\\.\\d{2})\\.?$",
-    // A regular expression (case ignored) for the subject of money you sent or asked for. These are skipped.
-    "outgoingPattern": "^(?:you (?:sent|requested|asked)\\b|.* asked you for\\b)",
-    // Wording on the body line just before a note that has no label.
-    "noteAfter": "sent you",
-    // Labels a note can start with, before a colon, as in "Note: tacos".
-    "noteLabels": ["Note", "Message"],
-    // Wording that makes a body line part of the email rather than the note, besides amounts, links, addresses,
-    // long numbers and the app's name.
-    "notNoteWords": ["view payment"]
+    // The column names (case ignored) in the app's own export. A file with id, date, from and amount is the app's.
+    // Only money that came in is read, with who sent it and their note.
+    "csvColumns": { "id": "ID", "date": "Date", "from": "From", "note": "Note", "amount": "Amount", "status": "Status" },
+    // What the status column says once money has really arrived. Other rows, such as pending ones, are left out.
+    "csvDoneStatuses": ["Complete"]
   },
 
   // Readable names for merchants, tried before the built-in ones. Each is a pair: text a statement has (case

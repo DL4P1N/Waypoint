@@ -83,9 +83,16 @@ public static class CheckingImport
             return new CheckingRow(day, text, cents, CheckingKind.CardPayment, card.Name);
         }
 
-        var isAppPayment = profiles.PaymentApp.Starts(text) && text.Contains("PAYMENT", StringComparison.OrdinalIgnoreCase);
-        return IsPurchase(text) || isAppPayment
+        // Money that came in from the payment app is never spending, even when its wording says PAYMENT.
+        return !IsPaymentAppMoney(text, cents) && (IsPurchase(text) || IsPaymentAppPayment(text))
             ? new CheckingRow(day, text, cents, CheckingKind.Spending)
             : new CheckingRow(day, text, cents, CheckingKind.Other);
     }
+
+    /// <summary>A payment sent through the payment app, which counts as spending.</summary>
+    public static bool IsPaymentAppPayment(string description) =>
+        BankProfiles.Current.PaymentApp.Starts(description) && description.Contains("PAYMENT", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Money that came into checking from the payment app. It's asked about, never assumed to be a repayment.</summary>
+    public static bool IsPaymentAppMoney(string description, long cents) => cents > 0 && BankProfiles.Current.PaymentApp.Starts(description);
 }

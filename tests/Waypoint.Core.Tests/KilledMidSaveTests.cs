@@ -267,9 +267,9 @@ public sealed class KilledMidSaveTests : IDisposable
             purchase = (long)command.ExecuteScalar()!;
         }
 
-        Assert.NotNull(_database.AddRepayment("made-up-payment", new PaymentAppPayment("A Made Up Friend", 1500, null), Day));
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("app|made-up-payment", "A Made Up Friend", 1500, null, Day)));
 
-        AtEveryPoint(() => Assert.StartsWith("Marked", _database.MatchRepaymentTo("made-up-payment", purchase).Text), "items", "repayments");
+        AtEveryPoint(() => Assert.StartsWith("Marked", _database.MatchRepaymentTo("app|made-up-payment", purchase).Text), "items", "repayments");
     }
 
     /// <summary>

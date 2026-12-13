@@ -1,0 +1,11 @@
+Account Statement - (@made-up-me) - Dec 1 to Dec 6 2026,,,,,,,,
+,ID,Date,Type,Status,Note,From,To,Amount
+,,,,,,,,
+,3001,2026-12-01T18:04:11,Payment,Complete,tacos,Alex Rivera,Made Up Me,+ $18.50
+,3002,2026-12-02T09:15:00,Payment,Complete,rent share,Made Up Me,Sam Lee,- $400.00
+,3003,2026-12-03T12:00:00,Payment,Pending,concert,Jordan Kim,Made Up Me,+ $45.00
+,3004,2026-12-04T20:30:45,Payment,Complete,"birthday, from Pat",Pat Morgan,Made Up Me,"+ $1,000.00"
+,3005,2026-12-05T08:00:00,Standard Transfer,Issued,,Made Up Me,,- $100.00
+,3006,not a date,Payment,Complete,lunch,Casey Park,Made Up Me,+ $9.00
+,3007,2026-12-06T10:10:10,Payment,Complete,,Riley Chen,Made Up Me,+ $5.25
+,,,,,,,,"In: $1,032.75"

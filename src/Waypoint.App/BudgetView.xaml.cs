@@ -47,6 +47,7 @@ public partial class BudgetView : UserControl
     private const string NewGoal = "goal";
     private const string NewScore = "score";
     private const string NewBalance = "balance";
+    private const string NewLimit = "limit";
     private const string NewCap = "cap";
 
     private const int MaxAttention = 3;
@@ -57,6 +58,7 @@ public partial class BudgetView : UserControl
         new(NewIncome, "Income"),
         new(NewWait, "Waiting purchase"),
         new(NewBalance, "Set a balance"),
+        new(NewLimit, "Set a card limit"),
         new(NewCategory, "Category"),
         new(NewCap, "Set a budget"),
         new(NewPayDate, "Pay schedule"),
@@ -257,6 +259,9 @@ public partial class BudgetView : UserControl
 
         Repayments.ItemsSource = repayments;
         Repayments.Visibility = Shown(repayments.Count > 0);
+        var answered = (_shown.AnsweredRepayments ?? []).Select(money => new AnsweredRow(money)).ToList();
+        AnsweredMoney.ItemsSource = answered;
+        AnsweredPanel.Visibility = Shown(answered.Count > 0);
 
         var attention = BudgetReport.Attention(report).Select(BudgetReport.ShortAttention).Take(MaxAttention).ToList();
         AttentionPanel.Visibility = Shown(attention.Count > 0);
@@ -528,11 +533,34 @@ public partial class BudgetView : UserControl
             case NewBalance:
                 OnSetBalanceClicked(this, new RoutedEventArgs());
                 break;
+            case NewLimit:
+                SetLimit();
+                break;
             case NewCap:
                 SetCap(null);
                 break;
         }
     }
+
+    /// <summary>A card's credit limit, which the card's share of it is worked out from. The phone's Set a card limit is the same.</summary>
+    private void SetLimit()
+    {
+        var cards = _shown.CurrentAccounts.Where(account => account.Kind == AccountKind.Card).ToList();
+        if (cards.Count == 0)
+        {
+            Fire(() => "Add a credit card with Set a balance first, then set its limit.");
+            return;
+        }
+
+        var form = Form("Set a card limit", "Save");
+        form.AddChoice("card", "Card", cards.Select(card => new FormChoice(LimitLabel(card), card.Name)).ToList(), cards[0].Name);
+        form.AddMoney("amount", "Limit, such as 2000");
+        form.Submit = values => _database.SetCardLimit(values.Choice("card") as string, values.Cents("amount"), Today);
+        Open(form);
+    }
+
+    private static string LimitLabel(BudgetAccount card) =>
+        card.LimitCents is { } cents ? $"{card.Name}  ·  {Briefing.Money(cents)} limit" : card.Name;
 
     private void AddExpense(string title = "", long? cents = null)
     {
@@ -900,13 +928,64 @@ public partial class BudgetView : UserControl
         ShowSoon();
     }
 
-    // Tailspin Pay
+    // Payment app money: what was it?
+
+    /// <summary>Paid me back for a purchase shows the purchases it could be for. Choosing it again hides them.</summary>
+    private void OnRepaymentPaidBack(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RepaymentCard card })
+        {
+            card.Picking = !card.Picking;
+        }
+    }
 
     private void OnRepaymentPicked(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: CandidateRow candidate })
         {
-            Fire(() => _database.MatchRepaymentTo(candidate.MessageId, candidate.ItemId).Text);
+            candidate.Card.Toggle(candidate);
+        }
+    }
+
+    /// <summary>
+    /// The shares for the purchases picked: each filled up to what's left on it, in the order picked, to change before
+    /// saving. When they don't cover the whole payment, the rest is said too: earned or given, or my own money moved.
+    /// </summary>
+    private void OnRepaymentShares(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: RepaymentCard card } || card.Picked.Count == 0)
+        {
+            return;
+        }
+
+        var money = card.Repayment;
+        var picked = card.Picked.Select(row => row.Candidate).ToList();
+        var split = PaymentAppAnswers.Split(money.LeftCents, picked.Select(candidate => (candidate.ItemId, candidate.LeftCents)))
+            .ToDictionary(share => share.ItemId, share => share.Cents);
+        var form = Form($"What {money.Payer}'s {Briefing.Money(money.LeftCents)} paid back", "Save");
+        for (var i = 0; i < picked.Count; i++)
+        {
+            form.AddMoney($"share{i}", $"{picked[i].Title}, up to {Briefing.Money(picked[i].LeftCents)}", split.GetValueOrDefault(picked[i].ItemId));
+        }
+
+        form.AddChoice("rest", "If some is left, the rest was", [
+            new FormChoice(PaymentAppAnswers.IncomeChoice, PaymentAppAnswers.Income),
+            new FormChoice(PaymentAppAnswers.MovedChoice, PaymentAppAnswers.Moved),
+        ]);
+        form.AddNote($"The shares can add up to {Briefing.Money(money.LeftCents)} or less.");
+        form.Submit = values =>
+        {
+            var shares = picked.Select((candidate, i) => (candidate.ItemId, values.Cents($"share{i}") ?? 0)).ToList();
+            return _database.SharePayment(money.MessageId, shares, values.Choice("rest") as string);
+        };
+        Open(form);
+    }
+
+    private void OnRepaymentIncome(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RepaymentCard card })
+        {
+            Fire(() => _database.CountRepaymentAsIncome(card.MessageId).Text);
         }
     }
 
@@ -915,6 +994,15 @@ public partial class BudgetView : UserControl
         if (sender is FrameworkElement { DataContext: RepaymentCard card })
         {
             Fire(() => _database.ClearRepayment(card.MessageId).Text);
+        }
+    }
+
+    /// <summary>Change on an answered one asks about it again, with whatever it did to the budget taken back.</summary>
+    private void OnRepaymentChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: AnsweredRow row })
+        {
+            Fire(() => _database.ReopenRepayment(row.MessageId).Text);
         }
     }
 
@@ -1194,37 +1282,108 @@ public partial class BudgetView : UserControl
         public override string ToString() => $"{Title}, {Price}, {Details}";
     }
 
-    /// <summary>A Tailspin Pay payment no purchase clearly fit, with the purchases it could be for.</summary>
-    private sealed class RepaymentCard(PaymentAppRepayment repayment, IReadOnlyList<RepaymentCandidate> candidates)
+    /// <summary>
+    /// Payment app money waiting for an answer, with three equal choices. Paid me back for a purchase then shows the
+    /// purchases it could be for.
+    /// </summary>
+    private sealed class RepaymentCard : System.ComponentModel.INotifyPropertyChanged
     {
-        public string MessageId => repayment.MessageId;
+        private readonly PaymentAppRepayment _repayment;
+        private readonly int _candidateCount;
+        private readonly List<CandidateRow> _picked = [];
+        private bool _picking;
 
-        public string Question
+        public RepaymentCard(PaymentAppRepayment repayment, IReadOnlyList<RepaymentCandidate> candidates)
         {
-            get
+            _repayment = repayment;
+            _candidateCount = candidates.Count;
+            Candidates = candidates.Select(candidate => new CandidateRow(this, candidate)).ToList();
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+        public PaymentAppRepayment Repayment => _repayment;
+
+        public string MessageId => _repayment.MessageId;
+
+        public string Question => PaymentAppAnswers.Ask(_repayment);
+
+        public string PaidBackChoice => PaymentAppAnswers.PaidBackChoice;
+
+        public string IncomeChoice => PaymentAppAnswers.IncomeChoice;
+
+        public string MovedChoice => PaymentAppAnswers.MovedChoice;
+
+        public string PickLabel => _candidateCount > 0 ? PaymentAppAnswers.PickPurchase : PaymentAppAnswers.NoPurchaseFits;
+
+        public IReadOnlyList<CandidateRow> Candidates { get; }
+
+        /// <summary>The purchases picked, in the order they were picked, which is the order the money fills them.</summary>
+        public IReadOnlyList<CandidateRow> Picked => _picked;
+
+        public bool IsPicked(CandidateRow row) => _picked.Contains(row);
+
+        public void Toggle(CandidateRow row)
+        {
+            if (!_picked.Remove(row))
             {
-                var reason = repayment.Note is { Length: > 0 } note ? $" for {note}" : "";
-                return $"{repayment.Payer} paid you {Briefing.Money(repayment.Cents)}{reason}. Which purchase was it for?";
+                _picked.Add(row);
+            }
+
+            foreach (var candidate in Candidates)
+            {
+                candidate.Changed();
+            }
+
+            PropertyChanged?.Invoke(this, new(nameof(SharesShown)));
+        }
+
+        /// <summary>Set the shares shows once something is picked.</summary>
+        public Visibility SharesShown => _picked.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Whether the purchases to pick from are showing.</summary>
+        public bool Picking
+        {
+            get => _picking;
+            set
+            {
+                _picking = value;
+                PropertyChanged?.Invoke(this, new(nameof(Picking)));
+                PropertyChanged?.Invoke(this, new(nameof(PickingShown)));
             }
         }
 
-        public string PickLabel => candidates.Count > 0
-            ? "Pick the purchase"
-            : "No recent purchase fits. Type which one it was, or choose Not a repayment.";
-
-        public IReadOnlyList<CandidateRow> Candidates { get; } = candidates.Select(candidate => new CandidateRow(repayment.MessageId, candidate)).ToList();
+        public Visibility PickingShown => _picking ? Visibility.Visible : Visibility.Collapsed;
 
         /// <summary>What a screen reader says for the row, rather than the class name.</summary>
         public override string ToString() => Question;
     }
 
-    private sealed class CandidateRow(string messageId, RepaymentCandidate candidate)
+    /// <summary>An answered payment from the last few weeks, which Change asks about again.</summary>
+    private sealed class AnsweredRow(PaymentAppRepayment money)
     {
-        public string MessageId => messageId;
+        public string MessageId => money.MessageId;
 
-        public long ItemId => candidate.ItemId;
+        public string Text => PaymentAppAnswers.Answered(money);
 
-        public string Label => $"{candidate.Date.ToString("MMM d", CultureInfo.InvariantCulture)}  ·  {candidate.Title}  ·  {Briefing.Money(candidate.LeftCents)} unrepaid";
+        public string ChangeName => $"Change the answer for {Briefing.Money(money.Cents)} from {money.Payer}";
+
+        /// <summary>What a screen reader says for the row, rather than the class name.</summary>
+        public override string ToString() => Text;
+    }
+
+    /// <summary>A purchase it could have paid back. Choosing it picks it, and choosing it again unpicks it.</summary>
+    private sealed class CandidateRow(RepaymentCard card, RepaymentCandidate candidate) : System.ComponentModel.INotifyPropertyChanged
+    {
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+        public RepaymentCard Card => card;
+
+        public RepaymentCandidate Candidate => candidate;
+
+        public string Label => $"{(card.IsPicked(this) ? "Picked:  " : "")}{candidate.Date.ToString("MMM d", CultureInfo.InvariantCulture)}  ·  {candidate.Title}  ·  {Briefing.Money(candidate.LeftCents)} unrepaid";
+
+        public void Changed() => PropertyChanged?.Invoke(this, new(nameof(Label)));
 
         /// <summary>What a screen reader says for the row, rather than the class name.</summary>
         public override string ToString() => Label;

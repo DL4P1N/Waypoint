@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Waypoint.Core.Budget;
 using Waypoint.Core.Background;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Discord;
@@ -54,29 +55,29 @@ public sealed partial class DiscordPhoneTests
     }
 
     [Fact]
-    public async Task Buttons_on_a_payment_card_whose_id_was_never_kept_still_settle_that_payment()
+    public async Task Buttons_on_a_payment_card_whose_id_was_never_kept_still_answer_that_payment()
     {
-        Spend("Made up taqueria", 3000);
         var worker = await Started();
+        Owed();
 
         // The card goes out, then Waypoint stops before its ID is kept with the payment.
         FailPartway("BEFORE UPDATE OF card_message_id ON repayments");
-        await Assert.ThrowsAnyAsync<SqliteException>(() => worker.PostPaymentAppAsync(Owed()));
+        await Assert.ThrowsAnyAsync<SqliteException>(() => worker.AskAboutPaymentAppMoneyAsync());
         StopFailingPartway();
         var card = $"m{_discord.Of(HttpMethod.Post).Count()}";
         Assert.Null(_database.FindRepaymentForCard(card));
 
         var sent = _discord.Of(HttpMethod.Post).Single(request => request.Url.EndsWith("/channels/capture/messages") && request.Body.Contains("Tailspin Pay"));
-        var pick = Buttons(sent.Body).First(button => button.Label.StartsWith("Made up taqueria", StringComparison.OrdinalIgnoreCase)).Id;
-        var result = await worker.OnButtonActedAsync(new ButtonPress(pick, null, card, "capture"));
+        var income = Buttons(sent.Body).Single(button => button.Label == PaymentAppAnswers.IncomeChoice).Id;
+        var result = await worker.OnButtonActedAsync(new ButtonPress(income, null, card, "capture"));
 
-        Assert.Equal("Marked $6.40 from Riley Park repaid on Made up taqueria", result?.Outcome);
+        Assert.Equal("$6.40 from Riley Park counts as income", result?.Outcome);
         Assert.Empty(_database.GetWaitingRepayments());
 
         // The card's ID is kept now, so a reply to it is about the same payment.
         Assert.NotNull(_database.FindRepaymentForCard(card));
-        var none = Buttons(sent.Body).Last().Id;
-        Assert.Equal("That repayment is already settled", (await worker.OnButtonActedAsync(new ButtonPress(none, null, card, "capture")))?.Outcome);
+        var moved = Buttons(sent.Body).Last().Id;
+        Assert.Equal(PaymentAppAnswers.AlreadyAnswered, (await worker.OnButtonActedAsync(new ButtonPress(moved, null, card, "capture")))?.Outcome);
     }
 
     private void FailPartway(string when)

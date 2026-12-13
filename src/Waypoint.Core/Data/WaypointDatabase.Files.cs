@@ -17,6 +17,17 @@ public sealed partial class WaypointDatabase
     /// <summary>Imports a card or checking export, skipping anything already counted.</summary>
     public ImportResult ImportStatement(string csv)
     {
+        // The payment app's own export only brings money that came in, to ask what each was.
+        if (PaymentAppImport.IsExport(csv))
+        {
+            var (money, unreadableMoney) = PaymentAppImport.Read(csv);
+            using var keep = Connect(out var keeping);
+            using var write = Begin(keeping);
+            var asked = money.Count(found => AddPaymentAppMoney(keeping, found));
+            write.Commit();
+            return new ImportResult(0, money.Count - asked, Unreadable: unreadableMoney, Questions: asked);
+        }
+
         if (CheckingImport.IsChecking(csv))
         {
             var (rows, unreadable) = CheckingImport.Read(csv);

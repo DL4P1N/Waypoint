@@ -11,6 +11,7 @@
   "matches are [import_key, the matched purchase's import key or item-<id> for a typed one, typed], checking [import_key, posted_on, description, cents],",
   "card_payments [import_key, account, paid_on, cents], all sorted by import key; pay_deposits [label, due_on, received_on, cents, typed_key] by label and due date;",
   "wait_list [description, decision] by id.",
+  "questions are payment app money to ask about, [key, payer, cents, note, received_on, status], sorted by key.",
   "All banks, names, places and amounts are made up."
  ],
  "cases": [
@@ -61,7 +62,8 @@
      ["Contoso Card|2026-03-07|REWARD CREDIT|500|1", "Contoso Card", "2026-03-07", 500]
     ],
     "pay_deposits": [],
-    "wait_list": []
+    "wait_list": [],
+    "questions": []
    }
   },
   {
@@ -103,7 +105,8 @@
     "wait_list": [
      ["Sunnyside market haul", "bought"],
      ["Desk lamp", null]
-    ]
+    ],
+    "questions": []
    }
   },
   {
@@ -172,7 +175,8 @@
     "pay_deposits": [
      ["Paycheck", "2026-03-06", "2026-03-06", 118000, null]
     ],
-    "wait_list": []
+    "wait_list": [],
+    "questions": []
    }
   },
   {
@@ -203,7 +207,8 @@
      ["Contoso Card|2026-03-07|REWARD CREDIT|500|1", "Contoso Card", "2026-03-07", 500]
     ],
     "pay_deposits": [],
-    "wait_list": []
+    "wait_list": [],
+    "questions": []
    }
   },
   {
@@ -219,7 +224,8 @@
     "checking": [],
     "card_payments": [],
     "pay_deposits": [],
-    "wait_list": []
+    "wait_list": [],
+    "questions": []
    }
   },
   {
@@ -260,7 +266,79 @@
      ["Contoso Travel|2026-03-05|CONTOSO TRAVEL PMT 77|30000|1", "Contoso Travel", "2026-03-05", 30000]
     ],
     "pay_deposits": [],
-    "wait_list": []
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "payment_app_money_in_checking",
+   "about": "Money in from the payment app is asked about and never spending, even when its wording says PAYMENT; money out to it is spending. One came in through bank sync already, so the same amount a day later in the export asks nothing new. A lone food purchase it would fit is never matched on its own.",
+   "today": "2026-12-05",
+   "files": ["northwind-app-money.csv"],
+   "tables": {
+    "budget_categories": [
+     {"name": "Meals out", "monthly_cents": 20000, "period": "Month", "position": 1}
+    ],
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 50000, "updated_on": "2026-11-30", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "Lantern Noodle Bar", "due_date": "2026-11-28", "amount_cents": 4000, "category": "Meals out", "one_off": 0, "reimbursed_cents": 0, "import_key": null, "account": null, "created_at": "2026-11-28T19:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "repayments": [
+     {"message_id": "teller|txn-made-up-77", "payer": "Tailspin Pay", "cents": 2500, "note": null, "received_on": "2026-12-02", "status": "pending"}
+    ]
+   },
+   "expected": {
+    "reply": "Added 2 purchases to Budget. 2 payments from Tailspin Pay are waiting on Budget to say what they were.",
+    "purchases": [
+     ["2026-12-02", "Tailspin Pay", 1200, "Buffer", "Northwind Bank checking", "checking|2026-12-02|TAILSPIN PAY PAYMENT TO MADE UP FRIEND|-1200"],
+     [
+      "2026-12-04",
+      "BLUE PLATE DINER",
+      3000,
+      "Meals out",
+      "Northwind Bank checking",
+      "checking|2026-12-04|CARD PURCHASE 12/03 BLUE PLATE DINER REF 9998887776|-3000"
+     ]
+    ],
+    "matches": [],
+    "checking": [
+     ["2026-12-01|TAILSPIN PAY CASHOUT MADE UP ME|1850|1", "2026-12-01", "TAILSPIN PAY CASHOUT MADE UP ME", 1850],
+     ["2026-12-02|TAILSPIN PAY PAYMENT RECEIVED|4000|1", "2026-12-02", "TAILSPIN PAY PAYMENT RECEIVED", 4000],
+     ["2026-12-02|TAILSPIN PAY PAYMENT TO MADE UP FRIEND|-1200|1", "2026-12-02", "TAILSPIN PAY PAYMENT TO MADE UP FRIEND", -1200],
+     ["2026-12-03|TAILSPIN PAY CASHOUT MADE UP ME|2500|1", "2026-12-03", "TAILSPIN PAY CASHOUT MADE UP ME", 2500],
+     ["2026-12-04|CARD PURCHASE 12/03 BLUE PLATE DINER REF 9998887776|-3000|1", "2026-12-04", "CARD PURCHASE 12/03 BLUE PLATE DINER REF 9998887776", -3000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [
+     ["checking|2026-12-01|TAILSPIN PAY CASHOUT MADE UP ME|1850|1", "Tailspin Pay", 1850, null, "2026-12-01", "pending"],
+     ["checking|2026-12-02|TAILSPIN PAY PAYMENT RECEIVED|4000|1", "Tailspin Pay", 4000, null, "2026-12-02", "pending"],
+     ["teller|txn-made-up-77", "Tailspin Pay", 2500, null, "2026-12-02", "pending"]
+    ]
+   }
+  },
+  {
+   "name": "payment_app_export",
+   "about": "The payment app's own export: a line about the account before the column names, a leading empty column, signed amounts with a dollar sign, times on the dates. Only money that came in and is complete is kept, with who sent it and the note; money sent, a pending payment, a transfer out and the total line are passed over, and a row with no date that can be read is counted. Imported again, it's all already there.",
+   "today": "2026-12-07",
+   "files": ["tailspin-pay.csv", "tailspin-pay.csv"],
+   "tables": {},
+   "expected": {
+    "reply": "Nothing new. All 3 were already counted. 3 payments from Tailspin Pay are waiting on Budget to say what they were. 2 rows couldn't be read, so they were left out.",
+    "purchases": [],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [
+     ["app|3001", "Alex Rivera", 1850, "tacos", "2026-12-01", "pending"],
+     ["app|3004", "Pat Morgan", 100000, "birthday, from Pat", "2026-12-04", "pending"],
+     ["app|3007", "Riley Chen", 525, null, "2026-12-06", "pending"]
+    ]
    }
   }
  ]

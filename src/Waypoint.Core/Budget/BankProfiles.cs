@@ -29,7 +29,7 @@ public sealed class BankProfiles
 
     public CheckingProfile Checking { get; init; } = new();
 
-    /// <summary>The card whose alert emails are read line by line, and whose exports have no type column.</summary>
+    /// <summary>The card whose exports have no type column.</summary>
     public AlertCardProfile Card { get; init; } = new();
 
     /// <summary>The card whose exports have a type column (DEBIT or CREDIT).</summary>
@@ -102,8 +102,13 @@ public sealed class BankProfiles
             throw new InvalidDataException($"Each of the merchantNames in {FileName} needs to be a pair: the statement's text, then the name to show.");
         }
 
+        var columns = profiles.PaymentApp.CsvColumns;
+        if (columns is null || new[] { columns.Id, columns.Date, columns.From, columns.Amount }.Any(string.IsNullOrWhiteSpace) || profiles.PaymentApp.CsvDoneStatuses is null)
+        {
+            throw new InvalidDataException($"The payment app's csvColumns in {FileName} need id, date, from and amount.");
+        }
+
         profiles.Checking.Validate();
-        profiles.PaymentApp.Validate();
         return profiles;
     }
 
@@ -166,16 +171,12 @@ public sealed class CheckingProfile
 {
     private Regex? _purchasePrefix;
     private Regex? _referenceSuffix;
-    private Regex? _availableBalance;
 
     /// <summary>The account name checking rows and purchases are kept under.</summary>
     public string Name { get; init; } = "Northwind Bank checking";
 
     /// <summary>How a purchase from checking is labeled in lists.</summary>
     public string? ShortName { get; init; } = "Checking";
-
-    /// <summary>Where its balance alerts and daily summaries come from. Subdomains count, lookalikes don't.</summary>
-    public IReadOnlyList<string> SenderDomains { get; init; } = ["northwind.example.com"];
 
     /// <summary>Column names that are all in the first line of a checking export.</summary>
     public IReadOnlyList<string> CsvHeaders { get; init; } = ["Details", "Balance"];
@@ -193,12 +194,6 @@ public sealed class CheckingProfile
     public string ReferenceSuffix { get; init; } = @"\s+REF\s?\d{6,}.*$";
 
     /// <summary>
-    /// A regular expression for the words just before the balance in a checking alert, ignoring case. The balance
-    /// follows them after a colon or "is", as in "available balance: $40.00" or "available balance is -$150.00".
-    /// </summary>
-    public string BalanceWording { get; init; } = "available balance";
-
-    /// <summary>
     /// How a transfer between checking and the savings account reads in a checking export, ignoring case. Money moved
     /// to savings raises the first savings account by the same amount, and money moved back lowers it.
     /// </summary>
@@ -208,31 +203,24 @@ public sealed class CheckingProfile
 
     public Regex ReferenceSuffixPattern() => _referenceSuffix ??= Compile(ReferenceSuffix, nameof(ReferenceSuffix), RegexOptions.None);
 
-    /// <summary>The balance wording followed by a dollar amount, with groups minus and amount.</summary>
-    public Regex AvailableBalancePattern() => _availableBalance ??= Compile(
-        $@"(?:{BalanceWording})(?::|\s+is)\s*(?<minus>-)?\$\s?(?<amount>[\d,]+\.\d{{2}})", nameof(BalanceWording), RegexOptions.IgnoreCase);
-
     /// <summary>Checks that every wording setting is a regular expression that can be used.</summary>
     internal void Validate()
     {
         PurchasePrefixPattern();
         ReferenceSuffixPattern();
-        AvailableBalancePattern();
     }
 
     private static Regex Compile(string pattern, string setting, RegexOptions options) =>
         BankProfiles.CompileSetting(pattern, $"checking {setting}", options);
 }
 
-/// <summary>A credit card: its account name, alert senders, and how checking describes paying it.</summary>
+/// <summary>A credit card: its account name, and how its export and checking describe paying it.</summary>
 public abstract class CardProfile
 {
     public string Name { get; init; } = "";
 
     /// <summary>How a purchase on the card is labeled in lists. Null shows the name.</summary>
     public string? ShortName { get; init; }
-
-    public IReadOnlyList<string> SenderDomains { get; init; } = [];
 
     /// <summary>How a payment to this card starts in a checking export, and appears in a checking summary email.</summary>
     public IReadOnlyList<string> PaymentDescriptors { get; init; } = [];
@@ -250,33 +238,25 @@ public abstract class CardProfile
     public IReadOnlyList<string> CsvDateHeaders { get; init; } = [];
 }
 
-/// <summary>The card whose alert emails say Merchant:, Date:, and Amount: under one subject.</summary>
+/// <summary>The card whose exports have no type column. Older copies also read its alert emails, so it keeps that name in code.</summary>
 public sealed class AlertCardProfile : CardProfile
 {
     public AlertCardProfile()
     {
         Name = "Contoso Card";
-        SenderDomains = ["contoso.example.com"];
         PaymentDescriptors = ["CONTOSO CARD"];
         CreditDescriptors = ["REWARD CREDIT"];
         CsvDateHeaders = ["Purchase Date"];
     }
-
-    /// <summary>
-    /// The only subject a purchase alert has. The card's other emails about the same purchase are skipped. An alert
-    /// that can't be read is kept to fix the reader from only when this has "purchase", "transaction", or "charge" in it.
-    /// </summary>
-    public string AlertSubject { get; init; } = "Purchase alert";
 }
 
-/// <summary>The card whose exports have a type column. Its alerts are read by their wording.</summary>
+/// <summary>The card whose exports have a type column.</summary>
 public sealed class RewardsCardProfile : CardProfile
 {
     public RewardsCardProfile()
     {
         Name = "Lucerne Card";
         ShortName = "Lucerne Card";
-        SenderDomains = ["lucerne.example.com"];
         PaymentDescriptors = ["LUCERNE CARD"];
     }
 
@@ -288,56 +268,34 @@ public sealed class RewardsCardProfile : CardProfile
     public string TypeColumn { get; init; } = "Type";
 }
 
-/// <summary>Where savings transfers and investing go, and its deposit confirmation emails.</summary>
+/// <summary>Where savings transfers and investing go.</summary>
 public sealed class BrokerageProfile
 {
     public string Name { get; init; } = "Fabrikam";
-
-    public IReadOnlyList<string> SenderDomains { get; init; } = ["fabrikam.example.com"];
 
     /// <summary>How money moved to it appears in a checking export.</summary>
     public IReadOnlyList<string> CheckingDescriptors { get; init; } = ["FABRIKAM INV"];
 }
 
-/// <summary>The payment app people pay you back through, and how its emails and checking rows read.</summary>
+/// <summary>
+/// The payment app people send money through: how its rows read in checking, and its own export. Money that comes in
+/// through it is never assumed to be a repayment; the Budget page asks what it was.
+/// </summary>
 public sealed class PaymentAppProfile
 {
-    private Regex? _forwardedHeader;
-    private Regex? _notNote;
-    private Regex? _received;
-    private Regex? _outgoing;
-    private Regex? _noteLabel;
-
     public string Name { get; init; } = "Tailspin Pay";
-
-    public IReadOnlyList<string> SenderDomains { get; init; } = ["tailspinpay.example.com"];
 
     /// <summary>How the app's rows start in a checking export.</summary>
     public IReadOnlyList<string> CheckingDescriptors { get; init; } = ["TAILSPIN PAY"];
 
-    /// <summary>
-    /// A regular expression (case ignored) for the subject of an email saying someone paid you, with the groups payer
-    /// and amount. A forward's Fw: or Fwd: is taken off first.
-    /// </summary>
-    public string ReceivedPattern { get; init; } = @"^(?!you\b)(?<payer>.{1,60}?) sent you \$\s?(?<amount>[\d,]+\.\d{2})\.?$";
+    /// <summary>The columns of the app's own export, by what they hold. A file with all of them is the app's.</summary>
+    public PaymentAppColumns CsvColumns { get; init; } = new();
 
     /// <summary>
-    /// A regular expression (case ignored) for the subject of money you sent, or a request for it. Neither is a
-    /// repayment, so these emails are skipped rather than kept to fix the reader from.
+    /// What the status column says for money that really arrived (case ignored). Rows with another status, such as
+    /// one still pending, are left out. Empty counts every row.
     /// </summary>
-    public string OutgoingPattern { get; init; } = @"^(?:you (?:sent|requested|asked)\b|.* asked you for\b)";
-
-    /// <summary>Wording (case ignored) on the body line just before a note that has no label.</summary>
-    public string NoteAfter { get; init; } = "sent you";
-
-    /// <summary>Labels a note can start with in the body, before a colon, as in "Note: tacos".</summary>
-    public IReadOnlyList<string> NoteLabels { get; init; } = ["Note", "Message"];
-
-    /// <summary>
-    /// Wording (case ignored) that makes a line part of the email around a payment rather than its note, besides
-    /// amounts, links, addresses, long numbers, and the app's name.
-    /// </summary>
-    public IReadOnlyList<string> NotNoteWords { get; init; } = ["view payment"];
+    public IReadOnlyList<string> CsvDoneStatuses { get; init; } = ["Complete"];
 
     /// <summary>Whether a checking row is the app's, anywhere in its description.</summary>
     public bool Mentions(string description) =>
@@ -346,41 +304,20 @@ public sealed class PaymentAppProfile
     /// <summary>Whether a checking row starts as the app's.</summary>
     public bool Starts(string description) =>
         CheckingDescriptors.Any(text => description.StartsWith(text, StringComparison.OrdinalIgnoreCase));
+}
 
-    /// <summary>A quoted From or Sender line at one of the app's domains, as a forward shows it.</summary>
-    public Regex ForwardedHeader() => _forwardedHeader ??= new Regex(
-        $@"^\s*(?:From|Sender):[^\r\n]*@(?:[a-z0-9-]+\.)*(?:{string.Join('|', SenderDomains.Select(Regex.Escape))})>?[ \t]*\r?$",
-        RegexOptions.IgnoreCase | RegexOptions.Multiline);
+/// <summary>The column names (case ignored) in the payment app's own export.</summary>
+public sealed class PaymentAppColumns
+{
+    public string Id { get; init; } = "ID";
 
-    /// <summary>A line that's part of the email around a payment rather than its note.</summary>
-    public Regex NotNote() => _notNote ??= new Regex(
-        string.Join('|', new[] { @"\$", "https?:" }.Concat(Words(NotNoteWords)).Append(Regex.Escape(Name))
-            .Concat(CheckingDescriptors.Select(Regex.Escape)).Append("@").Append(@"\d{4}")),
-        RegexOptions.IgnoreCase);
+    public string Date { get; init; } = "Date";
 
-    /// <summary>The subject of a payment someone sent you, with groups payer and amount.</summary>
-    public Regex ReceivedSubject() => _received ??= BankProfiles.CompileSetting(ReceivedPattern, "payment app receivedPattern", RegexOptions.IgnoreCase);
+    public string From { get; init; } = "From";
 
-    /// <summary>The subject of money you sent, or a request for it.</summary>
-    public Regex OutgoingSubject() => _outgoing ??= BankProfiles.CompileSetting(OutgoingPattern, "payment app outgoingPattern", RegexOptions.IgnoreCase);
+    public string Note { get; init; } = "Note";
 
-    /// <summary>A labeled note line, with the note in group 1.</summary>
-    public Regex NoteLabel() => _noteLabel ??= new Regex(
-        $@"^\s*(?:{string.Join('|', Words(NoteLabels).DefaultIfEmpty("(?!)"))}):\s*(.+)$",
-        RegexOptions.IgnoreCase | RegexOptions.Multiline);
+    public string Amount { get; init; } = "Amount";
 
-    /// <summary>Checks that the wording settings are regular expressions that can be used, with the groups they need.</summary>
-    internal void Validate()
-    {
-        var groups = ReceivedSubject().GetGroupNames();
-        if (!groups.Contains("payer") || !groups.Contains("amount"))
-        {
-            throw new InvalidDataException($"The payment app receivedPattern in {BankProfiles.FileName} needs groups named payer and amount.");
-        }
-
-        OutgoingSubject();
-    }
-
-    private static IEnumerable<string> Words(IEnumerable<string> words) =>
-        words.Select(word => word.Trim()).Where(word => word.Length > 0).Select(Regex.Escape);
+    public string Status { get; init; } = "Status";
 }

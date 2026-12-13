@@ -50,6 +50,8 @@ public sealed class SyncTriggerTests : IDisposable
         ["net_worth_snapshots"] = "INSERT INTO net_worth_snapshots (day, assets_cents, owed_cents, parts) VALUES ('2026-12-08', 100, 50, '[]')",
         ["brokerage_deposits"] = "INSERT INTO brokerage_deposits (received_on, cents) VALUES ('2026-12-08', 2500)",
         ["import_matches"] = "INSERT INTO import_matches (import_key, item_id, typed) VALUES ('made-up-key-2', 1, 1)",
+        ["repayments"] = "INSERT INTO repayments (message_id, payer, cents, received_on, status) VALUES ('app|made-up-1', 'Alex Rivera', 1850, '2026-12-07', 'pending')",
+        ["repayment_shares"] = "INSERT INTO repayment_shares (repayment_key, item_id, cents) VALUES ('app|made-up-1', 1, 1000)",
     };
 
     private readonly TempDatabase _place = new();

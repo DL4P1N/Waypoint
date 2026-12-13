@@ -1,0 +1,480 @@
+{
+  "about": [
+    "Payment app money and what the person said it was (repayments), and the purchases it paid back (repayment_shares), as each database holds them (2026-12-12). Read with the about notes in records.json.",
+    "key is the PC's message_id and the phone's import_key. A share names its payment by that key, and its purchase by the PC's item_id; on the phone item_uid keeps the purchase's uid itself, since a purchase is in expenses there. The PC's card_message_id (which Discord card asked) and its old item_id never sync.",
+    "Every value is made up. The purchase is the one in budget.json's last case."
+  ],
+  "cases": [
+    {
+      "name": "payment app money: one partly paying back a purchase with the rest income, one still waiting",
+      "records": [
+        {
+          "t": "items",
+          "u": "8b000000-0000-4000-8000-000000000014",
+          "born": "1796744400000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up groceries",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-07T23:40:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-12-07",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": 3000,
+                "category": "Groceries",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null,
+                "account": null
+              }
+            },
+            "waiting": {
+              "s": "1796744400000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "repayments",
+          "u": "8b000000-0000-4000-8000-000000000031",
+          "born": "1796744580000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796744580000-0000-3f2a9c1b",
+              "v": {
+                "key": "app|3001"
+              }
+            },
+            "payer": {
+              "s": "1796744580000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Alex Rivera"
+              }
+            },
+            "cents": {
+              "s": "1796744580000-0000-3f2a9c1b",
+              "v": {
+                "cents": 4000
+              }
+            },
+            "note": {
+              "s": "1796744580000-0000-3f2a9c1b",
+              "v": {
+                "note": "tacos and groceries"
+              }
+            },
+            "received_on": {
+              "s": "1796744580000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-07"
+              }
+            },
+            "answer": {
+              "s": "1796744580000-0000-3f2a9c1b",
+              "v": {
+                "status": "repaid",
+                "rest": "income"
+              }
+            }
+          }
+        },
+        {
+          "t": "repayments",
+          "u": "8b000000-0000-4000-8000-000000000032",
+          "born": "1796744640000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796744640000-0000-3f2a9c1b",
+              "v": {
+                "key": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|2500|1"
+              }
+            },
+            "payer": {
+              "s": "1796744640000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796744640000-0000-3f2a9c1b",
+              "v": {
+                "cents": 2500
+              }
+            },
+            "note": {
+              "s": "1796744640000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796744640000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-08"
+              }
+            },
+            "answer": {
+              "s": "1796744640000-0000-3f2a9c1b",
+              "v": {
+                "status": "pending",
+                "rest": null
+              }
+            }
+          }
+        },
+        {
+          "t": "repayment_shares",
+          "u": "8b000000-0000-4000-8000-000000000033",
+          "born": "1796744700000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "repayment": {
+              "s": "1796744700000-0000-3f2a9c1b",
+              "v": {
+                "repayment_key": "app|3001"
+              }
+            },
+            "item": {
+              "s": "1796744700000-0000-3f2a9c1b",
+              "v": {
+                "item": "8b000000-0000-4000-8000-000000000014"
+              }
+            },
+            "cents": {
+              "s": "1796744700000-0000-3f2a9c1b",
+              "v": {
+                "cents": 3000
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "captures": [
+            {
+              "id": 60,
+              "text": "Made up groceries 30.00",
+              "created_at": "2026-12-07T17:40:00.0000000-06:00",
+              "sorted_at": "2026-12-07T17:40:00.0000000-06:00",
+              "origin": "App"
+            }
+          ],
+          "items": [
+            {
+              "id": 21,
+              "uid": "8b000000-0000-4000-8000-000000000014",
+              "capture_id": 60,
+              "kind": "Expense",
+              "title": "Made up groceries",
+              "due_date": "2026-12-07",
+              "amount_cents": 3000,
+              "done": 0,
+              "due_time": null,
+              "repeat_minutes": null,
+              "done_at": null,
+              "parent_item_id": null,
+              "parent_event_id": null,
+              "recurrence": null,
+              "canceled": 0,
+              "category": "Groceries",
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "about": null,
+              "body": null,
+              "edited_at": null,
+              "usual_date": null,
+              "dose": 0,
+              "course": null,
+              "filter_id": null,
+              "end_time": null,
+              "folder_id": null,
+              "generated_at": null,
+              "generated_hash": null,
+              "client_id": null
+            }
+          ],
+          "repayments": [
+            {
+              "message_id": "app|3001",
+              "payer": "Alex Rivera",
+              "cents": 4000,
+              "note": "tacos and groceries",
+              "received_on": "2026-12-07",
+              "status": "repaid",
+              "item_id": null,
+              "card_message_id": null,
+              "rest": "income",
+              "uid": "8b000000-0000-4000-8000-000000000031"
+            },
+            {
+              "message_id": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|2500|1",
+              "payer": "Tailspin Pay",
+              "cents": 2500,
+              "note": null,
+              "received_on": "2026-12-08",
+              "status": "pending",
+              "item_id": null,
+              "card_message_id": null,
+              "rest": null,
+              "uid": "8b000000-0000-4000-8000-000000000032"
+            }
+          ],
+          "repayment_shares": [
+            {
+              "id": 1,
+              "repayment_key": "app|3001",
+              "item_id": 21,
+              "cents": 3000,
+              "uid": "8b000000-0000-4000-8000-000000000033"
+            }
+          ]
+        },
+        "sync": {
+          "items/8b000000-0000-4000-8000-000000000014": {
+            "born": "1796744400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "repayments/8b000000-0000-4000-8000-000000000031": {
+            "born": "1796744580000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "repayments/8b000000-0000-4000-8000-000000000032": {
+            "born": "1796744640000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "repayment_shares/8b000000-0000-4000-8000-000000000033": {
+            "born": "1796744700000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "items": [],
+          "reminders": [],
+          "expenses": [
+            {
+              "id": 1,
+              "title": "Made up groceries",
+              "due_date": "2026-12-07",
+              "canceled": 0,
+              "created_at": "2026-12-07T17:40:00",
+              "amount_cents": 3000,
+              "category": "Groceries",
+              "one_off": 0,
+              "reimbursed_cents": 0,
+              "import_key": null,
+              "account": null,
+              "uid": "8b000000-0000-4000-8000-000000000014",
+              "changed_at": "2026-12-08T15:40:00.000Z"
+            }
+          ],
+          "repayments": [
+            {
+              "id": 1,
+              "import_key": "app|3001",
+              "payer": "Alex Rivera",
+              "cents": 4000,
+              "note": "tacos and groceries",
+              "received_on": "2026-12-07",
+              "status": "repaid",
+              "rest": "income",
+              "uid": "8b000000-0000-4000-8000-000000000031",
+              "changed_at": "2026-12-08T15:43:00.000Z"
+            },
+            {
+              "id": 2,
+              "import_key": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|2500|1",
+              "payer": "Tailspin Pay",
+              "cents": 2500,
+              "note": null,
+              "received_on": "2026-12-08",
+              "status": "pending",
+              "rest": null,
+              "uid": "8b000000-0000-4000-8000-000000000032",
+              "changed_at": "2026-12-08T15:44:00.000Z"
+            }
+          ],
+          "repayment_shares": [
+            {
+              "id": 1,
+              "repayment_key": "app|3001",
+              "item_uid": "8b000000-0000-4000-8000-000000000014",
+              "cents": 3000,
+              "uid": "8b000000-0000-4000-8000-000000000033",
+              "changed_at": "2026-12-08T15:45:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "items/8b000000-0000-4000-8000-000000000014": {
+            "born": "1796744400000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {
+              "about": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "about": null
+                }
+              },
+              "close": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "done": false,
+                  "done_at": null
+                }
+              },
+              "dose": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "dose": false
+                }
+              },
+              "filter": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "folder": null
+                }
+              },
+              "schedule": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "steps": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "text": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "waiting": {
+                "stamp": "1796744400000-0000-3f2a9c1b",
+                "held": {
+                  "waiting": null
+                }
+              }
+            }
+          },
+          "repayments/8b000000-0000-4000-8000-000000000031": {
+            "born": "1796744580000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "repayments/8b000000-0000-4000-8000-000000000032": {
+            "born": "1796744640000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "repayment_shares/8b000000-0000-4000-8000-000000000033": {
+            "born": "1796744700000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "status is pending, repaid, income or moved, and rest says what money left after the shares was. The repaid part of the purchase is worked out from the shares, so reimbursed_cents on the purchase stays as it was."
+    }
+  ]
+}

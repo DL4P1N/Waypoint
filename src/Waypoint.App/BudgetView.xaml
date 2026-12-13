@@ -140,30 +140,49 @@
                                             BorderThickness="2,0,0,0">
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Text="{Binding Question}" />
-                                            <TextBlock Margin="0,8,0,4" Style="{StaticResource Heading}" Text="{Binding PickLabel}" />
-                                            <ItemsControl ItemsSource="{Binding Candidates}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Button Margin="0,2"
-                                                                Padding="0,2"
-                                                                Style="{StaticResource LinkButton}"
-                                                                Foreground="{DynamicResource PrimaryText}"
-                                                                Content="{Binding Label}"
-                                                                AutomationProperties.Name="{Binding Label}"
-                                                                Click="OnRepaymentPicked" />
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                            <Button Margin="0,6,0,0"
-                                                    Padding="0,2"
-                                                    Style="{StaticResource LinkButton}"
-                                                    Content="Not a repayment"
-                                                    Click="OnRepaymentCleared" />
+                                            <!-- Three equal answers. -->
+                                            <WrapPanel Margin="0,6,0,0">
+                                                <Button Margin="0,2,18,2" Padding="0,2" Style="{StaticResource LinkButton}" Content="{Binding PaidBackChoice}" Click="OnRepaymentPaidBack" />
+                                                <Button Margin="0,2,18,2" Padding="0,2" Style="{StaticResource LinkButton}" Content="{Binding IncomeChoice}" Click="OnRepaymentIncome" />
+                                                <Button Margin="0,2,18,2" Padding="0,2" Style="{StaticResource LinkButton}" Content="{Binding MovedChoice}" Click="OnRepaymentCleared" />
+                                            </WrapPanel>
+                                            <StackPanel Visibility="{Binding PickingShown}">
+                                                <TextBlock Margin="0,8,0,4" Style="{StaticResource Heading}" TextWrapping="Wrap" Text="{Binding PickLabel}" />
+                                                <ItemsControl ItemsSource="{Binding Candidates}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Margin="0,2"
+                                                                    Padding="0,2"
+                                                                    Style="{StaticResource LinkButton}"
+                                                                    Foreground="{DynamicResource PrimaryText}"
+                                                                    Content="{Binding Label}"
+                                                                    AutomationProperties.Name="{Binding Label}"
+                                                                    Click="OnRepaymentPicked" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <Button Margin="0,6,0,0" Padding="0,2" HorizontalAlignment="Left" Style="{StaticResource LinkButton}"
+                                                        Content="Set the shares..." Visibility="{Binding SharesShown}" Click="OnRepaymentShares" />
+                                            </StackPanel>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <StackPanel x:Name="AnsweredPanel" Margin="0,0,0,18" Visibility="Collapsed">
+                            <TextBlock Margin="0,0,0,6" Style="{StaticResource Heading}" Text="Answered lately" />
+                            <ItemsControl x:Name="AnsweredMoney">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,2">
+                                            <Button DockPanel.Dock="Right" Margin="12,0,0,0" Padding="0,2" Style="{StaticResource LinkButton}" Content="Change" AutomationProperties.Name="{Binding ChangeName}" Click="OnRepaymentChanged" />
+                                            <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Text="{Binding Text}" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
 
                         <StackPanel x:Name="AttentionPanel" Margin="0,0,0,24">
                             <TextBlock Margin="0,0,0,8" Style="{StaticResource Heading}" Text="Worth a look" />

@@ -50,7 +50,6 @@ public sealed partial class WaypointWorker
     private const string LastBriefingKey = "last_briefing";
     private const int ReviewLinesInReset = 2;
     private const string LastWeeklyResetKey = "last_weekly_reset";
-    private const string UnreadAlertsFile = "unread-alerts.txt";
 
     private static readonly TimeOnly DefaultBriefingTime = new(7, 30);
     private static readonly TimeOnly BriefingCutoff = new(14, 0);
@@ -214,19 +213,19 @@ public sealed partial class WaypointWorker
     /// <summary>What Discord connects with, or null when it isn't set up.</summary>
     public DiscordSettings? DiscordSettings { get; private set; }
 
-    /// <summary>Alert email, or null until it has an app ID. Saving one on the Settings page sets it up straight away.</summary>
+    /// <summary>Email, for noticing replies, or null until it has an app ID. Saving one on the Settings page sets it up straight away.</summary>
     public OutlookMail? Outlook { get; private set; }
 
-    /// <summary>What alert email is set up with, for the Settings page. Neither value is a secret.</summary>
+    /// <summary>What email is set up with, for the Settings page. The app ID isn't a secret.</summary>
     public OutlookSettings? OutlookSettings => OutlookSetup.Combine(_fileOutlook, _database);
 
     /// <summary>
-    /// Saves alert email's app ID and forwarding address from the Settings page and uses them straight away, so
-    /// reading email starts without a restart once it's signed in. A blank one falls back to settings.json.
+    /// Saves email's app ID from the Settings page and uses it straight away, so replies are noticed without a
+    /// restart once it's signed in. A blank one falls back to settings.json.
     /// </summary>
-    public string SaveAlertEmail(string? clientId, string? ownAddress)
+    public string SaveAlertEmail(string? clientId)
     {
-        if (OutlookSetup.Save(_database, clientId, ownAddress) is { } problem)
+        if (OutlookSetup.Save(_database, clientId) is { } problem)
         {
             return problem;
         }
@@ -234,14 +233,14 @@ public sealed partial class WaypointWorker
         if (OutlookSetup.Combine(_fileOutlook, _database) is not { } outlook)
         {
             Outlook = null;
-            return "Saved. Alert email needs an app ID before it can sign in.";
+            return "Saved. Email needs an app ID before it can sign in.";
         }
 
         Outlook = new OutlookMail(_outlookHttp(), _database, outlook, _outlookToken);
         Captures.CheckEmail ??= _ => CheckEmailNowAsync();
         return Outlook.IsConnected
-            ? "Saved. Purchase alerts are read every few minutes."
-            : "Saved. Choose Connect alert email in the tray menu to sign in.";
+            ? "Saved. Replies are noticed every few minutes."
+            : "Saved. Choose Connect email in the tray menu to sign in.";
     }
 
     /// <summary>
@@ -333,16 +332,16 @@ public sealed partial class WaypointWorker
         var email = Outlook is not { } outlook
             ? "Not set up. Add its app ID below."
             : outlook.IsConnected
-                ? $"Connected. Purchase alerts are read every few minutes.{Problem(outlook.LastError)}{(outlook.SkippedSender is { } skipped ? $" {skipped}" : "")}"
+                ? $"Connected. Replies from people you're waiting on are noticed every few minutes.{Problem(outlook.LastError)}"
                 : outlook.NeedsSignIn
-                    ? "Signed out. Microsoft ended the sign-in, so use Connect alert email in the tray menu to sign in again."
-                    : "Set up, but not signed in yet. Use Connect alert email in the tray menu.";
+                    ? "Signed out. Microsoft ended the sign-in, so use Connect email in the tray menu to sign in again."
+                    : "Set up, but not signed in yet. Use Connect email in the tray menu.";
 
         return
         [
             new ConnectionStatus("Discord", discord),
             new ConnectionStatus("Calendars", calendar),
-            new ConnectionStatus("Alert email", email),
+            new ConnectionStatus("Email", email),
         ];
     }
 

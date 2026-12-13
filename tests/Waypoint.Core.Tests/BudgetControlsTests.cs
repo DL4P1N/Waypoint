@@ -37,6 +37,31 @@ public sealed class BudgetControlsTests : IDisposable
     private SpendingRow Row(string title) => _database.GetSpending(_today.AddDays(-90), _today).Single(row => row.Title == title);
 
     [Fact]
+    public void Set_limit_on_the_budget_page_changes_that_cards_limit()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 60000, _today, 250000, 9, 3));
+
+        var reply = _database.SetCardLimit("Contoso Card", 300000, _today);
+
+        Assert.Equal(new OpReply("Contoso Card limit is now $3,000.00"), reply);
+        Assert.Equal(300000, _database.GetBudgetAccounts().Single().LimitCents);
+    }
+
+    [Theory]
+    [InlineData(null, 300000L, "Which card?")]
+    [InlineData("  ", 300000L, "Which card?")]
+    [InlineData("Contoso Card", null, "What's the card's limit?")]
+    [InlineData("Contoso Card", 0L, "What's the card's limit?")]
+    [InlineData("Contoso Card", -500L, "What's the card's limit?")]
+    public void Set_limit_asks_for_what_it_needs_and_changes_nothing(string? card, long? cents, string asked)
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 60000, _today, 250000, 9, 3));
+
+        Assert.Equal(new OpReply(asked, true), _database.SetCardLimit(card, cents, _today));
+        Assert.Equal(250000, _database.GetBudgetAccounts().Single().LimitCents);
+    }
+
+    [Fact]
     public void Spending_rows_carry_the_purchase_id()
     {
         var first = Spend("TARGET #12", 2500);
@@ -220,20 +245,19 @@ public sealed class BudgetControlsTests : IDisposable
     {
         var tacos = Spend("Tacos Place", 4000, "Meals out", daysAgo: 2);
         var pizza = Spend("Pizza Spot", 3000, "Meals out", daysAgo: 3);
-        var outcome = _database.AddRepayment("m1", new PaymentAppPayment("Sam Lee", 1500, null), _today);
-        Assert.False(outcome!.Matched);
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("app|m1", "Sam Lee", 1500, null, _today)));
 
         var repayment = _database.GetWaitingRepayments().Single();
         var candidates = _database.GetRepaymentCandidates(repayment);
         Assert.Contains(candidates, candidate => candidate.ItemId == tacos.Id);
         Assert.Contains(candidates, candidate => candidate.ItemId == pizza.Id);
 
-        _database.MatchRepaymentTo("m1", pizza.Id);
+        _database.MatchRepaymentTo("app|m1", pizza.Id);
 
         Assert.Equal(1500, Row("Pizza Spot").ReimbursedCents);
         Assert.Equal(0, Row("Tacos Place").ReimbursedCents);
         Assert.Empty(_database.GetWaitingRepayments());
-        Assert.Contains("already", _database.MatchRepaymentTo("m1", tacos.Id).Text);
+        Assert.Contains("already", _database.MatchRepaymentTo("app|m1", tacos.Id).Text);
     }
 
     [Fact]
@@ -241,12 +265,12 @@ public sealed class BudgetControlsTests : IDisposable
     {
         Spend("Tacos Place", 4000, "Meals out", daysAgo: 2);
         Spend("Pizza Spot", 3000, "Meals out", daysAgo: 3);
-        _database.AddRepayment("m1", new PaymentAppPayment("Sam Lee", 1500, null), _today);
-        _database.AddRepayment("m2", new PaymentAppPayment("Alex Kim", 1000, null), _today);
+        _database.AddPaymentAppMoney(new PaymentAppRepayment("app|m1", "Sam Lee", 1500, null, _today));
+        _database.AddPaymentAppMoney(new PaymentAppRepayment("app|m2", "Alex Kim", 1000, null, _today));
 
-        _database.ClearRepaymentById("m2");
+        _database.ClearRepaymentById("app|m2");
 
-        Assert.Equal("m1", _database.GetWaitingRepayments().Single().MessageId);
+        Assert.Equal("app|m1", _database.GetWaitingRepayments().Single().MessageId);
     }
 
     [Fact]

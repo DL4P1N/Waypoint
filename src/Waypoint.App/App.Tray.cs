@@ -126,7 +126,7 @@ public partial class App
         menu.Items.Add(_recordItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Import card or bank CSV...", null, (_, _) => ImportCsv());
-        menu.Items.Add("Connect alert email", null, (_, _) => _ = ConnectEmailAsync());
+        menu.Items.Add("Connect email", null, (_, _) => _ = ConnectEmailAsync());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Back up now", null, (_, _) => BackUpNow());
         menu.Items.Add("Restore a backup...", null, (_, _) => RestoreBackup());
