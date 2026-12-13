@@ -18,8 +18,9 @@ using Waypoint.Core.Theme;
 namespace Waypoint.App;
 
 /// <summary>
-/// Work hours, classes, bedtime, theme, and what's connected. Every change goes through the same database methods
-/// as typing it, so nothing here calls the sorter. Bedtime values and classes are kept in preferences, laid over settings.json.
+/// Work hours, the regular schedule, bedtime, theme, and what's connected. Every change goes through the same database methods
+/// as typing it, so nothing here calls the sorter. Bedtime values are kept in preferences, laid over settings.json, and
+/// the regular schedule in its own table.
 /// </summary>
 public partial class SettingsView : UserControl
 {
@@ -38,7 +39,7 @@ public partial class SettingsView : UserControl
     [
         new("look", "Look", "theme color colour accent gray grey blue amber teal mono dark see-through blur transparent solid"),
         new("work", "Work", "work hours shifts shift day off commute remote home from home hourly pay rate paycheck"),
-        new("classes", "Schedule", "schedule calendar calendars link links ics webcal google outlook icloud canvas feed class classes course courses term semester days start end time place room travel leave"),
+        new("classes", "Schedule", "schedule calendar calendars link links ics webcal google outlook icloud canvas feed class classes course courses term semester days start end time place room travel leave regular weekly practice shift appointment event usually reminders check these hidden show again"),
         new("bedtime", "Bedtime", "sleep ready dim wind-down steps name quiet evening routine"),
         new("notes", "Notes and recording", "notes folder obsidian markdown files record recording class lecture"),
         new("ai", "AI", "ai claude model openai gemini ollama lm studio openrouter anthropic api key mcp apps claude desktop claude code chatgpt model context protocol tools snippet"),
@@ -58,20 +59,6 @@ public partial class SettingsView : UserControl
     private Func<string> _notesFolder = () => "";
     private Action<string> _moveNotesFolder = _ => { };
     private DateOnly _shiftDate = DateOnly.FromDateTime(DateTime.Now);
-    private List<ClassMeeting> _classes = [];
-
-    /// <summary>The classes as last saved or read, for going back to when a change couldn't be saved.</summary>
-    private List<ClassMeeting> _savedClasses = [];
-
-    /// <summary>Class changes asked for and not finished yet. While any is, a read doesn't replace the classes shown.</summary>
-    private int _classSaves;
-    /// <summary>
-    /// The class the form is changing, found again by what it is rather than where it was, so a class removed or put
-    /// back above it can't make Save change another one.
-    /// </summary>
-    private ClassMeeting? _editingClass;
-    private DateOnly? _termStart;
-    private DateOnly? _termEnd;
     private bool _loading;
 
     /// <summary>Said by a section's Save when what's typed there was kept over what's saved, since it isn't saved yet.</summary>
@@ -80,7 +67,7 @@ public partial class SettingsView : UserControl
     private readonly Unsaved _commuteEdits;
     private readonly Unsaved _rateEdits;
     private readonly Unsaved _bedtimeEdits;
-    private readonly Unsaved _classEdits;
+    private readonly Unsaved _entryEdits;
     private readonly Unsaved _discordEdits;
     private readonly Unsaved _feedEdits;
     private readonly Unsaved _emailEdits;
@@ -89,13 +76,13 @@ public partial class SettingsView : UserControl
     {
         InitializeComponent();
         Days.ItemsSource = Week.Select(day => day.ToString()).ToList();
-        ClassDays.ItemsSource = Week.Select(day => day.ToString()).ToList();
+        EntryDays.ItemsSource = Week.Select(day => day.ToString()).ToList();
+        EntryType.ItemsSource = RegularSchedule.Types.Select(RegularSchedule.TypeName).ToList();
         ShowShiftDate();
         _commuteEdits = new(WorkStatus, () => Commute.Text);
         _rateEdits = new(WorkStatus, () => HourlyRate.Text);
         _bedtimeEdits = new(BedtimeNote, () => Unsaved.Join(SleepHours.Text, ReadyMinutes.Text, LatestBedtime.Text, RoutineSteps.Text, EveningStepName.Text, WindDownStepName.Text));
-        _classEdits = new(ClassesStatus, () => Unsaved.Join(
-            [ClassName.Text, ClassStart.Text, ClassEnd.Text, ClassPlace.Text, ClassTravel.Text, _editingClass is { } editing ? ClassLabel(editing) : "", .. ClassDays.SelectedItems.Cast<string>()]));
+        _entryEdits = new(EntryStatus, EntryState);
         _discordEdits = new(DiscordNote, () => Unsaved.Join(
             DiscordOwner.Text, DiscordCapture.Text, DiscordAlerts.Text, DiscordBudget.Text, DiscordNotesForum.Text, DiscordListsForum.Text, DiscordToken.Password));
         _feedEdits = new(CalendarStatus, () => Unsaved.Join(CalendarLink.Text, CalendarRenameRow.Visibility == Visibility.Visible ? CalendarNewName.Text : ""));
@@ -282,7 +269,7 @@ public partial class SettingsView : UserControl
     /// </summary>
     private void ShowNote(TextBlock note, string text)
     {
-        foreach (var other in new[] { WeeklyStatus, ShiftStatus, WorkStatus, ClassesStatus, BedtimeNote, AiNote, DiscordNote, CalendarStatus, EmailNote, TellerNote })
+        foreach (var other in new[] { WeeklyStatus, ShiftStatus, WorkStatus, EntryStatus, BedtimeNote, AiNote, DiscordNote, CalendarStatus, EmailNote, TellerNote })
         {
             if (!ReferenceEquals(other, note))
             {
@@ -359,6 +346,7 @@ public partial class SettingsView : UserControl
         ShowBankSync();
         ShowAiStatus();
         ShowSync();
+        ShowCorrections();
     }
 
     /// <summary>Where This didn't help is kept. The window sets it, to this PC's.</summary>
@@ -457,7 +445,7 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        var kept = new[] { _commuteEdits, _rateEdits, _bedtimeEdits, _classEdits, _discordEdits, _feedEdits, _emailEdits }.Where(part => part.Edited).ToList();
+        var kept = new[] { _commuteEdits, _rateEdits, _bedtimeEdits, _entryEdits, _discordEdits, _feedEdits, _emailEdits }.Where(part => part.Edited).ToList();
         if (_commuteEdits.Edited)
         {
             WorkRemote.IsChecked = _settings.GetCommuteMinutes() == 0;
@@ -504,7 +492,7 @@ public partial class SettingsView : UserControl
         OfferRecordOn.IsChecked = Waypoint.Core.Recording.ClassStartOffer.IsOn(_database.GetPreference(Waypoint.Core.Recording.ClassStartOffer.Preference));
         _loading = false;
         LoadAiApps();
-        LoadClasses();
+        LoadSchedule();
         LoadDiscord();
         if (!_feedEdits.Edited)
         {
@@ -531,13 +519,33 @@ public partial class SettingsView : UserControl
     }
 
     /// <summary>One calendar in the Calendar links list: its name, its host and how its last read went, never its link.</summary>
-    public sealed record CalendarRowView(long Id, string Name, string Detail, bool HasLink)
+    /// <remarks>
+    /// <see cref="Options"/> is what its own options are set to while they're being changed, shown under the row when
+    /// <see cref="OptionsOpen"/>.
+    /// </remarks>
+    public sealed record CalendarRowView(long Id, string Name, string Detail, bool HasLink, CalendarOptionsDraft? Options = null, bool OptionsOpen = false)
     {
         public string RemoveLabel => $"Remove {Name}";
 
         public string RefreshLabel => $"Refresh {Name} now";
 
         public string RenameLabel => $"Rename {Name}";
+
+        public string OptionsLabel => $"Options for {Name}";
+
+        public Visibility OptionsVisibility => OptionsOpen ? Visibility.Visible : Visibility.Collapsed;
+
+        public string UsuallyLabel => $"{CorrectionWords.Usually}, {Name}";
+
+        public string TravelLabel => $"{CorrectionWords.Travel}, {Name}";
+
+        public string RemindersLabel => $"{CorrectionWords.Reminders}, {Name}";
+
+        public string LeaveLabel => $"{CorrectionWords.Leave}, {Name}";
+
+        public string SaveLabel => $"Save options for {Name}";
+
+        public string CloseLabel => $"Close options for {Name}";
     }
 
     /// <summary>The calendar being renamed, while the rename box is open.</summary>
@@ -547,7 +555,13 @@ public partial class SettingsView : UserControl
     private void ShowCalendars()
     {
         var rows = _settings.GetCalendarLinks()
-            .Select(row => new CalendarRowView(row.Id, row.Name, row.Host.Length > 0 ? $"{row.Host} · {row.Status}" : row.Status, row.HasLink))
+            .Select(row => new CalendarRowView(
+                row.Id,
+                row.Name,
+                row.Host.Length > 0 ? $"{row.Host} · {row.Status}" : row.Status,
+                row.HasLink,
+                CalendarOptionsDraft.Of(row.Options ?? new CalendarOptions(null, 0, true, true)),
+                row.Id == _calendarOptionsOpen))
             .ToList();
         CalendarRows.ItemsSource = rows;
         NoCalendars.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -555,6 +569,13 @@ public partial class SettingsView : UserControl
         {
             StopRenamingCalendar();
         }
+
+        if (_calendarOptionsOpen is { } open && rows.All(row => row.Id != open))
+        {
+            _calendarOptionsOpen = null;
+        }
+
+        ShowCorrections();
     }
 
     /// <summary>Reads the pasted link once straight away. One that was taken is cleared, since it's never shown again.</summary>
@@ -1041,284 +1062,6 @@ public partial class SettingsView : UserControl
 
     private void ShowBedtime(string text) => ShowNote(BedtimeNote, text);
 
-    /// <summary>Shows the classes in use and the term's days, with the add form empty.</summary>
-    private void LoadClasses()
-    {
-        var form = _settings.GetClasses();
-        _classes = (form.Classes ?? []).ToList();
-        _savedClasses = _classes.ToList();
-        _termStart = form.TermStart;
-        _termEnd = form.TermEnd;
-        if (!_classEdits.Edited)
-        {
-            ClearClassForm();
-            _classEdits.Filled();
-            ClassesStatus.Visibility = Visibility.Collapsed;
-        }
-
-        ShowClasses();
-    }
-
-    private void ShowClasses()
-    {
-        // A class being changed that's gone now: what's typed stays, and Save adds it as a new class.
-        if (_editingClass is { } editing && FindClass(_classes, editing) < 0)
-        {
-            _editingClass = null;
-            ClassFormTitle.Text = "Add a class";
-            ClassEditCancel.Visibility = Visibility.Collapsed;
-        }
-
-        ClassRows.ItemsSource = _classes.Select((meeting, index) => new ClassRow(ClassLabel(meeting), meeting.Course, index)).ToList();
-        NoClasses.Visibility = _classes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        TermStartButton.Content = _termStart is { } start ? $"First day: {start.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}" : "First day: not set";
-        TermEndButton.Content = _termEnd is { } end ? $"Last day: {end.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}" : "Last day: not set";
-    }
-
-    /// <summary>A class as one line: its name, days, times, and place.</summary>
-    public static string ClassLabel(ClassMeeting meeting)
-    {
-        var days = string.Join(", ", Week.Where(meeting.Days.Contains).Select(day => day.ToString()[..3]));
-        var place = string.IsNullOrWhiteSpace(meeting.Room) ? "" : $"  {meeting.Room.Trim()}";
-        return $"{meeting.Course}  {days}  {Hours(meeting.Start, meeting.End)}{place}";
-    }
-
-    /// <summary>Where the class is in the list, by its name, place, days and times, or -1 when it isn't there.</summary>
-    private static int FindClass(IReadOnlyList<ClassMeeting> classes, ClassMeeting meeting)
-    {
-        for (var index = 0; index < classes.Count; index++)
-        {
-            var found = classes[index];
-            if (found.Course == meeting.Course && (found.Room ?? "") == (meeting.Room ?? "") && found.Start == meeting.Start
-                && found.End == meeting.End && found.TravelMinutes == meeting.TravelMinutes && found.Days.Order().SequenceEqual(meeting.Days.Order()))
-            {
-                return index;
-            }
-        }
-
-        return -1;
-    }
-
-    private void ClearClassForm()
-    {
-        _editingClass = null;
-        ClassName.Clear();
-        ClassDays.SelectedItems.Clear();
-        ClassStart.Clear();
-        ClassEnd.Clear();
-        ClassPlace.Clear();
-        ClassTravel.Clear();
-        ClassFormTitle.Text = "Add a class";
-        ClassEditCancel.Visibility = Visibility.Collapsed;
-    }
-
-    private bool ClassTyped =>
-        new[] { ClassName.Text, ClassStart.Text, ClassEnd.Text, ClassPlace.Text, ClassTravel.Text }.Any(text => text.Trim().Length > 0)
-        || ClassDays.SelectedItems.Count > 0;
-
-    /// <summary>
-    /// The one Save for the section: it keeps the class typed in the form, added or changed, along with the
-    /// term's days. With no class typed it saves just the term's days.
-    /// </summary>
-    private void OnClassesSaved(object sender, RoutedEventArgs e)
-    {
-        var classes = _classes.ToList();
-        if (ClassTyped)
-        {
-            if (ReadClass() is not { } meeting)
-            {
-                return;
-            }
-
-            if (_editingClass is { } editing && FindClass(classes, editing) is >= 0 and var index)
-            {
-                classes[index] = meeting;
-            }
-            else
-            {
-                classes.Add(meeting);
-            }
-        }
-
-        SaveClasses(classes, fromForm: true);
-    }
-
-    /// <summary>The class in the form, or null after saying what to fix.</summary>
-    private ClassMeeting? ReadClass()
-    {
-        var name = ClassName.Text.Trim();
-        if (name.Length == 0)
-        {
-            ShowClassesStatus("Give the class a name, like CS 101.");
-            return null;
-        }
-
-        var days = ClassDays.SelectedItems.Cast<string>().Select(Enum.Parse<DayOfWeek>).ToArray();
-        if (days.Length == 0)
-        {
-            ShowClassesStatus("Pick the days it meets.");
-            return null;
-        }
-
-        if (ReadHours(ClassStart.Text, ClassEnd.Text) is not ({ } start, { } end))
-        {
-            ShowClassesStatus("Try times like 9:00 AM and 10:15 AM, or 9-10:15 in the first box.");
-            return null;
-        }
-
-        var travel = 0;
-        if (ClassTravel.Text.Trim().Length > 0
-            && !int.TryParse(ClassTravel.Text.Trim(), NumberStyles.None, CultureInfo.CurrentCulture, out travel))
-        {
-            ShowClassesStatus("Minutes to get there should be a whole number, like 15.");
-            return null;
-        }
-
-        return new ClassMeeting(name, ClassPlace.Text.Trim(), days, start, end, travel);
-    }
-
-    /// <summary>
-    /// Saves the classes. They're shown straight away, so a quick second change starts from this one rather than
-    /// from the classes before it, and a read that comes back while a later change is still on its way is left
-    /// unshown, so it can't bring back what that change took out.
-    /// </summary>
-    /// <param name="fromForm">Saved from the class form, so what's typed there is saved and the form can be emptied.</param>
-    private async void SaveClasses(List<ClassMeeting> classes, string? done = null, Action? undo = null, bool fromForm = false)
-    {
-        ClassesBar.Changed();
-        var form = new ClassesForm(_termStart, _termEnd, classes);
-        _classes = classes;
-        ShowClasses();
-        _classSaves++;
-        var last = false;
-        try
-        {
-            var (ok, reply) = await Change(() => _settings.SaveClasses(form), ShowClassesStatus);
-            if (!ok)
-            {
-                return;
-            }
-
-            if (!reply.StartsWith("Saved", StringComparison.Ordinal))
-            {
-                ShowClassesStatus(reply);
-                return;
-            }
-
-            _savedClasses = classes.ToList();
-            if (fromForm)
-            {
-                _classEdits.Filled();
-            }
-
-            last = _classSaves == 1;
-            if (last)
-            {
-                Work.Peek(LoadClasses);
-            }
-
-            ShowClassesStatus(reply);
-            if (done is not null)
-            {
-                ClassesBar.Show(done, undo);
-            }
-
-            ShowAfterChanges();
-            _changed();
-        }
-        finally
-        {
-            _classSaves--;
-            if (_classSaves == 0 && !last)
-            {
-                // Nothing after this one will show the classes, and this one wasn't saved: back to what was.
-                _classes = _savedClasses.ToList();
-                ShowClasses();
-            }
-        }
-    }
-
-    private void OnClassEdited(object sender, RoutedEventArgs e)
-    {
-        var row = (ClassRow)((FrameworkElement)sender).DataContext;
-        if (row.Index >= _classes.Count)
-        {
-            return;
-        }
-
-        var meeting = _classes[row.Index];
-        ClearClassForm();
-        _editingClass = meeting;
-        ClassName.Text = meeting.Course;
-        foreach (var day in meeting.Days.Select(day => day.ToString()))
-        {
-            ClassDays.SelectedItems.Add(day);
-        }
-
-        ClassStart.Text = meeting.Start.ToString("h:mm tt", CultureInfo.InvariantCulture);
-        ClassEnd.Text = meeting.End.ToString("h:mm tt", CultureInfo.InvariantCulture);
-        ClassPlace.Text = meeting.Room ?? "";
-        ClassTravel.Text = meeting.TravelMinutes > 0 ? meeting.TravelMinutes.ToString(CultureInfo.CurrentCulture) : "";
-        ClassFormTitle.Text = $"Change {meeting.Course}";
-        ClassEditCancel.Visibility = Visibility.Visible;
-        ClassesStatus.Visibility = Visibility.Collapsed;
-        ClassName.Focus();
-    }
-
-    private void OnClassEditCancelled(object sender, RoutedEventArgs e) => ClearClassForm();
-
-    /// <summary>Removed straight away, like a work row, with an Undo that puts the class back as it was, in its place.</summary>
-    private void OnClassRemoved(object sender, RoutedEventArgs e)
-    {
-        var row = (ClassRow)((FrameworkElement)sender).DataContext;
-        if (row.Index >= _classes.Count)
-        {
-            return;
-        }
-
-        var meeting = _classes[row.Index];
-        var at = row.Index;
-        SaveClasses(_classes.Where((_, index) => index != at).ToList(), $"Removed {meeting.Course}", () => PutClassBack(meeting, at));
-    }
-
-    private void PutClassBack(ClassMeeting meeting, int at)
-    {
-        if (_classes.Contains(meeting))
-        {
-            return;
-        }
-
-        var classes = _classes.ToList();
-        classes.Insert(Math.Min(at, classes.Count), meeting);
-        SaveClasses(classes);
-    }
-
-    private void OnTermStartClicked(object sender, RoutedEventArgs e)
-    {
-        if (PickTermDay("First day of the term", _termStart) is { } day)
-        {
-            _termStart = day;
-            ShowClasses();
-        }
-    }
-
-    private void OnTermEndClicked(object sender, RoutedEventArgs e)
-    {
-        if (PickTermDay("Last day of the term", _termEnd) is { } day)
-        {
-            _termEnd = day;
-            ShowClasses();
-        }
-    }
-
-    private DateOnly? PickTermDay(string title, DateOnly? current)
-    {
-        var picker = new PickDateWindow(Window.GetWindow(this), title, current ?? DateOnly.FromDateTime(DateTime.Now), null, asksForTime: false, action: "Choose");
-        return picker.ShowDialog() == true ? picker.Date : null;
-    }
-
-    private void ShowClassesStatus(string text) => ShowNote(ClassesStatus, text);
-
     /// <summary>Runs a change through the page's work.</summary>
     private async Task<(bool Ok, T Result)> Change<T>(Func<T> change, Action<string> show, [System.Runtime.CompilerServices.CallerMemberName] string what = "")
     {
@@ -1450,20 +1193,6 @@ public partial class SettingsView : UserControl
 
         /// <summary>Everything set for the row's date, since removing it takes them all away.</summary>
         public IReadOnlyList<WorkDate>? Dates => dates;
-
-        /// <summary>What a screen reader says for the row, rather than the class name.</summary>
-        public override string ToString() => Label;
-    }
-
-    private sealed class ClassRow(string label, string name, int index)
-    {
-        public string Label => label;
-
-        public string EditLabel => $"Change {name}";
-
-        public string RemoveLabel => $"Remove {name}";
-
-        public int Index => index;
 
         /// <summary>What a screen reader says for the row, rather than the class name.</summary>
         public override string ToString() => Label;

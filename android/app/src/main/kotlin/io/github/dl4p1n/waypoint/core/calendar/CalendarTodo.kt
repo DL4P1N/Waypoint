@@ -16,13 +16,15 @@ import java.time.temporal.ChronoUnit
  * - Appointment and Event: today and tomorrow only.
  * - Class and Work shift: never on To do.
  *
+ * A hidden series never shows, and an event the user also typed in shows as the typed item (plan 2.5).
+ *
  * A row's id is the occurrence's id made negative, so it can never be taken for a typed item.
  */
 object CalendarTodo {
   const val EXAM_DAYS = 14L
 
   fun rows(occurrences: List<StoredOccurrence>, today: LocalDate, zone: ZoneId): List<Item> =
-    occurrences.filter { shows(it, today) }.map { toItem(it, zone) }
+    occurrences.filter { !it.hidden && !it.shownAsItem && shows(it, today) }.map { toItem(it, zone) }
 
   fun shows(o: StoredOccurrence, today: LocalDate): Boolean {
     val days = ChronoUnit.DAYS.between(today, o.date)

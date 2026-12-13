@@ -228,21 +228,38 @@ object Migrations {
     }
 
   /**
-   * Version 14: payment app money and what it was (repayments, repayment_shares), so the question and its answer sync.
-   * Version 13 is another branch's, so this comes from 12 or from 13 with the same statements, whichever merges first.
+   * Version 13: corrections to calendar event types (calendar_type_rules), which sync, and on each stored occurrence
+   * whether a correction hides it and which typed item it is the same as (plan 2.5 and 3.4). Self-contained, so the
+   * merge can renumber it.
    */
-  val PAYMENT_APP_MONEY =
-    object : Migration(12, 14) {
-      override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.budget.PaymentAppTables.create(db)
+  val CALENDAR_CORRECTIONS =
+    object : Migration(12, 13) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        listOf(
+            "CREATE TABLE IF NOT EXISTS `calendar_type_rules` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `calendar_id` INTEGER NOT NULL, " +
+              "`scope` TEXT NOT NULL, `key` TEXT NOT NULL, `type` TEXT, `hidden` INTEGER NOT NULL DEFAULT 0, `remind_before` INTEGER, `title` TEXT, " +
+              "`created_at` TEXT NOT NULL, `removed_at` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_type_rules_uid` ON `calendar_type_rules` (`uid`)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_type_rules_calendar_id_scope_key` ON `calendar_type_rules` (`calendar_id`, `scope`, `key`)",
+          )
+          .forEach(db::execSQL)
+        val occurrences = columnsOf(db, "calendar_occurrences")
+        if ("hidden" !in occurrences) db.execSQL("ALTER TABLE `calendar_occurrences` ADD COLUMN `hidden` INTEGER NOT NULL DEFAULT 0")
+        if ("matched_item_id" !in occurrences) db.execSQL("ALTER TABLE `calendar_occurrences` ADD COLUMN `matched_item_id` INTEGER")
+        if ("match_source" !in occurrences) db.execSQL("ALTER TABLE `calendar_occurrences` ADD COLUMN `match_source` TEXT")
+      }
     }
 
-  val PAYMENT_APP_MONEY_FROM_13 =
+  /**
+   * Version 14: payment app money and what it was (repayments, repayment_shares), so the question and its answer sync.
+   * Self-contained, so the merge can renumber it.
+   */
+  val PAYMENT_APP_MONEY =
     object : Migration(13, 14) {
       override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.budget.PaymentAppTables.create(db)
     }
 
-  val ALL: Array<Migration> =
-    arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, CALENDARS, BUDGET, PAYMENT_APP_MONEY, PAYMENT_APP_MONEY_FROM_13)
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, CALENDARS, BUDGET, CALENDAR_CORRECTIONS, PAYMENT_APP_MONEY)
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =

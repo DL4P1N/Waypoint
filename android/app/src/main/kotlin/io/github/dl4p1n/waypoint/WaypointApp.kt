@@ -32,6 +32,7 @@ import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
 import io.github.dl4p1n.waypoint.ui.settings.LookStore
 import java.time.LocalDateTime
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
+import io.github.dl4p1n.waypoint.ui.todo.CalendarHooks
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
 import io.github.dl4p1n.waypoint.widget.WidgetUpdates
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +57,7 @@ import io.github.dl4p1n.waypoint.sync.TlsConnector
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.dl4p1n.waypoint.core.calendar.CalendarFetcher
+import io.github.dl4p1n.waypoint.core.calendar.CalendarReminders
 import io.github.dl4p1n.waypoint.core.calendar.LeaveAlerts
 import io.github.dl4p1n.waypoint.core.calendar.SharedCalendarFiles
 import io.github.dl4p1n.waypoint.data.calendar.CalendarLinkStore
@@ -134,6 +136,8 @@ class WaypointApp : Application() {
   /** The phone's side of PC sync. After a merge, alarms follow the merged reminders and finished items' notices go. */
   val syncStore: RoomSyncStore by lazy {
     RoomSyncStore(database, syncSchema, syncIdentity, privateRows = syncPrivate) { summary ->
+      // Corrections and calendar options from the PC apply straight away, and their calendars are read again.
+      runCatching { schedule.afterSync(summary.written) }
       alarms.rearm()
       notifier.cancel(summary.itemsClosed)
     }
@@ -248,6 +252,20 @@ class WaypointApp : Application() {
     )
   }
 
+  /**
+   * Typed items and calendar events that are the same show as one row (plan 2.5), so whenever the items change they're
+   * matched again, and Done on a typed item marks its calendar event too.
+   */
+  private fun matchWhenItemsChange() {
+    database.invalidationTracker.addObserver(
+      object : InvalidationTracker.Observer(arrayOf("items")) {
+        override fun onInvalidated(tables: Set<String>) {
+          scope.launch { runCatching { schedule.matchTypedItems() } }
+        }
+      }
+    )
+  }
+
   override fun onCreate() {
     super.onCreate()
     // Budget reads the bank profiles the PC sent, and the new ones each sync brings.
@@ -259,6 +277,7 @@ class WaypointApp : Application() {
     }
     // The home-screen widget redraws whenever the items change, wherever the change came from.
     WidgetUpdates.watch(this)
+    matchWhenItemsChange()
     // Calendar links are read only once the user turned reading on and added one.
     if (calendarLinks.readLinks) {
       CalendarWork.schedule(this)
@@ -277,8 +296,40 @@ class WaypointApp : Application() {
       CalendarFetcher(UrlConnectionHttp()),
       rules = { SharedCalendarFiles.rules(assets) },
       zones = { SharedCalendarFiles.windowsZones(assets) },
-    )
+      background = scope,
+      itemDone = { id, done -> if (done) repository.finish(id) else repository.reopen(id) },
+    ).also { it.afterChange = { alarms.rearm() } }
   }
+
+  /** Calendar reminders already shown, so each shows once. */
+  private val calendarSent: SharedPreferences by lazy { getSharedPreferences("calendar_reminders", MODE_PRIVATE) }
+
+  /** Shows any calendar reminder by type that's due (plan 2.7), once each. */
+  private suspend fun calendarReminders() {
+    val now = Instant.now()
+    val sent = calendarSent.getStringSet(SENT, emptySet()).orEmpty()
+    val due = CalendarReminders.due(schedule.remindersNow(), now, sent)
+    due.forEach { notifier.calendarReminder(it) }
+    if (due.isNotEmpty()) {
+      // Keys name a start time, so only the last two days' are worth keeping.
+      val cutoff = now.minus(Duration.ofDays(2)).toString()
+      val kept = (sent + due.map { it.key }).filter { it.substringAfter('@').substringBefore('/') >= cutoff }.toSet()
+      calendarSent.edit().putStringSet(SENT, kept).apply()
+    }
+  }
+
+  private suspend fun nextCalendarReminder(): LocalDateTime? {
+    val sent = calendarSent.getStringSet(SENT, emptySet()).orEmpty()
+    return CalendarReminders.nextAt(schedule.remindersNow(), Instant.now(), sent)?.let { LocalDateTime.ofInstant(it, ZoneId.systemDefault()) }
+  }
+
+  /** What To do and Week do with calendar events: What is this?, Hide this series and Not the same. */
+  fun calendarHooks(): CalendarHooks =
+    CalendarHooks(
+      matchedItems = schedule.observeMatchedItems(),
+      correct = { id, type -> schedule.correct(id, type) },
+      notTheSame = { id, title -> schedule.notTheSame(id, title) },
+    )
 
   /** Time to leave alerts already shown, so each shows once. */
   private val leaveSent: SharedPreferences by lazy { getSharedPreferences("leave_alerts", MODE_PRIVATE) }
@@ -336,6 +387,7 @@ class WaypointApp : Application() {
     cards.holdUnanswered()
     sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
     runCatching { leaveAlerts() }
+    runCatching { calendarReminders() }
     runCatching { evening.checkDue() }
     alarms.rearm()
     backups.backUpIfDue()
@@ -343,7 +395,7 @@ class WaypointApp : Application() {
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
   private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), runCatching { evening.nextAt() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull()).minOrNull()
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), runCatching { evening.nextAt() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull()).minOrNull()
 
   /** Which of these reminders' items wait on someone, so their cards offer Follow up and Still waiting. */
   private suspend fun waitingAmong(fired: List<FiredReminder>): Set<Long> =

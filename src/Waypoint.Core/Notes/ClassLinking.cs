@@ -19,7 +19,7 @@ public static partial class ClassLinking
         }
 
         return schedule.GetClasses(DateOnly.FromDateTime(now))
-            .Where(occurrence => now >= occurrence.Start - EarlyStart && now < DateOnly.FromDateTime(now).ToDateTime(occurrence.Meeting.End))
+            .Where(occurrence => occurrence.Meeting.Type == Calendar.EventType.Class && now >= occurrence.Start - EarlyStart && now < DateOnly.FromDateTime(now).ToDateTime(occurrence.Meeting.End))
             .OrderBy(occurrence => Math.Abs((occurrence.Start - now).Ticks))
             .FirstOrDefault();
     }

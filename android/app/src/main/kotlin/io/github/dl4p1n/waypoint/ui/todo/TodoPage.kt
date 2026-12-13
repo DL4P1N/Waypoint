@@ -19,6 +19,7 @@ import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.capture.CaptureActivity
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.Messages
+import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
@@ -54,6 +55,7 @@ fun TodoPage() {
           },
         calendarDone = { id, done -> app.schedule.setDone(id, done) },
         extras = TodoExtras(app.doses, app.waiting, app.feedback),
+        calendar = app.calendarHooks(),
       )
     }
   val suggestion = viewModel { SuggestionViewModel(app.repository, app.suggestion, app.messages, sessionGoing = { app.sessions.active() != null }) }
@@ -84,22 +86,35 @@ fun TodoPage() {
 }
 
 /**
- * A calendar event's ⋯: Mark done (or Reopen) and Copy title. Its date and name come from the calendar, so there's
- * no Reschedule, Rename or Delete, as on the PC.
+ * A calendar event's ⋯: Mark done (or Reopen), What is this? (its type, or Hide this series) and Copy title. Its date
+ * and name come from the calendar, so there's no Reschedule, Rename or Delete, as on the PC.
  */
 @Composable
 fun CalendarRowMenu(item: Item, viewModel: TodoViewModel) {
   val context = LocalContext.current
   var open by remember { mutableStateOf(false) }
+  var types by remember { mutableStateOf(false) }
+  val close = {
+    open = false
+    types = false
+  }
   Box {
     MoreButton(onClick = { open = true }, description = "More for ${item.title}", modifier = Modifier.testTag(TodoTags.menu(item.id)))
-    WaypointMenu(expanded = open, onDismissRequest = { open = false }) {
+    WaypointMenu(expanded = open, onDismissRequest = close) {
+      if (types) {
+        WhatIsThisLines { type ->
+          close()
+          viewModel.correct(CalendarTodo.occurrenceId(item), type)
+        }
+        return@WaypointMenu
+      }
       WaypointMenuItem(if (item.done) "Reopen" else "Mark done", onClick = {
-        open = false
+        close()
         viewModel.setCalendarDone(item, !item.done)
       })
+      MenuLine(CalendarCorrections.WHAT_IS_THIS, submenu = true, modifier = Modifier.testTag(TodoTags.WHAT_IS_THIS)) { types = true }
       WaypointMenuItem("Copy title", onClick = {
-        open = false
+        close()
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(item.title, item.title))
         viewModel.say(UiMessage(Messages.copied(item.title)))

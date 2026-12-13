@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.core.calendar.CalendarLinks
+import io.github.dl4p1n.waypoint.core.calendar.EventType
+import io.github.dl4p1n.waypoint.core.calendar.HiddenSeries
+import io.github.dl4p1n.waypoint.core.calendar.UnsureSeries
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleForm
 import io.github.dl4p1n.waypoint.data.calendar.CalendarRow
@@ -56,6 +59,8 @@ object ScheduleTags {
   fun entry(id: Long) = "schedule-entry-$id"
 
   fun calendar(id: Long) = "calendar-$id"
+
+  fun options(id: Long) = "calendar-open-options-$id"
 }
 
 /**
@@ -69,6 +74,8 @@ fun ScheduleSection() {
   val scope = rememberCoroutineScope()
   val entries by remember { app.schedule.observeEntries() }.collectAsStateWithLifecycle(emptyList())
   val calendars by remember { app.schedule.observeCalendars() }.collectAsStateWithLifecycle(emptyList())
+  val unsure by remember { app.schedule.observeUnsure() }.collectAsStateWithLifecycle(emptyList())
+  val hidden by remember { app.schedule.observeHidden() }.collectAsStateWithLifecycle(emptyList())
   var reading by remember { mutableStateOf(app.schedule.readLinks) }
   ScheduleSectionContent(
     entries = entries,
@@ -86,6 +93,11 @@ fun ScheduleSection() {
     onAddLink = { link -> app.schedule.addLink(link).also { app.alarms.rearm() } },
     onRefresh = { id -> scope.launch { app.schedule.refresh(force = true, only = id) } },
     onDeleteCalendar = { id -> app.schedule.deleteCalendar(id).also { app.alarms.rearm() } },
+    unsure = unsure,
+    onCheck = { series, type -> app.schedule.correctSeries(series.calendarId, series.eventUid, type) },
+    hidden = hidden,
+    onShowAgain = { app.schedule.showAgain(it.ruleId) },
+    onSaveOptions = { id, d -> app.schedule.saveOptions(id, d.usually, d.travel, d.reminders, d.leaveAlerts) },
   )
 }
 
@@ -102,9 +114,15 @@ fun ScheduleSectionContent(
   onAddLink: suspend (String) -> ScheduleReply,
   onRefresh: (Long) -> Unit,
   onDeleteCalendar: suspend (Long) -> ScheduleReply,
+  unsure: List<UnsureSeries> = emptyList(),
+  onCheck: suspend (UnsureSeries, EventType?) -> ScheduleReply = { _, _ -> ScheduleReply("", ok = false) },
+  hidden: List<HiddenSeries> = emptyList(),
+  onShowAgain: suspend (HiddenSeries) -> ScheduleReply = { ScheduleReply("", ok = false) },
+  onSaveOptions: suspend (Long, CalendarOptionsDraft) -> ScheduleReply = { _, _ -> ScheduleReply("", ok = false) },
 ) {
   val scope = rememberCoroutineScope()
   var reply by remember { mutableStateOf<ScheduleReply?>(null) }
+  var options by remember { mutableStateOf<Long?>(null) }
   var link by remember { mutableStateOf("") }
   var adding by remember { mutableStateOf(false) }
   val colors = WaypointTheme.colors
@@ -122,6 +140,11 @@ fun ScheduleSectionContent(
         },
         onClose = { reply = null },
         modifier = Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag(ScheduleTags.REPLY),
+        second = r.also?.label,
+        onSecond = {
+          val also = r.also
+          if (also != null) scope.launch { reply = also.run() }
+        },
       )
     }
 
@@ -158,13 +181,23 @@ fun ScheduleSectionContent(
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
           if (reading) LinkButton("Refresh now", onClick = { onRefresh(calendar.info.id) })
           LinkButton(
+            "Options",
+            onClick = { options = if (options == calendar.info.id) null else calendar.info.id },
+            modifier = Modifier.semantics { contentDescription = "Options for ${calendar.info.name}" }.testTag(ScheduleTags.options(calendar.info.id)),
+          )
+          LinkButton(
             "Delete",
             onClick = { scope.launch { reply = onDeleteCalendar(calendar.info.id) } },
             modifier = Modifier.semantics { contentDescription = "Delete ${calendar.info.name}" },
           )
         }
+        if (options == calendar.info.id) {
+          CalendarOptions(calendar.info) { draft -> scope.launch { reply = onSaveOptions(calendar.info.id, draft) } }
+        }
       }
     }
+    CheckThese(unsure) { series, type -> scope.launch { reply = onCheck(series, type) } }
+    HiddenList(hidden) { h -> scope.launch { reply = onShowAgain(h) } }
     if (reading) {
       val add = {
         if (!adding) {

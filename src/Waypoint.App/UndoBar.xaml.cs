@@ -17,6 +17,7 @@ namespace Waypoint.App;
 public partial class UndoBar : UserControl
 {
     private Action? _undo;
+    private Action? _second;
     private object? _about;
     private UIElement? _page;
 
@@ -38,12 +39,16 @@ public partial class UndoBar : UserControl
     /// <summary>
     /// Shows the message, replacing any before it. About is what the message is about, such as an item, so the
     /// message can go once that thing changes and it no longer holds. Action names the button when it's a next
-    /// step rather than an Undo, such as "Pick a folder...".
+    /// step rather than an Undo, such as "Pick a folder...". A second action, such as "Also for 2 like it", shows
+    /// beside it when <paramref name="second"/> names one.
     /// </summary>
-    public void Show(string message, Action? undo = null, object? about = null, string action = "Undo")
+    public void Show(string message, Action? undo = null, object? about = null, string action = "Undo", string? second = null, Action? secondRun = null)
     {
         UndoButton.Content = action;
         _undo = undo;
+        _second = second is null ? null : secondRun;
+        SecondButton.Content = second;
+        SecondButton.Visibility = _second is null ? Visibility.Collapsed : Visibility.Visible;
         _about = about;
         _stale = false;
         _fresh = true;
@@ -69,6 +74,8 @@ public partial class UndoBar : UserControl
     public void Clear()
     {
         _undo = null;
+        _second = null;
+        SecondButton.Visibility = Visibility.Collapsed;
         _about = null;
         _stale = false;
         _fresh = false;
@@ -193,5 +200,12 @@ public partial class UndoBar : UserControl
         var undo = _undo;
         Clear();
         undo?.Invoke();
+    }
+
+    private void OnSecondClicked(object sender, RoutedEventArgs e)
+    {
+        var second = _second;
+        Clear();
+        second?.Invoke();
     }
 }

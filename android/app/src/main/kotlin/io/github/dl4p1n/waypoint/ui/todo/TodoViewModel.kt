@@ -8,6 +8,8 @@ import io.github.dl4p1n.waypoint.core.Feedback
 import io.github.dl4p1n.waypoint.core.Waiting
 import io.github.dl4p1n.waypoint.core.WaitingOn
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
+import io.github.dl4p1n.waypoint.core.calendar.EventType
+import io.github.dl4p1n.waypoint.data.calendar.ScheduleReply
 import io.github.dl4p1n.waypoint.data.extras.DoseRepository
 import io.github.dl4p1n.waypoint.data.extras.FeedbackRepository
 import io.github.dl4p1n.waypoint.data.extras.WaitingRepository
@@ -125,10 +127,32 @@ data class TodoUiState(
 class UiMessage(val text: String, val undo: (suspend () -> Unit)? = null) {
   val id: Long = ids.incrementAndGet()
 
+  /** A second action on the bar, such as a correction's "Also for 2 like it". */
+  var also: UiAlso? = null
+    private set
+
+  fun withAlso(also: UiAlso?) = apply { this.also = also }
+
   private companion object {
     val ids = AtomicLong()
   }
 }
+
+/** A second action on the bar, such as a correction's "Also for 2 like it", which says what it did in a message of its own. */
+class UiAlso(val label: String, val run: suspend () -> UiMessage?)
+
+/** A schedule reply as the bar shows it. */
+fun ScheduleReply.toUi(): UiMessage = UiMessage(text, undo).withAlso(also?.let { a -> UiAlso(a.label) { a.run().takeIf { it.ok }?.toUi() } })
+
+/**
+ * What To do and Week do with calendar events (docs/general-calendar-plan.md 2.5 and 3.4): the typed items that
+ * stand in for one, What is this? and Hide this series, and Not the same.
+ */
+class CalendarHooks(
+  val matchedItems: Flow<Set<Long>>,
+  val correct: suspend (occurrenceId: Long, type: EventType?) -> ScheduleReply,
+  val notTheSame: suspend (itemId: Long, title: String) -> ScheduleReply?,
+)
 
 /** Where every screen's messages go, so the one bar on To do shows them, such as after saving on the edit screen. */
 class MessageBus {
@@ -168,7 +192,11 @@ class TodoViewModel(
   private val calendarRows: Flow<List<Item>> = flowOf(emptyList()),
   private val calendarDone: suspend (occurrenceId: Long, done: Boolean) -> Unit = { _, _ -> },
   private val extras: TodoExtras? = null,
+  private val calendar: CalendarHooks? = null,
 ) : ViewModel() {
+  /** Typed items that show for a calendar event too, whose menu has Not the same. */
+  val matchedItems: StateFlow<Set<Long>> = calendar?.matchedItems?.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet()) ?: MutableStateFlow(emptySet())
+
   /** The user's lists' names, so "add sunscreen to packing" can go on Packing. */
   private val listNames: StateFlow<List<String>>? = lists?.observeNames()?.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -267,6 +295,22 @@ class TodoViewModel(
     local.update { if (it.bar?.id == message.id) it.copy(bar = null) else it }
     if (undo != null) viewModelScope.launch { undo() }
   }
+
+  /** The bar's second action: the bar goes, and what it did shows in its place. */
+  fun runAlso(message: UiMessage) {
+    val also = message.also ?: return
+    local.update { if (it.bar?.id == message.id) it.copy(bar = null) else it }
+    viewModelScope.launch { also.run()?.let(::say) }
+  }
+
+  // Calendar events.
+
+  /** What is this?: the whole series is [type] from now on, or hidden when [type] is null. */
+  fun correct(occurrenceId: Long, type: EventType?) =
+    viewModelScope.launch { calendar?.correct?.invoke(occurrenceId, type)?.takeIf { it.ok }?.let { say(it.toUi()) } }
+
+  /** Not the same: the typed item and the calendar event it matched show on their own, for good. */
+  fun notTheSame(item: Item) = viewModelScope.launch { calendar?.notTheSame?.invoke(item.id, item.title)?.let { say(it.toUi()) } }
 
   /** The bar's ✕. */
   fun closeBar() = local.update { it.copy(bar = null) }

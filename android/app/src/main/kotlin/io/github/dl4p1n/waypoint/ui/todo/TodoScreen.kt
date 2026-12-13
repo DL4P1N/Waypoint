@@ -95,6 +95,13 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 /** Test tags, so UI tests find controls the way TalkBack does, by what they are. */
 object TodoTags {
   const val LIST = "todo-list"
+  const val WHAT_IS_THIS = "calendar-what-is-this"
+  const val HIDE_SERIES = "calendar-hide-series"
+  const val NOT_THE_SAME = "calendar-not-the-same"
+
+  /** A type in What is this?. */
+  fun type(type: io.github.dl4p1n.waypoint.core.calendar.EventType) = "calendar-type-${type.name}"
+
   const val TOP_DATE = "todo-date"
   const val CAPTURE = "quick-capture"
   const val CAPTURE_SEND = "quick-capture-send"
@@ -154,6 +161,7 @@ fun TodoRoute(
     rows = RowCallbacks(viewModel::toggleDone, viewModel::tapRow, viewModel::longPressRow, menu ?: { ItemMenu(it, viewModel, onEdit = onOpen) }),
     onHideDone = viewModel::setHideDone,
     onUndo = viewModel::undo,
+    onAlso = viewModel::runAlso,
     onCloseBar = viewModel::closeBar,
     header = {
       Column {
@@ -181,6 +189,7 @@ fun TodoScreen(
   rows: RowCallbacks,
   onHideDone: (Boolean) -> Unit,
   onUndo: (UiMessage) -> Unit = {},
+  onAlso: (UiMessage) -> Unit = {},
   onCloseBar: () -> Unit = {},
   header: @Composable () -> Unit = {},
   selectionBar: @Composable () -> Unit = {},
@@ -198,7 +207,14 @@ fun TodoScreen(
     Column(Modifier.fillMaxSize().padding(padding)) {
       // The PC's Undo bar sits at the top of the page and stays until the next change or its ✕, with no timer.
       state.bar?.let { message ->
-        UndoBar(message = message.text, action = if (message.undo != null) "Undo" else null, onAction = { onUndo(message) }, onClose = onCloseBar)
+        UndoBar(
+          message = message.text,
+          action = if (message.undo != null) "Undo" else null,
+          onAction = { onUndo(message) },
+          onClose = onCloseBar,
+          second = message.also?.label,
+          onSecond = { onAlso(message) },
+        )
       }
       if (state.selection.picking) selectionBar()
       LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(TodoTags.LIST), contentPadding = PaddingValues(bottom = 24.dp)) {

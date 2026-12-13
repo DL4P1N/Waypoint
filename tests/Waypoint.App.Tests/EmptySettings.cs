@@ -38,10 +38,6 @@ internal sealed class EmptySettings : ISettingsData
 
     public string? SetBedtimeChoices(BedtimeChoices choices) => NotSaved;
 
-    public ClassesForm GetClasses() => new(null, null, []);
-
-    public string SaveClasses(ClassesForm form) => NotSaved;
-
     public OpReply SetWeeklyHours(IReadOnlyList<string> days, string? hours) => new(NotSaved);
 
     public OpReply RemoveWeeklyHours(IReadOnlyList<string> days) => new(NotSaved);
@@ -77,4 +73,30 @@ internal sealed class EmptySettings : ISettingsData
     public AlertEmailForm GetAlertEmail() => new(null);
 
     public string SaveAlertEmail(AlertEmailForm form) => NotSaved;
+
+    public IReadOnlyList<ClassMeeting> GetRegularSchedule() => [];
+
+    public ScheduleReply SaveRegularEntry(ClassMeeting entry) => new(NotSaved, false);
+
+    public ScheduleReply RemoveRegularEntry(long id) => new(NotSaved, false);
+
+    public ScheduleReply RestoreRegularEntry(long id) => new(NotSaved, false);
+
+    public CalendarOptions? GetCalendarOptions(long id) => null;
+
+    public ScheduleReply SetCalendarOptions(long id, CalendarOptions options) => new(NotSaved, false);
+
+    public IReadOnlyList<UnsureSeries> GetUnsureSeries() => [];
+
+    public IReadOnlyList<HiddenSeries> GetHiddenSeries() => [];
+
+    public ScheduleReply ShowSeriesAgain(long ruleId) => new(NotSaved, false);
+
+    public TypeCorrection? CorrectSeries(long eventId, EventType? type, bool hide) => null;
+
+    public TypeCorrection CorrectLikeIt(TypeCorrection series) => series;
+
+    public void UndoCorrection(TypeCorrection correction)
+    {
+    }
 }

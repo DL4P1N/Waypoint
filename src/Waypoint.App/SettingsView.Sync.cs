@@ -16,7 +16,6 @@ namespace Waypoint.App;
 public partial class SettingsView
 {
     private PcSync? _sync;
-    private Func<ClassSchedule> _classesInUse = ClassSchedule.Empty;
     private bool _syncNameEdited;
 
     /// <summary>A phone's row: its name and when it last synced, a note when something needs saying, and Remove.</summary>
@@ -41,14 +40,10 @@ public partial class SettingsView
     internal Func<bool> ConfirmSyncStartOver { get; set; } = () => NoteConfirmWindow.Ask(
         Application.Current?.MainWindow, "Start over", SyncWords.StartOverQuestion, SyncWords.StartOverDetail, "Start over", "Cancel");
 
-    /// <summary>
-    /// The page shows sync from this. <paramref name="classesInUse"/> gives the running classes, which are written
-    /// into preferences when sync is turned on, with the file's bedtime.
-    /// </summary>
-    internal void ConnectSync(PcSync sync, Func<ClassSchedule> classesInUse)
+    /// <summary>The page shows sync from this. The file's bedtime is written into preferences when sync is turned on.</summary>
+    internal void ConnectSync(PcSync sync)
     {
         _sync = sync;
-        _classesInUse = classesInUse;
         sync.Changed += ShowSync;
         sync.Paired += _ => ShowSync();
         ShowSync();
@@ -111,11 +106,10 @@ public partial class SettingsView
             SyncPair.IsEnabled = false;
             ShowSyncNote(SyncWords.GettingReady);
             var name = PcSync.CleanName(SyncName.Text) ?? PcSync.DefaultName;
-            var classes = _classesInUse();
             var bedtime = _fileBedtime;
             try
             {
-                await Task.Run(() => sync.TurnOn(name, classes, bedtime));
+                await Task.Run(() => sync.TurnOn(name, bedtime));
             }
             catch (Exception exception) when (exception is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException
                 or Microsoft.Data.Sqlite.SqliteException or System.Security.Cryptography.CryptographicException)

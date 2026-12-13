@@ -9,6 +9,17 @@ event once (2.4, 2.5), reminders by type (2.7), and Settings → Schedule's cale
 refresh now). Still to come: P4 commitments on the PC, P5's per-calendar settings, "What is this?" and Check these, the
 `regular_schedule` table on the PC and the class import, and P6.
 
+Status (2026-12-10, later): on both the PC and the phone, each calendar has its own Usually, Minutes to get there,
+Reminders and Time to leave (2.4); calendar rows on To do and Week have "What is this?", Hide this series, Also for N
+like it and, on matched rows, Not the same (3.4, 2.5); Settings → Schedule has Check these and Hidden. Corrections are
+`calendar_type_rules`, which now syncs both ways and is applied straight away and on every read on each device. The
+phone has reminders by type (2.7). The PC has its own `regular_schedule` table, which syncs, and moved its classes
+into it once (4.3 steps 5 and 6, with a `-before-schedule` copy, one write, the `regular_schedule_migration`
+preference); class filters are now Group filters. Bedtime, Time to leave, Week, the briefing and the top bar read the
+regular schedule, and calendar classes and exams with Time to leave on get leave alerts on the PC. Left for later:
+"Remind me before" (the `remind_before` column syncs but nothing sets it), nesting course filters under their calendar,
+same-event-in-two-calendars on the phone, and the rest of P4 (calendar commitments in bedtime and the next-action card).
+
 Today Waypoint assumes its user is a student: a class schedule with term dates, one Canvas-style feed whose events are all treated as assignments, "Time to leave" for classes, a "School" color mark, and an AI sorter that is told it works for "a student". This plan makes the frame general:
 
 - **Calendar links.** Any number of calendar subscription links, each with a name, from Google, Outlook, iCloud, Canvas, a work rota app or any `.ics` / `webcal://` link.

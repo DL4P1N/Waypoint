@@ -33,7 +33,11 @@ data class TodoFilterEntity(
   /** When this row last changed, in UTC. Leave it "" and the database stamps it; see Sync. */
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
 ) : Synced {
-  fun toFilter() = TodoFilter(id, name, FilterSource.valueOf(source), position)
+  /**
+   * The filter, or null when its source is one this phone doesn't know, such as the PC's Class or Group filters: those
+   * are left out rather than stopping the whole list.
+   */
+  fun toFilter(): TodoFilter? = FilterSource.entries.firstOrNull { it.name == source }?.let { TodoFilter(id, name, it, position) }
 }
 
 @Dao
@@ -60,7 +64,7 @@ class FilterRepository(private val db: WaypointDatabase, private val clock: Now)
   private val filters = db.todoFilters()
 
   /** The filters in order: Personal, then the user's own. */
-  fun observe(): Flow<List<TodoFilter>> = filters.observeActive().map { list -> TodoFilters.ordered(list.map { it.toFilter() }) }
+  fun observe(): Flow<List<TodoFilter>> = filters.observeActive().map { list -> TodoFilters.ordered(list.mapNotNull { it.toFilter() }) }
 
   /** Makes Personal if it isn't there yet. */
   suspend fun ensurePersonal() {
@@ -75,7 +79,7 @@ class FilterRepository(private val db: WaypointDatabase, private val clock: Now)
   suspend fun create(name: String): FilterMade =
     db.withTransaction {
       val active = filters.active()
-      TodoFilters.problem(name, active.map { it.toFilter() })?.let { return@withTransaction FilterMade(null, it) }
+      TodoFilters.problem(name, active.mapNotNull { it.toFilter() })?.let { return@withTransaction FilterMade(null, it) }
       val position = (active.maxOfOrNull { it.position } ?: 0) + 1
       val id = filters.insert(TodoFilterEntity(name = name.trim(), source = FilterSource.Custom.name, position = position))
       FilterMade(TodoFilter(id, name.trim(), FilterSource.Custom, position))

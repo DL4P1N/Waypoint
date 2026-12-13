@@ -1,7 +1,9 @@
 <UserControl x:Class="Waypoint.App.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:Waypoint.App">
+             xmlns:local="clr-namespace:Waypoint.App"
+             xmlns:schedule="clr-namespace:Waypoint.Core.Schedule;assembly=Waypoint.Core"
+             xmlns:calendar="clr-namespace:Waypoint.Core.Calendar;assembly=Waypoint.Core">
     <UserControl.Resources>
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="Margin" Value="0,26,0,10" />
@@ -40,47 +42,120 @@
             </DockPanel>
         </DataTemplate>
         <DataTemplate x:Key="CalendarRowTemplate">
-            <DockPanel Margin="0,0,0,8">
-                <Button DockPanel.Dock="Right"
-                        Style="{StaticResource SmallButton}"
-                        Content="×"
-                        ToolTip="{Binding RemoveLabel}"
-                        AutomationProperties.Name="{Binding RemoveLabel}"
-                        Click="OnCalendarRemoved" />
-                <Button DockPanel.Dock="Right"
-                        Style="{StaticResource SmallButton}"
-                        Content="Refresh now"
-                        ToolTip="{Binding RefreshLabel}"
-                        AutomationProperties.Name="{Binding RefreshLabel}"
-                        IsEnabled="{Binding HasLink}"
-                        Click="OnCalendarRefreshed" />
-                <Button DockPanel.Dock="Right"
-                        Style="{StaticResource SmallButton}"
-                        Content="Rename"
-                        ToolTip="{Binding RenameLabel}"
-                        AutomationProperties.Name="{Binding RenameLabel}"
-                        Click="OnCalendarRenameStarted" />
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Line}" TextWrapping="Wrap" Text="{Binding Name}" />
-                    <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="{Binding Detail}" />
+            <StackPanel Margin="0,0,0,8">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right"
+                            Style="{StaticResource SmallButton}"
+                            Content="×"
+                            ToolTip="{Binding RemoveLabel}"
+                            AutomationProperties.Name="{Binding RemoveLabel}"
+                            Click="OnCalendarRemoved" />
+                    <Button DockPanel.Dock="Right"
+                            Style="{StaticResource SmallButton}"
+                            Content="Refresh now"
+                            ToolTip="{Binding RefreshLabel}"
+                            AutomationProperties.Name="{Binding RefreshLabel}"
+                            IsEnabled="{Binding HasLink}"
+                            Click="OnCalendarRefreshed" />
+                    <Button DockPanel.Dock="Right"
+                            Style="{StaticResource SmallButton}"
+                            Content="Rename"
+                            ToolTip="{Binding RenameLabel}"
+                            AutomationProperties.Name="{Binding RenameLabel}"
+                            Click="OnCalendarRenameStarted" />
+                    <Button DockPanel.Dock="Right"
+                            Style="{StaticResource SmallButton}"
+                            Content="Options"
+                            ToolTip="{Binding OptionsLabel}"
+                            AutomationProperties.Name="{Binding OptionsLabel}"
+                            Click="OnCalendarOptionsOpened" />
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Line}" TextWrapping="Wrap" Text="{Binding Name}" />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="{Binding Detail}" />
+                    </StackPanel>
+                </DockPanel>
+                <!-- The calendar's own options, under its row while they're open. -->
+                <StackPanel Margin="16,4,0,4" Visibility="{Binding OptionsVisibility}">
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static calendar:CorrectionWords.Usually}" />
+                    <ListBox Style="{StaticResource ChoiceList}"
+                             ItemTemplate="{StaticResource ChoiceTemplate}"
+                             ItemsSource="{Binding Options.Choices}"
+                             SelectedIndex="{Binding Options.Usually, Mode=TwoWay}"
+                             AutomationProperties.Name="{Binding UsuallyLabel}" />
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="96" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Line}" Text="{x:Static calendar:CorrectionWords.Travel}" />
+                        <TextBox Grid.Column="1"
+                                 Style="{StaticResource FieldBox}"
+                                 Tag="0"
+                                 Text="{Binding Options.Travel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="{Binding TravelLabel}" />
+                    </Grid>
+                    <CheckBox Margin="0,8,0,0" IsChecked="{Binding Options.Reminders, Mode=TwoWay}" AutomationProperties.Name="{Binding RemindersLabel}">
+                        <TextBlock Text="{x:Static calendar:CorrectionWords.Reminders}" />
+                    </CheckBox>
+                    <CheckBox Margin="0,6,0,0" IsChecked="{Binding Options.Leave, Mode=TwoWay}" AutomationProperties.Name="{Binding LeaveLabel}">
+                        <TextBlock Text="{x:Static calendar:CorrectionWords.Leave}" />
+                    </CheckBox>
+                    <TextBlock Style="{StaticResource Note}" Text="{x:Static calendar:CorrectionWords.OptionsNote}" />
+                    <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                        <Button Padding="14,6" Content="Save" AutomationProperties.Name="{Binding SaveLabel}" Click="OnCalendarOptionsSaved" />
+                        <Button Margin="8,0,0,0" Padding="14,6" Content="Cancel" AutomationProperties.Name="{Binding CloseLabel}" Click="OnCalendarOptionsClosed" />
+                    </StackPanel>
                 </StackPanel>
-            </DockPanel>
+            </StackPanel>
         </DataTemplate>
-        <DataTemplate x:Key="ClassRowTemplate">
+        <DataTemplate x:Key="CheckChoiceTemplate">
+            <Button Margin="0,4,6,0"
+                    Style="{StaticResource SmallButton}"
+                    Content="{Binding Label}"
+                    FontWeight="{Binding Weight}"
+                    AutomationProperties.Name="{Binding Name}"
+                    Click="OnCheckPicked" />
+        </DataTemplate>
+        <DataTemplate x:Key="CheckRowTemplate">
+            <StackPanel Margin="0,6,0,6">
+                <TextBlock Style="{StaticResource Line}" TextWrapping="Wrap" Text="{Binding Line}" />
+                <ItemsControl ItemsSource="{Binding Choices}" ItemTemplate="{StaticResource CheckChoiceTemplate}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="HiddenRowTemplate">
             <DockPanel Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right"
                         Style="{StaticResource SmallButton}"
-                        Content="×"
-                        ToolTip="{Binding RemoveLabel}"
-                        AutomationProperties.Name="{Binding RemoveLabel}"
-                        Click="OnClassRemoved" />
+                        Content="{x:Static calendar:CorrectionWords.ShowAgain}"
+                        AutomationProperties.Name="{Binding ShowLabel}"
+                        Click="OnShowAgain" />
+                <TextBlock Style="{StaticResource Line}" TextWrapping="Wrap" Text="{Binding Line}" />
+            </DockPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EntryRowTemplate">
+            <DockPanel Margin="0,0,0,6">
+                <Button DockPanel.Dock="Right"
+                        Style="{StaticResource SmallButton}"
+                        Content="Delete"
+                        ToolTip="{Binding DeleteLabel}"
+                        AutomationProperties.Name="{Binding DeleteLabel}"
+                        Click="OnEntryDeleted" />
                 <Button DockPanel.Dock="Right"
                         Style="{StaticResource SmallButton}"
                         Content="Edit"
                         ToolTip="{Binding EditLabel}"
                         AutomationProperties.Name="{Binding EditLabel}"
-                        Click="OnClassEdited" />
-                <TextBlock Style="{StaticResource Line}" TextWrapping="Wrap" Text="{Binding Label}" />
+                        Click="OnEntryEdited" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Line}" TextWrapping="Wrap" Text="{Binding Label}" />
+                    <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="{Binding Detail}" />
+                </StackPanel>
             </DockPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -186,11 +261,78 @@
                     </StackPanel>
 
                     <StackPanel x:Name="ClassesSection" Visibility="Collapsed">
+                        <!-- Regular schedule -->
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static schedule:RegularSchedule.Title}" />
+                        <local:UndoBar x:Name="ScheduleBar" Margin="0,0,0,10" />
+                        <TextBlock x:Name="NoEntries" Style="{StaticResource Note}" Margin="0,0,0,6" Text="{x:Static schedule:RegularSchedule.Empty}" />
+                        <ItemsControl x:Name="EntryRows" ItemTemplate="{StaticResource EntryRowTemplate}" />
+
+                        <TextBlock x:Name="EntryFormTitle" Style="{StaticResource FieldLabel}" Margin="0,14,0,6" Text="{x:Static schedule:RegularSchedule.AddTitle}" />
+                        <TextBox x:Name="EntryName" Style="{StaticResource FieldBox}" Tag="{x:Static schedule:RegularSchedule.NameHint}" AutomationProperties.Name="Name" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static schedule:RegularSchedule.Type}" />
+                        <ListBox x:Name="EntryType"
+                                 Style="{StaticResource ChoiceList}"
+                                 ItemTemplate="{StaticResource ChoiceTemplate}"
+                                 AutomationProperties.Name="Type"
+                                 SelectionChanged="OnEntryTypePicked" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static schedule:RegularSchedule.Days}" />
+                        <ListBox x:Name="EntryDays"
+                                 Style="{StaticResource ChoiceList}"
+                                 SelectionMode="Multiple"
+                                 ItemTemplate="{StaticResource ChoiceTemplate}"
+                                 AutomationProperties.Name="Days" />
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="EntryStart" Style="{StaticResource FieldBox}" Tag="Starts, or 9-10:15" AutomationProperties.Name="Starts" />
+                            <TextBox x:Name="EntryEnd" Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource FieldBox}" Tag="Ends" AutomationProperties.Name="Ends" />
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="EntryPlace" Style="{StaticResource FieldBox}" Tag="{x:Static schedule:RegularSchedule.PlaceHint}" AutomationProperties.Name="Place" />
+                            <TextBox x:Name="EntryTravel" Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource FieldBox}" Tag="{x:Static schedule:RegularSchedule.TravelHint}" AutomationProperties.Name="Minutes to get there" />
+                        </Grid>
+                        <CheckBox x:Name="EntryLeave" Margin="0,10,0,0" AutomationProperties.Name="{x:Static schedule:RegularSchedule.Leave}">
+                            <TextBlock Text="{x:Static schedule:RegularSchedule.Leave}" />
+                        </CheckBox>
+                        <TextBlock x:Name="EntryWorkNote" Style="{StaticResource Note}" Visibility="Collapsed" Text="{x:Static schedule:RegularSchedule.WorkNote}" />
+                        <CheckBox x:Name="EntryPlanNight" Margin="0,8,0,0" AutomationProperties.Name="{x:Static schedule:RegularSchedule.PlanNight}">
+                            <TextBlock Text="{x:Static schedule:RegularSchedule.PlanNight}" />
+                        </CheckBox>
+
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static schedule:RegularSchedule.Term}" />
+                        <WrapPanel>
+                            <Button x:Name="EntryFirstButton" Margin="0,0,8,4" Padding="12,6" BorderBrush="{DynamicResource Rule}" AutomationProperties.Name="{x:Static schedule:RegularSchedule.FirstDay}" Click="OnEntryFirstDayClicked" />
+                            <Button x:Name="EntryLastButton" Margin="0,0,8,4" Padding="12,6" BorderBrush="{DynamicResource Rule}" AutomationProperties.Name="{x:Static schedule:RegularSchedule.LastDay}" Click="OnEntryLastDayClicked" />
+                            <Button x:Name="EntryClearDays" Margin="0,0,0,4" Style="{StaticResource LinkButton}" Content="Clear the first and last day" Visibility="Collapsed" Click="OnEntryDaysCleared" />
+                        </WrapPanel>
+
+                        <StackPanel Margin="0,10,0,0" Orientation="Horizontal">
+                            <Button Padding="14,6" Content="Save" AutomationProperties.Name="Save to your schedule" Click="OnEntrySaved" />
+                            <Button x:Name="EntryEditCancel" Margin="8,0,0,0" Padding="14,6" Content="Cancel" AutomationProperties.Name="Stop changing this" Visibility="Collapsed" Click="OnEntryEditCancelled" />
+                        </StackPanel>
+                        <TextBlock x:Name="EntryStatus" Style="{StaticResource Note}" Visibility="Collapsed" />
+                        <TextBlock Style="{StaticResource Note}" Text="{x:Static schedule:RegularSchedule.Note}" />
+
                         <!-- Calendar links -->
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Calendar links" />
                         <local:UndoBar x:Name="CalendarBar" Margin="0,0,0,10" />
                         <TextBlock x:Name="NoCalendars" Style="{StaticResource Note}" Margin="0,0,0,6" Text="No calendar links yet." />
                         <ItemsControl x:Name="CalendarRows" ItemTemplate="{StaticResource CalendarRowTemplate}" />
+                        <StackPanel x:Name="CheckThesePart" Visibility="Collapsed">
+                            <TextBlock x:Name="CheckTheseTitle" Style="{StaticResource FieldLabel}" Margin="0,14,0,0" />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,4" Text="{x:Static calendar:CorrectionWords.CheckTheseNote}" />
+                            <ItemsControl x:Name="CheckRows" ItemTemplate="{StaticResource CheckRowTemplate}" />
+                        </StackPanel>
+                        <StackPanel x:Name="HiddenPart" Visibility="Collapsed">
+                            <TextBlock Style="{StaticResource FieldLabel}" Margin="0,14,0,6" Text="{x:Static calendar:CorrectionWords.Hidden}" />
+                            <ItemsControl x:Name="HiddenRows" ItemTemplate="{StaticResource HiddenRowTemplate}" />
+                        </StackPanel>
                         <StackPanel x:Name="CalendarRenameRow" Visibility="Collapsed">
                             <TextBlock x:Name="CalendarRenameLabel" Style="{StaticResource FieldLabel}" Text="New name" />
                             <Grid>
@@ -219,51 +361,6 @@
                         <TextBlock x:Name="CalendarStatus" Style="{StaticResource Note}" Visibility="Collapsed" />
                         <TextBlock Style="{StaticResource Note}"
                                    Text="A link is read straight away, then every hour. Waypoint shows only its host, never the link itself, and it stays on this PC." />
-
-                        <!-- Classes -->
-                        <TextBlock Style="{StaticResource SectionTitle}" Text="Classes" />
-                        <local:UndoBar x:Name="ClassesBar" Margin="0,0,0,10" />
-                        <TextBlock x:Name="NoClasses" Style="{StaticResource Note}" Margin="0,0,0,6" Text="No classes yet." />
-                        <ItemsControl x:Name="ClassRows" ItemTemplate="{StaticResource ClassRowTemplate}" />
-
-                        <TextBlock x:Name="ClassFormTitle" Style="{StaticResource FieldLabel}" Text="Add a class" />
-                        <TextBox x:Name="ClassName" Style="{StaticResource FieldBox}" Tag="Name, like CS 101" AutomationProperties.Name="Class name" />
-                        <ListBox x:Name="ClassDays"
-                                 Margin="0,8,0,0"
-                                 Style="{StaticResource ChoiceList}"
-                                 SelectionMode="Multiple"
-                                 ItemTemplate="{StaticResource ChoiceTemplate}"
-                                 AutomationProperties.Name="Class days" />
-                        <Grid Margin="0,4,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="ClassStart" Style="{StaticResource FieldBox}" Tag="Starts, or 9-10:15" AutomationProperties.Name="Class start" />
-                            <TextBox x:Name="ClassEnd" Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource FieldBox}" Tag="Ends" AutomationProperties.Name="Class end" />
-                        </Grid>
-                        <Grid Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="ClassPlace" Style="{StaticResource FieldBox}" Tag="Place (optional)" AutomationProperties.Name="Class place" />
-                            <TextBox x:Name="ClassTravel" Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource FieldBox}" Tag="Minutes to get there" AutomationProperties.Name="Minutes to get to class" />
-                        </Grid>
-
-                        <TextBlock Style="{StaticResource FieldLabel}" Text="The term's first and last day" />
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="TermStartButton" Padding="12,6" BorderBrush="{DynamicResource Rule}" AutomationProperties.Name="Term's first day" Click="OnTermStartClicked" />
-                            <Button x:Name="TermEndButton" Margin="8,0,0,0" Padding="12,6" BorderBrush="{DynamicResource Rule}" AutomationProperties.Name="Term's last day" Click="OnTermEndClicked" />
-                        </StackPanel>
-
-                        <StackPanel Margin="0,10,0,0" Orientation="Horizontal">
-                            <Button Padding="14,6" Content="Save" AutomationProperties.Name="Save classes" Click="OnClassesSaved" />
-                            <Button x:Name="ClassEditCancel" Margin="8,0,0,0" Padding="14,6" Content="Cancel" AutomationProperties.Name="Stop editing this class" Visibility="Collapsed" Click="OnClassEditCancelled" />
-                        </StackPanel>
-                        <TextBlock x:Name="ClassesStatus" Style="{StaticResource Note}" Visibility="Collapsed" />
-                        <TextBlock Style="{StaticResource Note}"
-                                   Text="Save keeps the class typed above, if there is one, and the term's days. Time to leave comes before each class, earlier by the minutes to get there, and changes are used straight away." />
                     </StackPanel>
 
                     <StackPanel x:Name="BedtimeSection" Visibility="Collapsed">

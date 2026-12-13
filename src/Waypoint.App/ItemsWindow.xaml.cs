@@ -211,6 +211,7 @@ public partial class ItemsWindow : Window
     public void ConnectSettings(ISettingsData settings, BedtimeSchedule? bedtime, BedtimeSettings fileBedtime, Func<IReadOnlyList<ConnectionStatus>> connections)
     {
         TodayPage.Bedtime = bedtime;
+        TodayPage.Corrections = settings;
         if (_localSessions)
         {
             // Tonight's card checks steps against the running schedule.
@@ -227,8 +228,7 @@ public partial class ItemsWindow : Window
     public void ConnectBankSync(Waypoint.Core.Budget.Teller.TellerSync? sync) => SettingsPage.ConnectBankSync(sync);
 
     /// <summary>Settings, Sync: this PC's sync with a phone.</summary>
-    internal void ConnectSync(PcSync sync, Func<Waypoint.Core.Schedule.ClassSchedule> classesInUse) =>
-        SettingsPage.ConnectSync(sync, classesInUse);
+    internal void ConnectSync(PcSync sync) => SettingsPage.ConnectSync(sync);
 
     /// <summary>Settings, AI: this PC's setup.</summary>
     public void ConnectAi(Waypoint.Core.Ai.AiSetup setup) => SettingsPage.ConnectAi(setup);

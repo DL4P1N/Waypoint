@@ -26,7 +26,7 @@ public sealed class ClassStartOffer(ClassSchedule? schedule)
         }
 
         var due = schedule.GetClasses(DateOnly.FromDateTime(now))
-            .FirstOrDefault(occurrence => now >= occurrence.Start && now < occurrence.Start + Window && !_offered.Contains(occurrence));
+            .FirstOrDefault(occurrence => occurrence.Meeting.Type == Calendar.EventType.Class && now >= occurrence.Start && now < occurrence.Start + Window && !_offered.Contains(occurrence));
         if (due is not null)
         {
             _offered.Add(due);

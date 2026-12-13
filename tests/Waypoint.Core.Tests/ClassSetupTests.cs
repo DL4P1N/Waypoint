@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Background;
+using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Email;
@@ -7,7 +8,7 @@ using Waypoint.Core.Schedule;
 
 namespace Waypoint.Core.Tests;
 
-/// <summary>Classes saved on the Settings page, laid over the ones in settings.json and used without a restart.</summary>
+/// <summary>The regular schedule: the classes of settings.json and the Settings page move into it once, and entries saved there are used without a restart.</summary>
 public sealed class ClassSetupTests : IDisposable
 {
     private static readonly ClassMeeting FileClass = new("CS 220", "Room 1", [DayOfWeek.Tuesday, DayOfWeek.Thursday], new TimeOnly(9, 0), new TimeOnly(10, 20), 10);
@@ -97,16 +98,21 @@ public sealed class ClassSetupTests : IDisposable
             ConnectGateway: false));
 
     [Fact]
-    public void With_nothing_saved_the_files_classes_are_used()
+    public void The_files_classes_move_into_the_regular_schedule_on_first_start()
     {
         var worker = Worker(FileSchedule);
 
-        Assert.Equal([FileClass], worker.Schedule.Meetings);
-        var form = worker.GetClasses();
-        Assert.False(form.SavedHere);
-        Assert.Equal(new DateOnly(2026, 9, 14), form.TermStart);
-        Assert.Equal(new DateOnly(2026, 12, 18), form.TermEnd);
+        var entry = Assert.Single(worker.GetRegularSchedule());
+        Assert.Equal("CS 220", entry.Course);
+        Assert.Equal(EventType.Class, entry.Type);
+        Assert.Equal(new DateOnly(2026, 9, 14), entry.StartsOn);
+        Assert.Equal(new DateOnly(2026, 12, 18), entry.EndsOn);
+        Assert.Equal([new DateOnly(2026, 10, 16)], entry.SkipDates!);
         Assert.Equal(["CS 220"], _database.ScheduleCourses);
+        Assert.Equal(20, worker.Schedule.FirstWarningMinutes);
+        Assert.Empty(worker.Schedule.GetClasses(new DateOnly(2026, 10, 16)));
+        Assert.Single(worker.Schedule.GetClasses(new DateOnly(2026, 10, 15)));
+        Assert.Empty(worker.Schedule.GetClasses(new DateOnly(2026, 12, 22)));
     }
 
     [Fact]
@@ -116,65 +122,64 @@ public sealed class ClassSetupTests : IDisposable
 
         Assert.Empty(worker.Schedule.Meetings);
         Assert.Null(worker.Schedule.GetNextClass(new DateTime(2026, 11, 10, 8, 0, 0)));
-        Assert.Equal(new ClassesForm(null, null, worker.Schedule.Meetings, false), worker.GetClasses());
+        Assert.Empty(worker.GetRegularSchedule());
     }
 
     [Fact]
-    public void Saved_classes_are_used_in_place_straight_away_and_after_a_restart()
+    public void Saved_entries_are_used_in_place_straight_away_and_after_a_restart()
     {
         var host = new CountingHost();
         var worker = Worker(FileSchedule, host);
         var running = worker.Schedule;
 
-        var reply = worker.SaveClasses(new ClassesForm(null, new DateOnly(2026, 12, 18), [FileClass, PageClass]));
+        var reply = worker.SaveRegularEntry(PageClass);
 
-        Assert.Equal("Saved. Waypoint uses these 2 classes straight away.", reply);
+        Assert.True(reply.Ok);
+        Assert.Equal("Saved. Waypoint uses these 2 straight away.", reply.Text);
         Assert.Same(running, worker.Schedule);
         Assert.Equal(["CS 220", "MATH 140"], running.Meetings.Select(meeting => meeting.Course));
-        Assert.Equal(new DateOnly(2026, 9, 14), running.TermStart);
-        Assert.Equal(new DateOnly(2026, 12, 18), running.TermEnd);
-        Assert.Equal([new DateOnly(2026, 10, 16)], running.NoClassDates);
-        Assert.Equal(20, running.FirstWarningMinutes);
         Assert.Equal(new DateTime(2026, 11, 11, 13, 0, 0), running.GetNextClass(new DateTime(2026, 11, 10, 12, 0, 0))!.Start);
         Assert.Contains("MATH 140", _database.ScheduleCourses);
         Assert.Equal(1, host.Changes);
 
         var restarted = Worker(FileSchedule);
         Assert.Equal(["CS 220", "MATH 140"], restarted.Schedule.Meetings.Select(meeting => meeting.Course));
-        Assert.True(restarted.GetClasses().SavedHere);
     }
 
     [Fact]
-    public void Removing_every_class_on_the_page_keeps_them_removed_over_the_file()
+    public void Deleting_an_entry_keeps_it_gone_over_the_file_and_undo_brings_it_back()
     {
         var worker = Worker(FileSchedule);
+        var id = Assert.Single(worker.GetRegularSchedule()).Id;
 
-        Assert.Equal("Saved. There are no classes now.", worker.SaveClasses(new ClassesForm(null, null, [])));
-
+        Assert.Equal("Deleted CS 220", worker.RemoveRegularEntry(id).Text);
         Assert.Empty(worker.Schedule.Meetings);
         Assert.Empty(Worker(FileSchedule).Schedule.Meetings);
+
+        Assert.True(worker.RestoreRegularEntry(id).Ok);
+        Assert.Single(worker.Schedule.Meetings);
     }
 
     [Fact]
-    public void A_class_with_no_term_dates_runs_until_some_are_set()
+    public void A_shift_is_not_a_group_and_never_gets_time_to_leave()
     {
         var worker = Worker(null);
 
-        worker.SaveClasses(new ClassesForm(null, null, [PageClass]));
+        worker.SaveRegularEntry(new ClassMeeting("Front desk", "", [DayOfWeek.Saturday], new TimeOnly(16, 0), new TimeOnly(22, 0), 20, EventType.Shift));
 
-        Assert.Equal(new DateTime(2026, 11, 11, 13, 0, 0), worker.Schedule.GetNextClass(new DateTime(2026, 11, 10, 12, 0, 0))!.Start);
-        Assert.Single(worker.Schedule.GetClasses(new DateOnly(2027, 3, 1)));
-        var form = worker.GetClasses();
-        Assert.Null(form.TermStart);
-        Assert.Null(form.TermEnd);
+        var shift = Assert.Single(worker.GetRegularSchedule());
+        Assert.False(shift.LeaveAlerts);
+        Assert.Empty(_database.ScheduleCourses);
+        Assert.Null(worker.Schedule.GetNextClass(new DateTime(2026, 11, 10, 12, 0, 0), meeting => meeting.GetsLeaveAlerts));
     }
 
     [Theory]
-    [InlineData("", "Give the class a name, like CS 101.")]
-    [InlineData("no days", "Pick the days no days meets.")]
+    [InlineData("", "Give it a name, like CS 101 or Soccer practice.")]
+    [InlineData("no days", "Pick the days no days happens.")]
     [InlineData("backwards", "backwards has to end after it starts.")]
     [InlineData("far", "Minutes to get there has to be between 0 and 240.")]
-    public void A_class_that_cant_be_used_is_turned_down_and_nothing_changes(string name, string problem)
+    [InlineData("dates", "The last day has to come after the first day.")]
+    public void An_entry_that_cant_be_used_is_turned_down_and_nothing_changes(string name, string problem)
     {
         var worker = Worker(FileSchedule);
         var meeting = name switch
@@ -182,50 +187,28 @@ public sealed class ClassSetupTests : IDisposable
             "no days" => PageClass with { Course = name, Days = [] },
             "backwards" => PageClass with { Course = name, End = new TimeOnly(12, 0) },
             "far" => PageClass with { Course = name, TravelMinutes = 500 },
+            "dates" => PageClass with { Course = name, StartsOn = new DateOnly(2026, 12, 1), EndsOn = new DateOnly(2026, 8, 1) },
             _ => PageClass with { Course = name },
         };
 
-        Assert.Equal(problem, worker.SaveClasses(new ClassesForm(null, null, [meeting])));
+        var reply = worker.SaveRegularEntry(meeting);
 
-        Assert.Equal([FileClass], worker.Schedule.Meetings);
-        Assert.Null(ClassSetup.Read(_database));
+        Assert.False(reply.Ok);
+        Assert.Equal(problem, reply.Text);
+        Assert.Equal(["CS 220"], worker.Schedule.Meetings.Select(entry => entry.Course));
     }
 
     [Fact]
-    public void A_term_that_ends_before_it_starts_is_turned_down()
-    {
-        var worker = Worker(FileSchedule);
-
-        Assert.Equal(
-            "The term's last day has to come after its first day.",
-            worker.SaveClasses(new ClassesForm(new DateOnly(2026, 12, 1), new DateOnly(2026, 8, 1), [FileClass])));
-    }
-
-    [Fact]
-    public void Saved_classes_are_tidied()
+    public void Saved_entries_are_tidied()
     {
         var worker = Worker(null);
 
-        worker.SaveClasses(new ClassesForm(null, null, [PageClass with { Course = "  MATH 140 ", Room = " Room 2 ", Days = [DayOfWeek.Wednesday, DayOfWeek.Monday, DayOfWeek.Monday] }]));
+        worker.SaveRegularEntry(PageClass with { Course = "  MATH 140 ", Room = " Room 2 ", Days = [DayOfWeek.Wednesday, DayOfWeek.Monday, DayOfWeek.Monday] });
 
         var saved = Assert.Single(worker.Schedule.Meetings);
         Assert.Equal("MATH 140", saved.Course);
         Assert.Equal("Room 2", saved.Room);
         Assert.Equal([DayOfWeek.Monday, DayOfWeek.Wednesday], saved.Days);
-    }
-
-    [Fact]
-    public void A_pc_in_server_mode_takes_the_servers_classes_and_keeps_its_own_days_off()
-    {
-        var here = FileSchedule with { };
-
-        here.Use(ClassSetup.FromForm(new ClassesForm(new DateOnly(2027, 1, 6), null, [PageClass]), here));
-
-        Assert.Equal([PageClass], here.Meetings);
-        Assert.Equal(new DateOnly(2027, 1, 6), here.TermStart);
-        Assert.Equal(DateOnly.MaxValue, here.TermEnd);
-        Assert.Equal([new DateOnly(2026, 10, 16)], here.NoClassDates);
-        Assert.Equal(20, here.FirstWarningMinutes);
     }
 
     [Fact]

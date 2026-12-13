@@ -20,7 +20,7 @@ public static class ToDoFilters
         var course = CourseOf(item, placement);
         return filter.Source switch
         {
-            FilterSource.Class => course == filter.Course,
+            FilterSource.Group => course == filter.Course,
             FilterSource.Personal => course is null && placement?.FilterId is null,
             _ => course is null && placement?.FilterId == filter.Id,
         };

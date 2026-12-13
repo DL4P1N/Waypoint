@@ -79,7 +79,7 @@ public sealed class SettingsViewTests
         foreach (var (section, name) in new[]
         {
             ("work", "WeeklyStart"), ("work", "WeeklyEnd"), ("work", "ShiftStart"), ("work", "ShiftEnd"),
-            ("classes", "ClassName"), ("classes", "ClassStart"), ("classes", "ClassEnd"), ("classes", "ClassPlace"), ("classes", "ClassTravel"),
+            ("classes", "EntryName"), ("classes", "EntryStart"), ("classes", "EntryEnd"), ("classes", "EntryPlace"), ("classes", "EntryTravel"),
         })
         {
             view.ShowSection(section);
@@ -168,7 +168,7 @@ public sealed class SettingsViewTests
         Assert.Equal(11, saves.Count);
         Assert.All(saves, button => Assert.Equal("Save", button.Content));
         Assert.Equal(
-            ["Save regular hours", "Save commute", "Save hourly pay", "Save calendar name", "Save classes", "Save bedtime", "Save AI provider", "Save Discord", "Save email", "Save Teller application ID", "Save this PC's name"],
+            ["Save regular hours", "Save commute", "Save hourly pay", "Save to your schedule", "Save calendar name", "Save bedtime", "Save AI provider", "Save Discord", "Save email", "Save Teller application ID", "Save this PC's name"],
             saves.Select(System.Windows.Automation.AutomationProperties.GetName));
     });
 
@@ -190,156 +190,6 @@ public sealed class SettingsViewTests
         Assert.Equal(EmptySettings.NotSaved, UiTest.Named<TextBlock>(view, "WorkStatus").Text);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "ShiftStatus").Visibility);
     });
-
-    /// <summary>Settings kept in memory, with the calendar feed's rules, so the page can be tried without a worker.</summary>
-    private sealed class MemorySettings : ISettingsData
-    {
-
-        public List<WeeklyHours> Weekly { get; } = [];
-
-        public List<WorkDate> Dates { get; } = [];
-
-        public IReadOnlyList<WeeklyHours> GetWeeklyHours() => Weekly.ToList();
-
-        public IReadOnlyList<WorkDate> GetWorkDates(DateOnly from) => Dates.Where(date => date.Date >= from).OrderBy(date => date.Date).ToList();
-
-        public int GetCommuteMinutes() => 15;
-
-        public decimal GetHourlyRate() => 20.00m;
-
-        public BedtimeSettings GetBedtime() => new();
-
-        public string DescribeTonight(DateTime now) => "";
-
-        public BedtimeChoices? SavedBedtime { get; private set; }
-
-        public string? SetBedtimeChoices(BedtimeChoices choices)
-        {
-            SavedBedtime = choices;
-            return null;
-        }
-
-        public ClassesForm Classes { get; set; } = new(null, null, []);
-
-        public ClassesForm GetClasses() => Classes;
-
-        public string SaveClasses(ClassesForm form)
-        {
-            if (ClassSetup.Problem(form) is { } problem)
-            {
-                return problem;
-            }
-
-            Classes = form with { SavedHere = true };
-            return Waypoint.Core.Background.WaypointWorker.ClassesSaved(form.Classes.Count);
-        }
-
-        public OpReply SetWeeklyHours(IReadOnlyList<string> days, string? hours)
-        {
-            if (hours is { Length: 11 } && hours[5] == '-')
-            {
-                foreach (var day in days.Select(Enum.Parse<DayOfWeek>))
-                {
-                    Weekly.RemoveAll(found => found.Day == day);
-                    Weekly.Add(new WeeklyHours(day, TimeOnly.Parse(hours[..5], CultureInfo.InvariantCulture), TimeOnly.Parse(hours[6..], CultureInfo.InvariantCulture)));
-                }
-            }
-
-            return new($"Work saved: {string.Join(", ", days)}, {hours}.");
-        }
-
-        public OpReply RemoveWeeklyHours(IReadOnlyList<string> days)
-        {
-            Weekly.RemoveAll(found => days.Contains(found.Day.ToString()));
-            return new($"Removed {string.Join(", ", days)}.");
-        }
-
-        public OpReply AddWorkShift(DateTime? start, DateTime? end)
-        {
-            Dates.Add(new WorkDate(DateOnly.FromDateTime(start!.Value), TimeOnly.FromDateTime(start.Value), TimeOnly.FromDateTime(end!.Value)));
-            return new("Shift added.");
-        }
-
-        public OpReply SetDayOff(DateTime? date)
-        {
-            Dates.Add(new WorkDate(DateOnly.FromDateTime(date!.Value), null, null));
-            return new("Day off saved.");
-        }
-
-        public OpReply RemoveWorkDate(DateOnly date)
-        {
-            Dates.RemoveAll(found => found.Date == date);
-            return new($"{date.ToString("dddd, MMM d", CultureInfo.InvariantCulture)} is back to the usual hours.");
-        }
-
-        public OpReply SetCommute(string? minutes) => new("");
-
-        public OpReply SetHourlyRate(decimal? dollars) => new("");
-
-        public DiscordForm GetDiscord() => new(null, null, null, null, false);
-
-        public string SaveDiscord(DiscordForm form, string? token) => "";
-
-        public Task<string> TestDiscordAsync() => Task.FromResult("");
-
-        public AlertEmailForm GetAlertEmail() => new(SavedEmail?.ClientId);
-
-        /// <summary>The email form last saved from the page.</summary>
-        public AlertEmailForm? SavedEmail { get; private set; }
-
-        public string SaveAlertEmail(AlertEmailForm form)
-        {
-            SavedEmail = form;
-            return "Saved. Choose Connect email in the tray menu to sign in.";
-        }
-
-        /// <summary>Calendars by id, with their links, which the page must never be given back.</summary>
-        public List<(long Id, string Name, string Link, bool Removed, int Reads)> Calendars { get; } = [];
-
-        public IReadOnlyList<CalendarLinkRow> GetCalendarLinks() =>
-            Calendars.Where(calendar => !calendar.Removed)
-                .Select(calendar => new CalendarLinkRow(calendar.Id, calendar.Name, CalendarLinks.Host(calendar.Link), $"Read {calendar.Reads} times.", true))
-                .ToList();
-
-        public Task<string> AddCalendarLinkAsync(string? link)
-        {
-            if (CalendarLinks.Clean(link) is not { } clean)
-            {
-                return Task.FromResult(CalendarLinks.NotALink);
-            }
-
-            Calendars.Add((Calendars.Count + 1, "Calendar", clean, false, 1));
-            return Task.FromResult(CalendarLinks.Added("Calendar", 3));
-        }
-
-        public string RenameCalendarLink(long id, string? name)
-        {
-            var at = Calendars.FindIndex(calendar => calendar.Id == id);
-            Calendars[at] = Calendars[at] with { Name = name!.Trim() };
-            return $"Renamed it {name.Trim()}.";
-        }
-
-        public string RemoveCalendarLink(long id)
-        {
-            var at = Calendars.FindIndex(calendar => calendar.Id == id);
-            Calendars[at] = Calendars[at] with { Removed = true };
-            return CalendarLinks.Removed(Calendars[at].Name);
-        }
-
-        public string RestoreCalendarLink(long id)
-        {
-            var at = Calendars.FindIndex(calendar => calendar.Id == id);
-            Calendars[at] = Calendars[at] with { Removed = false };
-            return $"Put {Calendars[at].Name} back.";
-        }
-
-        public Task<string> RefreshCalendarLinkAsync(long id)
-        {
-            var at = Calendars.FindIndex(calendar => calendar.Id == id);
-            Calendars[at] = Calendars[at] with { Reads = Calendars[at].Reads + 1 };
-            return Task.FromResult($"Read at 9:00 AM. 3 events.");
-        }
-    }
 
     [Fact]
     public void Email_asks_only_for_its_app_id_since_money_never_comes_from_email() => Ui.Run(ui =>
@@ -399,7 +249,7 @@ public sealed class SettingsViewTests
         Assert.Equal(["Nov 11, 3:05 PM  ·  Reminder card: too early"], ((System.Collections.IEnumerable)UiTest.Named<ItemsControl>(view, "FeedbackRows").ItemsSource).Cast<string>().ToList());
     });
 
-    private static SettingsView OpenClasses(UiTest ui, MemorySettings settings, Action? changed = null)
+    private static SettingsView OpenSchedule(UiTest ui, MemorySettings settings, Action? changed = null)
     {
         var view = new SettingsView();
         view.Connect(settings, ui.Database, null, new BedtimeSettings(), () => [], changed ?? (() => { }));
@@ -410,120 +260,212 @@ public sealed class SettingsViewTests
         return view;
     }
 
-    private static List<string> ClassLines(SettingsView view) =>
-        ((System.Collections.IEnumerable)UiTest.Named<ItemsControl>(view, "ClassRows").ItemsSource).Cast<object>().Select(row => row.ToString()!).ToList();
+    private static List<string> EntryLines(SettingsView view) =>
+        ((System.Collections.IEnumerable)UiTest.Named<ItemsControl>(view, "EntryRows").ItemsSource).Cast<object>().Select(row => row.ToString()!).ToList();
+
+    private static Button ButtonNamed(FrameworkElement view, string name)
+    {
+        view.UpdateLayout();
+        return UiTest.Descendants<Button>(view).Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == name);
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+
+    private static string BarText(UndoBar bar) => UiTest.Named<TextBlock>(bar, "Message").Text;
 
     [Fact]
-    public void Classes_are_added_changed_and_removed_on_Settings() => Ui.Run(ui =>
+    public void The_regular_schedule_adds_changes_and_deletes_entries_with_Undo() => Ui.Run(ui =>
     {
         var changes = 0;
         var settings = new MemorySettings();
-        var view = OpenClasses(ui, settings, () => changes++);
+        var view = OpenSchedule(ui, settings, () => changes++);
         Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "ClassesSection").Visibility);
-        Assert.Equal(Visibility.Visible, UiTest.Named<TextBlock>(view, "NoClasses").Visibility);
-        Assert.Equal("First day: not set", UiTest.Named<Button>(view, "TermStartButton").Content);
+        Assert.Equal(Visibility.Visible, UiTest.Named<TextBlock>(view, "NoEntries").Visibility);
+        Assert.Equal(RegularSchedule.AddTitle, UiTest.Named<TextBlock>(view, "EntryFormTitle").Text);
+        var type = UiTest.Named<ListBox>(view, "EntryType");
+        Assert.Equal(["Class", "Work shift", "Appointment", "Event"], type.Items.Cast<string>());
+        Assert.Equal("Class", type.SelectedItem);
+        Assert.True(UiTest.Named<CheckBox>(view, "EntryPlanNight").IsChecked);
+        Assert.Equal(Visibility.Visible, UiTest.Named<CheckBox>(view, "EntryLeave").Visibility);
 
-        // Something left out is said under the form, and nothing is saved.
-        UiTest.Named<TextBox>(view, "ClassName").Text = "CS 110";
-        UiTest.Call(view, "OnClassesSaved", view, new RoutedEventArgs());
-        Assert.Equal("Pick the days it meets.", UiTest.Named<TextBlock>(view, "ClassesStatus").Text);
-        Assert.Empty(settings.Classes.Classes);
+        // Something left out is said under the form, in the phone's words, and nothing is saved.
+        UiTest.Named<TextBox>(view, "EntryName").Text = "Made up 110";
+        UiTest.Call(view, "OnEntrySaved", view, new RoutedEventArgs());
+        Assert.Equal("Pick the days Made up 110 happens.", UiTest.Named<TextBlock>(view, "EntryStatus").Text);
+        Assert.Empty(settings.Entries);
 
-        var days = UiTest.Named<ListBox>(view, "ClassDays");
+        var days = UiTest.Named<ListBox>(view, "EntryDays");
         days.SelectedItems.Add("Monday");
         days.SelectedItems.Add("Wednesday");
-        UiTest.Named<TextBox>(view, "ClassStart").Text = "9-10:15";
-        UiTest.Named<TextBox>(view, "ClassPlace").Text = "Room 1";
-        UiTest.Named<TextBox>(view, "ClassTravel").Text = "15";
-        UiTest.Call(view, "OnClassesSaved", view, new RoutedEventArgs());
+        UiTest.Named<TextBox>(view, "EntryStart").Text = "nine";
+        UiTest.Call(view, "OnEntrySaved", view, new RoutedEventArgs());
+        Assert.Equal("Try times like 9:00 AM and 10:15 AM, or 9-10:15 in the first box.", UiTest.Named<TextBlock>(view, "EntryStatus").Text);
 
-        var added = Assert.Single(settings.Classes.Classes);
-        Assert.Equal(new TimeOnly(9, 0), added.Start);
-        Assert.Equal(new TimeOnly(10, 15), added.End);
-        Assert.Equal(15, added.TravelMinutes);
-        Assert.Equal(["CS 110  Mon, Wed  9:00 AM to 10:15 AM  Room 1"], ClassLines(view));
-        Assert.Equal("Saved. Waypoint uses this class straight away.", UiTest.Named<TextBlock>(view, "ClassesStatus").Text);
-        Assert.Equal("", UiTest.Named<TextBox>(view, "ClassName").Text);
+        UiTest.Named<TextBox>(view, "EntryStart").Text = "9-10:15";
+        UiTest.Named<TextBox>(view, "EntryPlace").Text = "Room 1";
+        UiTest.Named<TextBox>(view, "EntryTravel").Text = "15";
+        UiTest.Call(view, "OnEntrySaved", view, new RoutedEventArgs());
+
+        var added = Assert.Single(settings.Entries);
+        Assert.Equal((new TimeOnly(9, 0), new TimeOnly(10, 15), 15, EventType.Class, true, true), (added.Start, added.End, added.TravelMinutes, added.Type, added.LeaveAlerts, added.PlanNight));
+        Assert.Equal(["Made up 110  Mon, Wed  9:00 AM to 10:15 AM  Room 1"], EntryLines(view));
+        Assert.Equal("Saved. Waypoint uses it straight away.", UiTest.Named<TextBlock>(view, "EntryStatus").Text);
+        Assert.Equal("", UiTest.Named<TextBox>(view, "EntryName").Text);
         Assert.Empty(days.SelectedItems);
-        Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "NoClasses").Visibility);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "NoEntries").Visibility);
         Assert.Equal(1, changes);
 
-        // Edit fills the form with the class, and Save changes it rather than adding another.
+        // Edit fills the form, and Save changes it rather than adding another. A work shift gets no Time to leave.
         ui.Pump();
-        var row = UiTest.Descendants<Button>(view).Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "Change CS 110");
-        UiTest.Call(view, "OnClassEdited", row, new RoutedEventArgs());
-        Assert.Equal("Change CS 110", UiTest.Named<TextBlock>(view, "ClassFormTitle").Text);
-        Assert.Equal("9:00 AM", UiTest.Named<TextBox>(view, "ClassStart").Text);
+        Click(ButtonNamed(view, "Change Made up 110"));
+        Assert.Equal("Change Made up 110", UiTest.Named<TextBlock>(view, "EntryFormTitle").Text);
+        Assert.Equal("9:00 AM", UiTest.Named<TextBox>(view, "EntryStart").Text);
         Assert.Equal(["Monday", "Wednesday"], days.SelectedItems.Cast<string>().OrderBy(day => day));
-        UiTest.Named<TextBox>(view, "ClassEnd").Text = "10:30 AM";
-        UiTest.Call(view, "OnClassesSaved", view, new RoutedEventArgs());
-        Assert.Equal(new TimeOnly(10, 30), Assert.Single(settings.Classes.Classes).End);
-        Assert.Equal("Add a class", UiTest.Named<TextBlock>(view, "ClassFormTitle").Text);
+        type.SelectedItem = "Work shift";
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<CheckBox>(view, "EntryLeave").Visibility);
+        Assert.Equal(Visibility.Visible, UiTest.Named<TextBlock>(view, "EntryWorkNote").Visibility);
+        Assert.True(UiTest.Named<CheckBox>(view, "EntryPlanNight").IsChecked);
+        UiTest.Named<TextBox>(view, "EntryEnd").Text = "10:30 AM";
+        UiTest.Call(view, "OnEntrySaved", view, new RoutedEventArgs());
+        var changed = Assert.Single(settings.Entries);
+        Assert.Equal((added.Id, EventType.Shift, false, new TimeOnly(10, 30)), (changed.Id, changed.Type, changed.LeaveAlerts, changed.End));
+        Assert.Equal(RegularSchedule.AddTitle, UiTest.Named<TextBlock>(view, "EntryFormTitle").Text);
 
+        // Delete takes it out at once, and Undo puts it back as it was.
         ui.Pump();
-        var remove = UiTest.Descendants<Button>(view).Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "Remove CS 110");
-        UiTest.Call(view, "OnClassRemoved", remove, new RoutedEventArgs());
-        Assert.Empty(settings.Classes.Classes);
-        Assert.Empty(ClassLines(view));
-        Assert.Equal("Saved. There are no classes now.", UiTest.Named<TextBlock>(view, "ClassesStatus").Text);
-    });
-
-    [Fact]
-    public void A_removed_class_comes_back_as_it_was_and_in_its_place_with_Undo() => Ui.Run(ui =>
-    {
-        var art = new ClassMeeting("Art 101", "Room 4", [DayOfWeek.Monday, DayOfWeek.Wednesday], new TimeOnly(9, 0), new TimeOnly(10, 15), 10);
-        var bio = new ClassMeeting("Bio 102", "", [DayOfWeek.Tuesday], new TimeOnly(11, 0), new TimeOnly(12, 0));
-        var settings = new MemorySettings { Classes = new(new DateOnly(2030, 1, 7), new DateOnly(2030, 5, 3), [art, bio]) };
-        var view = OpenClasses(ui, settings);
-
-        var remove = UiTest.Descendants<Button>(view).Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "Remove Art 101");
-        UiTest.Call(view, "OnClassRemoved", remove, new RoutedEventArgs());
-        Assert.Equal([bio], settings.Classes.Classes);
-        var bar = UiTest.Named<UndoBar>(view, "ClassesBar");
-        Assert.Equal(Visibility.Visible, bar.Visibility);
-        Assert.Equal("Removed Art 101", UiTest.Named<TextBlock>(bar, "Message").Text);
-
-        var undo = UiTest.Named<Button>(bar, "UndoButton");
-        undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, undo));
+        Click(ButtonNamed(view, "Delete Made up 110"));
+        Assert.Empty(settings.Entries);
+        Assert.Empty(EntryLines(view));
+        var bar = UiTest.Named<UndoBar>(view, "ScheduleBar");
+        Assert.Equal("Deleted Made up 110", BarText(bar));
+        Click(UiTest.Named<Button>(bar, "UndoButton"));
         ui.Pump();
-        Assert.Equal([art, bio], settings.Classes.Classes);
-        Assert.Equal(new DateOnly(2030, 1, 7), settings.Classes.TermStart);
-        Assert.Equal(new DateOnly(2030, 5, 3), settings.Classes.TermEnd);
-        Assert.Equal([SettingsView.ClassLabel(art), SettingsView.ClassLabel(bio)], ClassLines(view));
+        Assert.Equal([changed], settings.Entries);
+        Assert.Equal([RegularSchedule.Label(changed)], EntryLines(view));
         Assert.Equal(Visibility.Collapsed, bar.Visibility);
     });
 
     [Fact]
-    public void The_class_being_changed_is_found_again_after_one_above_it_is_removed() => Ui.Run(ui =>
+    public void An_entry_being_changed_that_is_deleted_is_added_again_from_what_was_typed() => Ui.Run(ui =>
     {
-        var art = new ClassMeeting("Art 101", "Room 4", [DayOfWeek.Monday], new TimeOnly(9, 0), new TimeOnly(10, 0));
-        var bio = new ClassMeeting("Bio 102", "", [DayOfWeek.Tuesday], new TimeOnly(11, 0), new TimeOnly(12, 0));
-        var chem = new ClassMeeting("Chem 103", "", [DayOfWeek.Friday], new TimeOnly(13, 0), new TimeOnly(14, 0));
-        var settings = new MemorySettings { Classes = new(null, null, [art, bio, chem]) };
-        var view = OpenClasses(ui, settings);
-        Button Named(string name) => UiTest.Descendants<Button>(view).Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == name);
-        var className = UiTest.Named<TextBox>(view, "ClassName");
+        var settings = new MemorySettings();
+        settings.Entries.Add(new ClassMeeting("Made up 101", "", [DayOfWeek.Monday], new TimeOnly(9, 0), new TimeOnly(10, 0), Id: 1));
+        settings.Entries.Add(new ClassMeeting("Practice", "", [DayOfWeek.Friday], new TimeOnly(16, 0), new TimeOnly(17, 0), Type: EventType.Event, Id: 2));
+        var view = OpenSchedule(ui, settings);
+        Assert.Equal([RegularSchedule.Detail(settings.Entries[0]), RegularSchedule.Detail(settings.Entries[1])], ((System.Collections.IEnumerable)UiTest.Named<ItemsControl>(view, "EntryRows").ItemsSource).Cast<SettingsView.EntryRow>().Select(row => row.Detail));
 
-        UiTest.Call(view, "OnClassEdited", Named("Change Bio 102"), new RoutedEventArgs());
-        UiTest.Call(view, "OnClassRemoved", Named("Remove Art 101"), new RoutedEventArgs());
-        ui.Pump();
-        className.Text = "Bio 202";
-        UiTest.Call(view, "OnClassesSaved", view, new RoutedEventArgs());
-        ui.Pump();
-        Assert.Equal(["Bio 202", "Chem 103"], settings.Classes.Classes.Select(meeting => meeting.Course));
-
-        // The class being changed is removed: what's typed stays, as a new class.
-        UiTest.Call(view, "OnClassEdited", Named("Change Chem 103"), new RoutedEventArgs());
-        className.Text = "Chem 203";
-        UiTest.Call(view, "OnClassRemoved", Named("Remove Chem 103"), new RoutedEventArgs());
+        Click(ButtonNamed(view, "Change Practice"));
+        Assert.Equal("Event", UiTest.Named<ListBox>(view, "EntryType").SelectedItem);
+        UiTest.Named<TextBox>(view, "EntryName").Text = "Practice B";
+        Click(ButtonNamed(view, "Delete Practice"));
         ui.Pump();
         view.Load();
-        Assert.Equal("Chem 203", className.Text);
-        Assert.Equal("Add a class", UiTest.Named<TextBlock>(view, "ClassFormTitle").Text);
-        Assert.Equal(SettingsView.NotSavedYet, UiTest.Named<TextBlock>(view, "ClassesStatus").Text);
-        UiTest.Call(view, "OnClassesSaved", view, new RoutedEventArgs());
+        Assert.Equal("Practice B", UiTest.Named<TextBox>(view, "EntryName").Text);
+        Assert.Equal(RegularSchedule.AddTitle, UiTest.Named<TextBlock>(view, "EntryFormTitle").Text);
+        Assert.Equal(SettingsView.NotSavedYet, UiTest.Named<TextBlock>(view, "EntryStatus").Text);
+        UiTest.Call(view, "OnEntrySaved", view, new RoutedEventArgs());
+        Assert.Equal(["Made up 101", "Practice B"], settings.Entries.Select(entry => entry.Course));
+        Assert.Equal(3, settings.Entries[1].Id);
+    });
+
+    [Fact]
+    public void A_calendars_own_options_open_under_its_row_and_save() => Ui.Run(ui =>
+    {
+        var settings = new MemorySettings();
+        settings.AddCalendarLinkAsync("https://example.test/made-up.ics");
+        var view = OpenSchedule(ui, settings);
+        Assert.DoesNotContain(UiTest.Descendants<Button>(view), button => button.IsVisible && System.Windows.Automation.AutomationProperties.GetName(button) == "Save options for Calendar");
+
+        Click(ButtonNamed(view, "Options for Calendar"));
         ui.Pump();
-        Assert.Equal(["Bio 202", "Chem 203"], settings.Classes.Classes.Select(meeting => meeting.Course));
+        view.UpdateLayout();
+        var usually = UiTest.Descendants<ListBox>(view).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Usually, Calendar");
+        Assert.Equal(["Mixed", "Class", "Exam", "Deadline", "Work shift", "Appointment", "Event"], usually.Items.Cast<string>());
+        Assert.Equal("Mixed", usually.SelectedItem);
+        var travel = UiTest.Descendants<TextBox>(view).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Minutes to get there, Calendar");
+        var reminders = UiTest.Descendants<CheckBox>(view).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Reminders from this calendar, Calendar");
+        Assert.True(reminders.IsChecked);
+        Assert.Contains(UiTest.Descendants<TextBlock>(view), block => block.Text == CorrectionWords.OptionsNote && block.IsVisible);
+
+        // Too many minutes is said, and nothing is saved.
+        travel.Text = "300";
+        Click(ButtonNamed(view, "Save options for Calendar"));
+        var bar = UiTest.Named<UndoBar>(view, "CalendarBar");
+        Assert.Equal(CorrectionWords.TravelProblem, BarText(bar));
+        Assert.Empty(settings.Options);
+
+        usually.SelectedItem = "Class";
+        travel.Text = "20";
+        reminders.IsChecked = false;
+        Click(ButtonNamed(view, "Save options for Calendar"));
+        Assert.Equal(new CalendarOptions(EventType.Class, 20, false, true), settings.Options[1]);
+        Assert.Equal("Saved. Calendar uses these straight away.", BarText(bar));
+
+        // They stay open, showing what's saved now.
+        ui.Pump();
+        view.UpdateLayout();
+        Assert.Equal("Class", UiTest.Descendants<ListBox>(view).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Usually, Calendar").SelectedItem);
+        Assert.Equal("20", UiTest.Descendants<TextBox>(view).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Minutes to get there, Calendar").Text);
+    });
+
+    [Fact]
+    public void Check_these_shows_its_count_and_a_pick_sticks_with_Also_for_the_ones_like_it() => Ui.Run(ui =>
+    {
+        var settings = new MemorySettings { LikeIt = 2 };
+        settings.Calendars.Add((1, "Family", "https://example.test/family.ics", false, 1));
+        settings.Unsure.Add(new UnsureSeries(11, 1, "Family", "book-club", "Book club", EventType.Event, EventType.Event));
+        settings.Unsure.Add(new UnsureSeries(12, 1, "Family", "check-in", "Check-in", EventType.Appointment, EventType.Appointment));
+        var view = OpenSchedule(ui, settings);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "HiddenPart").Visibility);
+        Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "CheckThesePart").Visibility);
+        Assert.Equal("Check these · 2", UiTest.Named<TextBlock>(view, "CheckTheseTitle").Text);
+        var rows = ((System.Collections.IEnumerable)UiTest.Named<ItemsControl>(view, "CheckRows").ItemsSource).Cast<SettingsView.CheckRow>().ToList();
+        Assert.Equal(["Book club · Family · maybe Event", "Check-in · Family · maybe Appointment"], rows.Select(row => row.Line));
+        Assert.Equal(["Class", "Exam", "Deadline", "Work shift", "Appointment", "Event", "Hide"], rows[0].Choices.Select(choice => choice.Label));
+
+        Click(ButtonNamed(view, "Class, Book club"));
+        var picked = Assert.Single(settings.Corrections);
+        Assert.Equal((TypeRuleScope.Series, "book-club", EventType.Class, false), (picked.Scope, picked.Key, picked.Type, picked.Hidden));
+        var bar = UiTest.Named<UndoBar>(view, "CalendarBar");
+        Assert.Equal("Every 'Book club' is a class now.", BarText(bar));
+        Assert.Equal("Check these · 1", UiTest.Named<TextBlock>(view, "CheckTheseTitle").Text);
+
+        var also = UiTest.Named<Button>(bar, "SecondButton");
+        Assert.Equal(Visibility.Visible, also.Visibility);
+        Assert.Equal("Also for 2 like it", also.Content);
+        Click(also);
+        Assert.Equal(2, settings.Corrections.Count);
+        Assert.Equal(TypeRuleScope.Title, settings.Corrections[1].Scope);
+        Assert.Equal("2 more like it are classes now.", BarText(bar));
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<Button>(bar, "SecondButton").Visibility);
+
+        Click(UiTest.Named<Button>(bar, "UndoButton"));
+        Assert.Equal([picked], settings.Corrections);
+
+        // Hide on the last one: Check these goes, and Hidden lists it.
+        ui.Pump();
+        Click(ButtonNamed(view, "Hide, Check-in"));
+        Assert.Equal("Hid every 'Check-in'.", BarText(bar));
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "CheckThesePart").Visibility);
+        Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "HiddenPart").Visibility);
+    });
+
+    [Fact]
+    public void Hidden_lists_each_hidden_series_and_Show_again_brings_it_back() => Ui.Run(ui =>
+    {
+        var settings = new MemorySettings();
+        settings.Calendars.Add((1, "Family", "https://example.test/family.ics", false, 1));
+        settings.Hidden.Add(new HiddenSeries(5, 1, "Family", TypeRuleScope.Series, "soccer", "Soccer"));
+        var view = OpenSchedule(ui, settings);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "CheckThesePart").Visibility);
+        Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(view, "HiddenPart").Visibility);
+        Assert.Equal(["Soccer · Family"], ((System.Collections.IEnumerable)UiTest.Named<ItemsControl>(view, "HiddenRows").ItemsSource).Cast<object>().Select(row => row.ToString()));
+
+        Click(ButtonNamed(view, "Show again, Soccer"));
+
+        Assert.Empty(settings.Hidden);
+        Assert.Equal("Soccer shows again.", BarText(UiTest.Named<UndoBar>(view, "CalendarBar")));
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "HiddenPart").Visibility);
     });
 
     [Fact]
@@ -531,7 +473,7 @@ public sealed class SettingsViewTests
     {
         var settings = new MemorySettings();
         settings.AddCalendarLinkAsync("https://example.test/feed.ics");
-        var view = OpenClasses(ui, settings);
+        var view = OpenSchedule(ui, settings);
 
         var words = UiTest.Descendants<TextBlock>(view).Select(block => block.Text)
             .Concat(UiTest.Descendants<Button>(view).Select(button => button.Content as string ?? ""));
@@ -692,7 +634,7 @@ public sealed class SettingsViewTests
         var commute = UiTest.Named<TextBox>(view, "Commute");
         var sleep = UiTest.Named<TextBox>(view, "SleepHours");
         var feed = UiTest.Named<TextBox>(view, "CalendarLink");
-        var className = UiTest.Named<TextBox>(view, "ClassName");
+        var className = UiTest.Named<TextBox>(view, "EntryName");
         var workStatus = UiTest.Named<TextBlock>(view, "WorkStatus");
         Assert.Equal("20.00", rate.Text);
 
@@ -712,7 +654,7 @@ public sealed class SettingsViewTests
         Assert.Equal(Visibility.Visible, workStatus.Visibility);
         Assert.Equal(SettingsView.NotSavedYet, UiTest.Named<TextBlock>(view, "BedtimeNote").Text);
         Assert.Equal(SettingsView.NotSavedYet, UiTest.Named<TextBlock>(view, "CalendarStatus").Text);
-        Assert.Equal(SettingsView.NotSavedYet, UiTest.Named<TextBlock>(view, "ClassesStatus").Text);
+        Assert.Equal(SettingsView.NotSavedYet, UiTest.Named<TextBlock>(view, "EntryStatus").Text);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "EmailNote").Visibility);
 
         // Typed back to what was saved is nothing unsaved.
@@ -727,7 +669,7 @@ public sealed class SettingsViewTests
         Assert.Equal(Visibility.Collapsed, workStatus.Visibility);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "BedtimeNote").Visibility);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "CalendarStatus").Visibility);
-        Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "ClassesStatus").Visibility);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "EntryStatus").Visibility);
     });
 
     [Fact]
@@ -865,6 +807,8 @@ public sealed class SettingsFieldHintTests
             "DescribeTonight" => "",
             "GetWorkDates" => Database.GetWorkDates((DateOnly)args![0]),
             "SetHourlyRate" => Database.SetHourlyRate((decimal?)args![0]),
+            "GetUnsureSeries" => Array.Empty<Waypoint.Core.Data.UnsureSeries>(),
+            "GetHiddenSeries" => Array.Empty<Waypoint.Core.Data.HiddenSeries>(),
             _ => throw new NotSupportedException(method.Name),
         };
     }

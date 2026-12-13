@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
+import io.github.dl4p1n.waypoint.core.calendar.EventType
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -79,6 +81,7 @@ fun ItemMenu(
   trigger: @Composable (open: () -> Unit) -> Unit = { open -> MoreButton(onClick = open, description = "More for ${item.title}", modifier = Modifier.testTag(TodoTags.menu(item.id))) },
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val matched by viewModel.matchedItems.collectAsStateWithLifecycle()
   val context = LocalContext.current
   var expanded by remember { mutableStateOf(false) }
   var page by remember { mutableStateOf(MenuPage.Main) }
@@ -140,6 +143,14 @@ fun ItemMenu(
                     }
                   }
                 }
+              }
+            }
+            // A typed item that stands in for a calendar event (plan 2.5) can be split from it, for good.
+            if (item.id in matched) {
+              WaypointMenuDivider()
+              MenuLine(CalendarCorrections.NOT_THE_SAME, modifier = Modifier.testTag(TodoTags.NOT_THE_SAME)) {
+                close()
+                viewModel.notTheSame(item)
               }
             }
           }
@@ -283,7 +294,7 @@ private fun RescheduleLines(onPick: (RescheduleChoice) -> Unit) {
 
 /** One line of a menu, 48 dp tall, with the PC's › when it opens a list of its own. */
 @Composable
-fun MenuLine(text: String, submenu: Boolean = false, onClick: () -> Unit) {
+fun MenuLine(text: String, submenu: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
   val colors = WaypointTheme.colors
   DropdownMenuItem(
     text = { Text(text, style = MaterialTheme.typography.bodyLarge) },
@@ -291,8 +302,18 @@ fun MenuLine(text: String, submenu: Boolean = false, onClick: () -> Unit) {
     trailingIcon = if (submenu) ({ Text("›", style = MaterialTheme.typography.titleLarge, color = colors.quiet) }) else null,
     colors = MenuDefaults.itemColors(textColor = colors.text, trailingIconColor = colors.quiet),
     contentPadding = PaddingValues(horizontal = 16.dp),
-    modifier = Modifier.heightIn(min = 48.dp),
+    modifier = modifier.heightIn(min = 48.dp),
   )
+}
+
+/** What is this?'s choices for a calendar event: the six types, then Hide this series (null). */
+@Composable
+fun WhatIsThisLines(onPick: (EventType?) -> Unit) {
+  for (type in CalendarCorrections.TYPES) {
+    MenuLine(CalendarCorrections.name(type), modifier = Modifier.testTag(TodoTags.type(type))) { onPick(type) }
+  }
+  WaypointMenuDivider()
+  MenuLine(CalendarCorrections.HIDE_SERIES, modifier = Modifier.testTag(TodoTags.HIDE_SERIES)) { onPick(null) }
 }
 
 /** The PC's small one-field window: a title, a box, and Cancel then the main action, square and flat. */

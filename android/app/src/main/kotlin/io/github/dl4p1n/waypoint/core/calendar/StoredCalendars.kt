@@ -42,7 +42,18 @@ data class StoredOccurrence(
   val repeats: Boolean,
   val type: EventType,
   val done: Boolean = false,
+  /** The guesser's top type, its confidence and where [type] came from. */
+  val guess: EventType = type,
+  val confidence: Int = 100,
+  val typeSource: TypeSource = TypeSource.Guess,
+  /** A correction hides its series: it's nowhere on To do or Week and gets no reminders or Time to leave. */
+  val hidden: Boolean = false,
+  /** The typed item this event shows as (plan 2.5), or null when it shows as itself. */
+  val matchedItemId: Long? = null,
 ) {
+  /** Shown as the typed item it matched, so To do and Week show one row. */
+  val shownAsItem: Boolean get() = matchedItemId != null
+
   /** The days an all-day occurrence covers, or its one day. */
   fun days(): List<LocalDate> {
     val last = if (allDay && endDate != null && endDate.isAfter(date)) endDate.minusDays(1) else date
@@ -51,10 +62,10 @@ data class StoredOccurrence(
 
   /**
    * This occurrence as a commitment, or null when it isn't one: all-day, or a Deadline or plain Event (plan 2.6).
-   * A work shift never gets Time to leave: the user works from home.
+   * A work shift never gets Time to leave: the user works from home. A hidden series is never one.
    */
   fun toCommitment(zone: ZoneId, calendar: CalendarInfo?): Commitment? {
-    if (allDay || type !in Commitment.calendarTypes) return null
+    if (hidden || allDay || type !in Commitment.calendarTypes) return null
     val start = start ?: return null
     val travel = calendar?.travelMinutes ?: 0
     val leave = calendar?.leaveAlerts == true && travel > 0 && type != EventType.Shift

@@ -19,7 +19,7 @@ class MigrationTest {
     val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context
     val exported = context.assets.list(WaypointDatabase::class.java.canonicalName!!).orEmpty().toSet()
     for (version in 1 until WaypointDatabase.VERSION) {
-      // A version another branch numbered (13, until the merge) has no schema here; its own migration covers it.
+      // A version with no exported schema here is covered by its own migration test.
       if ("$version.json" !in exported) continue
       migrations.createDatabase("from-$version.db", version).close()
       migrations.runMigrationsAndValidate("from-$version.db", WaypointDatabase.VERSION, true, *Migrations.ALL).close()
@@ -27,7 +27,7 @@ class MigrationTest {
   }
 
   @Test
-  fun version_14_adds_payment_app_money_from_12_and_keeps_purchases() {
+  fun version_14_adds_payment_app_money_through_13_and_keeps_purchases() {
     migrations.createDatabase("payments.db", 12).apply {
       execSQL("INSERT INTO expenses (title, amount_cents, one_off, reimbursed_cents, created_at, canceled) VALUES ('Made up diner', 3000, 0, 0, '2026-12-07T12:00:00', 0)")
       close()
@@ -36,8 +36,8 @@ class MigrationTest {
     db.execSQL("INSERT INTO repayments (import_key, payer, cents, received_on) VALUES ('app|1', 'Alex Rivera', 4000, '2026-12-07')")
     db.query("SELECT status FROM repayments").use { it.moveToFirst(); assertEquals("pending", it.getString(0)) }
     db.query("SELECT COUNT(*) FROM expenses").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
-    // Run again, as it would from 13, nothing changes and nothing fails.
-    Migrations.PAYMENT_APP_MONEY_FROM_13.migrate(db)
+    // Run again: nothing changes and nothing fails.
+    Migrations.PAYMENT_APP_MONEY.migrate(db)
     db.query("SELECT COUNT(*) FROM repayments").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
     db.close()
   }
@@ -146,6 +146,26 @@ class MigrationTest {
       assertTrue("$table changed_at ${row["changed_at"]}", utc.matches(row["changed_at"]!!))
     }
     assertEquals(listOf("Made up vitamin"), MigrationTesting.rows(db, "SELECT title FROM items").map { it["title"] })
+    db.close()
+  }
+
+  @Test
+  fun version_13_adds_type_rules_ready_for_sync_and_keeps_calendar_occurrences() {
+    val db = MigrationTesting.upgrade(migrations, from = 12) { old ->
+      old.execSQL("INSERT INTO calendars (id, name, added_at, uid, changed_at) VALUES (1, 'Made-up family', '2026-12-09T09:00:00', 'c1', 't1')")
+      old.execSQL(
+        "INSERT INTO calendar_occurrences (calendar_id, event_uid, occurrence, title, all_day, date, type, guess, confidence, type_source, done) " +
+          "VALUES (1, 'made-up-1', '', 'Made up quiz', 0, '2026-12-11', 'Exam', 'Exam', 80, 'guess', 1)"
+      )
+    }
+    Sync.installTriggers(db)
+    val occurrence = MigrationTesting.rows(db, "SELECT title, done, hidden, matched_item_id, match_source FROM calendar_occurrences").single()
+    assertEquals(mapOf("title" to "Made up quiz", "done" to "1", "hidden" to "0", "matched_item_id" to null, "match_source" to null), occurrence)
+    db.execSQL("INSERT INTO calendar_type_rules (calendar_id, scope, key, type, created_at) VALUES (1, 'series', 'made-up-1', 'Class', '2026-12-09T10:00:00')")
+    val rule = MigrationTesting.rows(db, "SELECT hidden, uid, changed_at FROM calendar_type_rules").single()
+    assertEquals("0", rule["hidden"])
+    assertTrue(uuid.matches(rule["uid"]!!))
+    assertTrue(utc.matches(rule["changed_at"]!!))
     db.close()
   }
 }

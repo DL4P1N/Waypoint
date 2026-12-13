@@ -1,7 +1,40 @@
+using Waypoint.Core.Calendar;
+
 namespace Waypoint.Core.Schedule;
 
-/// <summary>A weekly class meeting, in local time.</summary>
-public sealed record ClassMeeting(string Course, string Room, DayOfWeek[] Days, TimeOnly Start, TimeOnly End, int TravelMinutes = 0);
+/// <summary>
+/// A weekly meeting, in local time: a class, or any entry of the regular schedule (docs/general-calendar-plan.md 1.2).
+/// <paramref name="Course"/> is its name and <paramref name="Room"/> its place. <paramref name="Type"/> is Class, Shift,
+/// Appointment or Event. <paramref name="LeaveAlerts"/> says whether Time to leave comes before it, and
+/// <paramref name="PlanNight"/> whether bedtime plans around it. <paramref name="StartsOn"/>, <paramref name="EndsOn"/>
+/// and <paramref name="SkipDates"/> are its own first and last day and the days it doesn't happen.
+/// <paramref name="Id"/> is its row in regular_schedule, or 0.
+/// </summary>
+public sealed record ClassMeeting(
+    string Course,
+    string Room,
+    DayOfWeek[] Days,
+    TimeOnly Start,
+    TimeOnly End,
+    int TravelMinutes = 0,
+    EventType Type = EventType.Class,
+    bool LeaveAlerts = true,
+    bool PlanNight = true,
+    DateOnly? StartsOn = null,
+    DateOnly? EndsOn = null,
+    DateOnly[]? SkipDates = null,
+    long Id = 0)
+{
+    /// <summary>Whether it happens on a date, by its days, its own first and last day, and its skipped days.</summary>
+    public bool HappensOn(DateOnly date) =>
+        Days.Contains(date.DayOfWeek)
+        && (StartsOn is not { } first || date >= first)
+        && (EndsOn is not { } last || date <= last)
+        && !(SkipDates?.Contains(date) ?? false);
+
+    /// <summary>Time to leave: on when asked for, never for a work shift, since the user works from home.</summary>
+    public bool GetsLeaveAlerts => LeaveAlerts && Type != EventType.Shift;
+}
 
 /// <summary>One specific occurrence of a class.</summary>
 public sealed record ClassOccurrence(ClassMeeting Meeting, DateTime Start);
@@ -46,11 +79,11 @@ public sealed record ClassSchedule
         return date >= values.TermStart
             && date <= values.TermEnd
             && !values.NoClassDates.Contains(date)
-            && values.Meetings.Any(meeting => meeting.Days.Contains(date.DayOfWeek) && time >= meeting.Start && time < meeting.End);
+            && values.Meetings.Any(meeting => meeting.HappensOn(date) && time >= meeting.Start && time < meeting.End);
     }
 
-    /// <summary>The earliest class on a day, or null if nothing meets then.</summary>
-    public ClassOccurrence? GetFirstClass(DateOnly date) => GetClasses(date).FirstOrDefault();
+    /// <summary>The earliest meeting on a day that bedtime plans around, or null if there's none.</summary>
+    public ClassOccurrence? GetFirstClass(DateOnly date) => GetClasses(date).FirstOrDefault(occurrence => occurrence.Meeting.PlanNight);
 
     /// <summary>A day's classes in order.</summary>
     public IReadOnlyList<ClassOccurrence> GetClasses(DateOnly date)
@@ -62,17 +95,18 @@ public sealed record ClassSchedule
         }
 
         return values.Meetings
-            .Where(meeting => meeting.Days.Contains(date.DayOfWeek))
+            .Where(meeting => meeting.HappensOn(date))
             .Select(meeting => new ClassOccurrence(meeting, date.ToDateTime(meeting.Start)))
             .OrderBy(occurrence => occurrence.Start)
             .ToList();
     }
 
-    /// <summary>The next class that hasn't started yet, or null once the term is over.</summary>
-    public ClassOccurrence? GetNextClass(DateTime now)
+    /// <summary>The next meeting that hasn't started yet, of those <paramref name="which"/> lets through, or null once there are none.</summary>
+    public ClassOccurrence? GetNextClass(DateTime now, Func<ClassMeeting, bool>? which = null)
     {
         var values = _values;
-        if (values.Meetings.Length == 0)
+        var meetings = which is null ? values.Meetings : values.Meetings.Where(which).ToArray();
+        if (meetings.Length == 0)
         {
             return null;
         }
@@ -93,8 +127,8 @@ public sealed record ClassSchedule
                 continue;
             }
 
-            var next = values.Meetings
-                .Where(meeting => meeting.Days.Contains(date.DayOfWeek))
+            var next = meetings
+                .Where(meeting => meeting.HappensOn(date))
                 .Select(meeting => new ClassOccurrence(meeting, date.ToDateTime(meeting.Start)))
                 .Where(occurrence => occurrence.Start > now)
                 .MinBy(occurrence => occurrence.Start);

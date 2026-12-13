@@ -143,4 +143,30 @@ class WeekScreenTest {
     compose.onNodeWithText("Mark done").performClick()
     assertEquals(5L to true, done)
   }
+
+  @Test
+  fun a_calendar_shift_offers_what_is_this_and_hidden_or_typed_in_ones_are_not_on_the_page() {
+    var corrected: Pair<Long, EventType?>? = null
+    compose.setContent { WaypointTheme { WeekContent(view(), now, actions = WeekActions(correct = { o, t -> corrected = o.id to t })) } }
+    compose.onNodeWithTag(WeekTags.block("Opening")).performScrollTo().performClick()
+    compose.onNodeWithText("Mark done").assertDoesNotExist()
+    compose.onNodeWithTag(io.github.dl4p1n.waypoint.ui.todo.TodoTags.WHAT_IS_THIS).performClick()
+    compose.onNodeWithText("Hide this series").assertExists()
+    compose.onNodeWithText("Work shift").assertExists()
+    compose.onNodeWithTag(io.github.dl4p1n.waypoint.ui.todo.TodoTags.type(EventType.Event)).performClick()
+    assertEquals(1L to EventType.Event, corrected)
+  }
+
+  @Test
+  fun a_hidden_series_and_an_event_shown_as_a_typed_item_leave_the_week() {
+    val lunch = stored(3, "Lunch with Sam", EventType.Event, sunday.plusDays(4), LocalTime.of(12, 0))
+    val opening = stored(1, "Opening", EventType.Shift, sunday.plusDays(6), LocalTime.of(10, 0), 6)
+    val occurrences = listOf(lunch.copy(matchedItemId = 10), opening.copy(hidden = true))
+    val calendar = CalendarInfo(1, "c", "Family", "calendar.example.com", usually = EventType.Shift)
+    val commitments = Commitments(emptyList(), occurrences.mapNotNull { it.toCommitment(zone, calendar) }, zone, rules)
+    val week = WeekSources.build(sunday, emptyList(), commitments, occurrences, now, zone)
+    compose.setContent { WaypointTheme { WeekContent(week, now) } }
+    compose.onNodeWithTag(WeekTags.block("Lunch with Sam")).assertDoesNotExist()
+    compose.onNodeWithTag(WeekTags.block("Opening")).assertDoesNotExist()
+  }
 }

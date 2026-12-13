@@ -41,12 +41,6 @@ public interface ISettingsData
     /// <summary>Returns why they weren't saved, or null once they are and reminders use them.</summary>
     string? SetBedtimeChoices(BedtimeChoices choices);
 
-    /// <summary>The classes in use and the term dates: the setup file's, with what the page saved laid over them.</summary>
-    ClassesForm GetClasses();
-
-    /// <summary>Saves the whole list of classes and the term dates, uses them straight away, and says how it went.</summary>
-    string SaveClasses(ClassesForm form);
-
     OpReply SetWeeklyHours(IReadOnlyList<string> days, string? hours);
 
     OpReply RemoveWeeklyHours(IReadOnlyList<string> days);
@@ -88,6 +82,38 @@ public interface ISettingsData
 
     /// <summary>Saves email's app ID and uses it straight away, or says why not.</summary>
     string SaveAlertEmail(AlertEmailForm form);
+
+    /// <summary>The regular schedule, in its order. Each entry's Id is its row.</summary>
+    IReadOnlyList<ClassMeeting> GetRegularSchedule();
+
+    /// <summary>Adds an entry (Id 0) or changes one, used straight away, or says why not.</summary>
+    ScheduleReply SaveRegularEntry(ClassMeeting entry);
+
+    /// <summary>Deletes an entry. <see cref="RestoreRegularEntry"/> is its Undo.</summary>
+    ScheduleReply RemoveRegularEntry(long id);
+
+    ScheduleReply RestoreRegularEntry(long id);
+
+    /// <summary>A calendar's own settings, or null when it's gone.</summary>
+    CalendarOptions? GetCalendarOptions(long id);
+
+    ScheduleReply SetCalendarOptions(long id, CalendarOptions options);
+
+    /// <summary>Check these: series Waypoint wasn't sure about.</summary>
+    IReadOnlyList<UnsureSeries> GetUnsureSeries();
+
+    /// <summary>The Hidden list.</summary>
+    IReadOnlyList<HiddenSeries> GetHiddenSeries();
+
+    ScheduleReply ShowSeriesAgain(long ruleId);
+
+    /// <summary>"What is this?" (a type) or Hide this series (hide) for a calendar event's whole series. Null when it's gone.</summary>
+    TypeCorrection? CorrectSeries(long eventId, EventType? type, bool hide);
+
+    /// <summary>Also for N like it, after <see cref="CorrectSeries"/>.</summary>
+    TypeCorrection CorrectLikeIt(TypeCorrection series);
+
+    void UndoCorrection(TypeCorrection correction);
 }
 
 /// <summary>The settings where the worker runs, on this PC.</summary>
@@ -116,10 +142,6 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
         worker.BedtimeSchedule.Settings = choices.ApplyTo(worker.FileBedtime);
         return null;
     }
-
-    public ClassesForm GetClasses() => worker.GetClasses();
-
-    public string SaveClasses(ClassesForm form) => worker.SaveClasses(form);
 
     public OpReply SetWeeklyHours(IReadOnlyList<string> days, string? hours) => database.SetWeeklyHours(days, hours);
 
@@ -160,6 +182,30 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
     public string RestoreCalendarLink(long id) => worker.RestoreCalendarLink(id);
 
     public Task<string> RefreshCalendarLinkAsync(long id) => worker.RefreshCalendarLinkAsync(id);
+
+    public IReadOnlyList<ClassMeeting> GetRegularSchedule() => worker.GetRegularSchedule();
+
+    public ScheduleReply SaveRegularEntry(ClassMeeting entry) => worker.SaveRegularEntry(entry);
+
+    public ScheduleReply RemoveRegularEntry(long id) => worker.RemoveRegularEntry(id);
+
+    public ScheduleReply RestoreRegularEntry(long id) => worker.RestoreRegularEntry(id);
+
+    public CalendarOptions? GetCalendarOptions(long id) => worker.GetCalendarOptions(id);
+
+    public ScheduleReply SetCalendarOptions(long id, CalendarOptions options) => worker.SetCalendarOptions(id, options);
+
+    public IReadOnlyList<UnsureSeries> GetUnsureSeries() => worker.GetUnsureSeries();
+
+    public IReadOnlyList<HiddenSeries> GetHiddenSeries() => worker.GetHiddenSeries();
+
+    public ScheduleReply ShowSeriesAgain(long ruleId) => worker.ShowSeriesAgain(ruleId);
+
+    public TypeCorrection? CorrectSeries(long eventId, EventType? type, bool hide) => worker.CorrectSeries(eventId, type, hide);
+
+    public TypeCorrection CorrectLikeIt(TypeCorrection series) => worker.CorrectLikeIt(series);
+
+    public void UndoCorrection(TypeCorrection correction) => worker.UndoCorrection(correction);
 
     public AlertEmailForm GetAlertEmail() => new(worker.OutlookSettings?.ClientId);
 

@@ -2,13 +2,17 @@ package io.github.dl4p1n.waypoint.core.calendar
 
 import java.time.ZoneId
 
-/** One occurrence with the type the app uses, the guesser's top type, its confidence and where the type came from. */
+/**
+ * One occurrence with the type the app uses, the guesser's top type, its confidence, where the type came from, and
+ * whether a correction hides its series.
+ */
 data class TypedOccurrence(
   val occurrence: CalendarOccurrence,
   val type: EventType,
   val guess: EventType,
   val confidence: Int,
   val source: TypeSource,
+  val hidden: Boolean = false,
 )
 
 /**
@@ -28,13 +32,16 @@ object CalendarTyping {
     userRules: List<TypeRule> = emptyList(),
   ): List<TypedOccurrence> {
     val weekly = WeeklySeries.seenWeekly(read, zone) { guesser.titleStem(it) }
+    val hiddenSeries = userRules.filter { it.hidden && it.scope == TypeRuleScope.Series }.map { it.key }.toSet()
+    val hiddenTitles = userRules.filter { it.hidden && it.scope == TypeRuleScope.Title }.map { it.key }.toSet()
     return read.map { occurrence ->
       val guess = guesser.guess(occurrence.toGuessEvent(zone, occurrence.uid in weekly), calendar, userRules)
       val type =
         if (guess.type == EventType.Shift && guess.source == TypeSource.Guess && calendar.usually != EventType.Shift) {
           calendar.usually?.takeIf { it != EventType.Shift } ?: guesser.rules.fallback
         } else guess.type
-      TypedOccurrence(occurrence, type, guess.guess, guess.confidence, guess.source)
+      val hidden = occurrence.uid in hiddenSeries || guesser.titleStem(occurrence.summary) in hiddenTitles
+      TypedOccurrence(occurrence, type, guess.guess, guess.confidence, guess.source, hidden)
     }
   }
 }

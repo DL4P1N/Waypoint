@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 14,
-    "identityHash": "3ce259fd2cb65f533566ec8f40003f68",
+    "identityHash": "c711f2376ee829404007e47a5bcb252a",
     "entities": [
       {
         "tableName": "items",
@@ -1774,7 +1774,7 @@
       },
       {
         "tableName": "calendar_occurrences",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `calendar_id` INTEGER NOT NULL, `event_uid` TEXT NOT NULL, `occurrence` TEXT NOT NULL, `title` TEXT NOT NULL, `grp` TEXT, `all_day` INTEGER NOT NULL, `start_at` TEXT, `end_at` TEXT, `date` TEXT NOT NULL, `end_date` TEXT, `location` TEXT, `repeats` INTEGER NOT NULL DEFAULT 0, `type` TEXT NOT NULL, `guess` TEXT NOT NULL, `confidence` INTEGER NOT NULL DEFAULT 0, `type_source` TEXT NOT NULL, `done` INTEGER NOT NULL DEFAULT 0, `done_at` TEXT)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `calendar_id` INTEGER NOT NULL, `event_uid` TEXT NOT NULL, `occurrence` TEXT NOT NULL, `title` TEXT NOT NULL, `grp` TEXT, `all_day` INTEGER NOT NULL, `start_at` TEXT, `end_at` TEXT, `date` TEXT NOT NULL, `end_date` TEXT, `location` TEXT, `repeats` INTEGER NOT NULL DEFAULT 0, `type` TEXT NOT NULL, `guess` TEXT NOT NULL, `confidence` INTEGER NOT NULL DEFAULT 0, `type_source` TEXT NOT NULL, `done` INTEGER NOT NULL DEFAULT 0, `done_at` TEXT, `hidden` INTEGER NOT NULL DEFAULT 0, `matched_item_id` INTEGER, `match_source` TEXT)",
         "fields": [
           {
             "fieldPath": "id",
@@ -1885,6 +1885,23 @@
           {
             "fieldPath": "doneAt",
             "columnName": "done_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "hidden",
+            "columnName": "hidden",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "matchedItemId",
+            "columnName": "matched_item_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "matchSource",
+            "columnName": "match_source",
             "affinity": "TEXT"
           }
         ],
@@ -2046,6 +2063,111 @@
             ],
             "orders": [],
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_regular_schedule_uid` ON `${TABLE_NAME}` (`uid`)"
+          }
+        ]
+      },
+      {
+        "tableName": "calendar_type_rules",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `calendar_id` INTEGER NOT NULL, `scope` TEXT NOT NULL, `key` TEXT NOT NULL, `type` TEXT, `hidden` INTEGER NOT NULL DEFAULT 0, `remind_before` INTEGER, `title` TEXT, `created_at` TEXT NOT NULL, `removed_at` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "calendarId",
+            "columnName": "calendar_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scope",
+            "columnName": "scope",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "hidden",
+            "columnName": "hidden",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "remindBefore",
+            "columnName": "remind_before",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "removedAt",
+            "columnName": "removed_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "uid",
+            "columnName": "uid",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "changedAt",
+            "columnName": "changed_at",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_calendar_type_rules_uid",
+            "unique": true,
+            "columnNames": [
+              "uid"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_type_rules_uid` ON `${TABLE_NAME}` (`uid`)"
+          },
+          {
+            "name": "index_calendar_type_rules_calendar_id_scope_key",
+            "unique": true,
+            "columnNames": [
+              "calendar_id",
+              "scope",
+              "key"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_type_rules_calendar_id_scope_key` ON `${TABLE_NAME}` (`calendar_id`, `scope`, `key`)"
           }
         ]
       },
@@ -3538,7 +3660,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3ce259fd2cb65f533566ec8f40003f68')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c711f2376ee829404007e47a5bcb252a')"
     ]
   }
 }

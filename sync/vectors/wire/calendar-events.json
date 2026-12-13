@@ -1,7 +1,7 @@
 {
   "about": [
     "Wire cases for the PC's calendar events kept per calendar and per occurrence, and the corrections to their types (docs/general-calendar-plan.md 2.2, 3.4 and 4.2), in the same format as records.json.",
-    "Only the PC has these tables; the phone holds the records whole, as held.json covers, so these cases have no android part. The calendar's link never syncs, and nor does how reading it went or which typed item an event is shown as.",
+    "The phone keeps calendar_events whole, as held.json covers, so the event case has no android part. Both apps keep calendar_type_rules, so the correction case has both. The calendar's link never syncs, and nor does how reading it went or which typed item an event is shown as.",
     "Every value is made up. Stamps are Chicago wall times on 2026-12-09 (UTC-6), worked out by hand."
   ],
   "zone": "America/Chicago",
@@ -15,15 +15,60 @@
           "born": "1796850000000-0000-3f2a9c1b",
           "gone": null,
           "g": {
-            "name": { "s": "1796850000000-0000-3f2a9c1b", "v": { "name": "Made Up School" } },
-            "host": { "s": "1796850000000-0000-3f2a9c1b", "v": { "host": "calendar.example.com" } },
-            "usually": { "s": "1796850000000-0000-3f2a9c1b", "v": { "usually": null } },
-            "travel": { "s": "1796850000000-0000-3f2a9c1b", "v": { "travel_minutes": 0 } },
-            "reminders": { "s": "1796850000000-0000-3f2a9c1b", "v": { "reminders": true } },
-            "leave": { "s": "1796850000000-0000-3f2a9c1b", "v": { "leave_alerts": false } },
-            "position": { "s": "1796850000000-0000-3f2a9c1b", "v": { "position": 0 } },
-            "made": { "s": "1796850000000-0000-3f2a9c1b", "v": { "added_at": "2026-12-09T15:00:00" } },
-            "removed": { "s": "1796850000000-0000-3f2a9c1b", "v": { "removed_at": null } }
+            "name": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "name": "Made Up School"
+              }
+            },
+            "host": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "host": "calendar.example.com"
+              }
+            },
+            "usually": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "usually": null
+              }
+            },
+            "travel": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "travel_minutes": 0
+              }
+            },
+            "reminders": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "reminders": true
+              }
+            },
+            "leave": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "leave_alerts": false
+              }
+            },
+            "position": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "position": 0
+              }
+            },
+            "made": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "added_at": "2026-12-09T15:00:00"
+              }
+            },
+            "removed": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "removed_at": null
+              }
+            }
           }
         },
         {
@@ -50,19 +95,36 @@
             },
             "type": {
               "s": "1796850000000-0001-3f2a9c1b",
-              "v": { "type": "Class", "guess": "Class", "confidence": 100, "type_source": "guess", "hidden": false }
+              "v": {
+                "type": "Class",
+                "guess": "Class",
+                "confidence": 100,
+                "type_source": "guess",
+                "hidden": false
+              }
             },
             "close": {
               "s": "1796850000000-0001-3f2a9c1b",
-              "v": { "done": false, "done_at": null, "canceled": false, "reopened": false }
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false,
+                "reopened": false
+              }
             },
             "override": {
               "s": "1796850000000-0001-3f2a9c1b",
-              "v": { "due_override": null, "due_override_at": null }
+              "v": {
+                "due_override": null,
+                "due_override_at": null
+              }
             },
             "nudges": {
               "s": "1796850000000-0001-3f2a9c1b",
-              "v": { "nudges": null, "reminders": [] }
+              "v": {
+                "nudges": null,
+                "reminders": []
+              }
             }
           }
         }
@@ -132,8 +194,16 @@
           ]
         },
         "sync": {
-          "calendars/7c000000-0000-4000-8000-000000000011": { "born": "1796850000000-0000-3f2a9c1b", "gone": null, "fields": {} },
-          "calendar_events/7c000000-0000-4000-8000-000000000012": { "born": "1796850000000-0001-3f2a9c1b", "gone": null, "fields": {} }
+          "calendars/7c000000-0000-4000-8000-000000000011": {
+            "born": "1796850000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "calendar_events/7c000000-0000-4000-8000-000000000012": {
+            "born": "1796850000000-0001-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
         }
       },
       "why": "An occurrence's own uid is random; the calendar's UID is event_uid and the occurrence is its original start in the series' own wall clock. The calendar goes by its uid, and its link stays on the PC."
@@ -147,15 +217,60 @@
           "born": "1796850000000-0000-3f2a9c1b",
           "gone": null,
           "g": {
-            "name": { "s": "1796850000000-0000-3f2a9c1b", "v": { "name": "Made Up Family" } },
-            "host": { "s": "1796850000000-0000-3f2a9c1b", "v": { "host": "calendar.example.com" } },
-            "usually": { "s": "1796850000000-0000-3f2a9c1b", "v": { "usually": "Event" } },
-            "travel": { "s": "1796850000000-0000-3f2a9c1b", "v": { "travel_minutes": 15 } },
-            "reminders": { "s": "1796850000000-0000-3f2a9c1b", "v": { "reminders": false } },
-            "leave": { "s": "1796850000000-0000-3f2a9c1b", "v": { "leave_alerts": false } },
-            "position": { "s": "1796850000000-0000-3f2a9c1b", "v": { "position": 1 } },
-            "made": { "s": "1796850000000-0000-3f2a9c1b", "v": { "added_at": "2026-12-09T15:00:00" } },
-            "removed": { "s": "1796850000000-0000-3f2a9c1b", "v": { "removed_at": null } }
+            "name": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "name": "Made Up Family"
+              }
+            },
+            "host": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "host": "calendar.example.com"
+              }
+            },
+            "usually": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "usually": "Event"
+              }
+            },
+            "travel": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "travel_minutes": 15
+              }
+            },
+            "reminders": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "reminders": false
+              }
+            },
+            "leave": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "leave_alerts": false
+              }
+            },
+            "position": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "position": 1
+              }
+            },
+            "made": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "added_at": "2026-12-09T15:00:00"
+              }
+            },
+            "removed": {
+              "s": "1796850000000-0000-3f2a9c1b",
+              "v": {
+                "removed_at": null
+              }
+            }
           }
         },
         {
@@ -164,13 +279,55 @@
           "born": "1796850600000-0000-3f2a9c1b",
           "gone": null,
           "g": {
-            "calendar": { "s": "1796850600000-0000-3f2a9c1b", "v": { "calendar": "7c000000-0000-4000-8000-000000000021" } },
-            "rule": { "s": "1796850600000-0000-3f2a9c1b", "v": { "scope": "series", "key": "made-up-chores@calendar.invalid" } },
-            "type": { "s": "1796850600000-0000-3f2a9c1b", "v": { "type": null } },
-            "hidden": { "s": "1796850600000-0000-3f2a9c1b", "v": { "hidden": true } },
-            "remind": { "s": "1796850600000-0000-3f2a9c1b", "v": { "remind_before": null } },
-            "made": { "s": "1796850600000-0000-3f2a9c1b", "v": { "created_at": "2026-12-09T15:10:00" } },
-            "removed": { "s": "1796850600000-0000-3f2a9c1b", "v": { "removed_at": null } }
+            "calendar": {
+              "s": "1796850600000-0000-3f2a9c1b",
+              "v": {
+                "calendar": "7c000000-0000-4000-8000-000000000021"
+              }
+            },
+            "rule": {
+              "s": "1796850600000-0000-3f2a9c1b",
+              "v": {
+                "scope": "series",
+                "key": "made-up-chores@calendar.invalid"
+              }
+            },
+            "type": {
+              "s": "1796850600000-0000-3f2a9c1b",
+              "v": {
+                "type": null
+              }
+            },
+            "hidden": {
+              "s": "1796850600000-0000-3f2a9c1b",
+              "v": {
+                "hidden": true
+              }
+            },
+            "remind": {
+              "s": "1796850600000-0000-3f2a9c1b",
+              "v": {
+                "remind_before": null
+              }
+            },
+            "label": {
+              "s": "1796850600000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up chores"
+              }
+            },
+            "made": {
+              "s": "1796850600000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-09T15:10:00"
+              }
+            },
+            "removed": {
+              "s": "1796850600000-0000-3f2a9c1b",
+              "v": {
+                "removed_at": null
+              }
+            }
           }
         }
       ],
@@ -215,6 +372,7 @@
               "type": null,
               "hidden": 1,
               "remind_before": null,
+              "title": "Made up chores",
               "created_at": "2026-12-09T15:10:00",
               "removed_at": null,
               "uid": "7c000000-0000-4000-8000-000000000022"
@@ -222,11 +380,68 @@
           ]
         },
         "sync": {
-          "calendars/7c000000-0000-4000-8000-000000000021": { "born": "1796850000000-0000-3f2a9c1b", "gone": null, "fields": {} },
-          "calendar_type_rules/7c000000-0000-4000-8000-000000000022": { "born": "1796850600000-0000-3f2a9c1b", "gone": null, "fields": {} }
+          "calendars/7c000000-0000-4000-8000-000000000021": {
+            "born": "1796850000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "calendar_type_rules/7c000000-0000-4000-8000-000000000022": {
+            "born": "1796850600000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
         }
       },
-      "why": "A rule with no type only hides. The scope and key are one group, since together they name what the rule is about."
+      "why": "A rule with no type only hides. The scope and key are one group, since together they name what the rule is about. title is what the user saw, for the Hidden list on a device that doesn't read this calendar. Both apps keep the rule in a table of the same shape; the calendar is a uid on the wire and a local id in each table.",
+      "android": {
+        "direction": "both",
+        "rows": {
+          "calendars": [
+            {
+              "id": 1,
+              "name": "Made Up Family",
+              "host": "calendar.example.com",
+              "usually": "Event",
+              "travel_minutes": 15,
+              "reminders": 0,
+              "leave_alerts": 0,
+              "position": 1,
+              "added_at": "2026-12-09T15:00:00",
+              "removed_at": null,
+              "uid": "7c000000-0000-4000-8000-000000000021",
+              "changed_at": "2026-12-09T21:00:00.000Z"
+            }
+          ],
+          "calendar_type_rules": [
+            {
+              "id": 1,
+              "calendar_id": 1,
+              "scope": "series",
+              "key": "made-up-chores@calendar.invalid",
+              "type": null,
+              "hidden": 1,
+              "remind_before": null,
+              "title": "Made up chores",
+              "created_at": "2026-12-09T15:10:00",
+              "removed_at": null,
+              "uid": "7c000000-0000-4000-8000-000000000022",
+              "changed_at": "2026-12-09T21:10:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "calendars/7c000000-0000-4000-8000-000000000021": {
+            "born": "1796850000000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          },
+          "calendar_type_rules/7c000000-0000-4000-8000-000000000022": {
+            "born": "1796850600000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      }
     }
   ]
 }
