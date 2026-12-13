@@ -301,6 +301,7 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
+        var following = FollowingItems(connection, calendarId);
 
         RunSql(connection, """
             DROP TABLE IF EXISTS temp.current_events;
@@ -404,8 +405,183 @@ public sealed partial class WaypointDatabase
             removeStale.ExecuteNonQuery();
         }
 
+        var follows = FollowMovedEvents(connection, calendarId, following);
         MatchTypedItems(connection, window.Today);
         transaction.Commit();
+        if (follows.Count > 0)
+        {
+            lock (_root._calendarFollows)
+            {
+                _root._calendarFollows.AddRange(follows);
+            }
+        }
+    }
+
+    /// <summary>Items moved by reads since To do last asked, for its undo bar. Each move is given once.</summary>
+    private readonly List<CalendarFollow> _calendarFollows = [];
+
+    /// <summary>The items reads moved with their calendar events since the last call (plan 2.5), for To do's undo bar.</summary>
+    public IReadOnlyList<CalendarFollow> TakeCalendarFollows()
+    {
+        lock (_root._calendarFollows)
+        {
+            var follows = _root._calendarFollows.ToList();
+            _root._calendarFollows.Clear();
+            return follows;
+        }
+    }
+
+    /// <summary>
+    /// Undo on "Moved Paper 2 to Friday": each item goes back to its old day, if it's still where the calendar put it,
+    /// and stops following its calendar event, so no later read moves it again.
+    /// </summary>
+    public void KeepItemDates(IReadOnlyList<CalendarFollow> follows, DateTime now)
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        foreach (var follow in follows)
+        {
+            using (var stays = connection.CreateCommand())
+            {
+                stays.CommandText = $"UPDATE calendar_events SET item_stays = 1 WHERE matched_item_id = $id AND match_source = '{MatchAuto}'";
+                stays.Parameters.AddWithValue("$id", follow.ItemId);
+                stays.ExecuteNonQuery();
+            }
+
+            if (OpenItemDate(connection, follow.ItemId) == follow.To)
+            {
+                ApplyChange(connection, 0, new ItemChange(ItemSource.Capture, follow.ItemId, ChangeAction.Update, DueDate: follow.From), now);
+            }
+        }
+
+        transaction.Commit();
+    }
+
+    /// <summary>The day of an open, one-time typed item, or null when it's done, canceled, repeating or gone.</summary>
+    private static DateOnly? OpenItemDate(SqliteConnection connection, long itemId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT due_date FROM items WHERE id = $id AND done = 0 AND canceled = 0 AND recurrence IS NULL AND due_date IS NOT NULL";
+        command.Parameters.AddWithValue("$id", itemId);
+        return command.ExecuteScalar() is string date ? DateOnly.Parse(date, CultureInfo.InvariantCulture) : null;
+    }
+
+    /// <summary>A calendar's events that a typed item stands in for and still follows, with the day each is on before a read.</summary>
+    private static List<(string Uid, string Occurrence, DateOnly Date, long ItemId)> FollowingItems(SqliteConnection connection, long calendarId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT event_uid, occurrence, {EventDueDate}, matched_item_id FROM calendar_events
+            WHERE calendar_id = $calendar AND match_source = '{MatchAuto}' AND matched_item_id IS NOT NULL AND item_stays = 0
+            """;
+        command.Parameters.AddWithValue("$calendar", calendarId);
+        var rows = new List<(string, string, DateOnly, long)>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            rows.Add((reader.GetString(0), reader.GetString(1), DateOnly.Parse(reader.GetString(2), CultureInfo.InvariantCulture), reader.GetInt64(3)));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Plan 2.5: when the calendar moved an event, the typed item standing in for it goes with it, as long as the user
+    /// never moved the item: it's open, one-time, and still on the event's old day. Only the day changes.
+    /// </summary>
+    private static List<CalendarFollow> FollowMovedEvents(SqliteConnection connection, long calendarId, List<(string Uid, string Occurrence, DateOnly Date, long ItemId)> following)
+    {
+        var follows = new List<CalendarFollow>();
+        if (following.Count == 0)
+        {
+            return follows;
+        }
+
+        var calendar = "";
+        using (var name = connection.CreateCommand())
+        {
+            name.CommandText = "SELECT name FROM calendars WHERE id = $calendar";
+            name.Parameters.AddWithValue("$calendar", calendarId);
+            calendar = name.ExecuteScalar() as string ?? "";
+        }
+
+        foreach (var (uid, occurrence, before, itemId) in following)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"""
+                SELECT {EventDueDate} FROM calendar_events
+                WHERE calendar_id = $calendar AND event_uid = $uid AND occurrence = $occurrence AND match_source = '{MatchAuto}' AND matched_item_id = $item
+                """;
+            command.Parameters.AddWithValue("$calendar", calendarId);
+            command.Parameters.AddWithValue("$uid", uid);
+            command.Parameters.AddWithValue("$occurrence", occurrence);
+            command.Parameters.AddWithValue("$item", itemId);
+            if (command.ExecuteScalar() is not string text)
+            {
+                continue;
+            }
+
+            var after = DateOnly.Parse(text, CultureInfo.InvariantCulture);
+            if (after == before || OpenItemDate(connection, itemId) != before || follows.Any(follow => follow.ItemId == itemId))
+            {
+                continue;
+            }
+
+            var applied = ApplyChange(connection, 0, new ItemChange(ItemSource.Capture, itemId, ChangeAction.Update, DueDate: after), DateTime.Now);
+            if (applied.Applied)
+            {
+                follows.Add(new CalendarFollow(itemId, applied.Title, before, after, calendar));
+            }
+        }
+
+        return follows;
+    }
+
+    /// <summary>
+    /// True when To do should say "Nothing from your calendars in the next 7 days": a calendar this PC reads has been
+    /// read, and no live calendar has an event, shown or stood in for by a typed item, from today through 6 days on.
+    /// </summary>
+    public bool CalendarWeekIsQuiet(DateOnly today)
+    {
+        if (!GetCalendars().Any(calendar => calendar.HasLink && calendar.State.CheckedAt is not null))
+        {
+            return false;
+        }
+
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        var day = EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal);
+        command.CommandText = $"""
+            SELECT EXISTS (SELECT 1 FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL
+            WHERE e.hidden = 0 AND e.canceled = 0 AND {day} <= $last AND MAX({day}, COALESCE(e.end_date, {day})) >= $today)
+            """;
+        command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$last", today.AddDays(CalendarFollows.QuietWeekDays - 1).ToString("O", CultureInfo.InvariantCulture));
+        return command.ExecuteScalar() is 0L;
+    }
+
+    /// <summary>
+    /// Typed items that stand in for a calendar event, by item id, with that event's calendar and group, so filters put
+    /// them under the calendar rather than Personal (plan 2.4, 2.5). An item matched in several goes with the first in Settings order.
+    /// </summary>
+    public IReadOnlyDictionary<long, CalendarStandIn> GetCalendarStandIns()
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT e.matched_item_id, e.calendar_id, e.course FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL
+            WHERE e.match_source = '{MatchAuto}' AND e.matched_item_id IS NOT NULL AND e.hidden = 0
+            ORDER BY c.position, c.id, e.id
+            """;
+        var standIns = new Dictionary<long, CalendarStandIn>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var course = reader.IsDBNull(2) || reader.GetString(2).Trim() is not { Length: > 0 } code ? null : ItemGroups.ShortCourse(code);
+            standIns.TryAdd(reader.GetInt64(0), new CalendarStandIn(reader.GetInt64(1), course));
+        }
+
+        return standIns;
     }
 
     /// <summary>

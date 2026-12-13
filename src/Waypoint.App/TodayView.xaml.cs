@@ -65,6 +65,7 @@ public partial class TodayView : UserControl
     private IReadOnlyList<ToDoFilter> _calendarFilters = [];
     private IReadOnlyDictionary<long, long> _eventCalendars = new Dictionary<long, long>();
     private IReadOnlyDictionary<long, ItemPlacement> _placements = new Dictionary<long, ItemPlacement>();
+    private IReadOnlyDictionary<long, Waypoint.Core.Calendar.CalendarStandIn> _standIns = new Dictionary<long, Waypoint.Core.Calendar.CalendarStandIn>();
     private IToDoData _database = null!;
     private Action _openMoney = null!;
     private Action<string> _submit = null!;
@@ -420,6 +421,7 @@ public partial class TodayView : UserControl
         _lastSaid = null;
         ShowFilters();
         ShowItems();
+        ShowCalendarFollows();
         ShowMoney();
         ShowTonight(tonight);
         FindStudy(tonight);
@@ -449,6 +451,28 @@ public partial class TodayView : UserControl
         SafeLine.Content = line;
 
         // What needs a look on Budget stays on Budget, so To do keeps to one money line.
+        CalendarQuiet.Visibility = _database.CalendarWeekIsQuiet(today) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Plan 2.5: items that calendar reads moved along with their events get the undo bar, "Moved Paper 2 to Friday, as
+    /// Made up school says." Undo puts them back on their old days, where they stay.
+    /// </summary>
+    private void ShowCalendarFollows()
+    {
+        var follows = _database.TakeCalendarFollows();
+        if (follows.Count == 0)
+        {
+            return;
+        }
+
+        Bar.Show(Waypoint.Core.Calendar.CalendarFollows.Message(follows, DateOnly.FromDateTime(DateTime.Now)), async () =>
+        {
+            if (await Try(() => _database.KeepItemDates(follows, DateTime.Now), "KeepItemDates"))
+            {
+                Acted();
+            }
+        });
     }
 
     /// <summary>

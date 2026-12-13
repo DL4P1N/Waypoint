@@ -37,7 +37,11 @@ public partial class TodayView
     private long? CalendarOf(StoredItem item) =>
         item.Source == ItemSource.Calendar && _eventCalendars.TryGetValue(item.Id, out var calendar) ? calendar : null;
 
-    private bool Shows(ToDoFilter? filter, StoredItem item) => ToDoFilters.Matches(filter, item, Placement(item), CalendarOf);
+    /// <summary>The calendar and group of the event a typed item stands in for (plan 2.5), so it's under that calendar.</summary>
+    private Waypoint.Core.Calendar.CalendarStandIn? StandInOf(StoredItem item) =>
+        item.Source == ItemSource.Calendar ? null : _standIns.GetValueOrDefault(item.Id);
+
+    private bool Shows(ToDoFilter? filter, StoredItem item) => ToDoFilters.Matches(filter, item, Placement(item), CalendarOf, StandInOf);
 
     /// <summary>
     /// All stays at the top. Then each calendar in Settings order with its course groups one step in (plan 2.4), then
@@ -49,6 +53,7 @@ public partial class TodayView
         _filters = _database.GetToDoFilters();
         _calendarFilters = _database.GetCalendarFilters();
         _eventCalendars = _database.GetEventCalendars();
+        _standIns = _database.GetCalendarStandIns();
         _placements = _database.GetItemPlacements();
         var open = _database.GetOpenItems().Where(item => item.ParentRef is null && ItemGroups.IsToDo(item)).ToList();
 

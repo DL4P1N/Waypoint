@@ -39,6 +39,15 @@ data class FilterCalendar(val id: Long, val name: String, val position: Int)
 /** A course group found in one of a calendar's shown events from today on, as the calendar wrote it ("CS 220 - Fall"). */
 data class CalendarGroup(val calendarId: Long, val group: String)
 
+/**
+ * The calendar event a typed item stands in for (plan 2.5): its calendar and its group as the calendar wrote it, so
+ * the item shows under that calendar and group rather than Personal.
+ */
+data class StandIn(val calendarId: Long, val group: String?)
+
+/** One auto match as read: the typed item, the event's calendar and group, and the calendar's place in the list. */
+data class StandInRow(val itemId: Long, val calendarId: Long, val group: String?, val position: Int)
+
 /** Which To do rows a filter and the search let through, ported from the PC's ToDoFilters. Steps go with their parent. */
 object TodoFilters {
   const val PERSONAL = "Personal"
@@ -104,18 +113,25 @@ object TodoFilters {
   /**
    * A null filter is All. A calendar filter holds its calendar's events and everything in the groups under it; a group
    * filter anything whose short course is that group. Calendar events aren't under Personal: they're under their
-   * calendar. Personal holds typed items not in a group or one of the user's own.
+   * calendar, and so is a typed item that stands in for one ([standIns], by item id), with the event's group when it
+   * has no course of its own. Personal holds typed items not in a group, a calendar or one of the user's own.
    */
-  fun matches(filter: TodoFilter?, item: Item, filters: List<TodoFilter>): Boolean {
+  fun matches(filter: TodoFilter?, item: Item, filters: List<TodoFilter>, standIns: Map<Long, StandIn> = emptyMap()): Boolean {
     if (filter == null) return true
-    val course = item.course?.takeIf { it.isNotBlank() }?.let(::shortCourse)
+    val standIn = if (item.calendarId == null) standIns[item.id] else null
+    val course = (item.course?.takeIf { it.isNotBlank() } ?: standIn?.group?.takeIf { it.isNotBlank() })?.let(::shortCourse)
     return when (filter.source) {
-      FilterSource.Calendar -> (item.calendarId != null && item.calendarId == filter.calendarId) || (course != null && course in filter.groups)
+      FilterSource.Calendar ->
+        (item.calendarId != null && item.calendarId == filter.calendarId) || (standIn != null && standIn.calendarId == filter.calendarId) || (course != null && course in filter.groups)
       FilterSource.Group -> course != null && course == filter.group
-      FilterSource.Personal -> item.calendarId == null && course == null && customOf(item, filters) == null
+      FilterSource.Personal -> item.calendarId == null && standIn == null && course == null && customOf(item, filters) == null
       FilterSource.Custom -> item.calendarId == null && customOf(item, filters) == filter.id
     }
   }
+
+  /** Each typed item's stand-in: the event in the calendar first in the list, from [rows] in any order. */
+  fun standIns(rows: List<StandInRow>): Map<Long, StandIn> =
+    rows.sortedWith(compareBy<StandInRow> { it.position }.thenBy { it.calendarId }).groupBy { it.itemId }.mapValues { (_, found) -> found.first().let { StandIn(it.calendarId, it.group) } }
 
   private fun customOf(item: Item, filters: List<TodoFilter>): Long? =
     item.filterId?.takeIf { id -> filters.any { it.id == id && it.source == FilterSource.Custom } }
@@ -125,7 +141,16 @@ object TodoFilters {
    * group in [group]; a typed item comes as [item]. [regular] is the regular schedule and [shift] a work shift: with
    * typed items they're what Personal shows.
    */
-  fun showsOnWeek(filter: TodoFilter?, filters: List<TodoFilter>, item: Item?, calendarId: Long?, group: String?, regular: Boolean = false, shift: Boolean = false): Boolean {
+  fun showsOnWeek(
+    filter: TodoFilter?,
+    filters: List<TodoFilter>,
+    item: Item?,
+    calendarId: Long?,
+    group: String?,
+    regular: Boolean = false,
+    shift: Boolean = false,
+    standIns: Map<Long, StandIn> = emptyMap(),
+  ): Boolean {
     if (filter == null) return true
     if (calendarId != null) {
       val course = group?.takeIf { it.isNotBlank() }?.let(::shortCourse)
@@ -136,7 +161,7 @@ object TodoFilters {
         FilterSource.Custom -> false
       }
     }
-    if (item != null) return matches(filter, item, filters)
+    if (item != null) return matches(filter, item, filters, standIns)
     return filter.source == FilterSource.Personal && (regular || shift)
   }
 
@@ -152,9 +177,9 @@ object TodoFilters {
   fun label(filter: TodoFilter, count: Int): String = if (count > 0) "${filter.name}  ·  $count" else filter.name
 
   /** How many open rows (not steps) each filter holds. */
-  fun counts(filters: List<TodoFilter>, items: List<Item>): Map<Long, Int> {
+  fun counts(filters: List<TodoFilter>, items: List<Item>, standIns: Map<Long, StandIn> = emptyMap()): Map<Long, Int> {
     val open = items.filter { !it.done && !it.canceled && it.parentItemId == null }
-    return filters.associate { filter -> filter.id to open.count { matches(filter, it, filters) } }
+    return filters.associate { filter -> filter.id to open.count { matches(filter, it, filters, standIns) } }
   }
 
   /** What's wrong with a new filter's name, or null when it can be made. A calendar's or group's name is taken too. */
