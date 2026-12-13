@@ -249,7 +249,7 @@ class BudgetRepository(
    * and its own cap wins; otherwise the category is renamed.
    */
   private suspend fun moveCategory(from: String, to: String) {
-    dao.allExpenses().filter { it.category != null && it.category.lowercase() == from.lowercase() && it.category != to }.forEach { dao.updateExpense(it.copy(category = to)) }
+    dao.allExpenses().filter { it.category?.lowercase() == from.lowercase() && it.category != to }.forEach { dao.updateExpense(it.copy(category = to)) }
     dao.allMerchantRules().filter { it.category.lowercase() == from.lowercase() && it.category != to }.forEach { dao.updateMerchantRule(it.copy(category = to)) }
     val categories = dao.allCategorys()
     val source = categories.firstOrNull { it.name == from }

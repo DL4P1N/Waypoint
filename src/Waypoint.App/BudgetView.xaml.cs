@@ -965,7 +965,7 @@ public partial class BudgetView : UserControl
         var form = Form($"What {money.Payer}'s {Briefing.Money(money.LeftCents)} paid back", "Save");
         for (var i = 0; i < picked.Count; i++)
         {
-            form.AddMoney($"share{i}", $"{picked[i].Title}, up to {Briefing.Money(picked[i].LeftCents)}", split.GetValueOrDefault(picked[i].ItemId));
+            form.AddLabeledMoney($"share{i}", $"{picked[i].Title}, up to {Briefing.Money(picked[i].LeftCents)}", split.GetValueOrDefault(picked[i].ItemId));
         }
 
         form.AddChoice("rest", "If some is left, the rest was", [
@@ -1250,7 +1250,7 @@ public partial class BudgetView : UserControl
         public string Source => row.Source;
 
         public string Amount => row.ReimbursedCents > 0
-            ? $"{Briefing.Money(row.NetCents)} after repaid"
+            ? $"{Briefing.Money(row.NetCents)} after repayment"
             : Briefing.Money(row.AmountCents);
 
         /// <summary>What a screen reader says for the row, rather than the class name.</summary>

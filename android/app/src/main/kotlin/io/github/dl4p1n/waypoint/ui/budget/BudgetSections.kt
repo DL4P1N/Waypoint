@@ -400,7 +400,7 @@ private fun PurchaseRow(row: SpendingRow, actions: BudgetActions, state: BudgetU
   val colors = WaypointTheme.colors
   var menu by remember { mutableStateOf(false) }
   val title = if (row.oneOff) "${MerchantName.clean(row.title)} (one-off)" else MerchantName.clean(row.title)
-  val amount = if (row.reimbursedCents > 0) "${Briefing.money(row.netCents)} after repaid" else Briefing.money(row.amountCents)
+  val amount = if (row.reimbursedCents > 0) "${Briefing.money(row.netCents)} after repayment" else Briefing.money(row.amountCents)
   val day = row.date.format(shortDay)
   Row(
     Modifier.fillMaxWidth().heightIn(min = 56.dp).menuOnHold(onClick = null, onHold = { menu = true }).padding(start = PageMarginsInner, end = 4.dp).testTag(BudgetTags.purchase(row.id)),

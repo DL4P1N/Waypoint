@@ -99,7 +99,7 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// One filter per live calendar, in Settings order, each with the course codes nested under it (plan 2.4): a code
-    /// goes under the first calendar with a shown event in it from today on.
+    /// goes under the first calendar with a shown event in it from today on, or one a typed item stands in for.
     /// </summary>
     public IReadOnlyList<ToDoFilter> GetCalendarFilters()
     {
@@ -121,7 +121,8 @@ public sealed partial class WaypointDatabase
         {
             command.CommandText = $"""
                 SELECT e.calendar_id, e.course FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL
-                WHERE e.course IS NOT NULL AND e.canceled = 0 AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} >= $today AND {EventShows("e")}
+                WHERE e.course IS NOT NULL AND e.canceled = 0 AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} >= $today
+                  AND ({EventShows("e")} OR (e.match_source = '{MatchAuto}' AND e.hidden = 0))
                 ORDER BY c.position, c.id
                 """;
             command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(DateTime.Now).ToString("O", CultureInfo.InvariantCulture));

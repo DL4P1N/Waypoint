@@ -1,7 +1,5 @@
 package io.github.dl4p1n.waypoint.data
 
-import androidx.room.Dao
-import androidx.room.Query
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.find.FindData
 import io.github.dl4p1n.waypoint.core.find.FindNote
@@ -9,14 +7,6 @@ import io.github.dl4p1n.waypoint.core.budget.BudgetLinks
 import io.github.dl4p1n.waypoint.core.find.PurchaseSearch
 import io.github.dl4p1n.waypoint.data.budget.BudgetRepository
 import kotlinx.coroutines.flow.first
-
-/** Find anywhere's reads: every open item, and every note's whole text. */
-@Dao
-interface FindDao {
-  @Query("SELECT * FROM items WHERE done = 0 AND canceled = 0") suspend fun openItems(): List<ItemEntity>
-
-  @Query("SELECT * FROM notes") suspend fun notes(): List<NoteEntity>
-}
 
 /**
  * Reads each page's data as it is now, for Find anywhere, through the same tables the pages use. Nothing is kept or

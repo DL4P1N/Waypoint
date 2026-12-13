@@ -11,6 +11,7 @@ import io.github.dl4p1n.waypoint.core.evening.WorkDate
 import io.github.dl4p1n.waypoint.data.MigrationTesting
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.inMemory
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime

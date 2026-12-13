@@ -10,6 +10,8 @@ import io.github.dl4p1n.waypoint.alarms.HandOffNotices
 import io.github.dl4p1n.waypoint.alarms.ReminderHandOff
 import io.github.dl4p1n.waypoint.alarms.ReminderNotifier
 import io.github.dl4p1n.waypoint.data.FiredReminder
+import io.github.dl4p1n.waypoint.data.open
+import io.github.dl4p1n.waypoint.data.toItem
 import io.github.dl4p1n.waypoint.sync.RingReminder
 import io.github.dl4p1n.waypoint.sync.SyncMessages
 import io.github.dl4p1n.waypoint.backup.Backups
@@ -34,6 +36,8 @@ import java.time.LocalDateTime
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
 import io.github.dl4p1n.waypoint.ui.todo.CalendarHooks
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
+import io.github.dl4p1n.waypoint.ui.todo.UiMessage
+import io.github.dl4p1n.waypoint.core.calendar.CalendarFollow
 import io.github.dl4p1n.waypoint.widget.WidgetUpdates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -266,6 +270,18 @@ class WaypointApp : Application() {
     )
   }
 
+  /**
+   * A typed item that moved with its calendar event says so on To do's bar (plan 2.5): "Moved Paper 2 to Friday, as
+   * Made-up school says." Undo puts it back and it keeps that date.
+   */
+  private fun sayFollows() {
+    scope.launch {
+      schedule.follows.collect { follows ->
+        messages.say(UiMessage(CalendarFollow.message(follows, LocalDate.now())) { schedule.keepDates(follows) })
+      }
+    }
+  }
+
   override fun onCreate() {
     super.onCreate()
     // Budget reads the bank profiles the PC sent, and the new ones each sync brings.
@@ -278,6 +294,7 @@ class WaypointApp : Application() {
     // The home-screen widget redraws whenever the items change, wherever the change came from.
     WidgetUpdates.watch(this)
     matchWhenItemsChange()
+    sayFollows()
     // Calendar links are read only once the user turned reading on and added one.
     if (calendarLinks.readLinks) {
       CalendarWork.schedule(this)
@@ -298,6 +315,7 @@ class WaypointApp : Application() {
       zones = { SharedCalendarFiles.windowsZones(assets) },
       background = scope,
       itemDone = { id, done -> if (done) repository.finish(id) else repository.reopen(id) },
+      itemMoved = { id, date -> repository.reschedule(id, date) },
     ).also { it.afterChange = { alarms.rearm() } }
   }
 
@@ -331,6 +349,8 @@ class WaypointApp : Application() {
       notTheSame = { id, title -> schedule.notTheSame(id, title) },
       remindBefore = { id, minutes -> schedule.remindBefore(id, minutes) },
       seriesRemindBefore = { id -> schedule.seriesRemindBefore(id) },
+      standIns = schedule.observeStandIns(),
+      quietWeek = { today -> schedule.observeQuietWeek(today) },
     )
 
   /** Time to leave alerts already shown, so each shows once. */

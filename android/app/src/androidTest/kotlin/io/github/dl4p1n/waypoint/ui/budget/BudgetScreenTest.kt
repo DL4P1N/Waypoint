@@ -23,6 +23,7 @@ import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.budget.BudgetRepository
 import io.github.dl4p1n.waypoint.data.evening.PreferenceEntity
+import io.github.dl4p1n.waypoint.data.inMemory
 import io.github.dl4p1n.waypoint.ui.common.PageTags
 import io.github.dl4p1n.waypoint.ui.common.UndoBarTags
 import io.github.dl4p1n.waypoint.ui.find.FindRoute

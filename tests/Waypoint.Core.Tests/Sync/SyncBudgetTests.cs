@@ -265,6 +265,9 @@ public sealed class SyncBudgetTests : IDisposable
         Assert.True(neverKeys.ContainsKey("pay_proposal"));
         Assert.Contains("monthly_budget_cents", preferences.OnlyKeys);
         Assert.Contains("savings_goal_cents", preferences.OnlyKeys);
+
+        // What bank sync saw leave checking goes to the phone, so its transfer check confirms the same ones.
+        Assert.Contains(BankTransfers.PreferenceKey, preferences.OnlyKeys);
     }
 
     [Fact]

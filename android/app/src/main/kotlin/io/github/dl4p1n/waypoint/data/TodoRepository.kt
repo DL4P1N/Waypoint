@@ -328,7 +328,7 @@ class TodoRepository(
       reminders.deleteForItem(item.id)
       reminders.insertAll(HistoryEntity.decode(entry.reminders).map { ReminderEntity.of(item.id, it) })
       // Undoing a dose's Took it takes back the time it kept, so the record stays right.
-      if (item.dose && entry.dueDate != null) db.doses().forget(item.id, entry.dueDate)
+      if (item.dose) entry.dueDate?.let { db.doses().forget(item.id, it) }
     } else {
       items.update(ItemEntity.of(reopened))
       reminders.dropMissed(item.id, Formats.storeMoment(now)!!)

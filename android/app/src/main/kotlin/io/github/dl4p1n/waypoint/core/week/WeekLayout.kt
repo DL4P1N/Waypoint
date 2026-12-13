@@ -73,6 +73,13 @@ data class MoreChip(val date: LocalDate, val from: Int, val entries: List<WeekEn
 /** A day's blocks as they fit a column of a given width: the ones drawn, and the chips for the rest. */
 data class FittedDay(val blocks: List<PlacedBlock>, val more: List<MoreChip>)
 
+/**
+ * Where a "+N" chip sits so it never covers a block's edge. When the [anchor] (the right-most block at the chip's time)
+ * is tall enough the chip sits [below]: at the bottom-right inside the anchor, which keeps a strip for it, so no block
+ * gives up width. Otherwise it takes a slot at the right of its day, and the [trimmed] blocks there stop short of it.
+ */
+data class ChipPlacement(val chip: MoreChip, val anchor: PlacedBlock?, val below: Boolean, val trimmed: List<PlacedBlock>)
+
 /** Time with nothing on it, in minutes from midnight. */
 data class FreeGap(val date: LocalDate, val from: Int, val to: Int) {
   val minutes: Int get() = to - from
@@ -263,6 +270,18 @@ object WeekLayout {
       more += MoreChip(date, sorted.first().from, sorted.map { it.entry }, group.first().cluster)
     }
     return FittedDay(shown, more)
+  }
+
+  /**
+   * Decides where [chip] sits among the [shown] blocks. [roomMinutes] is how tall the anchor must be to hold the chip
+   * in a strip along its bottom; [slotMinutes] is how much of the day's right edge a chip in the slot takes.
+   */
+  fun placeChip(chip: MoreChip, shown: List<PlacedBlock>, roomMinutes: Int, slotMinutes: Int): ChipPlacement {
+    val edge = shown.filter { it.cluster == chip.cluster && it.column == it.columns - 1 }
+    val anchor = edge.firstOrNull { it.from <= chip.from && chip.from < it.to } ?: edge.minWithOrNull(compareBy<PlacedBlock> { it.from }.thenBy { it.entry.title })
+    if (anchor != null && anchor.to - anchor.from >= roomMinutes) return ChipPlacement(chip, anchor, true, emptyList())
+    val trimmed = edge.filter { it.from < chip.from + slotMinutes && it.to > chip.from }
+    return ChipPlacement(chip, anchor, false, trimmed)
   }
 
   /** What a "+N" chip says to a screen reader: "2 more at 2:00 PM: Call the office, Lab report". */

@@ -1,9 +1,5 @@
 package io.github.dl4p1n.waypoint.data
 
-import androidx.room.ColumnInfo
-import androidx.room.Dao
-import androidx.room.Embedded
-import androidx.room.Query
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.HistoryFilter
 import io.github.dl4p1n.waypoint.core.HistoryRow
@@ -13,37 +9,9 @@ import io.github.dl4p1n.waypoint.core.ItemKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** A History entry with whether it can be put back, worked out in the same read. */
-data class HistoryPageRow(@Embedded val entry: HistoryEntity, @ColumnInfo(name = "can_reopen") val canReopen: Boolean) {
-  fun toRow() =
-    HistoryRow(entry.id, entry.itemId, entry.action, entry.title, Formats.readMoment(entry.happenedAt)!!, canReopen)
-}
-
-@Dao
-interface HistoryPageDao {
-  /**
-   * The History page's rows, newest first, from the PC's SearchHistory. Reopened shows the reopen rows themselves;
-   * every other view shows closes still in force (not hidden, and not since undone), narrowed by what happened when
-   * [action] isn't "". A row can be put back, as on the PC, when it's its item's latest close in force and the item
-   * is still there and still closed, or moved on to its next date.
-   */
-  @Query(
-    """
-    SELECT h.*,
-      (i.id IS NOT NULL AND (i.done = 1 OR h.next_due_date IS NOT NULL)
-        AND h.id = (SELECT MAX(x.id) FROM item_history x
-                    WHERE x.item_id = h.item_id AND x.action IN ('Done', 'Past', 'Canceled') AND x.hidden = 0
-                      AND x.id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL))) AS can_reopen
-    FROM item_history h LEFT JOIN items i ON i.id = h.item_id
-    WHERE h.hidden = 0 AND (
-      (:action = 'Reopened' AND h.action = 'Reopened')
-      OR (:action <> 'Reopened' AND h.action <> 'Reopened' AND (:action = '' OR h.action = :action)
-          AND h.id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)))
-    ORDER BY h.happened_at DESC, h.id DESC
-    """
-  )
-  fun observe(action: String): Flow<List<HistoryPageRow>>
-}
+/** A History entry as the page shows it. The row and its DAO are shared (HistoryPage.kt in the shared module). */
+fun HistoryPageRow.toRow() =
+  HistoryRow(entry.id, entry.itemId, entry.action, entry.title, Formats.readMoment(entry.happenedAt)!!, canReopen)
 
 /**
  * What the History page reads and changes. Putting a row back and deleting one go through To do's own changes, so

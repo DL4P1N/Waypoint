@@ -12,6 +12,8 @@ import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.calendar.TypeSource
 import io.github.dl4p1n.waypoint.data.calendar.MemoryLinkStore
 import io.github.dl4p1n.waypoint.data.calendar.ScheduleRepository
+import io.github.dl4p1n.waypoint.data.calendar.toInfo
+import io.github.dl4p1n.waypoint.data.calendar.toStored
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId

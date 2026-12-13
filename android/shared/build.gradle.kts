@@ -1,9 +1,11 @@
 // Waypoint's pure-Kotlin logic, shared by the Android app and the iPhone app (through :composeApp).
-// No Compose and no Android classes here: only the Kotlin standard library, kotlinx-serialization and kotlinx-datetime.
+// No Compose and no Android classes in commonMain: only the Kotlin standard library, kotlinx-serialization,
+// kotlinx-datetime and Room (the database, whose builder is the one platform-specific piece, in androidMain and iosMain).
 plugins {
   alias(libs.plugins.kotlin.multiplatform)
   alias(libs.plugins.android.kotlin.multiplatform.library)
   alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.ksp)
 }
 
 // The shared tests read the files the PC tests read (sync/, shared/calendar, shared/budget, tests/vectors) straight
@@ -59,12 +61,20 @@ kotlin {
 
   iosArm64()
   iosSimulatorArm64()
+  // A plain JVM, only so the database tests in commonTest run on the JVM too (jvmTest), through SQLite's bundled
+  // driver. The Android host tests can't open Room: on Android it needs a Context.
+  jvm()
 
   sourceSets {
     commonMain.dependencies {
       api(libs.kotlinx.serialization.json)
       api(libs.kotlinx.datetime)
+      // The database (WaypointDatabase), shared by both phones.
+      api(libs.androidx.room.runtime)
     }
+    // The iPhone and the JVM tests open the database through SQLite built into the app. Android keeps its own SQLite.
+    iosMain.dependencies { implementation(libs.androidx.sqlite.bundled) }
+    jvmMain.dependencies { implementation(libs.androidx.sqlite.bundled) }
     commonTest {
       // The repo's root folder and the -PsyncVectors choice, for tests that read the shared vectors (see below).
       kotlin.srcDir(generateTestSettings)
@@ -73,11 +83,19 @@ kotlin {
   }
 }
 
+// Room's code for each platform. The schema of each version is written to schemas/, where the Android app's
+// migration tests read it.
+dependencies {
+  for (target in listOf("kspAndroid", "kspJvm", "kspIosArm64", "kspIosSimulatorArm64")) add(target, libs.androidx.room.compiler)
+}
+
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
 // The app's usual `testDebugUnitTest` also runs these tests on the JVM, so one command still checks everything.
 tasks.register("testDebugUnitTest") {
   group = "verification"
-  description = "Runs the shared tests on the JVM (testAndroidHostTest)."
-  dependsOn("testAndroidHostTest")
+  description = "Runs the shared tests on the JVM (testAndroidHostTest, and jvmTest for the database)."
+  dependsOn("testAndroidHostTest", "jvmTest")
 }
 
 // The iPhone simulator's tests name each test in the log as it finishes, so CI shows what really ran.

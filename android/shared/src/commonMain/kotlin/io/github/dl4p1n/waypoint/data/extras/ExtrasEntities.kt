@@ -7,10 +7,6 @@ import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
-import io.github.dl4p1n.waypoint.core.DoseTaken
-import io.github.dl4p1n.waypoint.core.FeedbackEntry
-import io.github.dl4p1n.waypoint.core.Formats
-import io.github.dl4p1n.waypoint.core.Waiting
 import io.github.dl4p1n.waypoint.data.Synced
 import kotlinx.coroutines.flow.Flow
 
@@ -28,9 +24,7 @@ data class DoseTakenEntity(
   @ColumnInfo(name = "taken_at") val takenAt: String,
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
-) : Synced {
-  fun toTaken() = DoseTaken(Formats.readDate(dueOn)!!, Formats.readMoment(takenAt)!!)
-}
+) : Synced
 
 /**
  * The wait beside an item that's waiting on someone (items.id, one each), as the PC keeps it. Its one nudge is an
@@ -51,21 +45,7 @@ data class WaitingOnEntity(
   @ColumnInfo(name = "reply_subject") val replySubject: String? = null,
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
-) : Synced {
-  fun toWaiting(title: String) =
-    Waiting(
-      itemId = itemId,
-      title = title,
-      who = who,
-      topic = topic,
-      since = Formats.readMoment(since)!!,
-      followUpOn = Formats.readDate(followUpOn)!!,
-      email = email,
-      repliedAt = Formats.readMoment(repliedAt),
-      replyFrom = replyFrom,
-      replySubject = replySubject,
-    )
-}
+) : Synced
 
 /** One "This didn't help". item_id is the To do item it was about, if any; its title is kept beside it, so it still reads after the item is gone. */
 @Entity(tableName = "feedback", indices = [Index(value = ["uid"], unique = true)])
@@ -78,17 +58,13 @@ data class FeedbackEntity(
   val note: String? = null,
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
-) : Synced {
-  fun toEntry() = FeedbackEntry(id, Formats.readMoment(at)!!, feature, itemTitle, note)
-}
+) : Synced
 
 /** A waiting row with its item's title, as To do and the cards read it. */
 data class WaitingRow(
   @androidx.room.Embedded val wait: WaitingOnEntity,
   val title: String,
-) {
-  fun toWaiting() = wait.toWaiting(title)
-}
+)
 
 @Dao
 interface DoseDao {

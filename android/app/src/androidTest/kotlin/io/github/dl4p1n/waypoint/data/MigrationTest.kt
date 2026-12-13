@@ -43,8 +43,8 @@ class MigrationTest {
   }
 
   @Test
-  fun version_15_lets_a_payment_remember_its_other_read_and_keeps_payments() {
-    migrations.createDatabase("also.db", 14).apply {
+  fun version_16_lets_a_payment_remember_its_other_read_and_keeps_payments() {
+    migrations.createDatabase("also.db", 15).apply {
       execSQL("INSERT INTO repayments (import_key, payer, cents, received_on, uid) VALUES ('teller|made-up-1', 'Tailspin Pay', 3000, '2026-12-08', 'u1')")
       close()
     }
@@ -180,6 +180,22 @@ class MigrationTest {
     assertEquals("0", rule["hidden"])
     assertTrue(uuid.matches(rule["uid"]!!))
     assertTrue(utc.matches(rule["changed_at"]!!))
+    db.close()
+  }
+
+  @Test
+  fun version_15_adds_item_stays_and_keeps_calendar_occurrences() {
+    val db = MigrationTesting.upgrade(migrations, from = 14) { old ->
+      old.execSQL("INSERT INTO calendars (id, name, added_at, uid, changed_at) VALUES (1, 'Made-up family', '2026-12-09T09:00:00', 'c1', 't1')")
+      old.execSQL(
+        "INSERT INTO calendar_occurrences (calendar_id, event_uid, occurrence, title, all_day, date, type, guess, confidence, type_source, done, matched_item_id, match_source) " +
+          "VALUES (1, 'made-up-1', '', 'Made up quiz', 0, '2026-12-11', 'Exam', 'Exam', 80, 'guess', 0, 7, 'auto')"
+      )
+    }
+    val occurrence = MigrationTesting.rows(db, "SELECT title, matched_item_id, item_stays FROM calendar_occurrences").single()
+    assertEquals(mapOf("title" to "Made up quiz", "matched_item_id" to "7", "item_stays" to "0"), occurrence)
+    // Run again: nothing changes and nothing fails.
+    Migrations.CALENDAR_ITEM_STAYS.migrate(db)
     db.close()
   }
 }

@@ -2,6 +2,8 @@ package io.github.dl4p1n.waypoint.core.week
 
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.FilterSource
+import io.github.dl4p1n.waypoint.core.StandInRow
 import io.github.dl4p1n.waypoint.core.TodoFilter
 import io.github.dl4p1n.waypoint.core.TodoFilters
 import io.github.dl4p1n.waypoint.core.calendar.Commitments
@@ -57,10 +59,23 @@ object WeekSources {
     val itemStrip = tops.mapNotNull { WeekLayout.itemStrip(it) }
 
     // A calendar filter shows that calendar's events and its groups', a group its events, and Personal typed items,
-    // the regular schedule and work shifts (plan 2.4). Free time still counts everything.
+    // the regular schedule and work shifts (plan 2.4). A typed item that stands in for an event is under that event's
+    // calendar and group. Free time still counts everything.
+    val calendarOrder = TodoFilters.ordered(filters).filter { it.source == FilterSource.Calendar }.withIndex().associate { it.value.calendarId to it.index }
+    val standIns =
+      TodoFilters.standIns(occurrences.mapNotNull { o -> o.matchedItemId?.let { StandInRow(it, o.calendarId, o.group, calendarOrder[o.calendarId] ?: Int.MAX_VALUE) } })
     fun passes(e: WeekEntry) =
-      TodoFilters.showsOnWeek(filter, filters, e.item, e.occurrence?.calendarId, e.occurrence?.group, regular = e.occurrence == null && e.item == null, shift = e.type == EventType.Shift)
-    fun passes(e: StripEntry) = TodoFilters.showsOnWeek(filter, filters, e.item, e.occurrence?.calendarId, e.occurrence?.group, shift = e.type == EventType.Shift)
+      TodoFilters.showsOnWeek(
+        filter,
+        filters,
+        e.item,
+        e.occurrence?.calendarId,
+        e.occurrence?.group,
+        regular = e.occurrence == null && e.item == null,
+        shift = e.type == EventType.Shift,
+        standIns = standIns,
+      )
+    fun passes(e: StripEntry) = TodoFilters.showsOnWeek(filter, filters, e.item, e.occurrence?.calendarId, e.occurrence?.group, shift = e.type == EventType.Shift, standIns = standIns)
     val all = (commitmentEntries + calendarBlocks + itemEntries).filter { inWeek(it.date) }
     val shown = all.filter { passes(it) }
     val strip = (calendarStrip + itemStrip).filter { inWeek(it.date) && passes(it) }

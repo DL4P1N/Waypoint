@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 15,
-    "identityHash": "c177f7cf6411f07aab5ffa92d2d369fd",
+    "identityHash": "c3de1a15b32a3d2be2dce290f11cc9c0",
     "entities": [
       {
         "tableName": "items",
@@ -1774,7 +1774,7 @@
       },
       {
         "tableName": "calendar_occurrences",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `calendar_id` INTEGER NOT NULL, `event_uid` TEXT NOT NULL, `occurrence` TEXT NOT NULL, `title` TEXT NOT NULL, `grp` TEXT, `all_day` INTEGER NOT NULL, `start_at` TEXT, `end_at` TEXT, `date` TEXT NOT NULL, `end_date` TEXT, `location` TEXT, `repeats` INTEGER NOT NULL DEFAULT 0, `type` TEXT NOT NULL, `guess` TEXT NOT NULL, `confidence` INTEGER NOT NULL DEFAULT 0, `type_source` TEXT NOT NULL, `done` INTEGER NOT NULL DEFAULT 0, `done_at` TEXT, `hidden` INTEGER NOT NULL DEFAULT 0, `matched_item_id` INTEGER, `match_source` TEXT)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `calendar_id` INTEGER NOT NULL, `event_uid` TEXT NOT NULL, `occurrence` TEXT NOT NULL, `title` TEXT NOT NULL, `grp` TEXT, `all_day` INTEGER NOT NULL, `start_at` TEXT, `end_at` TEXT, `date` TEXT NOT NULL, `end_date` TEXT, `location` TEXT, `repeats` INTEGER NOT NULL DEFAULT 0, `type` TEXT NOT NULL, `guess` TEXT NOT NULL, `confidence` INTEGER NOT NULL DEFAULT 0, `type_source` TEXT NOT NULL, `done` INTEGER NOT NULL DEFAULT 0, `done_at` TEXT, `hidden` INTEGER NOT NULL DEFAULT 0, `matched_item_id` INTEGER, `match_source` TEXT, `item_stays` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "id",
@@ -1903,6 +1903,13 @@
             "fieldPath": "matchSource",
             "columnName": "match_source",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "itemStays",
+            "columnName": "item_stays",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -3246,7 +3253,7 @@
       },
       {
         "tableName": "repayments",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `import_key` TEXT NOT NULL, `payer` TEXT NOT NULL, `cents` INTEGER NOT NULL, `note` TEXT, `received_on` TEXT NOT NULL, `status` TEXT NOT NULL DEFAULT 'pending', `rest` TEXT, `answer_id` TEXT, `same_money` TEXT, `also_key` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `import_key` TEXT NOT NULL, `payer` TEXT NOT NULL, `cents` INTEGER NOT NULL, `note` TEXT, `received_on` TEXT NOT NULL, `status` TEXT NOT NULL DEFAULT 'pending', `rest` TEXT, `answer_id` TEXT, `same_money` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -3303,11 +3310,6 @@
           {
             "fieldPath": "sameMoney",
             "columnName": "same_money",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "alsoKey",
-            "columnName": "also_key",
             "affinity": "TEXT"
           },
           {
@@ -3680,7 +3682,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c177f7cf6411f07aab5ffa92d2d369fd')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c3de1a15b32a3d2be2dce290f11cc9c0')"
     ]
   }
 }

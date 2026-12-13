@@ -16,6 +16,7 @@ import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.ReminderSync
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.inMemory
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.test.runTest

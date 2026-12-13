@@ -14,6 +14,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -184,5 +185,25 @@ class WeekLayoutTest {
     // With room for all, nothing changes.
     assertEquals(placed, WeekLayout.fit(day, placed, maxColumns = 3).blocks)
     assertTrue(WeekLayout.fit(day, placed, maxColumns = 3).more.isEmpty())
+  }
+
+  @Test
+  fun a_more_chip_sits_below_a_tall_block_and_in_a_right_slot_beside_a_short_one() {
+    val day = LocalDate.of(2026, 12, 9)
+    fun fitted(vararg entries: WeekEntry) = WeekLayout.fit(day, WeekLayout.place(entries.toList(), 30), maxColumns = 1)
+
+    // A tall block keeps its whole width: the chip goes in a strip inside its bottom right.
+    val tall = fitted(entry(day, "09:00", "10:00", "CS 101"), entry(day, "09:00", "10:00", "Made-up lab"))
+    val below = WeekLayout.placeChip(tall.more.single(), tall.blocks, roomMinutes = 55, slotMinutes = 23)
+    assertTrue(below.below)
+    assertEquals("CS 101", below.anchor?.entry?.title)
+    assertTrue(below.trimmed.isEmpty())
+
+    // A short block is too small for a strip, so it, and only it, stops short of the chip's slot.
+    val short = fitted(entry(day, "09:00", "09:30", "Standup"), entry(day, "09:00", "09:30", "Made-up call"), entry(day, "13:00", "15:00", "Lab"))
+    val slot = WeekLayout.placeChip(short.more.single(), short.blocks, roomMinutes = 55, slotMinutes = 23)
+    assertFalse(slot.below)
+    assertEquals(listOf("Made-up call"), slot.trimmed.map { it.entry.title })
+    assertTrue(slot.trimmed.none { it.entry.title == "Lab" })
   }
 }

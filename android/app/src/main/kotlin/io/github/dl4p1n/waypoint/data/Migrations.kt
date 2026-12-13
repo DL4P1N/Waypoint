@@ -260,17 +260,32 @@ object Migrations {
     }
 
   /**
-   * Version 15: each payment app payment remembers the other read of the same money it took (also_key), so a second
+   * Version 15: on each stored occurrence whether its typed item keeps its own date (item_stays), set by Undo after
+   * the item followed the event to a new date (plan 2.5). Local only. Self-contained, so the merge can renumber it.
+   */
+  val CALENDAR_ITEM_STAYS =
+    object : Migration(14, 15) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        if ("item_stays" !in columnsOf(db, "calendar_occurrences")) db.execSQL("ALTER TABLE `calendar_occurrences` ADD COLUMN `item_stays` INTEGER NOT NULL DEFAULT 0")
+      }
+    }
+
+  /**
+   * Version 16: each payment app payment remembers the other read of the same money it took (also_key), so a second
    * like payment is never taken as it. It syncs, in the key group. Self-contained, so the merge can renumber it.
    */
   val PAYMENT_APP_ALSO_KEY =
-    object : Migration(14, 15) {
+    object : Migration(15, 16) {
       override fun migrate(db: SupportSQLiteDatabase) {
         if ("also_key" !in columnsOf(db, "repayments")) db.execSQL("ALTER TABLE `repayments` ADD COLUMN `also_key` TEXT")
       }
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, CALENDARS, BUDGET, CALENDAR_CORRECTIONS, PAYMENT_APP_MONEY, PAYMENT_APP_ALSO_KEY)
+  val ALL: Array<Migration> =
+    arrayOf(
+      SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, CALENDARS, BUDGET,
+      CALENDAR_CORRECTIONS, PAYMENT_APP_MONEY, CALENDAR_ITEM_STAYS, PAYMENT_APP_ALSO_KEY,
+    )
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =

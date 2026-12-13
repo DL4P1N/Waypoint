@@ -1,0 +1,33 @@
+package io.github.dl4p1n.waypoint.data
+
+import android.content.Context
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
+import io.github.dl4p1n.waypoint.data.sync.SyncTriggers
+
+/*
+ * Opening the database on Android. The database itself (WaypointDatabase, its entities and DAOs) is shared code, so
+ * the iPhone keeps the very same tables. Android opens the same file as always, waypoint.db, with its own SQLite,
+ * and brings it up to date with the migrations in Migrations.kt.
+ */
+
+/** The app's database, in waypoint.db. */
+fun WaypointDatabase.Companion.open(context: Context): WaypointDatabase = waypointDatabaseBuilder(DatabasePlace(context)).setUp(context).build()
+
+/** A database that lives only in memory, for tests. It has the same triggers as the real one. */
+fun WaypointDatabase.Companion.inMemory(context: Context): WaypointDatabase = inMemoryWaypointDatabaseBuilder(DatabasePlace(context)).setUp(context).build()
+
+private fun RoomDatabase.Builder<WaypointDatabase>.setUp(context: Context): RoomDatabase.Builder<WaypointDatabase> =
+  addMigrations(*Migrations.ALL).addCallback(
+    object : RoomDatabase.Callback() {
+      override fun onOpen(db: SupportSQLiteDatabase) {
+        Sync.installTriggers(db)
+        // The change log's triggers, made fresh from sync/schema.json, only once the phone has paired.
+        if (RoomSyncStore.clock(db) != null) SyncTriggers.install(db, RoomSyncStore.schema(context))
+      }
+    }
+  )
+
+/** [Sync.installTriggers] on Android's own SQLite. */
+fun Sync.installTriggers(db: SupportSQLiteDatabase, tables: List<String> = Sync.TABLES) = installTriggers(db::execSQL, tables)

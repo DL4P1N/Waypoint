@@ -26,6 +26,12 @@ matched class one leave alert. Each calendar is now a filter on To do and Week o
 its course codes one step in under the first calendar that has them (2.4); they're worked out when read, so nothing
 new is stored or synced. Calendar events are under their calendar, no longer under Personal.
 
+Status (2026-12-13): on both apps, a typed item standing in for a calendar event now follows it when a read moves its
+date, if the item is open, one-time and still on the old date, with the undo bar "Moved Paper 2 to Friday, as {calendar}
+says." Undo puts it back and sets the event's local `item_stays`, so it never follows again. Such an item is under its
+event's calendar and group in the filters, not Personal. To do shows "Nothing from your calendars in the next 7 days."
+when a calendar has been read on that device and nothing in a calendar falls from today through 6 days on.
+
 Today Waypoint assumes its user is a student: a class schedule with term dates, one Canvas-style feed whose events are all treated as assignments, "Time to leave" for classes, a "School" color mark, and an AI sorter that is told it works for "a student". This plan makes the frame general:
 
 - **Calendar links.** Any number of calendar subscription links, each with a name, from Google, Outlook, iCloud, Canvas, a work rota app or any `.ics` / `webcal://` link.

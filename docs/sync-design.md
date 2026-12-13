@@ -315,7 +315,9 @@ again later merges cleanly.
   ever in the file.
 - **Synced preference keys**: `class_schedule`, `bedtime_choices`, `work_commute_minutes`, `hourly_rate`,
   `wait_hours`, and in phase 3 `monthly_budget_cents`, the `savings_goal_*` keys and `bank_profiles` (the PC's
-  bank-profiles.json, sent one way, see 1.9). Each key is a whole value, newest wins.
+  bank-profiles.json, sent one way, see 1.9), and `bank_transfers` (what bank sync on the PC saw leave checking, as
+  JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`; only the PC writes it, and the phone's
+  transfer check reads it). Each key is a whole value, newest wins.
 - **Device preferences** (never sync): `theme`, the reminder card sound, the notes folder roots, every `discord_*`
   key, `pc_last_mode`, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the Discord token, the alert email
@@ -406,7 +408,7 @@ now syncs, so the question and its answer are the same on both devices:
   takes it. A payment that already has its other read is another payment's, so a second like payment is always asked
   about; before, any like payment of the other kind within two days dropped it, so one could be lost. The worst it does
   now is pair the wrong two of two like payments, which still asks about each once. `also_key` is a new column on the
-  PC and the phone's version 15. `shared/budget/import-vectors.json` (`payment_app_money_alike_in_checking`) runs it on
+  PC and the phone's version 16. `shared/budget/import-vectors.json` (`payment_app_money_alike_in_checking`) runs it on
   both apps, and `sync/vectors/merge/payment-app-money-join.json` the joins.
 - The `answer` group holds `status` (pending, repaid, income, moved, or matched from before), `rest` (what the money
   left after the shares was) and `answer_id`. One payment can pay back several purchases: `repayment_shares` has a row

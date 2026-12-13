@@ -5,7 +5,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.platform.app.InstrumentationRegistry
 
 /**
- * Builds the database as it was at an old version, from the exported schemas in app/schemas, so a migration can be
+ * Builds the database as it was at an old version, from the exported schemas in shared/schemas, so a migration can be
  * tried on real rows. In a test:
  *
  * ```

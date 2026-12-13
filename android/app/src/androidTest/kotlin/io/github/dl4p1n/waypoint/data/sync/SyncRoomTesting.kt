@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.data.sync
 
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.inMemory
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
