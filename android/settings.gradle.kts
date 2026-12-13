@@ -33,3 +33,5 @@ plugins {
 rootProject.name = "Waypoint"
 
 include(":app")
+// Kotlin Multiplatform code for the iPhone app (iosApp/), and later shared with the Android app.
+include(":shared")
