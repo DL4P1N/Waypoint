@@ -63,6 +63,7 @@ import io.github.dl4p1n.waypoint.core.ItemMarks
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.week.FreeGap
+import io.github.dl4p1n.waypoint.core.week.ChipPlacement
 import io.github.dl4p1n.waypoint.core.week.MoreChip
 import io.github.dl4p1n.waypoint.core.week.PlacedBlock
 import io.github.dl4p1n.waypoint.core.week.StripEntry
@@ -129,6 +130,10 @@ private val TIME_COLUMN = 40.dp
 /** The narrowest a block gets beside another: narrower and its title can't be read, so the rest go in a "+N" chip. */
 private val MIN_BLOCK_WIDTH = 48.dp
 private val CHIP_WIDTH = 22.dp
+private val CHIP_HEIGHT = 18.dp
+
+/** A block this tall holds the "+N" chip in a strip along its bottom; shorter ones give up a slot at the right instead. */
+private val CHIP_ROOM = 44.dp
 
 /** What a block's menu can do. The page wires these to To do's own row menu, calendar done marks and the schedule form. */
 class WeekActions(
@@ -349,10 +354,17 @@ private fun Grid(view: WeekView, now: LocalDateTime, actions: WeekActions) {
         for (hour in 0 until hours) Box(Modifier.offset(y = HOUR_HEIGHT * hour).fillMaxWidth().height(1.dp).background(colors.rule))
         day.free.forEach { gap -> Free(gap, plan.firstHour, width) }
         val fitted = WeekLayout.fit(day.date, day.blocks, maxColumns = (width / MIN_BLOCK_WIDTH).toInt().coerceIn(1, 3))
-        // Blocks beside a "+N" chip give up the chip's slot at the right, so the chip never covers their edge.
-        val chipped = fitted.more.map { it.cluster }.toSet()
-        fitted.blocks.forEach { block -> Block(block, plan.firstHour, if (block.cluster in chipped) width - CHIP_WIDTH else width, today, actions) }
-        fitted.more.forEach { chip -> More(chip, plan.firstHour, width, actions) }
+        // A "+N" chip sits in a strip at the bottom of the block it belongs to, or in a slot at the right of a short one,
+        // so it never covers a block's edge and a block keeps its full width wherever it can.
+        val roomMinutes = (CHIP_ROOM / HOUR_HEIGHT * 60).toInt()
+        val slotMinutes = (CHIP_HEIGHT / HOUR_HEIGHT * 60).toInt() + 1
+        val chips = fitted.more.map { WeekLayout.placeChip(it, fitted.blocks, roomMinutes, slotMinutes) }
+        fitted.blocks.forEach { block ->
+          val reserve = if (chips.any { it.below && it.anchor == block }) CHIP_HEIGHT else 0.dp
+          val trim = if (chips.any { block in it.trimmed }) CHIP_WIDTH else 0.dp
+          Block(block, plan.firstHour, width, today, actions, trimRight = trim, reserveBottom = reserve)
+        }
+        chips.forEach { placement -> More(placement, plan.firstHour, width, actions) }
         if (day.date == today) {
           val minutes = now.hour * 60 + now.minute - plan.firstHour * 60
           if (minutes in 0..hours * 60) Box(Modifier.offset(y = HOUR_HEIGHT * (minutes / 60f)).fillMaxWidth().height(2.dp).background(colors.accent))
@@ -383,7 +395,7 @@ private fun Free(gap: FreeGap, firstHour: Int, width: Dp) {
 }
 
 @Composable
-private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDate, actions: WeekActions) {
+private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDate, actions: WeekActions, trimRight: Dp = 0.dp, reserveBottom: Dp = 0.dp) {
   val colors = WaypointTheme.colors
   val entry = block.entry
   val top = HOUR_HEIGHT * ((block.from - firstHour * 60) / 60f)
@@ -399,7 +411,7 @@ private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDat
     }
   val textColor = if (done) colors.finished else colors.text
   val strike = if (done) TextDecoration.LineThrough else null
-  Box(Modifier.offset(x = columnWidth * block.column, y = top).width(columnWidth).height(height)) {
+  Box(Modifier.offset(x = columnWidth * block.column, y = top).width(columnWidth - trimRight).height(height)) {
     WithMenu(entry.item, entry.occurrence, entry.entryId, actions) { open ->
       val tap =
         Modifier.clickable(role = Role.Button, onClick = open)
@@ -413,9 +425,10 @@ private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDat
       } else {
         Row(tap.fillMaxSize().padding(0.5.dp).background(colors.surfaceHover)) {
           Box(Modifier.width(3.dp).fillMaxHeight().background(mark))
-          Column(Modifier.padding(horizontal = 2.dp, vertical = 1.dp)) {
-            Text(entry.title, style = small(), fontWeight = FontWeight.SemiBold, color = textColor, maxLines = if (height >= 40.dp) 3 else 1, overflow = TextOverflow.Ellipsis, textDecoration = strike)
-            if (height >= 36.dp) {
+          Column(Modifier.padding(start = 2.dp, end = 2.dp, top = 1.dp, bottom = maxOf(1.dp, reserveBottom))) {
+            val room = height - reserveBottom
+            Text(entry.title, style = small(), fontWeight = FontWeight.SemiBold, color = textColor, maxLines = if (room >= 40.dp) 3 else 1, overflow = TextOverflow.Ellipsis, textDecoration = strike)
+            if (room >= 28.dp) {
               val detail = listOfNotNull(WeekLayout.clock(entry.start), entry.detail).joinToString("  ·  ")
               Text(detail, style = small(), color = colors.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -431,12 +444,14 @@ private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDat
  * and each opens its own menu, as its block would.
  */
 @Composable
-private fun More(chip: MoreChip, firstHour: Int, width: Dp, actions: WeekActions) {
+private fun More(placement: ChipPlacement, firstHour: Int, width: Dp, actions: WeekActions) {
+  val chip = placement.chip
   val colors = WaypointTheme.colors
   var open by remember { mutableStateOf(false) }
-  val top = HOUR_HEIGHT * ((chip.from - firstHour * 60) / 60f)
+  val below = placement.anchor?.takeIf { placement.below }
+  val top = if (below != null) HOUR_HEIGHT * ((below.to - firstHour * 60) / 60f) - CHIP_HEIGHT - 1.dp else HOUR_HEIGHT * ((chip.from - firstHour * 60) / 60f)
   val shape = RoundedCornerShape(8.dp)
-  Box(Modifier.offset(x = width - CHIP_WIDTH, y = top)) {
+  Box(Modifier.offset(x = width - CHIP_WIDTH - (if (below != null) 1.dp else 0.dp), y = top)) {
     Box(
       Modifier.width(CHIP_WIDTH)
         .clip(shape)
