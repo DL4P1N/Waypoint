@@ -1,7 +1,7 @@
 package io.github.dl4p1n.waypoint.core.notes
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 /** The line under a note's title, its saved title, and the PC's typed-mark repair (NoteListingTests, TypedMarkRepairTests). */
 class NoteListingTest {
@@ -29,7 +29,7 @@ class NoteListingTest {
         "see [Rust](https://en.wikipedia.org/wiki/Rust_(programming_language)) now" to "see Rust now",
         "a [link](https://example.com \"Example\") here" to "a link here",
       )
-    for ((markdown, plain) in cases) assertEquals(markdown, plain, NoteListing.plain(markdown))
+    for ((markdown, plain) in cases) assertEquals(plain, NoteListing.plain(markdown), markdown)
   }
 
   @Test
@@ -73,7 +73,7 @@ class NoteListingTest {
         "  - [] nested" to "  - [ ] nested",
         "\\- [] call the dentist" to "- [ ] call the dentist",
       )
-    for ((saved, repaired) in cases) assertEquals(saved, repaired to 1, TypedMarkRepair.repair(saved))
+    for ((saved, repaired) in cases) assertEquals(repaired to 1, TypedMarkRepair.repair(saved), saved)
   }
 
   @Test
@@ -86,7 +86,7 @@ class NoteListingTest {
         "  \\- an indented line is left alone", " \\# so is one space in", "    \\# four spaces in is code", "\\- ", "\\# ",
         "[link](https://example.com) first", "\\[1\\] a footnote-looking start",
       )
-    for (line in lines) assertEquals(line, line to 0, TypedMarkRepair.repair(line))
+    for (line in lines) assertEquals(line to 0, TypedMarkRepair.repair(line), line)
   }
 
   @Test
@@ -106,7 +106,7 @@ class NoteListingTest {
         "\\- milk\n1. step" to "- milk\n1. step",
         "\\# Week 9\nplain under a heading" to "# Week 9\nplain under a heading",
       )
-    for ((saved, repaired) in cases) assertEquals(saved, repaired, TypedMarkRepair.repair(saved).first)
+    for ((saved, repaired) in cases) assertEquals(repaired, TypedMarkRepair.repair(saved).first, saved)
   }
 
   @Test

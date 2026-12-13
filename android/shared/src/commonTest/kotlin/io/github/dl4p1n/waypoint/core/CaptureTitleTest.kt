@@ -1,8 +1,8 @@
 package io.github.dl4p1n.waypoint.core
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** Ported from the PC's CaptureTitleTests. */
 class CaptureTitleTest {
@@ -23,8 +23,8 @@ class CaptureTitleTest {
 
     val (title, full) = CaptureTitle.shorten(text)
 
-    assertTrue(title, title.length <= CaptureTitle.MAX_LENGTH)
-    assertTrue(title, title.endsWith("remember…"))
+    assertTrue(title.length <= CaptureTitle.MAX_LENGTH, title)
+    assertTrue(title.endsWith("remember…"), title)
     assertEquals(text, full)
   }
 

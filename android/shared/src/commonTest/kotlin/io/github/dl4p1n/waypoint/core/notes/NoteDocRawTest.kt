@@ -1,7 +1,7 @@
 package io.github.dl4p1n.waypoint.core.notes
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 /** Show Markdown: the note as plain lines of text, typed and kept exactly as they are. */
 class NoteDocRawTest {

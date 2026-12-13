@@ -75,15 +75,15 @@ internal object MarkdownInlines {
 
   private fun isPunctuation(c: Char): Boolean {
     if (isAsciiPunctuation(c)) return true
-    return when (Character.getType(c).toByte()) {
-      Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION, Character.END_PUNCTUATION,
-      Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION, Character.OTHER_PUNCTUATION,
-      Character.MATH_SYMBOL, Character.CURRENCY_SYMBOL, Character.MODIFIER_SYMBOL, Character.OTHER_SYMBOL -> true
+    return when (c.category) {
+      CharCategory.CONNECTOR_PUNCTUATION, CharCategory.DASH_PUNCTUATION, CharCategory.START_PUNCTUATION, CharCategory.END_PUNCTUATION,
+      CharCategory.INITIAL_QUOTE_PUNCTUATION, CharCategory.FINAL_QUOTE_PUNCTUATION, CharCategory.OTHER_PUNCTUATION,
+      CharCategory.MATH_SYMBOL, CharCategory.CURRENCY_SYMBOL, CharCategory.MODIFIER_SYMBOL, CharCategory.OTHER_SYMBOL -> true
       else -> false
     }
   }
 
-  private fun isWhite(c: Char): Boolean = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000C' || Character.getType(c).toByte() == Character.SPACE_SEPARATOR
+  private fun isWhite(c: Char): Boolean = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000C' || c.category == CharCategory.SPACE_SEPARATOR
 
   private class Reader(private val text: String, private val references: Set<String>) {
     private val head = Node(TEXT)
@@ -278,7 +278,14 @@ internal object MarkdownInlines {
     }
 
     private fun codePoint(value: Int): String =
-      if (value == 0 || value > 0x10FFFF || value in 0xD800..0xDFFF) "�" else String(Character.toChars(value))
+      when {
+        value == 0 || value > 0x10FFFF || value in 0xD800..0xDFFF -> "�"
+        value < 0x10000 -> value.toChar().toString()
+        else -> {
+          val offset = value - 0x10000
+          charArrayOf((0xD800 + (offset shr 10)).toChar(), (0xDC00 + (offset and 0x3FF)).toChar()).concatToString()
+        }
+      }
 
     /** A bare web address, as Markdig's autolinks read one, or [i] when there's none here. */
     private fun bareLink(i: Int): Int {

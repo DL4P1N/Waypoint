@@ -1,8 +1,8 @@
 package io.github.dl4p1n.waypoint.core.notes
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** Reading notes as editor lines and writing them back, with the PC's corpus of notes (MarkdownBoxTests.cs). */
 class MarkdownLinesTest {
@@ -94,7 +94,7 @@ class MarkdownLinesTest {
     for (note in corpus + oddNotes) {
       val doc = NoteDoc(note)
       doc.markdown()
-      assertEquals("Lines written for: $note", 0L, doc.linesWritten)
+      assertEquals(0L, doc.linesWritten, "Lines written for: $note")
     }
   }
 
@@ -115,8 +115,8 @@ class MarkdownLinesTest {
   fun writing_every_line_again_means_the_same_markdown_and_settles() {
     for (note in corpus + oddNotes) {
       val again = MarkdownLines.rewrite(note)
-      assertEquals("Meaning of: $note", meaning(note), meaning(again))
-      assertEquals("Settles: $note", again, MarkdownLines.rewrite(again))
+      assertEquals(meaning(note), meaning(again), "Meaning of: $note")
+      assertEquals(again, MarkdownLines.rewrite(again), "Settles: $note")
     }
   }
 
@@ -131,7 +131,7 @@ class MarkdownLinesTest {
         doc.select(i, end)
         doc.replace(i, end, end, "x")
         doc.replace(i, end, end + 1, "")
-        assertEquals("Line $i of: $note", note, doc.markdown())
+        assertEquals(note, doc.markdown(), "Line $i of: $note")
       }
     }
   }

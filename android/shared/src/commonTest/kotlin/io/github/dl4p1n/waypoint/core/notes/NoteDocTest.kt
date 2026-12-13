@@ -1,9 +1,9 @@
 package io.github.dl4p1n.waypoint.core.notes
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** Editing a note the way the PC's editor does (MarkdownBoxEditingTests, PolishTests and ReviewTests). */
 class NoteDocTest {
@@ -369,7 +369,7 @@ class NoteDocTest {
           InlineMark.Strike -> format.strike
           InlineMark.Code -> format.code
         }
-      assertEquals(note, on, shown)
+      assertEquals(on, shown, note)
       doc.type("er")
       assertEquals(typed, doc.md())
     }
@@ -502,8 +502,8 @@ class NoteDocTest {
     val written = (big.linesWritten - writtenBefore) / typed.toDouble()
     assertTrue(big.markdown().endsWith("x".repeat(typed + 10)))
     // A key writes again only the line it's on. Reading the whole note again for each key would write all 10,000.
-    assertTrue("Typing wrote $written lines a key on a 10,000 line note", written <= 2)
+    assertTrue(written <= 2, "Typing wrote $written lines a key on a 10,000 line note")
     // Only a loose check that nothing is badly slow, wide enough for a busy machine.
-    assertTrue("Typing and saving took ${median(bigCost) / 1e6} ms a key on a 10,000 line note", median(bigCost) < 200_000_000)
+    assertTrue(median(bigCost) < 200_000_000, "Typing and saving took ${median(bigCost) / 1e6} ms a key on a 10,000 line note")
   }
 }

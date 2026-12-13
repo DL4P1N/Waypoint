@@ -1,10 +1,10 @@
 package io.github.dl4p1n.waypoint.core
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** The Lists page's rules and words, as the PC's (WaypointDatabase.Lists.cs, ListsView, NotesView.Folders.cs). */
 class ListsTest {
@@ -79,7 +79,7 @@ class ListsTest {
 
     assertEquals(listOf("b", "a", "c"), Lists.moved(rows, 0, 1, same)!!.map { it.first })
     assertEquals(listOf("b", "a", "c"), Lists.moved(rows, 1, -1, same)!!.map { it.first })
-    assertNull("an open entry doesn't go below a checked one", Lists.moved(rows, 1, 1, same))
+    assertNull(Lists.moved(rows, 1, 1, same), "an open entry doesn't go below a checked one")
     assertNull(Lists.moved(rows, 0, -1, same))
     assertNull(Lists.moved(rows, 2, 1, same))
   }

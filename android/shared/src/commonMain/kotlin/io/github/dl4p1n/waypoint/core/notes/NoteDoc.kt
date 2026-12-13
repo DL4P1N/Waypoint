@@ -1,7 +1,5 @@
 package io.github.dl4p1n.waypoint.core.notes
 
-import java.net.URI
-
 /**
  * One line of the editor: a lasting [id] for the screen, its record, and its formatted text. A line is never changed
  * in place; an edit makes a new one with the same id, so the screen keeps its place and undo can put the old one back.
@@ -918,7 +916,7 @@ class NoteDoc(markdown: String, val raw: Boolean = false) {
 
     /** Only web and mail addresses become links, so a note can never hold one that runs something. */
     fun isSafeLink(url: String): Boolean {
-      val scheme = runCatching { URI(url.trim()) }.getOrNull()?.takeIf { it.isAbsolute }?.scheme?.lowercase() ?: return false
+      val scheme = UriSyntax.absoluteScheme(url.trim())?.lowercase() ?: return false
       return scheme == "http" || scheme == "https" || scheme == "mailto"
     }
 
@@ -927,7 +925,7 @@ class NoteDoc(markdown: String, val raw: Boolean = false) {
     /** A typed address gets https:// when it has no scheme, or mailto: when it's an email address. */
     fun webAddress(typed: String): String {
       val text = typed.trim()
-      if (text.isEmpty() || scheme.containsMatchIn(text) && runCatching { URI(text) }.getOrNull()?.isAbsolute == true) return text
+      if (text.isEmpty() || scheme.containsMatchIn(text) && UriSyntax.absoluteScheme(text) != null) return text
       return if (text.contains('@') && !text.contains('/')) "mailto:$text" else "https://$text"
     }
   }
