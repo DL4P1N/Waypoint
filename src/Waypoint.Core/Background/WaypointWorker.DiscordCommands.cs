@@ -53,34 +53,12 @@ public sealed partial class WaypointWorker
             }
         }
 
-        if (results.Count == 0)
+        if (results.Count > 0)
         {
-            return $"Couldn't import that file. {string.Join(" ", problems.Distinct())}".TrimEnd();
+            _host.Post(_host.Changed);
         }
 
-        var waitsResolved = results.Sum(result => result.WaitsResolved);
-        _host.Post(_host.Changed);
-        var added = results.Sum(result => result.Added);
-        var skipped = results.Sum(result => result.Skipped);
-        // Where they went comes first. Ones already counted are only mentioned when there are some.
-        var counted = skipped == 1 ? "1 was already counted." : $"{skipped} were already counted.";
-        var reply = added > 0
-            ? $"Added {added} {(added == 1 ? "purchase" : "purchases")} to Budget.{(skipped > 0 ? $" {counted}" : "")}"
-            : skipped > 0
-                ? $"Nothing new. {(skipped == 1 ? "That one was" : $"All {skipped} were")} already counted."
-                : "There was nothing to add from that file.";
-        reply += waitsResolved > 0 ? $" {waitsResolved} from your wait list marked bought." : "";
-        // Rows without a date or amount that can be read are said, so a file that only partly went in doesn't look whole.
-        var unreadable = results.Sum(result => result.Unreadable);
-        reply += unreadable switch
-        {
-            0 => "",
-            1 => " 1 row couldn't be read, so it was left out.",
-            _ => $" {unreadable} rows couldn't be read, so they were left out.",
-        };
-        return problems.Count == 0
-            ? reply
-            : $"{reply} {(problems.Count == 1 ? "1 file" : $"{problems.Count} files")} couldn't be imported. {string.Join(" ", problems.Distinct())}";
+        return ImportReply.Describe(results, problems);
     }
 
     /// <summary>Slash commands. They only read or do small things, so they answer straight away without the sorter.</summary>

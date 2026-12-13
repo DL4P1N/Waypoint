@@ -13,6 +13,10 @@ import io.github.dl4p1n.waypoint.core.budget.CheckingActivityRow
 import io.github.dl4p1n.waypoint.core.budget.CreditScoreRow
 import io.github.dl4p1n.waypoint.core.budget.ExpenseRow
 import io.github.dl4p1n.waypoint.core.budget.ImportMatchRow
+import io.github.dl4p1n.waypoint.core.budget.ImportReply
+import io.github.dl4p1n.waypoint.core.budget.ImportResult
+import io.github.dl4p1n.waypoint.core.budget.StatementImport
+import io.github.dl4p1n.waypoint.core.budget.StatementProblem
 import io.github.dl4p1n.waypoint.core.budget.MerchantRuleRow
 import io.github.dl4p1n.waypoint.core.budget.NetWorthSnapshotRow
 import io.github.dl4p1n.waypoint.core.budget.OpReply
@@ -32,6 +36,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
@@ -102,6 +107,40 @@ class BudgetRepository(
     return BudgetOps(snapshot(), at.toLocalDate(), at, zone).question()
   }
 
+  /**
+   * Imports bank files picked on the phone, as the PC's Import card or bank CSV does: each file is read and applied in
+   * turn, one that can't be read is said and doesn't stop the others, and the reply is the PC's. [files] holds each
+   * file's text, or why it couldn't be opened. All of it is one write, read with the bank profiles the PC sent (or its
+   * built-in ones). Call it off the main thread: a large file takes a while to read.
+   */
+  suspend fun importStatements(files: List<StatementFile>): String {
+    val bank = profiles.first()
+    return db.withTransaction {
+      val at = now.now()
+      val data = snapshot()
+      val results = mutableListOf<ImportResult>()
+      val problems = mutableListOf<String>()
+      val writes = BankProfiles.use(bank) {
+        val engine = StatementImport(data, at.toLocalDate(), at, zone)
+        for (file in files) {
+          val text = file.text
+          if (text == null) {
+            problems += file.problem ?: OPEN_PROBLEM
+            continue
+          }
+          try {
+            results += engine.importStatement(text)
+          } catch (problem: StatementProblem) {
+            problems += problem.message ?: OPEN_PROBLEM
+          }
+        }
+        engine.writes.toList()
+      }
+      writes.forEach { apply(it) }
+      ImportReply.describe(results, problems)
+    }
+  }
+
   /** Writes one change. Returns the new purchase's id when it adds one. */
   private suspend fun apply(write: BudgetWrite): Long? {
     when (write) {
@@ -153,9 +192,24 @@ class BudgetRepository(
       is BudgetWrite.DeleteBill -> schedule(write.id)?.takeIf { it.amountCents < 0 }?.let { dao.deleteSchedule(it) }
       is BudgetWrite.ClearPayCalendar -> dao.allPayCalendars().filter { it.scheduleId == write.scheduleId }.forEach { dao.deletePayCalendar(it) }
       is BudgetWrite.AddCheckingActivity -> write.row.let { row ->
-        if (dao.allCheckingActivitys().none { it.importKey == row.importKey }) {
+        if (dao.checkingByKey(row.importKey).isEmpty()) {
           dao.insertCheckingActivity(CheckingActivityEntity(importKey = row.importKey, postedOn = row.postedOn, description = row.description, cents = row.cents))
         }
+      }
+      is BudgetWrite.DeleteCheckingActivity -> dao.checkingByKey(write.importKey).forEach { dao.deleteCheckingActivity(it) }
+      is BudgetWrite.ImportExpense -> write.row.let { row ->
+        dao.insertExpense(
+          ExpenseEntity(
+            title = row.title, dueDate = row.dueDate, amountCents = row.amountCents, category = row.category, importKey = row.importKey,
+            account = row.account, createdAt = row.createdAt, uid = row.uid,
+          )
+        )
+      }
+      is BudgetWrite.AddImportMatch -> write.row.let { row ->
+        if (dao.importMatchCount(row.importKey) == 0) dao.insertImportMatch(ImportMatchEntity(importKey = row.importKey, itemUid = row.itemUid, typed = row.typed, backfilled = row.backfilled))
+      }
+      is BudgetWrite.AddCardPayment -> write.row.let { row ->
+        if (dao.cardPaymentCount(row.importKey) == 0) dao.insertCardPayment(CardPaymentEntity(importKey = row.importKey, account = row.account, paidOn = row.paidOn, cents = row.cents))
       }
       is BudgetWrite.RecordDeposit -> write.row.let { row ->
         val existing = dao.allPayDeposits().firstOrNull { it.label == row.label && it.dueOn == row.dueOn }
@@ -203,8 +257,14 @@ class BudgetRepository(
 
   private suspend fun schedule(id: Long): ScheduleEntity? = dao.allSchedules().firstOrNull { it.id == id }
 
+  /** A bank file the user picked: its text, or why it couldn't be opened. */
+  data class StatementFile(val text: String?, val problem: String? = null)
+
   private companion object {
     const val PREF = "pref:"
+
+    /** Said for a file that couldn't be opened, when nothing better is known. */
+    const val OPEN_PROBLEM = "That file couldn't be opened."
 
     /** The PC's items To do lists as open, for the forecast. Purchases and shopping aren't to-dos. */
     val OPEN_KINDS = listOf("Task", "Reminder", "Deadline", "Exam", "Event")

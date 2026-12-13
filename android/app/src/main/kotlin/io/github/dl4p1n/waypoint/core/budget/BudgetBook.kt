@@ -273,7 +273,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
       .sortedBy { it.start }
   }
 
-  private fun mainPaycheck(schedule: List<ScheduledItem> = schedule()): ScheduledItem? {
+  fun mainPaycheck(schedule: List<ScheduledItem> = schedule()): ScheduledItem? {
     val income = schedule.filter { it.amountCents > 0 && it.pattern != PayPattern.Once }
     return income.firstOrNull { it.label.contains("pay", ignoreCase = true) } ?: income.firstOrNull()
   }

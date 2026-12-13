@@ -1,0 +1,2 @@
+# The made-up bank files are read byte for byte by both apps, so line endings and the byte order mark stay as written.
+*.csv -text

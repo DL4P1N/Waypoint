@@ -1,8 +1,15 @@
 package io.github.dl4p1n.waypoint.ui.budget
 
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.core.budget.BudgetLinks
+import io.github.dl4p1n.waypoint.core.budget.StatementText
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import kotlinx.coroutines.withContext
 import io.github.dl4p1n.waypoint.core.budget.BudgetOps
 import io.github.dl4p1n.waypoint.core.budget.BudgetPage
 import io.github.dl4p1n.waypoint.core.budget.OpReply
@@ -142,6 +149,45 @@ class BudgetViewModel(private val repo: BudgetRepository, found: Long? = null) :
     val undo = bar.undo ?: return
     ui.update { it.copy(bar = null) }
     viewModelScope.launch { undo() }
+  }
+
+  /**
+   * Bank files picked from the + menu, as the PC's Import card or bank CSV: read off the main thread, imported, and
+   * what came of it said in the bar. When purchases were added, Purchases shows them, as the PC does.
+   */
+  fun importFiles(uris: List<Uri>, resolver: ContentResolver) {
+    if (uris.isEmpty()) return
+    show(if (uris.size == 1) "Reading the file" else "Reading ${uris.size} files")
+    viewModelScope.launch {
+      val files = withContext(Dispatchers.IO) { uris.map { read(it, resolver) } }
+      val reply = withContext(Dispatchers.Default) { repo.importStatements(files) }
+      ui.update { it.copy(bar = BudgetBar(reply), section = if (reply.startsWith("Added ")) BudgetSection.Purchases else it.section) }
+    }
+  }
+
+  /** A picked file's text, or why it can't be read. Nothing in it is logged. */
+  private fun read(uri: Uri, resolver: ContentResolver): BudgetRepository.StatementFile {
+    val name = runCatching {
+      resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull() ?: uri.lastPathSegment ?: "That file"
+    return try {
+      val bytes = resolver.openInputStream(uri)?.use { stream ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+          val count = stream.read(buffer)
+          if (count < 0) break
+          out.write(buffer, 0, count)
+          if (out.size() > StatementText.MAX_BYTES) return BudgetRepository.StatementFile(null, StatementText.tooBig(name))
+        }
+        out.toByteArray()
+      } ?: return BudgetRepository.StatementFile(null, "$name couldn't be opened.")
+      BudgetRepository.StatementFile(StatementText.decode(bytes))
+    } catch (_: IOException) {
+      BudgetRepository.StatementFile(null, "$name couldn't be opened.")
+    } catch (_: SecurityException) {
+      BudgetRepository.StatementFile(null, "$name couldn't be opened.")
+    }
   }
 
   /** Look for patterns, on Spending review. */

@@ -1,0 +1,1465 @@
+{
+  "about": [
+    "Merge cases for purchases read from bank files, in the shape of the other files here (see rules-7-to-10.json's about).",
+    "A purchase of kind Expense with an import key joins another with the same key (2.7 rule 7), as checking_activity, card_payments and import_matches do, so the same bank file imported on the PC and the phone before they sync is one purchase. One without an import key, typed by hand, never joins.",
+    "The expected values follow the rules: the lower uid stays, each group the newer, and the other is deleted with derived, one tick past the newest stamp the join reads. Both apps' tests run them.",
+    "All names and amounts are made up."
+  ],
+  "cases": [
+    {
+      "name": "import key: the same bank row imported on both before they sync is one purchase, on the phone",
+      "rule": "7",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754680000,
+      "clock": {
+        "wall": 1796754620000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "c4000000-0000-4000-8000-000000000001",
+          "born": "1796754600000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "title": "TST* HARBOR NOODLE BAR",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-03-11T19:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "due_date": "2026-03-04",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "done": true,
+                "done_at": "2026-03-11T12:00:00",
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "amount_cents": 2340,
+                "category": "Meals out",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1",
+                "account": "Contoso Card"
+              }
+            },
+            "waiting": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "waiting": null
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "items",
+          "u": "c4000000-0000-4000-8000-000000000002",
+          "born": "1796754600000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "title": "Made up lunch",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-03-11T19:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "due_date": "2026-03-04",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "done": true,
+                "done_at": "2026-03-11T12:00:00",
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "amount_cents": 2340,
+                "category": "Meals out",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null,
+                "account": null
+              }
+            },
+            "waiting": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "waiting": null
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "3b000000-0000-4000-8000-000000000001",
+          "born": "1796754620000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "title": "TST* HARBOR NOODLE BAR",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-03-11T19:00:20.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-03-04",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-03-11T12:00:00",
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": 2340,
+                "category": "Meals out",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1",
+                "account": "Contoso Card"
+              }
+            },
+            "waiting": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "items",
+          "u": "3b000000-0000-4000-8000-000000000002",
+          "born": "1796754620000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up lunch",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-03-11T19:00:20.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-03-04",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-03-11T12:00:00",
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": 2340,
+                "category": "Meals out",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null,
+                "account": null
+              }
+            },
+            "waiting": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3b000000-0000-4000-8000-000000000001",
+            "born": "1796754620000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Expense"
+                }
+              },
+              "text": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "title": "TST* HARBOR NOODLE BAR",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-03-11T19:00:20.000Z"
+                }
+              },
+              "schedule": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-03-04",
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-03-11T12:00:00",
+                  "canceled": false
+                }
+              },
+              "dose": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "about": null
+                }
+              },
+              "money": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "amount_cents": 2340,
+                  "category": "Meals out",
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1",
+                  "account": "Contoso Card"
+                }
+              },
+              "waiting": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "waiting": null
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          },
+          {
+            "t": "items",
+            "u": "3b000000-0000-4000-8000-000000000002",
+            "born": "1796754620000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Expense"
+                }
+              },
+              "text": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up lunch",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-03-11T19:00:20.000Z"
+                }
+              },
+              "schedule": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-03-04",
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-03-11T12:00:00",
+                  "canceled": false
+                }
+              },
+              "dose": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "about": null
+                }
+              },
+              "money": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "amount_cents": 2340,
+                  "category": "Meals out",
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null,
+                  "account": null
+                }
+              },
+              "waiting": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "waiting": null
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          },
+          {
+            "t": "items",
+            "u": "c4000000-0000-4000-8000-000000000001",
+            "born": "1796754600000-0000-77d0e1aa",
+            "gone": "1796754620000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "items",
+            "u": "c4000000-0000-4000-8000-000000000002",
+            "born": "1796754600000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "kind": "Expense"
+                }
+              },
+              "text": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "title": "Made up lunch",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "created_at": "2026-03-11T19:00:00.000Z"
+                }
+              },
+              "schedule": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "due_date": "2026-03-04",
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-03-11T12:00:00",
+                  "canceled": false
+                }
+              },
+              "dose": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "about": null
+                }
+              },
+              "money": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "amount_cents": 2340,
+                  "category": "Meals out",
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null,
+                  "account": null
+                }
+              },
+              "waiting": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "waiting": null
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "items/c4000000-0000-4000-8000-000000000001"
+        ],
+        "written": [
+          "items/3b000000-0000-4000-8000-000000000001",
+          "items/3b000000-0000-4000-8000-000000000002",
+          "items/c4000000-0000-4000-8000-000000000001"
+        ],
+        "clock": {
+          "wall": 1796754680000,
+          "counter": 0
+        }
+      },
+      "why": "Both made the purchase from the same file, so both have its import key. The lower uid stays with the newer groups, the other is deleted with the merge's own stamp. Typed purchases have no import key, so two of the same amount and title stay two."
+    },
+    {
+      "name": "import key: the same, on the PC",
+      "rule": "7",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754680000,
+      "clock": {
+        "wall": 1796754620000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "3b000000-0000-4000-8000-000000000001",
+          "born": "1796754620000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "title": "TST* HARBOR NOODLE BAR",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-03-11T19:00:20.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-03-04",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-03-11T12:00:00",
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": 2340,
+                "category": "Meals out",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1",
+                "account": "Contoso Card"
+              }
+            },
+            "waiting": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "items",
+          "u": "3b000000-0000-4000-8000-000000000002",
+          "born": "1796754620000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up lunch",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-03-11T19:00:20.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "due_date": "2026-03-04",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-03-11T12:00:00",
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "amount_cents": 2340,
+                "category": "Meals out",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null,
+                "account": null
+              }
+            },
+            "waiting": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "waiting": null
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "c4000000-0000-4000-8000-000000000001",
+          "born": "1796754600000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "title": "TST* HARBOR NOODLE BAR",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-03-11T19:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "due_date": "2026-03-04",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "done": true,
+                "done_at": "2026-03-11T12:00:00",
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "amount_cents": 2340,
+                "category": "Meals out",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1",
+                "account": "Contoso Card"
+              }
+            },
+            "waiting": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        },
+        {
+          "t": "items",
+          "u": "c4000000-0000-4000-8000-000000000002",
+          "born": "1796754600000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "kind": "Expense"
+              }
+            },
+            "text": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "title": "Made up lunch",
+                "body": null,
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-03-11T19:00:00.000Z"
+              }
+            },
+            "schedule": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "due_date": "2026-03-04",
+                "due_time": null,
+                "end_time": null,
+                "usual_date": null,
+                "recurrence": null,
+                "repeat_minutes": null,
+                "reminders": []
+              }
+            },
+            "close": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "done": true,
+                "done_at": "2026-03-11T12:00:00",
+                "canceled": false
+              }
+            },
+            "dose": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "dose": false
+              }
+            },
+            "steps": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "parent_item": null,
+                "parent_event": null
+              }
+            },
+            "filter": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "filter": null,
+                "course": null
+              }
+            },
+            "folder": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "folder": null
+              }
+            },
+            "about": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "about": null
+              }
+            },
+            "money": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "amount_cents": 2340,
+                "category": "Meals out",
+                "one_off": false,
+                "reimbursed_cents": 0,
+                "import_key": null,
+                "account": null
+              }
+            },
+            "waiting": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "waiting": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3b000000-0000-4000-8000-000000000001",
+            "born": "1796754620000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Expense"
+                }
+              },
+              "text": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "title": "TST* HARBOR NOODLE BAR",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-03-11T19:00:20.000Z"
+                }
+              },
+              "schedule": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-03-04",
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-03-11T12:00:00",
+                  "canceled": false
+                }
+              },
+              "dose": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "about": null
+                }
+              },
+              "money": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "amount_cents": 2340,
+                  "category": "Meals out",
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1",
+                  "account": "Contoso Card"
+                }
+              },
+              "waiting": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "waiting": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "items",
+            "u": "3b000000-0000-4000-8000-000000000002",
+            "born": "1796754620000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Expense"
+                }
+              },
+              "text": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up lunch",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-03-11T19:00:20.000Z"
+                }
+              },
+              "schedule": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "due_date": "2026-03-04",
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-03-11T12:00:00",
+                  "canceled": false
+                }
+              },
+              "dose": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "about": null
+                }
+              },
+              "money": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "amount_cents": 2340,
+                  "category": "Meals out",
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null,
+                  "account": null
+                }
+              },
+              "waiting": {
+                "s": "1796754620000-0000-3f2a9c1b",
+                "v": {
+                  "waiting": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "items",
+            "u": "c4000000-0000-4000-8000-000000000001",
+            "born": "1796754600000-0000-77d0e1aa",
+            "gone": "1796754620000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "items",
+            "u": "c4000000-0000-4000-8000-000000000002",
+            "born": "1796754600000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "kind": "Expense"
+                }
+              },
+              "text": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "title": "Made up lunch",
+                  "body": null,
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "created_at": "2026-03-11T19:00:00.000Z"
+                }
+              },
+              "schedule": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "due_date": "2026-03-04",
+                  "due_time": null,
+                  "end_time": null,
+                  "usual_date": null,
+                  "recurrence": null,
+                  "repeat_minutes": null,
+                  "reminders": []
+                }
+              },
+              "close": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-03-11T12:00:00",
+                  "canceled": false
+                }
+              },
+              "dose": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "dose": false
+                }
+              },
+              "steps": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "parent_item": null,
+                  "parent_event": null
+                }
+              },
+              "filter": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "filter": null,
+                  "course": null
+                }
+              },
+              "folder": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "folder": null
+                }
+              },
+              "about": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "about": null
+                }
+              },
+              "money": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "amount_cents": 2340,
+                  "category": "Meals out",
+                  "one_off": false,
+                  "reimbursed_cents": 0,
+                  "import_key": null,
+                  "account": null
+                }
+              },
+              "waiting": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "waiting": null
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "items/c4000000-0000-4000-8000-000000000001"
+        ],
+        "written": [
+          "items/c4000000-0000-4000-8000-000000000002"
+        ],
+        "clock": {
+          "wall": 1796754680000,
+          "counter": 0
+        }
+      }
+    }
+  ]
+}

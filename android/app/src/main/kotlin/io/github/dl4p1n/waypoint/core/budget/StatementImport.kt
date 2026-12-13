@@ -1,0 +1,439 @@
+package io.github.dl4p1n.waypoint.core.budget
+
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.UUID
+import kotlin.math.abs
+
+/** What an import did. [unreadable] counts the rows that had no date or amount that could be read. */
+data class ImportResult(val added: Int, val skipped: Int, val waitsResolved: Int = 0, val unreadable: Int = 0)
+
+/**
+ * Bank file imports, ported from the PC's WaypointDatabase.ImportStatement, ImportChecking, ImportTransactions,
+ * AddCardPayments, the checking stand-ins, ConfirmDeposits and the import matches (WaypointDatabase.Budget.cs, .Files.cs,
+ * .Pay.cs and .ImportMatches.cs), done over [BudgetData] instead of SQL with the same keys, filters and order. Each
+ * file is read and applied to the budget as it stands after the files before it, as the PC's one write per file
+ * leaves it, and [writes] collects what to store. Every key is made as the PC makes it, so the same file imported on
+ * both devices gives the same rows, which sync joins by their import keys.
+ *
+ * [now] is local wall time, kept as a purchase's created_at. [today] is only for a date in a file with no year.
+ */
+class StatementImport(
+  data: BudgetData,
+  private val today: LocalDate,
+  private val now: LocalDateTime,
+  zone: ZoneId = ZoneId.systemDefault(),
+  private val newUid: () -> String = { UUID.randomUUID().toString() },
+) {
+  private val book = BudgetBook(data, zone, null)
+  private val expenses = data.expenses.sortedBy { it.id }.toMutableList()
+  private val keys = expenses.mapNotNull { it.importKey }.toMutableSet()
+  private val matches = data.importMatches.toMutableList()
+  private val checking = data.checkingActivity.sortedBy { it.id }.toMutableList()
+  private val payments = data.cardPayments.sortedBy { it.id }.toMutableList()
+  private val deposits = data.payDeposits.toMutableList()
+  private val waits = data.waitList.filter { it.decision == null }.sortedBy { it.addedAt }.toMutableList()
+  private val categories = data.categories
+  private val rules = data.merchantRules
+  private val checkingBalance = book.accounts().firstOrNull { it.kind == AccountKind.Checking }
+  private var nextId = (expenses.maxOfOrNull { it.id } ?: 0) + 1
+
+  /** What the imports so far say to store, in order. */
+  val writes = mutableListOf<BudgetWrite>()
+
+  private val profiles: StatementProfiles get() = BankProfiles.current.statements
+
+  /** Imports a card or checking export, skipping anything already counted. Throws [StatementProblem] for a file it can't read. */
+  fun importStatement(csv: String): ImportResult {
+    if (CheckingExports.isChecking(csv)) {
+      val (rows, unreadable) = CheckingExports.read(csv, today)
+      return importChecking(rows).copy(unreadable = unreadable)
+    }
+    val account = if (CardExports.isTypeColumnExport(csv)) profiles.rewardsCard.name else profiles.card.name
+    val export = CardExports.read(csv, today)
+    val result = importTransactions(account, export.purchases)
+    addCardPayments(account, export.payments)
+    addExportPaymentStandIns(account, export.payments)
+    return result.copy(unreadable = export.unreadable)
+  }
+
+  // ---- Checking ----
+
+  /** A checking export: its rows, its card payments, its purchases, and the paychecks it shows. */
+  private fun importChecking(rows: List<CheckingRow>): ImportResult {
+    val spending = rows.filter { it.kind == CheckingKind.Spending }
+      .map { ImportedTransaction(it.date, CheckingExports.purchaseTitle(it.description), -it.cents, "$CHECKING_KEY_PREFIX${it.date}|${it.description}|${it.cents}") }
+    val planned = planDeposits(rows)
+
+    val repeats = HashMap<String, Int>()
+    for (row in rows) {
+      val key = "${row.date}|${row.description}|${row.cents}"
+      val count = (repeats[key] ?: 0) + 1
+      repeats[key] = count
+      if (!addChecking(CheckingActivityRow("$key|$count", row.date.toString(), row.description, row.cents))) continue
+
+      // A new real row for money an email or a card export already took out of checking replaces its stand-in.
+      if (row.kind == CheckingKind.CardPayment && row.card != null) {
+        removeStandIn(cardStandIn(row.card), row.date, row.cents, PAYMENT_MATCH_DAYS)
+      } else if (profiles.isBrokerageDeposit(row.description)) {
+        removeStandIn(DEPOSIT_STAND_IN, row.date, row.cents, CUSHION_MATCH_DAYS)
+      }
+    }
+
+    for ((card, cardRows) in rows.filter { it.kind == CheckingKind.CardPayment }.groupBy { it.card!! }) {
+      addCardPayments(card, cardRows.map { ImportedTransaction(it.date, it.description, -it.cents) })
+    }
+
+    val result = importTransactions(profiles.checkingName, spending)
+    confirmDeposits(planned)
+    return result
+  }
+
+  /** INSERT OR IGNORE into checking_activity. False when the key was there already. */
+  private fun addChecking(row: CheckingActivityRow): Boolean {
+    if (checking.any { it.importKey == row.importKey }) return false
+    checking += row.copy(id = (checking.maxOfOrNull { it.id } ?: 0) + 1)
+    writes += BudgetWrite.AddCheckingActivity(row)
+    return true
+  }
+
+  private fun cardStandIn(account: String): String = "$STAND_IN_PREFIX$account|"
+
+  /** The payments in a card's own export that came out of checking, so checking can stand them in too. */
+  private fun addExportPaymentStandIns(account: String, exported: List<ImportedTransaction>) {
+    val repeats = HashMap<String, Int>()
+    for (payment in exported.filter { !CardExports.isCardCredit(it.description) }) {
+      val key = "export|${payment.date}|${payment.description}|${payment.amountCents}"
+      val count = (repeats[key] ?: 0) + 1
+      repeats[key] = count
+      addStandIn(cardStandIn(account), "$key|$count", payment.date, payment.description, -payment.amountCents, PAYMENT_MATCH_DAYS, count)
+    }
+  }
+
+  /**
+   * Takes money out of checking for something a card export showed before checking's own export did. It's only added
+   * after the day checking's balance was set, and only when checking doesn't already have it: an exported row of the
+   * same amount a few days either side that reads like this kind of payment, or a stand-in under the same prefix.
+   */
+  private fun addStandIn(prefix: String, key: String, date: LocalDate, description: String, cents: Long, matchDays: Int, occurrence: Int) {
+    val balance = checkingBalance ?: return
+    if (date <= balance.updatedOn) return
+    val wording = (if (prefix == DEPOSIT_STAND_IN) profiles.brokerageCheckingDescriptors else profiles.cards.firstOrNull { cardStandIn(it.name) == prefix }?.paymentDescriptors ?: emptyList())
+      .filter { it.trim().isNotEmpty() }
+    val full = "$prefix$key"
+    val seen = window(date, matchDays).let { (from, through) ->
+      checking.count { row ->
+        row.cents == cents && row.postedOn in from..through && row.importKey != full &&
+          ((!row.importKey.startsWith(STAND_IN_PREFIX) && (wording.isEmpty() || wording.any { sqlInstr(row.description, it) })) || row.importKey.startsWith(prefix))
+      }
+    }
+    if (seen >= occurrence) return
+    addChecking(CheckingActivityRow(full, date.toString(), description, cents))
+  }
+
+  /** Takes away the stand-in under this prefix nearest an exported checking row, if there is one. */
+  private fun removeStandIn(prefix: String, date: LocalDate, cents: Long, matchDays: Int) {
+    val (from, through) = window(date, matchDays)
+    val nearest = checking.filter { it.cents == cents && it.postedOn in from..through && it.importKey.startsWith(prefix) }
+      .minByOrNull { abs(LocalDate.parse(it.postedOn.take(10)).toEpochDay() - date.toEpochDay()) } ?: return
+    checking.removeAll { it.importKey == nearest.importKey }
+    writes += BudgetWrite.DeleteCheckingActivity(nearest.importKey)
+  }
+
+  // ---- Card payments ----
+
+  /** Records card payments. The same payment seen twice, even from two exports a few days apart, adds nothing. */
+  private fun addCardPayments(account: String, paid: List<ImportedTransaction>) {
+    val repeats = HashMap<String, Int>()
+    for (payment in paid) {
+      val base = "$account|${payment.date}|${payment.description}|${payment.amountCents}"
+      val count = (repeats[base] ?: 0) + 1
+      repeats[base] = count
+      val key = "$base|$count"
+      val (from, through) = window(payment.date, PAYMENT_MATCH_DAYS)
+      val sameFile = "$base|%"
+      val seen = payments.any {
+        it.account == account && it.importKey != key && it.cents == payment.amountCents && it.paidOn in from..through && !sqlLike(it.importKey, sameFile)
+      }
+      if (seen || payments.any { it.importKey == key }) continue
+      val row = CardPaymentRow(key, account, payment.date.toString(), payment.amountCents)
+      payments += row
+      writes += BudgetWrite.AddCardPayment(row)
+    }
+  }
+
+  // ---- Purchases ----
+
+  /**
+   * Adds purchases as finished expenses. The same purchase twice adds nothing. One already counted another way gets a
+   * match instead of counting again, merchant matches first.
+   */
+  private fun importTransactions(account: String, transactions: List<ImportedTransaction>): ImportResult {
+    var added = 0
+    var skipped = 0
+    var waitsResolved = 0
+    val repeats = HashMap<String, Int>()
+    val keyed = transactions.map { row ->
+      val key = "$account|${row.date}|${row.description}|${row.amountCents}"
+      val count = (repeats[key] ?: 0) + 1
+      repeats[key] = count
+      row to (row.key ?: "$key|$count")
+    }
+
+    val left = ArrayList<Pair<ImportedTransaction, ExpenseRow>>()
+    for ((row, importKey) in keyed) {
+      if (importKey in keys) {
+        skipped++
+        continue
+      }
+      val stored = insertImported(account, row, importKey)
+      if (absorb(account, row, stored, merchantOnly = true)) {
+        skipped++
+        continue
+      }
+      left += row to stored
+    }
+
+    for ((row, stored) in left) {
+      if (absorb(account, row, stored, merchantOnly = false)) {
+        skipped++
+        continue
+      }
+      added++
+      // A parked purchase isn't spending yet, so this settles the wait without adding a second expense.
+      matchWait(row)?.let { parked ->
+        writes += BudgetWrite.SetWaitDecision(parked.id, BudgetOps.BOUGHT)
+        waits.remove(parked)
+        waitsResolved++
+      }
+    }
+    return ImportResult(added, skipped, waitsResolved)
+  }
+
+  private fun insertImported(account: String, row: ImportedTransaction, importKey: String): ExpenseRow {
+    // A bank's category only counts if a category here goes by it, or the purchase would sit outside every cap.
+    val suggested = (row.suggestedCategories ?: emptyList()).firstNotNullOfOrNull(::findCategoryName)
+    val category = matchCategory(row.description) ?: suggested ?: fallback(row)
+    val stored = ExpenseRow(
+      id = nextId++, title = row.description, dueDate = row.date.toString(), amountCents = row.amountCents, category = category,
+      importKey = importKey, account = account, createdAt = BudgetOps.wallTime(now), uid = newUid(),
+    )
+    expenses += stored
+    keys += importKey
+    writes += BudgetWrite.ImportExpense(stored)
+    return stored
+  }
+
+  /**
+   * Matches a stored imported row to a purchase already counted: first an older row on the same account from another
+   * source (an alert email, a CSV row or bank sync), then a typed purchase. One whose merchant name matches is picked
+   * first, then the nearest date, then the oldest.
+   */
+  private fun absorb(account: String, row: ImportedTransaction, own: ExpenseRow, merchantOnly: Boolean): Boolean {
+    val source = sourceOf(account, own.importKey!!)
+    val (alertFrom, alertThrough) = window(row.date, ALERT_MATCH_DAYS)
+    val imported = expenses.filter { found ->
+      !found.canceled && found.importKey != null && found.account == account && found.id < own.id && found.amountCents == row.amountCents &&
+        found.dueDate != null && found.dueDate in alertFrom..alertThrough && matches.none { it.importKey == found.importKey && !it.typed }
+    }.filter { found ->
+      sourceOf(account, found.importKey!!) != source && matches.filter { it.itemUid == found.uid }.all { sourceOf(account, it.importKey) != source }
+    }.map { Candidate(it, LocalDate.parse(it.dueDate!!.take(10))) }
+
+    val (typedFrom, typedThrough) = window(row.date, IMPORT_MATCH_DAYS)
+    val typed = expenses.filter { found ->
+      found.importKey == null && !found.canceled && found.amountCents == row.amountCents && found.id != own.id && found.account == null &&
+        spendDay(found).let { it != null && it in typedFrom..typedThrough } && matches.none { it.itemUid == found.uid }
+    }.map { Candidate(it, LocalDate.parse(spendDay(it)!!.take(10))) }
+
+    for ((candidates, isTyped) in listOf(imported to false, typed to true)) {
+      val best = candidates
+        .filter { !merchantOnly || sameMerchant(it.row.title, row.description) }
+        .sortedWith(compareByDescending<Candidate> { sameMerchant(it.row.title, row.description) }.thenBy { abs(it.date.toEpochDay() - row.date.toEpochDay()) }.thenBy { it.row.id })
+        .firstOrNull() ?: continue
+      val match = ImportMatchRow(own.importKey, best.row.uid, isTyped)
+      matches += match
+      writes += BudgetWrite.AddImportMatch(match)
+      return true
+    }
+    return false
+  }
+
+  private data class Candidate(val row: ExpenseRow, val date: LocalDate)
+
+  /** The PC's SpendDay: the purchase's date, or the day it was written down. */
+  private fun spendDay(row: ExpenseRow): String? = row.dueDate ?: row.createdAt.take(10)
+
+  /** Whether two names for one purchase share a word, such as "Target" and "TARGET #12". */
+  private fun sameMerchant(one: String, other: String): Boolean =
+    SearchWords.mentions(other, MerchantName.clean(one)) || SearchWords.mentions(one, MerchantName.clean(other))
+
+  private fun sourceOf(account: String, key: String): Int = when {
+    key.startsWith(BANK_KEY_PREFIX) -> SOURCE_BANK
+    key.startsWith("$account|") || key.startsWith(CHECKING_KEY_PREFIX) -> SOURCE_FILE
+    else -> SOURCE_ALERT
+  }
+
+  /** The one parked purchase this imported row clearly is, or null (WaitItem.MatchImport). */
+  private fun matchWait(row: ImportedTransaction): WaitRow? {
+    val found = waits.filter { item ->
+      val parked = LocalDate.parse(item.addedAt.take(10))
+      BigDecimal(row.amountCents) >= BigDecimal(item.priceCents).multiply(BigDecimal("0.9")) &&
+        BigDecimal(row.amountCents) <= BigDecimal(item.priceCents).multiply(BigDecimal("1.15")) &&
+        row.date >= parked && row.date <= parked.plusDays(WAIT_MATCH_DAYS) &&
+        SearchWords.words(item.description).any { row.description.contains(it, ignoreCase = true) }
+    }
+    return found.singleOrNull()
+  }
+
+  // ---- Categories ----
+
+  private fun findCategoryName(name: String): String? = categories.firstOrNull { sqlLower(it.name) == sqlLower(name.trim()) }?.name
+
+  /** The merchant rule a title holds, the longest first. */
+  private fun matchCategory(title: String): String? {
+    val lower = sqlLower(title)
+    return rules.filter { lower.contains(it.match) }.maxByOrNull { it.match.length }?.category
+  }
+
+  /**
+   * For a purchase no rule or bank category placed. Eating out goes in a food category if there is one, and is
+   * otherwise left uncategorized. A grocery store goes in a groceries category if there is one. Anything else goes in
+   * Buffer.
+   */
+  private fun fallback(row: ImportedTransaction): String {
+    val eatingOut = row.restaurant || (row.suggestedCategories == null && RestaurantPurchases.looksLikeRestaurant(row.description))
+    val grocery = !row.restaurant && GroceryPurchases.looksLikeGrocery(row.description)
+    if (!eatingOut && !grocery) return BudgetMath.DEFAULT_CATEGORY
+    val names = categories.map { it.name }.sorted()
+    return if (eatingOut) RestaurantPurchases.foodCategory(names) ?: BudgetMath.UNCATEGORIZED else GroceryPurchases.groceryCategory(names) ?: BudgetMath.DEFAULT_CATEGORY
+  }
+
+  // ---- Paychecks ----
+
+  /** The deposits in an export, oldest first, each with the expected pay it's nearest to. */
+  private fun planDeposits(rows: List<CheckingRow>): List<Pair<CheckingRow, Pair<String, LocalDate>?>> {
+    val found = rows.filter { it.kind == CheckingKind.Other && it.cents > 0 && !isNotPay(it.description) }.sortedBy { it.date }
+    if (found.isEmpty()) return emptyList()
+    val schedule = book.schedule()
+    return found.map { row ->
+      row to incomeNear(schedule, row.date)
+        .mapNotNull { item -> BudgetMath.expectedNear(item, row.date, row.cents)?.let { item.label to it } }
+        .minByOrNull { abs(it.second.toEpochDay() - row.date.toEpochDay()) }
+    }
+  }
+
+  /** Transfers and investment moves can look like a paycheck, so they never confirm one. */
+  private fun isNotPay(description: String): Boolean =
+    description.contains("TRANSFER", ignoreCase = true) || profiles.paymentAppMentions(description) || profiles.isBrokerageDeposit(description)
+
+  private fun incomeNear(schedule: List<ScheduledItem>, day: LocalDate): List<ScheduledItem> {
+    val main = book.mainPaycheck(schedule)
+    val rate = book.hourlyRate()
+    return schedule.filter { it.amountCents > 0 }.map { item ->
+      if (main != null && item.id == main.id) PayEstimate.withEstimates(item, day.minusDays(BudgetMath.PAY_MATCH_DAYS.toLong()), BudgetMath.PAY_MATCH_DAYS * 2, rate, book::shifts) else item
+    }
+  }
+
+  /** Ties real deposits to what was expected, so the forecast doesn't count them again. */
+  private fun confirmDeposits(planned: List<Pair<CheckingRow, Pair<String, LocalDate>?>>) {
+    for ((row, expected) in planned) {
+      val typed = findTyped(row)
+      val label: String
+      val due: String
+      val key: String?
+      if (typed != null) {
+        label = typed.label
+        due = typed.dueOn
+        key = typed.typedKey
+      } else {
+        if (expected == null) continue
+        label = expected.first
+        due = expected.second.toString()
+        key = null
+        if (deposits.any { it.label == label && it.dueOn == due && it.typedKey == null }) continue
+      }
+      if (key != null) {
+        if (checking.removeAll { it.importKey == key }) writes += BudgetWrite.DeleteCheckingActivity(key)
+      }
+      val deposit = PayDepositRow(label, due, row.date.toString(), row.cents, null)
+      deposits.removeAll { it.label == label && it.dueOn == due }
+      deposits += deposit
+      writes += BudgetWrite.RecordDeposit(deposit)
+    }
+  }
+
+  /** A typed paycheck this deposit is the real version of. Typed amounts are rough, so only a very different one rules it out. */
+  private fun findTyped(row: CheckingRow): PayDepositRow? {
+    val (from, through) = window(row.date, BudgetMath.PAY_MATCH_DAYS)
+    val ratio = BudgetMath.TYPED_PAY_RATIO.toLong()
+    return deposits.filter { it.typedKey != null && it.receivedOn in from..through && it.cents >= row.cents / ratio && it.cents <= row.cents * ratio }
+      .sortedBy { it.receivedOn }.firstOrNull()
+  }
+
+  // ---- SQL as the PC's reads it ----
+
+  private fun window(date: LocalDate, days: Int): Pair<String, String> = date.minusDays(days.toLong()).toString() to date.plusDays(days.toLong()).toString()
+
+  /** SQLite's lower(): only A to Z change. */
+  private fun sqlLower(text: String): String = buildString(text.length) { for (c in text) append(if (c in 'A'..'Z') c + 32 else c) }
+
+  /** SQLite's instr(upper(text), upper(word)) > 0, where upper() changes only a to z. */
+  private fun sqlInstr(text: String, word: String): Boolean = sqlUpper(text).contains(sqlUpper(word))
+
+  private fun sqlUpper(text: String): String = buildString(text.length) { for (c in text) append(if (c in 'a'..'z') c - 32 else c) }
+
+  /** SQLite's LIKE: % is any run, _ any one character, and only A to Z ignore case. */
+  private fun sqlLike(text: String, pattern: String): Boolean {
+    val regex = buildString {
+      for (c in sqlLower(pattern)) append(
+        when (c) {
+          '%' -> ".*"
+          '_' -> "."
+          else -> Regex.escape(c.toString())
+        }
+      )
+    }
+    return Regex(regex, RegexOption.DOT_MATCHES_ALL).matches(sqlLower(text))
+  }
+
+  companion object {
+    const val CHECKING_KEY_PREFIX = "checking|"
+    const val BANK_KEY_PREFIX = "teller|"
+    const val STAND_IN_PREFIX = "alert|"
+    const val DEPOSIT_STAND_IN = "alert|deposit|"
+    const val IMPORT_MATCH_DAYS = 2
+    const val ALERT_MATCH_DAYS = 3
+    const val PAYMENT_MATCH_DAYS = 3
+    const val CUSHION_MATCH_DAYS = 4
+    const val WAIT_MATCH_DAYS = 30L
+    private const val SOURCE_FILE = 0
+    private const val SOURCE_ALERT = 1
+    private const val SOURCE_BANK = 2
+  }
+}
+
+/** What the PC says after importing bank files (WaypointWorker.ImportStatementsReply), word for word. */
+object ImportReply {
+  fun describe(results: List<ImportResult>, problems: List<String>): String {
+    if (results.isEmpty()) return "Couldn't import that file. ${problems.distinct().joinToString(" ")}".trimEnd()
+    val waitsResolved = results.sumOf { it.waitsResolved }
+    val added = results.sumOf { it.added }
+    val skipped = results.sumOf { it.skipped }
+    val counted = if (skipped == 1) "1 was already counted." else "$skipped were already counted."
+    var reply = when {
+      added > 0 -> "Added $added ${if (added == 1) "purchase" else "purchases"} to Budget.${if (skipped > 0) " $counted" else ""}"
+      skipped > 0 -> "Nothing new. ${if (skipped == 1) "That one was" else "All $skipped were"} already counted."
+      else -> "There was nothing to add from that file."
+    }
+    if (waitsResolved > 0) reply += " $waitsResolved from your wait list marked bought."
+    reply += when (val unreadable = results.sumOf { it.unreadable }) {
+      0 -> ""
+      1 -> " 1 row couldn't be read, so it was left out."
+      else -> " $unreadable rows couldn't be read, so they were left out."
+    }
+    return if (problems.isEmpty()) reply
+    else "$reply ${if (problems.size == 1) "1 file" else "${problems.size} files"} couldn't be imported. ${problems.distinct().joinToString(" ")}"
+  }
+}
