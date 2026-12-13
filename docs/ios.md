@@ -1,6 +1,24 @@
 # The iPhone app
 
-The iPhone app is at an early stage. For now it shows one screen, "Waypoint" and "iPhone build works", to prove the build works from start to finish. Waypoint's features will move over bit by bit.
+The iPhone app is at an early stage. It has one real page, **To do**, kept in the same database the Android app uses, and the page list (the button at the top left) with the other pages marked "Coming soon". Waypoint's features will move over bit by bit.
+
+## To do on the iPhone
+
+- Lists open items by day, as on Android: Overdue, Today, Tomorrow, the weekdays, later dates, then No date. Each day lists what happens at a time (Scheduled) before what's to do. Done items stay crossed out until the day after, and Hide done hides them.
+- The box at the bottom adds a line as a task with no date. Reading a line for its day and time (QuickCapture) is still Android-only, so the iPhone keeps the line as typed. A long line is titled by its first sentence and kept whole, as on Android.
+- The box beside a row checks it off, and again puts it back. The ⋯ has Rename and Delete. Each change shows the bar at the top with Undo.
+- A repeating item can't be checked off on the iPhone yet: it moves on to its next date by repeat rules that are still Android-only, so its box is greyed out.
+- Everything is saved in `waypoint.db` in the app's Documents folder, so it's still there after the app is closed.
+
+The look follows the Android app: the same dark palette, sizes, square parts, done box, marks and page list. The Android app bundles the Selawik font; the iPhone uses its own system font for now.
+
+### How the code is split
+
+- `android/shared/` (`io.github.dl4p1n.waypoint.todo`) has To do's logic with no UI in it, on the shared database rows and kotlinx-datetime: `TodoRows` (order, day groups, detail line, marks, Hide done), `TodoStore` (add, Done, reopen, rename, delete and its undo, each one transaction, writing what the Android app's TodoRepository writes, History rows included), and `TodoModel` (the screen's state and actions, with the Undo bar). Its tests (`TodoRowsTest`, `TodoStoreTest`) run on the JVM and the iPhone simulator.
+- `android/composeApp/` draws the screens with Compose Multiplatform's Foundation only: `theme/` (the Android palette and sizes), `ui/Parts.kt` (done box, marks, headings, buttons), `todo/TodoScreen.kt`, and `WaypointApp.kt` (the pages and the page list).
+- The Android app is unchanged. It keeps its own To do (`TodoRepository`, `TodoViewModel`, `ItemGroups` on java.time, and its Jetpack Compose screens).
+
+Why this way: the Android To do is built on its java.time `Item` and a view model that also runs reminders, alarms, doses, filters, suggestions and calendar rows, so moving it into shared code in one step would change a lot of Android code at once. Instead the shared module gets To do's rules on the database rows, which both phones store the same way, and the iPhone screen is written against them. Later screens follow the same pattern: logic in `shared`, drawn in `composeApp`, reusing `ui/Parts.kt` and the page list (set the page `live` in `Page` and give it a screen). The Android app can move onto the shared logic piece by piece, with its tests checking each step. The iPhone screens use Foundation rather than Material 3 because the Android look is mostly drawn by hand anyway, and Compose Multiplatform's Material 3 is now versioned separately from 1.12.x, so no new library was needed.
 
 ## How it is built
 
@@ -24,6 +42,7 @@ The app uses Kotlin Multiplatform with Compose Multiplatform. The Android app is
   4. Builds `Waypoint.app` in Release with code signing turned off.
   5. Zips it into `Payload/Waypoint.app`. That zip is `Waypoint.ipa`.
   6. Uploads `Waypoint.ipa` as a workflow artifact.
+  7. Builds the app for the simulator (Debug, arm64), installs it, and launches it three times with launch arguments, taking a screenshot each time: `-waypointDemo` (To do with a few made-up items, from an empty database), `-waypointAdd "<text>"` (To do after adding a line, on a second launch, so the items were kept), and `-waypointPages` (the page list). It then reads the app's `waypoint.db` with `sqlite3` to check both launches' items are in it. The screenshots, the app's log and any crash report are uploaded as **iphone-screenshots**. An ordinary launch has none of these arguments.
 
   The workflow runs on every push to `main` that changes `android/shared/`, `android/composeApp/`, `android/iosApp/`, the shared vector files (`sync/`, `shared/`, `tests/vectors/`), the Gradle build files or the workflow itself. You can also start it by hand from the Actions tab.
 
@@ -65,4 +84,4 @@ To update Waypoint, install the newer `Waypoint.ipa` the same way. It replaces t
 - **7-day signing.** Apps signed with a free Apple ID stop opening after 7 days. SideStore refreshes them before then. Open SideStore now and then with LocalDevVPN on and tap **Refresh All**, or let its background refresh do it. If an app does expire, refresh it in SideStore; your data stays.
 - **3 apps per free Apple ID.** A free Apple ID can have at most 3 sideloaded apps active at once, and SideStore itself is one of them. That leaves room for Waypoint and one more. Apple also limits how many new app IDs you can register each week.
 - **No push notifications or iCloud** from a free Apple ID. Those need a paid developer account, so the iPhone app can't rely on them.
-- **Building needs GitHub Actions.** Apple's tools only run on macOS, so a Windows PC can't build the iPhone app locally. Gradle can configure and type-check the shared module on Windows, but only the macOS runner links the real framework and app.
+- **Building needs GitHub Actions.** Apple's tools only run on macOS, so a Windows PC can't build the iPhone app locally. Gradle can type-check the iPhone code on Windows (`./gradlew :composeApp:compileIosMainKotlinMetadata :shared:compileIosMainKotlinMetadata`, against Apple's real APIs), but only the macOS runner links the real framework and app.

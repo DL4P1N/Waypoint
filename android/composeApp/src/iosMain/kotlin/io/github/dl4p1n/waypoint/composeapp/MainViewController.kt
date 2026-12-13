@@ -1,8 +1,49 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
+import io.github.dl4p1n.waypoint.data.DatabasePlace
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.waypointDatabaseBuilder
+import io.github.dl4p1n.waypoint.todo.TodoModel
+import io.github.dl4p1n.waypoint.todo.TodoStore
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSProcessInfo
 import platform.UIKit.UIViewController
 
-/** The iPhone app's root screen. Swift calls this as `MainViewControllerKt.MainViewController()`. */
+/**
+ * The iPhone app's root screen. Swift calls this as `MainViewControllerKt.MainViewController()`. It opens the shared
+ * database in the app's Documents folder (waypoint.db, kept across launches), and keeps it and To do's model for as
+ * long as the app runs.
+ */
 @Suppress("FunctionName", "unused")
-fun MainViewController(): UIViewController = ComposeUIViewController { WaypointApp(statusLine = "iPhone build works") }
+fun MainViewController(): UIViewController {
+  val launch = LaunchOptions.read(NSProcessInfo.processInfo.arguments.map { it.toString() })
+  val place = DatabasePlace()
+  if (launch.demo) deleteDatabase(place)
+
+  val db = waypointDatabaseBuilder(place).build()
+  val scope = MainScope()
+  val store = TodoStore(db, ::localNow)
+  val todo = TodoModel(store, scope) { localNow().date }
+  if (launch.demo || launch.add != null) scope.launch { launch.applyTo(store, todo) }
+
+  // The screens make room for the keyboard themselves (WindowInsets.safeDrawing includes it), so Compose isn't to
+  // slide the whole view up as well.
+  return ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) {
+    WaypointApp(todo, startWithPageList = launch.pages)
+  }
+}
+
+/** A demo launch starts from nothing: the database file and SQLite's side files go. */
+@OptIn(ExperimentalForeignApi::class)
+private fun deleteDatabase(place: DatabasePlace) {
+  val files = NSFileManager.defaultManager
+  for (suffix in listOf("", "-wal", "-shm", "-journal")) {
+    val path = place.folder + "/" + WaypointDatabase.FILE_NAME + suffix
+    if (files.fileExistsAtPath(path)) files.removeItemAtPath(path, error = null)
+  }
+}

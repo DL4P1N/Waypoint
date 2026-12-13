@@ -1,0 +1,158 @@
+package io.github.dl4p1n.waypoint.todo
+
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.dueAt
+import io.github.dl4p1n.waypoint.data.dueOn
+import io.github.dl4p1n.waypoint.data.doneMoment
+import io.github.dl4p1n.waypoint.data.endsAt
+import io.github.dl4p1n.waypoint.data.itemKind
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.minus
+
+/** A day's heading on To do and the rows under it: first what happens at a time (Scheduled), then what's to do. */
+data class TodoGroup(val label: String, val scheduled: List<ItemEntity>, val todo: List<ItemEntity>) {
+  val rows: List<ItemEntity> get() = scheduled + todo
+
+  /** "Scheduled" shows over the day's scheduled rows whenever there are any. */
+  val showsScheduledHeading: Boolean get() = scheduled.isNotEmpty()
+
+  /** "To do" only earns its place when there's a schedule to tell it apart from. */
+  val showsTodoHeading: Boolean get() = scheduled.isNotEmpty() && todo.isNotEmpty()
+}
+
+/** What a row's 3 dp mark means. The screen picks the colour. */
+enum class TodoMark {
+  /** A task, deadline or exam due today. */
+  Urgent,
+
+  /** An exam one to three days away. */
+  Soon,
+
+  /** Any other deadline or exam. */
+  School,
+
+  /** Personal or plain, anything overdue, and anything done. */
+  Personal,
+}
+
+/**
+ * How To do orders, groups and describes its rows, read straight from the database's rows with kotlinx-datetime, so
+ * the iPhone (and later screens on either phone) can use it. It follows the Android app's ItemGroups and ItemMarks,
+ * which are on java.time, rule for rule; the shared tests (TodoRowsTest) pin the same answers. Steps (rows with a
+ * parent) are left to their parent's screen and aren't listed here.
+ */
+object TodoRows {
+  /** Sorts timeless rows after every time of day. */
+  private val LAST_MOMENT = LocalTime(23, 59, 59, 999_999_999)
+
+  /** An exam this many days away or fewer is marked Soon. */
+  private const val EXAM_SOON_DAYS = 3
+
+  /** "No date", "Overdue", "Today", "Tomorrow", a weekday name for 2 to 6 days ahead, then "Sun, Nov 8". */
+  fun dayLabel(date: LocalDate?, today: LocalDate): String {
+    if (date == null) return "No date"
+    val days = today.daysUntil(date)
+    return when {
+      days < 0 -> "Overdue"
+      days == 0 -> "Today"
+      days == 1 -> "Tomorrow"
+      days < 7 -> TodoWords.weekday(date)
+      else -> TodoWords.day(date)
+    }
+  }
+
+  /** Dated before undated, then by date, open before done, then by time with timeless ones last, then by id. */
+  val order: Comparator<ItemEntity> =
+    compareBy<ItemEntity> { it.dueOn == null }
+      .thenBy { it.dueOn }
+      .thenBy { it.done }
+      .thenBy { it.dueAt ?: LAST_MOMENT }
+      .thenBy { it.dueAt == null }
+      .thenBy { it.id }
+
+  /** Scheduled rows: open before done, then by when they happen. */
+  private val scheduledOrder: Comparator<ItemEntity> =
+    compareBy<ItemEntity> { it.done }
+      .thenBy { it.dueOn == null }
+      .thenBy { it.dueOn }
+      .thenBy { it.dueAt ?: LAST_MOMENT }
+      .thenBy { it.dueAt == null }
+      .thenBy { it.id }
+
+  /**
+   * Whether a done item still shows, crossed out: while its date is today or later, or it was done since yesterday
+   * began. Deleted ones never show.
+   */
+  fun showsWhenDone(item: ItemEntity, today: LocalDate): Boolean {
+    if (item.canceled || !item.done) return false
+    val since = LocalDateTime(today.minus(1, DateTimeUnit.DAY), LocalTime(0, 0))
+    val due = item.dueOn
+    val doneAt = item.doneMoment
+    return (due != null && due >= today) || (doneAt != null && doneAt >= since)
+  }
+
+  /**
+   * What To do lists: open items and the done ones that still show, with done ones left out when hidden. Kinds this
+   * phone doesn't know (the PC's Note and Expense), Shopping (the Lists page's) and steps aren't rows here.
+   */
+  fun visible(items: List<ItemEntity>, today: LocalDate, hideDone: Boolean): List<ItemEntity> =
+    items.filter {
+      val kind = it.itemKind
+      kind != null && kind != ItemKind.Shopping && it.parentItemId == null && !it.canceled &&
+        (!it.done || (!hideDone && showsWhenDone(it, today)))
+    }
+
+  /** How many done rows Hide done would hide. */
+  fun doneCount(items: List<ItemEntity>, today: LocalDate): Int = items.count { it.parentItemId == null && showsWhenDone(it, today) }
+
+  /** "Hide 2 done", or "Hide done" when there are none. */
+  fun hideDoneLabel(count: Int): String = if (count > 0) "Hide $count done" else "Hide done"
+
+  /** A reminder, an exam or an event happens at a time rather than being due, so it goes under "Scheduled". */
+  fun isScheduled(item: ItemEntity): Boolean =
+    item.itemKind == ItemKind.Reminder || item.itemKind == ItemKind.Exam || item.itemKind == ItemKind.Event
+
+  /** Groups [items] by day, in [order], scheduled ones first in each day. */
+  fun byDay(items: List<ItemEntity>, today: LocalDate): List<TodoGroup> =
+    items
+      .sortedWith(order)
+      .groupBy { dayLabel(it.dueOn, today) }
+      .map { (label, rows) -> TodoGroup(label, rows.filter(::isScheduled).sortedWith(scheduledOrder), rows.filterNot(::isScheduled)) }
+
+  /**
+   * The line under a row's title: the kind for anything but a task or deadline, then its time (with when it ends),
+   * then how often it comes back. "Event  ·  2:00 PM to 3:00 PM".
+   */
+  fun rowDetail(item: ItemEntity): String {
+    val kind = item.itemKind
+    return listOfNotNull(
+        kind?.name?.takeIf { kind != ItemKind.Task && kind != ItemKind.Deadline },
+        item.dueAt?.let { start -> item.endsAt?.let { "${TodoWords.time(start)} to ${TodoWords.time(it)}" } ?: TodoWords.time(start) },
+        TodoWords.repeatLabel(item.recurrence),
+      )
+      .joinToString("  ·  ")
+  }
+
+  /** The row's mark: due today, an exam soon, schoolwork, or plain. */
+  fun mark(item: ItemEntity, today: LocalDate): TodoMark {
+    if (item.done) return TodoMark.Personal
+    val kind = item.itemKind
+    val due = item.dueOn
+    if (due == today && item.recurrence.isNullOrBlank() && kind in setOf(ItemKind.Deadline, ItemKind.Exam, ItemKind.Task)) {
+      return TodoMark.Urgent
+    }
+    if (kind == ItemKind.Exam && due != null && due > today && today.daysUntil(due) <= EXAM_SOON_DAYS) return TodoMark.Soon
+    return if (kind == ItemKind.Deadline || kind == ItemKind.Exam) TodoMark.School else TodoMark.Personal
+  }
+
+  /**
+   * Whether a row's box can be ticked on a phone using this shared code. A repeating item moves on to its next date
+   * instead, by repeat rules only the Android app has so far, so it's left alone here rather than closed by mistake.
+   */
+  fun canFinishHere(item: ItemEntity): Boolean = item.done || item.recurrence.isNullOrBlank()
+}
