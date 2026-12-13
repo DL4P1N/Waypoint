@@ -19,7 +19,12 @@ data class Stamp(val wall: Long, val counter: Int, val device: String) {
       return Stamp(wall.toLong(), counter.toInt(16), device)
     }
 
-    fun format(wall: Long, counter: Int, device: String): String = String.format(java.util.Locale.ROOT, "%013d-%04x-%s", wall, counter, device)
+    /** As "%013d-%04x-%s" writes it: the wall zero-padded to 13 (sign included), the counter in hex to 4. */
+    fun format(wall: Long, counter: Int, device: String): String {
+      val digits = wall.toString().removePrefix("-")
+      val wallText = if (wall < 0) "-" + digits.padStart(12, '0') else digits.padStart(13, '0')
+      return wallText + "-" + counter.toUInt().toString(16).padStart(4, '0') + "-" + device
+    }
 
     /** The wall part of a stamp, without checking the rest. */
     fun wallOf(text: String): Long = text.substring(0, 13).toLong()
@@ -88,7 +93,7 @@ object Hlc {
 
   /** How two devices' clocks in hello and welcome agree: "fine", "note" (show the clock note) or "refused". */
   fun agreement(ours: Long, theirs: Long): String {
-    val apart = Math.abs(ours - theirs)
+    val apart = kotlin.math.abs(ours - theirs)
     return when {
       apart > REFUSE_MS -> "refused"
       apart > NOTE_MS -> "note"

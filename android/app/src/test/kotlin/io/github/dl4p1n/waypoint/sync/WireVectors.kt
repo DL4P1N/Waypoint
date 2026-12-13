@@ -180,7 +180,7 @@ object WireVectors {
 
   private fun toRecord(case: SyncVectorCase, android: JsonObject, expected: List<SyncRecord>) {
     val memory = MemoryPhoneDb()
-    val db = PrivatePhoneDb(memory, MergeVectors.schema, privateRows(android["private"]))
+    val db = PrivatePhoneDb(memory, VectorSchema.schema, privateRows(android["private"]))
     load(memory, android.getValue("rows").jsonObject)
     for ((key, s) in (android["sync"] as? JsonObject).orEmpty()) {
       val (table, uid) = key.split('/', limit = 2)
@@ -195,7 +195,7 @@ object WireVectors {
       val r = SyncJson.record(h.jsonObject)
       db.replace("sync_held", mapOf("table_name" to r.table, "uid" to r.uid, "record" to SyncJson.text(r), "waiting_for" to null))
     }
-    val (known, _) = PhoneCodec(MergeVectors.schema, zone, db, PHONE).readAll()
+    val (known, _) = PhoneCodec(VectorSchema.schema, zone, db, PHONE).readAll()
     assertEquals("$case: to_record", show(expected), show(known.values.map { it.record }))
   }
 
@@ -203,11 +203,11 @@ object WireVectors {
     val db = MemoryPhoneDb()
     (android["before"] as? JsonObject)?.let { load(db, it) }
     val kept = privateRows(android["private_before"])
-    val privateDb = PrivatePhoneDb(db, MergeVectors.schema, kept)
-    val codec = PhoneCodec(MergeVectors.schema, zone, privateDb, PHONE)
-    val merger = SyncMerger(MergeVectors.schema, SyncApp.PHONE) { null }
+    val privateDb = PrivatePhoneDb(db, VectorSchema.schema, kept)
+    val codec = PhoneCodec(VectorSchema.schema, zone, privateDb, PHONE)
+    val merger = SyncMerger(VectorSchema.schema, SyncApp.PHONE) { null }
     val byKey = records.associateBy { "${it.table}/${it.uid}" }
-    val ordered = records.sortedBy { MergeVectors.schema.order(it.table) }
+    val ordered = records.sortedBy { VectorSchema.schema.order(it.table) }
     repeat(2) { for (r in ordered) codec.write(r, 1, null, r.gone == null && merger.shows(r) { byKey[it] }) }
     privateDb.commit()
     if ("private" in android) {

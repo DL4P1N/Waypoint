@@ -22,7 +22,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
-import org.junit.Assert.assertEquals
+import kotlin.test.assertEquals
 
 /** The hlc vectors, on the phone's clock (data/sync/Hlc.kt). */
 object HlcVectors {
@@ -35,32 +35,32 @@ object HlcVectors {
         for (step in j.getValue("steps").jsonArray.map { it.jsonObject }) {
           if ("tick" in step) {
             val (next, stamp) = clock.tick(step.getValue("tick").jsonPrimitive.long, "3f2a9c1b")
-            assertEquals(case.toString(), step.getValue("expect").jsonPrimitive.content, stamp)
+            assertEquals(step.getValue("expect").jsonPrimitive.content, stamp, case.toString())
             clock = next
           } else {
             clock = clock.receive(step.getValue("receive").jsonPrimitive.content, step.getValue("now").jsonPrimitive.long)
-            assertEquals(case.toString(), clockOf(step.getValue("expect")), clock)
+            assertEquals(clockOf(step.getValue("expect")), clock, case.toString())
           }
         }
       }
       "mergeReceive" -> {
         val clock = clockOf(j.getValue("clock")).mergeReceive(j.getValue("incoming").jsonArray.map { it.jsonPrimitive.content }, j.getValue("now").jsonPrimitive.long)
-        assertEquals(case.toString(), clockOf(j.getValue("expect")), clock)
+        assertEquals(clockOf(j.getValue("expect")), clock, case.toString())
       }
       "parse" -> {
         val parsed = Stamp.parse(j.getValue("text").jsonPrimitive.content)
         val expect = j["expect"]
-        if (expect == null || expect is JsonNull) assertEquals(case.toString(), null, parsed)
+        if (expect == null || expect is JsonNull) assertEquals(null, parsed, case.toString())
         else {
           val o = expect.jsonObject
-          assertEquals(case.toString(), Stamp(o.getValue("wall").jsonPrimitive.long, o.getValue("counter").jsonPrimitive.int, o.getValue("device").jsonPrimitive.content), parsed)
+          assertEquals(Stamp(o.getValue("wall").jsonPrimitive.long, o.getValue("counter").jsonPrimitive.int, o.getValue("device").jsonPrimitive.content), parsed, case.toString())
         }
       }
-      "order" -> assertEquals(case.toString(), j.getValue("expect").jsonPrimitive.int, Stamp.order(j.getValue("a").jsonPrimitive.content, j.getValue("b").jsonPrimitive.content))
-      "derived" -> assertEquals(case.toString(), j.getValue("expect").jsonPrimitive.content, Hlc.derived(j.getValue("read").jsonArray.map { it.jsonPrimitive.content }))
-      "agreement" -> assertEquals(case.toString(), j.getValue("expect").jsonPrimitive.content, Hlc.agreement(j.getValue("ours").jsonPrimitive.long, j.getValue("theirs").jsonPrimitive.long))
-      "ahead" -> assertEquals(case.toString(), j.getValue("expect").jsonPrimitive.content.toBoolean(), Hlc.ahead(j.getValue("stamp").jsonPrimitive.content, j.getValue("now").jsonPrimitive.long))
-      "ownClockAhead" -> assertEquals(case.toString(), j.getValue("expect").jsonPrimitive.content.toBoolean(), Hlc.ownClockAhead(clockOf(j.getValue("clock")), j.getValue("now").jsonPrimitive.long))
+      "order" -> assertEquals(j.getValue("expect").jsonPrimitive.int, Stamp.order(j.getValue("a").jsonPrimitive.content, j.getValue("b").jsonPrimitive.content), case.toString())
+      "derived" -> assertEquals(j.getValue("expect").jsonPrimitive.content, Hlc.derived(j.getValue("read").jsonArray.map { it.jsonPrimitive.content }), case.toString())
+      "agreement" -> assertEquals(j.getValue("expect").jsonPrimitive.content, Hlc.agreement(j.getValue("ours").jsonPrimitive.long, j.getValue("theirs").jsonPrimitive.long), case.toString())
+      "ahead" -> assertEquals(j.getValue("expect").jsonPrimitive.content.toBoolean(), Hlc.ahead(j.getValue("stamp").jsonPrimitive.content, j.getValue("now").jsonPrimitive.long), case.toString())
+      "ownClockAhead" -> assertEquals(j.getValue("expect").jsonPrimitive.content.toBoolean(), Hlc.ownClockAhead(clockOf(j.getValue("clock")), j.getValue("now").jsonPrimitive.long), case.toString())
       else -> error("Unknown hlc case ${case.id}")
     }
   }
@@ -84,12 +84,12 @@ class MergeCase(val case: SyncVectorCase) {
 
   fun check(outcome: MergeOutcome, label: String = "") {
     val name = "$case$label"
-    assertEquals("$name: refused", null, outcome.refused)
-    assertEquals("$name: records", normalize(expect.getValue("records").jsonArray.map { it.jsonObject }), outcome.records.values.map(::json).sortedBy(::sortKey).joinToString("\n"))
-    assertEquals("$name: held", normalizeHeld(expect.getValue("held").jsonArray.map { it.jsonObject }), outcome.held.values.map(::json).sortedBy(::sortKey).joinToString("\n"))
-    assertEquals("$name: send_back", strings("send_back").sorted(), outcome.sendBack.sorted())
-    assertEquals("$name: written", strings("written").sorted(), outcome.written.sorted())
-    assertEquals("$name: clock", HlcVectors.clockOf(expect.getValue("clock")), outcome.clock)
+    assertEquals(null, outcome.refused, "$name: refused")
+    assertEquals(normalize(expect.getValue("records").jsonArray.map { it.jsonObject }), outcome.records.values.map(::json).sortedBy(::sortKey).joinToString("\n"), "$name: records")
+    assertEquals(normalizeHeld(expect.getValue("held").jsonArray.map { it.jsonObject }), outcome.held.values.map(::json).sortedBy(::sortKey).joinToString("\n"), "$name: held")
+    assertEquals(strings("send_back").sorted(), outcome.sendBack.sorted(), "$name: send_back")
+    assertEquals(strings("written").sorted(), outcome.written.sorted(), "$name: written")
+    assertEquals(HlcVectors.clockOf(expect.getValue("clock")), outcome.clock, "$name: clock")
   }
 
   private fun strings(key: String) = expect.getValue(key).jsonArray.map { it.jsonPrimitive.content }

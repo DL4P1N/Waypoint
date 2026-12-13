@@ -23,9 +23,7 @@ object SyncVectorRunner {
 
   fun run(vector: SyncVectorCase): Unit =
     when (vector.set) {
-      "hlc" -> HlcVectors.run(vector)
       "wire" -> WireVectors.run(vector)
-      "merge" -> MergeVectors.run(vector)
       "crypto" -> CryptoVectors.run(vector)
       "qr" -> QrVectors.run(vector)
       "session" -> SessionVectors.run(vector)
@@ -48,6 +46,10 @@ class SyncVectorTest(private val set: String, private val file: String, private 
   companion object {
     @JvmStatic
     @Parameterized.Parameters(name = "{1} {2}")
-    fun cases(): List<Array<String>> = SyncFiles.sets.keys.flatMap { set -> SyncFiles.cases(set).map { arrayOf(set, it.file, it.id) } }
+    fun cases(): List<Array<String>> =
+      (SyncFiles.sets.keys - SHARED).flatMap { set -> SyncFiles.cases(set).map { arrayOf(set, it.file, it.id) } }
+
+    /** The sets the shared module runs (shared/src/commonTest), on the JVM and the iPhone simulator. */
+    private val SHARED = setOf("hlc", "merge")
   }
 }

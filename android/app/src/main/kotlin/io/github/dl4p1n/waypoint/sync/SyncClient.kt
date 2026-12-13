@@ -160,7 +160,7 @@ class SyncClient(
       if (pulled > 0 || cursor != store.cursorFor(peer)) {
         val merged = store.mergeStaged(peer, cursor, now())
         staged = false
-        if (merged.refused != null) return SessionResult.Refused(merged.refused, welcome.protocol)
+        merged.refused?.let { return SessionResult.Refused(it, welcome.protocol) }
       } else {
         store.dropStaged(peer)
         staged = false

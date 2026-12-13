@@ -42,7 +42,7 @@ class TypeRuleCodecTest {
           "removed" to group("removed_at" to null),
         ),
       )
-    val codec = PhoneCodec(MergeVectors.schema, WireVectors.zone, db, WireVectors.PHONE)
+    val codec = PhoneCodec(VectorSchema.schema, WireVectors.zone, db, WireVectors.PHONE)
     codec.write(record, 1, "3f2a9c1b", shown = true)
     val row = db.rows("calendar_type_rules").single()
     assertEquals(calendarId, row["calendar_id"])
