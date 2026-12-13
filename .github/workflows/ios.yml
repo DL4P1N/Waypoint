@@ -1,0 +1,109 @@
+# Builds the iPhone app as an unsigned Waypoint.ipa, for sideloading with SideStore (see docs/ios.md).
+# Nothing here signs the app: SideStore signs it with the phone owner's own Apple ID.
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/shared/**"
+      - "android/iosApp/**"
+      - "android/gradle/**"
+      - "android/build.gradle.kts"
+      - "android/settings.gradle.kts"
+      - "android/gradle.properties"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build unsigned Waypoint.ipa
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+    env:
+      # Pinned so a runner image update does not change the toolchain under Kotlin/Native.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Gradle's downloads, and Kotlin/Native's compiler and Apple libraries (~/.konan, about 1 GB).
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ios-gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle.kts') }}
+          restore-keys: |
+            ios-gradle-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Show tools
+        run: |
+          xcodebuild -version
+          java -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      # Build the Kotlin framework on its own first, so a Kotlin error shows up plainly here.
+      - name: Build the Kotlin framework
+        # gradlew is not marked executable in git, so run it through bash.
+        run: bash ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace
+
+      - name: Generate the Xcode project
+        working-directory: android/iosApp
+        run: xcodegen generate
+
+      - name: Build the app (Release, iPhone, unsigned)
+        working-directory: android/iosApp
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Waypoint.xcodeproj \
+            -scheme Waypoint \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build
+
+      - name: Package Waypoint.ipa
+        working-directory: ${{ runner.temp }}
+        run: |
+          APP="DerivedData/Build/Products/Release-iphoneos/Waypoint.app"
+          test -d "$APP"
+          rm -rf Payload Waypoint.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          /usr/bin/zip -qry Waypoint.ipa Payload
+          ls -l Waypoint.ipa
+          unzip -l Waypoint.ipa | head -20
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Waypoint-ipa
+          path: ${{ runner.temp }}/Waypoint.ipa
+          if-no-files-found: error
+          retention-days: 30
