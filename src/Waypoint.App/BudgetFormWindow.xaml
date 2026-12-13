@@ -17,6 +17,7 @@
                    Margin="0,0,0,4"
                    FontSize="16"
                    FontWeight="Light"
+                   TextWrapping="Wrap"
                    Foreground="{DynamicResource PrimaryText}" />
         <StackPanel x:Name="Fields" />
         <TextBlock x:Name="Answer"
