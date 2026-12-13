@@ -59,8 +59,13 @@ public sealed partial class WaypointDatabase
             var stamp = name[BackupPrefix.Length..];
             var beforeRestore = stamp.EndsWith(BeforeRestoreSuffix, StringComparison.OrdinalIgnoreCase);
             var beforeNoteRepair = stamp.EndsWith(BeforeNoteRepairSuffix, StringComparison.OrdinalIgnoreCase);
-            var beforeCalendars = stamp.EndsWith(BeforeCalendarsSuffix, StringComparison.OrdinalIgnoreCase);
-            if (beforeRestore)
+            var beforeSchedule = stamp.EndsWith(BeforeScheduleSuffix, StringComparison.OrdinalIgnoreCase);
+            var beforeCalendars = beforeSchedule || stamp.EndsWith(BeforeCalendarsSuffix, StringComparison.OrdinalIgnoreCase);
+            if (beforeSchedule)
+            {
+                stamp = stamp[..^BeforeScheduleSuffix.Length];
+            }
+            else if (beforeRestore)
             {
                 stamp = stamp[..^BeforeRestoreSuffix.Length];
             }

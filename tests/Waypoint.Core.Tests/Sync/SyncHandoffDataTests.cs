@@ -22,17 +22,13 @@ public sealed class SyncHandoffDataTests : IDisposable
     }
 
     [Fact]
-    public void Turning_on_copies_the_files_classes_and_bedtime_into_preferences_once()
+    public void Turning_on_copies_the_files_bedtime_into_preferences_once()
     {
-        var meeting = new ClassMeeting("Made up 101", "Room 4", [DayOfWeek.Monday], new TimeOnly(9, 0), new TimeOnly(10, 15));
-        var classes = new ClassSchedule(new DateOnly(2027, 1, 11), new DateOnly(2027, 5, 7), [meeting], []);
         var file = new BedtimeSettings(SleepHours: 7.5, ReadyMinutes: 30, LatestBedtime: new TimeOnly(0, 30), RoutineSteps: ["Made up step"]);
 
-        Assert.True(SyncSettingsCopy.Copy(_place.Database, classes, file));
+        Assert.True(SyncSettingsCopy.Copy(_place.Database, file));
 
-        var saved = ClassSetup.Read(_place.Database)!;
-        Assert.Equal("Made up 101", Assert.Single(saved.Classes!).Course);
-        Assert.Equal(new DateOnly(2027, 1, 11), saved.TermStart);
+        Assert.Null(ClassSetup.Read(_place.Database));
         var bedtime = _place.Database.GetBedtimeChoices();
         Assert.Equal(7.5, bedtime.SleepHours);
         Assert.Equal(30, bedtime.ReadyMinutes);
@@ -41,19 +37,16 @@ public sealed class SyncHandoffDataTests : IDisposable
         Assert.True(bedtime.EveningStep);
 
         // A second time finds nothing new to write.
-        Assert.False(SyncSettingsCopy.Copy(_place.Database, classes, file));
+        Assert.False(SyncSettingsCopy.Copy(_place.Database, file));
     }
 
     [Fact]
     public void What_the_page_saved_is_kept_over_the_file()
     {
         _place.Database.SetBedtimeChoices(new BedtimeChoices(SleepHours: 9));
-        ClassSetup.Save(_place.Database, new ClassesForm(null, null, []));
-        var meeting = new ClassMeeting("Made up 202", "", [DayOfWeek.Friday], new TimeOnly(13, 0), new TimeOnly(14, 0));
 
-        SyncSettingsCopy.Copy(_place.Database, new ClassSchedule(DateOnly.MinValue, DateOnly.MaxValue, [meeting], []), new BedtimeSettings(SleepHours: 6));
+        SyncSettingsCopy.Copy(_place.Database, new BedtimeSettings(SleepHours: 6));
 
-        Assert.Empty(ClassSetup.Read(_place.Database)!.Classes!);
         Assert.Equal(9, _place.Database.GetBedtimeChoices().SleepHours);
     }
 

@@ -38,10 +38,6 @@ internal sealed class EmptySettings : ISettingsData
 
     public string? SetBedtimeChoices(BedtimeChoices choices) => NotSaved;
 
-    public ClassesForm GetClasses() => new(null, null, []);
-
-    public string SaveClasses(ClassesForm form) => NotSaved;
-
     public OpReply SetWeeklyHours(IReadOnlyList<string> days, string? hours) => new(NotSaved);
 
     public OpReply RemoveWeeklyHours(IReadOnlyList<string> days) => new(NotSaved);

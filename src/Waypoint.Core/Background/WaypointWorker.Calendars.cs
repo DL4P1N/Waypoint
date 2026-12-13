@@ -4,7 +4,7 @@ using Waypoint.Core.Capture;
 namespace Waypoint.Core.Background;
 
 /// <summary>A calendar as Settings lists it: its name and host, never its link, and how the last read went.</summary>
-public sealed record CalendarLinkRow(long Id, string Name, string Host, string Status, bool HasLink);
+public sealed record CalendarLinkRow(long Id, string Name, string Host, string Status, bool HasLink, CalendarOptions? Options = null);
 
 /// <summary>
 /// Calendar links (docs/general-calendar-plan.md 2): any number of them, each read on its own, added, renamed, removed
@@ -26,7 +26,7 @@ public sealed partial class WaypointWorker
 
     /// <summary>Calendars in the order they're listed, with how each last read went.</summary>
     public IReadOnlyList<CalendarLinkRow> GetCalendarLinks() =>
-        _database.GetCalendars().Select(calendar => new CalendarLinkRow(calendar.Id, calendar.Name, calendar.Host, Calendar.Status(calendar), calendar.HasLink)).ToList();
+        _database.GetCalendars().Select(calendar => new CalendarLinkRow(calendar.Id, calendar.Name, calendar.Host, Calendar.Status(calendar), calendar.HasLink, new CalendarOptions(calendar.Usually, calendar.TravelMinutes, calendar.Reminders, calendar.LeaveAlerts))).ToList();
 
     /// <summary>Adds a pasted link: it's read straight away, and kept only when that worked.</summary>
     public async Task<string> AddCalendarLinkAsync(string? link)

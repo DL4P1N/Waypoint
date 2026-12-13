@@ -418,6 +418,69 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
+    /// The next class or exam from a calendar with Time to leave on and minutes to get there (plan 2.7), that hasn't
+    /// started, within two days, as a meeting for the Time to leave alerts. Appointments get theirs as reminders, and a
+    /// work shift never gets one. Hidden series and events shown as a typed item are left out.
+    /// </summary>
+    public Schedule.ClassOccurrence? GetNextCalendarLeave(DateTime now)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT e.title, e.location, e.type, {EventDueAt.Replace("due_", "e.due_", StringComparison.Ordinal)} AS starts, e.ends_at, c.travel_minutes
+            FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id
+            WHERE e.type IN ('Class', 'Exam') AND e.done = 0 AND e.canceled = 0 AND c.leave_alerts <> 0 AND c.travel_minutes > 0
+              AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} >= $today AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} <= $last
+              AND {EventShows("e")}
+            """;
+        command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$last", DateOnly.FromDateTime(now).AddDays(2).ToString("O", CultureInfo.InvariantCulture));
+        Schedule.ClassOccurrence? next = null;
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (reader.IsDBNull(3) || !Enum.TryParse<EventType>(reader.GetString(2), out var type))
+            {
+                continue;
+            }
+
+            var start = DateTimeOffset.Parse(reader.GetString(3), CultureInfo.InvariantCulture).LocalDateTime;
+            if (start <= now || (next is not null && start >= next.Start))
+            {
+                continue;
+            }
+
+            var end = reader.IsDBNull(4) ? start : DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture).LocalDateTime;
+            var meeting = new Schedule.ClassMeeting(reader.GetString(0), reader.IsDBNull(1) ? "" : reader.GetString(1), [start.DayOfWeek],
+                TimeOnly.FromDateTime(start), TimeOnly.FromDateTime(end), reader.GetInt32(5), type, PlanNight: false,
+                StartsOn: DateOnly.FromDateTime(start), EndsOn: DateOnly.FromDateTime(start));
+            next = new Schedule.ClassOccurrence(meeting, start);
+        }
+
+        return next;
+    }
+
+    /// <summary>Typed items shown as one row with a calendar event: item id to the name of that event's calendar.</summary>
+    public IReadOnlyDictionary<long, string> GetCalendarMatches()
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT e.matched_item_id, MIN(COALESCE(c.name, '')) FROM calendar_events e LEFT JOIN calendars c ON c.id = e.calendar_id
+            WHERE e.match_source = '{MatchAuto}' AND e.matched_item_id IS NOT NULL AND (c.id IS NULL OR c.removed_at IS NULL)
+            GROUP BY e.matched_item_id
+            """;
+        var matches = new Dictionary<long, string>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            matches[reader.GetInt64(0)] = reader.GetString(1);
+        }
+
+        return matches;
+    }
+
+    /// <summary>
     /// "Not the same" (plan 2.5): splits a calendar event from the typed item it was matched to, for good. Both show
     /// again, and no read matches that event again. The calendar event's id or the typed item's id can be given.
     /// </summary>

@@ -25,6 +25,12 @@ public interface IToDoData : IPreferences
 
     IReadOnlyList<StoredItem> GetFinishedForList(DateTime now);
 
+    /// <summary>Typed items shown as one row with a calendar event (plan 2.5): item id to the calendar's name.</summary>
+    IReadOnlyDictionary<long, string> GetCalendarMatches();
+
+    /// <summary>"Not the same": splits a typed item (or a calendar event) from what it was matched to, for good.</summary>
+    bool SplitMatch(StoredItem item);
+
     IReadOnlyList<ToDoFilter> GetToDoFilters();
 
     IReadOnlyDictionary<long, ItemPlacement> GetItemPlacements();
@@ -102,6 +108,10 @@ public sealed class LocalToDoData(WaypointDatabase database) : IToDoData
     public IReadOnlyList<StoredItem> GetCalendarWeek(DateOnly first, DateOnly last) => database.GetCalendarWeek(first, last);
 
     public IReadOnlyList<StoredItem> GetFinishedForList(DateTime now) => database.GetFinishedForList(now);
+
+    public IReadOnlyDictionary<long, string> GetCalendarMatches() => database.GetCalendarMatches();
+
+    public bool SplitMatch(StoredItem item) => database.SplitMatch(item);
 
     public IReadOnlyList<ToDoFilter> GetToDoFilters() => database.GetToDoFilters();
 

@@ -43,7 +43,7 @@ public sealed class ToDoFilterTests : IDisposable
         var filters = _database.GetToDoFilters();
 
         Assert.Equal(["CS 220", "MATH 130", "WRIT 110", "Personal", "Work"], filters.Select(filter => filter.Name));
-        Assert.Equal([FilterSource.Class, FilterSource.Class, FilterSource.Class, FilterSource.Personal, FilterSource.Custom], filters.Select(filter => filter.Source));
+        Assert.Equal([FilterSource.Group, FilterSource.Group, FilterSource.Group, FilterSource.Personal, FilterSource.Custom], filters.Select(filter => filter.Source));
     }
 
     [Fact]
@@ -60,12 +60,12 @@ public sealed class ToDoFilterTests : IDisposable
     public void Renaming_a_class_keeps_matching_its_course_after_a_sync()
     {
         Feed(("Paper", "CS 220-01 Term 1"));
-        var cs = _database.GetToDoFilters().Single(filter => filter.Source == FilterSource.Class);
+        var cs = _database.GetToDoFilters().Single(filter => filter.Source == FilterSource.Group);
 
         var renamed = _database.RenameToDoFilter(cs.Id, "Software");
         Feed(("Paper", "CS 220-01 Term 1"), ("Lab", "CS 220-01 Term 1"));
 
-        var filter = _database.GetToDoFilters().Single(found => found.Source == FilterSource.Class);
+        var filter = _database.GetToDoFilters().Single(found => found.Source == FilterSource.Group);
         Assert.Null(renamed.Problem);
         Assert.Equal("Software", filter.Name);
         Assert.Equal("CS 220", filter.Course);
@@ -123,7 +123,7 @@ public sealed class ToDoFilterTests : IDisposable
 
         Assert.False(_database.AssignToFilter(Open("Paper"), work.Id));
         Assert.False(_database.AssignToFilter(classItem, work.Id));
-        Assert.True(Shows(_database.GetToDoFilters().Single(filter => filter.Source == FilterSource.Class), classItem));
+        Assert.True(Shows(_database.GetToDoFilters().Single(filter => filter.Source == FilterSource.Group), classItem));
     }
 
     [Fact]

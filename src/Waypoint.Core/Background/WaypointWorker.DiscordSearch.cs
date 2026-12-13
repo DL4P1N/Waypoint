@@ -196,7 +196,7 @@ public sealed partial class WaypointWorker
                 return new CommandReply(DiscordText.Notice("That didn't work", $"There's no class or filter called {place}. {(names.Length > 0 ? $"There's {names}." : "")}".Trim(), CardTone.Attention), true);
             }
 
-            course = filter.Source == FilterSource.Class ? filter.Course : null;
+            course = filter.Source == FilterSource.Group ? filter.Course : null;
             filterId = filter.Source == FilterSource.Custom ? filter.Id : null;
         }
 

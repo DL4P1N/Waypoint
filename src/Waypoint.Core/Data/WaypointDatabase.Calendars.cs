@@ -381,23 +381,78 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// A calendar's own settings (plan 2.4). Settings → Schedule shows them in the per-calendar follow-up; the reads
-    /// and reminders already use them.
+    /// A calendar's own settings (plan 2.4), from Settings → Schedule. They take effect straight away: a new Usually
+    /// type re-types the events Waypoint wasn't sure about and reads the calendar again, and new travel, Time to leave
+    /// or Reminders plan its exams' and appointments' reminders again.
     /// </summary>
     public bool SetCalendarOptions(long id, EventType? usually, int travelMinutes, bool reminders, bool leaveAlerts)
     {
-        using var lease = ConnectForWrite(out var connection);
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE calendars SET usually = $usually, travel_minutes = $travel, reminders = $reminders, leave_alerts = $leave
-            WHERE id = $id AND removed_at IS NULL
-            """;
-        command.Parameters.AddWithValue("$usually", (object?)usually?.ToString() ?? DBNull.Value);
-        command.Parameters.AddWithValue("$travel", Math.Clamp(travelMinutes, 0, 240));
-        command.Parameters.AddWithValue("$reminders", reminders ? 1 : 0);
-        command.Parameters.AddWithValue("$leave", leaveAlerts ? 1 : 0);
-        command.Parameters.AddWithValue("$id", id);
-        return command.ExecuteNonQuery() > 0;
+        bool changed;
+        bool usuallyChanged;
+        using (Connect(out var connection))
+        {
+            using var transaction = Begin(connection);
+            usuallyChanged = ScalarText(connection, "SELECT usually FROM calendars WHERE id = $id", id) != usually?.ToString();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE calendars SET usually = $usually, travel_minutes = $travel, reminders = $reminders, leave_alerts = $leave
+                WHERE id = $id AND removed_at IS NULL
+                """;
+            command.Parameters.AddWithValue("$usually", (object?)usually?.ToString() ?? DBNull.Value);
+            command.Parameters.AddWithValue("$travel", Math.Clamp(travelMinutes, 0, 240));
+            command.Parameters.AddWithValue("$reminders", reminders ? 1 : 0);
+            command.Parameters.AddWithValue("$leave", leaveAlerts ? 1 : 0);
+            command.Parameters.AddWithValue("$id", id);
+            changed = command.ExecuteNonQuery() > 0;
+            if (changed)
+            {
+                CalendarOptionsChanged(connection, id, usuallyChanged);
+            }
+
+            transaction.Commit();
+        }
+
+        if (changed && usuallyChanged)
+        {
+            AskToReadAgain(id);
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// After a calendar's settings change, here or from the phone: the events take the new Usually type where the guesser
+    /// wasn't sure, and the fixed reminders of its exams and appointments are planned again with the new settings.
+    /// </summary>
+    public void CalendarOptionsChanged(long id)
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        CalendarOptionsChanged(connection, id, usuallyChanged: true);
+        transaction.Commit();
+    }
+
+    private static void CalendarOptionsChanged(SqliteConnection connection, long id, bool usuallyChanged)
+    {
+        if (usuallyChanged)
+        {
+            using var retype = connection.CreateCommand();
+            retype.CommandText = $"""
+                UPDATE calendar_events SET type = COALESCE(
+                    (SELECT CASE WHEN c.usually = 'Shift' THEN 'Shift' WHEN c.usually IS NULL THEN NULL ELSE c.usually END FROM calendars c WHERE c.id = calendar_events.calendar_id),
+                    '{GuessRules.Packed.Fallback}')
+                WHERE calendar_id = $id AND type_source = 'guess' AND COALESCE(confidence, 0) < {GuessRules.Packed.Threshold}
+                """;
+            retype.Parameters.AddWithValue("$id", id);
+            retype.ExecuteNonQuery();
+        }
+
+        RunSql(connection, $"""
+            DELETE FROM calendar_reminders WHERE event_id IN (
+                SELECT id FROM calendar_events WHERE calendar_id = {id} AND nudges = 'planned' AND due_override IS NULL AND type IN ('Exam', 'Appointment'));
+            UPDATE calendar_events SET nudges = NULL
+            WHERE calendar_id = {id} AND nudges = 'planned' AND due_override IS NULL AND type IN ('Exam', 'Appointment');
+            """);
     }
 
     /// <summary>

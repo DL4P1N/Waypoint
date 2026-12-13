@@ -97,7 +97,7 @@ public sealed partial class WaypointWorker
 
     // Shared with Discord's button presses and with sends finishing in the background, so both sets are locked.
     private readonly HashSet<(ItemSource Source, long Id)> _activeReminders = [];
-    private readonly HashSet<ClassOccurrence> _leaveAlertsSent = [];
+    private readonly HashSet<string> _leaveAlertsSent = [];
     private DateOnly? _backupCheckedOn;
 
     public WaypointWorker(WaypointDatabase database, WaypointSettings settings, string dataDirectory, IWorkerHost host, Action<Exception> logError, WorkerParts parts)
@@ -118,13 +118,15 @@ public sealed partial class WaypointWorker
         _hostName = parts.HostName ?? Environment.MachineName;
         _voice = parts.Voice;
 
-        // Classes saved on the Settings page sit on top of settings.json's, and saving there changes this one in place.
+        // The regular schedule is the only source once the classes of settings.json and the Settings page move into it,
+        // the first time this version starts. Saving there, or the phone's changes, change this one in place.
         FileSchedule = settings.Schedule;
-        Schedule = ClassSetup.Combine(FileSchedule, database);
+        database.ImportClasses(FileSchedule, _clock());
+        Schedule = RegularSchedule.ToSchedule(database.GetRegularSchedule(), FileSchedule);
         _briefingTime = settings.BriefingTime ?? DefaultBriefingTime;
         _weeklyResetTime = settings.WeeklyResetTime ?? DefaultWeeklyResetTime;
         database.DefaultCommuteMinutes = settings.WorkCommuteMinutes ?? WorkShift.DefaultCommuteMinutes;
-        database.ScheduleCourses = Schedule.Meetings.Select(meeting => meeting.Course).ToList();
+        database.ScheduleCourses = ScheduleCourseNames(Schedule);
 
         // Always on, since typed work hours can set a morning with no class schedule at all.
         // The Settings page's bedtime choices live in preferences and sit on top of settings.json, which is never rewritten.
@@ -165,7 +167,7 @@ public sealed partial class WaypointWorker
             Captures.CheckEmail = _ => CheckEmailNowAsync();
         }
 
-        _classAlerts = new ClassAlertTracker(Schedule);
+        _classAlerts = new ClassAlertTracker(Schedule, database.GetNextCalendarLeave);
     }
 
     /// <summary>The classes in use, changed in place when the Settings page saves them, so nothing needs a restart.</summary>
@@ -173,30 +175,6 @@ public sealed partial class WaypointWorker
 
     /// <summary>The class schedule in settings.json, which the Settings page's classes sit on top of.</summary>
     public ClassSchedule? FileSchedule { get; }
-
-    public ClassesForm GetClasses() => ClassSetup.Form(Schedule, _database);
-
-    /// <summary>Saves the Settings page's classes and starts using them straight away, or says why they weren't saved.</summary>
-    public string SaveClasses(ClassesForm form)
-    {
-        if (ClassSetup.Save(_database, form) is { } problem)
-        {
-            return problem;
-        }
-
-        Schedule.Use(ClassSetup.Combine(FileSchedule, _database));
-        _database.ScheduleCourses = Schedule.Meetings.Select(meeting => meeting.Course).ToList();
-        _host.Changed();
-        return ClassesSaved(Schedule.Meetings.Length);
-    }
-
-    /// <summary>The reply once classes are saved, the same wherever they were saved from.</summary>
-    public static string ClassesSaved(int count) => count switch
-    {
-        0 => "Saved. There are no classes now.",
-        1 => "Saved. Waypoint uses this class straight away.",
-        _ => $"Saved. Waypoint uses these {count} classes straight away.",
-    };
 
     public BedtimeSettings FileBedtime { get; }
 

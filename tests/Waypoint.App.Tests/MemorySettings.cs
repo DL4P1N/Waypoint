@@ -35,10 +35,6 @@ internal sealed class MemorySettings : ISettingsData
         return null;
     }
 
-    public ClassesForm GetClasses() => new(null, null, []);
-
-    public string SaveClasses(ClassesForm form) => "";
-
     public OpReply SetWeeklyHours(IReadOnlyList<string> days, string? hours)
     {
         if (hours is { Length: 11 } && hours[5] == '-')

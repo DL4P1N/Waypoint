@@ -93,7 +93,7 @@ public static class WeekLayout
                 occurrence.Meeting.Start,
                 occurrence.Meeting.End,
                 ItemGroups.ShortCourse(occurrence.Meeting.Course.Trim()),
-                WeekBlockKind.Class,
+                occurrence.Meeting.Type == Calendar.EventType.Shift ? WeekBlockKind.Work : WeekBlockKind.Class,
                 Detail: string.IsNullOrWhiteSpace(occurrence.Meeting.Room) ? null : occurrence.Meeting.Room))
             .ToList();
 

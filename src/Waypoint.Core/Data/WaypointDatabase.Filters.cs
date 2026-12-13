@@ -7,7 +7,8 @@ namespace Waypoint.Core.Data;
 /// <summary>Where a To do filter came from, which decides what it matches and whether it can be removed.</summary>
 public enum FilterSource
 {
-    Class,
+    /// <summary>A group code, such as a course: was Class before the regular schedule (plan 4.3 step 6), and reads as Group.</summary>
+    Group,
     Personal,
     Custom,
 }
@@ -68,9 +69,9 @@ public sealed partial class WaypointDatabase
 
         var next = filters.Count == 0 ? 0 : filters.Max(filter => filter.Position) + 1;
         // New classes start in name order, and after that the order is the user's.
-        foreach (var course in active.Order(StringComparer.OrdinalIgnoreCase).Where(course => !filters.Any(filter => filter.Source == FilterSource.Class && filter.Course == course)))
+        foreach (var course in active.Order(StringComparer.OrdinalIgnoreCase).Where(course => !filters.Any(filter => filter.Source == FilterSource.Group && filter.Course == course)))
         {
-            InsertFilter(connection, course, FilterSource.Class, course, next++);
+            InsertFilter(connection, course, FilterSource.Group, course, next++);
         }
 
         if (!filters.Any(filter => filter.Source == FilterSource.Personal))
@@ -82,7 +83,7 @@ public sealed partial class WaypointDatabase
         transaction.Commit();
 
         return filters
-            .Where(filter => filter.Source != FilterSource.Class || active.Contains(filter.Course!))
+            .Where(filter => filter.Source != FilterSource.Group || active.Contains(filter.Course!))
             .OrderBy(filter => filter.Source)
             .ThenBy(filter => filter.Position)
             .ThenBy(filter => filter.Id)
@@ -291,7 +292,7 @@ public sealed partial class WaypointDatabase
             filters.Add(new ToDoFilter(
                 reader.GetInt64(0),
                 reader.GetString(1),
-                Enum.Parse<FilterSource>(reader.GetString(2)),
+                reader.GetString(2) == "Class" ? FilterSource.Group : Enum.Parse<FilterSource>(reader.GetString(2)),
                 reader.IsDBNull(3) ? null : reader.GetString(3),
                 reader.GetInt32(4)));
         }

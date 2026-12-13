@@ -44,12 +44,15 @@ public static class Briefing
     public static string Build(DateTime now, IReadOnlyList<StoredItem> items, ClassSchedule? schedule, long? safeToSpendCents, string? staleBalances = null)
     {
         var today = DateOnly.FromDateTime(now);
-        var classes = (schedule?.GetClasses(today) ?? [])
-            .Select(occurrence => $"{occurrence.Meeting.Course} at {occurrence.Start.ToString("h:mm tt", CultureInfo.InvariantCulture)}");
+        var regular = schedule?.GetClasses(today) ?? [];
+        string At(ClassOccurrence occurrence) => $"{occurrence.Meeting.Course} at {occurrence.Start.ToString("h:mm tt", CultureInfo.InvariantCulture)}";
+        var classes = regular.Where(occurrence => occurrence.Meeting.Type == Calendar.EventType.Class).Select(At);
+        var others = regular.Where(occurrence => occurrence.Meeting.Type != Calendar.EventType.Class).Select(At);
 
         var lines = new[]
         {
             Line("Class", classes),
+            Line("Also on your schedule", others),
             Line("Scheduled today", Scheduled(items, today)),
             Line("Due today", Titles(items, today)),
             Line("Scheduled tomorrow", Scheduled(items, today.AddDays(1))),
