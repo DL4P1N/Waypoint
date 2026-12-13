@@ -388,8 +388,17 @@ now syncs, so the question and its answer are the same on both devices:
   only such payment. Two rows of one kind are two payments and never join this way, the payment app's own export
   (`app|<id>`) joins only by its own id, and a row that could be either of two isn't guessed at. In either join an
   answered copy beats one still pending, whatever their stamps (`join_keeps`), and is stamped by the join, so an answer
-  given on one device applies to the other's copy. One case it can't tell: two like payments within two days where
-  one device saw both from bank sync and the other only one, on the very same day, from a checking file.
+  given on one device applies to the other's copy. A payment the same-key join just made from a checking row and a bank
+  sync row (a checking file on one device and bank sync on the other, the same day) already has its other read, so it
+  never joins by `join_near` too and doesn't count as one a row could be (2026-12-13): two like payments within two
+  days, one device
+  seeing both from bank sync and the other only one from its checking file, or the other way round, stay two questions,
+  whichever key the joined one keeps. Each merge can't see that from the joined record alone, since it keeps one key,
+  so it's noted while the merge joins. A row that could still be either of two is left as its own question, never
+  guessed at; nothing is lost, it's at worst asked twice. Once synced, a later read of the other kind near a joined
+  payment is kept out by each device's own reading (the same amount from the other kind within two days counts as
+  already kept, a rule of the reading that can't tell two like payments apart either), and one of the same kind never
+  joins by `join_near`.
 - The `answer` group holds `status` (pending, repaid, income, moved, or matched from before), `rest` (what the money
   left after the shares was) and `answer_id`. One payment can pay back several purchases: `repayment_shares` has a row
   per purchase with its share and the `answer_id` of the answer it belongs to. Only the shares of the payment's current

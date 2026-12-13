@@ -65,6 +65,9 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     private val schedules = LinkedHashMap<String, Pair<SyncGroup, SyncGroup>>()
     private val copies = ArrayList<SyncRecord>()
 
+    /** Records a same-key join in this merge made from both of join_near's kinds, so they never join that way too. */
+    private val bothKinds = HashSet<String>()
+
     fun mergeAll(incoming: List<SyncRecord>) {
       // Records that were waiting for a parent are tried again with this set.
       val released = heldBefore.values.filter { it.waitingFor != null }.map { it.record }
@@ -215,7 +218,11 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         val byKey = state.values.filter { it.table == table.name && it.gone == null }.groupBy { joinKey(table, it) }
         for ((joinKey, members) in byKey) {
           if (joinKey == null || members.size < 2) continue
-          join(table, members.sortedBy { it.uid })
+          val sorted = members.sortedBy { it.uid }
+          // A payment read both ways already has its other read, so join_near never gives it a second one.
+          val near = table.nearJoin
+          if (near != null && sorted.mapNotNull { nearKind(near, it) }.distinct().size > 1) bothKinds += key(sorted.first())
+          join(table, sorted)
         }
       }
     }
@@ -259,12 +266,14 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
 
     /**
      * Rule 7's near join (join_near): two live records a read saw a day or two apart join when each is the other's
-     * only such record. Pairs are found before any joins, so the order records are looked at in never matters.
+     * only such record. Pairs are found before any joins, so the order records are looked at in never matters. A
+     * record a same-key join just made from both kinds is out of it: it has its other read, so a like record near it
+     * is another payment.
      */
     private fun joinsNear() {
       for (table in schema.tables) {
         val near = table.nearJoin ?: continue
-        val live = state.values.filter { it.table == table.name && it.gone == null && nearKind(near, it) != null }
+        val live = state.values.filter { it.table == table.name && it.gone == null && nearKind(near, it) != null && key(it) !in bothKinds }
         val pairs = ArrayList<Pair<SyncRecord, SyncRecord>>()
         for (record in live) {
           val other = nearOnly(near, record, live) ?: continue

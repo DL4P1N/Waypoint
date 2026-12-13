@@ -2,7 +2,7 @@
   "about": [
     "Merge cases for payment app money and its answers (repayments), in the shape of the other files here (see rules-7-to-10.json's about).",
     "A payment joins another with the same same_money (2.7 rule 7), so the same money read on the PC and the phone before they sync asks once, even from a checking file on one and bank sync on the other, and the newer answer stays.",
-    "The same bank row read a day or two apart (2026-12-13: the transaction date in a checking file, the posting date in bank sync) has a different same_money, so it joins by join_near: a checking row and a bank sync row with the same cents, 1 to 2 days apart, each the other's only such payment. An answered copy beats one still pending (join_keeps) and is stamped by the join. Two payments from the payment app's own export join only by their own ids, two rows of one kind never join this way, and a row that could be either of two isn't guessed at.",
+    "The same bank row read a day or two apart (2026-12-13: the transaction date in a checking file, the posting date in bank sync) has a different same_money, so it joins by join_near: a checking row and a bank sync row with the same cents, 1 to 2 days apart, each the other's only such payment. An answered copy beats one still pending (join_keeps) and is stamped by the join. Two payments from the payment app's own export join only by their own ids, two rows of one kind never join this way, and a row that could be either of two isn't guessed at. A payment the same-key join made from a checking row and a bank sync row has its other read already, so it never joins by join_near too and isn't counted as one a row could be; the same checking row read on both still joins by join_near after.",
     "A payment answered on both before they sync keeps the newer answer (rule 1), and a share counts only while its answer_id is the payment's, so the other answer's shares never count twice.",
     "The expected values follow the rules: the lower uid stays, each group the newer, and the other is deleted with derived, one tick past the newest stamp the join reads. Both apps' tests run them.",
     "All names and amounts are made up."
@@ -3557,6 +3557,1556 @@
         }
       },
       "why": "Each pair could be one payment by its amount and days, but isn't joined: the payment app's own export gives each payment its own id (app|3101 and app|3102 are two payments from Jordan Made-Up, so they never join by date), two checking rows are two rows of the bank's own list, and the phone's 2026-12-04 checking row has a bank sync row a day either side, so which one it is can't be told. Every one stays its own question."
+    },
+    {
+      "name": "payment app money a day apart: a payment already joined with its other read never joins a second one, so two like payments stay two, on the phone",
+      "rule": "7",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754680000,
+      "clock": {
+        "wall": 1796754620000,
+        "counter": 0
+      },
+      "why": "Two real payments of the same amount a day apart. On 30.00 the PC read both from bank sync (2026-12-08 and 2026-12-09) and the phone only the first, from its checking file on 2026-12-08, the same day, so the phone's checking row joins the PC's 12-08 bank sync row by same_money. That joined payment was read both ways already, so it's never joined again by join_near, whichever key it keeps: the PC's 12-09 bank sync row stays its own question, though it's a day from the phone's checking row. On 35.00 it's the other way round: the phone read both from its checking file and the PC only the first from bank sync, and the phone's 12-09 checking row stays its own question too. Each merge alone couldn't tell, since the joined payment's key is one kind or the other.",
+      "local": [
+        {
+          "t": "repayments",
+          "u": "c5000000-0000-4000-8000-000000000031",
+          "born": "1796754650000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "key": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|3000|1",
+                "same_money": "bank|2026-12-08|3000|1"
+              }
+            },
+            "payer": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "cents": 3000
+              }
+            },
+            "note": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "received_on": "2026-12-08"
+              }
+            },
+            "answer": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "repayments",
+          "u": "c5000000-0000-4000-8000-000000000041",
+          "born": "1796754600000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "key": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|3500|1",
+                "same_money": "bank|2026-12-08|3500|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "cents": 3500
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "received_on": "2026-12-08"
+              }
+            },
+            "answer": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "repayments",
+          "u": "c5000000-0000-4000-8000-000000000042",
+          "born": "1796754600000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "key": "checking|2026-12-09|TAILSPIN PAY CASHOUT MADE UP ME|3500|1",
+                "same_money": "bank|2026-12-09|3500|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "cents": 3500
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "received_on": "2026-12-09"
+              }
+            },
+            "answer": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "repayments",
+          "u": "3c000000-0000-4000-8000-000000000031",
+          "born": "1796754600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "key": "teller|txn-made-up-95",
+                "same_money": "bank|2026-12-08|3000|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "cents": 3000
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-08"
+              }
+            },
+            "answer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          }
+        },
+        {
+          "t": "repayments",
+          "u": "3c000000-0000-4000-8000-000000000032",
+          "born": "1796754600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "key": "teller|txn-made-up-96",
+                "same_money": "bank|2026-12-09|3000|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "cents": 3000
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-09"
+              }
+            },
+            "answer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          }
+        },
+        {
+          "t": "repayments",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "born": "1796754650000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "key": "teller|txn-made-up-97",
+                "same_money": "bank|2026-12-08|3500|1"
+              }
+            },
+            "payer": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "cents": 3500
+              }
+            },
+            "note": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-08"
+              }
+            },
+            "answer": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "repayments",
+            "u": "3c000000-0000-4000-8000-000000000031",
+            "born": "1796754600000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "key": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "key": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|3000|1",
+                  "same_money": "bank|2026-12-08|3000|1"
+                }
+              },
+              "payer": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "payer": "Tailspin Pay"
+                }
+              },
+              "cents": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "cents": 3000
+                }
+              },
+              "note": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "note": null
+                }
+              },
+              "received_on": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "received_on": "2026-12-08"
+                }
+              },
+              "answer": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "status": "pending",
+                  "rest": null,
+                  "answer_id": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "3c000000-0000-4000-8000-000000000032",
+            "born": "1796754600000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "key": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "key": "teller|txn-made-up-96",
+                  "same_money": "bank|2026-12-09|3000|1"
+                }
+              },
+              "payer": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "payer": "Tailspin Pay"
+                }
+              },
+              "cents": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "cents": 3000
+                }
+              },
+              "note": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "note": null
+                }
+              },
+              "received_on": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "received_on": "2026-12-09"
+                }
+              },
+              "answer": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "status": "pending",
+                  "rest": null,
+                  "answer_id": null
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          },
+          {
+            "t": "repayments",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "born": "1796754650000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "key": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "key": "teller|txn-made-up-97",
+                  "same_money": "bank|2026-12-08|3500|1"
+                }
+              },
+              "payer": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "payer": "Tailspin Pay"
+                }
+              },
+              "cents": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "cents": 3500
+                }
+              },
+              "note": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "note": null
+                }
+              },
+              "received_on": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "received_on": "2026-12-08"
+                }
+              },
+              "answer": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "status": "pending",
+                  "rest": null,
+                  "answer_id": null
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          },
+          {
+            "t": "repayments",
+            "u": "c5000000-0000-4000-8000-000000000031",
+            "born": "1796754650000-0000-77d0e1aa",
+            "gone": "1796754650000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "c5000000-0000-4000-8000-000000000041",
+            "born": "1796754600000-0000-77d0e1aa",
+            "gone": "1796754650000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "c5000000-0000-4000-8000-000000000042",
+            "born": "1796754600000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "key": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "key": "checking|2026-12-09|TAILSPIN PAY CASHOUT MADE UP ME|3500|1",
+                  "same_money": "bank|2026-12-09|3500|1"
+                }
+              },
+              "payer": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "payer": "Tailspin Pay"
+                }
+              },
+              "cents": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "cents": 3500
+                }
+              },
+              "note": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "note": null
+                }
+              },
+              "received_on": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "received_on": "2026-12-09"
+                }
+              },
+              "answer": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "status": "pending",
+                  "rest": null,
+                  "answer_id": null
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "repayments/3c000000-0000-4000-8000-000000000031",
+          "repayments/c5000000-0000-4000-8000-000000000031",
+          "repayments/c5000000-0000-4000-8000-000000000041"
+        ],
+        "written": [
+          "repayments/3c000000-0000-4000-8000-000000000031",
+          "repayments/3c000000-0000-4000-8000-000000000032",
+          "repayments/3c000000-0000-4000-8000-000000000041",
+          "repayments/c5000000-0000-4000-8000-000000000031",
+          "repayments/c5000000-0000-4000-8000-000000000041"
+        ],
+        "clock": {
+          "wall": 1796754680000,
+          "counter": 0
+        }
+      }
+    },
+    {
+      "name": "payment app money a day apart: a payment already joined with its other read never joins a second one, so two like payments stay two, on the PC",
+      "rule": "7",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754680000,
+      "clock": {
+        "wall": 1796754620000,
+        "counter": 0
+      },
+      "why": "Two real payments of the same amount a day apart. On 30.00 the PC read both from bank sync (2026-12-08 and 2026-12-09) and the phone only the first, from its checking file on 2026-12-08, the same day, so the phone's checking row joins the PC's 12-08 bank sync row by same_money. That joined payment was read both ways already, so it's never joined again by join_near, whichever key it keeps: the PC's 12-09 bank sync row stays its own question, though it's a day from the phone's checking row. On 35.00 it's the other way round: the phone read both from its checking file and the PC only the first from bank sync, and the phone's 12-09 checking row stays its own question too. Each merge alone couldn't tell, since the joined payment's key is one kind or the other.",
+      "local": [
+        {
+          "t": "repayments",
+          "u": "3c000000-0000-4000-8000-000000000031",
+          "born": "1796754600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "key": "teller|txn-made-up-95",
+                "same_money": "bank|2026-12-08|3000|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "cents": 3000
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-08"
+              }
+            },
+            "answer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "repayments",
+          "u": "3c000000-0000-4000-8000-000000000032",
+          "born": "1796754600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "key": "teller|txn-made-up-96",
+                "same_money": "bank|2026-12-09|3000|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "cents": 3000
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-09"
+              }
+            },
+            "answer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "repayments",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "born": "1796754650000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "key": "teller|txn-made-up-97",
+                "same_money": "bank|2026-12-08|3500|1"
+              }
+            },
+            "payer": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "cents": 3500
+              }
+            },
+            "note": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-08"
+              }
+            },
+            "answer": {
+              "s": "1796754650000-0000-3f2a9c1b",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "repayments",
+          "u": "c5000000-0000-4000-8000-000000000031",
+          "born": "1796754650000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "key": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|3000|1",
+                "same_money": "bank|2026-12-08|3000|1"
+              }
+            },
+            "payer": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "cents": 3000
+              }
+            },
+            "note": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "received_on": "2026-12-08"
+              }
+            },
+            "answer": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          }
+        },
+        {
+          "t": "repayments",
+          "u": "c5000000-0000-4000-8000-000000000041",
+          "born": "1796754600000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "key": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|3500|1",
+                "same_money": "bank|2026-12-08|3500|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "cents": 3500
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "received_on": "2026-12-08"
+              }
+            },
+            "answer": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          }
+        },
+        {
+          "t": "repayments",
+          "u": "c5000000-0000-4000-8000-000000000042",
+          "born": "1796754600000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "key": "checking|2026-12-09|TAILSPIN PAY CASHOUT MADE UP ME|3500|1",
+                "same_money": "bank|2026-12-09|3500|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "cents": 3500
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "received_on": "2026-12-09"
+              }
+            },
+            "answer": {
+              "s": "1796754600000-0000-77d0e1aa",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "repayments",
+            "u": "3c000000-0000-4000-8000-000000000031",
+            "born": "1796754600000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "key": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "key": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|3000|1",
+                  "same_money": "bank|2026-12-08|3000|1"
+                }
+              },
+              "payer": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "payer": "Tailspin Pay"
+                }
+              },
+              "cents": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "cents": 3000
+                }
+              },
+              "note": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "note": null
+                }
+              },
+              "received_on": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "received_on": "2026-12-08"
+                }
+              },
+              "answer": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "status": "pending",
+                  "rest": null,
+                  "answer_id": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "3c000000-0000-4000-8000-000000000032",
+            "born": "1796754600000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "key": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "key": "teller|txn-made-up-96",
+                  "same_money": "bank|2026-12-09|3000|1"
+                }
+              },
+              "payer": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "payer": "Tailspin Pay"
+                }
+              },
+              "cents": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "cents": 3000
+                }
+              },
+              "note": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "note": null
+                }
+              },
+              "received_on": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "received_on": "2026-12-09"
+                }
+              },
+              "answer": {
+                "s": "1796754600000-0000-3f2a9c1b",
+                "v": {
+                  "status": "pending",
+                  "rest": null,
+                  "answer_id": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "born": "1796754650000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "key": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "key": "teller|txn-made-up-97",
+                  "same_money": "bank|2026-12-08|3500|1"
+                }
+              },
+              "payer": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "payer": "Tailspin Pay"
+                }
+              },
+              "cents": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "cents": 3500
+                }
+              },
+              "note": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "note": null
+                }
+              },
+              "received_on": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "received_on": "2026-12-08"
+                }
+              },
+              "answer": {
+                "s": "1796754650000-0000-3f2a9c1b",
+                "v": {
+                  "status": "pending",
+                  "rest": null,
+                  "answer_id": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "c5000000-0000-4000-8000-000000000031",
+            "born": "1796754650000-0000-77d0e1aa",
+            "gone": "1796754650000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "c5000000-0000-4000-8000-000000000041",
+            "born": "1796754600000-0000-77d0e1aa",
+            "gone": "1796754650000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "c5000000-0000-4000-8000-000000000042",
+            "born": "1796754600000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "key": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "key": "checking|2026-12-09|TAILSPIN PAY CASHOUT MADE UP ME|3500|1",
+                  "same_money": "bank|2026-12-09|3500|1"
+                }
+              },
+              "payer": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "payer": "Tailspin Pay"
+                }
+              },
+              "cents": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "cents": 3500
+                }
+              },
+              "note": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "note": null
+                }
+              },
+              "received_on": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "received_on": "2026-12-09"
+                }
+              },
+              "answer": {
+                "s": "1796754600000-0000-77d0e1aa",
+                "v": {
+                  "status": "pending",
+                  "rest": null,
+                  "answer_id": null
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "repayments/3c000000-0000-4000-8000-000000000031",
+          "repayments/c5000000-0000-4000-8000-000000000031",
+          "repayments/c5000000-0000-4000-8000-000000000041"
+        ],
+        "written": [
+          "repayments/3c000000-0000-4000-8000-000000000031",
+          "repayments/c5000000-0000-4000-8000-000000000042"
+        ],
+        "clock": {
+          "wall": 1796754680000,
+          "counter": 0
+        }
+      }
+    },
+    {
+      "name": "payment app money a day apart: the same checking row read on both still joins bank sync's row a day later, on the phone",
+      "rule": "7",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754680000,
+      "clock": {
+        "wall": 1796754620000,
+        "counter": 0
+      },
+      "why": "Both read the same checking row (one key, so they join by same_money), and the PC also read the money from bank sync on 2026-12-11, the posting date, and answered it. Neither checking copy was joined with a bank sync row yet, so the joined checking row and the bank sync row a day later are each other's only such payment and join too (join_near): one question, and the PC's income beats the phone's newer pending (join_keeps).",
+      "local": [
+        {
+          "t": "repayments",
+          "u": "c5000000-0000-4000-8000-000000000051",
+          "born": "1796754650000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "key": "checking|2026-12-10|TAILSPIN PAY CASHOUT MADE UP ME|2200|1",
+                "same_money": "bank|2026-12-10|2200|1"
+              }
+            },
+            "payer": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "cents": 2200
+              }
+            },
+            "note": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "received_on": "2026-12-10"
+              }
+            },
+            "answer": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "repayments",
+          "u": "3c000000-0000-4000-8000-000000000051",
+          "born": "1796754600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "key": "checking|2026-12-10|TAILSPIN PAY CASHOUT MADE UP ME|2200|1",
+                "same_money": "bank|2026-12-10|2200|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "cents": 2200
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-10"
+              }
+            },
+            "answer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          }
+        },
+        {
+          "t": "repayments",
+          "u": "3c000000-0000-4000-8000-000000000052",
+          "born": "1796754600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "key": "teller|txn-made-up-98",
+                "same_money": "bank|2026-12-11|2200|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "cents": 2200
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-11"
+              }
+            },
+            "answer": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "status": "income",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "repayments",
+            "u": "3c000000-0000-4000-8000-000000000051",
+            "born": "1796754600000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "key": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "key": "checking|2026-12-10|TAILSPIN PAY CASHOUT MADE UP ME|2200|1",
+                  "same_money": "bank|2026-12-10|2200|1"
+                }
+              },
+              "payer": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "payer": "Tailspin Pay"
+                }
+              },
+              "cents": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "cents": 2200
+                }
+              },
+              "note": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "note": null
+                }
+              },
+              "received_on": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "received_on": "2026-12-10"
+                }
+              },
+              "answer": {
+                "s": "1796754650000-0001-00000000",
+                "v": {
+                  "status": "income",
+                  "rest": null,
+                  "answer_id": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "3c000000-0000-4000-8000-000000000052",
+            "born": "1796754600000-0000-3f2a9c1b",
+            "gone": "1796754650000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "c5000000-0000-4000-8000-000000000051",
+            "born": "1796754650000-0000-77d0e1aa",
+            "gone": "1796754650000-0001-00000000",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "repayments/3c000000-0000-4000-8000-000000000051",
+          "repayments/3c000000-0000-4000-8000-000000000052",
+          "repayments/c5000000-0000-4000-8000-000000000051"
+        ],
+        "written": [
+          "repayments/3c000000-0000-4000-8000-000000000051",
+          "repayments/c5000000-0000-4000-8000-000000000051"
+        ],
+        "clock": {
+          "wall": 1796754680000,
+          "counter": 0
+        }
+      }
+    },
+    {
+      "name": "payment app money a day apart: the same checking row read on both still joins bank sync's row a day later, on the PC",
+      "rule": "7",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754680000,
+      "clock": {
+        "wall": 1796754620000,
+        "counter": 0
+      },
+      "why": "Both read the same checking row (one key, so they join by same_money), and the PC also read the money from bank sync on 2026-12-11, the posting date, and answered it. Neither checking copy was joined with a bank sync row yet, so the joined checking row and the bank sync row a day later are each other's only such payment and join too (join_near): one question, and the PC's income beats the phone's newer pending (join_keeps).",
+      "local": [
+        {
+          "t": "repayments",
+          "u": "3c000000-0000-4000-8000-000000000051",
+          "born": "1796754600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "key": "checking|2026-12-10|TAILSPIN PAY CASHOUT MADE UP ME|2200|1",
+                "same_money": "bank|2026-12-10|2200|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "cents": 2200
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-10"
+              }
+            },
+            "answer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "repayments",
+          "u": "3c000000-0000-4000-8000-000000000052",
+          "born": "1796754600000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "key": "teller|txn-made-up-98",
+                "same_money": "bank|2026-12-11|2200|1"
+              }
+            },
+            "payer": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "cents": 2200
+              }
+            },
+            "note": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754600000-0000-3f2a9c1b",
+              "v": {
+                "received_on": "2026-12-11"
+              }
+            },
+            "answer": {
+              "s": "1796754620000-0000-3f2a9c1b",
+              "v": {
+                "status": "income",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "repayments",
+          "u": "c5000000-0000-4000-8000-000000000051",
+          "born": "1796754650000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "key": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "key": "checking|2026-12-10|TAILSPIN PAY CASHOUT MADE UP ME|2200|1",
+                "same_money": "bank|2026-12-10|2200|1"
+              }
+            },
+            "payer": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "payer": "Tailspin Pay"
+              }
+            },
+            "cents": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "cents": 2200
+              }
+            },
+            "note": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "note": null
+              }
+            },
+            "received_on": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "received_on": "2026-12-10"
+              }
+            },
+            "answer": {
+              "s": "1796754650000-0000-77d0e1aa",
+              "v": {
+                "status": "pending",
+                "rest": null,
+                "answer_id": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "repayments",
+            "u": "3c000000-0000-4000-8000-000000000051",
+            "born": "1796754600000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "key": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "key": "checking|2026-12-10|TAILSPIN PAY CASHOUT MADE UP ME|2200|1",
+                  "same_money": "bank|2026-12-10|2200|1"
+                }
+              },
+              "payer": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "payer": "Tailspin Pay"
+                }
+              },
+              "cents": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "cents": 2200
+                }
+              },
+              "note": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "note": null
+                }
+              },
+              "received_on": {
+                "s": "1796754650000-0000-77d0e1aa",
+                "v": {
+                  "received_on": "2026-12-10"
+                }
+              },
+              "answer": {
+                "s": "1796754650000-0001-00000000",
+                "v": {
+                  "status": "income",
+                  "rest": null,
+                  "answer_id": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "3c000000-0000-4000-8000-000000000052",
+            "born": "1796754600000-0000-3f2a9c1b",
+            "gone": "1796754650000-0001-00000000",
+            "via": null
+          },
+          {
+            "t": "repayments",
+            "u": "c5000000-0000-4000-8000-000000000051",
+            "born": "1796754650000-0000-77d0e1aa",
+            "gone": "1796754650000-0001-00000000",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "repayments/3c000000-0000-4000-8000-000000000051",
+          "repayments/3c000000-0000-4000-8000-000000000052",
+          "repayments/c5000000-0000-4000-8000-000000000051"
+        ],
+        "written": [
+          "repayments/3c000000-0000-4000-8000-000000000051",
+          "repayments/3c000000-0000-4000-8000-000000000052"
+        ],
+        "clock": {
+          "wall": 1796754680000,
+          "counter": 0
+        }
+      }
     }
   ]
 }

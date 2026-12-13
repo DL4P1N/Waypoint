@@ -250,6 +250,9 @@ public sealed class SyncMerger
     private readonly List<(string Key, MergeGroup Local, MergeGroup Incoming)> _rule3 = [];
     private readonly HashSet<string> _touched = new(StringComparer.Ordinal);
 
+    /// <summary>Records a same-key join in this merge made from both of join_near's kinds, so they never join that way too.</summary>
+    private readonly HashSet<string> _bothKinds = new(StringComparer.Ordinal);
+
     public SyncMerger(MergeProfile profile, IMergeSource source, string peer, Func<string, string?>? deviceKind = null)
     {
         _profile = profile;
@@ -917,6 +920,12 @@ public sealed class SyncMerger
                 continue;
             }
 
+            // A payment read both ways already has its other read, so join_near never gives it a second one.
+            if (table.NearJoin is { } near && same.Select(member => NearKind(near, member)).OfType<string>().Distinct(StringComparer.Ordinal).Count() > 1)
+            {
+                _bothKinds.Add(same[0].Key);
+            }
+
             Join(table, same);
         }
     }
@@ -987,7 +996,9 @@ public sealed class SyncMerger
 
     /// <summary>
     /// Rule 7's near join (join_near): two live records a read saw a day or two apart join when each is the other's
-    /// only such record. Pairs are found before any joins, so the order records are looked at in never matters.
+    /// only such record. Pairs are found before any joins, so the order records are looked at in never matters. A
+    /// record a same-key join just made from both kinds is out of it: it has its other read, so a like record near it
+    /// is another payment.
     /// </summary>
     private void JoinNear()
     {
@@ -995,7 +1006,7 @@ public sealed class SyncMerger
         foreach (var key in _touched.ToList())
         {
             if (_now.GetValueOrDefault(key) is not { Live: true } record || Schema.Table(record.Table) is not { NearJoin: { } near } table
-                || NearKind(near, record) is null)
+                || NearKind(near, record) is null || _bothKinds.Contains(key))
             {
                 continue;
             }
@@ -1029,7 +1040,7 @@ public sealed class SyncMerger
 
         var found = _now.Values.OfType<MergeRecord>()
             .Where(other => other.Live && other.Table == table.Name)
-            .Where(other => other.Key != record.Key && NearKind(near, other) is { } theirs && theirs != kind
+            .Where(other => other.Key != record.Key && !_bothKinds.Contains(other.Key) && NearKind(near, other) is { } theirs && theirs != kind
                 && near.Same.All(field => FieldString(other, field) is { } value && value == FieldString(record, field))
                 && DateOnly.TryParseExact(other.Text(near.Day), "yyyy-MM-dd", out var otherDay)
                 && Math.Abs(otherDay.DayNumber - day.DayNumber) is var apart && apart >= 1 && apart <= near.Days)
