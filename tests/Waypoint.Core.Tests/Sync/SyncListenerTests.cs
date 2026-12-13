@@ -331,9 +331,13 @@ public sealed class SyncListenerTests
             byte[]? seen = null;
             await Assert.ThrowsAsync<AuthenticationException>(() => TestPhone.ConnectAsync(rig.Port, null, fingerprint => seen = fingerprint));
             Assert.Equal(rig.Pin, seen);
+
+            // The client is done as soon as it turns the certificate down, but the listener only frees the session when
+            // it reads that. Without this, a busy machine could leave four sessions still ending and the next connection
+            // would be turned away at the door.
+            await rig.SettledAsync(i + 1);
         }
 
-        await rig.SettledAsync(LoginWaits.FailuresAllowed + 2);
         Assert.False(rig.Listener.Waits.IsWaiting(IPAddress.Loopback));
         await StillServes(rig);
     }
