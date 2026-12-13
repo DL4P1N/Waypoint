@@ -18,33 +18,63 @@ namespace Waypoint.App;
 /// <summary>The column's filters, adding an item or a filter, and Hide finished.</summary>
 public partial class TodayView
 {
-    private ToDoFilter? SelectedFilter => FilterId(Column.SelectedKey) is { } id ? _filters.FirstOrDefault(filter => filter.Id == id) : null;
+    private ToDoFilter? SelectedFilter =>
+        FilterId(Column.SelectedKey) is { } id ? _filters.FirstOrDefault(filter => filter.Id == id)
+        : CalendarId(Column.SelectedKey) is { } calendar ? _calendarFilters.FirstOrDefault(filter => filter.Id == calendar)
+        : null;
 
     private ToDoFilter Personal => _filters.First(filter => filter.Source == FilterSource.Personal);
 
-    private static string Key(ToDoFilter filter) => $"f{filter.Id}";
+    private static string Key(ToDoFilter filter) => filter.Source == FilterSource.Calendar ? $"c{filter.Id}" : $"f{filter.Id}";
 
     private static long? FilterId(string? key) =>
         key is ['f', .. var digits] && long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 
-    /// <summary>All stays at the top. Classes and the user's own filters each keep the order they were dragged into.</summary>
+    private static long? CalendarId(string? key) =>
+        key is ['c', .. var digits] && long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
+
+    /// <summary>The calendar a calendar event came from, for the calendar filters.</summary>
+    private long? CalendarOf(StoredItem item) =>
+        item.Source == ItemSource.Calendar && _eventCalendars.TryGetValue(item.Id, out var calendar) ? calendar : null;
+
+    private bool Shows(ToDoFilter? filter, StoredItem item) => ToDoFilters.Matches(filter, item, Placement(item), CalendarOf);
+
+    /// <summary>
+    /// All stays at the top. Then each calendar in Settings order with its course groups one step in (plan 2.4), then
+    /// groups from no calendar, Personal and the user's own. Groups and the user's own filters keep the order they were
+    /// dragged into, a calendar's groups only among themselves. Calendars are ordered and renamed in Settings.
+    /// </summary>
     private void ShowFilters(bool force = false)
     {
         _filters = _database.GetToDoFilters();
+        _calendarFilters = _database.GetCalendarFilters();
+        _eventCalendars = _database.GetEventCalendars();
         _placements = _database.GetItemPlacements();
         var open = _database.GetOpenItems().Where(item => item.ParentRef is null && ItemGroups.IsToDo(item)).ToList();
 
-        // A line sets the classes and filters apart from All and Waiting on, so a wait doesn't read as a class.
-        var entries = _filters.Select((filter, index) =>
-        {
-            var count = open.Count(item => ToDoFilters.Matches(filter, item, Placement(item)));
-            var group = filter.Source switch
+        var nestedIn = _calendarFilters
+            .SelectMany(calendar => (calendar.Groups ?? []).Select(group => (Group: group, Calendar: calendar.Id)))
+            .ToDictionary(pair => pair.Group, pair => pair.Calendar, StringComparer.Ordinal);
+        long? Parent(ToDoFilter filter) => filter.Source == FilterSource.Group && nestedIn.TryGetValue(filter.Course!, out var calendar) ? calendar : null;
+
+        var ordered = _calendarFilters
+            .SelectMany(calendar => _filters.Where(filter => Parent(filter) == calendar.Id)
+                .Select(group => (Filter: group with { Calendar = calendar.Id }, Depth: 1, MoveGroup: (string?)$"class{calendar.Id}"))
+                .Prepend((Filter: calendar, Depth: 0, MoveGroup: (string?)null)))
+            .Concat(_filters.Where(filter => Parent(filter) is null).Select(filter => (Filter: filter, Depth: 0, MoveGroup: filter.Source switch
             {
                 FilterSource.Group => "class",
                 FilterSource.Custom => "custom",
-                _ => null,
-            };
-            return new ColumnEntry(Key(filter), count > 0 ? $"{filter.Name}  ·  {count}" : filter.Name, group, CanRename: true, filter.Name, RuleAbove: index == 0);
+                _ => (string?)null,
+            })));
+
+        // A line sets the calendars, classes and filters apart from All and Waiting on, so a wait doesn't read as a class.
+        var entries = ordered.Select((entry, index) =>
+        {
+            var filter = entry.Filter;
+            var count = open.Count(item => Shows(filter, item));
+            var label = count > 0 ? $"{filter.Name}  ·  {count}" : filter.Name;
+            return new ColumnEntry(Key(filter), label, entry.MoveGroup, CanRename: filter.Source != FilterSource.Calendar, filter.Name, RuleAbove: index == 0, Depth: entry.Depth);
         });
 
         LoadWaiting();
@@ -139,7 +169,7 @@ public partial class TodayView
             .Select(filter => filter.Source == FilterSource.Group ? new FormPlace(filter.Name, Course: filter.Course) : new FormPlace(filter.Name, FilterId: filter.Id))
             .Prepend(personal)
             .ToList();
-        var place = SelectedFilter is { } selected ? places.FirstOrDefault(found => found.Label == selected.Name) : null;
+        var place = SelectedFilter is { Source: not FilterSource.Calendar } selected ? places.FirstOrDefault(found => found.Label == selected.Name) : null;
 
         var form = AddItemWindow.Saving(Window.GetWindow(this), kind, DateOnly.FromDateTime(DateTime.Now), places, place ?? personal, async item =>
         {
@@ -186,7 +216,7 @@ public partial class TodayView
     private void ShowFinishedCount(IReadOnlyList<StoredItem> everything, ToDoFilter? filter, string search, DateOnly today)
     {
         var finished = everything.Count(item => item.Done && item.ParentRef is null
-            && ToDoFilters.Matches(filter, item, Placement(item)) && PassesWaiting(item, search, today)
+            && Shows(filter, item) && PassesWaiting(item, search, today)
             && ToDoFilters.MatchesSearch(search, item, Placement(item), ItemGroups.StepsOf(item, everything)));
         HideFinishedText.Text = finished > 0 ? $"Hide {finished} done" : "Hide done";
     }

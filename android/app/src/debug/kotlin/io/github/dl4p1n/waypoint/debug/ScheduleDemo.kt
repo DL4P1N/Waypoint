@@ -19,8 +19,9 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * Debug builds only: a made-up regular schedule and one made-up calendar for the demo, so Week, Settings and the top
- * bar have something to show. The calendar is read from text here, never from the internet: its link is a made-up
+ * Debug builds only: a made-up regular schedule and two made-up calendars for the demo, so Week, Settings, the top
+ * bar and To do's calendar filters have something to show. The second is a made-up school calendar in Canvas's style,
+ * whose "[MADE 101]" suffixes make course groups nested under it. The calendar is read from text here, never from the internet: its link is a made-up
  * example.com address kept only in a store in memory, so the app never fetches it.
  */
 object ScheduleDemo {
@@ -34,11 +35,12 @@ object ScheduleDemo {
     val today = LocalDate.now(zone)
     val sunday = WeekLayout.startOf(today)
     val text = calendar(today, sunday, zone)
+    val school = school(today, zone)
     val offline =
       ScheduleRepository(
         app.database,
         MemoryLinkStore(),
-        CalendarFetcher({ _, _, _ -> HttpAnswer(200, emptyMap(), text.toByteArray()) }),
+        CalendarFetcher({ url, _, _ -> HttpAnswer(200, emptyMap(), (if (SCHOOL in url) school else text).toByteArray()) }),
         rules = { SharedCalendarFiles.rules(app.assets) },
         zones = { SharedCalendarFiles.windowsZones(app.assets) },
       )
@@ -49,7 +51,24 @@ object ScheduleDemo {
     val calendarId = app.database.calendars().active().last().id
     s.correctSeries(calendarId, "demo-office-hours", EventType.Class)
     s.correctSeries(calendarId, "demo-trash", null)
+    offline.addLink("https://calendar.example.com/$SCHOOL.ics")
     s.matchTypedItems()
+  }
+
+  private const val SCHOOL = "made-up-school"
+
+  /** A made-up school calendar as Canvas writes one: assignments due at 11:59 PM with the course in brackets. */
+  private fun school(today: LocalDate, zone: ZoneId): String {
+    fun due(uid: String, title: String, days: Long) =
+      listOf("BEGIN:VEVENT", "UID:$uid", "DTSTART:${at(today.plusDays(days), 23, 59, zone)}", "DTEND:${at(today.plusDays(days), 23, 59, zone)}", "SUMMARY:$title", "END:VEVENT")
+    val lines =
+      listOf("BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Made up//Demo school//EN", "X-WR-CALNAME:Made-up school") +
+        due("demo-made-paper", "Paper 2 due [MADE 101]", 1) +
+        due("demo-made-reading", "Reading response 5 homework [MADE 101 - Fall 2026]", 3) +
+        due("demo-made-problems", "Problem set 4 assignment [MADE 220]", 2) +
+        due("demo-made-lab", "Quiz 3 [MADE 220]", 6) +
+        listOf("END:VCALENDAR")
+    return lines.joinToString("\r\n", postfix = "\r\n")
   }
 
   private val utc = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")

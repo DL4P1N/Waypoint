@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -294,7 +295,11 @@ private fun TitleRow(state: TodoUiState, onHideDone: (Boolean) -> Unit) {
   }
 }
 
-/** The PC's filter column, laid across the phone: All, Personal and the user's own with their counts, then New filter. */
+/**
+ * The PC's filter column, laid across the phone: All, each calendar with its course groups one step in after it,
+ * Personal and the user's own, with their counts, then New filter. Calendars and groups are read-only here: they're
+ * named and ordered in Settings -> Schedule.
+ */
 @Composable
 private fun FilterRow(state: TodoUiState, viewModel: TodoViewModel, onNewFilter: () -> Unit) {
   if (state.filters.size <= 1) return
@@ -310,6 +315,7 @@ private fun FilterRow(state: TodoUiState, viewModel: TodoViewModel, onNewFilter:
           picked = !state.waitingOnly && choice.filter?.id == state.filter?.id,
           onClick = { viewModel.pickFilter(choice.filter) },
           onLongClick = if (choice.filter?.source == FilterSource.Custom) ({ menu = true }) else null,
+          nested = choice.filter?.nested == true,
           modifier = Modifier.testTag(TodoTags.filter(choice.filter.tagKey())),
         )
         choice.filter?.let { filter -> FilterMenu(menu, onRemove = { viewModel.removeFilter(filter) }, onDismiss = { menu = false }) }
@@ -321,15 +327,42 @@ private fun FilterRow(state: TodoUiState, viewModel: TodoViewModel, onNewFilter:
   }
 }
 
-/** The PC's choice: a 1 dp rule frame. Picked, it has the surface fill, an accent frame and SemiBold. */
+/** How far a course group sits in from its calendar, the phone's one step in. */
+internal val NESTED_INDENT = 14.dp
+
+/**
+ * The PC's choice: a 1 dp rule frame. Picked, it has the surface fill, an accent frame and SemiBold. A [nested] one, a
+ * course group under its calendar, sits one step in, its frame drawn from a short rule that ties it to the calendar.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Choice(text: String, picked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, quiet: Boolean = false) {
+internal fun Choice(
+  text: String,
+  picked: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  onLongClick: (() -> Unit)? = null,
+  quiet: Boolean = false,
+  nested: Boolean = false,
+) {
+  if (nested) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.padding(start = 3.dp).width(NESTED_INDENT - 3.dp).height(1.dp).background(WaypointTheme.colors.rule))
+      ChoiceFrame(text, picked, onClick, modifier, onLongClick, quiet, start = 0.dp)
+    }
+    return
+  }
+  ChoiceFrame(text, picked, onClick, modifier, onLongClick, quiet, start = 3.dp)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChoiceFrame(text: String, picked: Boolean, onClick: () -> Unit, modifier: Modifier, onLongClick: (() -> Unit)?, quiet: Boolean, start: Dp) {
   val colors = WaypointTheme.colors
   Box(
     modifier
       .minimumInteractiveComponentSize()
-      .padding(horizontal = 3.dp)
+      .padding(start = start, end = 3.dp)
       .height(36.dp)
       .background(if (picked) colors.surface else colors.background)
       .border(1.dp, if (picked) colors.accent else colors.rule)

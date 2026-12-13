@@ -1212,6 +1212,167 @@
       "why": "todo_filters join Personal by source, classes by course and the user's own by name. The phone sends no course group, so the PC keeps its own."
     },
     {
+      "name": "rule 7: an old Class filter and a new Group filter for the same course join",
+      "rule": "7",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796223600000,
+      "clock": {
+        "wall": 1796223540000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "todo_filters",
+          "u": "e1000000-0000-4000-8000-000000000002",
+          "born": "1796137200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "name": "MADE 101"
+              }
+            },
+            "source": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "source": "Class"
+              }
+            },
+            "course": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "course": "MADE 101"
+              }
+            },
+            "position": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "position": 0
+              }
+            },
+            "removed": {
+              "s": "1796137200000-0000-3f2a9c1b",
+              "v": {
+                "removed_at": null
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "todo_filters",
+          "u": "f3000000-0000-4000-8000-000000000002",
+          "born": "1796223600000-0000-5e7c0d22",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796223600000-0000-5e7c0d22",
+              "v": {
+                "name": "made 101"
+              }
+            },
+            "source": {
+              "s": "1796223600000-0000-5e7c0d22",
+              "v": {
+                "source": "Group"
+              }
+            },
+            "course": {
+              "s": "1796223600000-0000-5e7c0d22",
+              "v": {
+                "course": "made 101"
+              }
+            },
+            "position": {
+              "s": "1796223600000-0000-5e7c0d22",
+              "v": {
+                "position": 2
+              }
+            },
+            "removed": {
+              "s": "1796223600000-0000-5e7c0d22",
+              "v": {
+                "removed_at": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "todo_filters",
+            "u": "e1000000-0000-4000-8000-000000000002",
+            "born": "1796137200000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796223600000-0000-5e7c0d22",
+                "v": {
+                  "name": "made 101"
+                }
+              },
+              "source": {
+                "s": "1796223600000-0000-5e7c0d22",
+                "v": {
+                  "source": "Group"
+                }
+              },
+              "course": {
+                "s": "1796223600000-0000-5e7c0d22",
+                "v": {
+                  "course": "made 101"
+                }
+              },
+              "position": {
+                "s": "1796223600000-0000-5e7c0d22",
+                "v": {
+                  "position": 2
+                }
+              },
+              "removed": {
+                "s": "1796223600000-0000-5e7c0d22",
+                "v": {
+                  "removed_at": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "todo_filters",
+            "u": "f3000000-0000-4000-8000-000000000002",
+            "born": "1796223600000-0000-5e7c0d22",
+            "gone": "1796223600000-0001-00000000",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "todo_filters/e1000000-0000-4000-8000-000000000002",
+          "todo_filters/f3000000-0000-4000-8000-000000000002"
+        ],
+        "written": [
+          "todo_filters/e1000000-0000-4000-8000-000000000002"
+        ],
+        "clock": {
+          "wall": 1796223600000,
+          "counter": 1
+        }
+      },
+      "why": "A group filter was a Class filter before the regular schedule (plan 4.3 step 6), so a PC that hasn't moved yet still sends Class. Group and Class join by course, ignoring case, into the lowest uid, and the newer groups win, so it reads Group."
+    },
+    {
       "name": "example: Milk checked on the phone at 6:00 PM, unchecked on the PC at 6:02 PM",
       "rule": "general",
       "here": "phone",

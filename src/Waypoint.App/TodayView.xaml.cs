@@ -62,6 +62,8 @@ public partial class TodayView : UserControl
 
     private readonly RefreshGate _rowsGate = new();
     private IReadOnlyList<ToDoFilter> _filters = [];
+    private IReadOnlyList<ToDoFilter> _calendarFilters = [];
+    private IReadOnlyDictionary<long, long> _eventCalendars = new Dictionary<long, long>();
     private IReadOnlyDictionary<long, ItemPlacement> _placements = new Dictionary<long, ItemPlacement>();
     private IToDoData _database = null!;
     private Action _openMoney = null!;
@@ -476,7 +478,7 @@ public partial class TodayView : UserControl
         ShowFinishedCount(everything, filter, search, today);
         var items = all
             .Where(item => item.ParentRef is not null
-                || (ToDoFilters.Matches(filter, item, Placement(item)) && PassesWaiting(item, search, today) && ToDoFilters.MatchesSearch(search, item, Placement(item), ItemGroups.StepsOf(item, all))))
+                || (Shows(filter, item) && PassesWaiting(item, search, today) && ToDoFilters.MatchesSearch(search, item, Placement(item), ItemGroups.StepsOf(item, all))))
             .ToList();
 
         var signature = string.Join('\n', items
@@ -535,14 +537,14 @@ public partial class TodayView : UserControl
 
         var classes = WeekLayout.ClassEntries(_classes, start);
         var shifts = WeekLayout.ShiftEntries(Enumerable.Range(0, 7).SelectMany(offset => _database.GetShifts(start.AddDays(offset))));
-        var shownClasses = classes.Where(entry => (filter is null || (filter.Source == FilterSource.Group && filter.Course == entry.Title)) && MatchesSearch(search, entry));
+        var shownClasses = classes.Where(entry => (filter is null || (filter.Source == FilterSource.Group && filter.Course == entry.Title) || (filter.Source == FilterSource.Calendar && (filter.Groups ?? []).Contains(entry.Title))) && MatchesSearch(search, entry));
         var shownShifts = shifts.Where(entry => (filter is null || filter.Source == FilterSource.Personal) && MatchesSearch(search, entry));
 
         // Calendar classes, shifts, appointments, events and exams come for the whole week, repeats and all, rather
-        // than only the days To do lists them on. With a filter picked, they wait for the calendar filters.
+        // than only the days To do lists them on. With a filter picked, they follow it: a calendar shows its own and its groups', a group its own.
         static bool FromCalendarWeek(StoredItem item) => item.Source == ItemSource.Calendar && item.EventType is not (null or Waypoint.Core.Calendar.EventType.Deadline);
         var calendarWeek = _database.GetCalendarWeek(start, last).Where(item => !item.Done).ToList();
-        var shownCalendar = calendarWeek.Where(item => filter is null && MatchesSearch(search, item.Title, item.Course)).ToList();
+        var shownCalendar = calendarWeek.Where(item => (filter is null || Shows(filter, item)) && MatchesSearch(search, item.Title, item.Course)).ToList();
         var weekItems = items.Where(item => InWeek(item) && !FromCalendarWeek(item)).ToList();
         var shown = weekItems.Select(Timed).OfType<WeekEntry>().Concat(shownCalendar.Select(WeekLayout.CalendarEntry).OfType<WeekEntry>()).Concat(shownClasses).Concat(shownShifts).ToList();
         var busy = everything.Where(item => InWeek(item) && !FromCalendarWeek(item)).Select(Timed).OfType<WeekEntry>()

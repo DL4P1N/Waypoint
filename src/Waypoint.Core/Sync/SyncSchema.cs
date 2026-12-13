@@ -100,7 +100,8 @@ public sealed class SyncEmbeddedSpec
 /// <summary>Same key, same thing (2.7 rule 7): records whose key fields agree join into the lowest uid.</summary>
 public sealed class SyncJoinSpec
 {
-    public IReadOnlyDictionary<string, string> When { get; init; } = new Dictionary<string, string>();
+    /// <summary>The field values a record needs for this join, any one of the listed values for each field.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> When { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
     public required IReadOnlyList<string> Key { get; init; }
     public bool NoCase { get; init; }
 }
@@ -227,7 +228,9 @@ public sealed class SyncSchema
             .Select(node => node!.AsObject())
             .Select(join => new SyncJoinSpec
             {
-                When = (join["when"]?.AsObject() ?? []).ToDictionary(pair => pair.Key, pair => pair.Value!.GetValue<string>()),
+                When = (join["when"]?.AsObject() ?? []).ToDictionary(pair => pair.Key, pair => pair.Value is JsonArray values
+                    ? (IReadOnlyList<string>)values.Select(value => value!.GetValue<string>()).ToList()
+                    : [pair.Value!.GetValue<string>()]),
                 Key = join["key"]!.AsArray().Select(key => key!.GetValue<string>()).ToList(),
                 NoCase = join["nocase"]?.GetValue<bool>() ?? false,
             })

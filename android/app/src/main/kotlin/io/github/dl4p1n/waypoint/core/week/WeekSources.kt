@@ -2,6 +2,8 @@ package io.github.dl4p1n.waypoint.core.week
 
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.TodoFilter
+import io.github.dl4p1n.waypoint.core.TodoFilters
 import io.github.dl4p1n.waypoint.core.calendar.Commitments
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
@@ -10,8 +12,18 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** One week ready to draw, with what the page says around it. */
-data class WeekView(val plan: WeekPlan, val label: String, val isThisWeek: Boolean, val undated: Int)
+/**
+ * One week ready to draw, with what the page says around it, and To do's filters to pick from: [filter] is the one
+ * picked, or null for All.
+ */
+data class WeekView(
+  val plan: WeekPlan,
+  val label: String,
+  val isThisWeek: Boolean,
+  val undated: Int,
+  val filters: List<TodoFilter> = emptyList(),
+  val filter: TodoFilter? = null,
+)
 
 /**
  * Gathers the Week page's entries, as the PC's TodayView.ShowWeek: the regular schedule and calendar commitments,
@@ -27,6 +39,8 @@ object WeekSources {
     now: LocalDateTime,
     zone: ZoneId,
     options: WeekOptions = WeekOptions(),
+    filter: TodoFilter? = null,
+    filters: List<TodoFilter> = emptyList(),
   ): WeekView {
     val days = (0L until 7L).map { start.plusDays(it) }
     val last = days.last()
@@ -42,14 +56,22 @@ object WeekSources {
     val itemEntries = tops.mapNotNull { WeekLayout.itemEntry(it) }
     val itemStrip = tops.mapNotNull { WeekLayout.itemStrip(it) }
 
-    val shown = (commitmentEntries + calendarBlocks + itemEntries).filter { inWeek(it.date) }
-    val strip = (calendarStrip + itemStrip).filter { inWeek(it.date) }
+    // A calendar filter shows that calendar's events and its groups', a group its events, and Personal typed items,
+    // the regular schedule and work shifts (plan 2.4). Free time still counts everything.
+    fun passes(e: WeekEntry) =
+      TodoFilters.showsOnWeek(filter, filters, e.item, e.occurrence?.calendarId, e.occurrence?.group, regular = e.occurrence == null && e.item == null, shift = e.type == EventType.Shift)
+    fun passes(e: StripEntry) = TodoFilters.showsOnWeek(filter, filters, e.item, e.occurrence?.calendarId, e.occurrence?.group, shift = e.type == EventType.Shift)
+    val all = (commitmentEntries + calendarBlocks + itemEntries).filter { inWeek(it.date) }
+    val shown = all.filter { passes(it) }
+    val strip = (calendarStrip + itemStrip).filter { inWeek(it.date) && passes(it) }
     val undated = tops.count { it.dueDate == null && !it.done }
     return WeekView(
-      plan = WeekLayout.build(start, shown, strip, shown, now, options),
+      plan = WeekLayout.build(start, shown, strip, all, now, options),
       label = WeekLayout.label(start),
       isThisWeek = WeekLayout.startOf(now.toLocalDate()) == start,
       undated = undated,
+      filters = filters,
+      filter = filter,
     )
   }
 

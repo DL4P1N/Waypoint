@@ -47,6 +47,10 @@ data class Item(
   val dose: Boolean = false,
   /** A calendar event's own type name ("Appointment", "Work shift"), which its row shows in place of the kind. */
   val typeName: String? = null,
+  /** A calendar event's calendar, for its calendar's filter. Null for a typed item. */
+  val calendarId: Long? = null,
+  /** A calendar event's course group ("CS 220" from "Paper 2 [CS 220]"), for its group's filter. */
+  val course: String? = null,
 ) {
   /** Anything that comes back: on a schedule, or until it's done. */
   val repeats: Boolean get() = recurrence != null || repeatMinutes != null

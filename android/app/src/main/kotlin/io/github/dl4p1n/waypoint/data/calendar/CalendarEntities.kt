@@ -10,6 +10,7 @@ import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
 import io.github.dl4p1n.waypoint.core.Formats
+import io.github.dl4p1n.waypoint.core.CalendarGroup
 import io.github.dl4p1n.waypoint.core.calendar.CalendarInfo
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.FetchState
@@ -276,6 +277,16 @@ interface CalendarDao {
       "ORDER BY o.date, o.start_at"
   )
   suspend fun occurrencesBetween(first: String, last: String): List<OccurrenceEntity>
+
+  /**
+   * The course groups in each calendar's shown events from [today] on, for To do's and Week's filters: not hidden and
+   * not shown from a calendar higher in the list (plan 2.4).
+   */
+  @Query(
+    "SELECT DISTINCT o.calendar_id AS calendarId, o.grp AS `group` FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id " +
+      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.grp IS NOT NULL AND o.grp <> '' AND COALESCE(o.end_date, o.date) >= :today AND " + NOT_SHOWN_HIGHER
+  )
+  fun observeGroups(today: String): Flow<List<CalendarGroup>>
 
   @Query("SELECT * FROM calendar_occurrences WHERE calendar_id = :calendarId") suspend fun occurrencesOf(calendarId: Long): List<OccurrenceEntity>
 

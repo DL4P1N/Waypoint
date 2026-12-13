@@ -122,6 +122,35 @@ public sealed class CalendarRowCorrectionTests
     });
 
     [Fact]
+    public void Each_calendar_is_a_filter_with_its_course_groups_one_step_in_and_Personal_keeps_typed_items() => Ui.Run(ui =>
+    {
+        ui.Database.ReplaceCalendarEvents([
+            new CalendarEvent("made-up-paper", "Paper 2", "MADE 101", Today.AddDays(1), null),
+            new CalendarEvent("made-up-reading", "Reading 3", null, Today.AddDays(2), null),
+        ]);
+        ui.Database.CompleteCapture(ui.Database.AddCapture("water plants"), [new SortedItem(ItemKind.Task, "water plants", Today.AddDays(2), null)]);
+        var view = MakeToday(ui, new MemorySettings());
+        var column = UiTest.Named<NestedColumn>(view, "Column");
+        var calendar = Assert.Single(ui.Database.GetCalendarFilters());
+
+        var entries = UiTest.Named<ListBox>(column, "Entries").Items.Cast<ColumnEntry>().ToList();
+        Assert.Equal(["All", "Calendar  ·  2", "MADE 101  ·  1", "Personal  ·  1"], entries.Where(entry => entry.Key != "waiting").Select(entry => entry.Label));
+        var school = entries.Single(entry => entry.Key == $"c{calendar.Id}");
+        var group = entries.Single(entry => entry.Label.StartsWith("MADE 101", StringComparison.Ordinal));
+        Assert.Equal((0, 1), (school.Depth, group.Depth));
+        Assert.False(school.CanRename);
+        Assert.True(school.RuleAbove);
+
+        column.Select($"c{calendar.Id}");
+        view.Refresh(null);
+        ui.Pump();
+        view.UpdateLayout();
+        Assert.NotNull(RowFor(view, "Paper 2"));
+        Assert.NotNull(RowFor(view, "Reading 3"));
+        Assert.DoesNotContain(UiTest.Descendants<CheckBox>(view), box => box.DataContext is { } row && row.GetType().Name == "ItemRow" && UiTest.Prop<string>(row, "Title") == "water plants");
+    });
+
+    [Fact]
     public void A_typed_item_shown_with_its_calendar_event_can_be_split_with_Not_the_same() => Ui.Run(ui =>
     {
         var due = Today.AddDays(1);
