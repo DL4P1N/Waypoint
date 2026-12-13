@@ -1,9 +1,8 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
-import java.time.Duration
-import java.time.LocalTime
-import java.time.ZonedDateTime
-import java.time.temporal.ChronoUnit
+import io.github.dl4p1n.waypoint.core.time.ZonedTime
+import io.github.dl4p1n.waypoint.core.time.daysTo
+import kotlinx.datetime.LocalTime
 
 /** Where an event's type came from. Stored as guess, user or title, as on the PC. */
 enum class TypeSource { Guess, User, Title }
@@ -37,8 +36,8 @@ data class GuessCalendar(val name: String, val host: String? = null, val usually
 data class GuessEvent(
   val uid: String,
   val title: String,
-  val start: ZonedDateTime,
-  val end: ZonedDateTime?,
+  val start: ZonedTime,
+  val end: ZonedTime?,
   val allDay: Boolean,
   val rrule: String? = null,
   val location: String? = null,
@@ -130,8 +129,8 @@ class EventGuesser(val rules: GuessRules) {
     val shape = rules.shape
     val timed = !event.allDay
     val end = event.end
-    val seconds = if (end != null && end.toInstant().isAfter(event.start.toInstant())) {
-      Duration.between(event.start.toInstant(), end.toInstant()).seconds
+    val seconds = if (end != null && end.instant > event.start.instant) {
+      (end.instant - event.start.instant).inWholeSeconds
     } else {
       0L
     }
@@ -205,11 +204,11 @@ class EventGuesser(val rules: GuessRules) {
   private fun decided(type: EventType, confidence: Int, source: TypeSource) =
     EventGuess(type, type, confidence, source, unsure = false, points = emptyMap())
 
-  private fun isLate(time: ZonedDateTime) = time.hour == lateTime.hour && time.minute == lateTime.minute
+  private fun isLate(time: ZonedTime) = time.hour == lateTime.hour && time.minute == lateTime.minute
 
   private fun days(event: GuessEvent): Long {
     val end = event.end ?: return 1
-    val days = ChronoUnit.DAYS.between(event.start.toLocalDate(), end.toLocalDate())
+    val days = event.start.date.daysTo(end.date)
     return if (days > 1) days else 1
   }
 

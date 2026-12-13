@@ -1,5 +1,10 @@
 package io.github.dl4p1n.waypoint.data.calendar
 
+import kotlinx.datetime.toJavaLocalDate
+import kotlin.time.toJavaInstant
+import kotlinx.datetime.toKotlinLocalDate
+import kotlin.time.toKotlinInstant
+import kotlinx.datetime.toKotlinTimeZone
 import androidx.room.withTransaction
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.calendar.CalendarFetcher
@@ -180,7 +185,7 @@ class ScheduleRepository(
     if (fetched.outcome == FetchOutcome.Failed || body == null) {
       return ScheduleReply("Couldn't read that link: ${fetched.state.lastError ?: "it didn't answer"}. Check it and try again.", ok = false)
     }
-    val read = parser.read(body, zone(), now)
+    val read = parser.read(body, zone().toKotlinTimeZone(), now.toKotlinInstant())
     val host = CalendarLinks.host(link)
     val uid = Sync.newUid()
     val name = CalendarLinks.defaultName(read.calendarName, host)
@@ -232,7 +237,7 @@ class ScheduleRepository(
         var found = previous?.found ?: 0
         var partial = previous?.partial ?: false
         if (fetched.outcome == FetchOutcome.Changed && fetched.body != null) {
-          val read = parser.read(fetched.body, zone(), now)
+          val read = parser.read(fetched.body, zone().toKotlinTimeZone(), now.toKotlinInstant())
           found = store(calendar.toInfo(), read)
           partial = read.partialRepeats
         }
@@ -267,10 +272,11 @@ class ScheduleRepository(
             title = o.title,
             group = o.group,
             allDay = o.allDay,
-            startAt = o.start?.toString(),
-            endAt = o.end?.toString(),
-            date = o.date.toString(),
-            endDate = o.endDate?.toString(),
+            // Written by java.time, as before the reader moved to shared code, so stored and synced text stays the same.
+            startAt = o.start?.toJavaInstant()?.toString(),
+            endAt = o.end?.toJavaInstant()?.toString(),
+            date = o.date.toJavaLocalDate().toString(),
+            endDate = o.endDate?.toJavaLocalDate()?.toString(),
             location = o.location,
             repeats = o.repeats,
             type = t.type.name,
@@ -486,9 +492,9 @@ class ScheduleRepository(
           val name = names[o.calendarId] ?: return@mapNotNull null
           val stored = o.toStored()
           val last = stored.days().last()
-          UnsureRow(o.calendarId, name, o.eventUid, o.title, last, stored.guess, o.confidence, stored.typeSource, o.hidden)
+          UnsureRow(o.calendarId, name, o.eventUid, o.title, last.toKotlinLocalDate(), stored.guess, o.confidence, stored.typeSource, o.hidden)
         },
-        today,
+        today.toKotlinLocalDate(),
         threshold,
       )
     }

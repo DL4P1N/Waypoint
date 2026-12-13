@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import kotlinx.datetime.toKotlinLocalDate
+import kotlin.time.toKotlinInstant
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -80,7 +82,7 @@ class CalendarCorrectionsTest {
   fun check_these_lists_unsure_guesses_from_today_on_once_per_series() {
     val today = LocalDate.of(2026, 12, 10)
     fun unsure(uid: String, date: LocalDate, confidence: Int = 30, source: TypeSource = TypeSource.Guess, hidden: Boolean = false, calendar: Long = 1) =
-      UnsureRow(calendar, "Family", uid, "Title $uid", date, EventType.Shift, confidence, source, hidden)
+      UnsureRow(calendar, "Family", uid, "Title $uid", date.toKotlinLocalDate(), EventType.Shift, confidence, source, hidden)
     val rows =
       listOf(
         unsure("a", today),
@@ -91,7 +93,7 @@ class CalendarCorrectionsTest {
         unsure("user", today, source = TypeSource.User),
         unsure("hidden", today, hidden = true),
       )
-    val listed = CalendarCorrections.unsure(rows, today, SharedFiles.rules.threshold)
+    val listed = CalendarCorrections.unsure(rows, today.toKotlinLocalDate(), SharedFiles.rules.threshold)
     assertEquals(listOf(1L to "a", 2L to "a"), listed.map { it.calendarId to it.eventUid })
     assertEquals("Title a · Family · maybe Work shift", listed[0].line)
   }
@@ -100,7 +102,7 @@ class CalendarCorrectionsTest {
   fun typing_hides_occurrences_a_hidden_rule_matches() {
     val zone = ZoneId.of("America/Chicago")
     fun occurrence(uid: String, title: String) =
-      CalendarOccurrence(uid, "", title, null, title, false, Instant.parse("2026-12-11T15:00:00Z"), Instant.parse("2026-12-11T16:00:00Z"), LocalDate.of(2026, 12, 11), null, null, null, false, null)
+      CalendarOccurrence(uid, "", title, null, title, false, Instant.parse("2026-12-11T15:00:00Z").toKotlinInstant(), Instant.parse("2026-12-11T16:00:00Z").toKotlinInstant(), LocalDate.of(2026, 12, 11).toKotlinLocalDate(), null, null, null, false, null)
     val read = listOf(occurrence("t1", "Trash pickup"), occurrence("t2", "Trash Pickup"), occurrence("d", "Dentist"))
     val calendar = GuessCalendar("Family")
     val series = CalendarTyping.type(read, calendar, zone, guesser, listOf(TypeRule(TypeRuleScope.Series, "t1", null, hidden = true)))

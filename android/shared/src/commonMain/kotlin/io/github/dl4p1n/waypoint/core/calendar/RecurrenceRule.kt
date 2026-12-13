@@ -1,9 +1,18 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.temporal.TemporalAdjusters
+import io.github.dl4p1n.waypoint.core.time.atDay
+import io.github.dl4p1n.waypoint.core.time.isAfter
+import io.github.dl4p1n.waypoint.core.time.lengthOfMonth
+import io.github.dl4p1n.waypoint.core.time.minusDays
+import io.github.dl4p1n.waypoint.core.time.monthValue
+import io.github.dl4p1n.waypoint.core.time.plusDays
+import io.github.dl4p1n.waypoint.core.time.plusMonths
+import io.github.dl4p1n.waypoint.core.time.plusWeeks
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.yearMonth
 
 /** How often an RRULE steps. SECONDLY to HOURLY aren't supported. */
 enum class Frequency { Daily, Weekly, Monthly, Yearly }
@@ -35,7 +44,7 @@ data class RecurrenceRule(
    */
   fun dates(start: LocalDate, lastDate: LocalDate, accept: (LocalDate) -> Boolean) {
     if (!accept(start) || !supported) return
-    val weekZero = start.minusDays(((start.dayOfWeek.value - weekStart.value + 7) % 7).toLong())
+    val weekZero = start.minusDays(((start.dayOfWeek.isoDayNumber - weekStart.isoDayNumber + 7) % 7).toLong())
     val step = interval.coerceAtLeast(1).toLong()
     var period = 0L
     while (period < MAX_PERIODS) {
@@ -53,14 +62,14 @@ data class RecurrenceRule(
             .filter { it.dayOfWeek in days && matchesFilters(it, weekdays = false) }
         }
         Frequency.Monthly -> {
-          val month = YearMonth.from(start).plusMonths(period * step)
+          val month = start.yearMonth.plusMonths(period * step)
           first = month.atDay(1)
           candidates = if (byMonth.isEmpty() || month.monthValue in byMonth) monthDates(month, start) else emptyList()
         }
         Frequency.Yearly -> {
           val year = start.year + period * step
-          if (year > LocalDate.MAX.year) return
-          first = LocalDate.of(year.toInt(), 1, 1)
+          if (year > MAX_YEAR) return
+          first = LocalDate(year.toInt(), 1, 1)
           candidates = yearDates(year.toInt(), start)
         }
       }
@@ -81,36 +90,36 @@ data class RecurrenceRule(
 
   private fun dayMatches(date: LocalDate, monthDay: Int): Boolean {
     val length = date.lengthOfMonth()
-    return date.dayOfMonth == if (monthDay > 0) monthDay else length + 1 + monthDay
+    return date.day == if (monthDay > 0) monthDay else length + 1 + monthDay
   }
 
   /** The dates in one month from BYDAY and BYMONTHDAY, or DTSTART's day of the month when neither is given. */
   private fun monthDates(month: YearMonth, start: LocalDate): List<LocalDate> {
     if (byDay.isNotEmpty()) {
       val days = byDay.flatMap { entry ->
-        val all = generateSequence(month.atDay(1).with(TemporalAdjusters.nextOrSame(entry.day))) { it.plusWeeks(1) }
-          .takeWhile { YearMonth.from(it) == month }
+        val all = generateSequence(nextOrSame(month.atDay(1), entry.day)) { it.plusWeeks(1) }
+          .takeWhile { it.yearMonth == month }
           .toList()
         positioned(all, entry.ordinal)
       }
       return if (byMonthDay.isEmpty()) days else days.filter { date -> byMonthDay.any { dayMatches(date, it) } }
     }
-    val numbers = byMonthDay.map { if (it > 0) it else month.lengthOfMonth() + 1 + it }.ifEmpty { listOf(start.dayOfMonth) }
+    val numbers = byMonthDay.map { if (it > 0) it else month.lengthOfMonth() + 1 + it }.ifEmpty { listOf(start.day) }
     return numbers.filter { it in 1..month.lengthOfMonth() }.map { month.atDay(it) }
   }
 
   private fun yearDates(year: Int, start: LocalDate): List<LocalDate> = when {
-    byMonth.isNotEmpty() -> byMonth.filter { it in 1..12 }.flatMap { monthDates(YearMonth.of(year, it), start) }
+    byMonth.isNotEmpty() -> byMonth.filter { it in 1..12 }.flatMap { monthDates(YearMonth(year, it), start) }
     byDay.isNotEmpty() && byMonthDay.isEmpty() -> byDay.flatMap { entry ->
-      val all = generateSequence(LocalDate.of(year, 1, 1).with(TemporalAdjusters.nextOrSame(entry.day))) { it.plusWeeks(1) }
+      val all = generateSequence(nextOrSame(LocalDate(year, 1, 1), entry.day)) { it.plusWeeks(1) }
         .takeWhile { it.year == year }
         .toList()
       positioned(all, entry.ordinal)
     }
-    byMonthDay.isNotEmpty() -> (1..12).flatMap { monthDates(YearMonth.of(year, it), start) }
+    byMonthDay.isNotEmpty() -> (1..12).flatMap { monthDates(YearMonth(year, it), start) }
     else -> {
-      val month = YearMonth.of(year, start.monthValue)
-      if (start.dayOfMonth <= month.lengthOfMonth()) listOf(month.atDay(start.dayOfMonth)) else emptyList()
+      val month = YearMonth(year, start.monthValue)
+      if (start.day <= month.lengthOfMonth()) listOf(month.atDay(start.day)) else emptyList()
     }
   }
 
@@ -120,7 +129,14 @@ data class RecurrenceRule(
     else -> listOfNotNull(all.getOrNull(all.size + ordinal))
   }
 
+  /** TemporalAdjusters.nextOrSame: [date], or the first [day] after it. */
+  private fun nextOrSame(date: LocalDate, day: DayOfWeek): LocalDate =
+    date.plusDays(((day.isoDayNumber - date.dayOfWeek.isoDayNumber + 7) % 7).toLong())
+
   companion object {
+    /** java.time's LocalDate.MAX.year, past which a yearly rule stops. */
+    private const val MAX_YEAR = 999_999_999L
+
     /** A safety stop for rules that never make a date, such as BYMONTHDAY=30;BYMONTH=2. */
     private const val MAX_PERIODS = 100_000L
 

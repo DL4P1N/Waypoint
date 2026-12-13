@@ -1,15 +1,15 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
-import java.time.Instant
-import java.time.ZoneId
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** Cases beyond the shared vectors. Everything here is made up. */
 class IcsParserTest {
-  private val zone = ZoneId.of("America/Chicago")
+  private val zone = TimeZone.of("America/Chicago")
   private val now = Instant.parse("2026-12-08T18:00:00Z")
   private val parser = IcsParser(SharedFiles.rules, SharedFiles.windowsZones)
 
@@ -26,7 +26,7 @@ class IcsParserTest {
   @Test
   fun more_than_5000_occurrences_keeps_the_first_5000_and_says_so() {
     val events = (0 until 5001).map { index ->
-      "UID:many-$index\r\nDTSTART:20261210T${"%02d".format(index % 24)}0000Z\r\nSUMMARY:Thing $index"
+      "UID:many-$index\r\nDTSTART:20261210T${(index % 24).toString().padStart(2, '0')}0000Z\r\nSUMMARY:Thing $index"
     }
     val read = parser.read(calendar(*events.toTypedArray()), zone, now)
     assertEquals(IcsParser.MAX_OCCURRENCES, read.occurrences.size)

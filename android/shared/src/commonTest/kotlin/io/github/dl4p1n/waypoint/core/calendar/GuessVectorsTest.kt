@@ -1,24 +1,26 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.ZonedDateTime
+import io.github.dl4p1n.waypoint.core.time.ZonedTime
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.junit.runners.Parameterized
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
-/** Runs the guesser over every case in shared/calendar/tests/guess-vectors.json, one test per case, as the PC does. */
-@RunWith(Parameterized::class)
-class GuessVectorsTest(private val id: String) {
+/** Runs the guesser over every case in shared/calendar/tests/guess-vectors.json, as the PC does. */
+class GuessVectorsTest {
   @Test
-  fun gets_its_expected_type() {
+  fun every_case_gets_its_expected_type() {
+    val failures = file.cases.mapNotNull { case -> runCatching { check(case.id) }.exceptionOrNull()?.let { "${case.id}: ${it.message}" } }
+    assertEquals(emptyList(), failures)
+  }
+
+  private fun check(id: String) {
     val case = file.cases.single { it.id == id }
     val calendar = file.calendars.getValue(case.calendar)
-    val zone = ZoneId.of(file.timeZone)
+    val zone = TimeZone.of(file.timeZone)
     val event = case.event
     val guessEvent = GuessEvent(
       uid = event.uid,
@@ -36,11 +38,7 @@ class GuessVectorsTest(private val id: String) {
     val result = SharedFiles.guesser.guess(guessEvent, GuessCalendar(calendar.name, calendar.host, calendar.usually), rules)
 
     val expect = case.expect
-    assertEquals(
-      "$id: ${case.note}",
-      listOf(expect.type, expect.guess, expect.confidence, expect.source),
-      listOf(result.type, result.guess, result.confidence, result.source.name.lowercase()),
-    )
+    assertEquals(listOf(expect.type, expect.guess, expect.confidence, expect.source), listOf(result.type, result.guess, result.confidence, result.source.name.lowercase()), "$id: ${case.note}")
   }
 
   companion object {
@@ -48,13 +46,9 @@ class GuessVectorsTest(private val id: String) {
       SharedFiles.json.decodeFromString(GuessVectorFile.serializer(), SharedFiles.text("tests/guess-vectors.json"))
     }
 
-    @JvmStatic
-    @Parameterized.Parameters(name = "{0}")
-    fun ids(): List<String> = file.cases.map { it.id }
-
     /** Local wall times in the vector file's zone. An all-day value is the date's midnight there. */
-    private fun at(text: String, allDay: Boolean, zone: ZoneId): ZonedDateTime =
-      if (allDay) LocalDate.parse(text).atStartOfDay(zone) else LocalDateTime.parse(text).atZone(zone)
+    private fun at(text: String, allDay: Boolean, zone: TimeZone): ZonedTime =
+      if (allDay) ZonedTime.startOfDay(LocalDate.parse(text), zone) else ZonedTime.of(LocalDateTime.parse(text), zone)
 
     private fun String.toScope() = when (this) {
       "series" -> TypeRuleScope.Series
@@ -75,15 +69,15 @@ class GuessVectorFileTest {
     assertEquals((1..44).toList(), file.cases.mapNotNull { it.planRow }.sorted())
     assertTrue(file.cases.size >= 80)
     for (case in file.cases) {
-      assertTrue(case.id, case.calendar in file.calendars)
-      assertTrue(case.id, case.note.isNotBlank())
+      assertTrue(case.calendar in file.calendars, case.id)
+      assertTrue(case.note.isNotBlank(), case.id)
       val expect = case.expect
       when (expect.source) {
-        "user" -> assertEquals(case.id, listOf(rules.userRules.series, expect.guess), listOf(expect.confidence, expect.type))
-        "title" -> assertEquals(case.id, listOf(rules.userRules.title, expect.guess), listOf(expect.confidence, expect.type))
+        "user" -> assertEquals(listOf(rules.userRules.series, expect.guess), listOf(expect.confidence, expect.type), case.id)
+        "title" -> assertEquals(listOf(rules.userRules.title, expect.guess), listOf(expect.confidence, expect.type), case.id)
         else -> {
           val unsureType = file.calendars.getValue(case.calendar).usually ?: rules.fallback
-          assertEquals(case.id, if (expect.confidence >= rules.threshold) expect.guess else unsureType, expect.type)
+          assertEquals(if (expect.confidence >= rules.threshold) expect.guess else unsureType, expect.type, case.id)
         }
       }
     }
@@ -104,17 +98,17 @@ class GuessVectorFileTest {
     )
     for (broken in bad) {
       val failed = runCatching { GuessRules.fromJson(broken) }.isFailure
-      assertTrue("A missing or unknown field must fail", failed)
+      assertTrue(failed, "A missing or unknown field must fail")
     }
   }
 
   @Test
-  fun windows_zone_names_map_to_zones_java_knows() {
+  fun windows_zone_names_map_to_zones_this_platform_knows() {
     val zones = SharedFiles.windowsZones.zones
     assertEquals("America/New_York", zones["Eastern Standard Time"])
     assertEquals("America/Chicago", zones["Central Standard Time"])
     assertTrue(zones.size > 100)
-    for ((name, zone) in zones) assertTrue("$name: $zone", runCatching { ZoneId.of(zone) }.isSuccess)
+    for ((name, zone) in zones) assertTrue(runCatching { TimeZone.of(zone) }.isSuccess, "$name: $zone")
   }
 }
 

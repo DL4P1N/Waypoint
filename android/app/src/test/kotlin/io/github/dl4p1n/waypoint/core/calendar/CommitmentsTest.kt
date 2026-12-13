@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import kotlinx.datetime.toKotlinLocalDate
+import kotlin.time.toKotlinInstant
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.SATURDAY
 import java.time.DayOfWeek.TUESDAY
@@ -31,8 +33,8 @@ class CommitmentsTest {
   private fun occurrence(uid: String, title: String, start: Instant, minutes: Long, group: String? = null, allDay: Boolean = false) =
     CalendarOccurrence(
       uid = uid, occurrence = "", title = title, group = group, summary = title, allDay = allDay,
-      start = if (allDay) null else start, end = if (allDay) null else start.plusSeconds(minutes * 60),
-      date = start.atZone(zone).toLocalDate(), endDate = null, location = null, description = null,
+      start = if (allDay) null else start.toKotlinInstant(), end = if (allDay) null else start.plusSeconds(minutes * 60).toKotlinInstant(),
+      date = start.atZone(zone).toLocalDate().toKotlinLocalDate(), endDate = null, location = null, description = null,
       repeats = false, rrule = null,
     )
 

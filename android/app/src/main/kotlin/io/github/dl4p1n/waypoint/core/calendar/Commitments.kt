@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import kotlin.time.toJavaInstant
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -85,8 +86,8 @@ data class Commitment(
       val start = occurrence.start ?: return null
       val end = occurrence.end ?: start
       return Commitment(
-        start = start.atZone(zone),
-        end = end.atZone(zone),
+        start = start.toJavaInstant().atZone(zone),
+        end = end.toJavaInstant().atZone(zone),
         title = occurrence.title,
         type = type,
         source = CommitmentSource.Calendar,

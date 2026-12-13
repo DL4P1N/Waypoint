@@ -1,32 +1,34 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
-import java.time.Instant
-import java.time.ZoneId
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
-import org.junit.Assert.assertEquals
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.junit.runners.Parameterized
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 /**
- * Reads every made-up calendar in shared/calendar/tests/ics and checks it against ics-vectors.json, one test per
- * fixture: the same files and expectations the PC parser must meet.
+ * Reads every made-up calendar in shared/calendar/tests/ics and checks it against ics-vectors.json: the same files and
+ * expectations the PC parser must meet. Runs on the JVM and on the iPhone simulator.
  */
-@RunWith(Parameterized::class)
-class IcsVectorsTest(private val fileName: String) {
+class IcsVectorsTest {
   @Test
-  fun reads_every_occurrence() {
+  fun every_fixture_reads_every_occurrence() {
+    val failures = file.fixtures.mapNotNull { fixture -> runCatching { check(fixture.file) }.exceptionOrNull()?.let { "${fixture.file}: ${it.message}" } }
+    assertEquals(emptyList(), failures)
+  }
+
+  private fun check(fileName: String) {
     val fixture = file.fixtures.single { it.file == fileName }
     val parser = IcsParser(SharedFiles.rules, SharedFiles.windowsZones)
 
-    val read = parser.read(SharedFiles.text("tests/${fixture.file}"), ZoneId.of(file.deviceTimeZone), Instant.parse(file.now))
+    val read = parser.read(SharedFiles.text("tests/${fixture.file}"), TimeZone.of(file.deviceTimeZone), Instant.parse(file.now))
 
-    assertEquals("$fileName calendar name", fixture.calendarName, read.calendarName)
-    assertEquals("$fileName unknown zones", fixture.unknownZones, read.unknownZones)
-    assertEquals("$fileName partial repeats", fixture.partialRepeats, read.partialRepeats)
+    assertEquals(fixture.calendarName, read.calendarName, "$fileName calendar name")
+    assertEquals(fixture.unknownZones, read.unknownZones, "$fileName unknown zones")
+    assertEquals(fixture.partialRepeats, read.partialRepeats, "$fileName partial repeats")
     val expected = fixture.occurrences.map { it.copy(note = null) }.sortedWith(order)
     val actual = read.occurrences.map { it.asVector() }.sortedWith(order)
-    assertEquals("$fileName: ${fixture.note}", expected.joinToString("\n"), actual.joinToString("\n"))
+    assertEquals(expected.joinToString("\n"), actual.joinToString("\n"), "$fileName: ${fixture.note}")
   }
 
   companion object {
@@ -34,10 +36,6 @@ class IcsVectorsTest(private val fileName: String) {
       SharedFiles.json.decodeFromString(IcsVectorFile.serializer(), SharedFiles.text("tests/ics-vectors.json"))
     }
     private val order = compareBy<IcsOccurrenceVector>({ it.uid }, { it.occurrence })
-
-    @JvmStatic
-    @Parameterized.Parameters(name = "{0}")
-    fun files(): List<String> = file.fixtures.map { it.file }
 
     private fun CalendarOccurrence.asVector() = IcsOccurrenceVector(
       uid = uid,

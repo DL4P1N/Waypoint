@@ -1,6 +1,6 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 
 /** How a stored occurrence is typed: what [CalendarCorrections.apply] reads and changes. */
 data class OccurrenceTyping(
@@ -162,7 +162,7 @@ object CalendarCorrections {
    */
   fun unsure(rows: List<UnsureRow>, today: LocalDate, threshold: Int): List<UnsureSeries> =
     rows
-      .filter { it.source == TypeSource.Guess && it.confidence < threshold && !it.hidden && !it.date.isBefore(today) }
+      .filter { it.source == TypeSource.Guess && it.confidence < threshold && !it.hidden && it.date >= today }
       .sortedWith(compareBy({ it.date }, { it.title }))
       .distinctBy { it.calendarId to it.eventUid }
       .map { UnsureSeries(it.calendarId, it.eventUid, it.title, it.calendarName, it.guess) }

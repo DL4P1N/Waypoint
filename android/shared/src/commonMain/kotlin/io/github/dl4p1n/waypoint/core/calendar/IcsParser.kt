@@ -1,14 +1,20 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
-import java.time.Duration
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
+import io.github.dl4p1n.waypoint.core.time.IcsDates
+import io.github.dl4p1n.waypoint.core.time.ZonedTime
+import io.github.dl4p1n.waypoint.core.time.daysTo
+import io.github.dl4p1n.waypoint.core.time.isAfter
+import io.github.dl4p1n.waypoint.core.time.isBefore
+import io.github.dl4p1n.waypoint.core.time.plusDays
+import io.github.dl4p1n.waypoint.core.time.startIn
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 
 /**
  * One occurrence read from a calendar file. [occurrence] is "" for a one-off, else the original start written as the
@@ -34,11 +40,11 @@ data class CalendarOccurrence(
   val rrule: String?,
 ) {
   /** The event as the guesser reads it, in the user's [zone]. */
-  fun toGuessEvent(zone: ZoneId, seenWeekly: Boolean = false): GuessEvent = GuessEvent(
+  fun toGuessEvent(zone: TimeZone, seenWeekly: Boolean = false): GuessEvent = GuessEvent(
     uid = uid,
     title = summary,
-    start = start?.atZone(zone) ?: date.atStartOfDay(zone),
-    end = if (allDay) endDate?.atStartOfDay(zone) else end?.atZone(zone),
+    start = start?.let { ZonedTime(it, zone) } ?: ZonedTime.startOfDay(date, zone),
+    end = if (allDay) endDate?.let { ZonedTime.startOfDay(it, zone) } else end?.let { ZonedTime(it, zone) },
     allDay = allDay,
     rrule = rrule,
     location = location,
@@ -77,9 +83,9 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
 
   private val groupPattern = Regex(groupSuffix)
 
-  fun read(text: String, deviceZone: ZoneId, now: Instant): IcsRead {
-    val windowStart = now.minus(Duration.ofDays(WINDOW_DAYS_BEFORE))
-    val windowEnd = now.plus(Duration.ofDays(WINDOW_DAYS_AFTER))
+  fun read(text: String, deviceZone: TimeZone, now: Instant): IcsRead {
+    val windowStart = now - WINDOW_DAYS_BEFORE.days
+    val windowEnd = now + WINDOW_DAYS_AFTER.days
     val file = collect(text)
     val read = Reading(deviceZone, windowStart, windowEnd)
     read.calendarZone = file.calendarProps["X-WR-TIMEZONE"]?.value?.trim()?.takeIf { it.isNotEmpty() }?.let {
@@ -97,7 +103,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     for ((uid, events) in byUid) found += read.series(uid, events)
 
     val sorted = found.sortedWith(
-      compareBy<CalendarOccurrence>({ it.start ?: it.date.atStartOfDay(deviceZone).toInstant() }, { it.uid }, { it.occurrence }),
+      compareBy<CalendarOccurrence>({ it.start ?: it.date.startIn(deviceZone) }, { it.uid }, { it.occurrence }),
     )
     return IcsRead(
       calendarName = file.calendarProps["X-WR-CALNAME"]?.let { unescape(it.value, " ").trim() }?.takeIf { it.isNotEmpty() },
@@ -109,14 +115,14 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
   }
 
   /** One read's settings and findings. */
-  private inner class Reading(val deviceZone: ZoneId, val windowStart: Instant, val windowEnd: Instant) {
-    var calendarZone: ZoneId? = null
+  private inner class Reading(val deviceZone: TimeZone, val windowStart: Instant, val windowEnd: Instant) {
+    var calendarZone: TimeZone? = null
     val unknown = LinkedHashSet<String>()
     var partial = false
 
-    val floatingZone: ZoneId get() = calendarZone ?: deviceZone
+    val floatingZone: TimeZone get() = calendarZone ?: deviceZone
 
-    fun knownZone(name: String): ZoneId? {
+    fun knownZone(name: String): TimeZone? {
       val candidates = mutableListOf(name)
       // "/mozilla.org/20050126_1/America/New_York": try what's left after each leading path part.
       if (name.startsWith("/")) {
@@ -130,7 +136,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
       return null
     }
 
-    fun zoneFor(tzid: String): ZoneId = knownZone(tzid) ?: run {
+    fun zoneFor(tzid: String): TimeZone = knownZone(tzid) ?: run {
       unknown += tzid
       floatingZone
     }
@@ -140,8 +146,8 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
       val text = value.trim().substringBefore('/')
       DATE.matchEntire(text)?.let { return parseDate(text)?.let { IcsTime.Day(it) } }
       val match = DATE_TIME.matchEntire(text) ?: return null
-      val local = runCatching { LocalDateTime.parse(match.groupValues[1], LOCAL_FORMAT) }.getOrNull() ?: return null
-      if (match.groupValues[2].isNotEmpty()) return IcsTime.At(local, ZoneOffset.UTC, IcsTime.Form.Utc)
+      val local = IcsDates.parseDateTime(match.groupValues[1]) ?: return null
+      if (match.groupValues[2].isNotEmpty()) return IcsTime.At(local, TimeZone.UTC, IcsTime.Form.Utc)
       val tzid = params["TZID"]?.trim()?.takeIf { it.isNotEmpty() }
       return if (tzid != null) {
         IcsTime.At(local, zoneFor(tzid), IcsTime.Form.Zoned)
@@ -155,7 +161,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
 
     fun inWindow(instant: Instant) = !instant.isBefore(windowStart) && instant.isBefore(windowEnd)
 
-    fun dayStart(date: LocalDate): Instant = date.atStartOfDay(deviceZone).toInstant()
+    fun dayStart(date: LocalDate): Instant = date.startIn(deviceZone)
 
     /** Every occurrence of one UID: the main event, its repeats, and the overrides that replace some of them. */
     fun series(uid: String, events: List<RawEvent>): List<CalendarOccurrence> {
@@ -198,7 +204,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
       is IcsTime.At -> {
         val instant = when (id) {
           is IcsTime.At -> id.instant
-          is IcsTime.Day -> ZonedDateTime.of(id.date, masterStart.local.toLocalTime(), masterStart.zone).toInstant()
+          is IcsTime.Day -> LocalDateTime(id.date, masterStart.local.time).toInstant(masterStart.zone)
         }
         kept.values.firstOrNull { it.start == instant && it.occurrence.isNotEmpty() }?.occurrence
           ?: masterStart.sameForm(instant).key()
@@ -216,7 +222,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
         val rule = RecurrenceRule.parse(rruleText)
         if (!rule.supported) partial = true
         val until = rule.until?.let { untilCheck(it, start) }
-        val lastDate = windowEnd.atZone(ZoneOffset.UTC).toLocalDate().plusDays(2)
+        val lastDate = windowEnd.toLocalDateTime(TimeZone.UTC).date.plusDays(2)
         var made = 0
         var inWindowCount = 0
         rule.dates(start.localDate(), lastDate) { date ->
@@ -242,7 +248,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
             is IcsTime.Day -> start.onDate(added.date)
           }
         }
-        if (inWindowOf(time)) found.putIfAbsent(time.key(), time)
+        if (inWindowOf(time) && time.key() !in found) found[time.key()] = time
       }
 
       val removed = times(master.all("EXDATE"))
@@ -252,7 +258,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
         when (time) {
           is IcsTime.Day -> time.date !in exDates
           is IcsTime.At -> time.instant !in exInstants &&
-            removed.none { it is IcsTime.Day && it.date == time.local.toLocalDate() }
+            removed.none { it is IcsTime.Day && it.date == time.local.date }
         }
       }.map { it.key to it.value }.take(MAX_PER_SERIES)
     }
@@ -265,13 +271,13 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
         return { time -> !time.localDate().isAfter(last) }
       }
       val match = DATE_TIME.matchEntire(text) ?: return null
-      val local = runCatching { LocalDateTime.parse(match.groupValues[1], LOCAL_FORMAT) }.getOrNull() ?: return null
+      val local = IcsDates.parseDateTime(match.groupValues[1]) ?: return null
       val zone = when {
-        match.groupValues[2].isNotEmpty() -> ZoneOffset.UTC
+        match.groupValues[2].isNotEmpty() -> TimeZone.UTC
         start is IcsTime.At -> start.zone
         else -> deviceZone
       }
-      val last = ZonedDateTime.of(local, zone).toInstant()
+      val last = local.toInstant(zone)
       return { time -> !time.startInstant(deviceZone).isAfter(last) }
     }
 
@@ -296,7 +302,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
         is IcsTime.At -> {
           val zoned = start.zoned
           val end = timedEnd(event, zoned)
-          common(false, zoned.toInstant(), end, zoned.toInstant().atZone(deviceZone).toLocalDate(), null)
+          common(false, zoned.instant, end, zoned.instant.toLocalDateTime(deviceZone).date, null)
         }
       }
     }
@@ -304,7 +310,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     /** How many days an all-day event covers: from DTEND or DURATION, at least one. */
     private fun allDayLength(event: RawEvent, start: IcsTime.Day): Long {
       val end = event.first("DTEND")?.let { time(it.value, it.params) }
-      if (end is IcsTime.Day) return ChronoUnit.DAYS.between(start.date, end.date).coerceAtLeast(1)
+      if (end is IcsTime.Day) return start.date.daysTo(end.date).coerceAtLeast(1)
       val length = event.first("DURATION")?.let { parseDuration(it.value) }
       if (length != null) return (length.days + length.seconds / SECONDS_PER_DAY).coerceAtLeast(1)
       return 1
@@ -314,15 +320,15 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
      * When an occurrence starting at [start] ends: the event's own DTEND to DTSTART length in real time, or its
      * DURATION (days on the wall clock, the rest in real time). With neither, it ends as it starts.
      */
-    private fun timedEnd(event: RawEvent, start: ZonedDateTime): Instant {
+    private fun timedEnd(event: RawEvent, start: ZonedTime): Instant {
       val ownStart = event.first("DTSTART")?.let { time(it.value, it.params) }
       val end = event.first("DTEND")?.let { time(it.value, it.params) }
       if (ownStart is IcsTime.At && end is IcsTime.At) {
-        val length = Duration.between(ownStart.instant, end.instant)
-        return if (length.isNegative) start.toInstant() else start.toInstant().plus(length)
+        val length = end.instant - ownStart.instant
+        return if (length.isNegative()) start.instant else start.instant + length
       }
-      val length = event.first("DURATION")?.let { parseDuration(it.value) } ?: return start.toInstant()
-      return start.plusDays(length.days).toInstant().plusSeconds(length.seconds)
+      val length = event.first("DURATION")?.let { parseDuration(it.value) } ?: return start.instant
+      return start.plusDays(length.days).instant + length.seconds.seconds
     }
   }
 
@@ -335,15 +341,13 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
 
     private val DATE = Regex("^[0-9]{8}$")
     private val DATE_TIME = Regex("^([0-9]{8}T[0-9]{6})(Z?)$")
-    private val LOCAL_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss")
-    private val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuuMMdd")
     private val SPACES = Regex("\\s+")
     private val DURATION = Regex("^([+-])?P(?:([0-9]+)W)?(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?)?$")
 
-    private fun iana(name: String): ZoneId? =
-      if (name.isBlank() || name.contains(' ')) null else runCatching { ZoneId.of(name) }.getOrNull()
+    private fun iana(name: String): TimeZone? =
+      if (name.isBlank() || name.contains(' ')) null else runCatching { TimeZone.of(name) }.getOrNull()
 
-    private fun parseDate(text: String): LocalDate? = runCatching { LocalDate.parse(text, DAY_FORMAT) }.getOrNull()
+    private fun parseDate(text: String): LocalDate? = IcsDates.parseDate(text)
 
     private fun collapse(text: String) = text.replace(SPACES, " ").trim()
 
@@ -416,7 +420,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
           }
           else -> when (stack.lastOrNull()) {
             "VEVENT" -> current?.add(prop)
-            "VCALENDAR" -> calendarProps.putIfAbsent(prop.name, prop)
+            "VCALENDAR" -> if (prop.name !in calendarProps) calendarProps[prop.name] = prop
           }
         }
       }
@@ -477,37 +481,37 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
 internal sealed interface IcsTime {
   data class Day(val date: LocalDate) : IcsTime
 
-  data class At(val local: LocalDateTime, val zone: ZoneId, val form: Form) : IcsTime {
+  data class At(val local: LocalDateTime, val zone: TimeZone, val form: Form) : IcsTime {
     /** The wall time in its zone, moved forward through a gap and the earlier of two in an overlap. */
-    val zoned: ZonedDateTime get() = ZonedDateTime.of(local, zone)
-    val instant: Instant get() = zoned.toInstant()
+    val zoned: ZonedTime get() = ZonedTime.of(local, zone)
+    val instant: Instant get() = zoned.instant
 
     /** [instant] written in this value's zone and form, for keys and RDATEs. */
-    fun sameForm(instant: Instant) = At(LocalDateTime.ofInstant(instant, zone), zone, form)
+    fun sameForm(instant: Instant) = At(instant.toLocalDateTime(zone), zone, form)
   }
 
   enum class Form { Utc, Zoned, Floating }
 
   fun localDate(): LocalDate = when (this) {
     is Day -> date
-    is At -> local.toLocalDate()
+    is At -> local.date
   }
 
   /** The same time of day on another date, in the same zone and form. */
   fun onDate(date: LocalDate): IcsTime = when (this) {
     is Day -> Day(date)
-    is At -> copy(local = LocalDateTime.of(date, local.toLocalTime()))
+    is At -> copy(local = LocalDateTime(date, local.time))
   }
 
   /** When it starts. An all-day value starts at midnight in the device zone. */
-  fun startInstant(deviceZone: ZoneId): Instant = when (this) {
-    is Day -> date.atStartOfDay(deviceZone).toInstant()
+  fun startInstant(deviceZone: TimeZone): Instant = when (this) {
+    is Day -> date.startIn(deviceZone)
     is At -> instant
   }
 
   /** As RECURRENCE-ID writes it: yyyyMMdd, yyyyMMddTHHmmssZ or yyyyMMddTHHmmss. */
   fun key(): String = when (this) {
-    is Day -> date.format(DateTimeFormatter.BASIC_ISO_DATE)
-    is At -> local.format(DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss")) + if (form == Form.Utc) "Z" else ""
+    is Day -> IcsDates.formatDate(date)
+    is At -> IcsDates.formatDateTime(local) + if (form == Form.Utc) "Z" else ""
   }
 }

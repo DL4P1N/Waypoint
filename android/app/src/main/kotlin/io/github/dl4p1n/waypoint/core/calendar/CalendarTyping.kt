@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import kotlinx.datetime.toKotlinTimeZone
 import java.time.ZoneId
 
 /**
@@ -31,11 +32,11 @@ object CalendarTyping {
     guesser: EventGuesser,
     userRules: List<TypeRule> = emptyList(),
   ): List<TypedOccurrence> {
-    val weekly = WeeklySeries.seenWeekly(read, zone) { guesser.titleStem(it) }
+    val weekly = WeeklySeries.seenWeekly(read, zone.toKotlinTimeZone()) { guesser.titleStem(it) }
     val hiddenSeries = userRules.filter { it.hidden && it.scope == TypeRuleScope.Series }.map { it.key }.toSet()
     val hiddenTitles = userRules.filter { it.hidden && it.scope == TypeRuleScope.Title }.map { it.key }.toSet()
     return read.map { occurrence ->
-      val guess = guesser.guess(occurrence.toGuessEvent(zone, occurrence.uid in weekly), calendar, userRules)
+      val guess = guesser.guess(occurrence.toGuessEvent(zone.toKotlinTimeZone(), occurrence.uid in weekly), calendar, userRules)
       val type =
         if (guess.type == EventType.Shift && guess.source == TypeSource.Guess && calendar.usually != EventType.Shift) {
           calendar.usually?.takeIf { it != EventType.Shift } ?: guesser.rules.fallback

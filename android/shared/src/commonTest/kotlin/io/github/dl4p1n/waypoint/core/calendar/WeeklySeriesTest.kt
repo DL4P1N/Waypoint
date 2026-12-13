@@ -1,28 +1,31 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import io.github.dl4p1n.waypoint.core.time.plusWeeks
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 /** Made-up rota events sent one week at a time. */
 class WeeklySeriesTest {
-  private val zone = ZoneId.of("America/Chicago")
+  private val zone = TimeZone.of("America/Chicago")
   private val guesser = SharedFiles.guesser
 
   private fun shift(uid: String, date: LocalDate, title: String = "Front desk", rrule: String? = null): CalendarOccurrence {
-    val start: Instant = LocalDateTime.of(date, LocalTime.of(16, 0)).atZone(zone).toInstant()
+    val start: Instant = LocalDateTime(date, LocalTime(16, 0)).toInstant(zone)
     return CalendarOccurrence(
       uid = uid, occurrence = "", title = title, group = null, summary = title, allDay = false,
-      start = start, end = start.plusSeconds(3600), date = date, endDate = null, location = null,
+      start = start, end = start + 3600.seconds, date = date, endDate = null, location = null,
       description = null, repeats = false, rrule = rrule,
     )
   }
 
-  private val tuesday = LocalDate.of(2026, 12, 1)
+  private val tuesday = LocalDate(2026, 12, 1)
 
   @Test
   fun three_weeks_in_a_row_is_weekly() {
