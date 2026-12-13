@@ -323,12 +323,14 @@ class WaypointApp : Application() {
     return CalendarReminders.nextAt(schedule.remindersNow(), Instant.now(), sent)?.let { LocalDateTime.ofInstant(it, ZoneId.systemDefault()) }
   }
 
-  /** What To do and Week do with calendar events: What is this?, Hide this series and Not the same. */
+  /** What To do and Week do with calendar events: What is this?, Hide this series, Remind me before and Not the same. */
   fun calendarHooks(): CalendarHooks =
     CalendarHooks(
       matchedItems = schedule.observeMatchedItems(),
       correct = { id, type -> schedule.correct(id, type) },
       notTheSame = { id, title -> schedule.notTheSame(id, title) },
+      remindBefore = { id, minutes -> schedule.remindBefore(id, minutes) },
+      seriesRemindBefore = { id -> schedule.seriesRemindBefore(id) },
     )
 
   /** Time to leave alerts already shown, so each shows once. */

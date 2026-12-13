@@ -45,6 +45,8 @@ data class Item(
   val remindBeforeMinutes: Int? = null,
   val filterId: Long? = null,
   val dose: Boolean = false,
+  /** A calendar event's own type name ("Appointment", "Work shift"), which its row shows in place of the kind. */
+  val typeName: String? = null,
 ) {
   /** Anything that comes back: on a schedule, or until it's done. */
   val repeats: Boolean get() = recurrence != null || repeatMinutes != null

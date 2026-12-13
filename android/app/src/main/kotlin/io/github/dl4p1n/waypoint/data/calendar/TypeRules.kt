@@ -51,7 +51,7 @@ data class TypeRuleEntity(
       else -> return null
     }
     val type = type?.let { name -> EventType.entries.firstOrNull { it.name == name } ?: return null }
-    return TypeRule(scope, key, type, hidden)
+    return TypeRule(scope, key, type, hidden, remindBefore)
   }
 
   companion object {

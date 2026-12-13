@@ -595,7 +595,60 @@ class ScheduleRepository(
     val today = LocalDateTime.ofInstant(clock(), zone).toLocalDate()
     val occurrences = db.calendars().occurrencesBetween(today.minusDays(1).toString(), today.plusDays(REMINDER_DAYS_AHEAD).toString()).map { it.toStored() }
     val calendars = db.calendars().active().associate { it.id to it.toInfo() }
-    return CalendarReminders.planAll(occurrences, calendars, zone, threshold)
+    val rules = calendars.keys.associateWith { id -> db.typeRules().liveFor(id).filter { it.remindBefore != null }.mapNotNull { it.toRule() } }
+    val withChoice = occurrences.map { o ->
+      val chosen = rules[o.calendarId]?.takeIf { it.isNotEmpty() }?.let { CalendarReminders.remindBefore(o.eventUid, o.title, it, ::stem) }
+      if (chosen != null) o.copy(remindBefore = chosen) else o
+    }
+    return CalendarReminders.planAll(withChoice, calendars, zone, threshold)
+  }
+
+  // Remind me before (plan 2.7).
+
+  /** The series' own Remind me before, for the menu's No reminder. Null when it has none. */
+  suspend fun seriesRemindBefore(occurrenceId: Long): Int? {
+    val o = db.calendars().occurrence(occurrenceId) ?: return null
+    return db.typeRules().find(o.calendarId, TypeRuleEntity.SERIES, o.eventUid)?.takeIf { it.live }?.remindBefore
+  }
+
+  /**
+   * Remind me before for every occurrence of [occurrenceId]'s series: [minutes] before (or the evening before with
+   * [CalendarCorrections.EVENING_BEFORE]), or no reminder with null. The series rule keeps its type and hidden; a rule
+   * left with nothing to do goes. Undo puts the rule back as it was.
+   */
+  suspend fun remindBefore(occurrenceId: Long, minutes: Int?): ScheduleReply {
+    val o = db.calendars().occurrence(occurrenceId) ?: return ScheduleReply("", ok = false)
+    val dao = db.typeRules()
+    val previous = dao.find(o.calendarId, TypeRuleEntity.SERIES, o.eventUid)
+    val undo: suspend () -> Unit
+    if (previous == null) {
+      if (minutes == null) return ScheduleReply(CalendarCorrections.notReminding(o.title))
+      val id =
+        dao.insert(TypeRuleEntity(calendarId = o.calendarId, scope = TypeRuleEntity.SERIES, key = o.eventUid, remindBefore = minutes, title = o.title, createdAt = moment()))
+      undo = { dao.find(id)?.let { dao.update(it.copy(removedAt = moment(), changedAt = "")) } }
+    } else {
+      val wasLive = previous.live
+      val type = previous.type.takeIf { wasLive }
+      val hidden = wasLive && previous.hidden
+      val idle = minutes == null && type == null && !hidden
+      dao.update(
+        previous.copy(
+          type = type,
+          hidden = hidden,
+          remindBefore = minutes,
+          title = previous.title ?: o.title,
+          removedAt = if (idle) (previous.removedAt ?: moment()) else null,
+          changedAt = "",
+        )
+      )
+      undo = { dao.find(previous.id)?.let { now -> dao.update(previous.copy(uid = now.uid, changedAt = "")) } }
+    }
+    afterChange()
+    val text = if (minutes == null) CalendarCorrections.notReminding(o.title) else CalendarCorrections.reminding(o.title, minutes)
+    return ScheduleReply(text, undo = {
+      undo()
+      afterChange()
+    })
   }
 
   companion object {

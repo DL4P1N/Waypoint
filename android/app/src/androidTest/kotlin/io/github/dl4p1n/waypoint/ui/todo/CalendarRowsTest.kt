@@ -94,7 +94,14 @@ class CalendarRowsTest {
         MessageBus(),
         calendarRows = schedule.observeOccurrences(today.minusDays(30), today.plusDays(15)).map { CalendarTodo.rows(it, today, zone) },
         calendarDone = { id, done -> schedule.setDone(id, done) },
-        calendar = CalendarHooks(schedule.observeMatchedItems(), { id, type -> schedule.correct(id, type) }, { id, title -> schedule.notTheSame(id, title) }),
+        calendar =
+          CalendarHooks(
+            schedule.observeMatchedItems(),
+            { id, type -> schedule.correct(id, type) },
+            { id, title -> schedule.notTheSame(id, title) },
+            remindBefore = { id, minutes -> schedule.remindBefore(id, minutes) },
+            seriesRemindBefore = { id -> schedule.seriesRemindBefore(id) },
+          ),
       )
     compose.setContent {
       WaypointTheme {
@@ -167,5 +174,39 @@ class CalendarRowsTest {
     waitFor("Paper 2 and the calendar event show on their own now.")
     compose.waitUntil(5_000) { count("Paper 2") == 2 }
     assertTrue(runBlocking { schedule.observeMatchedItems().first() }.isEmpty())
+  }
+
+  @Test
+  fun a_calendar_appointment_row_says_appointment() {
+    runBlocking { schedule.addLink("https://calendar.example.com/made-up.ics") }
+    runBlocking { schedule.correct(-rowId("trash"), EventType.Appointment) }
+    show()
+    waitFor("Trash pickup")
+    compose.onNodeWithText("Appointment").assertExists()
+  }
+
+  @Test
+  fun remind_me_before_saves_for_the_series_with_undo_and_offers_no_reminder_after() {
+    runBlocking { schedule.addLink("https://calendar.example.com/made-up.ics") }
+    show()
+    waitFor("Trash pickup")
+
+    compose.onNodeWithTag(TodoTags.menu(rowId("trash"))).performClick()
+    compose.onNodeWithTag(TodoTags.REMIND_BEFORE).performClick()
+    compose.onNodeWithText("15 minutes").assertExists()
+    compose.onNodeWithText("The evening before").assertExists()
+    compose.onNodeWithTag(TodoTags.NO_REMINDER).assertDoesNotExist()
+    compose.onNodeWithTag(TodoTags.remind(60)).performClick()
+    waitFor("Waypoint reminds you 1 hour before every 'Trash pickup'.")
+    compose.onNodeWithText("Undo").assertExists()
+    assertEquals(60, runBlocking { schedule.seriesRemindBefore(-rowId("trash")) })
+
+    compose.onNodeWithTag(TodoTags.menu(rowId("trash"))).performClick()
+    compose.onNodeWithTag(TodoTags.REMIND_BEFORE).performClick()
+    compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag(TodoTags.NO_REMINDER)).fetchSemanticsNodes().isNotEmpty() }
+    compose.onNodeWithTag(TodoTags.NO_REMINDER).performClick()
+    waitFor("No reminders for every 'Trash pickup' now.")
+    compose.onNodeWithText("Undo").performClick()
+    compose.waitUntil(5_000) { runBlocking { schedule.seriesRemindBefore(-rowId("trash")) } == 60 }
   }
 }

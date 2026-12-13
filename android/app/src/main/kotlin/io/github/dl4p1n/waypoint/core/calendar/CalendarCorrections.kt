@@ -75,6 +75,31 @@ object CalendarCorrections {
 
   fun showsAgain(title: String) = "$title shows again."
 
+  // Remind me before (plan 2.7), for a whole series.
+
+  const val REMIND_BEFORE = "Remind me before"
+  const val NO_REMINDER = "No reminder"
+
+  /** A rule's remind_before for 7:00 PM the evening before. */
+  const val EVENING_BEFORE = -1
+
+  /** The choices, in minutes, in the order the menu lists them. */
+  val REMIND_CHOICES = listOf(15, 60, EVENING_BEFORE)
+
+  fun remindChoice(minutes: Int): String =
+    when (minutes) {
+      EVENING_BEFORE -> "The evening before"
+      60 -> "1 hour"
+      else -> "$minutes minutes"
+    }
+
+  /** "Waypoint reminds you 1 hour before every 'Book club'." */
+  fun reminding(title: String, minutes: Int): String =
+    if (minutes == EVENING_BEFORE) "Waypoint reminds you the evening before every '$title'."
+    else "Waypoint reminds you ${remindChoice(minutes)} before every '$title'."
+
+  fun notReminding(title: String) = "No reminders for every '$title' now."
+
   // Settings, Schedule.
 
   const val USUALLY = "Usually"

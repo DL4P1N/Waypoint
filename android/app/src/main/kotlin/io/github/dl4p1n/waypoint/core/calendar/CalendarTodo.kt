@@ -52,6 +52,7 @@ object CalendarTodo {
       dueTime = start?.toLocalTime(),
       endTime = end?.takeIf { start != null && it.isAfter(start) && it.toLocalDate() == date }?.toLocalTime(),
       done = o.done,
+      typeName = CalendarCorrections.name(o.type),
     )
   }
 

@@ -50,6 +50,8 @@ data class StoredOccurrence(
   val hidden: Boolean = false,
   /** The typed item this event shows as (plan 2.5), or null when it shows as itself. */
   val matchedItemId: Long? = null,
+  /** Remind me before from the series' rule (else its title rule), which replaces the type's own reminders. */
+  val remindBefore: Int? = null,
 ) {
   /** Shown as the typed item it matched, so To do and Week show one row. */
   val shownAsItem: Boolean get() = matchedItemId != null
@@ -62,13 +64,15 @@ data class StoredOccurrence(
 
   /**
    * This occurrence as a commitment, or null when it isn't one: all-day, or a Deadline or plain Event (plan 2.6).
-   * A work shift never gets Time to leave: the user works from home. A hidden series is never one.
+   * A work shift never gets Time to leave: the user works from home. A hidden series is never one. One shown as a
+   * typed item stays a commitment, for bedtime and the top bar, but brings no Time to leave of its own: the typed item
+   * stands in for it and has its own reminders, so one thing never alerts twice.
    */
   fun toCommitment(zone: ZoneId, calendar: CalendarInfo?): Commitment? {
     if (hidden || allDay || type !in Commitment.calendarTypes) return null
     val start = start ?: return null
     val travel = calendar?.travelMinutes ?: 0
-    val leave = calendar?.leaveAlerts == true && travel > 0 && type != EventType.Shift
+    val leave = calendar?.leaveAlerts == true && travel > 0 && type != EventType.Shift && !shownAsItem
     return Commitment(
       start = start.atZone(zone),
       end = (end ?: start).atZone(zone),

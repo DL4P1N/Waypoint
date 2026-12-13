@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +83,7 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointColors
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.ui.todo.ItemMenu
 import io.github.dl4p1n.waypoint.ui.todo.MenuLine
+import io.github.dl4p1n.waypoint.ui.todo.RemindBeforeLines
 import io.github.dl4p1n.waypoint.ui.todo.TodoTags
 import io.github.dl4p1n.waypoint.ui.todo.WhatIsThisLines
 import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
@@ -127,6 +129,10 @@ class WeekActions(
   val setDone: (StoredOccurrence, Boolean) -> Unit = { _, _ -> },
   /** What is this?: the occurrence's whole series is a type from now on, or hidden (null). */
   val correct: (StoredOccurrence, EventType?) -> Unit = { _, _ -> },
+  /** Remind me before for the occurrence's whole series (null: No reminder). */
+  val remindBefore: (StoredOccurrence, Int?) -> Unit = { _, _ -> },
+  /** The series' own Remind me before, so No reminder shows only when there is one. */
+  val seriesRemindBefore: suspend (StoredOccurrence) -> Int? = { null },
   val editEntry: (Long) -> Unit = {},
   val showUndated: () -> Unit = {},
 )
@@ -168,6 +174,8 @@ fun WeekScreen() {
         itemMenu = { item, trigger -> ItemMenu(item, todo, onEdit = { nav?.open(Edit(it.id)) }, trigger = trigger) },
         setDone = week::setDone,
         correct = { occurrence, type -> todo.correct(occurrence.id, type) },
+        remindBefore = { occurrence, minutes -> todo.remindBefore(occurrence.id, minutes) },
+        seriesRemindBefore = { occurrence -> todo.seriesRemindBefore(occurrence.id) },
         editEntry = { nav?.open(ScheduleEntryKey(it)) },
         showUndated = { nav?.goTo(Route.Todo) },
       ),
@@ -440,10 +448,13 @@ private fun WithMenu(item: Item?, occurrence: StoredOccurrence?, entryId: Long?,
 private fun CalendarMenu(occurrence: StoredOccurrence, actions: WeekActions, content: @Composable (open: () -> Unit) -> Unit) {
   var open by remember { mutableStateOf(false) }
   var types by remember { mutableStateOf(false) }
+  var remind by remember { mutableStateOf(false) }
   val close = {
     open = false
     types = false
+    remind = false
   }
+  val current by produceState<Int?>(null, remind) { value = if (remind) actions.seriesRemindBefore(occurrence) else null }
   Box {
     content { open = true }
     WaypointMenu(expanded = open, onDismissRequest = close) {
@@ -454,6 +465,13 @@ private fun CalendarMenu(occurrence: StoredOccurrence, actions: WeekActions, con
         }
         return@WaypointMenu
       }
+      if (remind) {
+        RemindBeforeLines(current) { minutes ->
+          close()
+          actions.remindBefore(occurrence, minutes)
+        }
+        return@WaypointMenu
+      }
       if (occurrence.type != EventType.Class && occurrence.type != EventType.Shift) {
         WaypointMenuItem(if (occurrence.done) "Reopen" else "Mark done", onClick = {
           close()
@@ -461,6 +479,7 @@ private fun CalendarMenu(occurrence: StoredOccurrence, actions: WeekActions, con
         })
       }
       MenuLine(CalendarCorrections.WHAT_IS_THIS, submenu = true, modifier = Modifier.testTag(TodoTags.WHAT_IS_THIS)) { types = true }
+      MenuLine(CalendarCorrections.REMIND_BEFORE, submenu = true, modifier = Modifier.testTag(TodoTags.REMIND_BEFORE)) { remind = true }
     }
   }
 }

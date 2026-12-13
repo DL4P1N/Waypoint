@@ -98,6 +98,11 @@ object TodoTags {
   const val WHAT_IS_THIS = "calendar-what-is-this"
   const val HIDE_SERIES = "calendar-hide-series"
   const val NOT_THE_SAME = "calendar-not-the-same"
+  const val REMIND_BEFORE = "calendar-remind-before"
+  const val NO_REMINDER = "calendar-no-reminder"
+
+  /** A Remind me before choice, by its minutes (-1 for the evening before). */
+  fun remind(minutes: Int) = "calendar-remind-$minutes"
 
   /** A type in What is this?. */
   fun type(type: io.github.dl4p1n.waypoint.core.calendar.EventType) = "calendar-type-${type.name}"
