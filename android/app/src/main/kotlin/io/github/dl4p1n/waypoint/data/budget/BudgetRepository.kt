@@ -25,6 +25,8 @@ import io.github.dl4p1n.waypoint.core.budget.OpenItemRow
 import io.github.dl4p1n.waypoint.core.budget.OtherIncomeRow
 import io.github.dl4p1n.waypoint.core.budget.PayCalendarRow
 import io.github.dl4p1n.waypoint.core.budget.PayDepositRow
+import io.github.dl4p1n.waypoint.core.budget.RepaymentRow
+import io.github.dl4p1n.waypoint.core.budget.RepaymentShareRow
 import io.github.dl4p1n.waypoint.core.budget.ScheduleRow
 import io.github.dl4p1n.waypoint.core.budget.WaitRow
 import io.github.dl4p1n.waypoint.core.budget.WorkDateRow
@@ -79,6 +81,8 @@ class BudgetRepository(
       netWorthSnapshots = dao.allNetWorthSnapshots().map { NetWorthSnapshotRow(it.day, it.assetsCents, it.owedCents, it.parts) },
       brokerageDeposits = dao.allBrokerageDeposits().map { BrokerageDepositRow(it.id, it.receivedOn, it.cents, it.messageId) },
       importMatches = dao.allImportMatchs().mapNotNull { row -> row.itemUid?.let { ImportMatchRow(row.importKey, it, row.typed, row.backfilled) } },
+      repayments = dao.allRepayments().map { RepaymentRow(it.importKey, it.payer, it.cents, it.note, it.receivedOn, it.status, it.rest, it.id) },
+      repaymentShares = dao.allRepaymentShares().mapNotNull { row -> row.itemUid?.let { RepaymentShareRow(row.repaymentKey, it, row.cents, row.id) } },
       workHours = evening.weekly().map { WorkHourRow(it.day, it.startTime, it.endTime) },
       workDates = evening.dates().map { WorkDateRow(it.workDate, it.startTime, it.endTime) },
       preferences = dao.preferences().filter { it.uid.startsWith(PREF) }.associate { it.uid.removePrefix(PREF) to it.value },
@@ -111,9 +115,10 @@ class BudgetRepository(
    * Imports bank files picked on the phone, as the PC's Import card or bank CSV does: each file is read and applied in
    * turn, one that can't be read is said and doesn't stop the others, and the reply is the PC's. [files] holds each
    * file's text, or why it couldn't be opened. All of it is one write, read with the bank profiles the PC sent (or its
-   * built-in ones). Call it off the main thread: a large file takes a while to read.
+   * built-in ones). Call it off the main thread: a large file takes a while to read. [ImportDone.questions] says how
+   * many payments from the payment app now wait to be asked about.
    */
-  suspend fun importStatements(files: List<StatementFile>): String {
+  suspend fun importStatements(files: List<StatementFile>): ImportDone {
     val bank = profiles.first()
     return db.withTransaction {
       val at = now.now()
@@ -137,7 +142,7 @@ class BudgetRepository(
         engine.writes.toList()
       }
       writes.forEach { apply(it) }
-      ImportReply.describe(results, problems)
+      ImportDone(ImportReply.describe(results, problems), results.sumOf { it.questions })
     }
   }
 
@@ -219,6 +224,18 @@ class BudgetRepository(
           dao.updatePayDeposit(existing.copy(receivedOn = row.receivedOn, cents = row.cents, typedKey = row.typedKey))
         }
       }
+      is BudgetWrite.AddRepayment -> write.row.let { row ->
+        if (dao.repaymentByKey(row.importKey) == null) {
+          dao.insertRepayment(RepaymentEntity(importKey = row.importKey, payer = row.payer, cents = row.cents, note = row.note, receivedOn = row.receivedOn, status = row.status, rest = row.rest))
+        }
+      }
+      is BudgetWrite.AddRepaymentShare -> {
+        val existing = dao.sharesOf(write.repaymentKey).firstOrNull { it.itemUid == write.itemUid }
+        if (existing == null) dao.insertRepaymentShare(RepaymentShareEntity(repaymentKey = write.repaymentKey, itemUid = write.itemUid, cents = write.cents))
+        else dao.updateRepaymentShare(existing.copy(cents = existing.cents + write.cents))
+      }
+      is BudgetWrite.SetRepaymentAnswer -> dao.repaymentByKey(write.repaymentKey)?.let { dao.updateRepayment(it.copy(status = write.status, rest = write.rest)) }
+      is BudgetWrite.DeleteRepaymentShares -> dao.sharesOf(write.repaymentKey).forEach { dao.deleteRepaymentShare(it) }
       is BudgetWrite.AddCreditScore ->
         dao.insertCreditScore(CreditScoreEntity(onDate = write.onDate.toString(), score = write.score, source = write.source, note = write.note, addedAt = write.addedAt))
     }
@@ -256,6 +273,9 @@ class BudgetRepository(
   private suspend fun expense(id: Long): ExpenseEntity? = dao.allExpenses().firstOrNull { it.id == id }
 
   private suspend fun schedule(id: Long): ScheduleEntity? = dao.allSchedules().firstOrNull { it.id == id }
+
+  /** What importing bank files said, and how many payments it brought to ask about. */
+  data class ImportDone(val reply: String, val questions: Int)
 
   /** A bank file the user picked: its text, or why it couldn't be opened. */
   data class StatementFile(val text: String?, val problem: String? = null)

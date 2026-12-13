@@ -87,6 +87,18 @@ sealed interface BudgetWrite {
   data class RecordDeposit(val row: PayDepositRow) : BudgetWrite
 
   data class AddCreditScore(val onDate: LocalDate, val score: Int, val source: String?, val note: String?, val addedAt: String) : BudgetWrite
+
+  /** Payment app money to ask about. Kept only when no row has its key yet (INSERT OR IGNORE). */
+  data class AddRepayment(val row: RepaymentRow) : BudgetWrite
+
+  /** A share of a payment for one purchase, added to the share it already has for that purchase, or a new one. */
+  data class AddRepaymentShare(val repaymentKey: String, val itemUid: String, val cents: Long) : BudgetWrite
+
+  /** What a payment was: its status and what the rest was. */
+  data class SetRepaymentAnswer(val repaymentKey: String, val status: String, val rest: String?) : BudgetWrite
+
+  /** Every share of a payment, taken back with its answer. */
+  data class DeleteRepaymentShares(val repaymentKey: String) : BudgetWrite
 }
 
 /** A change's reply and the writes that make it. A question back has no writes. */
@@ -161,6 +173,122 @@ class BudgetOps(private val data: BudgetData, private val today: LocalDate, priv
     return OpResult(OpReply("Marked ${money(cents)} repaid on ${MerchantName.clean(purchase.title)}"), listOf(BudgetWrite.SetReimbursed(id, repaid)))
   }
 
+  // ---- Payment app money ----
+
+  /**
+   * Paid me back for what I bought, with a share for each purchase (by its id), as the Budget page confirms them
+   * (SharePayment). Shares can't come to more than the payment, nor one to more than what's left on its purchase. When
+   * money is left over, [rest] says what it was (income or moved); the Budget page has to say, and a pick on a card can
+   * leave it to be asked next.
+   */
+  fun sharePayment(key: String, shares: List<Pair<Long, Long>>, rest: String?, requireRest: Boolean = true): OpResult {
+    require(rest == null || rest == PaymentAppAnswers.INCOME || rest == PaymentAppAnswers.MOVED) { "The rest can only be ${PaymentAppAnswers.INCOME} or ${PaymentAppAnswers.MOVED}." }
+    val repayment = book.repayment(key)?.takeIf { it.isWaiting } ?: return OpResult(PaymentAppAnswers.ALREADY_ANSWERED)
+    val asked = LinkedHashMap<Long, Long>()
+    for ((item, cents) in shares) if (cents > 0) asked[item] = (asked[item] ?: 0) + cents
+    if (asked.isEmpty()) return OpResult("Pick at least one purchase, with a share above \$0.00.", true)
+    if (asked.values.sum() > repayment.leftCents) return OpResult(PaymentAppAnswers.tooMuch(repayment), true)
+
+    val open = book.openPurchases(LocalDate.MIN, LocalDate.MAX).associateBy { it.row.id }
+    for ((item, cents) in asked) {
+      val row = open[item] ?: return OpResult("Couldn't find that purchase")
+      if (cents > row.leftCents) return OpResult("That's more than is left to pay back on ${MerchantName.clean(row.row.title)} (${money(row.leftCents)}).", true)
+    }
+    val leftAfter = repayment.leftCents - asked.values.sum()
+    if (leftAfter > 0 && rest == null && requireRest) return OpResult(PaymentAppAnswers.SAY_THE_REST, true)
+
+    val writes = ArrayList<BudgetWrite>()
+    val after = ArrayList(repayment.shares)
+    for ((item, cents) in asked) {
+      val row = open.getValue(item).row
+      writes += BudgetWrite.AddRepaymentShare(key, row.uid, cents)
+      val index = after.indexOfFirst { it.itemUid == row.uid }
+      if (index >= 0) after[index] = after[index].copy(cents = after[index].cents + cents) else after += RepaymentShare(row.id, row.title, cents, row.uid)
+    }
+    val keptRest = if (leftAfter > 0 && rest != null) rest else null
+    writes += BudgetWrite.SetRepaymentAnswer(key, PaymentAppAnswers.PAID_BACK, keptRest)
+    return OpResult(OpReply(PaymentAppAnswers.paidBackReply(repayment.copy(answer = PaymentAppAnswers.PAID_BACK, shares = after, rest = keptRest))), writes)
+  }
+
+  /** Money I earned or was given, for one exact payment, or for the rest of one partly paid back. */
+  fun countRepaymentAsIncome(key: String): OpResult = answerRepayment(key, PaymentAppAnswers.INCOME)
+
+  /** Moved my own money, for one exact payment, or for the rest of one partly paid back. */
+  fun clearRepayment(key: String): OpResult = answerRepayment(key, PaymentAppAnswers.MOVED)
+
+  /** Only a payment still waiting is answered, so one answered meanwhile keeps its answer. */
+  private fun answerRepayment(key: String, answer: String): OpResult {
+    val repayment = book.repayment(key)?.takeIf { it.isWaiting } ?: return OpResult(PaymentAppAnswers.ALREADY_ANSWERED)
+    // Partly paid back, it's the rest that's answered; otherwise the whole payment.
+    val after = if (repayment.answer == PaymentAppAnswers.PAID_BACK) repayment.copy(rest = answer) else repayment.copy(answer = answer, rest = null)
+    val reply = when {
+      after.answer == PaymentAppAnswers.PAID_BACK -> PaymentAppAnswers.paidBackReply(after)
+      answer == PaymentAppAnswers.INCOME -> PaymentAppAnswers.countsAsIncome(after)
+      else -> PaymentAppAnswers.notCounted(after)
+    }
+    return OpResult(OpReply(reply), listOf(BudgetWrite.SetRepaymentAnswer(key, after.answer, after.rest)))
+  }
+
+  /** Takes an answer back, so the payment is asked about again. Every share comes off its purchase with it. */
+  fun reopenRepayment(key: String): OpResult {
+    val repayment = book.repayment(key)
+    if (repayment == null || (repayment.answer == PaymentAppAnswers.WAITING && repayment.sharedCents == 0L)) return OpResult(PaymentAppAnswers.ALREADY_WAITING)
+    return OpResult(
+      OpReply(PaymentAppAnswers.askedAgain(repayment)),
+      listOf(BudgetWrite.DeleteRepaymentShares(key), BudgetWrite.SetRepaymentAnswer(key, PaymentAppAnswers.WAITING, null)),
+    )
+  }
+
+  /** One purchase picked: it gets what's left of the payment, up to what's left on it (MatchRepaymentTo). */
+  fun matchRepaymentTo(key: String, itemId: Long): OpResult {
+    val repayment = book.waitingRepayments().firstOrNull { it.key == key } ?: return OpResult(PaymentAppAnswers.ALREADY_ANSWERED)
+    val match = book.openPurchases(LocalDate.MIN, LocalDate.MAX).firstOrNull { it.row.id == itemId } ?: return OpResult("Couldn't find that purchase")
+    return sharePayment(key, PaymentAppAnswers.split(repayment.leftCents, listOf(match.row.id to match.leftCents)), null, requireRest = false)
+  }
+
+  /**
+   * Purchases named in what was typed, each split from the next by "and", a comma, or the like (the PC's MatchNamed).
+   * Each name finds its own purchase, and the money is shared out over them in the order named.
+   */
+  fun matchRepaymentNamed(key: String, purchase: String?): OpResult {
+    val repayment = book.waitingRepayments().firstOrNull { it.key == key } ?: return OpResult(PaymentAppAnswers.ALREADY_ANSWERED)
+    if (purchase.isNullOrBlank()) return OpResult("Which purchases was ${repayment.payer}'s ${money(repayment.cents)} for?", true)
+    val names = purchase.split(*NAME_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() }
+    val recent = book.openPurchases(today.minusDays(TYPED_MATCH_LOOK_BACK_DAYS), today)
+    val picked = ArrayList<BudgetBook.OpenPurchase>()
+    for (name in names.ifEmpty { listOf(purchase) }) {
+      // A purchase whose name holds what was typed beats one whose name is only inside it. Then one the money fits
+      // inside comes first, then the newest, which is the order they're read in. One already picked is skipped.
+      val named = squash(name)
+      val match = recent.filter { row -> picked.none { it.row.id == row.row.id } }
+        .map { it to nameFit(it.row.title, named) }
+        .filter { it.second > 0 }
+        .sortedWith(compareByDescending<Pair<BudgetBook.OpenPurchase, Int>> { it.second }.thenByDescending { it.first.leftCents >= repayment.leftCents })
+        .firstOrNull()?.first
+        ?: return OpResult("Couldn't find a recent ${name.trim()} purchase. ${describeCandidates(repayment)}")
+      picked += match
+    }
+    return sharePayment(key, PaymentAppAnswers.split(repayment.leftCents, picked.map { it.row.id to it.leftCents }), null, requireRest = false)
+  }
+
+  /** The purchases it could be for, so a name that didn't match can be typed again or picked. */
+  private fun describeCandidates(repayment: PaymentAppRepayment): String {
+    val candidates = book.repaymentCandidates(repayment, MAX_CARD_CANDIDATES)
+    return if (candidates.isEmpty()) "There are no unrepaid purchases from the few weeks before it."
+    else "Recent ones: ${candidates.joinToString("; ") { PaymentAppAnswers.describe(it) }}."
+  }
+
+  /** 2 when the purchase's name holds what was typed, 1 when the typed words hold its whole name, 0 when neither. */
+  private fun nameFit(title: String, named: String): Int {
+    if (named.isEmpty()) return 0
+    val shown = listOf(squash(title), squash(MerchantName.clean(title))).filter { it.isNotEmpty() }
+    if (shown.any { it.contains(named) }) return 2
+    return if (shown.any { it.length >= MIN_WHOLE_NAME && named.contains(it) }) 1 else 0
+  }
+
+  /** Letters only, in lower case. */
+  private fun squash(text: String): String = text.filter { it.isLetter() }.lowercase()
+
   // ---- Categories ----
 
   /** A new category. A cap is optional, and a weekly one keeps its monthly amount. */
@@ -229,6 +357,14 @@ class BudgetOps(private val data: BudgetData, private val today: LocalDate, priv
     !newAccount -> setBalance(account!!, cents)
     name.isEmpty() -> OpResult("What's the account called?", true)
     else -> addAccount(name, kind ?: AccountKind.Checking, cents)
+  }
+
+  /** The Budget page's Set a card limit, for one card (SetCardLimit with ApplyBudgetOp's SetLimit). */
+  fun setCardLimit(card: String?, cents: Long?): OpResult {
+    if (card.isNullOrBlank()) return OpResult("Which card?", true)
+    if (cents == null || cents <= 0) return OpResult("What's the card's limit?", true)
+    val account = findAccount(card) ?: return OpResult("Couldn't update $card")
+    return OpResult(OpReply("${account.name} limit is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(account.copy(limitCents = cents))))
   }
 
   // ---- Income and the wait list ----
@@ -508,6 +644,21 @@ class BudgetOps(private val data: BudgetData, private val today: LocalDate, priv
     const val LOWEST_SCORE = 300
     const val HIGHEST_SCORE = 850
     const val MAX_GOAL_CENTS = 100_000_000L
+
+    /** How far back a typed purchase name is looked for. */
+    const val TYPED_MATCH_LOOK_BACK_DAYS = 60L
+
+    /** A card has room for three purchases beside the other two answers. */
+    const val MAX_CARD_CANDIDATES = 3
+
+    /** A whole merchant name found inside what was typed has to be this long, so "Deli" counts but "Ax" doesn't. */
+    private const val MIN_WHOLE_NAME = 4
+
+    /** Words between purchase names typed together, as in "lunch and groceries" or "Deli, Pizza". */
+    private val NAME_SEPARATORS = arrayOf(" and ", ",", "&", "+", ";", " plus ")
+
+    /** Said when Set a card limit is picked with no card yet. */
+    const val NO_CARDS_FOR_LIMIT = "Add a credit card with Set a balance first, then set its limit."
 
     /** The PC's Wait list choice words. */
     const val BOUGHT = "bought"

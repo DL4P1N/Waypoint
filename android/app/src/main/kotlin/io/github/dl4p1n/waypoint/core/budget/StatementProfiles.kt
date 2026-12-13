@@ -34,6 +34,10 @@ data class StatementProfiles(
   val brokerageCheckingDescriptors: List<String>,
   val paymentAppName: String,
   val paymentAppCheckingDescriptors: List<String>,
+  /** The columns of the payment app's own export, by what they hold. A file with all of them is the app's. */
+  val paymentAppColumns: PaymentAppColumns = PaymentAppColumns(),
+  /** What the export's status column says for money that really arrived (case ignored). Empty counts every row. */
+  val paymentAppDoneStatuses: List<String> = listOf("Complete"),
 ) {
   val card: CardStatementProfile get() = cards[0]
   val rewardsCard: CardStatementProfile get() = cards[1]
@@ -53,6 +57,12 @@ data class StatementProfiles(
 
   /** Whether a checking row starts as the payment app's. */
   fun paymentAppStarts(description: String): Boolean = paymentAppCheckingDescriptors.any { description.startsWith(it, ignoreCase = true) }
+
+  /** A payment sent through the payment app, which counts as spending (CheckingImport.IsPaymentAppPayment). */
+  fun isPaymentAppPayment(description: String): Boolean = paymentAppStarts(description) && description.contains("PAYMENT", ignoreCase = true)
+
+  /** Money that came into checking from the payment app. It's asked about, never assumed to be a repayment. */
+  fun isPaymentAppMoney(description: String, cents: Long): Boolean = cents > 0 && paymentAppStarts(description)
 
   /** Whether a checking row is money moved to the brokerage. */
   fun isBrokerageDeposit(description: String): Boolean = brokerageCheckingDescriptors.any { description.contains(it, ignoreCase = true) }

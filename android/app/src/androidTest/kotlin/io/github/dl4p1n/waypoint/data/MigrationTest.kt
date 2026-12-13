@@ -16,10 +16,30 @@ class MigrationTest {
 
   @Test
   fun every_version_upgrades_to_the_latest() {
+    val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context
+    val exported = context.assets.list(WaypointDatabase::class.java.canonicalName!!).orEmpty().toSet()
     for (version in 1 until WaypointDatabase.VERSION) {
+      // A version another branch numbered (13, until the merge) has no schema here; its own migration covers it.
+      if ("$version.json" !in exported) continue
       migrations.createDatabase("from-$version.db", version).close()
       migrations.runMigrationsAndValidate("from-$version.db", WaypointDatabase.VERSION, true, *Migrations.ALL).close()
     }
+  }
+
+  @Test
+  fun version_14_adds_payment_app_money_from_12_and_keeps_purchases() {
+    migrations.createDatabase("payments.db", 12).apply {
+      execSQL("INSERT INTO expenses (title, amount_cents, one_off, reimbursed_cents, created_at, canceled) VALUES ('Made up diner', 3000, 0, 0, '2026-12-07T12:00:00', 0)")
+      close()
+    }
+    val db = migrations.runMigrationsAndValidate("payments.db", WaypointDatabase.VERSION, true, *Migrations.ALL)
+    db.execSQL("INSERT INTO repayments (import_key, payer, cents, received_on) VALUES ('app|1', 'Alex Rivera', 4000, '2026-12-07')")
+    db.query("SELECT status FROM repayments").use { it.moveToFirst(); assertEquals("pending", it.getString(0)) }
+    db.query("SELECT COUNT(*) FROM expenses").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+    // Run again, as it would from 13, nothing changes and nothing fails.
+    Migrations.PAYMENT_APP_MONEY_FROM_13.migrate(db)
+    db.query("SELECT COUNT(*) FROM repayments").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+    db.close()
   }
 
   @Test

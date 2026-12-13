@@ -120,6 +120,9 @@ class BudgetViewModel(private val repo: BudgetRepository, found: Long? = null) :
   /** A question that changes nothing. */
   suspend fun <T> ask(question: BudgetOps.() -> T): T = repo.ask(question)
 
+  /** Says something in the bar, such as why a form can't open yet. */
+  fun say(text: String) = show(text)
+
   /** A form closed after saving: its reply, and for a purchase just added, Undo to take it back. */
   fun formDone(reply: OpReply?) {
     val added = reply?.itemId
@@ -153,15 +156,21 @@ class BudgetViewModel(private val repo: BudgetRepository, found: Long? = null) :
 
   /**
    * Bank files picked from the + menu, as the PC's Import card or bank CSV: read off the main thread, imported, and
-   * what came of it said in the bar. When purchases were added, Purchases shows them, as the PC does.
+   * what came of it said in the bar. When it brought payment app money to ask about, Overview shows the questions;
+   * otherwise, when purchases were added, Purchases shows them, as the PC does.
    */
   fun importFiles(uris: List<Uri>, resolver: ContentResolver) {
     if (uris.isEmpty()) return
     show(if (uris.size == 1) "Reading the file" else "Reading ${uris.size} files")
     viewModelScope.launch {
       val files = withContext(Dispatchers.IO) { uris.map { read(it, resolver) } }
-      val reply = withContext(Dispatchers.Default) { repo.importStatements(files) }
-      ui.update { it.copy(bar = BudgetBar(reply), section = if (reply.startsWith("Added ")) BudgetSection.Purchases else it.section) }
+      val done = withContext(Dispatchers.Default) { repo.importStatements(files) }
+      val section = when {
+        done.questions > 0 -> BudgetSection.Overview
+        done.reply.startsWith("Added ") -> BudgetSection.Purchases
+        else -> null
+      }
+      ui.update { it.copy(bar = BudgetBar(done.reply), section = section ?: it.section) }
     }
   }
 

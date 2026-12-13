@@ -205,3 +205,33 @@ data class ImportMatchEntity(
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
 ) : Synced
+
+/**
+ * Payment app money that came in, and what the person said it was (the PC's repayments). import_key is the PC's
+ * message_id, made the same way on every device, so the same money read on both asks once. status is pending,
+ * repaid, income or moved; rest is what money left after the shares was.
+ */
+@Entity(tableName = "repayments", indices = [Index(value = ["uid"], unique = true), Index(value = ["import_key"], unique = true)])
+data class RepaymentEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  @ColumnInfo(name = "import_key") val importKey: String,
+  val payer: String,
+  val cents: Long,
+  val note: String? = null,
+  @ColumnInfo(name = "received_on") val receivedOn: String,
+  @ColumnInfo(defaultValue = "'pending'") val status: String = "pending",
+  val rest: String? = null,
+  @ColumnInfo(defaultValue = "''") override val uid: String = "",
+  @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
+) : Synced
+
+/** Part of a payment that paid back one purchase. item_uid is that purchase's uid (in expenses here, so the uid itself is kept). */
+@Entity(tableName = "repayment_shares", indices = [Index(value = ["uid"], unique = true), Index(value = ["repayment_key"])])
+data class RepaymentShareEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  @ColumnInfo(name = "repayment_key") val repaymentKey: String,
+  @ColumnInfo(name = "item_uid") val itemUid: String? = null,
+  val cents: Long,
+  @ColumnInfo(defaultValue = "''") override val uid: String = "",
+  @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
+) : Synced

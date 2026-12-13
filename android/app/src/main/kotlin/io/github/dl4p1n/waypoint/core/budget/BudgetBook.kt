@@ -27,6 +27,12 @@ import kotlinx.serialization.json.long
 internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId, private val now: LocalDateTime?) {
   private val expensesByUid = data.expenses.filter { it.uid.isNotEmpty() }.associateBy { it.uid }
   private val matchesByKey = data.importMatches.groupBy { it.importKey }
+  private val repaymentsByKey = data.repayments.associateBy { it.importKey }
+
+  /** Shares of payment app money answered as paid back, by purchase uid. A share whose payment isn't repaid doesn't count. */
+  private val sharedByItem: Map<String, Long> = data.repaymentShares
+    .filter { repaymentsByKey[it.repaymentKey]?.status == PaymentAppAnswers.PAID_BACK }
+    .groupBy { it.itemUid }.mapValues { (_, shares) -> shares.sumOf { it.cents } }
 
   // ---- Categories and accounts ----
 
@@ -76,6 +82,15 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
     return matchesByKey[key].orEmpty().none { !it.typed }
   }
 
+  /**
+   * A purchase's repaid part (RepaidSql): what was recorded on it, plus shares of payment app money that paid it back,
+   * never past what's left of the charge. Worked out each time, so a changed answer never counts money twice.
+   */
+  fun repaid(row: ExpenseRow): Long {
+    val shared = sharedByItem[row.uid] ?: 0L
+    return row.reimbursedCents + minOf(maxOf((row.amountCents ?: 0L) - row.reimbursedCents, 0L), shared)
+  }
+
   /** The purchases in a date range, oldest first or newest first (ReadSpending). */
   fun spending(from: LocalDate, through: LocalDate, newestFirst: Boolean = false): List<SpendingRow> {
     val rows = data.expenses.mapNotNull { row ->
@@ -95,7 +110,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
         row.amountCents!!,
         if (row.category == BudgetMath.UNCATEGORIZED) BudgetMath.UNCATEGORIZED_LABEL else row.category ?: BudgetMath.DEFAULT_CATEGORY,
         row.oneOff,
-        row.reimbursedCents,
+        repaid(row),
         source,
         if (source == SpendingRow.TYPED_SOURCE && written != null && written.toLocalDate() == date) written.toLocalTime() else null,
         row.id,
@@ -108,7 +123,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
   private fun spentCents(from: LocalDate, through: LocalDate): Long = data.expenses.sumOf { row ->
     val day = spendDay(row)
     if (day == null || row.canceled || row.oneOff || row.amountCents == null || day < from || day > through || !counted(row)) 0L
-    else row.amountCents - row.reimbursedCents
+    else row.amountCents - repaid(row)
   }
 
   // ---- Safe to spend ----
@@ -372,8 +387,74 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
   private fun settledWaits(): List<SettledWait> = data.waitList.filter { it.decision != null }.sortedBy { it.addedAt }
     .map { SettledWait(it.description, it.priceCents, BudgetText.wallTime(it.addedAt, zone)!!, it.decision!!) }
 
-  private fun otherIncome(year: Int): List<OtherIncome> = data.otherIncome.filter { it.receivedOn.take(4) == year.toString() }.sortedBy { it.receivedOn }
-    .map { OtherIncome(LocalDate.parse(it.receivedOn.take(10)), it.source, it.amountCents) }
+  /** Other income in a year, with payment app money answered as earned or given (the PC's GetOtherIncome with MoneyIncomeSql). */
+  private fun otherIncome(year: Int): List<OtherIncome> {
+    val typed = data.otherIncome.filter { it.receivedOn.take(4) == year.toString() }.sortedBy { it.receivedOn }
+      .map { OtherIncome(LocalDate.parse(it.receivedOn.take(10)), it.source, it.amountCents) }
+    return (typed + moneyIncome().filter { it.date.year == year }).sortedBy { it.date }
+  }
+
+  /** Payment app money that counts as income: whole payments earned or given, and the rest of ones partly paid back. */
+  private fun moneyIncome(): List<OtherIncome> = data.repayments.sortedBy { it.id }.mapNotNull { row ->
+    val day = BudgetText.date(row.receivedOn) ?: return@mapNotNull null
+    val shared = data.repaymentShares.filter { it.repaymentKey == row.importKey }.sumOf { it.cents }
+    when {
+      row.status == PaymentAppAnswers.INCOME -> OtherIncome(day, row.payer, row.cents)
+      row.status == PaymentAppAnswers.PAID_BACK && row.rest == PaymentAppAnswers.INCOME && row.cents > shared -> OtherIncome(day, row.payer, row.cents - shared)
+      else -> null
+    }
+  }
+
+  /** The year's other income, for the payment app vectors. */
+  internal fun otherIncomeFor(year: Int): List<OtherIncome> = otherIncome(year)
+
+  // ---- Payment app money ----
+
+  /** A payment with its shares, in the order they were kept, each with its purchase's name when it's still there. */
+  fun repayment(row: RepaymentRow): PaymentAppRepayment {
+    val shares = data.repaymentShares.filter { it.repaymentKey == row.importKey }.sortedBy { it.id }.map { share ->
+      val item = expensesByUid[share.itemUid]
+      RepaymentShare(item?.id ?: 0, item?.title, share.cents, share.itemUid)
+    }
+    return PaymentAppRepayment(row.importKey, row.payer, row.cents, row.note, BudgetText.date(row.receivedOn) ?: LocalDate.MIN, row.status, shares, row.rest)
+  }
+
+  fun repayment(key: String): PaymentAppRepayment? = repaymentsByKey[key]?.let(::repayment)
+
+  /** Waiting payments, oldest first, so they're answered in the order they came. One paid back in part waits for the rest. */
+  fun waitingRepayments(): List<PaymentAppRepayment> =
+    data.repayments.sortedWith(compareBy<RepaymentRow> { it.receivedOn }.thenBy { it.id }).map(::repayment).filter { it.isWaiting }
+
+  /** Answered ones from the last few weeks, newest first, so an answer can be changed. */
+  fun answeredRepayments(today: LocalDate): List<PaymentAppRepayment> {
+    val from = today.minusDays(ANSWERED_SHOWN_DAYS).toString()
+    return data.repayments.filter { it.receivedOn >= from }.sortedWith(compareByDescending<RepaymentRow> { it.receivedOn }.thenByDescending { it.id })
+      .map(::repayment).filter { !it.isWaiting }
+  }
+
+  /** A purchase with money still unrepaid: its row, its day, and what's left on it. */
+  data class OpenPurchase(val row: ExpenseRow, val day: LocalDate, val leftCents: Long)
+
+  /** Charges with money still unrepaid in a date range, newest first (the PC's Purchases). */
+  fun openPurchases(from: LocalDate, through: LocalDate): List<OpenPurchase> = data.expenses.mapNotNull { row ->
+    val amount = row.amountCents ?: return@mapNotNull null
+    val day = spendDay(row) ?: return@mapNotNull null
+    val repaid = repaid(row)
+    if (row.canceled || row.oneOff || amount <= repaid || day < from || day > through || !counted(row)) null else OpenPurchase(row, day, amount - repaid)
+  }.sortedWith(compareByDescending<OpenPurchase> { it.day }.thenByDescending { it.row.id })
+
+  /**
+   * Purchases a waiting payment could have paid back: unrepaid charges from the few weeks before it came, ones what's
+   * left of it fits inside first, newest first within that. Ones it already paid back part of aren't offered again.
+   */
+  fun repaymentCandidates(money: PaymentAppRepayment, limit: Int = CANDIDATES_SHOWN): List<RepaymentCandidate> {
+    val shared = money.shares.map { it.itemUid }.toSet()
+    return openPurchases(money.receivedOn.minusDays(REPAYMENT_LOOK_BACK_DAYS), money.receivedOn)
+      .filter { it.row.uid !in shared }
+      .sortedByDescending { it.leftCents >= money.leftCents }
+      .take(limit)
+      .map { RepaymentCandidate(it.row.id, MerchantName.clean(it.row.title), it.day, it.leftCents) }
+  }
 
   // ---- Reports ----
 
@@ -519,6 +600,15 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
     const val GOAL_START_KEY = "savings_goal_start_cents"
     const val CHECKING_KEY_PREFIX = "checking|"
     const val CREDIT_SCORES_SHOWN = 6
+
+    /** Answered payment app money stays on the Budget page this long, so an answer can be changed. */
+    const val ANSWERED_SHOWN_DAYS = 30L
+
+    /** How far back from a payment the purchases it could have paid back go. */
+    const val REPAYMENT_LOOK_BACK_DAYS = 21L
+
+    /** How many purchases a payment's question offers. */
+    const val CANDIDATES_SHOWN = 5
 
     /** How many days apart a brokerage deposit email and its checking row can be and still be one transfer. */
     const val CUSHION_MATCH_DAYS = 4

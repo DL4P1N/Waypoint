@@ -46,6 +46,8 @@ import io.github.dl4p1n.waypoint.data.budget.CreditScoreEntity
 import io.github.dl4p1n.waypoint.data.budget.NetWorthSnapshotEntity
 import io.github.dl4p1n.waypoint.data.budget.BrokerageDepositEntity
 import io.github.dl4p1n.waypoint.data.budget.ImportMatchEntity
+import io.github.dl4p1n.waypoint.data.budget.RepaymentEntity
+import io.github.dl4p1n.waypoint.data.budget.RepaymentShareEntity
 import io.github.dl4p1n.waypoint.data.budget.BudgetDao
 import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
 import io.github.dl4p1n.waypoint.data.sync.SyncClockEntity
@@ -102,6 +104,8 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
       NetWorthSnapshotEntity::class,
       BrokerageDepositEntity::class,
       ImportMatchEntity::class,
+      RepaymentEntity::class,
+      RepaymentShareEntity::class,
       SyncClockEntity::class,
       SyncRowEntity::class,
       SyncFieldEntity::class,
@@ -161,7 +165,7 @@ abstract class WaypointDatabase : RoomDatabase() {
   abstract fun budget(): BudgetDao
 
   companion object {
-    const val VERSION = 12
+    const val VERSION = 14
     const val FILE_NAME = "waypoint.db"
 
     fun open(context: Context): WaypointDatabase =

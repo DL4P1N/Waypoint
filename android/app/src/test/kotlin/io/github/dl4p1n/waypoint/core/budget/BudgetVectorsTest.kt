@@ -153,6 +153,7 @@ class BudgetVectorsTest {
     val known = setOf(
       "items", "budget_categories", "budget_accounts", "wait_list", "other_income", "checking_activity", "card_payments", "budget_schedule",
       "pay_calendar", "pay_deposits", "credit_scores", "net_worth_snapshots", "brokerage_deposits", "import_matches", "work_hours", "work_dates", "preferences", "merchant_rules",
+      "repayments", "repayment_shares",
     )
     val unknown = tables.keys - known
     assertTrue("Tables the phone test doesn't read: $unknown", unknown.isEmpty())
@@ -221,6 +222,15 @@ class BudgetVectorsTest {
       netWorthSnapshots = rows("net_worth_snapshots").map { NetWorthSnapshotRow(it.string("day")!!, it.long("assets_cents")!!, it.long("owed_cents")!!, it.string("parts")!!) },
       brokerageDeposits = rows("brokerage_deposits").map { BrokerageDepositRow(it.long("id")!!, it.string("received_on")!!, it.long("cents")!!) },
       importMatches = rows("import_matches").map { ImportMatchRow(it.string("import_key")!!, "item-${it.long("item_id")}", it.flag("typed"), it.flag("backfilled")) },
+      repayments = rows("repayments").mapIndexed { index, it ->
+        RepaymentRow(
+          it.string("message_id")!!, it.string("payer")!!, it.long("cents")!!, it.string("note"), it.string("received_on")!!, it.string("status") ?: PaymentAppAnswers.WAITING,
+          it.string("rest"), it.long("id") ?: (index + 1L),
+        )
+      },
+      repaymentShares = rows("repayment_shares").mapIndexed { index, it ->
+        RepaymentShareRow(it.string("repayment_key")!!, "item-${it.long("item_id")}", it.long("cents")!!, it.long("id") ?: (index + 1L))
+      },
       workHours = rows("work_hours").map { WorkHourRow(it.string("day")!!, it.string("start_time")!!, it.string("end_time")!!) },
       workDates = rows("work_dates").map { WorkDateRow(it.string("work_date")!!, it.string("start_time"), it.string("end_time")) },
       preferences = tables["preferences"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content }.orEmpty(),

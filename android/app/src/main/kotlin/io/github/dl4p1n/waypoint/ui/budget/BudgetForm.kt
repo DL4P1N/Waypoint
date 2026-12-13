@@ -60,7 +60,10 @@ sealed interface FormField {
   val visibleWhen: ((FormValues) -> Boolean)?
 }
 
-/** A text box with its hint inside. A [money] one must hold an amount, or nothing. */
+/**
+ * A text box with its hint inside. A [money] one must hold an amount, or nothing. A [label] goes over the box too,
+ * for a box that starts filled in, whose hint wouldn't show.
+ */
 data class TextBox(
   override val key: String,
   val hint: String,
@@ -68,6 +71,7 @@ data class TextBox(
   val money: Boolean = false,
   val number: Boolean = false,
   override val visibleWhen: ((FormValues) -> Boolean)? = null,
+  val label: String? = null,
 ) : FormField
 
 /** A row of choices, the first picked unless [selected] matches one's value. */
@@ -181,14 +185,16 @@ fun BudgetFormDialog(spec: FormSpec, today: LocalDate, onDone: (OpReply?) -> Uni
         spec.fields.filter(::shown).forEach { field ->
           when (field) {
             is NoteLine -> Note(field.text)
-            is TextBox ->
+            is TextBox -> {
+              field.label?.let { FieldLabel(it) }
               WaypointField(
                 value = texts[field.key].orEmpty(),
                 onValueChange = { texts[field.key] = it },
                 placeholder = field.hint,
                 keyboardOptions = KeyboardOptions(keyboardType = if (field.money) KeyboardType.Decimal else if (field.number) KeyboardType.Number else KeyboardType.Text),
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).semantics { contentDescription = fieldName(field.hint) }.testTag(BudgetFormTags.field(field.key)),
+                modifier = Modifier.fillMaxWidth().padding(top = if (field.label != null) 0.dp else 10.dp).semantics { contentDescription = fieldName(field.hint) }.testTag(BudgetFormTags.field(field.key)),
               )
+            }
             is ChoiceBox -> {
               FieldLabel(field.label)
               FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

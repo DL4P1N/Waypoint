@@ -2,6 +2,10 @@ package io.github.dl4p1n.waypoint.ui.budget
 
 import io.github.dl4p1n.waypoint.core.budget.AccountKind
 import io.github.dl4p1n.waypoint.core.budget.BankProfiles
+import io.github.dl4p1n.waypoint.core.budget.BudgetAccount
+import io.github.dl4p1n.waypoint.core.budget.PaymentAppAnswers
+import io.github.dl4p1n.waypoint.core.budget.PaymentAppRepayment
+import io.github.dl4p1n.waypoint.core.budget.RepaymentCandidate
 import io.github.dl4p1n.waypoint.core.budget.BudgetCategory
 import io.github.dl4p1n.waypoint.core.budget.BudgetOps
 import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
@@ -19,6 +23,7 @@ enum class AddChoice(val label: String) {
   Income("Income"),
   Wait("Waiting purchase"),
   Balance("Set a balance"),
+  Limit("Set a card limit"),
   Category("Category"),
   Cap("Set a budget"),
   Pay("Pay schedule"),
@@ -35,11 +40,13 @@ class BudgetForms(private val state: BudgetUiState, private val vm: BudgetViewMo
   private val page = state.page
   private val today = state.today
 
-  fun open(choice: AddChoice): FormSpec = when (choice) {
+  /** The form a + menu entry opens, or null when it can't open yet, such as Set a card limit with no card. */
+  fun open(choice: AddChoice): FormSpec? = when (choice) {
     AddChoice.Expense -> addExpense()
     AddChoice.Income -> addIncome()
     AddChoice.Wait -> addWait()
     AddChoice.Balance -> setBalance()
+    AddChoice.Limit -> setLimit()
     AddChoice.Category -> addCategory()
     AddChoice.Cap -> setCap(null)
     AddChoice.Pay -> paySchedule()
@@ -272,6 +279,46 @@ class BudgetForms(private val state: BudgetUiState, private val vm: BudgetViewMo
     }
   }
 
+  /** A card's credit limit, which the card's share of it is worked out from. The PC's Set a card limit is the same. Null with no card yet. */
+  fun setLimit(): FormSpec? {
+    val cards = page.currentAccounts.filter { it.kind == AccountKind.Card }
+    if (cards.isEmpty()) return null
+    return FormSpec(
+      "Set a card limit",
+      "Save",
+      listOf(
+        ChoiceBox("card", "Card", cards.map { FormChoice(limitLabel(it), it.name) }, cards[0].name),
+        TextBox("amount", "Limit, such as 2000", money = true),
+      ),
+    ) { values -> vm.submit { setCardLimit(values.choice("card") as? String, values.cents("amount")) } }
+  }
+
+  /**
+   * The shares for the purchases picked: each filled up to what's left on it, in the order picked, to change before
+   * saving. When they don't cover the whole payment, the rest is said too: earned or given, or my own money moved.
+   */
+  fun shares(money: PaymentAppRepayment, picked: List<RepaymentCandidate>): FormSpec {
+    val split = PaymentAppAnswers.split(money.leftCents, picked.map { it.itemId to it.leftCents }).toMap()
+    val fields = buildList {
+      picked.forEachIndexed { i, candidate ->
+        val name = "${candidate.title}, up to ${Briefing.money(candidate.leftCents)}"
+        add(TextBox("share$i", name, money(split[candidate.itemId] ?: 0), money = true, label = name))
+      }
+      add(
+        ChoiceBox(
+          "rest",
+          "If some is left, the rest was",
+          listOf(FormChoice(PaymentAppAnswers.INCOME_CHOICE, PaymentAppAnswers.INCOME), FormChoice(PaymentAppAnswers.MOVED_CHOICE, PaymentAppAnswers.MOVED)),
+        )
+      )
+      add(NoteLine("The shares can add up to ${Briefing.money(money.leftCents)} or less."))
+    }
+    return FormSpec("What ${money.payer}'s ${Briefing.money(money.leftCents)} paid back", "Save", fields) { values ->
+      val shares = picked.mapIndexed { i, candidate -> candidate.itemId to (values.cents("share$i") ?: 0L) }
+      vm.submit { sharePayment(money.key, shares, values.choice("rest") as? String) }
+    }
+  }
+
   /** Set a budget. With no categories yet, it's a new category instead. */
   fun setCap(category: String?): FormSpec {
     if (page.categories.isEmpty()) return addCategory()
@@ -317,6 +364,9 @@ class BudgetForms(private val state: BudgetUiState, private val vm: BudgetViewMo
 
     /** A money box's starting text: "12.50", or nothing. */
     fun money(cents: Long?): String = cents?.let { BigDecimal.valueOf(it).movePointLeft(2).setScale(2).toPlainString() } ?: ""
+
+    /** A card as Set a card limit lists it, with its limit when it has one. */
+    fun limitLabel(card: BudgetAccount): String = card.limitCents?.let { "${card.name}  ·  ${Briefing.money(it)} limit" } ?: card.name
 
     fun capLabel(category: BudgetCategory): String = category.monthlyCents?.let { "${category.name}  ·  ${Briefing.money(it)}" } ?: category.name
 

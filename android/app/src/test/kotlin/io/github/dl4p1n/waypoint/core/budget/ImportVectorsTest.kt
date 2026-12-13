@@ -71,6 +71,7 @@ class ImportVectorsTest {
     val payments = data.cardPayments.toMutableList()
     val deposits = data.payDeposits.toMutableList()
     val waits = data.waitList.toMutableList()
+    val repayments = data.repayments.toMutableList()
     for (write in writes) {
       when (write) {
         is BudgetWrite.ImportExpense -> expenses += write.row.copy(id = (expenses.maxOfOrNull { it.id } ?: 0) + 1)
@@ -82,11 +83,12 @@ class ImportVectorsTest {
           deposits.removeAll { it.label == write.row.label && it.dueOn == write.row.dueOn }
           deposits += write.row
         }
+        is BudgetWrite.AddRepayment -> if (repayments.none { it.importKey == write.row.importKey }) repayments += write.row
         is BudgetWrite.SetWaitDecision -> waits.replaceAll { if (it.id == write.id) it.copy(decision = write.decision) else it }
         else -> fail("An import doesn't write $write")
       }
     }
-    return data.copy(expenses = expenses, importMatches = matches, checkingActivity = checking, cardPayments = payments, payDeposits = deposits, waitList = waits)
+    return data.copy(expenses = expenses, importMatches = matches, checkingActivity = checking, cardPayments = payments, payDeposits = deposits, waitList = waits, repayments = repayments)
   }
 
   private fun describe(data: BudgetData, reply: String): JsonObject {
@@ -105,6 +107,7 @@ class ImportVectorsTest {
         "card_payments" to rows(data.cardPayments.sortedBy { it.importKey }.map { listOf(it.importKey, it.account, it.paidOn, it.cents) }),
         "pay_deposits" to rows(data.payDeposits.sortedWith(compareBy({ it.label }, { it.dueOn })).map { listOf(it.label, it.dueOn, it.receivedOn, it.cents, it.typedKey) }),
         "wait_list" to rows(data.waitList.sortedBy { it.id }.map { listOf(it.description, it.decision) }),
+        "questions" to rows(data.repayments.sortedBy { it.importKey }.map { listOf(it.importKey, it.payer, it.cents, it.note, it.receivedOn, it.status) }),
       )
     )
   }

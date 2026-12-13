@@ -227,7 +227,22 @@ object Migrations {
       override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.budget.BudgetTables.create(db)
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, CALENDARS, BUDGET)
+  /**
+   * Version 14: payment app money and what it was (repayments, repayment_shares), so the question and its answer sync.
+   * Version 13 is another branch's, so this comes from 12 or from 13 with the same statements, whichever merges first.
+   */
+  val PAYMENT_APP_MONEY =
+    object : Migration(12, 14) {
+      override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.budget.PaymentAppTables.create(db)
+    }
+
+  val PAYMENT_APP_MONEY_FROM_13 =
+    object : Migration(13, 14) {
+      override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.budget.PaymentAppTables.create(db)
+    }
+
+  val ALL: Array<Migration> =
+    arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, CALENDARS, BUDGET, PAYMENT_APP_MONEY, PAYMENT_APP_MONEY_FROM_13)
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =

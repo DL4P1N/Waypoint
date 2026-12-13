@@ -44,6 +44,17 @@ import io.github.dl4p1n.waypoint.core.budget.BudgetReport
 import io.github.dl4p1n.waypoint.core.budget.CategoryDetail
 import io.github.dl4p1n.waypoint.core.budget.MerchantName
 import io.github.dl4p1n.waypoint.core.budget.NetWorthTrend
+import io.github.dl4p1n.waypoint.core.budget.PaymentAppAnswers
+import io.github.dl4p1n.waypoint.core.budget.PaymentAppRepayment
+import io.github.dl4p1n.waypoint.core.budget.RepaymentQuestion
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.Role
 import io.github.dl4p1n.waypoint.core.budget.PurchaseSearch
 import io.github.dl4p1n.waypoint.core.budget.ReportSection
 import io.github.dl4p1n.waypoint.core.budget.SavingsPlan
@@ -81,6 +92,13 @@ internal fun LazyListScope.overview(state: BudgetUiState, actions: BudgetActions
   // A new budget would otherwise be a blank page, so it offers a few ways in, each one a tap away.
   val hasCaps = page.categories.any { (it.monthlyCents ?: 0) > 0 }
   if (!hasCaps && page.accounts.isEmpty()) item(key = "setup") { SetupPanel(state, actions) }
+
+  // Payment app money waiting for an answer, then the last few weeks' answers, which can be changed.
+  page.repayments.forEach { question -> item(key = "repayment-${question.repayment.key}") { RepaymentCard(question, actions) } }
+  if (page.answeredRepayments.isNotEmpty()) {
+    item(key = "answered-heading") { Heading("Answered lately") }
+    page.answeredRepayments.forEach { money -> item(key = "answered-${money.key}") { AnsweredRow(money, actions) } }
+  }
 
   val attention = BudgetReport.attention(page.report).map(BudgetReport::shortAttention).take(MAX_ATTENTION)
   if (attention.isNotEmpty()) {
@@ -141,6 +159,86 @@ private fun SetupPanel(state: BudgetUiState, actions: BudgetActions) {
     LinkButton("Set a budget for a category, such as groceries", { actions.open(actions.forms.setCap(null)) })
     LinkButton("Add a balance, such as checking", { actions.open(actions.forms.setBalance()) })
     if (state.page.payForm == null) LinkButton("Tell me how you're paid", { actions.open(actions.forms.paySchedule()) })
+  }
+}
+
+/**
+ * Payment app money waiting for an answer, with three equal choices, as the PC's card: the surface with a money mark
+ * at its start. Paid me back for what I bought shows the purchases it could be for, to pick one or more in order, then
+ * Set the shares... opens a form with a share for each.
+ */
+@Composable
+private fun RepaymentCard(question: RepaymentQuestion, actions: BudgetActions) {
+  val colors = WaypointTheme.colors
+  val money = question.repayment
+  // A new answer (some of it shared out) starts the card afresh.
+  var picking by remember(money.key, money.sharedCents) { mutableStateOf(false) }
+  val picked = remember(money.key, money.sharedCents) { mutableStateListOf<Long>() }
+  val mark = colors.money
+  Column(
+    Modifier.margins().padding(bottom = 6.dp).fillMaxWidth().background(colors.surface)
+      .drawBehind { drawRect(mark, size = Size(2.dp.toPx(), size.height)) }
+      .padding(start = 16.dp, end = 14.dp, top = 11.dp, bottom = 11.dp)
+      .testTag(BudgetTags.repayment(money.key))
+  ) {
+    Text(PaymentAppAnswers.ask(money), style = MaterialTheme.typography.bodyLarge)
+    // Three equal answers, side by side where they fit, as the PC's wrap panel.
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+      CardLink(PaymentAppAnswers.PAID_BACK_CHOICE, { picking = !picking }, Modifier.testTag(BudgetTags.repaymentChoice(money.key, PaymentAppAnswers.PAID_BACK)))
+      CardLink(PaymentAppAnswers.INCOME_CHOICE, { actions.viewModel.run { countRepaymentAsIncome(money.key) } }, Modifier.testTag(BudgetTags.repaymentChoice(money.key, PaymentAppAnswers.INCOME)))
+      CardLink(PaymentAppAnswers.MOVED_CHOICE, { actions.viewModel.run { clearRepayment(money.key) } }, Modifier.testTag(BudgetTags.repaymentChoice(money.key, PaymentAppAnswers.MOVED)))
+    }
+    if (picking) {
+      Text(
+        if (question.candidates.isNotEmpty()) PaymentAppAnswers.PICK_PURCHASE else PaymentAppAnswers.NO_PURCHASE_FITS,
+        style = MaterialTheme.typography.titleSmall,
+        color = colors.secondaryText,
+        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+      )
+      question.candidates.forEach { candidate ->
+        val isPicked = candidate.itemId in picked
+        Text(
+          PaymentAppAnswers.candidateLabel(candidate, isPicked),
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = if (isPicked) FontWeight.SemiBold else null,
+          modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+            .selectable(selected = isPicked, role = Role.Checkbox) { if (!picked.remove(candidate.itemId)) picked.add(candidate.itemId) }
+            .padding(vertical = 11.dp)
+            .testTag(BudgetTags.candidate(money.key, candidate.itemId)),
+        )
+      }
+      if (picked.isNotEmpty()) {
+        CardLink(
+          "Set the shares...",
+          { actions.open(actions.forms.shares(money, picked.mapNotNull { id -> question.candidates.firstOrNull { it.itemId == id } })) },
+          Modifier.padding(top = 4.dp).testTag(BudgetTags.shares(money.key)),
+        )
+      }
+    }
+  }
+}
+
+/** A link inside a card, lined up with the card's words: no frame, secondary words, as the PC's LinkButton. */
+@Composable
+private fun CardLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  Text(
+    text,
+    style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
+    color = WaypointTheme.colors.secondaryText,
+    modifier = modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp),
+  )
+}
+
+/** An answered payment from the last few weeks, which Change asks about again. */
+@Composable
+private fun AnsweredRow(money: PaymentAppRepayment, actions: BudgetActions) {
+  Row(Modifier.margins().fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(PaymentAppAnswers.answered(money), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    LinkButton(
+      "Change",
+      { actions.viewModel.run { reopenRepayment(money.key) } },
+      Modifier.padding(start = 12.dp).semantics { contentDescription = PaymentAppAnswers.changeName(money) }.testTag(BudgetTags.change(money.key)),
+    )
   }
 }
 

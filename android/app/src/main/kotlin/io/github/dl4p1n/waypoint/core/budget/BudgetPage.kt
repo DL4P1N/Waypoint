@@ -21,7 +21,8 @@ import java.time.ZoneId
  * - Monthly summary: [summary]. Waiting purchases: [waitList] and [defaultWaitHours].
  * - Forms: [payForm] (null with no pay schedule yet), [billsLine], [goalLine], [savingsGoal], [categories], [accounts].
  *
- * Left out: the PC's Repayments, since payment-app emails are read on the PC only.
+ * - Overview also asks about payment app money: [repayments], each waiting payment with the purchases it might have
+ *   paid back, and [answeredRepayments], the last few weeks' answers, which can be changed.
  */
 data class BudgetPage(
   val waitList: List<WaitItem>,
@@ -50,6 +51,8 @@ data class BudgetPage(
   val payForm: PayScheduleForm? = null,
   val safeToSpendReason: String? = null,
   val staleBalances: String? = null,
+  val repayments: List<RepaymentQuestion> = emptyList(),
+  val answeredRepayments: List<PaymentAppRepayment> = emptyList(),
 ) {
   /** The Overview's line under safe to spend. */
   val heroNote: String get() = BudgetReport.heroNote(thisMonth)
@@ -104,6 +107,8 @@ data class BudgetPage(
         book.payScheduleForm(today),
         book.safeToSpendReason(today),
         book.staleBalances(today),
+        book.waitingRepayments().map { RepaymentQuestion(it, book.repaymentCandidates(it)) },
+        book.answeredRepayments(today),
       )
     }
 

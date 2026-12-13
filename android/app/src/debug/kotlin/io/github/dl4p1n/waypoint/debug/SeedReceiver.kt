@@ -23,6 +23,9 @@ import io.github.dl4p1n.waypoint.data.budget.ExpenseEntity
 import io.github.dl4p1n.waypoint.data.budget.MerchantRuleEntity
 import io.github.dl4p1n.waypoint.data.budget.NetWorthSnapshotEntity
 import io.github.dl4p1n.waypoint.data.budget.OtherIncomeEntity
+import io.github.dl4p1n.waypoint.data.budget.RepaymentEntity
+import io.github.dl4p1n.waypoint.data.budget.RepaymentShareEntity
+import io.github.dl4p1n.waypoint.core.budget.PaymentAppAnswers
 import io.github.dl4p1n.waypoint.data.budget.ScheduleEntity
 import io.github.dl4p1n.waypoint.data.budget.WaitEntity
 import io.github.dl4p1n.waypoint.data.evening.PreferenceEntity
@@ -132,6 +135,14 @@ class SeedReceiver : BroadcastReceiver() {
       dao.insertExpense(ExpenseEntity(title = title, dueDate = on.toString(), amountCents = cents, category = category, createdAt = wall(on.atTime(12, 0))))
     }
     dao.insertOtherIncome(OtherIncomeEntity(receivedOn = day(3).toString(), source = "tutoring", amountCents = 6000))
+
+    // Payment app money: one waiting to say what it was, and one answered as paying back the noodle bar.
+    dao.insertRepayment(RepaymentEntity(importKey = "app|demo-1", payer = "Alex Rivera", cents = 4000, note = "tacos and groceries", receivedOn = today.minusDays(1).toString()))
+    val noodles = dao.allExpenses().first { it.title == "Made up noodle bar" && it.dueDate == day(2).toString() }
+    dao.insertRepayment(
+      RepaymentEntity(importKey = "app|demo-2", payer = "Sam Lee", cents = 1850, note = "noodles", receivedOn = day(2).toString(), status = PaymentAppAnswers.PAID_BACK)
+    )
+    dao.insertRepaymentShare(RepaymentShareEntity(repaymentKey = "app|demo-2", itemUid = noodles.uid, cents = 1850))
 
     val payday = generateSequence(today.plusDays(1)) { it.plusDays(1) }.first { it.dayOfWeek == java.time.DayOfWeek.FRIDAY }
     dao.insertSchedule(ScheduleEntity(label = "Paycheck", amountCents = 68000, days = "", earlierOnWeekend = true, pattern = "Biweekly", anchor = payday.toString(), addedOn = today.minusDays(40).toString()))

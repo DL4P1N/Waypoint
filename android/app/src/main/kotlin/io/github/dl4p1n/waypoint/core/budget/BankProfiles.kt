@@ -154,6 +154,8 @@ class BankProfiles(
         brokerageCheckingDescriptors = brokerage.list("checkingDescriptors", builtIn.brokerageCheckingDescriptors),
         paymentAppName = paymentApp.text("name", PAYMENT_APP)!!,
         paymentAppCheckingDescriptors = paymentApp.list("checkingDescriptors", builtIn.paymentAppCheckingDescriptors),
+        paymentAppColumns = paymentAppColumns(paymentApp) ?: return null,
+        paymentAppDoneStatuses = paymentApp.listOrNull("csvDoneStatuses", builtIn.paymentAppDoneStatuses) ?: return null,
       )
 
       return BankProfiles(
@@ -167,6 +169,32 @@ class BankProfiles(
         statements = statements,
       )
     }
+
+    /**
+     * The payment app's export columns, each left out keeping its built-in name. The PC won't take a file without
+     * id, date, from and amount ("The payment app's csvColumns in bank-profiles.json need id, date, from and amount."),
+     * so neither does this: null.
+     */
+    private fun paymentAppColumns(paymentApp: JsonObject?): PaymentAppColumns? {
+      val builtIn = PaymentAppColumns()
+      val section = paymentApp?.field("csvColumns")
+      if (section is JsonNull) return null
+      val columns = section as? JsonObject
+      if (section != null && columns == null) return null
+      val read = PaymentAppColumns(
+        id = columns.text("id", builtIn.id) ?: "",
+        date = columns.text("date", builtIn.date) ?: "",
+        from = columns.text("from", builtIn.from) ?: "",
+        note = columns.text("note", builtIn.note) ?: "",
+        amount = columns.text("amount", builtIn.amount) ?: "",
+        status = columns.text("status", builtIn.status) ?: "",
+      )
+      return read.takeIf { listOf(it.id, it.date, it.from, it.amount).none(String::isBlank) }
+    }
+
+    /** A list setting, or null when it's set to null, which the PC won't take. */
+    private fun JsonObject?.listOrNull(name: String, builtIn: List<String>): List<String>? =
+      if (this?.field(name) is JsonNull) null else list(name, builtIn)
 
     /** A property by name, case ignored. The last one wins, as System.Text.Json reads it. */
     private fun JsonObject.field(name: String): JsonElement? = entries.lastOrNull { it.key.equals(name, ignoreCase = true) }?.value

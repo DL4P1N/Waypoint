@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
 interface BudgetDao {
   /** Moves whenever any budget table, or a synced setting, changes, so the page reads again. */
   @Query(
-    "SELECT COUNT(*) || '|' || COALESCE(MAX(changed_at), '') FROM (SELECT changed_at FROM expenses UNION ALL SELECT changed_at FROM budget_categories UNION ALL SELECT changed_at FROM budget_accounts UNION ALL SELECT changed_at FROM merchant_rules UNION ALL SELECT changed_at FROM wait_list UNION ALL SELECT changed_at FROM other_income UNION ALL SELECT changed_at FROM checking_activity UNION ALL SELECT changed_at FROM card_payments UNION ALL SELECT changed_at FROM budget_schedule UNION ALL SELECT changed_at FROM pay_calendar UNION ALL SELECT changed_at FROM pay_deposits UNION ALL SELECT changed_at FROM credit_scores UNION ALL SELECT changed_at FROM net_worth_snapshots UNION ALL SELECT changed_at FROM brokerage_deposits UNION ALL SELECT changed_at FROM import_matches UNION ALL SELECT changed_at FROM preferences)"
+    "SELECT COUNT(*) || '|' || COALESCE(MAX(changed_at), '') FROM (SELECT changed_at FROM expenses UNION ALL SELECT changed_at FROM budget_categories UNION ALL SELECT changed_at FROM budget_accounts UNION ALL SELECT changed_at FROM merchant_rules UNION ALL SELECT changed_at FROM wait_list UNION ALL SELECT changed_at FROM other_income UNION ALL SELECT changed_at FROM checking_activity UNION ALL SELECT changed_at FROM card_payments UNION ALL SELECT changed_at FROM budget_schedule UNION ALL SELECT changed_at FROM pay_calendar UNION ALL SELECT changed_at FROM pay_deposits UNION ALL SELECT changed_at FROM credit_scores UNION ALL SELECT changed_at FROM net_worth_snapshots UNION ALL SELECT changed_at FROM brokerage_deposits UNION ALL SELECT changed_at FROM import_matches UNION ALL SELECT changed_at FROM repayments UNION ALL SELECT changed_at FROM repayment_shares UNION ALL SELECT changed_at FROM preferences)"
   )
   fun observeChanges(): Flow<String>
 
@@ -144,5 +144,23 @@ interface BudgetDao {
   @Update suspend fun updateImportMatch(row: ImportMatchEntity)
 
   @Delete suspend fun deleteImportMatch(row: ImportMatchEntity)
+
+  @Query("SELECT * FROM repayments ORDER BY id") suspend fun allRepayments(): List<RepaymentEntity>
+
+  @Query("SELECT * FROM repayments WHERE import_key = :key") suspend fun repaymentByKey(key: String): RepaymentEntity?
+
+  @Insert suspend fun insertRepayment(row: RepaymentEntity): Long
+
+  @Update suspend fun updateRepayment(row: RepaymentEntity)
+
+  @Query("SELECT * FROM repayment_shares ORDER BY id") suspend fun allRepaymentShares(): List<RepaymentShareEntity>
+
+  @Query("SELECT * FROM repayment_shares WHERE repayment_key = :key ORDER BY id") suspend fun sharesOf(key: String): List<RepaymentShareEntity>
+
+  @Insert suspend fun insertRepaymentShare(row: RepaymentShareEntity): Long
+
+  @Update suspend fun updateRepaymentShare(row: RepaymentShareEntity)
+
+  @Delete suspend fun deleteRepaymentShare(row: RepaymentShareEntity)
 
 }

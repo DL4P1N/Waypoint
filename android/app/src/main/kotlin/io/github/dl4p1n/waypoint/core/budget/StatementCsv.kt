@@ -431,8 +431,9 @@ object CheckingExports {
   private fun classify(day: LocalDate, text: String, cents: Long, prefix: Regex): CheckingRow {
     val profiles = profiles()
     if (cents < 0) profiles.cardPaidBy(text)?.let { return CheckingRow(day, text, cents, CheckingKind.CardPayment, it.name) }
-    val isAppPayment = profiles.paymentAppStarts(text) && text.contains("PAYMENT", ignoreCase = true)
-    return if (isPurchase(text, prefix) || isAppPayment) CheckingRow(day, text, cents, CheckingKind.Spending) else CheckingRow(day, text, cents, CheckingKind.Other)
+    // Money that came in from the payment app is never spending, even when its wording says PAYMENT.
+    return if (!profiles.isPaymentAppMoney(text, cents) && (isPurchase(text, prefix) || profiles.isPaymentAppPayment(text))) CheckingRow(day, text, cents, CheckingKind.Spending)
+    else CheckingRow(day, text, cents, CheckingKind.Other)
   }
 
   /** Said when a wording setting from the PC is a .NET pattern the phone can't use. */

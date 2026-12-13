@@ -8,7 +8,7 @@ import java.util.UUID
 import kotlin.math.abs
 
 /** What an import did. [unreadable] counts the rows that had no date or amount that could be read. */
-data class ImportResult(val added: Int, val skipped: Int, val waitsResolved: Int = 0, val unreadable: Int = 0)
+data class ImportResult(val added: Int, val skipped: Int, val waitsResolved: Int = 0, val unreadable: Int = 0, val questions: Int = 0)
 
 /**
  * Bank file imports, ported from the PC's WaypointDatabase.ImportStatement, ImportChecking, ImportTransactions,
@@ -34,6 +34,7 @@ class StatementImport(
   private val checking = data.checkingActivity.sortedBy { it.id }.toMutableList()
   private val payments = data.cardPayments.sortedBy { it.id }.toMutableList()
   private val deposits = data.payDeposits.toMutableList()
+  private val repayments = data.repayments.sortedBy { it.id }.toMutableList()
   private val waits = data.waitList.filter { it.decision == null }.sortedBy { it.addedAt }.toMutableList()
   private val categories = data.categories
   private val rules = data.merchantRules
@@ -47,6 +48,12 @@ class StatementImport(
 
   /** Imports a card or checking export, skipping anything already counted. Throws [StatementProblem] for a file it can't read. */
   fun importStatement(csv: String): ImportResult {
+    // The payment app's own export only brings money that came in, to ask what each was.
+    if (PaymentAppExports.isExport(csv)) {
+      val (money, unreadable) = PaymentAppExports.read(csv, today)
+      val asked = money.count(::addPaymentAppMoney)
+      return ImportResult(0, money.size - asked, unreadable = unreadable, questions = asked)
+    }
     if (CheckingExports.isChecking(csv)) {
       val (rows, unreadable) = CheckingExports.read(csv, today)
       return importChecking(rows).copy(unreadable = unreadable)
@@ -68,11 +75,17 @@ class StatementImport(
     val planned = planDeposits(rows)
 
     val repeats = HashMap<String, Int>()
+    var questions = 0
     for (row in rows) {
       val key = "${row.date}|${row.description}|${row.cents}"
       val count = (repeats[key] ?: 0) + 1
       repeats[key] = count
       if (!addChecking(CheckingActivityRow("$key|$count", row.date.toString(), row.description, row.cents))) continue
+
+      // Money in from the payment app is asked about on the Budget page. Only a row new to checking asks.
+      if (profiles.isPaymentAppMoney(row.description, row.cents) &&
+        addPaymentAppMoney(PaymentAppRepayment("$CHECKING_KEY_PREFIX$key|$count", profiles.paymentAppName, row.cents, null, row.date))
+      ) questions++
 
       // A new real row for money an email or a card export already took out of checking replaces its stand-in.
       if (row.kind == CheckingKind.CardPayment && row.card != null) {
@@ -88,7 +101,29 @@ class StatementImport(
 
     val result = importTransactions(profiles.checkingName, spending)
     confirmDeposits(planned)
-    return result
+    return result.copy(questions = questions)
+  }
+
+  /**
+   * Keeps one payment to ask about, unless it's already kept (AddPaymentAppMoney): the same key, or for a checking
+   * export row or a bank sync row, the same amount from the other one within a couple of days, since they're the same
+   * money seen twice. True when it's new.
+   */
+  private fun addPaymentAppMoney(money: PaymentAppRepayment): Boolean {
+    val other = when {
+      money.key.startsWith(CHECKING_KEY_PREFIX) -> BANK_KEY_PREFIX
+      money.key.startsWith(BANK_KEY_PREFIX) -> CHECKING_KEY_PREFIX
+      else -> null
+    }
+    if (other != null) {
+      val (from, through) = window(money.receivedOn, SAME_MONEY_DAYS)
+      if (repayments.any { it.importKey.startsWith(other) && it.cents == money.cents && it.receivedOn.take(10) in from..through }) return false
+    }
+    if (repayments.any { it.importKey == money.key }) return false
+    val row = RepaymentRow(money.key, money.payer, money.cents, money.note, money.receivedOn.toString(), PaymentAppAnswers.WAITING, null, (repayments.maxOfOrNull { it.id } ?: 0) + 1)
+    repayments += row
+    writes += BudgetWrite.AddRepayment(row)
+    return true
   }
 
   /** INSERT OR IGNORE into checking_activity. False when the key was there already. */
@@ -408,6 +443,9 @@ class StatementImport(
     const val PAYMENT_MATCH_DAYS = 3
     const val CUSHION_MATCH_DAYS = 4
     const val WAIT_MATCH_DAYS = 30L
+
+    /** A bank row and a bank sync row this many days apart, for the same amount, are the same money. */
+    const val SAME_MONEY_DAYS = 2
     private const val SOURCE_FILE = 0
     private const val SOURCE_ALERT = 1
     private const val SOURCE_BANK = 2
@@ -422,11 +460,20 @@ object ImportReply {
     val added = results.sumOf { it.added }
     val skipped = results.sumOf { it.skipped }
     val counted = if (skipped == 1) "1 was already counted." else "$skipped were already counted."
+    val questions = results.sumOf { it.questions }
     var reply = when {
       added > 0 -> "Added $added ${if (added == 1) "purchase" else "purchases"} to Budget.${if (skipped > 0) " $counted" else ""}"
       skipped > 0 -> "Nothing new. ${if (skipped == 1) "That one was" else "All $skipped were"} already counted."
+      questions > 0 -> ""
       else -> "There was nothing to add from that file."
     }
+    val app = BankProfiles.current.statements.paymentAppName
+    reply += when (questions) {
+      0 -> ""
+      1 -> " 1 payment from $app is waiting on Budget to say what it was."
+      else -> " $questions payments from $app are waiting on Budget to say what they were."
+    }
+    reply = reply.trimStart()
     if (waitsResolved > 0) reply += " $waitsResolved from your wait list marked bought."
     reply += when (val unreadable = results.sumOf { it.unreadable }) {
       0 -> ""

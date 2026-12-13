@@ -89,6 +89,24 @@ data class BrokerageDepositRow(val id: Long, val receivedOn: String, val cents: 
 /** An imported row matched to another purchase. [itemUid] is the purchase it matched (an ExpenseRow's uid). */
 data class ImportMatchRow(val importKey: String, val itemUid: String, val typed: Boolean, val backfilled: Boolean = false)
 
+/**
+ * Payment app money that came in, and what it was (the PC's repayments). [importKey] is the PC's message_id, made the
+ * same way on every device. [status] is pending, repaid, income or moved; [rest] what money left after the shares was.
+ */
+data class RepaymentRow(
+  val importKey: String,
+  val payer: String,
+  val cents: Long,
+  val note: String?,
+  val receivedOn: String,
+  val status: String = PaymentAppAnswers.WAITING,
+  val rest: String? = null,
+  val id: Long = 0,
+)
+
+/** Part of a payment that paid back one purchase. [itemUid] is the purchase's uid (an ExpenseRow's). */
+data class RepaymentShareRow(val repaymentKey: String, val itemUid: String, val cents: Long, val id: Long = 0)
+
 /** A weekly shift: day is a DayOfWeek name as the PC writes it ("Monday"), times "HH:mm". */
 data class WorkHourRow(val day: String, val startTime: String, val endTime: String)
 
@@ -136,6 +154,8 @@ data class BudgetData(
   val netWorthSnapshots: List<NetWorthSnapshotRow> = emptyList(),
   val brokerageDeposits: List<BrokerageDepositRow> = emptyList(),
   val importMatches: List<ImportMatchRow> = emptyList(),
+  val repayments: List<RepaymentRow> = emptyList(),
+  val repaymentShares: List<RepaymentShareRow> = emptyList(),
   val workHours: List<WorkHourRow> = emptyList(),
   val workDates: List<WorkDateRow> = emptyList(),
   val preferences: Map<String, String> = emptyMap(),

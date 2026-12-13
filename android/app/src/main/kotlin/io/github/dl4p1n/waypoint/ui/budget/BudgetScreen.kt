@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -93,6 +94,16 @@ object BudgetTags {
   fun purchaseMore(id: Long) = "budget-purchase-more-$id"
 
   fun waitMore(id: Long) = "budget-wait-more-$id"
+
+  fun repayment(key: String) = "budget-repayment-$key"
+
+  fun repaymentChoice(key: String, answer: String) = "budget-repayment-$answer-$key"
+
+  fun candidate(key: String, itemId: Long) = "budget-candidate-$key-$itemId"
+
+  fun shares(key: String) = "budget-shares-$key"
+
+  fun change(key: String) = "budget-change-$key"
 }
 
 /** The + menu's bank file import, in the PC's words (its Budget page's button and tray menu). */
@@ -141,11 +152,13 @@ fun BudgetRoute(viewModel: BudgetViewModel) {
         ) {
           Icon(painterResource(R.drawable.ic_add), contentDescription = "Add to Budget", modifier = Modifier.size(24.dp))
         }
-        WaypointMenu(expanded = adding, onDismissRequest = { adding = false }) {
+        // Wide enough for "Import card or bank CSV..." whole, which the menu would otherwise cut short.
+        WaypointMenu(expanded = adding, onDismissRequest = { adding = false }, modifier = Modifier.widthIn(min = 264.dp)) {
           AddChoice.entries.forEach { choice ->
             WaypointMenuItem(choice.label, onClick = {
               adding = false
-              form = forms.open(choice)
+              val opened = forms.open(choice)
+              if (opened != null) form = opened else if (choice == AddChoice.Limit) viewModel.say(BudgetOps.NO_CARDS_FOR_LIMIT)
             }, modifier = Modifier.testTag(BudgetTags.addChoice(choice)))
           }
           WaypointMenuDivider()
