@@ -313,6 +313,7 @@ public sealed class SyncMerger
         ResolveRule3();
         CascadeDeletes();
         JoinSameKeys();
+        JoinNear();
         return Finish(received, taken.Count);
     }
 
@@ -916,49 +917,136 @@ public sealed class SyncMerger
                 continue;
             }
 
-            var stays = same[0];
-            var others = same.Skip(1).ToList();
-            var children = others.SelectMany(Children).Concat(Children(stays)).DistinctBy(child => child.Key).ToList();
-            var stamp = HlcStamp.DerivedFrom(same.SelectMany(member => member.Stamps()).Concat(children.SelectMany(child => child.Stamps())));
-
-            var joined = stays.Clone();
-            foreach (var member in others)
-            {
-                foreach (var (name, group) in member.Groups)
-                {
-                    if (!joined.Groups.TryGetValue(name, out var ours) || HlcStamp.Compare(group.Stamp, ours.Stamp) > 0)
-                    {
-                        joined.Groups[name] = group.Clone();
-                    }
-                }
-            }
-
-            Set(joined);
-            foreach (var member in others)
-            {
-                foreach (var child in Children(member))
-                {
-                    var moved = child.Clone();
-                    foreach (var (_, field) in Schema.Table(child.Table)!.AllFields().Where(pair => pair.Field.Refs.Contains(table.Name)))
-                    {
-                        foreach (var (name, group) in moved.Groups)
-                        {
-                            if (group.Value[field.Name]?.GetValue<string>() == member.Uid)
-                            {
-                                var value = group.Value.DeepClone().AsObject();
-                                value[field.Name] = stays.Uid;
-                                moved.Groups[name] = new MergeGroup(stamp, null, value);
-                            }
-                        }
-                    }
-
-                    Set(moved);
-                }
-
-                Set(new MergeRecord { Table = member.Table, Uid = member.Uid, Born = member.Born, Gone = stamp });
-            }
+            Join(table, same);
         }
     }
+
+    /// <summary>
+    /// Joins <paramref name="same"/>, lowest uid first, into that one: group by group the newer, except that a group
+    /// the table's join_keeps prefers beats one it doesn't, stamped by the join. The others are deleted and whatever
+    /// pointed at them moves, all with the merge's own stamp.
+    /// </summary>
+    private void Join(SyncTableSpec table, List<MergeRecord> same)
+    {
+        var stays = same[0];
+        var others = same.Skip(1).ToList();
+        var children = others.SelectMany(Children).Concat(Children(stays)).DistinctBy(child => child.Key).ToList();
+        var stamp = HlcStamp.DerivedFrom(same.SelectMany(member => member.Stamps()).Concat(children.SelectMany(child => child.Stamps())));
+
+        var joined = stays.Clone();
+        foreach (var member in others)
+        {
+            foreach (var (name, group) in member.Groups)
+            {
+                if (!joined.Groups.TryGetValue(name, out var ours) || HlcStamp.Compare(group.Stamp, ours.Stamp) > 0)
+                {
+                    joined.Groups[name] = group.Clone();
+                }
+            }
+        }
+
+        // An answered copy beats one still waiting, whichever is newer, and keeps the join's stamp so it stays.
+        if (table.JoinKeeps is { } keeps && joined.Groups.TryGetValue(keeps.Group, out var newest) && Kept(newest) is false)
+        {
+            var kept = same.Select(member => member.Groups.GetValueOrDefault(keeps.Group)).OfType<MergeGroup>().Where(group => Kept(group) is true)
+                .OrderByDescending(group => group.Stamp, StringComparer.Ordinal).FirstOrDefault();
+            if (kept is not null)
+            {
+                joined.Groups[keeps.Group] = new MergeGroup(stamp, null, kept.Value.DeepClone().AsObject());
+            }
+        }
+
+        bool? Kept(MergeGroup group) =>
+            group.Value[table.JoinKeeps!.Field] is JsonValue value && value.TryGetValue<string>(out var text) ? text != table.JoinKeeps.Over : null;
+
+        Set(joined);
+        foreach (var member in others)
+        {
+            foreach (var child in Children(member))
+            {
+                var moved = child.Clone();
+                foreach (var (_, field) in Schema.Table(child.Table)!.AllFields().Where(pair => pair.Field.Refs.Contains(table.Name)))
+                {
+                    foreach (var (name, group) in moved.Groups)
+                    {
+                        if (group.Value[field.Name]?.GetValue<string>() == member.Uid)
+                        {
+                            var value = group.Value.DeepClone().AsObject();
+                            value[field.Name] = stays.Uid;
+                            moved.Groups[name] = new MergeGroup(stamp, null, value);
+                        }
+                    }
+                }
+
+                Set(moved);
+            }
+
+            Set(new MergeRecord { Table = member.Table, Uid = member.Uid, Born = member.Born, Gone = stamp });
+        }
+    }
+
+    /// <summary>
+    /// Rule 7's near join (join_near): two live records a read saw a day or two apart join when each is the other's
+    /// only such record. Pairs are found before any joins, so the order records are looked at in never matters.
+    /// </summary>
+    private void JoinNear()
+    {
+        var pairs = new List<(SyncTableSpec Table, MergeRecord A, MergeRecord B)>();
+        foreach (var key in _touched.ToList())
+        {
+            if (_now.GetValueOrDefault(key) is not { Live: true } record || Schema.Table(record.Table) is not { NearJoin: { } near } table
+                || NearKind(near, record) is null)
+            {
+                continue;
+            }
+
+            if (NearOnly(table, near, record) is { } other && NearOnly(table, near, other)?.Key == record.Key
+                && !pairs.Any(pair => pair.A.Key == record.Key || pair.B.Key == record.Key))
+            {
+                pairs.Add((table, record, other));
+            }
+        }
+
+        foreach (var (table, a, b) in pairs)
+        {
+            Join(table, new[] { a, b }.OrderBy(member => member.Uid, StringComparer.Ordinal).ToList());
+        }
+    }
+
+    /// <summary>The only record <paramref name="record"/> could be by join_near, or null when there's none or more than one.</summary>
+    private MergeRecord? NearOnly(SyncTableSpec table, SyncNearJoinSpec near, MergeRecord record)
+    {
+        var kind = NearKind(near, record);
+        if (kind is null || !DateOnly.TryParseExact(record.Text(near.Day), "yyyy-MM-dd", out var day))
+        {
+            return null;
+        }
+
+        foreach (var uid in _source.Find(table.Name, near.Same[0], FieldString(record, near.Same[0]) ?? "", false))
+        {
+            Get(table.Name, uid);
+        }
+
+        var found = _now.Values.OfType<MergeRecord>()
+            .Where(other => other.Live && other.Table == table.Name)
+            .Where(other => other.Key != record.Key && NearKind(near, other) is { } theirs && theirs != kind
+                && near.Same.All(field => FieldString(other, field) is { } value && value == FieldString(record, field))
+                && DateOnly.TryParseExact(other.Text(near.Day), "yyyy-MM-dd", out var otherDay)
+                && Math.Abs(otherDay.DayNumber - day.DayNumber) is var apart && apart >= 1 && apart <= near.Days)
+            .Take(2)
+            .ToList();
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    /// <summary>Which of join_near's kinds a record is, or null when it can't join that way.</summary>
+    private static string? NearKind(SyncNearJoinSpec near, MergeRecord record) =>
+        record.Text(near.PrefixField) is { } start && start.StartsWith(near.Prefix, StringComparison.Ordinal) && record.Text(near.ApartField) is { } apart
+            ? near.ApartKinds.FirstOrDefault(kind => apart.StartsWith(kind, StringComparison.Ordinal))
+            : null;
+
+    /// <summary>A field's value as text, a number's too, or null.</summary>
+    private static string? FieldString(MergeRecord record, string name) =>
+        record.Field(name) is JsonValue value ? value.ToJsonString().Trim('"') : null;
 
     private static SyncJoinSpec? JoinFor(SyncTableSpec table, MergeRecord record) =>
         table.Joins.FirstOrDefault(join => join.When.All(pair => record.Text(pair.Key) is { } value && pair.Value.Contains(value)));

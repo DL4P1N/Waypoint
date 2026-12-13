@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.data.sync
 
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -75,6 +76,7 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       for (copy in copies) state[key(copy)] = state[key(copy)]?.let { combine(it, copy, collect = false) } ?: copy
       deletes()
       joins()
+      joinsNear()
       duplicateCloses()
       repointUndoes()
       finishedOccurrences()
@@ -213,31 +215,92 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         val byKey = state.values.filter { it.table == table.name && it.gone == null }.groupBy { joinKey(table, it) }
         for ((joinKey, members) in byKey) {
           if (joinKey == null || members.size < 2) continue
-          val sorted = members.sortedBy { it.uid }
-          val survivor = sorted.first()
-          val memberKeys = sorted.map(::key).toSet()
-          val children = state.values.filter { it.gone == null && key(it) !in memberKeys && parents(it).any { (_, p) -> p in memberKeys } }
-          val stamp = Hlc.derived(members.map(SyncJson::newest) + children.map(SyncJson::newest))
-          val groups = LinkedHashMap<String, SyncGroup>()
-          for (member in sorted) for ((name, g) in member.groups) if (groups[name].let { it == null || g.stamp > it.stamp }) groups[name] = g
-          state[key(survivor)] = survivor.copy(groups = groups)
-          for (loser in sorted.drop(1)) state[key(loser)] = loser.copy(gone = stamp, groups = emptyMap())
-          val loserKeys = memberKeys - key(survivor)
-          for (child in children) {
-            val moved = child.groups.toMutableMap()
-            val tableOf = schema.table(child.table) ?: continue
-            for (field in tableOf.references) {
-              val uid = text(flat(child)[field.name]) ?: continue
-              if (loserKeys.none { it == "${table.name}/$uid" }) continue
-              val (groupSpec, _) = tableOf.fields.first { it.second === field }
-              val g = moved[groupSpec.name] ?: continue
-              moved[groupSpec.name] = SyncGroup(stamp, null, JsonObject(g.value + (field.name to JsonPrimitive(survivor.uid))))
-            }
-            state[key(child)] = child.copy(groups = moved)
-          }
+          join(table, members.sortedBy { it.uid })
         }
       }
     }
+
+    /**
+     * Joins [sorted], lowest uid first, into that one: group by group the newer, except that a group the table's
+     * join_keeps prefers beats one it doesn't, stamped by the join. The others are deleted and whatever pointed at them
+     * moves, all with the merge's own stamp.
+     */
+    private fun join(table: SyncTable, sorted: List<SyncRecord>) {
+      val survivor = sorted.first()
+      val memberKeys = sorted.map(::key).toSet()
+      val children = state.values.filter { it.gone == null && key(it) !in memberKeys && parents(it).any { (_, p) -> p in memberKeys } }
+      val stamp = Hlc.derived(sorted.map(SyncJson::newest) + children.map(SyncJson::newest))
+      val groups = LinkedHashMap<String, SyncGroup>()
+      for (member in sorted) for ((name, g) in member.groups) if (groups[name].let { it == null || g.stamp > it.stamp }) groups[name] = g
+      // An answered copy beats one still waiting, whichever is newer, and keeps the join's stamp so it stays.
+      table.joinKeeps?.let { keeps ->
+        fun kept(g: SyncGroup): Boolean? = text(g.value[keeps.field])?.let { it != keeps.over }
+        val newest = groups[keeps.group] ?: return@let
+        if (kept(newest) != false) return@let
+        val best = sorted.mapNotNull { it.groups[keeps.group] }.filter { kept(it) == true }.maxByOrNull { it.stamp } ?: return@let
+        groups[keeps.group] = SyncGroup(stamp, null, best.value)
+      }
+      state[key(survivor)] = survivor.copy(groups = groups)
+      for (loser in sorted.drop(1)) state[key(loser)] = loser.copy(gone = stamp, groups = emptyMap())
+      val loserKeys = memberKeys - key(survivor)
+      for (child in children) {
+        val moved = child.groups.toMutableMap()
+        val tableOf = schema.table(child.table) ?: continue
+        for (field in tableOf.references) {
+          val uid = text(flat(child)[field.name]) ?: continue
+          if (loserKeys.none { it == "${table.name}/$uid" }) continue
+          val (groupSpec, _) = tableOf.fields.first { it.second === field }
+          val g = moved[groupSpec.name] ?: continue
+          moved[groupSpec.name] = SyncGroup(stamp, null, JsonObject(g.value + (field.name to JsonPrimitive(survivor.uid))))
+        }
+        state[key(child)] = child.copy(groups = moved)
+      }
+    }
+
+    /**
+     * Rule 7's near join (join_near): two live records a read saw a day or two apart join when each is the other's
+     * only such record. Pairs are found before any joins, so the order records are looked at in never matters.
+     */
+    private fun joinsNear() {
+      for (table in schema.tables) {
+        val near = table.nearJoin ?: continue
+        val live = state.values.filter { it.table == table.name && it.gone == null && nearKind(near, it) != null }
+        val pairs = ArrayList<Pair<SyncRecord, SyncRecord>>()
+        for (record in live) {
+          val other = nearOnly(near, record, live) ?: continue
+          if (nearOnly(near, other, live)?.uid != record.uid || pairs.any { (a, b) -> a.uid == record.uid || b.uid == record.uid }) continue
+          pairs += record to other
+        }
+        for ((a, b) in pairs) join(table, listOf(a, b).sortedBy { it.uid })
+      }
+    }
+
+    /** The only record [record] could be by join_near, or null when there's none or more than one. */
+    private fun nearOnly(near: SyncTable.NearJoin, record: SyncRecord, live: List<SyncRecord>): SyncRecord? {
+      val kind = nearKind(near, record) ?: return null
+      val values = flat(record)
+      val day = dayNumber(text(values[near.day])) ?: return null
+      val found = live.filter { other ->
+        if (other.uid == record.uid) return@filter false
+        val theirs = nearKind(near, other)
+        val otherValues = flat(other)
+        val otherDay = dayNumber(text(otherValues[near.day]))
+        theirs != null && theirs != kind && otherDay != null && kotlin.math.abs(otherDay - day) in 1..near.days &&
+          near.same.all { f -> otherValues[f] != null && otherValues[f] !is JsonNull && otherValues[f] == values[f] }
+      }
+      return found.singleOrNull()
+    }
+
+    /** Which of join_near's kinds a record is, or null when it can't join that way. */
+    private fun nearKind(near: SyncTable.NearJoin, r: SyncRecord): String? {
+      val values = flat(r)
+      if (text(values[near.prefixField])?.startsWith(near.prefix) != true) return null
+      val apart = text(values[near.apartField]) ?: return null
+      return near.apartKinds.firstOrNull { apart.startsWith(it) }
+    }
+
+    /** Days since 1970 for a yyyy-MM-dd date, or null when it isn't one. */
+    private fun dayNumber(date: String?): Long? = date?.let { runCatching { LocalDate.parse(it).toEpochDays().toLong() }.getOrNull() }
 
     private fun joinKey(table: SyncTable, r: SyncRecord): String? {
       val values = flat(r)
