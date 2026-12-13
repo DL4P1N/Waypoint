@@ -14,7 +14,7 @@ public sealed partial class WaypointDatabase
     private const int PaymentMatchDays = 3;
 
     // A brokerage deposit email and the checking row for the same transfer land within a few days of each other.
-    private const int CushionMatchDays = 4;
+    private const int CushionMatchDays = TransferCheck.CushionMatchDays;
     private const string BudgetPeriodsKey = "budget_periods_separated";
     private const string CheckingKeyPrefix = "checking|";
 
@@ -466,8 +466,10 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// Money moved from checking to savings after one day, through another, less what came back, from checking's export.
-    /// It's the same row checking counts, the other way round, so the move leaves net worth where it was.
+    /// Money moved from checking to savings after one day, through another, less what came back: rows that read as
+    /// savings in checking's export, and in what bank sync saw move between checking and savings. It's the same money
+    /// checking counts, the other way round, so the move leaves net worth where it was. The same transfer in both counts
+    /// once (<see cref="TransferCheck.SavingsMoved"/>).
     /// </summary>
     private long SavingsActivity(DateOnly after, DateOnly through)
     {
@@ -477,21 +479,36 @@ public sealed partial class WaypointDatabase
             return 0;
         }
 
+        // Rows from a little before the balance day too, so a bank sync row that's one of theirs isn't counted again.
+        var from = after.AddDays(-TransferCheck.SameMoneyDays);
         using var lease = Connect(out var connection);
-        using var command = connection.CreateCommand();
-        var anyDescriptor = string.Join(" OR ", descriptors.Select((_, i) => $"instr(upper(description), upper($text{i})) > 0"));
-        command.CommandText = $"""
-            SELECT COALESCE(SUM(-cents), 0) FROM checking_activity
-            WHERE posted_on > $after AND posted_on <= $through AND ({anyDescriptor}) AND import_key NOT LIKE 'alert|%' AND import_key NOT LIKE 'typed|%'
-            """;
-        command.Parameters.AddWithValue("$after", after.ToString("O", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$through", through.ToString("O", CultureInfo.InvariantCulture));
-        for (var i = 0; i < descriptors.Count; i++)
+        var sightings = new List<TransferSighting>();
+        using (var command = connection.CreateCommand())
         {
-            command.Parameters.AddWithValue($"$text{i}", descriptors[i]);
+            var anyDescriptor = string.Join(" OR ", descriptors.Select((_, i) => $"instr(upper(description), upper($text{i})) > 0"));
+            command.CommandText = $"""
+                SELECT posted_on, -cents, description FROM checking_activity
+                WHERE posted_on >= $from AND posted_on <= $through AND ({anyDescriptor}) AND import_key NOT LIKE 'alert|%' AND import_key NOT LIKE 'typed|%'
+                ORDER BY posted_on
+                """;
+            command.Parameters.AddWithValue("$from", from.ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$through", through.ToString("O", CultureInfo.InvariantCulture));
+            for (var i = 0; i < descriptors.Count; i++)
+            {
+                command.Parameters.AddWithValue($"$text{i}", descriptors[i]);
+            }
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                sightings.Add(new TransferSighting(DateOnly.Parse(reader.GetString(0), CultureInfo.InvariantCulture), reader.GetInt64(1), reader.GetString(2), false));
+            }
         }
 
-        return (long)command.ExecuteScalar()!;
+        sightings.AddRange(BankTransfers.Parse(ReadPreference(connection, BankTransfers.PreferenceKey)).Rows
+            .Where(row => row.On >= from && row.On <= through && CheckingImport.IsSavingsTransfer(row.Description))
+            .Select(row => new TransferSighting(row.On, row.Cents, row.Description, false, row.Id)));
+        return TransferCheck.SavingsMoved(after, sightings);
     }
 
     /// <summary>Checking and card balances last set more than a week ago, in one line, or null.</summary>
@@ -583,8 +600,9 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// Money moved to the brokerage in checking after one day, through another. A transfer whose deposit email was already
-    /// added to the cushion is left out, each email standing in for one checking row of the same amount a few days apart.
+    /// Money moved to the brokerage after one day, through another: rows that read as the brokerage in a checking
+    /// export, and in what bank sync saw leave checking. The same transfer in both counts once, and one whose deposit
+    /// email was already added to the cushion is left out (<see cref="TransferCheck.CushionMoved"/>).
     /// </summary>
     private long CushionActivity(DateOnly after, DateOnly through)
     {
@@ -592,15 +610,35 @@ public sealed partial class WaypointDatabase
         return CushionActivity(connection, after, through);
     }
 
-    private static long CushionActivity(SqliteConnection connection, DateOnly after, DateOnly through)
+    /// <summary>
+    /// The bank sync rows that raise the cushion today, by Teller's id: none without a cushion account, and none from
+    /// before its balance was set.
+    /// </summary>
+    private IReadOnlySet<string> CushionBankSyncIds(DateOnly today)
     {
-        var rows = new List<(DateOnly On, long Cents)>();
+        if (GetBudgetAccounts().FirstOrDefault(account => account.Kind == AccountKind.Cushion) is not { } cushion)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        using var lease = Connect(out var connection);
+        return CushionCounted(connection, cushion.UpdatedOn, today).Select(sighting => sighting.BankSyncId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static long CushionActivity(SqliteConnection connection, DateOnly after, DateOnly through) =>
+        CushionCounted(connection, after, through).Sum(sighting => sighting.Cents);
+
+    /// <summary>The rows <see cref="CushionActivity(DateOnly, DateOnly)"/> adds to the cushion.</summary>
+    private static IReadOnlyList<TransferSighting> CushionCounted(SqliteConnection connection, DateOnly after, DateOnly through)
+    {
+        var rowsFrom = after.AddDays(-2 * CushionMatchDays);
+        var sightings = new List<TransferSighting>();
         using (var command = connection.CreateCommand())
         {
             var descriptors = BankProfiles.Current.Brokerage.CheckingDescriptors;
             var anyDescriptor = descriptors.Count == 0 ? "0" : string.Join(" OR ", descriptors.Select((_, i) => $"instr(description, $text{i}) > 0"));
-            command.CommandText = $"SELECT posted_on, -cents FROM checking_activity WHERE posted_on > $from AND posted_on <= $through AND ({anyDescriptor}) AND import_key NOT LIKE 'alert|%' ORDER BY posted_on";
-            command.Parameters.AddWithValue("$from", after.AddDays(-2 * CushionMatchDays).ToString("O", CultureInfo.InvariantCulture));
+            command.CommandText = $"SELECT posted_on, -cents, description FROM checking_activity WHERE posted_on > $from AND posted_on <= $through AND ({anyDescriptor}) AND import_key NOT LIKE 'alert|%' ORDER BY posted_on";
+            command.Parameters.AddWithValue("$from", rowsFrom.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$through", through.ToString("O", CultureInfo.InvariantCulture));
             for (var i = 0; i < descriptors.Count; i++)
             {
@@ -609,11 +647,15 @@ public sealed partial class WaypointDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                rows.Add((DateOnly.Parse(reader.GetString(0), CultureInfo.InvariantCulture), reader.GetInt64(1)));
+                sightings.Add(new TransferSighting(DateOnly.Parse(reader.GetString(0), CultureInfo.InvariantCulture), reader.GetInt64(1), reader.GetString(2), false));
             }
         }
 
-        var emails = new List<(DateOnly On, long Cents)>();
+        // Teller writes its own wording, so bank sync rows match the brokerage ignoring case, as an import does.
+        sightings.AddRange(BankTransfers.Parse(ReadPreference(connection, BankTransfers.PreferenceKey)).Rows
+            .Where(row => row.Cents > 0 && row.On > rowsFrom && row.On <= through && CheckingImport.IsBrokerageDeposit(row.Description))
+            .Select(row => new TransferSighting(row.On, row.Cents, row.Description, false, row.Id)));
+
         using (var command = connection.CreateCommand())
         {
             command.CommandText = "SELECT received_on, cents FROM brokerage_deposits WHERE received_on BETWEEN $from AND $through ORDER BY received_on, id";
@@ -622,29 +664,11 @@ public sealed partial class WaypointDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                emails.Add((DateOnly.Parse(reader.GetString(0), CultureInfo.InvariantCulture), reader.GetInt64(1)));
+                sightings.Add(new TransferSighting(DateOnly.Parse(reader.GetString(0), CultureInfo.InvariantCulture), reader.GetInt64(1), "", true));
             }
         }
 
-        var total = 0L;
-        foreach (var row in rows)
-        {
-            var match = emails
-                .Where(email => email.Cents == row.Cents && Math.Abs(email.On.DayNumber - row.On.DayNumber) <= CushionMatchDays)
-                .OrderBy(email => Math.Abs(email.On.DayNumber - row.On.DayNumber))
-                .Cast<(DateOnly On, long Cents)?>()
-                .FirstOrDefault();
-            if (match is { } email)
-            {
-                emails.Remove(email);
-            }
-            else if (row.On > after)
-            {
-                total += row.Cents;
-            }
-        }
-
-        return total;
+        return TransferCheck.CushionCounted(after, sightings);
     }
 
     /// <summary>Teaches which category a merchant belongs to, by text found in its name.</summary>

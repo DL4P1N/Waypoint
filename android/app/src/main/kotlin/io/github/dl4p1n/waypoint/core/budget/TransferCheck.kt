@@ -110,6 +110,41 @@ object TransferCheck {
     return sightings.filter { it !in dropped }
   }
 
+  /** A brokerage deposit email and the checking row for the same transfer land within this many days of each other. */
+  const val CUSHION_MATCH_DAYS = 4
+
+  /**
+   * Money moved to the cushion after the day its balance was set ([after]), from sightings that already read as the
+   * brokerage: checking export rows, rows bank sync saw leave checking, and older deposit emails (CushionMoved). A bank
+   * sync row that's the same money as an export row is dropped first ([join]). Then each email, whose money was added
+   * to the cushion when it came, stands in for one remaining row of the same cents within [CUSHION_MATCH_DAYS] days,
+   * nearest first, and that row isn't counted. Rows are taken by date, export rows before bank sync rows on the same
+   * day, and each email is taken in the order given.
+   */
+  fun cushionMoved(after: LocalDate, sightings: List<TransferSighting>): Long = cushionCounted(after, sightings).sumOf { it.cents }
+
+  /** The rows [cushionMoved] adds to the cushion, in the order it takes them (CushionCounted). */
+  fun cushionCounted(after: LocalDate, sightings: List<TransferSighting>): List<TransferSighting> {
+    val emails = sightings.filter { it.fromEmail }.toMutableList()
+    val counted = mutableListOf<TransferSighting>()
+    for (row in join(sightings).filter { !it.fromEmail }.sortedWith(compareBy<TransferSighting> { it.date }.thenBy { it.fromBankSync })) {
+      val email = emails.filter { it.cents == row.cents && abs(it.date.toEpochDay() - row.date.toEpochDay()) <= CUSHION_MATCH_DAYS }
+        .minByOrNull { abs(it.date.toEpochDay() - row.date.toEpochDay()) }
+      if (email != null) emails.remove(email)
+      else if (row.date > after) counted += row
+    }
+    return counted
+  }
+
+  /**
+   * Money moved to savings after the day its balance was set ([after]), less what came back, from sightings that
+   * already read as savings: checking export rows and rows bank sync saw, cents positive into savings and negative back
+   * out (SavingsMoved). A bank sync row that's the same money as an export row is dropped first ([join]). No deposit
+   * email ever told of savings, so none stands in here.
+   */
+  fun savingsMoved(after: LocalDate, sightings: List<TransferSighting>): Long =
+    join(sightings).filter { !it.fromEmail && it.date > after }.sumOf { it.cents }
+
   /** The statuses for the Until payday page, with where the checking comes from. */
   fun section(statuses: List<TransferStatus>, checkingThrough: LocalDate?, hasDepositEmails: Boolean, bankSyncThrough: LocalDate? = null): ReportSection {
     if (statuses.isEmpty()) return ReportSection("TRANSFERS", emptyList())
@@ -150,7 +185,8 @@ object TransferCheck {
 
 /**
  * What bank sync on the PC saw leave checking, from the synced bank_transfers preference the PC writes (its
- * BankTransfers): the last day it read checking, and each posted row as a sighting. The phone only reads it.
+ * BankTransfers): the last day it read checking, and each posted row as a sighting, money back from savings with
+ * negative cents. The phone only reads it.
  */
 data class BankTransfers(val through: LocalDate?, val sightings: List<TransferSighting>) {
   companion object {

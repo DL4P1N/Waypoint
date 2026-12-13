@@ -316,8 +316,8 @@ again later merges cleanly.
 - **Synced preference keys**: `class_schedule`, `bedtime_choices`, `work_commute_minutes`, `hourly_rate`,
   `wait_hours`, and in phase 3 `monthly_budget_cents`, the `savings_goal_*` keys and `bank_profiles` (the PC's
   bank-profiles.json, sent one way, see 1.9), and `bank_transfers` (what bank sync on the PC saw leave checking, as
-  JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`; only the PC writes it, and the phone's
-  transfer check reads it). Each key is a whole value, newest wins.
+  JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`, where negative cents is money back from
+  savings; only the PC writes it, and the phone's transfer check, savings and cushion read it). Each key is a whole value, newest wins.
 - **Device preferences** (never sync): `theme`, the reminder card sound, the notes folder roots, every `discord_*`
   key, `pc_last_mode`, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the Discord token, the alert email
@@ -438,8 +438,10 @@ syncs too, one way:
   phone restored from a backup has the stamps but not the value, so it reads the record as unknown and takes it again
   at the next sync. Nothing on the phone changes it, so it never goes back. It's never logged.
 - **The phone's Budget uses it as the PC does:** a purchase's source is its account's short name, the profiles'
-  merchant names come first, checking rows that read as a savings descriptor move the first savings account,
-  rows that read as the brokerage's checking descriptor move the cushion unless a deposit email already did, and the
+  merchant names come first, checking rows that read as a savings descriptor move the first savings account (export
+  rows and `bank_transfers` rows alike, the same money in both once),
+  rows that read as the brokerage's checking descriptor move the cushion unless a deposit email already did (export
+  rows with their case, and the `bank_transfers` rows bank sync saw ignoring case, the same money in both once), and the
   brokerage's name counts in transfer names and is said in the transfer check. Until the PC has sent profiles, the
   phone uses none: accounts show their own names, no checking row moves savings or the cushion, and the brokerage is
   called "brokerage". `shared/budget/vectors.json` has cases with profiles and without, and

@@ -229,9 +229,10 @@ public sealed class TransferCheckTests : IDisposable
     [Fact]
     public void A_transfer_bank_sync_confirms_says_added_to_your_cushion_once()
     {
+        _database.SaveBudgetAccount(new BudgetAccount("Fabrikam", AccountKind.Cushion, 50000, new DateOnly(2026, 11, 1)));
         _database.AddScheduledItem(new ScheduledItem("Fabrikam transfer", -10000, [17]), new DateOnly(2026, 11, 1));
 
-        _database.RecordBankTransfers([new BankTransferRow("txn_t1", new DateOnly(2026, 11, 18), 10000, "ONLINE TRANSFER TO FABRIKAM")], Today);
+        _database.RecordBankTransfers([new BankTransferRow("txn_t1", new DateOnly(2026, 11, 18), 10000, "FABRIKAM INV TRANSFER")], Today);
 
         var status = Assert.Single(_database.GetTransferStatuses(Today));
         Assert.Equal((TransferState.Confirmed, "Seen in bank sync Nov 18"), (status.State, status.Note));
@@ -242,7 +243,7 @@ public sealed class TransferCheckTests : IDisposable
         Assert.Empty(_database.TakeTransferAlerts(Today));
 
         // The next sync brings the same row again; it's still one row and still told.
-        _database.RecordBankTransfers([new BankTransferRow("txn_t1", new DateOnly(2026, 11, 18), 10000, "ONLINE TRANSFER TO FABRIKAM")], Today.AddDays(1));
+        _database.RecordBankTransfers([new BankTransferRow("txn_t1", new DateOnly(2026, 11, 18), 10000, "FABRIKAM INV TRANSFER")], Today.AddDays(1));
         Assert.Empty(_database.TakeTransferAlerts(Today.AddDays(1)));
         Assert.Single(BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey)).Rows);
     }
@@ -272,6 +273,49 @@ public sealed class TransferCheckTests : IDisposable
     }
 
     [Fact]
+    public void A_confirmed_transfer_to_savings_says_nothing_since_the_old_emails_only_ever_told_of_the_brokerage()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Savings", AccountKind.Savings, 100000, new DateOnly(2026, 11, 1)));
+        _database.SaveBudgetAccount(new BudgetAccount("Fabrikam", AccountKind.Cushion, 50000, new DateOnly(2026, 11, 1)));
+        _database.AddScheduledItem(new ScheduledItem("Savings transfer", -20000, [17]), new DateOnly(2026, 11, 1));
+
+        _database.RecordBankTransfers([new BankTransferRow("txn_s1", new DateOnly(2026, 11, 18), 20000, "ONLINE TRANSFER TO NORTHWIND SAVINGS")], Today);
+
+        Assert.Equal(TransferState.Confirmed, Assert.Single(_database.GetTransferStatuses(Today)).State);
+        Assert.Empty(_database.TakeTransferAlerts(Today));
+    }
+
+    [Fact]
+    public void A_brokerage_transfer_says_nothing_when_it_doesnt_raise_the_cushion()
+    {
+        _database.AddScheduledItem(new ScheduledItem("Fabrikam transfer", -10000, [17]), new DateOnly(2026, 11, 1));
+        _database.RecordBankTransfers([new BankTransferRow("txn_t1", new DateOnly(2026, 11, 18), 10000, "FABRIKAM INV TRANSFER")], Today);
+
+        // No cushion to raise yet.
+        Assert.Empty(_database.TakeTransferAlerts(Today));
+
+        // A cushion balance set after the transfer already holds it, so it isn't added and isn't announced.
+        _database.SaveBudgetAccount(new BudgetAccount("Fabrikam", AccountKind.Cushion, 60000, new DateOnly(2026, 11, 19)));
+        Assert.Empty(_database.TakeTransferAlerts(Today));
+
+        // Wording that isn't the brokerage's confirms the transfer by its name but isn't cushion money.
+        _database.SaveBudgetAccount(new BudgetAccount("Fabrikam", AccountKind.Cushion, 50000, new DateOnly(2026, 11, 1)));
+        _database.RecordBankTransfers([new BankTransferRow("txn_t1", new DateOnly(2026, 11, 18), 10000, "ONLINE TRANSFER TO FABRIKAM")], Today);
+        Assert.Equal(TransferState.Confirmed, Assert.Single(_database.GetTransferStatuses(Today)).State);
+        Assert.Empty(_database.TakeTransferAlerts(Today));
+    }
+
+    [Fact]
+    public void A_bank_sync_row_of_money_back_from_savings_is_never_taken_for_a_transfer()
+    {
+        _database.AddScheduledItem(new ScheduledItem("Savings transfer", -5000, [17]), new DateOnly(2026, 11, 1));
+
+        _database.RecordBankTransfers([new BankTransferRow("txn_b1", new DateOnly(2026, 11, 18), -5000, "ONLINE TRANSFER FROM NORTHWIND SAVINGS")], Today);
+
+        Assert.NotEqual(TransferState.Confirmed, Assert.Single(_database.GetTransferStatuses(Today)).State);
+    }
+
+    [Fact]
     public void Bank_sync_rows_older_than_the_check_looks_drop_off()
     {
         _database.RecordBankTransfers(
@@ -284,6 +328,68 @@ public sealed class TransferCheckTests : IDisposable
         var kept = BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey));
         Assert.Equal(["txn_new"], kept.Rows.Select(row => row.Id));
         Assert.Equal(Today, kept.Through);
+    }
+
+    private static TransferSighting ToCushion(int day, long cents, string id) => new(new DateOnly(2026, 11, day), cents, "FABRIKAM INV TRANSFER", false, id);
+
+    private static TransferSighting Email(int day, long cents) => new(new DateOnly(2026, 11, day), cents, "Fabrikam deposit", true);
+
+    [Fact]
+    public void Money_bank_sync_saw_go_to_the_cushion_counts_after_the_balance_day_like_an_export_row()
+    {
+        var after = new DateOnly(2026, 11, 4);
+
+        Assert.Equal(12000, TransferCheck.CushionMoved(after, [ToCushion(5, 12000, "txn_a")]));
+        Assert.Equal(12000, TransferCheck.CushionMoved(after, [Checking(5, 12000, "FABRIKAM INV TRANSFER")]));
+        Assert.Equal(0, TransferCheck.CushionMoved(after, [ToCushion(4, 12000, "txn_a")]));
+        Assert.Equal(24000, TransferCheck.CushionMoved(after, [ToCushion(5, 12000, "txn_a"), ToCushion(12, 12000, "txn_b")]));
+    }
+
+    [Fact]
+    public void The_same_money_in_an_export_and_bank_sync_moves_the_cushion_once_by_the_two_day_rule()
+    {
+        var after = new DateOnly(2026, 11, 4);
+
+        Assert.Equal(12000, TransferCheck.CushionMoved(after, [Checking(5, 12000, "FABRIKAM INV TRANSFER"), ToCushion(7, 12000, "txn_a")]));
+        Assert.Equal(24000, TransferCheck.CushionMoved(after, [Checking(5, 12000, "FABRIKAM INV TRANSFER"), ToCushion(8, 12000, "txn_a")]));
+        Assert.Equal(24001, TransferCheck.CushionMoved(after, [Checking(5, 12000, "FABRIKAM INV TRANSFER"), ToCushion(5, 12001, "txn_a")]));
+    }
+
+    [Fact]
+    public void A_deposit_email_already_in_the_cushion_stands_in_for_one_row_from_either_source()
+    {
+        var after = new DateOnly(2026, 11, 4);
+
+        Assert.Equal(0, TransferCheck.CushionMoved(after, [ToCushion(5, 12000, "txn_a"), Email(8, 12000)]));
+        Assert.Equal(0, TransferCheck.CushionMoved(after, [Checking(5, 12000, "FABRIKAM INV TRANSFER"), ToCushion(6, 12000, "txn_a"), Email(8, 12000)]));
+        Assert.Equal(12000, TransferCheck.CushionMoved(after, [ToCushion(5, 12000, "txn_a"), ToCushion(6, 12000, "txn_b"), Email(8, 12000)]));
+        Assert.Equal(12000, TransferCheck.CushionMoved(after, [ToCushion(5, 12000, "txn_a"), Email(10, 12000)]));
+    }
+
+    private static TransferSighting ToSavings(int day, long cents, string id) => new(new DateOnly(2026, 11, day), cents, "ONLINE TRANSFER TO NORTHWIND SAVINGS", false, id);
+
+    [Fact]
+    public void Money_moved_to_savings_counts_after_the_balance_day_and_the_same_money_in_an_export_and_bank_sync_once()
+    {
+        var after = new DateOnly(2026, 11, 4);
+
+        Assert.Equal(20000, TransferCheck.SavingsMoved(after, [ToSavings(5, 20000, "txn_a")]));
+        Assert.Equal(15000, TransferCheck.SavingsMoved(after, [ToSavings(5, 20000, "txn_a"), ToSavings(6, -5000, "txn_b")]));
+        Assert.Equal(0, TransferCheck.SavingsMoved(after, [ToSavings(4, 20000, "txn_a")]));
+        Assert.Equal(20000, TransferCheck.SavingsMoved(after, [Checking(5, 20000, "ONLINE TRANSFER TO NORTHWIND SAVINGS"), ToSavings(7, 20000, "txn_a")]));
+        Assert.Equal(40000, TransferCheck.SavingsMoved(after, [Checking(5, 20000, "ONLINE TRANSFER TO NORTHWIND SAVINGS"), ToSavings(8, 20000, "txn_a")]));
+        Assert.Equal(-5000, TransferCheck.SavingsMoved(after, [Checking(6, -5000, "ONLINE TRANSFER FROM NORTHWIND SAVINGS"), ToSavings(6, -5000, "txn_b")]));
+
+        // An export row on the balance day is already in the balance, and so is the bank sync row it stands for.
+        Assert.Equal(0, TransferCheck.SavingsMoved(after, [Checking(4, 20000, "ONLINE TRANSFER TO NORTHWIND SAVINGS"), ToSavings(5, 20000, "txn_a")]));
+    }
+
+    [Fact]
+    public void The_cushion_rows_counted_are_the_ones_cushion_moved_adds()
+    {
+        var counted = TransferCheck.CushionCounted(new DateOnly(2026, 11, 4), [ToCushion(5, 12000, "txn_a"), ToCushion(6, 12000, "txn_b"), Email(8, 12000)]);
+
+        Assert.Equal(["txn_b"], counted.Select(sighting => sighting.BankSyncId));
     }
 
     [Fact]

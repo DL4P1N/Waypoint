@@ -201,6 +201,65 @@ class TransferCheckTest {
     assertEquals(BankTransfers.NONE, BankTransfers.parse(null))
   }
 
+  private fun toCushion(day: Int, cents: Long, id: String) = TransferSighting(LocalDate.of(2026, 11, day), cents, "FABRIKAM INV TRANSFER", false, id)
+
+  private fun email(day: Int, cents: Long) = TransferSighting(LocalDate.of(2026, 11, day), cents, "Fabrikam deposit", true)
+
+  @Test
+  fun money_bank_sync_saw_go_to_the_cushion_counts_after_the_balance_day_like_an_export_row() {
+    val after = LocalDate.of(2026, 11, 4)
+
+    assertEquals(12000L, TransferCheck.cushionMoved(after, listOf(toCushion(5, 12000, "txn_a"))))
+    assertEquals(12000L, TransferCheck.cushionMoved(after, listOf(checkingSighting(5, 12000, "FABRIKAM INV TRANSFER"))))
+    assertEquals(0L, TransferCheck.cushionMoved(after, listOf(toCushion(4, 12000, "txn_a"))))
+    assertEquals(24000L, TransferCheck.cushionMoved(after, listOf(toCushion(5, 12000, "txn_a"), toCushion(12, 12000, "txn_b"))))
+  }
+
+  @Test
+  fun the_same_money_in_an_export_and_bank_sync_moves_the_cushion_once_by_the_two_day_rule() {
+    val after = LocalDate.of(2026, 11, 4)
+
+    assertEquals(12000L, TransferCheck.cushionMoved(after, listOf(checkingSighting(5, 12000, "FABRIKAM INV TRANSFER"), toCushion(7, 12000, "txn_a"))))
+    assertEquals(24000L, TransferCheck.cushionMoved(after, listOf(checkingSighting(5, 12000, "FABRIKAM INV TRANSFER"), toCushion(8, 12000, "txn_a"))))
+    assertEquals(24001L, TransferCheck.cushionMoved(after, listOf(checkingSighting(5, 12000, "FABRIKAM INV TRANSFER"), toCushion(5, 12001, "txn_a"))))
+  }
+
+  @Test
+  fun a_deposit_email_already_in_the_cushion_stands_in_for_one_row_from_either_source() {
+    val after = LocalDate.of(2026, 11, 4)
+
+    assertEquals(0L, TransferCheck.cushionMoved(after, listOf(toCushion(5, 12000, "txn_a"), email(8, 12000))))
+    assertEquals(0L, TransferCheck.cushionMoved(after, listOf(checkingSighting(5, 12000, "FABRIKAM INV TRANSFER"), toCushion(6, 12000, "txn_a"), email(8, 12000))))
+    assertEquals(12000L, TransferCheck.cushionMoved(after, listOf(toCushion(5, 12000, "txn_a"), toCushion(6, 12000, "txn_b"), email(8, 12000))))
+    assertEquals(12000L, TransferCheck.cushionMoved(after, listOf(toCushion(5, 12000, "txn_a"), email(10, 12000))))
+  }
+
+  private fun toSavings(day: Int, cents: Long, id: String) = TransferSighting(LocalDate.of(2026, 11, day), cents, "ONLINE TRANSFER TO NORTHWIND SAVINGS", false, id)
+
+  @Test
+  fun money_moved_to_savings_counts_after_the_balance_day_and_the_same_money_in_an_export_and_bank_sync_once() {
+    val after = LocalDate.of(2026, 11, 4)
+
+    assertEquals(20000L, TransferCheck.savingsMoved(after, listOf(toSavings(5, 20000, "txn_a"))))
+    assertEquals(15000L, TransferCheck.savingsMoved(after, listOf(toSavings(5, 20000, "txn_a"), toSavings(6, -5000, "txn_b"))))
+    assertEquals(0L, TransferCheck.savingsMoved(after, listOf(toSavings(4, 20000, "txn_a"))))
+    assertEquals(20000L, TransferCheck.savingsMoved(after, listOf(checkingSighting(5, 20000, "ONLINE TRANSFER TO NORTHWIND SAVINGS"), toSavings(7, 20000, "txn_a"))))
+    assertEquals(40000L, TransferCheck.savingsMoved(after, listOf(checkingSighting(5, 20000, "ONLINE TRANSFER TO NORTHWIND SAVINGS"), toSavings(8, 20000, "txn_a"))))
+    assertEquals(-5000L, TransferCheck.savingsMoved(after, listOf(checkingSighting(6, -5000, "ONLINE TRANSFER FROM NORTHWIND SAVINGS"), toSavings(6, -5000, "txn_b"))))
+
+    // An export row on the balance day is already in the balance, and so is the bank sync row it stands for.
+    assertEquals(0L, TransferCheck.savingsMoved(after, listOf(checkingSighting(4, 20000, "ONLINE TRANSFER TO NORTHWIND SAVINGS"), toSavings(5, 20000, "txn_a"))))
+  }
+
+  @Test
+  fun the_cushion_rows_counted_are_the_ones_cushion_moved_adds() {
+    val after = LocalDate.of(2026, 11, 4)
+
+    val counted = TransferCheck.cushionCounted(after, listOf(toCushion(5, 12000, "txn_a"), toCushion(6, 12000, "txn_b"), email(8, 12000)))
+
+    assertEquals(listOf("txn_b"), counted.map { it.bankSyncId })
+  }
+
   @Test
   fun a_transfer_the_export_doesnt_show_reads_as_not_seen_yet_rather_than_missed() {
     assertEquals("Not seen yet", TransferCheck.stateText(TransferState.Missed))
