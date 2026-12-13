@@ -106,6 +106,37 @@ public sealed class SyncJoinSpec
     public bool NoCase { get; init; }
 }
 
+/// <summary>
+/// Near enough, same thing (2.7 rule 7, 2026-12-13): two records that one read sees a day or two apart from another,
+/// such as the same bank row read from a checking file on one device and from bank sync on the other, with the
+/// posting date on one and the transaction date on the other. Both records' <see cref="PrefixField"/> starts with
+/// <see cref="Prefix"/>, their <see cref="Same"/> fields agree, their <see cref="Day"/> dates are 1 to
+/// <see cref="Days"/> days apart, and their <see cref="ApartField"/> starts with a different one of
+/// <see cref="ApartKinds"/> (two reads of one kind never see one thing twice). They join only when each is the
+/// other's only such record, so two like payments a day apart are never guessed at.
+/// </summary>
+public sealed class SyncNearJoinSpec
+{
+    public required string PrefixField { get; init; }
+    public required string Prefix { get; init; }
+    public required IReadOnlyList<string> Same { get; init; }
+    public required string Day { get; init; }
+    public required int Days { get; init; }
+    public required string ApartField { get; init; }
+    public required IReadOnlyList<string> ApartKinds { get; init; }
+}
+
+/// <summary>
+/// In a join, a group whose <see cref="Field"/> isn't <see cref="Over"/> beats one whose field is, whatever their
+/// stamps, and is stamped by the join so it stays: an answered copy beats one still waiting.
+/// </summary>
+public sealed class SyncJoinKeepsSpec
+{
+    public required string Group { get; init; }
+    public required string Field { get; init; }
+    public required string Over { get; init; }
+}
+
 /// <summary>One synced table, in merge order.</summary>
 public sealed class SyncTableSpec
 {
@@ -116,6 +147,8 @@ public sealed class SyncTableSpec
     public required IReadOnlyList<SyncGroupSpec> Groups { get; init; }
     public IReadOnlyList<SyncEmbeddedSpec> Embedded { get; init; } = [];
     public IReadOnlyList<SyncJoinSpec> Joins { get; init; } = [];
+    public SyncNearJoinSpec? NearJoin { get; init; }
+    public SyncJoinKeepsSpec? JoinKeeps { get; init; }
 
     /// <summary>The PC's uid column, or null when the uid is made from another column (preferences).</summary>
     public string? PcUidColumn { get; init; } = "uid";
@@ -276,6 +309,26 @@ public sealed class SyncSchema
             Groups = groups,
             Embedded = embedded,
             Joins = joins,
+            NearJoin = json["join_near"] is JsonObject near
+                ? new SyncNearJoinSpec
+                {
+                    PrefixField = near["prefix"]!["field"]!.GetValue<string>(),
+                    Prefix = near["prefix"]!["value"]!.GetValue<string>(),
+                    Same = near["same"]!.AsArray().Select(field => field!.GetValue<string>()).ToList(),
+                    Day = near["day"]!.GetValue<string>(),
+                    Days = near["days"]!.GetValue<int>(),
+                    ApartField = near["apart"]!["field"]!.GetValue<string>(),
+                    ApartKinds = near["apart"]!["kinds"]!.AsArray().Select(kind => kind!.GetValue<string>()).ToList(),
+                }
+                : null,
+            JoinKeeps = json["join_keeps"] is JsonObject keeps
+                ? new SyncJoinKeepsSpec
+                {
+                    Group = keeps["group"]!.GetValue<string>(),
+                    Field = keeps["field"]!.GetValue<string>(),
+                    Over = keeps["over"]!.GetValue<string>(),
+                }
+                : null,
             PcUidColumn = uidColumn,
             PcUidFrom = uidFrom,
             OnlyKeys = (json["only_keys"]?.AsArray() ?? []).Select(key => key!.GetValue<string>()).ToList(),

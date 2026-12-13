@@ -701,7 +701,15 @@
             "note": "A new ID for each paid back answer, which its shares carry; more shares for one partly paid back keep it. Only shares with the current answer's ID count, so when both devices answered before they synced, the newer answer stays with only its own shares (2026-12-12). Null for the other answers." } ] }
       ],
       "join": [ { "key": ["same_money"] } ],
-      "join_note": "The same money read on the PC and the phone before they sync asks once: the same file twice, or a checking file on one and bank sync on the other, which have different keys but the same same_money. Each group keeps the newer, so the newer answer stays.",
+      "join_near": {
+        "prefix": { "field": "same_money", "value": "bank|" },
+        "same": ["cents"],
+        "day": "received_on",
+        "days": 2,
+        "apart": { "field": "key", "kinds": ["checking|", "teller|"] }
+      },
+      "join_keeps": { "group": "answer", "field": "status", "over": "pending" },
+      "join_note": "The same money read on the PC and the phone before they sync asks once: the same file twice, or a checking file on one and bank sync on the other, which have different keys but the same same_money. Each group keeps the newer, so the newer answer stays. join_near (2026-12-13): a bank row's date can differ by a day or two between a checking file and bank sync (the transaction date on one, the posting date on the other), so their same_money differs. Two live payments whose same_money starts bank|, with the same cents, received_on 1 to 2 days apart (the window a device uses when it reads both itself), one read from a checking file and the other from bank sync (key checking| and teller|), join too, but only when each is the other's only such payment, so two like payments are never guessed at. Two reads of one kind never join this way: bank sync's own ids and a checking file's rows are different payments. The payment app's own export (app|<id>) joins only by its own id. join_keeps: in either join an answered copy beats one still pending, whatever their stamps, and the join stamps that answer group with its own stamp so it stays; an answer given on one device applies to the other's copy.",
       "never_sent": { "pc": ["card_message_id", "item_id"], "android": ["id", "changed_at"] }
     },
     {

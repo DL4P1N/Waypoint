@@ -380,6 +380,16 @@ now syncs, so the question and its answer are the same on both devices:
   or the key for the app's export. Records join by `same_money` (2026-12-12), so the same money read on both before
   they sync asks once, even from a checking file on the phone and bank sync on the PC, and the newer answer stays.
   `sync/vectors/merge/payment-app-money-join.json` has the cases and `sync/vectors/wire/payment-app-money.json` the rows.
+- **A day apart (2026-12-13).** A checking file can show a bank row on its transaction date and bank sync on its
+  posting date (or a time zone moves it), so the same money read on each device before they sync had a different
+  `same_money` and was asked twice. `repayments` now also joins by `join_near`: two live payments whose `same_money`
+  starts `bank|`, with the same cents, `received_on` 1 to 2 days apart (the window a device already uses when it reads
+  both itself), one a checking row and the other a bank sync row (`checking|` and `teller|` keys), each the other's
+  only such payment. Two rows of one kind are two payments and never join this way, the payment app's own export
+  (`app|<id>`) joins only by its own id, and a row that could be either of two isn't guessed at. In either join an
+  answered copy beats one still pending, whatever their stamps (`join_keeps`), and is stamped by the join, so an answer
+  given on one device applies to the other's copy. One case it can't tell: two like payments within two days where
+  one device saw both from bank sync and the other only one, on the very same day, from a checking file.
 - The `answer` group holds `status` (pending, repaid, income, moved, or matched from before), `rest` (what the money
   left after the shares was) and `answer_id`. One payment can pay back several purchases: `repayment_shares` has a row
   per purchase with its share and the `answer_id` of the answer it belongs to. Only the shares of the payment's current

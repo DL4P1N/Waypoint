@@ -41,6 +41,12 @@ class SyncTable(json: JsonObject) {
   val embedded: List<Embedded> = (json["embedded"] as? JsonArray).orEmpty().map { Embedded(it.jsonObject) }
   val joins: List<Join> = (json["join"] as? JsonArray).orEmpty().map { Join(it.jsonObject) }
 
+  /** Rule 7's near join (join_near): see [NearJoin]. */
+  val nearJoin: NearJoin? = (json["join_near"] as? JsonObject)?.let(::NearJoin)
+
+  /** In a join, which group beats which whatever their stamps (join_keeps): see [JoinKeeps]. */
+  val joinKeeps: JoinKeeps? = (json["join_keeps"] as? JsonObject)?.let(::JoinKeeps)
+
   /** Values a record must have for the phone to show it in [android]; null means every record. */
   val androidWhen: Map<String, Set<String>>? = (json["android_when"] as? JsonObject)?.mapValues { (_, v) -> v.jsonArray.map { it.jsonPrimitive.content }.toSet() }
 
@@ -82,6 +88,29 @@ class SyncTable(json: JsonObject) {
     }.orEmpty()
     val key: List<String> = json.getValue("key").jsonArray.map { it.jsonPrimitive.content }
     val noCase: Boolean = json["nocase"]?.jsonPrimitive?.content == "true"
+  }
+
+  /**
+   * Near enough, same thing (2026-12-13): two records one read sees a day or two apart from another, such as the same
+   * bank row read from a checking file on one device and from bank sync on the other. Both records' [prefixField]
+   * starts with [prefix], their [same] fields agree, their [day] dates are 1 to [days] days apart, and their [apartField]
+   * starts with a different one of [apartKinds]. They join only when each is the other's only such record.
+   */
+  class NearJoin(json: JsonObject) {
+    val prefixField: String = json.getValue("prefix").jsonObject.text("field")!!
+    val prefix: String = json.getValue("prefix").jsonObject.text("value")!!
+    val same: List<String> = json.getValue("same").jsonArray.map { it.jsonPrimitive.content }
+    val day: String = json.text("day")!!
+    val days: Int = json.getValue("days").jsonPrimitive.content.toInt()
+    val apartField: String = json.getValue("apart").jsonObject.text("field")!!
+    val apartKinds: List<String> = json.getValue("apart").jsonObject.getValue("kinds").jsonArray.map { it.jsonPrimitive.content }
+  }
+
+  /** In a join, a [group] whose [field] isn't [over] beats one whose field is, and is stamped by the join so it stays. */
+  class JoinKeeps(json: JsonObject) {
+    val group: String = json.text("group")!!
+    val field: String = json.text("field")!!
+    val over: String = json.text("over")!!
   }
 
   class Route(json: JsonObject) {
