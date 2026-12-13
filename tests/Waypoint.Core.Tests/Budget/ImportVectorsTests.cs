@@ -108,7 +108,7 @@ public sealed class ImportVectorsTests
             ["card_payments"] = Sorted(Rows(connection, "SELECT import_key, account, paid_on, cents FROM card_payments")),
             ["pay_deposits"] = Rows(connection, "SELECT label, due_on, received_on, cents, typed_key FROM pay_deposits ORDER BY label, due_on"),
             ["wait_list"] = Rows(connection, "SELECT description, decision FROM wait_list ORDER BY id"),
-            ["questions"] = Sorted(Rows(connection, "SELECT message_id, payer, cents, note, received_on, status, same_money FROM repayments")),
+            ["questions"] = Sorted(Rows(connection, "SELECT message_id, payer, cents, note, received_on, status, same_money, also_key FROM repayments")),
         };
     }
 

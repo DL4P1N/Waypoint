@@ -105,11 +105,14 @@ class StatementImport(
   }
 
   /**
-   * Keeps one payment to ask about, unless it's already kept (AddPaymentAppMoney): the same key, or for a checking
-   * export row or a bank sync row, the same amount from the other one within a couple of days, since they're the same
-   * money seen twice. True when it's new.
+   * Keeps one payment to ask about, unless it's already kept (AddPaymentAppMoney): the same key, or a read another
+   * payment already took as its other read (also_key). A checking export row or a bank sync row is also the same money
+   * as a payment read the other way, the same amount within a couple of days, that has no other read yet: that payment
+   * takes it (the nearest day, then the first kept), so it's asked once. One that already has its other read is another
+   * payment's, so a second like payment is always asked about, never dropped. True when it's new.
    */
   private fun addPaymentAppMoney(money: PaymentAppRepayment): Boolean {
+    if (repayments.any { it.importKey == money.key || it.alsoKey == money.key }) return false
     val other = when {
       money.key.startsWith(CHECKING_KEY_PREFIX) -> BANK_KEY_PREFIX
       money.key.startsWith(BANK_KEY_PREFIX) -> CHECKING_KEY_PREFIX
@@ -117,9 +120,15 @@ class StatementImport(
     }
     if (other != null) {
       val (from, through) = window(money.receivedOn, SAME_MONEY_DAYS)
-      if (repayments.any { it.importKey.startsWith(other) && it.cents == money.cents && it.receivedOn.take(10) in from..through }) return false
+      val taker = repayments
+        .filter { it.importKey.startsWith(other) && it.cents == money.cents && it.alsoKey == null && it.receivedOn.take(10) in from..through }
+        .minWithOrNull(compareBy<RepaymentRow> { abs(LocalDate.parse(it.receivedOn.take(10)).toEpochDay() - money.receivedOn.toEpochDay()) }.thenBy { it.id })
+      if (taker != null) {
+        repayments[repayments.indexOf(taker)] = taker.copy(alsoKey = money.key)
+        writes += BudgetWrite.SetRepaymentAlsoKey(taker.importKey, money.key)
+        return false
+      }
     }
-    if (repayments.any { it.importKey == money.key }) return false
     // The money itself, so the same payment read two ways joins when it syncs: for a bank row, its day and amount and
     // how many such payments are kept already, so a checking file here and bank sync on the PC give the same one.
     val sameMoney = if (other == null) money.key else {

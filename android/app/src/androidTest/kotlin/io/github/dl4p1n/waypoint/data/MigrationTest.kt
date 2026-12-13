@@ -43,6 +43,20 @@ class MigrationTest {
   }
 
   @Test
+  fun version_15_lets_a_payment_remember_its_other_read_and_keeps_payments() {
+    migrations.createDatabase("also.db", 14).apply {
+      execSQL("INSERT INTO repayments (import_key, payer, cents, received_on, uid) VALUES ('teller|made-up-1', 'Tailspin Pay', 3000, '2026-12-08', 'u1')")
+      close()
+    }
+    val db = migrations.runMigrationsAndValidate("also.db", WaypointDatabase.VERSION, true, *Migrations.ALL)
+    db.query("SELECT also_key FROM repayments").use { it.moveToFirst(); assertTrue(it.isNull(0)) }
+    // Run again: nothing changes and nothing fails.
+    Migrations.PAYMENT_APP_ALSO_KEY.migrate(db)
+    db.query("SELECT COUNT(*) FROM repayments").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+    db.close()
+  }
+
+  @Test
   fun version_2_gives_every_existing_row_its_own_uid_and_a_change_time() {
     val db =
       MigrationTesting.upgrade(migrations, from = 1) { old ->

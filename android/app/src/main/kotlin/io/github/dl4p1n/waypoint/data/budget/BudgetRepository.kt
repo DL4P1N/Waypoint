@@ -81,7 +81,7 @@ class BudgetRepository(
       netWorthSnapshots = dao.allNetWorthSnapshots().map { NetWorthSnapshotRow(it.day, it.assetsCents, it.owedCents, it.parts) },
       brokerageDeposits = dao.allBrokerageDeposits().map { BrokerageDepositRow(it.id, it.receivedOn, it.cents, it.messageId) },
       importMatches = dao.allImportMatchs().mapNotNull { row -> row.itemUid?.let { ImportMatchRow(row.importKey, it, row.typed, row.backfilled) } },
-      repayments = dao.allRepayments().map { RepaymentRow(it.importKey, it.payer, it.cents, it.note, it.receivedOn, it.status, it.rest, it.id, it.sameMoney, it.answerId) },
+      repayments = dao.allRepayments().map { RepaymentRow(it.importKey, it.payer, it.cents, it.note, it.receivedOn, it.status, it.rest, it.id, it.sameMoney, it.answerId, it.alsoKey) },
       repaymentShares = dao.allRepaymentShares().mapNotNull { row -> row.itemUid?.let { RepaymentShareRow(row.repaymentKey, it, row.cents, row.id, row.answerId) } },
       workHours = evening.weekly().map { WorkHourRow(it.day, it.startTime, it.endTime) },
       workDates = evening.dates().map { WorkDateRow(it.workDate, it.startTime, it.endTime) },
@@ -227,9 +227,10 @@ class BudgetRepository(
       is BudgetWrite.AddRepayment -> write.row.let { row ->
         if (dao.repaymentByKey(row.importKey) == null) {
           dao.insertRepayment(RepaymentEntity(importKey = row.importKey, payer = row.payer, cents = row.cents, note = row.note, receivedOn = row.receivedOn, status = row.status, rest = row.rest,
-            sameMoney = row.sameMoney, answerId = row.answerId))
+            sameMoney = row.sameMoney, answerId = row.answerId, alsoKey = row.alsoKey))
         }
       }
+      is BudgetWrite.SetRepaymentAlsoKey -> dao.repaymentByKey(write.repaymentKey)?.let { dao.updateRepayment(it.copy(alsoKey = write.alsoKey)) }
       is BudgetWrite.AddRepaymentShare -> {
         val existing = dao.sharesOfAnswer(write.answerId).firstOrNull { it.itemUid == write.itemUid }
         if (existing == null) dao.insertRepaymentShare(RepaymentShareEntity(repaymentKey = write.repaymentKey, itemUid = write.itemUid, cents = write.cents, answerId = write.answerId))

@@ -463,6 +463,7 @@ object PaymentAppWrites {
           if (at >= 0) shares[at] = shares[at].copy(cents = shares[at].cents + write.cents)
           else shares += RepaymentShareRow(write.repaymentKey, write.itemUid, write.cents, (shares.maxOfOrNull { it.id } ?: 0) + 1, write.answerId)
         }
+        is BudgetWrite.SetRepaymentAlsoKey -> repayments.replaceAll { if (it.importKey == write.repaymentKey) it.copy(alsoKey = write.alsoKey) else it }
         is BudgetWrite.SetRepaymentAnswer ->
           repayments.replaceAll { if (it.importKey == write.repaymentKey) it.copy(status = write.status, rest = write.rest, answerId = write.answerId) else it }
         is BudgetWrite.DeleteRepaymentShares -> shares.removeAll { it.repaymentKey == write.repaymentKey || (write.answerId != null && it.answerId == write.answerId) }

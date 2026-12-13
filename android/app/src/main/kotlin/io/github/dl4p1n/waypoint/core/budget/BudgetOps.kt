@@ -92,6 +92,9 @@ sealed interface BudgetWrite {
   /** Payment app money to ask about. Kept only when no row has its key yet (INSERT OR IGNORE). */
   data class AddRepayment(val row: RepaymentRow) : BudgetWrite
 
+  /** A payment took [alsoKey], the same money read the other way, as its other read. */
+  data class SetRepaymentAlsoKey(val repaymentKey: String, val alsoKey: String) : BudgetWrite
+
   /**
    * A share of a payment for one purchase, carrying its answer's ID: added to the share that answer already has for
    * that purchase, or a new one.

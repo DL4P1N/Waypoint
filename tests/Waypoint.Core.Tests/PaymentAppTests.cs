@@ -457,7 +457,9 @@ public sealed class PaymentAppTests : IDisposable
 
         Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment($"checking|{day:O}|TAILSPIN PAY|2000|1", "Tailspin Pay", 2000, null, day)));
         Assert.False(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-1", "Tailspin Pay", 2000, null, day.AddDays(1))));
-        Assert.False(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-2", "Tailspin Pay", 2000, null, day.AddDays(-2))));
+
+        // That checking row is tx-1's now, so another bank sync payment of the same amount is another payment.
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-2", "Tailspin Pay", 2000, null, day.AddDays(-2))));
 
         // A different amount, or the same one days later, is other money.
         Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-3", "Tailspin Pay", 2100, null, day)));
@@ -468,7 +470,31 @@ public sealed class PaymentAppTests : IDisposable
 
         // The app's own export isn't a bank row, so it's kept beside them.
         Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("app|t-1", "Sam Lee", 2000, null, day)));
-        Assert.Equal(4, _database.GetWaitingRepayments().Count);
+        Assert.Equal(5, _database.GetWaitingRepayments().Count);
+    }
+
+    [Fact]
+    public void A_second_like_payment_a_day_later_is_asked_about_and_bank_sync_reading_again_asks_nothing()
+    {
+        var day = _today.AddDays(-4);
+        PaymentAppRepayment Teller(string id, DateOnly on) => new($"teller|{id}", "Tailspin Pay", 3000, null, on);
+        PaymentAppRepayment Checking(DateOnly on) => new($"checking|{on:O}|TAILSPIN PAY CASHOUT MADE UP ME|3000|1", "Tailspin Pay", 3000, null, on);
+
+        // Bank sync read the first; the checking file's row that day is that one.
+        Assert.True(_database.AddPaymentAppMoney(Teller("tx-1", day)));
+        Assert.False(_database.AddPaymentAppMoney(Checking(day)));
+
+        // Bank sync reads its last few days again each time: the same one is still the same money.
+        Assert.False(_database.AddPaymentAppMoney(Teller("tx-1", day)));
+
+        // A second payment of the same amount the next day, from the checking file: tx-1 has its row, so it's asked.
+        Assert.True(_database.AddPaymentAppMoney(Checking(day.AddDays(1))));
+
+        // Bank sync then reads that second one, and again: it's the checking row's, asked once.
+        Assert.False(_database.AddPaymentAppMoney(Teller("tx-2", day.AddDays(1))));
+        Assert.False(_database.AddPaymentAppMoney(Teller("tx-2", day.AddDays(1))));
+        Assert.False(_database.AddPaymentAppMoney(Teller("tx-1", day)));
+        Assert.Equal(2, _database.GetWaitingRepayments().Count);
     }
 
     [Fact]

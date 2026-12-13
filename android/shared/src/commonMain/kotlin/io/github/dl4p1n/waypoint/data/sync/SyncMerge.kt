@@ -65,9 +65,6 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     private val schedules = LinkedHashMap<String, Pair<SyncGroup, SyncGroup>>()
     private val copies = ArrayList<SyncRecord>()
 
-    /** Records a same-key join in this merge made from both of join_near's kinds, so they never join that way too. */
-    private val bothKinds = HashSet<String>()
-
     fun mergeAll(incoming: List<SyncRecord>) {
       // Records that were waiting for a parent are tried again with this set.
       val released = heldBefore.values.filter { it.waitingFor != null }.map { it.record }
@@ -218,19 +215,16 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         val byKey = state.values.filter { it.table == table.name && it.gone == null }.groupBy { joinKey(table, it) }
         for ((joinKey, members) in byKey) {
           if (joinKey == null || members.size < 2) continue
-          val sorted = members.sortedBy { it.uid }
-          // A payment read both ways already has its other read, so join_near never gives it a second one.
-          val near = table.nearJoin
-          if (near != null && sorted.mapNotNull { nearKind(near, it) }.distinct().size > 1) bothKinds += key(sorted.first())
-          join(table, sorted)
+          join(table, members.sortedBy { it.uid })
         }
       }
     }
 
     /**
      * Joins [sorted], lowest uid first, into that one: group by group the newer, except that a group the table's
-     * join_keeps prefers beats one it doesn't, stamped by the join. The others are deleted and whatever pointed at them
-     * moves, all with the merge's own stamp.
+     * join_keeps prefers beats one it doesn't, stamped by the join. With join_near's also, the joined record keeps the
+     * other kind's key it took (or else the newest also a member has), stamped by the join. The others are deleted and
+     * whatever pointed at them moves, all with the merge's own stamp.
      */
     private fun join(table: SyncTable, sorted: List<SyncRecord>) {
       val survivor = sorted.first()
@@ -246,6 +240,16 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         if (kept(newest) != false) return@let
         val best = sorted.mapNotNull { it.groups[keeps.group] }.filter { kept(it) == true }.maxByOrNull { it.stamp } ?: return@let
         groups[keeps.group] = SyncGroup(stamp, null, best.value)
+      }
+      // A join of both kinds keeps the other read's key, so it never takes a second like payment as that read.
+      table.nearJoin?.let { near ->
+        val also = near.also ?: return@let
+        val (groupSpec, _) = table.fields.firstOrNull { it.second.name == near.apartField } ?: return@let
+        val g = groups[groupSpec.name] ?: return@let
+        val keptKind = apartKind(near, text(g.value[near.apartField]))
+        val otherRead = sorted.mapNotNull { text(flat(it)[near.apartField]) }.firstOrNull { apartKind(near, it).let { k -> k != null && k != keptKind } }
+        val took = otherRead ?: sorted.mapNotNull { it.groups[groupSpec.name] }.filter { text(it.value[also]) != null }.maxByOrNull { it.stamp }?.let { text(it.value[also]) }
+        if (took != null && took != text(g.value[also])) groups[groupSpec.name] = SyncGroup(stamp, null, JsonObject(g.value + (also to JsonPrimitive(took))))
       }
       state[key(survivor)] = survivor.copy(groups = groups)
       for (loser in sorted.drop(1)) state[key(loser)] = loser.copy(gone = stamp, groups = emptyMap())
@@ -265,19 +269,31 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     }
 
     /**
-     * Rule 7's near join (join_near): two live records a read saw a day or two apart join when each is the other's
-     * only such record. Pairs are found before any joins, so the order records are looked at in never matters. A
-     * record a same-key join just made from both kinds is out of it: it has its other read, so a like record near it
-     * is another payment.
+     * Rule 7's near join (join_near). First, a record whose key is exactly one other record's also (the other read it
+     * took) joins that one: the same money read again. Then two live records a read saw a day or two apart join when
+     * each is the other's only such record, among those with no also, since one with an also has its other read and a
+     * like record near it is another payment. Pairs are found before any joins, so the order records are looked at in
+     * never matters.
      */
     private fun joinsNear() {
       for (table in schema.tables) {
         val near = table.nearJoin ?: continue
-        val live = state.values.filter { it.table == table.name && it.gone == null && nearKind(near, it) != null && key(it) !in bothKinds }
+        val live = state.values.filter { it.table == table.name && it.gone == null && nearKind(near, it) != null }
         val pairs = ArrayList<Pair<SyncRecord, SyncRecord>>()
-        for (record in live) {
-          val other = nearOnly(near, record, live) ?: continue
-          if (nearOnly(near, other, live)?.uid != record.uid || pairs.any { (a, b) -> a.uid == record.uid || b.uid == record.uid }) continue
+        near.also?.let { also ->
+          for (record in live.sortedBy { it.uid }) {
+            val took = text(flat(record)[also]) ?: continue
+            if (live.count { text(flat(it)[also]) == took } != 1) continue
+            val other = live.filter { it.uid != record.uid && text(flat(it)[near.apartField]) == took }.singleOrNull() ?: continue
+            if (pairs.any { (a, b) -> a.uid in setOf(record.uid, other.uid) || b.uid in setOf(record.uid, other.uid) }) continue
+            pairs += record to other
+          }
+        }
+        val paired = pairs.flatMap { (a, b) -> listOf(a.uid, b.uid) }.toSet()
+        val open = live.filter { it.uid !in paired && (near.also == null || text(flat(it)[near.also]) == null) }
+        for (record in open) {
+          val other = nearOnly(near, record, open) ?: continue
+          if (nearOnly(near, other, open)?.uid != record.uid || pairs.any { (a, b) -> a.uid == record.uid || b.uid == record.uid }) continue
           pairs += record to other
         }
         for ((a, b) in pairs) join(table, listOf(a, b).sortedBy { it.uid })
@@ -299,6 +315,9 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       }
       return found.singleOrNull()
     }
+
+    /** Which of join_near's kinds a key is, or null. */
+    private fun apartKind(near: SyncTable.NearJoin, key: String?): String? = key?.let { k -> near.apartKinds.firstOrNull { k.startsWith(it) } }
 
     /** Which of join_near's kinds a record is, or null when it can't join that way. */
     private fun nearKind(near: SyncTable.NearJoin, r: SyncRecord): String? {

@@ -314,9 +314,9 @@
     "pay_deposits": [],
     "wait_list": [],
     "questions": [
-     ["checking|2026-12-01|TAILSPIN PAY CASHOUT MADE UP ME|1850|1", "Tailspin Pay", 1850, null, "2026-12-01", "pending", "bank|2026-12-01|1850|1"],
-     ["checking|2026-12-02|TAILSPIN PAY PAYMENT RECEIVED|4000|1", "Tailspin Pay", 4000, null, "2026-12-02", "pending", "bank|2026-12-02|4000|1"],
-     ["teller|txn-made-up-77", "Tailspin Pay", 2500, null, "2026-12-02", "pending", null]
+     ["checking|2026-12-01|TAILSPIN PAY CASHOUT MADE UP ME|1850|1", "Tailspin Pay", 1850, null, "2026-12-01", "pending", "bank|2026-12-01|1850|1", null],
+     ["checking|2026-12-02|TAILSPIN PAY PAYMENT RECEIVED|4000|1", "Tailspin Pay", 4000, null, "2026-12-02", "pending", "bank|2026-12-02|4000|1", null],
+     ["teller|txn-made-up-77", "Tailspin Pay", 2500, null, "2026-12-02", "pending", null, "checking|2026-12-03|TAILSPIN PAY CASHOUT MADE UP ME|2500|1"]
     ]
    }
   },
@@ -335,9 +335,43 @@
     "pay_deposits": [],
     "wait_list": [],
     "questions": [
-     ["app|3001", "Alex Rivera", 1850, "tacos", "2026-12-01", "pending", "app|3001"],
-     ["app|3004", "Pat Morgan", 100000, "birthday, from Pat", "2026-12-04", "pending", "app|3004"],
-     ["app|3007", "Riley Chen", 525, null, "2026-12-06", "pending", "app|3007"]
+     ["app|3001", "Alex Rivera", 1850, "tacos", "2026-12-01", "pending", "app|3001", null],
+     ["app|3004", "Pat Morgan", 100000, "birthday, from Pat", "2026-12-04", "pending", "app|3004", null],
+     ["app|3007", "Riley Chen", 525, null, "2026-12-06", "pending", "app|3007", null]
+    ]
+   }
+  },
+  {
+   "name": "payment_app_money_alike_in_checking",
+   "about": "Two real payments of 30.00 a day apart, and bank sync had read only the first. The export's 12-08 row is that one, so it asks nothing new and the bank sync row remembers it (also_key); its 12-09 row has no bank sync row left to be, so it's asked about, never dropped. The 45.00 bank sync row already has its checking row (from another export), so the export's 45.00 a day before it is another payment and is asked about too.",
+   "today": "2026-12-12",
+   "files": ["northwind-app-money-alike.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 50000, "updated_on": "2026-12-07", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}
+    ],
+    "repayments": [
+     {"message_id": "teller|txn-made-up-95", "payer": "Tailspin Pay", "cents": 3000, "note": null, "received_on": "2026-12-08", "status": "pending", "same_money": "bank|2026-12-08|3000|1"},
+     {"message_id": "teller|txn-made-up-96", "payer": "Tailspin Pay", "cents": 4500, "note": null, "received_on": "2026-12-11", "status": "pending", "same_money": "bank|2026-12-11|4500|1", "also_key": "checking|2026-12-11|TAILSPIN PAY CASHOUT MADE UP ME|4500|1"}
+    ]
+   },
+   "expected": {
+    "reply": "2 payments from Tailspin Pay are waiting on Budget to say what they were.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|3000|1", "2026-12-08", "TAILSPIN PAY CASHOUT MADE UP ME", 3000],
+     ["2026-12-09|TAILSPIN PAY CASHOUT MADE UP ME|3000|1", "2026-12-09", "TAILSPIN PAY CASHOUT MADE UP ME", 3000],
+     ["2026-12-10|TAILSPIN PAY CASHOUT MADE UP ME|4500|1", "2026-12-10", "TAILSPIN PAY CASHOUT MADE UP ME", 4500]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [
+     ["checking|2026-12-09|TAILSPIN PAY CASHOUT MADE UP ME|3000|1", "Tailspin Pay", 3000, null, "2026-12-09", "pending", "bank|2026-12-09|3000|1", null],
+     ["checking|2026-12-10|TAILSPIN PAY CASHOUT MADE UP ME|4500|1", "Tailspin Pay", 4500, null, "2026-12-10", "pending", "bank|2026-12-10|4500|1", null],
+     ["teller|txn-made-up-95", "Tailspin Pay", 3000, null, "2026-12-08", "pending", "bank|2026-12-08|3000|1", "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|3000|1"],
+     ["teller|txn-made-up-96", "Tailspin Pay", 4500, null, "2026-12-11", "pending", "bank|2026-12-11|4500|1", "checking|2026-12-11|TAILSPIN PAY CASHOUT MADE UP ME|4500|1"]
     ]
    }
   }

@@ -93,7 +93,8 @@ data class ImportMatchRow(val importKey: String, val itemUid: String, val typed:
  * Payment app money that came in, and what it was (the PC's repayments). [importKey] is the PC's message_id, made the
  * same way on every device. [status] is pending, repaid, income, moved or matched; [rest] what money left after the
  * shares was. [sameMoney] is the money itself, which the same payment read two ways joins on when it syncs, and
- * [answerId] the paid back answer's ID, which its shares carry.
+ * [answerId] the paid back answer's ID, which its shares carry. [alsoKey] is the other read of the same money this one
+ * took (a checking row for a bank sync one, or the other way), so a second like payment is never taken as it.
  */
 data class RepaymentRow(
   val importKey: String,
@@ -106,6 +107,7 @@ data class RepaymentRow(
   val id: Long = 0,
   val sameMoney: String? = null,
   val answerId: String? = null,
+  val alsoKey: String? = null,
 )
 
 /**

@@ -226,6 +226,8 @@ data class RepaymentEntity(
   val rest: String? = null,
   @ColumnInfo(name = "answer_id") val answerId: String? = null,
   @ColumnInfo(name = "same_money") val sameMoney: String? = null,
+  /** The other read of the same money this one took (a checking row for bank sync's, or the other way), which syncs. */
+  @ColumnInfo(name = "also_key") val alsoKey: String? = null,
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
 ) : Synced

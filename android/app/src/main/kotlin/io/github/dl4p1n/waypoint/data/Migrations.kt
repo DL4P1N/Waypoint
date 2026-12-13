@@ -259,7 +259,18 @@ object Migrations {
       override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.budget.PaymentAppTables.create(db)
     }
 
-  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, CALENDARS, BUDGET, CALENDAR_CORRECTIONS, PAYMENT_APP_MONEY)
+  /**
+   * Version 15: each payment app payment remembers the other read of the same money it took (also_key), so a second
+   * like payment is never taken as it. It syncs, in the key group. Self-contained, so the merge can renumber it.
+   */
+  val PAYMENT_APP_ALSO_KEY =
+    object : Migration(14, 15) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        if ("also_key" !in columnsOf(db, "repayments")) db.execSQL("ALTER TABLE `repayments` ADD COLUMN `also_key` TEXT")
+      }
+    }
+
+  val ALL: Array<Migration> = arrayOf(SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, CALENDARS, BUDGET, CALENDAR_CORRECTIONS, PAYMENT_APP_MONEY, PAYMENT_APP_ALSO_KEY)
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =

@@ -104,6 +104,13 @@ class SyncTable(json: JsonObject) {
     val days: Int = json.getValue("days").jsonPrimitive.content.toInt()
     val apartField: String = json.getValue("apart").jsonObject.text("field")!!
     val apartKinds: List<String> = json.getValue("apart").jsonObject.getValue("kinds").jsonArray.map { it.jsonPrimitive.content }
+
+    /**
+     * The field, in [apartField]'s group, that keeps the other kind's key a record took (2026-12-13), or null. A join of
+     * both kinds sets it; a record with one never joins by the only-candidate test, and one whose key is exactly one
+     * other record's joins it.
+     */
+    val also: String? = json.text("also")
   }
 
   /** In a join, a [group] whose [field] isn't [over] beats one whose field is, and is stamped by the join so it stays. */

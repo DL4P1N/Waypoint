@@ -388,17 +388,26 @@ now syncs, so the question and its answer are the same on both devices:
   only such payment. Two rows of one kind are two payments and never join this way, the payment app's own export
   (`app|<id>`) joins only by its own id, and a row that could be either of two isn't guessed at. In either join an
   answered copy beats one still pending, whatever their stamps (`join_keeps`), and is stamped by the join, so an answer
-  given on one device applies to the other's copy. A payment the same-key join just made from a checking row and a bank
-  sync row (a checking file on one device and bank sync on the other, the same day) already has its other read, so it
-  never joins by `join_near` too and doesn't count as one a row could be (2026-12-13): two like payments within two
-  days, one device
-  seeing both from bank sync and the other only one from its checking file, or the other way round, stay two questions,
-  whichever key the joined one keeps. Each merge can't see that from the joined record alone, since it keeps one key,
-  so it's noted while the merge joins. A row that could still be either of two is left as its own question, never
-  guessed at; nothing is lost, it's at worst asked twice. Once synced, a later read of the other kind near a joined
-  payment is kept out by each device's own reading (the same amount from the other kind within two days counts as
-  already kept, a rule of the reading that can't tell two like payments apart either), and one of the same kind never
-  joins by `join_near`.
+  given on one device applies to the other's copy.
+- **Its other read (`also_key`, 2026-12-13).** A payment remembers the other read of the same money it took, in
+  `also_key` in the `key` group, which syncs: a checking row's key for one read from bank sync, or a bank sync row's for
+  one read from a checking file. Either join of a checking row and a bank sync row sets it to the other kind's key,
+  stamped by the join (`join_near`'s `also`; a join of one kind keeps the newest `also_key` a member has). A payment
+  with an `also_key` has its other read, so the only-candidate test never joins it and never counts it as one a row
+  could be: two like payments within two days, one device seeing both from bank sync and the other only one from its
+  checking file (or the other way round), stay two questions, in that merge and every later one. A payment whose key is
+  exactly one other payment's `also_key` joins it instead, since that's the same money read again (the PC read both, the
+  phone only the checking row, a day from bank sync's). A row that could still be either of two is left as its own
+  question, never guessed at; nothing is lost, it's at worst asked twice.
+- **Reading it on one device (2026-12-13).** Each device's own reading (the PC's `AddPaymentAppMoney`, the phone's
+  `StatementImport`) sets `also_key` the same way. A read is already kept when a payment has its key or its `also_key`,
+  so bank sync reading its last few days again asks nothing new. Otherwise it's the same money as a payment read the
+  other way, same cents, within two days, that has no `also_key` yet (the nearest day, then the first kept), which
+  takes it. A payment that already has its other read is another payment's, so a second like payment is always asked
+  about; before, any like payment of the other kind within two days dropped it, so one could be lost. The worst it does
+  now is pair the wrong two of two like payments, which still asks about each once. `also_key` is a new column on the
+  PC and the phone's version 15. `shared/budget/import-vectors.json` (`payment_app_money_alike_in_checking`) runs it on
+  both apps, and `sync/vectors/merge/payment-app-money-join.json` the joins.
 - The `answer` group holds `status` (pending, repaid, income, moved, or matched from before), `rest` (what the money
   left after the shares was) and `answer_id`. One payment can pay back several purchases: `repayment_shares` has a row
   per purchase with its share and the `answer_id` of the answer it belongs to. Only the shares of the payment's current

@@ -250,9 +250,6 @@ public sealed class SyncMerger
     private readonly List<(string Key, MergeGroup Local, MergeGroup Incoming)> _rule3 = [];
     private readonly HashSet<string> _touched = new(StringComparer.Ordinal);
 
-    /// <summary>Records a same-key join in this merge made from both of join_near's kinds, so they never join that way too.</summary>
-    private readonly HashSet<string> _bothKinds = new(StringComparer.Ordinal);
-
     public SyncMerger(MergeProfile profile, IMergeSource source, string peer, Func<string, string?>? deviceKind = null)
     {
         _profile = profile;
@@ -920,20 +917,15 @@ public sealed class SyncMerger
                 continue;
             }
 
-            // A payment read both ways already has its other read, so join_near never gives it a second one.
-            if (table.NearJoin is { } near && same.Select(member => NearKind(near, member)).OfType<string>().Distinct(StringComparer.Ordinal).Count() > 1)
-            {
-                _bothKinds.Add(same[0].Key);
-            }
-
             Join(table, same);
         }
     }
 
     /// <summary>
     /// Joins <paramref name="same"/>, lowest uid first, into that one: group by group the newer, except that a group
-    /// the table's join_keeps prefers beats one it doesn't, stamped by the join. The others are deleted and whatever
-    /// pointed at them moves, all with the merge's own stamp.
+    /// the table's join_keeps prefers beats one it doesn't, stamped by the join. With join_near's also, the joined record
+    /// keeps the other kind's key it took (or else the newest also a member has), stamped by the join. The others are
+    /// deleted and whatever pointed at them moves, all with the merge's own stamp.
     /// </summary>
     private void Join(SyncTableSpec table, List<MergeRecord> same)
     {
@@ -962,6 +954,22 @@ public sealed class SyncMerger
             if (kept is not null)
             {
                 joined.Groups[keeps.Group] = new MergeGroup(stamp, null, kept.Value.DeepClone().AsObject());
+            }
+        }
+
+        // A join of both kinds keeps the other read's key, so it never takes a second like payment as that read.
+        if (table.NearJoin is { Also: { } also } near && table.FindField(near.ApartField) is { } apart
+            && joined.Groups.TryGetValue(apart.Group.Name, out var keyGroup))
+        {
+            var keptKind = ApartKind(near, keyGroup.Value[near.ApartField] is JsonValue keptValue && keptValue.TryGetValue<string>(out var kept) ? kept : null);
+            var took = same.Select(member => member.Text(near.ApartField)).FirstOrDefault(read => ApartKind(near, read) is { } kind && kind != keptKind)
+                ?? same.Select(member => member.Groups.GetValueOrDefault(apart.Group.Name)).OfType<MergeGroup>()
+                    .Where(group => AlsoOf(group, also) is not null).OrderByDescending(group => group.Stamp, StringComparer.Ordinal).Select(group => AlsoOf(group, also)).FirstOrDefault();
+            if (took is not null && took != AlsoOf(keyGroup, also))
+            {
+                var value = keyGroup.Value.DeepClone().AsObject();
+                value[also] = took;
+                joined.Groups[apart.Group.Name] = new MergeGroup(stamp, null, value);
             }
         }
 
@@ -995,24 +1003,50 @@ public sealed class SyncMerger
     }
 
     /// <summary>
-    /// Rule 7's near join (join_near): two live records a read saw a day or two apart join when each is the other's
-    /// only such record. Pairs are found before any joins, so the order records are looked at in never matters. A
-    /// record a same-key join just made from both kinds is out of it: it has its other read, so a like record near it
-    /// is another payment.
+    /// Rule 7's near join (join_near). First, a record whose key is exactly one other record's also (the other read it
+    /// took) joins that one: the same money read again. Then two live records a read saw a day or two apart join when
+    /// each is the other's only such record, among those with no also, since one with an also has its other read and a
+    /// like record near it is another payment. Pairs are found before any joins, so the order records are looked at in
+    /// never matters.
     /// </summary>
     private void JoinNear()
     {
         var pairs = new List<(SyncTableSpec Table, MergeRecord A, MergeRecord B)>();
-        foreach (var key in _touched.ToList())
+        bool Paired(MergeRecord record) => pairs.Any(pair => pair.A.Key == record.Key || pair.B.Key == record.Key);
+        var nearRecords = _touched.ToList()
+            .Select(key => _now.GetValueOrDefault(key))
+            .OfType<MergeRecord>()
+            .Where(record => record.Live && Schema.Table(record.Table) is { NearJoin: { } near } && NearKind(near, record) is not null)
+            .ToList();
+
+        // Also pairs by the uid of the one that took the read, as the phone looks at them, so a chain is never order's.
+        var alsoPairs = nearRecords
+            .Select(record => (Table: Schema.Table(record.Table)!, Pair: AlsoPartner(Schema.Table(record.Table)!, Schema.Table(record.Table)!.NearJoin!, record)))
+            .Where(found => found.Pair is not null)
+            .Select(found => (found.Table, found.Pair!.Value.Took, found.Pair!.Value.Read))
+            .DistinctBy(found => (found.Took.Key, found.Read.Key))
+            .OrderBy(found => found.Took.Uid, StringComparer.Ordinal)
+            .ToList();
+        foreach (var (table, took, read) in alsoPairs)
         {
-            if (_now.GetValueOrDefault(key) is not { Live: true } record || Schema.Table(record.Table) is not { NearJoin: { } near } table
-                || NearKind(near, record) is null || _bothKinds.Contains(key))
+            if (!Paired(took) && !Paired(read))
+            {
+                pairs.Add((table, took, read));
+            }
+        }
+
+        var alsoPaired = pairs.SelectMany(pair => new[] { pair.A.Key, pair.B.Key }).ToHashSet(StringComparer.Ordinal);
+        bool InAlsoPair(MergeRecord record) => alsoPaired.Contains(record.Key);
+        foreach (var record in nearRecords)
+        {
+            var table = Schema.Table(record.Table)!;
+            var near = table.NearJoin!;
+            if (!Open(near, record) || InAlsoPair(record))
             {
                 continue;
             }
 
-            if (NearOnly(table, near, record) is { } other && NearOnly(table, near, other)?.Key == record.Key
-                && !pairs.Any(pair => pair.A.Key == record.Key || pair.B.Key == record.Key))
+            if (NearOnly(table, near, record, InAlsoPair) is { } other && NearOnly(table, near, other, InAlsoPair)?.Key == record.Key && !Paired(record))
             {
                 pairs.Add((table, record, other));
             }
@@ -1024,8 +1058,49 @@ public sealed class SyncMerger
         }
     }
 
-    /// <summary>The only record <paramref name="record"/> could be by join_near, or null when there's none or more than one.</summary>
-    private MergeRecord? NearOnly(SyncTableSpec table, SyncNearJoinSpec near, MergeRecord record)
+    /// <summary>
+    /// The pair <paramref name="record"/> is in by join_near's also, or null: the one record whose also is a key and the
+    /// one record with that key, when each is the only such.
+    /// </summary>
+    private (MergeRecord Took, MergeRecord Read)? AlsoPartner(SyncTableSpec table, SyncNearJoinSpec near, MergeRecord record)
+    {
+        if (near.Also is not { } also)
+        {
+            return null;
+        }
+
+        (MergeRecord, MergeRecord)? Pair(string read)
+        {
+            foreach (var uid in _source.Find(table.Name, also, read, false).Concat(_source.Find(table.Name, near.ApartField, read, false)))
+            {
+                Get(table.Name, uid);
+            }
+
+            var live = _now.Values.OfType<MergeRecord>().Where(other => other.Live && other.Table == table.Name && NearKind(near, other) is not null).ToList();
+            var took = live.Where(other => other.Text(also) == read).Take(2).ToList();
+            var reads = live.Where(other => other.Text(near.ApartField) == read).Take(2).ToList();
+            return took.Count == 1 && reads.Count == 1 && took[0].Key != reads[0].Key ? (took[0], reads[0]) : null;
+        }
+
+        return (record.Text(also) is { } mine ? Pair(mine) : null) ?? (record.Text(near.ApartField) is { } key ? Pair(key) : null);
+    }
+
+    /// <summary>A record join_near's only-candidate test can join: one with no also, which hasn't its other read yet.</summary>
+    private static bool Open(SyncNearJoinSpec near, MergeRecord record) => near.Also is null || record.Text(near.Also) is null;
+
+    /// <summary>The also field's text in a group, or null.</summary>
+    private static string? AlsoOf(MergeGroup group, string also) =>
+        group.Value[also] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    /// <summary>Which of join_near's kinds a key is, or null.</summary>
+    private static string? ApartKind(SyncNearJoinSpec near, string? key) =>
+        key is null ? null : near.ApartKinds.FirstOrDefault(kind => key.StartsWith(kind, StringComparison.Ordinal));
+
+    /// <summary>
+    /// The only record <paramref name="record"/> could be by join_near, or null when there's none or more than one.
+    /// Records with an also, or already in an also pair, are never one.
+    /// </summary>
+    private MergeRecord? NearOnly(SyncTableSpec table, SyncNearJoinSpec near, MergeRecord record, Func<MergeRecord, bool> paired)
     {
         var kind = NearKind(near, record);
         if (kind is null || !DateOnly.TryParseExact(record.Text(near.Day), "yyyy-MM-dd", out var day))
@@ -1040,7 +1115,7 @@ public sealed class SyncMerger
 
         var found = _now.Values.OfType<MergeRecord>()
             .Where(other => other.Live && other.Table == table.Name)
-            .Where(other => other.Key != record.Key && !_bothKinds.Contains(other.Key) && NearKind(near, other) is { } theirs && theirs != kind
+            .Where(other => other.Key != record.Key && Open(near, other) && !paired(other) && NearKind(near, other) is { } theirs && theirs != kind
                 && near.Same.All(field => FieldString(other, field) is { } value && value == FieldString(record, field))
                 && DateOnly.TryParseExact(other.Text(near.Day), "yyyy-MM-dd", out var otherDay)
                 && Math.Abs(otherDay.DayNumber - day.DayNumber) is var apart && apart >= 1 && apart <= near.Days)

@@ -124,6 +124,13 @@ public sealed class SyncNearJoinSpec
     public required int Days { get; init; }
     public required string ApartField { get; init; }
     public required IReadOnlyList<string> ApartKinds { get; init; }
+
+    /// <summary>
+    /// The field, in <see cref="ApartField"/>'s group, that keeps the other kind's key a record took (2026-12-13), or
+    /// null. A join of both kinds sets it; a record with one never joins by the only-candidate test, and one whose
+    /// key is exactly one other record's joins it.
+    /// </summary>
+    public string? Also { get; init; }
 }
 
 /// <summary>
@@ -319,6 +326,7 @@ public sealed class SyncSchema
                     Days = near["days"]!.GetValue<int>(),
                     ApartField = near["apart"]!["field"]!.GetValue<string>(),
                     ApartKinds = near["apart"]!["kinds"]!.AsArray().Select(kind => kind!.GetValue<string>()).ToList(),
+                    Also = near["also"]?.GetValue<string>(),
                 }
                 : null,
             JoinKeeps = json["join_keeps"] is JsonObject keeps

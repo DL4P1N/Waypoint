@@ -225,7 +225,7 @@ class BudgetVectorsTest {
       repayments = rows("repayments").mapIndexed { index, it ->
         RepaymentRow(
           it.string("message_id")!!, it.string("payer")!!, it.long("cents")!!, it.string("note"), it.string("received_on")!!, it.string("status") ?: PaymentAppAnswers.WAITING,
-          it.string("rest"), it.long("id") ?: (index + 1L), it.string("same_money"), it.string("answer_id"),
+          it.string("rest"), it.long("id") ?: (index + 1L), it.string("same_money"), it.string("answer_id"), it.string("also_key"),
         )
       },
       repaymentShares = rows("repayment_shares").mapIndexed { index, it ->

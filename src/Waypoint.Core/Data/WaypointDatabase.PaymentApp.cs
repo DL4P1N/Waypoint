@@ -100,11 +100,24 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// In the caller's write. Already kept is false: the same key, or for a checking export row or a bank sync row,
-    /// the same amount from the other one within a couple of days, since they're the same money seen twice.
+    /// In the caller's write. Already kept is false: the same key, or a read another payment already took as its other
+    /// read (also_key). A checking export row or a bank sync row is also the same money as a payment read the other way,
+    /// the same amount within a couple of days, that has no other read yet: that payment takes it (the nearest day, then
+    /// the first kept), so it's asked once. One that already has its other read is another payment's, so a second like
+    /// payment is always asked about, never dropped.
     /// </summary>
     internal static bool AddPaymentAppMoney(SqliteConnection connection, PaymentAppRepayment money)
     {
+        using (var known = connection.CreateCommand())
+        {
+            known.CommandText = "SELECT EXISTS (SELECT 1 FROM repayments WHERE message_id = $id OR also_key = $id)";
+            known.Parameters.AddWithValue("$id", money.MessageId);
+            if ((long)known.ExecuteScalar()! == 1)
+            {
+                return false;
+            }
+        }
+
         var other = money.MessageId.StartsWith(CheckingMoneyPrefix, StringComparison.Ordinal) ? BankSyncMoneyPrefix
             : money.MessageId.StartsWith(BankSyncMoneyPrefix, StringComparison.Ordinal) ? CheckingMoneyPrefix
             : null;
@@ -112,24 +125,17 @@ public sealed partial class WaypointDatabase
         {
             using var seen = connection.CreateCommand();
             seen.CommandText = """
-                SELECT EXISTS (SELECT 1 FROM repayments WHERE substr(message_id, 1, length($other)) = $other AND cents = $cents
-                  AND julianday(received_on) BETWEEN julianday($day) - $days AND julianday($day) + $days)
+                UPDATE repayments SET also_key = $id WHERE rowid = (
+                  SELECT rowid FROM repayments WHERE substr(message_id, 1, length($other)) = $other AND cents = $cents AND also_key IS NULL
+                    AND julianday(received_on) BETWEEN julianday($day) - $days AND julianday($day) + $days
+                  ORDER BY abs(julianday(received_on) - julianday($day)), rowid LIMIT 1)
                 """;
+            seen.Parameters.AddWithValue("$id", money.MessageId);
             seen.Parameters.AddWithValue("$other", other);
             seen.Parameters.AddWithValue("$cents", money.Cents);
             seen.Parameters.AddWithValue("$day", money.ReceivedOn.ToString("O", CultureInfo.InvariantCulture));
             seen.Parameters.AddWithValue("$days", SameMoneyDays);
-            if ((long)seen.ExecuteScalar()! == 1)
-            {
-                return false;
-            }
-        }
-
-        using (var known = connection.CreateCommand())
-        {
-            known.CommandText = "SELECT EXISTS (SELECT 1 FROM repayments WHERE message_id = $id)";
-            known.Parameters.AddWithValue("$id", money.MessageId);
-            if ((long)known.ExecuteScalar()! == 1)
+            if (seen.ExecuteNonQuery() == 1)
             {
                 return false;
             }
@@ -698,6 +704,7 @@ public sealed partial class WaypointDatabase
         AddColumnIfMissing("repayments", "rest", "TEXT");
         AddColumnIfMissing("repayments", "answer_id", "TEXT");
         AddColumnIfMissing("repayments", "same_money", "TEXT");
+        AddColumnIfMissing("repayments", "also_key", "TEXT");
         AddColumnIfMissing("repayment_shares", "answer_id", "TEXT");
     }
 
