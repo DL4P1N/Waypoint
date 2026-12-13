@@ -82,6 +82,23 @@ public partial class BudgetFormWindow : Window
         _moneyBoxes.Add((TextBox)_fields[key].Input);
     }
 
+    /// <summary>
+    /// A money box with its name above it. For boxes that start filled, since a hint goes once there is text, and
+    /// several of them side by side would be told apart by nothing.
+    /// </summary>
+    public void AddLabeledMoney(string key, string label, long? cents = null)
+    {
+        AddMoney(key, label, cents);
+        var field = _fields[key];
+        var panel = new StackPanel();
+        Fields.Children.Remove(field.Shown);
+        panel.Children.Add(Label(label));
+        panel.Children.Add(field.Input);
+        field.Input.Margin = new Thickness(0);
+        _fields[key] = field with { Shown = panel };
+        Fields.Children.Add(panel);
+    }
+
     public void AddChoice(string key, string label, IReadOnlyList<FormChoice> choices, object? selected = null, Func<bool>? visibleWhen = null)
     {
         var list = new ListBox { ItemsSource = choices, DisplayMemberPath = nameof(FormChoice.Label) };
