@@ -493,7 +493,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
     val transfers = transferStatuses(today)
     return BudgetReport.build(today, categories(), rows, accounts, schedule, received) +
       BudgetReport.extras(at, waitList(), schedule, otherIncome(today.year), received, transfers) +
-      TransferCheck.section(transfers, checkingExportThrough(), data.brokerageDeposits.isNotEmpty())
+      TransferCheck.section(transfers, checkingExportThrough(), data.brokerageDeposits.isNotEmpty(), bankTransfers().through)
   }
 
   private fun isToday(today: LocalDate): Boolean = now != null && now.toLocalDate() == today
@@ -571,7 +571,13 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
 
   private fun scheduleAddedOn(): Map<Long, LocalDate> = data.schedule.mapNotNull { row -> BudgetText.date(row.addedOn)?.let { row.id to it } }.toMap()
 
-  /** Money leaving checking in an export, and brokerage deposits from email. Typed pay and alert stand-ins aren't exports. */
+  /** What bank sync on the PC saw leave checking, synced as a preference. */
+  private fun bankTransfers(): BankTransfers = BankTransfers.parse(data.preferences[BankTransfers.PREFERENCE_KEY])
+
+  /**
+   * Money leaving checking in an export or seen by bank sync on the PC, and brokerage deposits from email. Typed pay
+   * and alert stand-ins aren't exports.
+   */
   private fun transferSightings(from: LocalDate): List<TransferSighting> {
     val exported = data.checkingActivity.sortedBy { it.id }.mapNotNull { row ->
       val day = BudgetText.date(row.postedOn) ?: return@mapNotNull null
@@ -581,7 +587,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
       val day = BudgetText.date(row.receivedOn) ?: return@mapNotNull null
       if (day >= from) TransferSighting(day, row.cents, "${TransferCheck.brokerageName} deposit", true) else null
     }
-    return exported + emails
+    return exported + emails + bankTransfers().sightings.filter { it.date >= from }
   }
 
   /** The last day an imported checking export covers, or null if none was ever imported. */
