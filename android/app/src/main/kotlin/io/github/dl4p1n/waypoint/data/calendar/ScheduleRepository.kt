@@ -8,6 +8,12 @@ import kotlinx.datetime.toKotlinTimeZone
 import androidx.room.withTransaction
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.calendar.CalendarFetcher
+import io.github.dl4p1n.waypoint.core.calendar.CalendarFollow
+import io.github.dl4p1n.waypoint.core.calendar.DateChange
+import io.github.dl4p1n.waypoint.core.calendar.FollowItemState
+import io.github.dl4p1n.waypoint.core.calendar.FollowedItem
+import io.github.dl4p1n.waypoint.core.StandIn
+import io.github.dl4p1n.waypoint.core.TodoFilters
 import io.github.dl4p1n.waypoint.core.calendar.CalendarInfo
 import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.core.calendar.CalendarLinks
@@ -46,6 +52,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -80,6 +89,11 @@ class ScheduleRepository(
   private val background: CoroutineScope? = null,
   /** Done or open again on a typed item, for Done on a calendar event that shows as one (plan 2.5). */
   private val itemDone: suspend (itemId: Long, done: Boolean) -> Unit = { _, _ -> },
+  /**
+   * Moves a typed item to a new day, keeping its time, for an item that follows its calendar event (plan 2.5). The
+   * app passes To do's own Move, which moves its reminders too.
+   */
+  private val itemMoved: (suspend (itemId: Long, date: LocalDate) -> Unit)? = null,
 ) : ScheduleSource {
   private val rules by lazy(rules)
   private val parser by lazy { IcsParser(this.rules, zones()) }
@@ -87,6 +101,11 @@ class ScheduleRepository(
   private val matching by lazy { CalendarMatching(guesser) }
   private val reading = Mutex()
   private val matchingLock = Mutex()
+
+  private val followed = MutableSharedFlow<List<FollowedItem>>(extraBufferCapacity = 16)
+
+  /** Typed items each read moved with their calendar event, for To do's undo bar. */
+  val follows: SharedFlow<List<FollowedItem>> = followed.asSharedFlow()
 
   /** The guesser's threshold: a guess under it is unsure (Check these). */
   val threshold: Int get() = rules.threshold
@@ -225,6 +244,7 @@ class ScheduleRepository(
     reading.withLock {
       if (!links.readLinks) return 0
       var count = 0
+      val changes = mutableListOf<DateChange>()
       for (calendar in db.calendars().active()) {
         if (only != null && calendar.id != only) continue
         val link = links.link(calendar.uid) ?: continue
@@ -238,11 +258,12 @@ class ScheduleRepository(
         var partial = previous?.partial ?: false
         if (fetched.outcome == FetchOutcome.Changed && fetched.body != null) {
           val read = parser.read(fetched.body, zone().toKotlinTimeZone(), now.toKotlinInstant())
-          found = store(calendar.toInfo(), read)
+          found = store(calendar.toInfo(), read, changes)
           partial = read.partialRepeats
         }
         db.calendars().saveRead(CalendarReadEntity.of(calendar.id, fetched.state, found, partial, now))
       }
+      follow(changes)
       if (count > 0) matchTypedItems()
       count
     }
@@ -252,7 +273,7 @@ class ScheduleRepository(
    * are added, and ones in the read's window that are gone are deleted. Rows before the window stay, so done
    * history isn't rewritten. Returns how many there are now.
    */
-  private suspend fun store(calendar: CalendarInfo, read: io.github.dl4p1n.waypoint.core.calendar.IcsRead): Int {
+  private suspend fun store(calendar: CalendarInfo, read: io.github.dl4p1n.waypoint.core.calendar.IcsRead, changes: MutableList<DateChange> = mutableListOf()): Int {
     val userRules = db.typeRules().liveFor(calendar.id).mapNotNull { it.toRule() }
     val typed = CalendarTyping.type(read.occurrences, calendar.forGuesser(), zone(), guesser, userRules)
     val windowStart = LocalDate.ofInstant(clock().minus(Duration.ofDays(IcsParser.WINDOW_DAYS_BEFORE)), zone())
@@ -289,8 +310,13 @@ class ScheduleRepository(
         if (old == null) inserts += row
         else {
           keep += old.id
-          val changed = row.copy(id = old.id, done = old.done, doneAt = old.doneAt, matchedItemId = old.matchedItemId, matchSource = old.matchSource)
+          val changed = row.copy(id = old.id, done = old.done, doneAt = old.doneAt, matchedItemId = old.matchedItemId, matchSource = old.matchSource, itemStays = old.itemStays)
           if (changed != old) updates += changed
+          // The calendar moved an event a typed item stands in for: the item may follow (plan 2.5).
+          val item = old.matchedItemId
+          if (item != null && old.matchSource == OccurrenceEntity.MATCH_AUTO && !old.itemStays && old.date != row.date) {
+            changes += DateChange(item, calendar.name, LocalDate.parse(old.date), LocalDate.parse(row.date))
+          }
         }
       }
       val gone = existing.values.filter { it.id !in keep && !LocalDate.parse(it.date).isBefore(windowStart) }.map { it.id }
@@ -300,6 +326,52 @@ class ScheduleRepository(
     }
     return typed.size
   }
+
+  /**
+   * Moves the typed items that follow their calendar event to its new date (plan 2.5): open ones, not repeating, that
+   * are still on the event's old date, so the user never moved them. The undo bar on To do hears of them.
+   */
+  private suspend fun follow(changes: List<DateChange>) {
+    if (changes.isEmpty()) return
+    val items =
+      db.calendars().followItems(changes.map { it.itemId }.distinct()).associate { row ->
+        row.id to FollowItemState(row.id, row.title, row.dueDate?.let(LocalDate::parse), row.done, row.canceled, row.recurrence != null)
+      }
+    val follows = CalendarFollow.follows(changes, items)
+    follows.forEach { moveItem(it.itemId, it.to) }
+    if (follows.isNotEmpty()) followed.tryEmit(follows)
+  }
+
+  /** Undo on the bar: each item goes back to its old date and keeps it, so no read moves it with its event again. */
+  suspend fun keepDates(follows: List<FollowedItem>) {
+    for (follow in follows) {
+      db.calendars().keepItemDate(follow.itemId)
+      moveItem(follow.itemId, follow.from)
+    }
+  }
+
+  private suspend fun moveItem(itemId: Long, date: LocalDate) {
+    val move = itemMoved
+    if (move != null) move(itemId, date)
+    else db.items().find(itemId)?.let { db.items().update(it.copy(dueDate = date.toString())) }
+  }
+
+  /** Each typed item that stands in for a calendar event, with that event's calendar and group, for the filters. */
+  fun observeStandIns(): Flow<Map<Long, StandIn>> = db.calendars().observeStandIns().map(TodoFilters::standIns)
+
+  /**
+   * Whether To do says "Nothing from your calendars in the next 7 days.": a calendar in use has been read on this
+   * phone, and nothing in any calendar in use touches [today] to six days on.
+   */
+  fun observeQuietWeek(today: LocalDate): Flow<Boolean> =
+    combine(db.calendars().observeActive(), db.calendars().observeReads(), db.calendars().observeBetween(today.toString(), today.plusDays(CalendarFollow.WEEK_DAYS - 1).toString())) {
+      calendars,
+      reads,
+      occurrences ->
+      val read = reads.filter { it.checkedAt != null }.map { it.calendarId }.toSet()
+      val readable = calendars.count { it.id in read && links.link(it.uid) != null }
+      CalendarFollow.quietWeek(readable, occurrences.map { LocalDate.parse(it.date) to it.endDate?.let(LocalDate::parse) }, today)
+    }
 
   /** "Read at 10:42 AM", or why the last try didn't work and when it tries again. Never the link. */
   fun status(read: CalendarReadEntity?): String {

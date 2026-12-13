@@ -244,6 +244,8 @@ public sealed partial class WaypointDatabase
         AddPaymentAppColumns();
         AddColumnIfMissing("calendar_reminders", "follow_up", "INTEGER NOT NULL DEFAULT 0");
         MoveToCalendars();
+        // Set by Undo on an item that followed its calendar event to a new date (plan 2.5), so it never follows again.
+        AddColumnIfMissing("calendar_events", "item_stays", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing("calendar_type_rules", "title", "TEXT");
         Execute(RegularScheduleTableSql);
         // An item's latest close, and whether a row was undone, are looked up for every History row shown.

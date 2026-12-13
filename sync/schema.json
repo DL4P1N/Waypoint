@@ -84,7 +84,7 @@
       "pc": "calendar_events",
       "android": null,
       "uid": { "pc": "uid", "note": "a row's own uid. Rows from the old single feed keep theirs, which was the feed's UID; each occurrence read since gets a random one. The calendar's own UID is event_uid" },
-      "note": "One row per occurrence of a calendar event on the PC (docs/general-calendar-plan.md 2.2 and 4.2), keyed there by calendar, event_uid and occurrence. Which typed item an event is shown as (matched_item_id, match_source) is worked out again by each PC after each read, so it stays on the PC.",
+      "note": "One row per occurrence of a calendar event on the PC (docs/general-calendar-plan.md 2.2 and 4.2), keyed there by calendar, event_uid and occurrence. Which typed item an event is shown as (matched_item_id, match_source), and whether that item stopped following it to new dates (item_stays), is worked out again by each PC after each read, so it stays on the PC.",
       "groups": [
         { "name": "feed", "writer": "sender", "fields": [
           { "name": "title", "type": "text", "required": true },
@@ -124,7 +124,7 @@
             { "name": "follow_up", "type": "bool", "default": false } ],
           "never_sent": { "pc": ["id"] } }
       ],
-      "never_sent": { "pc": ["id", "matched_item_id", "match_source"] }
+      "never_sent": { "pc": ["id", "matched_item_id", "match_source", "item_stays"] }
     },
     {
       "name": "todo_filters",

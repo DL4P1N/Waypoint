@@ -145,6 +145,7 @@ public sealed partial class WaypointDatabase
             hidden INTEGER NOT NULL DEFAULT 0,
             matched_item_id INTEGER,
             match_source TEXT,
+            item_stays INTEGER NOT NULL DEFAULT 0,
             done INTEGER NOT NULL DEFAULT 0,
             done_at TEXT,
             nudges TEXT,

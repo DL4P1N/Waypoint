@@ -141,4 +141,46 @@ class CalendarFiltersTest {
     assertFalse(TodoFilters.showsOnWeek(personal, filters, null, 7, null))
     assertTrue(TodoFilters.showsOnWeek(null, filters, null, 7, null))
   }
+
+  @Test
+  fun a_typed_item_standing_in_for_a_calendar_event_is_under_that_calendar_and_its_group_not_personal() {
+    val paper = typed(40)
+    val standIns = mapOf(40L to StandIn(calendarId = 3, group = "MADE 101 - Fall 2026"))
+    assertTrue(TodoFilters.matches(named("Made-up school"), paper, filters, standIns))
+    assertTrue(TodoFilters.matches(named("MADE 101"), paper, filters, standIns))
+    assertFalse(TodoFilters.matches(named("Made-up family"), paper, filters, standIns))
+    assertFalse(TodoFilters.matches(named("MADE 220"), paper, filters, standIns))
+    assertFalse(TodoFilters.matches(personal, paper, filters, standIns))
+    // Without the stand-in it's an ordinary typed item.
+    assertTrue(TodoFilters.matches(personal, paper, filters))
+    assertEquals(1, TodoFilters.counts(filters, listOf(paper), standIns)[named("Made-up school").id])
+    assertEquals(0, TodoFilters.counts(filters, listOf(paper), standIns)[personal.id])
+  }
+
+  @Test
+  fun a_stand_in_filed_under_the_users_own_filter_stays_there_and_its_own_course_wins() {
+    val filed = typed(41, filterId = chores.id)
+    val standIns = mapOf(41L to StandIn(calendarId = 7, group = null))
+    assertTrue(TodoFilters.matches(chores, filed, filters, standIns))
+    assertTrue(TodoFilters.matches(named("Made-up family"), filed, filters, standIns))
+    assertFalse(TodoFilters.matches(personal, filed, filters, standIns))
+    val ownCourse = Item(42, ItemKind.Task, "Made-up quiz", course = "MADE 220")
+    val elsewhere = mapOf(42L to StandIn(calendarId = 7, group = "MADE 101"))
+    assertTrue(TodoFilters.matches(named("MADE 220"), ownCourse, filters, elsewhere))
+    assertFalse(TodoFilters.matches(named("MADE 101"), ownCourse, filters, elsewhere))
+  }
+
+  @Test
+  fun a_stand_in_shows_under_its_calendar_on_week() {
+    val paper = typed(43)
+    val standIns = mapOf(43L to StandIn(calendarId = 3, group = "MADE 101"))
+    assertTrue(TodoFilters.showsOnWeek(named("Made-up school"), filters, paper, null, null, standIns = standIns))
+    assertFalse(TodoFilters.showsOnWeek(personal, filters, paper, null, null, standIns = standIns))
+  }
+
+  @Test
+  fun an_item_standing_in_for_events_in_two_calendars_goes_under_the_first_in_list_order() {
+    val rows = listOf(StandInRow(itemId = 44, calendarId = 3, group = null, position = 1), StandInRow(itemId = 44, calendarId = 7, group = "ABC 300", position = 0))
+    assertEquals(mapOf(44L to StandIn(7, "ABC 300")), TodoFilters.standIns(rows))
+  }
 }

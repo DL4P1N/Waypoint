@@ -88,6 +88,7 @@ import io.github.dl4p1n.waypoint.ui.common.SectionHeading
 import io.github.dl4p1n.waypoint.ui.common.SubHeading
 import io.github.dl4p1n.waypoint.ui.common.TickBox
 import io.github.dl4p1n.waypoint.ui.common.UndoBar
+import io.github.dl4p1n.waypoint.core.calendar.CalendarFollow
 import io.github.dl4p1n.waypoint.ui.common.WaypointField
 import io.github.dl4p1n.waypoint.ui.theme.PressShape
 import io.github.dl4p1n.waypoint.ui.theme.WaypointColors
@@ -96,6 +97,7 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 /** Test tags, so UI tests find controls the way TalkBack does, by what they are. */
 object TodoTags {
   const val LIST = "todo-list"
+  const val QUIET_WEEK = "calendar-quiet-week"
   const val WHAT_IS_THIS = "calendar-what-is-this"
   const val HIDE_SERIES = "calendar-hide-series"
   const val NOT_THE_SAME = "calendar-not-the-same"
@@ -227,6 +229,7 @@ fun TodoScreen(
         item(key = "header") {
           header()
           TitleRow(state, onHideDone)
+          if (state.quietWeek) QuietWeekLine()
         }
         if (state.isEmpty) item(key = "empty") { EmptyLine(state.emptyText) }
         state.groups.forEach { group -> groupItems(group, state, rows) }
@@ -464,6 +467,17 @@ private fun EmptyLine(text: String) {
   Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp).testTag(TodoTags.EMPTY), contentAlignment = Alignment.Center) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = WaypointTheme.colors.secondaryText, textAlign = TextAlign.Center)
   }
+}
+
+/** One quiet line under the title when the calendars have nothing in the next 7 days. */
+@Composable
+private fun QuietWeekLine() {
+  Text(
+    CalendarFollow.NOTHING_AHEAD,
+    style = MaterialTheme.typography.bodySmall,
+    color = WaypointTheme.colors.secondaryText,
+    modifier = Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, bottom = 4.dp).testTag(TodoTags.QUIET_WEEK),
+  )
 }
 
 /** A day: its heading, then "Scheduled" and its rows, then "To do" and its rows, each sub-heading only when it helps. */
