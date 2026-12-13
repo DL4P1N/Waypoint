@@ -961,7 +961,7 @@ public sealed class SyncMerger
     }
 
     private static SyncJoinSpec? JoinFor(SyncTableSpec table, MergeRecord record) =>
-        table.Joins.FirstOrDefault(join => join.When.All(pair => record.Text(pair.Key) == pair.Value));
+        table.Joins.FirstOrDefault(join => join.When.All(pair => record.Text(pair.Key) is { } value && pair.Value.Contains(value)));
 
     private MergeOutcome Finish(HlcClock clock, int merged)
     {

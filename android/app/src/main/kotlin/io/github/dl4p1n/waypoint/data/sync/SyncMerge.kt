@@ -242,7 +242,7 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     private fun joinKey(table: SyncTable, r: SyncRecord): String? {
       val values = flat(r)
       for ((i, join) in table.joins.withIndex()) {
-        if (!join.whenValues.all { (f, v) -> text(values[f]) == v }) continue
+        if (!join.whenValues.all { (f, v) -> text(values[f]) in v }) continue
         // As the PC's JoinSameKeys: a record without its first key field, such as a typed purchase with no import key, never joins.
         if (text(values[join.key[0]]) == null) return null
         return "$i:" + join.key.joinToString("\u0000") { f -> text(values[f])?.let { if (join.noCase) it.lowercase() else it } ?: "\u0001" }

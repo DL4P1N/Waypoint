@@ -76,7 +76,10 @@ class SyncTable(json: JsonObject) {
   }
 
   class Join(json: JsonObject) {
-    val whenValues: Map<String, String> = (json["when"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
+    /** The field values a record needs for this join: any one of the listed values for each field. */
+    val whenValues: Map<String, Set<String>> = (json["when"] as? JsonObject)?.mapValues { (_, v) ->
+      (v as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet() ?: setOf(v.jsonPrimitive.content)
+    }.orEmpty()
     val key: List<String> = json.getValue("key").jsonArray.map { it.jsonPrimitive.content }
     val noCase: Boolean = json["nocase"]?.jsonPrimitive?.content == "true"
   }

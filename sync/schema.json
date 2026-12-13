@@ -140,10 +140,10 @@
       ],
       "join": [
         { "when": { "source": "Personal" }, "key": ["source"] },
-        { "when": { "source": "Class" }, "key": ["source", "course"], "nocase": true },
+        { "when": { "source": ["Group", "Class"] }, "key": ["course"], "nocase": true },
         { "when": { "source": "Custom" }, "key": ["source", "name"], "nocase": true }
       ],
-      "join_note": "Not in docs/sync-design.md: each app makes its own Personal filter, and class filters by course, so after a first sync they'd show twice. They join as lists do (2.7 rule 7).",
+      "join_note": "Not in docs/sync-design.md: each app makes its own Personal filter, and group filters by course, so after a first sync they'd show twice. They join as lists do (2.7 rule 7). A group filter was a Class filter before the regular schedule (docs/general-calendar-plan.md 4.3 step 6): an old Class row and a new Group row for the same course are one filter.",
       "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     },
     {
