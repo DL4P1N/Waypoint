@@ -2,7 +2,6 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
-  alias(libs.plugins.ksp)
 }
 
 android {
@@ -40,10 +39,11 @@ android {
     }
   }
 
-  // The exported schemas, so migration tests can build each old version of the database.
+  // The exported schemas, so migration tests can build each old version of the database. The database is shared
+  // code now, so its schemas are the shared module's.
   sourceSets {
     getByName("androidTest") {
-      assets.directories.add("$projectDir/schemas")
+      assets.directories.add(rootDir.resolve("shared/schemas").canonicalPath)
       // The fake PC listener and its made-up certificates, shared with the JVM tests.
       kotlin.directories.add("$projectDir/src/testShared/kotlin")
       assets.directories.add("$projectDir/src/testShared/resources")
@@ -57,7 +57,7 @@ android {
       resources.directories.add(rootDir.resolve("../shared/calendar").canonicalPath)
       // The sync contract shared with the PC (schema.json and vectors/), and Room's exported schemas for SyncSchemaTest.
       resources.directories.add(rootDir.resolve("../sync").canonicalPath)
-      resources.directories.add("$projectDir/schemas")
+      resources.directories.add(rootDir.resolve("shared/schemas").canonicalPath)
       kotlin.directories.add("$projectDir/src/testShared/kotlin")
       resources.directories.add("$projectDir/src/testShared/resources")
     }
@@ -74,10 +74,6 @@ android {
 
 kotlin {
   jvmToolchain(17)
-}
-
-ksp {
-  arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -97,10 +93,9 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-  // Local database
+  // Local database. The database itself is in :shared; Room's code for it is made there.
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.room.ktx)
-  ksp(libs.androidx.room.compiler)
 
   // Compose
   implementation(libs.androidx.compose.ui)

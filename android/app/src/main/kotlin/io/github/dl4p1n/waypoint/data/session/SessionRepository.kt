@@ -22,6 +22,7 @@ import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
+import io.github.dl4p1n.waypoint.data.toItem
 import java.time.LocalDateTime
 
 /** What a session button did: the line to show, and the session as it is now (null once it's over). */

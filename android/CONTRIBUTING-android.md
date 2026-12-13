@@ -121,7 +121,13 @@ file. A new section is a new file plus one line in the `sections` list. Use `Set
 
 ## Database
 
-Room, in `data/`. Everything stays on the phone.
+Room. Everything stays on the phone. The database is shared with the iPhone app: its entities, DAOs and
+`WaypointDatabase` are in `shared/src/commonMain/.../data/`, and keep dates and times as the PC's text forms
+(`StoredForms` reads them with kotlinx-datetime). The Android app's side is in `app/.../data/`: opening the file
+(`WaypointDatabaseAndroid.kt`), the migrations, the repositories, and the mappers to the app's java.time models
+(`ItemEntity.toItem()`, `ItemEntity.of(item)` and the like). Shared code can't use java.time or Android classes, so a
+new entity keeps to strings and numbers, and its mapper goes in the app. Every DAO function in shared code is
+`suspend` or returns a `Flow`.
 
 ### Sync-ready rules (every table of the user's data)
 
@@ -142,7 +148,7 @@ The app will sync with the PC later, as an option. Nothing syncs now, but every 
 5. Use `@Insert`, `@Update`, `@Upsert` or `@Delete`. **Never `OnConflictStrategy.REPLACE`:** it deletes and
    remakes the row, which gives it a new uid.
 
-The triggers that do all this are in `data/Sync.kt` and are put in place each time the database opens.
+The triggers that do all this are in `data/Sync.kt` (shared) and are put in place each time the database opens.
 `SyncConventionTest` fails if a table misses a rule.
 
 A table of short-lived state that's only about this phone (a reminder card showing now, `reminder_cards`, or an item
@@ -151,7 +157,7 @@ needs no uid or changed_at.
 
 ### Adding a table
 
-1. Write the entity in your own file, with the two sync columns:
+1. Write the entity in your own file in the shared module, with the two sync columns:
 
    ```kotlin
    @Entity(tableName = "list_entries", indices = [Index("list_id"), Index(value = ["uid"], unique = true)])
@@ -168,7 +174,7 @@ needs no uid or changed_at.
 3. In `WaypointDatabase.kt`: add the entity to `entities` (before `TombstoneEntity`, which stays last), add a DAO
    getter, and raise `VERSION` by 1.
 4. Add the table name to `Sync.TABLES`.
-5. Add a migration (below), and build once: Room writes `app/schemas/.../<version>.json`. Commit that file.
+5. Add a migration (below), and build once: Room writes `shared/schemas/.../<version>.json`. Commit that file.
 
 ### Adding a migration
 

@@ -6,8 +6,8 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Query
-import androidx.sqlite.db.SupportSQLiteDatabase
-import java.util.UUID
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 /**
  * Keeps every table of the user's data ready to sync later with the PC, without syncing anything now:
@@ -36,8 +36,8 @@ object Sync {
   /** Sync's own bookkeeping (docs/sync-design.md 1.5), empty until the phone is paired. Never the user's data. */
   val BOOKKEEPING: List<String> = listOf("sync_clock", "sync_rows", "sync_fields", "sync_held")
 
-  /** A uid made in Kotlin, for code that needs to know a new row's uid before it's saved. */
-  fun newUid(): String = UUID.randomUUID().toString()
+  /** A uid made in Kotlin, for code that needs to know a new row's uid before it's saved: a random version 4 UUID. */
+  @OptIn(ExperimentalUuidApi::class) fun newUid(): String = Uuid.random().toString()
 
   /** Now, in UTC, as SQLite writes it: "2026-12-08T14:05:09.120Z". The same all through one statement. */
   const val NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
@@ -50,19 +50,20 @@ object Sync {
   /**
    * Puts each table's triggers in place, fresh each time the database opens, so a new table or a changed trigger is
    * always current. Room turns on recursive triggers, so each trigger's own UPDATE is written to stop at once: it
-   * changes nothing the second time round. Rows are found by rowid, which every Room table has.
+   * changes nothing the second time round. Rows are found by rowid, which every Room table has. [execSQL] runs one
+   * statement on the open database: on Android a SupportSQLiteDatabase's, on the iPhone a SQLiteConnection's.
    */
-  fun installTriggers(db: SupportSQLiteDatabase, tables: List<String> = TABLES) {
+  fun installTriggers(execSQL: (String) -> Unit, tables: List<String> = TABLES) {
     for (table in tables) {
-      for (name in listOf("new_uid", "insert", "keep_uid", "fixed_uid", "stamp", "delete")) db.execSQL("DROP TRIGGER IF EXISTS sync_${table}_$name")
-      db.execSQL(
+      for (name in listOf("new_uid", "insert", "keep_uid", "fixed_uid", "stamp", "delete")) execSQL("DROP TRIGGER IF EXISTS sync_${table}_$name")
+      execSQL(
         """
         CREATE TRIGGER sync_${table}_new_uid AFTER INSERT ON `$table` WHEN NEW.uid = ''
         BEGIN UPDATE `$table` SET uid = $NEW_UID_SQL WHERE rowid = NEW.rowid AND uid = ''; END
         """
       )
       // A row made again with a deleted row's uid (an Undo, say) is no longer deleted.
-      db.execSQL(
+      execSQL(
         """
         CREATE TRIGGER sync_${table}_insert AFTER INSERT ON `$table`
         BEGIN
@@ -71,13 +72,13 @@ object Sync {
         END
         """
       )
-      db.execSQL(
+      execSQL(
         """
         CREATE TRIGGER sync_${table}_keep_uid AFTER UPDATE ON `$table` WHEN NEW.uid = '' AND OLD.uid <> ''
         BEGIN UPDATE `$table` SET uid = OLD.uid WHERE rowid = NEW.rowid; END
         """
       )
-      db.execSQL(
+      execSQL(
         """
         CREATE TRIGGER sync_${table}_fixed_uid BEFORE UPDATE ON `$table`
         WHEN OLD.uid <> '' AND NEW.uid <> '' AND NEW.uid <> OLD.uid
@@ -85,13 +86,13 @@ object Sync {
         """
       )
       // An update that brings its own new changed_at (as sync will) keeps it. Anything else is stamped now.
-      db.execSQL(
+      execSQL(
         """
         CREATE TRIGGER sync_${table}_stamp AFTER UPDATE ON `$table` WHEN NEW.changed_at = OLD.changed_at OR NEW.changed_at = ''
         BEGIN UPDATE `$table` SET changed_at = $NOW_SQL WHERE rowid = NEW.rowid AND changed_at <> $NOW_SQL; END
         """
       )
-      db.execSQL(
+      execSQL(
         """
         CREATE TRIGGER sync_${table}_delete AFTER DELETE ON `$table`
         BEGIN INSERT INTO tombstones (table_name, uid, deleted_at) VALUES ('$table', OLD.uid, $NOW_SQL); END

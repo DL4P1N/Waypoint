@@ -25,6 +25,7 @@ import io.github.dl4p1n.waypoint.data.session.SessionReply
 import io.github.dl4p1n.waypoint.data.session.SessionRepository
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
+import io.github.dl4p1n.waypoint.data.toItem
 import java.time.LocalDate
 import java.time.LocalDateTime
 

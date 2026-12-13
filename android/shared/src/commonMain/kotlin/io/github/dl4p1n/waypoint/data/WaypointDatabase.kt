@@ -1,10 +1,9 @@
 package io.github.dl4p1n.waypoint.data
 
-import android.content.Context
+import androidx.room.ConstructedBy
 import androidx.room.Database
-import androidx.room.Room
 import androidx.room.RoomDatabase
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.RoomDatabaseConstructor
 import io.github.dl4p1n.waypoint.data.calendar.CalendarDao
 import io.github.dl4p1n.waypoint.data.calendar.CalendarEntity
 import io.github.dl4p1n.waypoint.data.calendar.TypeRuleDao
@@ -51,18 +50,17 @@ import io.github.dl4p1n.waypoint.data.budget.ImportMatchEntity
 import io.github.dl4p1n.waypoint.data.budget.RepaymentEntity
 import io.github.dl4p1n.waypoint.data.budget.RepaymentShareEntity
 import io.github.dl4p1n.waypoint.data.budget.BudgetDao
-import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
 import io.github.dl4p1n.waypoint.data.sync.SyncClockEntity
-import io.github.dl4p1n.waypoint.data.sync.SyncTriggers
 import io.github.dl4p1n.waypoint.data.sync.SyncFieldEntity
 import io.github.dl4p1n.waypoint.data.sync.SyncHeldEntity
 import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
 
 /**
- * Everything the app keeps, in one SQLite file on the phone. Nothing leaves it.
+ * Everything the app keeps, in one SQLite file on the phone. Nothing leaves it. The same database on Android and the
+ * iPhone: the entities and DAOs are shared code, and only opening the file is each phone's own (WaypointDatabaseBuilder).
  *
- * To add a table: add its entity to the list below, a DAO getter, its name to Sync.TABLES, and a migration in
- * Migrations.kt; then raise [VERSION] by one. See android/CONTRIBUTING-android.md.
+ * To add a table: add its entity to the list below, a DAO getter, its name to Sync.TABLES, and a migration in the
+ * Android app's Migrations.kt; then raise [VERSION] by one. See android/CONTRIBUTING-android.md.
  */
 @Database(
   entities =
@@ -119,6 +117,7 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
   version = WaypointDatabase.VERSION,
   exportSchema = true,
 )
+@ConstructedBy(WaypointDatabaseConstructor::class)
 abstract class WaypointDatabase : RoomDatabase() {
   abstract fun items(): ItemDao
 
@@ -172,23 +171,11 @@ abstract class WaypointDatabase : RoomDatabase() {
   companion object {
     const val VERSION = 14
     const val FILE_NAME = "waypoint.db"
-
-    fun open(context: Context): WaypointDatabase =
-      Room.databaseBuilder(context.applicationContext, WaypointDatabase::class.java, FILE_NAME).setUp(context).build()
-
-    /** A database that lives only in memory, for tests. It has the same triggers as the real one. */
-    fun inMemory(context: Context): WaypointDatabase =
-      Room.inMemoryDatabaseBuilder(context.applicationContext, WaypointDatabase::class.java).setUp(context).build()
-
-    private fun Builder<WaypointDatabase>.setUp(context: Context): Builder<WaypointDatabase> =
-      addMigrations(*Migrations.ALL).addCallback(
-        object : Callback() {
-          override fun onOpen(db: SupportSQLiteDatabase) {
-            Sync.installTriggers(db)
-            // The change log's triggers, made fresh from sync/schema.json, only once the phone has paired.
-            if (RoomSyncStore.clock(db) != null) SyncTriggers.install(db, RoomSyncStore.schema(context))
-          }
-        }
-      )
   }
+}
+
+/** Room writes this for each platform, so the database can be made without reflection (on the iPhone there is none). */
+@Suppress("KotlinNoActualForExpect")
+expect object WaypointDatabaseConstructor : RoomDatabaseConstructor<WaypointDatabase> {
+  override fun initialize(): WaypointDatabase
 }

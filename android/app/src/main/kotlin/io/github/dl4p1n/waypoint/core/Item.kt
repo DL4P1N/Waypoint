@@ -5,22 +5,6 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
- * The kinds of item. Shopping items are the Lists page's Shopping list, never rows on To do, as on the PC. The PC
- * also has Note and Expense, which aren't part of the phone app.
- */
-enum class ItemKind {
-  Task,
-  Deadline,
-  Reminder,
-  Event,
-  Exam,
-  Shopping;
-
-  /** "task", as a sentence says it: "A task needs a date." */
-  val word: String get() = name.lowercase()
-}
-
-/**
  * One thing on To do. Body is the whole text of a long capture whose title was cut. UsualDate is the date a
  * repeating item was moved from, so its next date still counts from where it would have been. RemindBefore is the
  * "Remind me" choice, kept so a repeating item gets it again on each new date. FilterId is the user's own To do filter

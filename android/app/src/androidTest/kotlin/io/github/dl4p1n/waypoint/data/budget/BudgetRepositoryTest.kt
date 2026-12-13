@@ -6,6 +6,7 @@ import io.github.dl4p1n.waypoint.core.budget.AccountKind
 import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.inMemory
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first

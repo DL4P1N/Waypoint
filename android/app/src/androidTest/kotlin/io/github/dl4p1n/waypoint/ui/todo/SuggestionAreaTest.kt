@@ -16,6 +16,7 @@ import io.github.dl4p1n.waypoint.core.suggest.SuggestionCard
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.inMemory
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme

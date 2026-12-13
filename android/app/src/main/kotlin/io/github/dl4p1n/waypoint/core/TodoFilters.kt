@@ -36,9 +36,6 @@ data class TodoFilter(
 /** A calendar as the filters need it: its id, name and place in Settings -> Schedule. */
 data class FilterCalendar(val id: Long, val name: String, val position: Int)
 
-/** A course group found in one of a calendar's shown events from today on, as the calendar wrote it ("CS 220 - Fall"). */
-data class CalendarGroup(val calendarId: Long, val group: String)
-
 /** Which To do rows a filter and the search let through, ported from the PC's ToDoFilters. Steps go with their parent. */
 object TodoFilters {
   const val PERSONAL = "Personal"

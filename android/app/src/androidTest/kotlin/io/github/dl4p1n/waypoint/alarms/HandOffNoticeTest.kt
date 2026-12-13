@@ -15,6 +15,7 @@ import io.github.dl4p1n.waypoint.data.FiredReminder
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.inMemory
 import io.github.dl4p1n.waypoint.sync.MemoryBox
 import io.github.dl4p1n.waypoint.sync.MemoryStore
 import io.github.dl4p1n.waypoint.sync.NetworkReach

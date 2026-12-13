@@ -9,19 +9,11 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
-import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.CalendarGroup
-import io.github.dl4p1n.waypoint.core.calendar.CalendarInfo
 import io.github.dl4p1n.waypoint.core.calendar.EventType
-import io.github.dl4p1n.waypoint.core.calendar.FetchState
 import io.github.dl4p1n.waypoint.core.calendar.OccurrenceTyping
 import io.github.dl4p1n.waypoint.core.calendar.TypeSource
-import io.github.dl4p1n.waypoint.core.calendar.ScheduleEntry
-import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.data.Synced
-import java.time.DayOfWeek
-import java.time.Instant
-import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -45,10 +37,7 @@ data class CalendarEntity(
   @ColumnInfo(name = "removed_at") val removedAt: String? = null,
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
-) : Synced {
-  fun toInfo() =
-    CalendarInfo(id, uid, name, host, usually?.let { runCatching { EventType.valueOf(it) }.getOrNull() }, travelMinutes, reminders, leaveAlerts, position)
-}
+) : Synced
 
 /**
  * How reading each calendar went, as the PC's CalendarFetchState: ETag, Last-Modified, the body's hash, and the
@@ -72,26 +61,7 @@ data class CalendarReadEntity(
   /** When the last try was, good or not. */
   @ColumnInfo(name = "tried_at") val triedAt: String? = null,
 ) {
-  fun toState() =
-    FetchState(etag, lastModified, bodyHash, checkedAt?.let(Instant::parse), contentChangedAt?.let(Instant::parse), lastError, failures, nextTryAt?.let(Instant::parse))
-
-  companion object {
-    fun of(calendarId: Long, state: FetchState, found: Int, partial: Boolean, triedAt: Instant) =
-      CalendarReadEntity(
-        calendarId,
-        state.etag,
-        state.lastModified,
-        state.bodyHash,
-        state.checkedAt?.toString(),
-        state.changedAt?.toString(),
-        state.lastError,
-        state.failures,
-        state.nextTryAt?.toString(),
-        found,
-        partial,
-        triedAt.toString(),
-      )
-  }
+  companion object
 }
 
 /**
@@ -131,30 +101,6 @@ data class OccurrenceEntity(
   @ColumnInfo(name = "matched_item_id") val matchedItemId: Long? = null,
   @ColumnInfo(name = "match_source") val matchSource: String? = null,
 ) {
-  fun toStored() =
-    StoredOccurrence(
-      id = id,
-      calendarId = calendarId,
-      eventUid = eventUid,
-      occurrence = occurrence,
-      title = title,
-      group = group,
-      allDay = allDay,
-      start = startAt?.let(Instant::parse),
-      end = endAt?.let(Instant::parse),
-      date = LocalDate.parse(date),
-      endDate = endDate?.let(LocalDate::parse),
-      location = location,
-      repeats = repeats,
-      type = runCatching { EventType.valueOf(type) }.getOrDefault(EventType.Event),
-      done = done,
-      guess = runCatching { EventType.valueOf(guess) }.getOrDefault(EventType.Event),
-      confidence = confidence,
-      typeSource = TypeSource.entries.firstOrNull { it.name.equals(typeSource, ignoreCase = true) } ?: TypeSource.Guess,
-      hidden = hidden,
-      matchedItemId = matchedItemId?.takeIf { matchSource == MATCH_AUTO },
-    )
-
   fun toTyping() =
     OccurrenceTyping(
       eventUid,
@@ -201,33 +147,7 @@ data class RegularEntryEntity(
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
 ) : Synced {
-  /** The entry, or null when a value from another device can't be read. */
-  fun toEntry(): ScheduleEntry? =
-    runCatching {
-        ScheduleEntry(
-          id = id.toString(),
-          name = name,
-          type = EventType.valueOf(type),
-          days = days.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { DayOfWeek.valueOf(it.uppercase()) }.toSet(),
-          start = Formats.readTime(startTime)!!,
-          end = Formats.readTime(endTime)!!,
-          place = place,
-          travelMinutes = travelMinutes,
-          leaveAlerts = leaveAlerts && EventType.valueOf(type) != EventType.Shift,
-          planNight = planNight,
-          startsOn = startsOn?.let(LocalDate::parse),
-          endsOn = endsOn?.let(LocalDate::parse),
-          skipDates = skipDates.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.map(LocalDate::parse).toSet(),
-        )
-      }
-      .getOrNull()
-
-  companion object {
-    /** "Monday,Wednesday", in the PC's DayOfWeek names. */
-    fun days(days: Set<DayOfWeek>): String = days.sorted().joinToString(",") { it.name.lowercase().replaceFirstChar(Char::uppercase) }
-
-    fun skip(dates: Set<LocalDate>): String? = dates.sorted().joinToString(",").ifEmpty { null }
-  }
+  companion object
 }
 
 /**
