@@ -76,13 +76,37 @@ jobs:
           test -n "$SIMULATOR" && test "$SIMULATOR" != "null"
           bash ./gradlew :shared:iosSimulatorArm64Test -PsyncVectors=all -PiosSimulator="$SIMULATOR" --stacktrace
 
+      # A green test task alone doesn't prove the tests ran, so count them in the JUnit XML results and fail on none.
+      - name: Check the shared tests really ran
+        run: |
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob("shared/build/test-results/iosSimulatorArm64Test/*.xml")
+          if not files:
+              sys.exit("No test results in shared/build/test-results/iosSimulatorArm64Test: the iPhone tests didn't run.")
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          for path in sorted(files):
+              suite = ET.parse(path).getroot()
+              counts = {key: int(suite.get(key, 0)) for key in totals}
+              for key in totals:
+                  totals[key] += counts[key]
+              print(f"{suite.get('name')}: {counts['tests']} tests, {counts['failures']} failures, {counts['errors']} errors, {counts['skipped']} skipped")
+          print(f"Total: {totals['tests']} tests, {totals['failures']} failures, {totals['errors']} errors, {totals['skipped']} skipped in {len(files)} classes")
+          if totals["tests"] == 0:
+              sys.exit("The iPhone test run found no tests.")
+          if totals["failures"] or totals["errors"]:
+              sys.exit("Some iPhone tests failed.")
+          PY
+
       - name: Keep the test report
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: shared-ios-test-report
-          path: android/shared/build/reports/tests
-          if-no-files-found: ignore
+          path: |
+            android/shared/build/reports/tests/iosSimulatorArm64Test
+            android/shared/build/test-results/iosSimulatorArm64Test
+          if-no-files-found: warn
 
       # Build the Kotlin framework on its own first, so a Kotlin error shows up plainly here.
       - name: Build the Kotlin framework

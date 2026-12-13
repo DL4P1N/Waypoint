@@ -80,6 +80,11 @@ tasks.register("testDebugUnitTest") {
   dependsOn("testAndroidHostTest")
 }
 
+// The iPhone simulator's tests name each test in the log as it finishes, so CI shows what really ran.
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+  testLogging { events("passed", "skipped", "failed") }
+}
+
 // CI picks an iPhone simulator that its Xcode has and passes it as -PiosSimulator=<id or name>.
 providers.gradleProperty("iosSimulator").orNull?.let { simulator ->
   tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach { device.set(simulator) }
