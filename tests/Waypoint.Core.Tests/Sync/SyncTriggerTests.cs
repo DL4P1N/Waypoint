@@ -20,6 +20,7 @@ public sealed class SyncTriggerTests : IDisposable
     {
         ["calendars"] = "INSERT INTO calendars (name, host, added_at) VALUES ('Made up calendar', 'example.test', '2026-12-08T09:00:00')",
         ["calendar_type_rules"] = "INSERT INTO calendar_type_rules (calendar_id, scope, key, type, created_at) VALUES (1, 'series', 'made-up-series', 'Class', '2026-12-08T09:00:00')",
+        ["regular_schedule"] = "INSERT INTO regular_schedule (name, type, days, start_time, end_time, added_at) VALUES ('Made up 101', 'Class', 'Monday', '09:00', '10:00', '2026-12-08T09:00:00')",
         ["calendar_events"] ="INSERT INTO calendar_events (uid, event_uid, title, due_date) VALUES ('evt-test@calendar.invalid', 'evt-test@calendar.invalid', 'Made up quiz', '2026-12-10')",
         ["todo_filters"] = "INSERT INTO todo_filters (name, source) VALUES ('Errands', 'Custom')",
         ["note_folders"] = "INSERT INTO note_folders (name, created_at) VALUES ('Shed', '2026-12-08T09:00:00')",
