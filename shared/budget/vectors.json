@@ -8895,6 +8895,358 @@
      }
     ]
    }
+  },
+  {
+   "name": "bank_sync_confirms_transfers",
+   "about": "What bank sync on the PC saw leave checking comes in the synced bank_transfers preference. A transfer it shows is confirmed by the same rules as a checking export row: Northwind's savings transfer is seen in bank sync. The investing transfer is in a checking export and in bank sync a day apart for the same cents, so it's one sighting and the export's. Rent of the cushion top up's amount isn't a transfer. Banks and amounts are made up.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 90000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Lucerne Savings",
+      "kind": "Savings",
+      "balance_cents": 100000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Savings transfer",
+      "amount_cents": -20000,
+      "days": "2",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-25"
+     },
+     {
+      "id": 2,
+      "label": "Invest transfer",
+      "amount_cents": -15000,
+      "days": "4",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-25"
+     },
+     {
+      "id": 3,
+      "label": "Cushion top up",
+      "amount_cents": -5000,
+      "days": "1",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-25"
+     }
+    ],
+    "checking_activity": [
+     {
+      "import_key": "checking|2026-12-04|INVEST TRANSFER FABRIKAM|-15000|1",
+      "posted_on": "2026-12-04",
+      "description": "INVEST TRANSFER FABRIKAM",
+      "cents": -15000
+     }
+    ],
+    "items": [],
+    "preferences": {
+     "monthly_budget_cents": "100000",
+     "bank_transfers": "{\"through\":\"2026-12-07\",\"rows\":[{\"id\":\"txn_madeup_1\",\"on\":\"2026-12-03\",\"cents\":20000,\"description\":\"ONLINE TRANSFER TO SAVINGS\",\"told\":true},{\"id\":\"txn_madeup_2\",\"on\":\"2026-12-05\",\"cents\":15000,\"description\":\"ONLINE TRANSFER TO BROKERAGE\",\"told\":false},{\"id\":\"txn_madeup_3\",\"on\":\"2026-12-02\",\"cents\":5000,\"description\":\"RENT ACME APTS\",\"told\":false}]}"
+    }
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 4166,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Nov 30)",
+        "$750.00",
+        false,
+        "Northwind Bank checking is at $750.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Jan 4",
+        "$350.00",
+        false,
+        "Checking dips to $350.00 on Jan 4, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$350.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,750.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,750.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Cushion top up, Jan 1 (last one, Dec 1: not seen yet)",
+        "-$50.00",
+        false,
+        null
+       ],
+       [
+        "Savings transfer, Jan 2 (last one, Dec 2: confirmed)",
+        "-$200.00",
+        false,
+        null
+       ],
+       [
+        "Invest transfer, Jan 4 (last one, Dec 4: confirmed)",
+        "-$150.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": [
+       [
+        "Invest transfer, Dec 4: Confirmed. Seen in the checking export Dec 4.",
+        "$150.00",
+        false,
+        null
+       ],
+       [
+        "Savings transfer, Dec 2: Confirmed. Seen in bank sync Dec 3.",
+        "$200.00",
+        false,
+        null
+       ],
+       [
+        "Cushion top up, Dec 1: Not seen yet. Checking exports only go through Dec 4, so I can't tell yet.",
+        "$50.00",
+        false,
+        null
+       ],
+       [
+        "Checked against checking exports through Dec 4 and bank sync through Dec 7.",
+        "",
+        false,
+        null
+       ],
+       [
+        "For investing, this shows the money moving. Purchases inside brokerage aren't read.",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      75000
+     ],
+     [
+      "Lucerne Savings",
+      "Savings",
+      100000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": "Checking last set 8 days ago",
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Savings transfer",
+     "Invest transfer",
+     "Cushion top up"
+    ],
+    "bills_line": "Savings transfer: $200.00 on the 2nd of each month, next Jan 2\nInvest transfer: $150.00 on the 4th of each month, next Jan 4\nCushion top up: $50.00 on the 1st of each month, next Jan 1",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
+   }
   }
  ]
 }

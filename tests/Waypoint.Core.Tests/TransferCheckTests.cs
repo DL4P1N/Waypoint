@@ -168,6 +168,124 @@ public sealed class TransferCheckTests : IDisposable
         Assert.Empty(_database.GetTransferSection(Today).Rows);
     }
 
+    private static TransferSighting Synced(int day, long cents, string description, string id = "txn_t1") =>
+        new(new DateOnly(2026, 11, day), cents, description, false, id);
+
+    [Fact]
+    public void A_transfer_bank_sync_saw_leave_checking_is_confirmed_by_the_same_rules_as_an_export()
+    {
+        var statuses = Check(Today, [Synced(4, 10000, "ONLINE TRANSFER TO FABRIKAM"), Synced(11, 5000, "RENT PAYMENT ACME APTS", "txn_t2")], null);
+
+        var transfer = statuses.Single(status => status.Label == Transfer.Label);
+        Assert.Equal((TransferState.Confirmed, "Seen in bank sync Nov 4"), (transfer.State, transfer.Note));
+        Assert.Equal("txn_t1", transfer.Seen?.BankSyncId);
+
+        // Rent of the investing amount reads as nothing like a transfer, so it can't confirm it.
+        Assert.Equal(TransferState.NotSeenYet, statuses.Single(status => status.Label == Investing.Label).State);
+    }
+
+    [Fact]
+    public void The_same_transfer_in_a_checking_export_and_bank_sync_counts_once()
+    {
+        var twice = new ScheduledItem("Cushion top up", -2000, [3, 4], Id: 4);
+        var statuses = TransferCheck.Check(
+            Today, [twice], new Dictionary<long, DateOnly>(),
+            [Checking(4, 2000, "ONLINE CUSHION TOP UP"), Synced(5, 2000, "ONLINE CUSHION TOP UP")],
+            new DateOnly(2026, 11, 18));
+
+        Assert.Equal([TransferState.Confirmed, TransferState.Missed], statuses.Select(status => status.State));
+        Assert.Equal("Seen in the checking export Nov 4", statuses[0].Note);
+    }
+
+    [Fact]
+    public void Bank_sync_and_an_export_join_only_for_the_same_cents_a_couple_of_days_apart_each_row_once()
+    {
+        var joined = TransferCheck.Join([
+            Checking(4, 2000, "ONLINE CUSHION TOP UP"),
+            Synced(6, 2000, "ONLINE CUSHION TOP UP", "txn_a"),
+            Synced(6, 2000, "ONLINE CUSHION TOP UP", "txn_b"),
+            Synced(4, 2001, "ONLINE CUSHION TOP UP", "txn_c"),
+            Synced(12, 2000, "ONLINE CUSHION TOP UP", "txn_d"),
+            new TransferSighting(new DateOnly(2026, 11, 5), 2000, "Fabrikam deposit", true),
+        ]);
+
+        Assert.Equal([null, "txn_b", "txn_c", "txn_d", null], joined.Select(sighting => sighting.BankSyncId));
+    }
+
+    [Fact]
+    public void The_section_names_bank_sync_as_a_source()
+    {
+        var statuses = Check(Today, [], null);
+
+        Assert.Equal("Checked against bank sync through Nov 20.", TransferCheck.Section(statuses, null, false, Today).Rows[^2].Label);
+        Assert.Equal(
+            "Checked against checking exports through Nov 18, bank sync through Nov 20 and older Fabrikam deposit emails.",
+            TransferCheck.Section(statuses, new DateOnly(2026, 11, 18), true, Today).Rows[^2].Label);
+        Assert.Equal(
+            "Nothing to check these against yet. Import a checking CSV or link checking with bank sync.",
+            TransferCheck.Section(statuses, null, false).Rows[^2].Label);
+    }
+
+    [Fact]
+    public void A_transfer_bank_sync_confirms_says_added_to_your_cushion_once()
+    {
+        _database.AddScheduledItem(new ScheduledItem("Fabrikam transfer", -10000, [17]), new DateOnly(2026, 11, 1));
+
+        _database.RecordBankTransfers([new BankTransferRow("txn_t1", new DateOnly(2026, 11, 18), 10000, "ONLINE TRANSFER TO FABRIKAM")], Today);
+
+        var status = Assert.Single(_database.GetTransferStatuses(Today));
+        Assert.Equal((TransferState.Confirmed, "Seen in bank sync Nov 18"), (status.State, status.Note));
+        Assert.Equal("Checked against bank sync through Nov 20.", _database.GetTransferSection(Today).Rows[^1].Label);
+
+        var alert = Assert.Single(_database.TakeTransferAlerts(Today));
+        Assert.Equal(("$100.00 deposit", "Added to your cushion"), TransferCheck.Alert(alert));
+        Assert.Empty(_database.TakeTransferAlerts(Today));
+
+        // The next sync brings the same row again; it's still one row and still told.
+        _database.RecordBankTransfers([new BankTransferRow("txn_t1", new DateOnly(2026, 11, 18), 10000, "ONLINE TRANSFER TO FABRIKAM")], Today.AddDays(1));
+        Assert.Empty(_database.TakeTransferAlerts(Today.AddDays(1)));
+        Assert.Single(BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey)).Rows);
+    }
+
+    [Fact]
+    public void A_transfer_a_checking_export_already_shows_isnt_confirmed_or_announced_again_by_bank_sync()
+    {
+        _database.AddScheduledItem(new ScheduledItem("Fabrikam transfer", -10000, [17]), new DateOnly(2026, 11, 1));
+        _database.ImportChecking([new CheckingRow(new DateOnly(2026, 11, 18), "FABRIKAM INV TRANSFER", -10000, CheckingKind.Other)]);
+
+        _database.RecordBankTransfers([new BankTransferRow("txn_t1", new DateOnly(2026, 11, 19), 10000, "ONLINE TRANSFER TO FABRIKAM")], Today);
+
+        var status = Assert.Single(_database.GetTransferStatuses(Today));
+        Assert.Equal((TransferState.Confirmed, "Seen in the checking export Nov 18"), (status.State, status.Note));
+        Assert.Empty(_database.TakeTransferAlerts(Today));
+    }
+
+    [Fact]
+    public void An_old_transfer_found_on_the_first_bank_sync_is_confirmed_without_an_alert()
+    {
+        _database.AddScheduledItem(new ScheduledItem("Fabrikam transfer", -10000, [3]), AddedLongAgo);
+
+        _database.RecordBankTransfers([new BankTransferRow("txn_t1", new DateOnly(2026, 11, 4), 10000, "ONLINE TRANSFER TO FABRIKAM")], Today);
+
+        Assert.Equal(TransferState.Confirmed, Assert.Single(_database.GetTransferStatuses(Today)).State);
+        Assert.Empty(_database.TakeTransferAlerts(Today));
+    }
+
+    [Fact]
+    public void Bank_sync_rows_older_than_the_check_looks_drop_off()
+    {
+        _database.RecordBankTransfers(
+            [
+                new BankTransferRow("txn_old", new DateOnly(2026, 9, 1), 10000, "ONLINE TRANSFER TO FABRIKAM"),
+                new BankTransferRow("txn_new", new DateOnly(2026, 11, 18), 10000, "ONLINE TRANSFER TO FABRIKAM"),
+            ],
+            Today);
+
+        var kept = BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey));
+        Assert.Equal(["txn_new"], kept.Rows.Select(row => row.Id));
+        Assert.Equal(Today, kept.Through);
+    }
+
     [Fact]
     public void A_transfer_the_export_doesnt_show_reads_as_not_seen_yet_rather_than_missed()
     {

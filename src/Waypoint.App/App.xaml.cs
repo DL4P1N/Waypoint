@@ -292,6 +292,13 @@ public partial class App : System.Windows.Application
         var bank = new Waypoint.Core.Budget.Teller.TellerSync(
             _database, new ProtectedTokenStore(Path.Combine(dataDirectory, Waypoint.Core.Budget.Teller.TellerSecrets.FileName)), log: LogError);
         bank.Changed += () => Dispatcher.BeginInvoke(RefreshStatus);
+
+        // A scheduled transfer bank sync sees leave checking says so, as the brokerage's deposit email used to.
+        bank.TransferConfirmed += status =>
+        {
+            var (title, text) = Waypoint.Core.Budget.TransferCheck.Alert(status);
+            _ = _worker.NotifyAsync(title, text, CardTone.Money, canWait: true);
+        };
         _bank = bank;
         if (Trial.StartsConnections)
         {

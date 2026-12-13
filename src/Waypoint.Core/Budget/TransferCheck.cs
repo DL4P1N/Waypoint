@@ -11,16 +11,23 @@ public enum TransferState
     Missed,
 }
 
-/// <summary>Money seen moving: a checking export row going out, or a brokerage deposit email coming in. Cents is positive.</summary>
-public sealed record TransferSighting(DateOnly Date, long Cents, string Description, bool FromEmail);
+/// <summary>
+/// Money seen moving: a checking export row going out, a checking row bank sync saw going out (with Teller's id), or
+/// a brokerage deposit email coming in. Cents is positive.
+/// </summary>
+public sealed record TransferSighting(DateOnly Date, long Cents, string Description, bool FromEmail, string? BankSyncId = null)
+{
+    public bool FromBankSync => BankSyncId is not null;
+}
 
-/// <summary>One past scheduled transfer and whether it was seen happening.</summary>
-public sealed record TransferStatus(string Label, DateOnly Due, long Cents, TransferState State, string Note, bool Investing);
+/// <summary>One past scheduled transfer and whether it was seen happening, with what showed it when it was.</summary>
+public sealed record TransferStatus(string Label, DateOnly Due, long Cents, TransferState State, string Note, bool Investing, TransferSighting? Seen = null);
 
 /// <summary>
 /// Checks past scheduled savings transfers and investing purchases against what Waypoint has actually seen: checking
-/// exports and brokerage deposit emails. Only a checking export that covers the days after one can show it was
-/// missed, since an email that never came proves nothing. Without either source it says so instead of guessing.
+/// exports, checking rows bank sync read, and brokerage deposit emails. Only a checking export that covers the days
+/// after one can show it was missed, since an email that never came proves nothing. Without any source it says so
+/// instead of guessing.
 /// </summary>
 public static partial class TransferCheck
 {
@@ -34,6 +41,12 @@ public static partial class TransferCheck
 
     private const int LateDays = 7;
     private const long CloseCents = 100;
+
+    /// <summary>A checking export row and a bank sync row this many days apart, for the same cents, are the same money.</summary>
+    public const int SameMoneyDays = 2;
+
+    /// <summary>A transfer bank sync confirms is announced only when it left checking this recently, so a first sync doesn't announce weeks of them.</summary>
+    public const int AlertDays = LateDays;
 
     /// <summary>
     /// Each scheduled transfer that fell in the last few weeks, oldest first. AddedOn keeps one added today from
@@ -64,7 +77,7 @@ public static partial class TransferCheck
             }
         }
 
-        var unused = sightings.ToList();
+        var unused = Join(sightings).ToList();
         var statuses = new List<TransferStatus>();
         foreach (var (item, day) in due.OrderBy(entry => entry.Day))
         {
@@ -77,8 +90,10 @@ public static partial class TransferCheck
             if (seen is not null)
             {
                 unused.Remove(seen);
-                var where = seen.FromEmail ? $"an older {BankProfiles.Current.Brokerage.Name} deposit email" : "the checking export";
-                statuses.Add(new TransferStatus(item.Label, day, cents, TransferState.Confirmed, $"Seen in {where} {Short(seen.Date)}", investing));
+                var where = seen.FromEmail ? $"an older {BankProfiles.Current.Brokerage.Name} deposit email"
+                    : seen.FromBankSync ? "bank sync"
+                    : "the checking export";
+                statuses.Add(new TransferStatus(item.Label, day, cents, TransferState.Confirmed, $"Seen in {where} {Short(seen.Date)}", investing, seen));
                 continue;
             }
 
@@ -103,8 +118,37 @@ public static partial class TransferCheck
         return statuses;
     }
 
+    /// <summary>
+    /// The sightings with each bank sync row that's the same money as a checking export row dropped: the same cents
+    /// within <see cref="SameMoneyDays"/> days, nearest first, each export row standing in for one bank sync row. The
+    /// export row stays, so a transfer it already showed is never confirmed again by bank sync.
+    /// </summary>
+    public static IReadOnlyList<TransferSighting> Join(IReadOnlyList<TransferSighting> sightings)
+    {
+        var exports = sightings.Where(sighting => !sighting.FromEmail && !sighting.FromBankSync).ToList();
+        var dropped = new HashSet<TransferSighting>(ReferenceEqualityComparer.Instance);
+        foreach (var synced in sightings.Where(sighting => sighting.FromBankSync))
+        {
+            var same = exports
+                .Where(export => export.Cents == synced.Cents && Math.Abs(export.Date.DayNumber - synced.Date.DayNumber) <= SameMoneyDays)
+                .OrderBy(export => Math.Abs(export.Date.DayNumber - synced.Date.DayNumber))
+                .FirstOrDefault();
+            if (same is not null)
+            {
+                exports.Remove(same);
+                dropped.Add(synced);
+            }
+        }
+
+        return sightings.Where(sighting => !dropped.Contains(sighting)).ToList();
+    }
+
+    /// <summary>The alert for a transfer bank sync confirmed, as the brokerage deposit email's alert used to read.</summary>
+    public static (string Title, string Text) Alert(TransferStatus status) =>
+        ($"{Briefing.Money(status.Seen?.Cents ?? status.Cents)} deposit", "Added to your cushion");
+
     /// <summary>The statuses for the Until payday page, with where the checking comes from.</summary>
-    public static ReportSection Section(IReadOnlyList<TransferStatus> statuses, DateOnly? checkingThrough, bool hasDepositEmails)
+    public static ReportSection Section(IReadOnlyList<TransferStatus> statuses, DateOnly? checkingThrough, bool hasDepositEmails, DateOnly? bankSyncThrough = null)
     {
         if (statuses.Count == 0)
         {
@@ -122,14 +166,19 @@ public static partial class TransferCheck
             sources.Add($"checking exports through {Short(through)}");
         }
 
+        if (bankSyncThrough is { } synced)
+        {
+            sources.Add($"bank sync through {Short(synced)}");
+        }
+
         if (hasDepositEmails)
         {
             sources.Add($"older {BankProfiles.Current.Brokerage.Name} deposit emails");
         }
 
         rows.Add(new ReportRow(sources.Count > 0
-            ? $"Checked against {string.Join(" and ", sources)}."
-            : "Nothing to check these against yet. Import a checking CSV. Bank sync doesn't show transfers yet.", ""));
+            ? $"Checked against {List(sources)}."
+            : "Nothing to check these against yet. Import a checking CSV or link checking with bank sync.", ""));
         if (statuses.Any(status => status.Investing))
         {
             rows.Add(new ReportRow($"For investing, this shows the money moving. Purchases inside {BankProfiles.Current.Brokerage.Name} aren't read.", ""));
@@ -162,6 +211,9 @@ public static partial class TransferCheck
             || BankProfiles.Current.TransferWording().IsMatch(sighting.Description)
             || SearchIndex.Words(label).Any(word => word.Length >= 4 && sighting.Description.Contains(word, StringComparison.OrdinalIgnoreCase));
     }
+
+    private static string List(IReadOnlyList<string> parts) =>
+        parts.Count == 1 ? parts[0] : $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}";
 
     private static string Short(DateOnly date) => date.ToString("MMM d", CultureInfo.InvariantCulture);
 }

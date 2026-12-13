@@ -7,7 +7,12 @@ namespace Waypoint.Core.Budget.Teller;
 /// <param name="Purchases">Spending, pending or posted. A refund is a purchase with a negative amount, as in a card export.</param>
 /// <param name="CardPayments">Posted card payments, by the card they paid: the card itself, or the card a checking row paid.</param>
 /// <param name="AppMoney">Posted money that came into checking from the payment app, to ask what it was.</param>
-public sealed record TellerMapped(IReadOnlyList<BankRow> Purchases, IReadOnlyList<(string Card, string Id, ImportedTransaction Payment)> CardPayments, IReadOnlyList<PaymentAppRepayment> AppMoney);
+/// <param name="Transfers">Other posted money out of checking, for matching scheduled transfers to savings or the brokerage.</param>
+public sealed record TellerMapped(
+    IReadOnlyList<BankRow> Purchases,
+    IReadOnlyList<(string Card, string Id, ImportedTransaction Payment)> CardPayments,
+    IReadOnlyList<PaymentAppRepayment> AppMoney,
+    IReadOnlyList<BankTransferRow> Transfers);
 
 /// <summary>
 /// Turns Teller's accounts and transactions into the budget's own: cards, checking, and savings, with purchases,
@@ -89,13 +94,15 @@ public static partial class TellerMapping
     /// One account's transactions in budget terms. A card's purchases are what was spent, its refunds come off, and
     /// a posted payment lowers it. Checking's card purchases are spending, and its card payments lower the card they
     /// paid. Everything else in checking moves only the balance, which bank sync sets outright, and savings has only
-    /// a balance.
+    /// a balance. Other posted money out of checking is also kept aside to confirm scheduled transfers with, the way a
+    /// checking export's rows do.
     /// </summary>
     public static TellerMapped Map(AccountKind kind, string budgetName, IReadOnlyList<TellerTransaction> transactions)
     {
         var purchases = new List<BankRow>();
         var payments = new List<(string, string, ImportedTransaction)>();
         var appMoney = new List<PaymentAppRepayment>();
+        var transfers = new List<BankTransferRow>();
         foreach (var transaction in transactions)
         {
             var cents = (long)Math.Round(transaction.Amount * 100, MidpointRounding.AwayFromZero);
@@ -130,10 +137,13 @@ public static partial class TellerMapping
                 case AccountKind.Checking when cents > 0 && !transaction.Pending && CheckingImport.IsPaymentAppMoney(transaction.Description, cents):
                     appMoney.Add(new PaymentAppRepayment(WaypointDatabase.BankSyncMoneyPrefix + transaction.Id, BankProfiles.Current.PaymentApp.Name, cents, null, transaction.Date));
                     break;
+                case AccountKind.Checking when cents < 0 && !transaction.Pending:
+                    transfers.Add(new BankTransferRow(transaction.Id, transaction.Date, -cents, transaction.Description));
+                    break;
             }
         }
 
-        return new TellerMapped(purchases, payments, appMoney);
+        return new TellerMapped(purchases, payments, appMoney, transfers);
     }
 
     private static ImportedTransaction Purchase(TellerTransaction transaction, long cents)

@@ -96,6 +96,28 @@ public sealed class TellerSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task A_transfer_out_of_checking_confirms_a_scheduled_transfer_and_says_so_once()
+    {
+        SetUp();
+        _database.AddScheduledItem(new ScheduledItem("Fabrikam transfer", -10000, [17]), Today.AddDays(-60));
+        _checkingTransactions.Add(FakeTeller.Transaction("txn_c3", "acc_chk", "2026-11-18", "-100.00", "ONLINE TRANSFER TO FABRIKAM", type: "transfer"));
+        _checkingTransactions.Add(FakeTeller.Transaction("txn_c4", "acc_chk", "2026-11-19", "-40.00", "TRANSFER TO SAVINGS", "pending", type: "transfer"));
+        var told = new List<TransferStatus>();
+        _sync.TransferConfirmed += told.Add;
+
+        await Link();
+        Assert.Equal("Synced. Nothing new.", await _sync.SyncAsync());
+
+        var alert = Assert.Single(told);
+        Assert.Equal(("Fabrikam transfer", "Seen in bank sync Nov 18"), (alert.Label, alert.Note));
+        Assert.Equal(("$100.00 deposit", "Added to your cushion"), TransferCheck.Alert(alert));
+
+        // A transfer isn't spending, and a pending one waits until it posts.
+        Assert.Empty(Spending());
+        Assert.Equal(["txn_c3"], BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey)).Rows.Select(row => row.Id));
+    }
+
+    [Fact]
     public async Task Syncing_again_adds_nothing_twice()
     {
         SetUp();

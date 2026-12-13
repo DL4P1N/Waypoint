@@ -2,18 +2,30 @@ package io.github.dl4p1n.waypoint.core.budget
 
 import java.time.LocalDate
 import kotlin.math.abs
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 enum class TransferState { Confirmed, NotSeenYet, Missed }
 
-/** Money seen moving: a checking export row going out, or a brokerage deposit email coming in. Cents is positive. */
-data class TransferSighting(val date: LocalDate, val cents: Long, val description: String, val fromEmail: Boolean)
+/**
+ * Money seen moving: a checking export row going out, a checking row bank sync on the PC saw going out (with Teller's
+ * id), or a brokerage deposit email coming in. Cents is positive.
+ */
+data class TransferSighting(val date: LocalDate, val cents: Long, val description: String, val fromEmail: Boolean, val bankSyncId: String? = null) {
+  val fromBankSync: Boolean get() = bankSyncId != null
+}
 
-/** One past scheduled transfer and whether it was seen happening. */
-data class TransferStatus(val label: String, val due: LocalDate, val cents: Long, val state: TransferState, val note: String, val investing: Boolean)
+/** One past scheduled transfer and whether it was seen happening, with what showed it when it was. */
+data class TransferStatus(val label: String, val due: LocalDate, val cents: Long, val state: TransferState, val note: String, val investing: Boolean, val seen: TransferSighting? = null)
 
 /**
- * Checks past scheduled savings transfers and investing purchases against what's been seen: checking exports and
- * brokerage deposit emails. Ported from the PC's TransferCheck. It names the brokerage from the bank profiles, which
+ * Checks past scheduled savings transfers and investing purchases against what's been seen: checking exports, what
+ * bank sync on the PC saw leave checking, and brokerage deposit emails. Ported from the PC's TransferCheck. It names the brokerage from the bank profiles, which
  * call it "brokerage" until the PC has sent its own.
  */
 object TransferCheck {
@@ -28,6 +40,9 @@ object TransferCheck {
   private const val LATE_DAYS = 7
   private const val CLOSE_CENTS = 100L
 
+  /** A checking export row and a bank sync row this many days apart, for the same cents, are the same money. */
+  const val SAME_MONEY_DAYS = 2
+
   /** Each scheduled transfer that fell in the last few weeks, oldest first. */
   fun check(today: LocalDate, schedule: List<ScheduledItem>, addedOn: Map<Long, LocalDate>, sightings: List<TransferSighting>, checkingThrough: LocalDate?): List<TransferStatus> {
     val due = mutableListOf<Pair<ScheduledItem, LocalDate>>()
@@ -41,7 +56,7 @@ object TransferCheck {
       }
     }
 
-    val unused = sightings.toMutableList()
+    val unused = join(sightings).toMutableList()
     val statuses = mutableListOf<TransferStatus>()
     for ((item, day) in due.sortedBy { it.second }) {
       val cents = -item.amountOn(day)
@@ -49,8 +64,12 @@ object TransferCheck {
       val seen = unused.filter { fits(it, item.label, day, cents) }.minByOrNull { abs(it.date.toEpochDay() - day.toEpochDay()) }
       if (seen != null) {
         unused.remove(seen)
-        val where = if (seen.fromEmail) "an older $brokerageName deposit email" else "the checking export"
-        statuses += TransferStatus(item.label, day, cents, TransferState.Confirmed, "Seen in $where ${BudgetText.short(seen.date)}", investing)
+        val where = when {
+          seen.fromEmail -> "an older $brokerageName deposit email"
+          seen.fromBankSync -> "bank sync"
+          else -> "the checking export"
+        }
+        statuses += TransferStatus(item.label, day, cents, TransferState.Confirmed, "Seen in $where ${BudgetText.short(seen.date)}", investing, seen)
         continue
       }
 
@@ -72,8 +91,27 @@ object TransferCheck {
     return statuses
   }
 
+  /**
+   * The sightings with each bank sync row that's the same money as a checking export row dropped: the same cents
+   * within [SAME_MONEY_DAYS] days, nearest first, each export row standing in for one bank sync row.
+   */
+  fun join(sightings: List<TransferSighting>): List<TransferSighting> {
+    val exports = sightings.filter { !it.fromEmail && !it.fromBankSync }.toMutableList()
+    val dropped = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<TransferSighting, Boolean>())
+    for (synced in sightings.filter { it.fromBankSync }) {
+      val same = exports
+        .filter { it.cents == synced.cents && abs(it.date.toEpochDay() - synced.date.toEpochDay()) <= SAME_MONEY_DAYS }
+        .minByOrNull { abs(it.date.toEpochDay() - synced.date.toEpochDay()) }
+      if (same != null) {
+        exports.remove(same)
+        dropped += synced
+      }
+    }
+    return sightings.filter { it !in dropped }
+  }
+
   /** The statuses for the Until payday page, with where the checking comes from. */
-  fun section(statuses: List<TransferStatus>, checkingThrough: LocalDate?, hasDepositEmails: Boolean): ReportSection {
+  fun section(statuses: List<TransferStatus>, checkingThrough: LocalDate?, hasDepositEmails: Boolean, bankSyncThrough: LocalDate? = null): ReportSection {
     if (statuses.isEmpty()) return ReportSection("TRANSFERS", emptyList())
 
     val rows = statuses.sortedByDescending { it.due }
@@ -82,12 +120,14 @@ object TransferCheck {
 
     val sources = mutableListOf<String>()
     checkingThrough?.let { sources += "checking exports through ${BudgetText.short(it)}" }
+    bankSyncThrough?.let { sources += "bank sync through ${BudgetText.short(it)}" }
     if (hasDepositEmails) sources += "older $brokerageName deposit emails"
 
     rows += ReportRow(if (sources.isNotEmpty()) {
-      "Checked against ${sources.joinToString(" and ")}."
+      val list = if (sources.size == 1) sources[0] else "${sources.dropLast(1).joinToString(", ")} and ${sources.last()}"
+      "Checked against $list."
     } else {
-      "Nothing to check these against yet. Import a checking CSV. Bank sync doesn't show transfers yet."
+      "Nothing to check these against yet. Import a checking CSV or link checking with bank sync."
     }, "")
     if (statuses.any { it.investing }) rows += ReportRow("For investing, this shows the money moving. Purchases inside $brokerageName aren't read.", "")
     return ReportSection("TRANSFERS", rows)
@@ -105,5 +145,33 @@ object TransferCheck {
     return sighting.fromEmail ||
       BankProfiles.current.transferWording.containsMatchIn(sighting.description) ||
       SearchWords.words(label).any { it.length >= 4 && sighting.description.contains(it, ignoreCase = true) }
+  }
+}
+
+/**
+ * What bank sync on the PC saw leave checking, from the synced bank_transfers preference the PC writes (its
+ * BankTransfers): the last day it read checking, and each posted row as a sighting. The phone only reads it.
+ */
+data class BankTransfers(val through: LocalDate?, val sightings: List<TransferSighting>) {
+  companion object {
+    const val PREFERENCE_KEY = "bank_transfers"
+    val NONE = BankTransfers(null, emptyList())
+
+    /** The kept value, or none when it's missing or can't be read. */
+    fun parse(json: String?): BankTransfers {
+      if (json.isNullOrBlank()) return NONE
+      return runCatching {
+        val root = Json.parseToJsonElement(json).jsonObject
+        val through = root["through"]?.jsonPrimitive?.contentOrNull?.let(BudgetText::date)
+        val rows = root["rows"]?.jsonArray.orEmpty().mapNotNull { node ->
+          val row = node as? JsonObject ?: return@mapNotNull null
+          val id = row["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+          val on = row["on"]?.jsonPrimitive?.contentOrNull?.let(BudgetText::date) ?: return@mapNotNull null
+          val cents = row["cents"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+          TransferSighting(on, cents, row["description"]?.jsonPrimitive?.contentOrNull ?: "", false, id)
+        }
+        BankTransfers(through, rows)
+      }.getOrDefault(NONE)
+    }
   }
 }
