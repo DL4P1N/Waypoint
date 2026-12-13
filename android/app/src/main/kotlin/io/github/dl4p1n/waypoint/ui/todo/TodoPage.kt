@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -86,7 +87,8 @@ fun TodoPage() {
 }
 
 /**
- * A calendar event's ⋯: Mark done (or Reopen), What is this? (its type, or Hide this series) and Copy title. Its date
+ * A calendar event's ⋯: Mark done (or Reopen), What is this? (its type, or Hide this series), Remind me before and
+ * Copy title. Its date
  * and name come from the calendar, so there's no Reschedule, Rename or Delete, as on the PC.
  */
 @Composable
@@ -94,10 +96,13 @@ fun CalendarRowMenu(item: Item, viewModel: TodoViewModel) {
   val context = LocalContext.current
   var open by remember { mutableStateOf(false) }
   var types by remember { mutableStateOf(false) }
+  var remind by remember { mutableStateOf(false) }
   val close = {
     open = false
     types = false
+    remind = false
   }
+  val current by produceState<Int?>(null, remind) { value = if (remind) viewModel.seriesRemindBefore(CalendarTodo.occurrenceId(item)) else null }
   Box {
     MoreButton(onClick = { open = true }, description = "More for ${item.title}", modifier = Modifier.testTag(TodoTags.menu(item.id)))
     WaypointMenu(expanded = open, onDismissRequest = close) {
@@ -108,11 +113,19 @@ fun CalendarRowMenu(item: Item, viewModel: TodoViewModel) {
         }
         return@WaypointMenu
       }
+      if (remind) {
+        RemindBeforeLines(current) { minutes ->
+          close()
+          viewModel.remindBefore(CalendarTodo.occurrenceId(item), minutes)
+        }
+        return@WaypointMenu
+      }
       WaypointMenuItem(if (item.done) "Reopen" else "Mark done", onClick = {
         close()
         viewModel.setCalendarDone(item, !item.done)
       })
       MenuLine(CalendarCorrections.WHAT_IS_THIS, submenu = true, modifier = Modifier.testTag(TodoTags.WHAT_IS_THIS)) { types = true }
+      MenuLine(CalendarCorrections.REMIND_BEFORE, submenu = true, modifier = Modifier.testTag(TodoTags.REMIND_BEFORE)) { remind = true }
       WaypointMenuItem("Copy title", onClick = {
         close()
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

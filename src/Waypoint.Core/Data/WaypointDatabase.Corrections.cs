@@ -20,7 +20,7 @@ public sealed record TypeCorrection(
     TypeRuleState? Before);
 
 /// <summary>A rule's own values, to put back on Undo.</summary>
-public sealed record TypeRuleState(EventType? Type, bool Hidden, string? RemovedAt);
+public sealed record TypeRuleState(EventType? Type, bool Hidden, string? RemovedAt, int? RemindBefore = null);
 
 /// <summary>A series Waypoint wasn't sure about, for Check these. <see cref="EventId"/> is one of its occurrences.</summary>
 public sealed record UnsureSeries(long EventId, long CalendarId, string CalendarName, string EventUid, string Title, EventType Guess, EventType Type);
@@ -90,11 +90,12 @@ public sealed partial class WaypointDatabase
         using (var command = connection.CreateCommand())
         {
             command.CommandText = """
-                UPDATE calendar_type_rules SET type = $type, hidden = $hidden, removed_at = $removed
+                UPDATE calendar_type_rules SET type = $type, hidden = $hidden, removed_at = $removed, remind_before = $remind
                 WHERE calendar_id = $calendar AND scope = $scope AND key = $key
                 """;
             command.Parameters.AddWithValue("$type", (object?)correction.Before?.Type?.ToString() ?? DBNull.Value);
             command.Parameters.AddWithValue("$hidden", correction.Before?.Hidden == true ? 1 : 0);
+            command.Parameters.AddWithValue("$remind", (object?)correction.Before?.RemindBefore ?? DBNull.Value);
             command.Parameters.AddWithValue("$removed", correction.Before is { } before ? (object?)before.RemovedAt ?? DBNull.Value : Moment(now));
             command.Parameters.AddWithValue("$calendar", correction.CalendarId);
             command.Parameters.AddWithValue("$scope", ScopeText(correction.Scope));
@@ -103,8 +104,99 @@ public sealed partial class WaypointDatabase
         }
 
         ApplyTypeRules(connection, correction.CalendarId);
+        ReplanSeries(connection, correction.CalendarId, null);
         transaction.Commit();
         AskToReadAgain(correction.CalendarId);
+    }
+
+    /// <summary>
+    /// "Remind me before" on a calendar row (plan 2.7): one reminder that many minutes before every occurrence of its
+    /// series, or the evening before (<see cref="CorrectionWords.EveningBefore"/>), in place of the type's own; null
+    /// takes it away. The rule's type and hiding stay. Null when the event isn't a calendar event any more.
+    /// </summary>
+    public TypeCorrection? SetRemindBefore(long eventId, int? minutes, DateTime now)
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        using var find = connection.CreateCommand();
+        find.CommandText = "SELECT calendar_id, event_uid, title FROM calendar_events WHERE id = $id AND calendar_id IS NOT NULL";
+        find.Parameters.AddWithValue("$id", eventId);
+        long calendarId;
+        string eventUid, title;
+        using (var reader = find.ExecuteReader())
+        {
+            if (!reader.Read())
+            {
+                return null;
+            }
+
+            (calendarId, eventUid, title) = (reader.GetInt64(0), reader.GetString(1), reader.GetString(2));
+        }
+
+        var before = ReadRule(connection, calendarId, TypeRuleScope.Series, eventUid);
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO calendar_type_rules (calendar_id, scope, key, type, hidden, remind_before, title, created_at) VALUES ($calendar, 'series', $key, NULL, 0, $remind, $title, $at)
+                ON CONFLICT (calendar_id, scope, key) DO UPDATE SET remind_before = excluded.remind_before, title = excluded.title,
+                    type = CASE WHEN removed_at IS NULL THEN type END, hidden = CASE WHEN removed_at IS NULL THEN hidden ELSE 0 END, removed_at = NULL
+                """;
+            command.Parameters.AddWithValue("$calendar", calendarId);
+            command.Parameters.AddWithValue("$key", eventUid);
+            command.Parameters.AddWithValue("$remind", (object?)minutes ?? DBNull.Value);
+            command.Parameters.AddWithValue("$title", title);
+            command.Parameters.AddWithValue("$at", Moment(now));
+            command.ExecuteNonQuery();
+        }
+
+        ReplanSeries(connection, calendarId, eventUid);
+        transaction.Commit();
+        return new TypeCorrection(calendarId, TypeRuleScope.Series, eventUid, title, null, false, 0, before);
+    }
+
+    /// <summary>The series' "Remind me before" in minutes, or null when it has none.</summary>
+    public int? GetRemindBefore(long eventId)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT r.remind_before FROM calendar_events e
+            JOIN calendar_type_rules r ON r.calendar_id = e.calendar_id AND r.scope = 'series' AND r.key = e.event_uid AND r.removed_at IS NULL
+            WHERE e.id = $id
+            """;
+        command.Parameters.AddWithValue("$id", eventId);
+        return command.ExecuteScalar() is long minutes ? (int)minutes : null;
+    }
+
+    /// <summary>Planned reminders of a series (or of every series in a calendar) go, so they're planned again with the rules as they are now.</summary>
+    private static void ReplanSeries(SqliteConnection connection, long calendarId, string? eventUid)
+    {
+        var which = $"calendar_id = $calendar {(eventUid is null ? "" : "AND event_uid = $uid")} AND nudges = 'planned' AND due_override IS NULL";
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            DELETE FROM calendar_reminders WHERE event_id IN (SELECT id FROM calendar_events WHERE {which});
+            UPDATE calendar_events SET nudges = NULL WHERE {which};
+            """;
+        command.Parameters.AddWithValue("$calendar", calendarId);
+        command.Parameters.AddWithValue("$uid", (object?)eventUid ?? DBNull.Value);
+        command.ExecuteNonQuery();
+    }
+
+    private static TypeRuleState? ReadRule(SqliteConnection connection, long calendarId, TypeRuleScope scope, string key)
+    {
+        using var read = connection.CreateCommand();
+        read.CommandText = "SELECT type, hidden, removed_at, remind_before FROM calendar_type_rules WHERE calendar_id = $calendar AND scope = $scope AND key = $key";
+        read.Parameters.AddWithValue("$calendar", calendarId);
+        read.Parameters.AddWithValue("$scope", ScopeText(scope));
+        read.Parameters.AddWithValue("$key", key);
+        using var reader = read.ExecuteReader();
+        return reader.Read()
+            ? new TypeRuleState(
+                !reader.IsDBNull(0) && Enum.TryParse<EventType>(reader.GetString(0), out var old) ? old : null,
+                reader.GetInt64(1) != 0,
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetInt32(3))
+            : null;
     }
 
     /// <summary>
@@ -324,22 +416,7 @@ public sealed partial class WaypointDatabase
     /// <summary>Saves or replaces one rule, and returns what it was before (null when there was none).</summary>
     private static TypeRuleState? SaveRule(SqliteConnection connection, long calendarId, TypeRuleScope scope, string key, EventType? type, bool hidden, string title, DateTime now)
     {
-        TypeRuleState? before = null;
-        using (var read = connection.CreateCommand())
-        {
-            read.CommandText = "SELECT type, hidden, removed_at FROM calendar_type_rules WHERE calendar_id = $calendar AND scope = $scope AND key = $key";
-            read.Parameters.AddWithValue("$calendar", calendarId);
-            read.Parameters.AddWithValue("$scope", ScopeText(scope));
-            read.Parameters.AddWithValue("$key", key);
-            using var reader = read.ExecuteReader();
-            if (reader.Read())
-            {
-                before = new TypeRuleState(
-                    !reader.IsDBNull(0) && Enum.TryParse<EventType>(reader.GetString(0), out var old) ? old : null,
-                    reader.GetInt64(1) != 0,
-                    reader.IsDBNull(2) ? null : reader.GetString(2));
-            }
-        }
+        var before = ReadRule(connection, calendarId, scope, key);
 
         // Hiding keeps a type picked before; picking a type keeps the series hidden only if it was.
         var keepType = hidden && before is { RemovedAt: null } ? before.Type : null;
@@ -347,7 +424,8 @@ public sealed partial class WaypointDatabase
         using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO calendar_type_rules (calendar_id, scope, key, type, hidden, title, created_at) VALUES ($calendar, $scope, $key, $type, $hidden, $title, $at)
-            ON CONFLICT (calendar_id, scope, key) DO UPDATE SET type = excluded.type, hidden = excluded.hidden, title = excluded.title, removed_at = NULL
+            ON CONFLICT (calendar_id, scope, key) DO UPDATE SET type = excluded.type, hidden = excluded.hidden, title = excluded.title,
+                remind_before = CASE WHEN removed_at IS NULL THEN remind_before END, removed_at = NULL
             """;
         command.Parameters.AddWithValue("$calendar", calendarId);
         command.Parameters.AddWithValue("$scope", ScopeText(scope));

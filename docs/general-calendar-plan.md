@@ -16,9 +16,13 @@ like it and, on matched rows, Not the same (3.4, 2.5); Settings → Schedule has
 phone has reminders by type (2.7). The PC has its own `regular_schedule` table, which syncs, and moved its classes
 into it once (4.3 steps 5 and 6, with a `-before-schedule` copy, one write, the `regular_schedule_migration`
 preference); class filters are now Group filters. Bedtime, Time to leave, Week, the briefing and the top bar read the
-regular schedule, and calendar classes and exams with Time to leave on get leave alerts on the PC. Left for later:
-"Remind me before" (the `remind_before` column syncs but nothing sets it), nesting course filters under their calendar,
-same-event-in-two-calendars on the phone, and the rest of P4 (calendar commitments in bedtime and the next-action card).
+regular schedule, and calendar classes and exams with Time to leave on get leave alerts on the PC.
+
+Status (2026-12-12): calendar classes, work shifts, appointments and exams now set bedtime and count on the next-action
+card on the PC (P4); plain events and deadlines don't, and a work shift never gets a leave alert. "Remind me before ▸"
+on a calendar row sets `remind_before` for the whole series on both apps, in place of the type's own reminders, with
+Undo. The phone shows the same event in two calendars once, names each calendar row's type on To do, and gives a
+matched class one leave alert. Left for later: nesting course filters under their calendar.
 
 Today Waypoint assumes its user is a student: a class schedule with term dates, one Canvas-style feed whose events are all treated as assignments, "Time to leave" for classes, a "School" color mark, and an AI sorter that is told it works for "a student". This plan makes the frame general:
 

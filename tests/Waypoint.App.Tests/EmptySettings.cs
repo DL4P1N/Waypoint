@@ -99,4 +99,8 @@ internal sealed class EmptySettings : ISettingsData
     public void UndoCorrection(TypeCorrection correction)
     {
     }
+
+    public TypeCorrection? SetRemindBefore(long eventId, int? minutes) => null;
+
+    public int? GetRemindBefore(long eventId) => null;
 }

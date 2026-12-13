@@ -104,11 +104,12 @@ object ItemGroups {
 
   /**
    * The line under a row's title, as on the PC: the kind for anything but a task or deadline, then its time (with
-   * when it ends), then how often it comes back. "Event  ·  2:00 PM to 3:00 PM".
+   * when it ends), then how often it comes back. "Event  ·  2:00 PM to 3:00 PM". A calendar event says its own type,
+   * as Week does: "Appointment", "Work shift".
    */
   fun rowDetail(item: Item): String =
     listOfNotNull(
-      item.kind.name.takeIf { item.kind != ItemKind.Task && item.kind != ItemKind.Deadline },
+      item.typeName ?: item.kind.name.takeIf { item.kind != ItemKind.Task && item.kind != ItemKind.Deadline },
       item.dueTime?.let { start -> item.endTime?.let { "${Formats.time(start)} to ${Formats.time(it)}" } ?: Formats.time(start) },
       item.recurrence?.label,
     ).joinToString("  ·  ")

@@ -169,4 +169,20 @@ class WeekScreenTest {
     compose.onNodeWithTag(WeekTags.block("Lunch with Sam")).assertDoesNotExist()
     compose.onNodeWithTag(WeekTags.block("Opening")).assertDoesNotExist()
   }
+
+  @Test
+  fun a_calendar_event_offers_remind_me_before() {
+    var picked: Pair<Long, Int?>? = null
+    compose.setContent {
+      WaypointTheme {
+        WeekContent(view(), now, actions = WeekActions(remindBefore = { o, minutes -> picked = o.id to minutes }, seriesRemindBefore = { 15 }))
+      }
+    }
+    compose.onNodeWithTag(WeekTags.block("Opening")).performScrollTo().performClick()
+    compose.onNodeWithTag(io.github.dl4p1n.waypoint.ui.todo.TodoTags.REMIND_BEFORE).performClick()
+    compose.onNodeWithText("1 hour").assertExists()
+    compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("No reminder")).fetchSemanticsNodes().isNotEmpty() }
+    compose.onNodeWithTag(io.github.dl4p1n.waypoint.ui.todo.TodoTags.remind(-1)).performClick()
+    assertEquals(1L to -1, picked)
+  }
 }

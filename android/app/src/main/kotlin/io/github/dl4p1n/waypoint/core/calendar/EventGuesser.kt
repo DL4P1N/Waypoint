@@ -17,7 +17,14 @@ enum class TypeRuleScope {
 }
 
 /** A correction the user made. Rules with no type only hide a series or set a reminder. */
-data class TypeRule(val scope: TypeRuleScope, val key: String, val type: EventType?, val hidden: Boolean = false)
+data class TypeRule(
+  val scope: TypeRuleScope,
+  val key: String,
+  val type: EventType?,
+  val hidden: Boolean = false,
+  /** Remind me before: minutes before, or CalendarCorrections.EVENING_BEFORE, or null for the type's own reminders. */
+  val remindBefore: Int? = null,
+)
 
 /** The calendar an event came from. */
 data class GuessCalendar(val name: String, val host: String? = null, val usually: EventType? = null)

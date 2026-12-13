@@ -44,14 +44,18 @@ public sealed record BedtimePlan(DateTime Bedtime, DateTime NightEnds, ClassOccu
     public bool IsSchoolNight => Shift is not null || (FirstClass is { } first && TimeOnly.FromDateTime(first.Start) < Noon);
 
     /// <summary>What the morning is for, as it reads in a reminder.</summary>
-    public string? Commitment => Shift is not null ? "work" : FirstClass?.Meeting.Course;
+    public string? Commitment => Shift is not null || FirstClass?.Meeting.Type == Calendar.EventType.Shift ? "work" : FirstClass?.Meeting.Course;
 }
 
 /// <summary>The stretch of a night the wind-down covers. The status card and routine checklist hang off this.</summary>
 public sealed record WindDown(BedtimePlan Plan, DateTime Start, DateTime End);
 
-/// <summary>Works back from the morning's first class or shift, and never later than the latest bedtime.</summary>
-public sealed class BedtimeSchedule(BedtimeSettings settings, ClassSchedule? schedule, Func<DateOnly, WorkShift?>? firstShift = null)
+/// <summary>
+/// Works back from the morning's first commitment, and never later than the latest bedtime: the regular schedule's
+/// first entry that plans the night, a typed work shift, or <paramref name="firstCalendar"/>, the first calendar class,
+/// shift, appointment or exam of the day (plan 2.7), whichever means leaving first.
+/// </summary>
+public sealed class BedtimeSchedule(BedtimeSettings settings, ClassSchedule? schedule, Func<DateOnly, WorkShift?>? firstShift = null, Func<DateOnly, ClassOccurrence?>? firstCalendar = null)
 {
     private static readonly TimeOnly DefaultLatestBedtime = new(1, 0);
     private static readonly TimeSpan AfterBedtime = TimeSpan.FromHours(1);
@@ -120,6 +124,12 @@ public sealed class BedtimeSchedule(BedtimeSettings settings, ClassSchedule? sch
         var latest = (latestTime.Hour < 12 ? morning : morning.AddDays(-1)).ToDateTime(latestTime);
 
         var firstClass = schedule?.GetFirstClass(morning);
+        if (firstCalendar?.Invoke(morning) is { } calendar
+            && (firstClass is null || calendar.Start.AddMinutes(-calendar.Meeting.TravelMinutes) < firstClass.Start.AddMinutes(-firstClass.Meeting.TravelMinutes)))
+        {
+            firstClass = calendar;
+        }
+
         var classLeave = firstClass?.Start.AddMinutes(-firstClass.Meeting.TravelMinutes);
         var shift = firstShift?.Invoke(morning) is { IsMorning: true } morningShift && !(classLeave <= morningShift.LeaveAt) ? morningShift : null;
 

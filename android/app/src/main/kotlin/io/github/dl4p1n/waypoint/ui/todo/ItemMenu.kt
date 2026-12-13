@@ -316,6 +316,21 @@ fun WhatIsThisLines(onPick: (EventType?) -> Unit) {
   MenuLine(CalendarCorrections.HIDE_SERIES, modifier = Modifier.testTag(TodoTags.HIDE_SERIES)) { onPick(null) }
 }
 
+/**
+ * Remind me before's choices for a calendar event's series: 15 minutes, 1 hour, The evening before, and No reminder
+ * when the series has one ([current]).
+ */
+@Composable
+fun RemindBeforeLines(current: Int?, onPick: (Int?) -> Unit) {
+  for (minutes in CalendarCorrections.REMIND_CHOICES) {
+    MenuLine(CalendarCorrections.remindChoice(minutes), modifier = Modifier.testTag(TodoTags.remind(minutes))) { onPick(minutes) }
+  }
+  if (current != null) {
+    WaypointMenuDivider()
+    MenuLine(CalendarCorrections.NO_REMINDER, modifier = Modifier.testTag(TodoTags.NO_REMINDER)) { onPick(null) }
+  }
+}
+
 /** The PC's small one-field window: a title, a box, and Cancel then the main action, square and flat. */
 @Composable
 fun OneFieldDialog(

@@ -225,7 +225,8 @@ public partial class TodayView
     {
         var today = DateOnly.FromDateTime(now);
         var shifts = _database.GetShifts(today).Concat(_database.GetShifts(today.AddDays(1)));
-        return NextAction.Commitments(now, _classes, shifts, open, item => Placement(item)?.EndTime, _tonight?.Plan.Bedtime);
+        var calendar = _database.GetCalendarWeek(today, today.AddDays(1));
+        return NextAction.Commitments(now, _classes, shifts, open, item => Placement(item)?.EndTime, _tonight?.Plan.Bedtime, calendar);
     }
 
     /// <summary>Starts a session on the suggestion, the same as a reminder's Start, so its own steps come first.</summary>

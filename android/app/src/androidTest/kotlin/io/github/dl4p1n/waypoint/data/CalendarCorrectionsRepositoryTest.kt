@@ -219,4 +219,86 @@ class CalendarCorrectionsRepositoryTest {
     assertEquals("Every 'Trash pickup' is an event now.", repo.correctSeries(unsure.calendarId, unsure.eventUid, EventType.Event).text)
     assertTrue(repo.observeUnsure().first().isEmpty())
   }
+
+  @Test
+  fun remind_me_before_saves_the_series_rule_keeps_its_type_and_replaces_the_reminders() = runBlocking {
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    val exam = all().getValue("exam")
+    repo.correct(exam.id, EventType.Exam)
+    // An exam's own: a day before and 45 minutes before.
+    assertEquals(2, repo.remindersNow(zone).count { it.occurrenceId == exam.id })
+    assertNull(repo.seriesRemindBefore(exam.id))
+
+    val reply = repo.remindBefore(exam.id, 60)
+    assertEquals("Waypoint reminds you 1 hour before every 'MADE 101 Midterm exam'.", reply.text)
+    assertEquals(listOf(Instant.parse("2026-12-14T15:00:00Z")), repo.remindersNow(zone).filter { it.occurrenceId == exam.id }.map { it.at })
+    assertEquals(60, repo.seriesRemindBefore(exam.id))
+    val rule = MigrationTesting.rows(db.openHelper.readableDatabase, "SELECT * FROM calendar_type_rules WHERE `key` = 'exam'").single()
+    assertEquals(listOf<Any?>("Exam", "0", "60", null), listOf(rule["type"], rule["hidden"], rule["remind_before"], rule["removed_at"]))
+    assertEquals(EventType.Exam, all().getValue("exam").type)
+
+    assertEquals("Waypoint reminds you the evening before every 'MADE 101 Midterm exam'.", repo.remindBefore(exam.id, -1).text)
+    assertEquals(listOf(Instant.parse("2026-12-14T01:00:00Z")), repo.remindersNow(zone).filter { it.occurrenceId == exam.id }.map { it.at })
+
+    // No reminder: back to the exam's own, and the rule keeps its type.
+    val none = repo.remindBefore(exam.id, null)
+    assertEquals("No reminders for every 'MADE 101 Midterm exam' now.", none.text)
+    assertNull(repo.seriesRemindBefore(exam.id))
+    assertEquals(2, repo.remindersNow(zone).count { it.occurrenceId == exam.id })
+    none.undo!!.invoke()
+    assertEquals(-1, repo.seriesRemindBefore(exam.id))
+  }
+
+  @Test
+  fun remind_me_before_on_a_series_with_no_rule_makes_one_and_undo_takes_it_away() = runBlocking {
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    val trashRows = db.calendars().occurrencesOf(calendarId()).filter { it.eventUid == "trash" }
+    val trash = trashRows.first()
+    val trashIds = trashRows.map { it.id }.toSet()
+    val before = repo.remindersNow(zone).filter { it.occurrenceId in trashIds }
+    val reply = repo.remindBefore(trash.id, 15)
+    assertEquals("Waypoint reminds you 15 minutes before every 'Trash pickup'.", reply.text)
+    // Every occurrence of the series, whatever its type.
+    val planned = repo.remindersNow(zone).filter { it.occurrenceId in trashIds }
+    assertTrue(planned.isNotEmpty())
+    assertTrue(planned.all { it.text.startsWith("Starts at") && it.key.endsWith("/9") })
+    reply.undo!!.invoke()
+    assertNull(repo.seriesRemindBefore(trash.id))
+    assertEquals(before.map { it.key }, repo.remindersNow(zone).filter { it.occurrenceId in trashIds }.map { it.key })
+    val rule = MigrationTesting.rows(db.openHelper.readableDatabase, "SELECT * FROM calendar_type_rules WHERE `key` = 'trash'").single()
+    assertNotNull(rule["removed_at"])
+  }
+
+  @Test
+  fun the_same_event_in_two_calendars_shows_once_from_the_higher_one() = runBlocking {
+    repo.addLink("https://calendar.example.com/one.ics")
+    repo.addLink("https://calendar.example.com/two.ics")
+    val (first, second) = db.calendars().active()
+    val firstIds = db.calendars().occurrencesOf(first.id).map { it.id }.toSet()
+    val secondIds = db.calendars().occurrencesOf(second.id).map { it.id }.toSet()
+    assertEquals(firstIds.size, secondIds.size)
+
+    sql("UPDATE calendar_occurrences SET type = 'Exam' WHERE event_uid = 'exam'")
+    val seen = shown()
+    assertTrue(seen.isNotEmpty())
+    assertTrue(seen.all { it.calendarId == first.id })
+    assertTrue(repo.remindersNow(zone).all { it.occurrenceId in firstIds })
+    assertEquals(1, repo.commitmentsNow(zone).on(LocalDate.of(2026, 12, 14)).count { it.title == "MADE 101 Midterm exam" })
+    sql("UPDATE calendar_occurrences SET type_source = 'guess', confidence = 10 WHERE event_uid = 'trash'")
+    sql("UPDATE calendar_occurrences SET type_source = 'guess', confidence = 95 WHERE event_uid <> 'trash'")
+    assertEquals(listOf(first.id), repo.observeUnsure().first().map { it.calendarId })
+
+    // Moved higher, the other calendar's copy is the one that shows.
+    sql("UPDATE calendars SET position = -1 WHERE id = ${second.id}")
+    assertTrue(shown().all { it.calendarId == second.id })
+
+    // Hidden in the higher calendar, the lower one's copy shows.
+    repo.correct(db.calendars().occurrencesOf(second.id).first { it.eventUid == "exam" }.id, null)
+    assertEquals(listOf(first.id), shown().filter { it.eventUid == "exam" }.map { it.calendarId })
+
+    // The same title at the same start, with another UID, is the same event too.
+    sql("UPDATE calendars SET position = 5 WHERE id = ${second.id}")
+    sql("UPDATE calendar_occurrences SET event_uid = 'other-q1', hidden = 0 WHERE calendar_id = ${second.id} AND event_uid = 'q1'")
+    assertEquals(listOf(first.id), shown().filter { it.title == "Quiz 1" }.map { it.calendarId })
+  }
 }

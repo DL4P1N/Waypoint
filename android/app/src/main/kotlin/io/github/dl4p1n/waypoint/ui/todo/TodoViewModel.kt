@@ -152,6 +152,10 @@ class CalendarHooks(
   val matchedItems: Flow<Set<Long>>,
   val correct: suspend (occurrenceId: Long, type: EventType?) -> ScheduleReply,
   val notTheSame: suspend (itemId: Long, title: String) -> ScheduleReply?,
+  /** Remind me before for the occurrence's whole series: minutes, the evening before (-1), or none (null). */
+  val remindBefore: suspend (occurrenceId: Long, minutes: Int?) -> ScheduleReply? = { _, _ -> null },
+  /** The series' own Remind me before, so the menu offers No reminder only when there is one. */
+  val seriesRemindBefore: suspend (occurrenceId: Long) -> Int? = { null },
 )
 
 /** Where every screen's messages go, so the one bar on To do shows them, such as after saving on the edit screen. */
@@ -308,6 +312,13 @@ class TodoViewModel(
   /** What is this?: the whole series is [type] from now on, or hidden when [type] is null. */
   fun correct(occurrenceId: Long, type: EventType?) =
     viewModelScope.launch { calendar?.correct?.invoke(occurrenceId, type)?.takeIf { it.ok }?.let { say(it.toUi()) } }
+
+  /** Remind me before: one reminder for every occurrence of the series, in place of its type's own. */
+  fun remindBefore(occurrenceId: Long, minutes: Int?) =
+    viewModelScope.launch { calendar?.remindBefore?.invoke(occurrenceId, minutes)?.takeIf { it.ok }?.let { say(it.toUi()) } }
+
+  /** The series' own Remind me before, or null. */
+  suspend fun seriesRemindBefore(occurrenceId: Long): Int? = calendar?.seriesRemindBefore?.invoke(occurrenceId)
 
   /** Not the same: the typed item and the calendar event it matched show on their own, for good. */
   fun notTheSame(item: Item) = viewModelScope.launch { calendar?.notTheSame?.invoke(item.id, item.title)?.let { say(it.toUi()) } }

@@ -132,6 +132,20 @@ public sealed partial class WaypointWorker
         return correction;
     }
 
+    /// <summary>"Remind me before" on a calendar row, for its whole series; null takes it away.</summary>
+    public TypeCorrection? SetRemindBefore(long eventId, int? minutes)
+    {
+        var correction = _database.SetRemindBefore(eventId, minutes, _clock());
+        if (correction is not null)
+        {
+            CalendarsNeedWork();
+        }
+
+        return correction;
+    }
+
+    public int? GetRemindBefore(long eventId) => _database.GetRemindBefore(eventId);
+
     public void UndoCorrection(TypeCorrection correction)
     {
         _database.UndoCorrection(correction, _clock());

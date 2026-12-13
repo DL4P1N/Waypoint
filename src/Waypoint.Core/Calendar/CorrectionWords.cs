@@ -62,4 +62,27 @@ public static class CorrectionWords
     public static string ShowsAgain(string title) => $"{title} shows again.";
 
     public static string OptionsSaved(string name) => $"Saved. {name} uses these straight away.";
+
+    /// <summary>"Remind me before" on a calendar row, for its whole series (plan 2.7).</summary>
+    public const string RemindBefore = "Remind me before";
+    public const string StopReminding = "No reminder";
+
+    /// <summary>The choices, in minutes; -1 is the evening before, at 7 PM.</summary>
+    public static readonly IReadOnlyList<int> RemindChoices = [15, 60, EveningBefore];
+
+    public const int EveningBefore = -1;
+
+    public static string RemindChoice(int minutes) => minutes switch
+    {
+        EveningBefore => "The evening before",
+        60 => "1 hour",
+        _ => $"{minutes} minutes",
+    };
+
+    /// <summary>"Waypoint reminds you 1 hour before every 'Book club'."</summary>
+    public static string Reminding(string title, int minutes) => minutes == EveningBefore
+        ? $"Waypoint reminds you the evening before every '{title}'."
+        : $"Waypoint reminds you {RemindChoice(minutes)} before every '{title}'.";
+
+    public static string NotReminding(string title) => $"No reminders for every '{title}' now.";
 }

@@ -25,18 +25,32 @@ data class CalendarReminder(val occurrenceId: Long, val key: String, val at: Ins
  *
  * None for a calendar with Reminders off, a hidden series, a done occurrence, one shown as a typed item, or a guess
  * under the threshold when the calendar has no Usually type to fall back on.
+ *
+ * Remind me before (plan 2.7) replaces all of that for its series, whatever the type: one reminder that many minutes
+ * before it starts, or at 7:00 PM the evening before (always, for an all-day event). The unsure-guess rule doesn't
+ * apply once the user asked for it.
  */
 object CalendarReminders {
   val EVENING_BEFORE: LocalTime = LocalTime.of(19, 0)
   val EXAM_LEADS: List<Duration> = listOf(Duration.ofDays(1), Duration.ofMinutes(45))
   val APPOINTMENT_LEAD: Duration = Duration.ofMinutes(30)
 
+  /** The number in a Remind me before reminder's key, apart from the type's own. */
+  private const val CHOSEN = 9
+
   /** Whether an occurrence may get reminders at all. */
   fun reminds(o: StoredOccurrence, calendar: CalendarInfo?, threshold: Int): Boolean {
     if (calendar == null || !calendar.reminders) return false
     if (o.hidden || o.done || o.shownAsItem) return false
-    if (o.typeSource == TypeSource.Guess && o.confidence < threshold && calendar.usually == null) return false
+    if (o.remindBefore == null && o.typeSource == TypeSource.Guess && o.confidence < threshold && calendar.usually == null) return false
     return true
+  }
+
+  /** The live Remind me before for an occurrence: its series rule's, else its title rule's. Null when neither has one. */
+  fun remindBefore(eventUid: String, title: String, rules: List<TypeRule>, stem: (String) -> String): Int? {
+    rules.firstOrNull { it.scope == TypeRuleScope.Series && it.key == eventUid && it.remindBefore != null }?.let { return it.remindBefore }
+    val s = stem(title)
+    return rules.firstOrNull { it.scope == TypeRuleScope.Title && it.key == s && it.remindBefore != null }?.remindBefore
   }
 
   /** Every reminder of one occurrence, past ones too, soonest first. Each is before the event starts. */
@@ -44,13 +58,24 @@ object CalendarReminders {
     if (!reminds(o, calendar, threshold)) return emptyList()
     val start = o.start?.atZone(zone)
     val due = start ?: o.date.atStartOfDay(zone)
-    val evening = o.date.minusDays(1).atTime(EVENING_BEFORE).atZone(zone).toInstant()
+    val eveningAt = o.date.minusDays(1).atTime(EVENING_BEFORE).atZone(zone).toInstant()
     val time = start?.let { Formats.time(it.toLocalTime()) }
     val ref = "${StoredOccurrence.REF_PREFIX}${o.id}@${due.toInstant()}"
     fun r(n: Int, at: Instant, text: String, gotIt: Boolean) = CalendarReminder(o.id, "$ref/$n", at, due.toInstant(), o.title, text, gotIt)
+    val chosen = o.remindBefore
     val planned =
-      when (o.type) {
-        EventType.Deadline -> listOf(r(0, evening, if (time != null) "Due tomorrow at $time" else "Due tomorrow", false))
+      if (chosen != null) {
+        val evening = chosen == CalendarCorrections.EVENING_BEFORE || start == null
+        val at = if (evening) eveningAt else start!!.minusMinutes(chosen.toLong()).toInstant()
+        val text =
+          when {
+            o.type == EventType.Deadline -> if (evening) (if (time != null) "Due tomorrow at $time" else "Due tomorrow") else "Due at $time"
+            evening -> if (time != null) "Tomorrow at $time" else "Tomorrow"
+            else -> "Starts at $time"
+          }
+        listOf(r(CHOSEN, at, text, true))
+      } else when (o.type) {
+        EventType.Deadline -> listOf(r(0, eveningAt, if (time != null) "Due tomorrow at $time" else "Due tomorrow", false))
         EventType.Exam -> {
           if (start == null) emptyList()
           else listOf(r(0, start.minus(EXAM_LEADS[0]).toInstant(), "Tomorrow at $time", true), r(1, start.minus(EXAM_LEADS[1]).toInstant(), "Starts at $time", true))
@@ -60,7 +85,7 @@ object CalendarReminders {
           else {
             val leave = calendar!!.leaveAlerts && calendar.travelMinutes > 0
             listOfNotNull(
-              r(0, evening, "Tomorrow: ${o.title} at $time", true),
+              r(0, eveningAt, "Tomorrow: ${o.title} at $time", true),
               if (leave) null else r(1, start.minus(APPOINTMENT_LEAD).toInstant(), "Starts at $time", true),
             )
           }
