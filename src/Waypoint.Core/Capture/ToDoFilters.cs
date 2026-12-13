@@ -9,8 +9,11 @@ public static class ToDoFilters
     public static string? CourseOf(StoredItem item, ItemPlacement? placement) =>
         (item.Course ?? placement?.Course) is { Length: > 0 } course ? ItemGroups.ShortCourse(course.Trim()) : null;
 
-    /// <summary>A null filter is All.</summary>
-    public static bool Matches(ToDoFilter? filter, StoredItem item, ItemPlacement? placement)
+    /// <summary>
+    /// A null filter is All. A calendar filter holds its calendar's events, found by <paramref name="calendarOf"/>, and
+    /// anything in the groups nested under it. Personal holds typed items only: calendar events are under their calendar.
+    /// </summary>
+    public static bool Matches(ToDoFilter? filter, StoredItem item, ItemPlacement? placement, Func<StoredItem, long?>? calendarOf = null)
     {
         if (filter is null)
         {
@@ -21,7 +24,9 @@ public static class ToDoFilters
         return filter.Source switch
         {
             FilterSource.Group => course == filter.Course,
-            FilterSource.Personal => course is null && placement?.FilterId is null,
+            FilterSource.Calendar => (item.Source == ItemSource.Calendar && calendarOf?.Invoke(item) == filter.Calendar)
+                || (course is not null && (filter.Groups ?? []).Contains(course)),
+            FilterSource.Personal => item.Source != ItemSource.Calendar && course is null && placement?.FilterId is null,
             _ => course is null && placement?.FilterId == filter.Id,
         };
     }

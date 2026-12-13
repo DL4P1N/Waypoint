@@ -11,13 +11,20 @@ public enum FilterSource
     Group,
     Personal,
     Custom,
+
+    /// <summary>A calendar link (plan 2.4): its events, and the groups nested under it. Made when read, never stored.</summary>
+    Calendar,
 }
 
 /// <summary>
 /// One entry in the To do column. Name is only what's shown. A class filter matches items by Course,
 /// the short course code, so renaming it never breaks the match with the feed.
 /// </summary>
-public sealed record ToDoFilter(long Id, string Name, FilterSource Source, string? Course, int Position);
+/// <para>
+/// A calendar filter's Id is its calendar's id, and Groups are the course codes nested under it. A group filter's
+/// Calendar is the calendar it's nested under, if any.
+/// </para>
+public sealed record ToDoFilter(long Id, string Name, FilterSource Source, string? Course, int Position, long? Calendar = null, IReadOnlyList<string>? Groups = null);
 
 /// <summary>A filter after creating or renaming it. Problem says why nothing changed.</summary>
 public sealed record FilterEdit(ToDoFilter? Filter, string? Problem = null);
@@ -88,6 +95,63 @@ public sealed partial class WaypointDatabase
             .ThenBy(filter => filter.Position)
             .ThenBy(filter => filter.Id)
             .ToList();
+    }
+
+    /// <summary>
+    /// One filter per live calendar, in Settings order, each with the course codes nested under it (plan 2.4): a code
+    /// goes under the first calendar with a shown event in it from today on.
+    /// </summary>
+    public IReadOnlyList<ToDoFilter> GetCalendarFilters()
+    {
+        using var lease = Connect(out var connection);
+        var calendars = new List<ToDoFilter>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT id, name, position FROM calendars WHERE removed_at IS NULL ORDER BY position, id";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                calendars.Add(new ToDoFilter(reader.GetInt64(0), reader.GetString(1), FilterSource.Calendar, null, reader.GetInt32(2), reader.GetInt64(0), []));
+            }
+        }
+
+        var groups = calendars.ToDictionary(calendar => calendar.Id, _ => new SortedSet<string>(StringComparer.OrdinalIgnoreCase));
+        var placed = new HashSet<string>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"""
+                SELECT e.calendar_id, e.course FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL
+                WHERE e.course IS NOT NULL AND e.canceled = 0 AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} >= $today AND {EventShows("e")}
+                ORDER BY c.position, c.id
+                """;
+            command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(DateTime.Now).ToString("O", CultureInfo.InvariantCulture));
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (reader.GetString(1).Trim() is { Length: > 0 } course && placed.Add(ItemGroups.ShortCourse(course)))
+                {
+                    groups[reader.GetInt64(0)].Add(ItemGroups.ShortCourse(course));
+                }
+            }
+        }
+
+        return calendars.Select(calendar => calendar with { Groups = groups[calendar.Id].ToList() }).ToList();
+    }
+
+    /// <summary>The calendar each calendar event came from, by event id, for the calendar filters.</summary>
+    public IReadOnlyDictionary<long, long> GetEventCalendars()
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, calendar_id FROM calendar_events WHERE calendar_id IS NOT NULL";
+        var calendars = new Dictionary<long, long>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            calendars[reader.GetInt64(0)] = reader.GetInt64(1);
+        }
+
+        return calendars;
     }
 
     /// <summary>Adds a filter of the user's own, such as Work, after the others.</summary>

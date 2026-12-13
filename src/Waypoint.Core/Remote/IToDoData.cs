@@ -33,6 +33,12 @@ public interface IToDoData : IPreferences
 
     IReadOnlyList<ToDoFilter> GetToDoFilters();
 
+    /// <summary>One filter per calendar with its course groups nested (plan 2.4).</summary>
+    IReadOnlyList<ToDoFilter> GetCalendarFilters();
+
+    /// <summary>The calendar each calendar event came from, by event id.</summary>
+    IReadOnlyDictionary<long, long> GetEventCalendars();
+
     IReadOnlyDictionary<long, ItemPlacement> GetItemPlacements();
 
     void SetToDoFilterOrder(IReadOnlyList<long> ids);
@@ -114,6 +120,10 @@ public sealed class LocalToDoData(WaypointDatabase database) : IToDoData
     public bool SplitMatch(StoredItem item) => database.SplitMatch(item);
 
     public IReadOnlyList<ToDoFilter> GetToDoFilters() => database.GetToDoFilters();
+
+    public IReadOnlyList<ToDoFilter> GetCalendarFilters() => database.GetCalendarFilters();
+
+    public IReadOnlyDictionary<long, long> GetEventCalendars() => database.GetEventCalendars();
 
     public IReadOnlyDictionary<long, ItemPlacement> GetItemPlacements() => database.GetItemPlacements();
 
