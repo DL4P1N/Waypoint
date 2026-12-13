@@ -6,17 +6,25 @@ The iPhone app is at an early stage. For now it shows one screen, "Waypoint" and
 
 The app uses Kotlin Multiplatform with Compose Multiplatform. The Android app is written in Kotlin and Compose, so the plan is for both phones to share one copy of the logic and, where it fits, the screens.
 
-- `android/shared/` is a Kotlin Multiplatform Gradle module in the Android build. It targets the iPhone (`iosArm64`), the simulator on Apple-silicon Macs (`iosSimulatorArm64`) and Android. For the iPhone it builds a static framework called `Shared`. Its screen is drawn by Compose code in `commonMain`, and `iosMain` wraps that screen in a `UIViewController`.
-  The Android app does not use the module yet. Next, the pure-Kotlin logic (model, serialization, sync protocol, ICS and CSV parsers) moves here, so both apps use it.
-- `android/iosApp/` holds the Xcode side: a small SwiftUI shell (`iosApp/*.swift`) that shows the shared screen, `Info.plist`, and `project.yml`. [XcodeGen](https://github.com/yonaskolb/XcodeGen) makes `Waypoint.xcodeproj` from `project.yml`. The generated project is not kept in the repo. Before Xcode compiles anything, its build step runs `./gradlew :shared:embedAndSignAppleFrameworkForXcode`, which builds the Kotlin framework for whatever Xcode is building.
-- `.github/workflows/ios.yml` runs on GitHub's free macOS runners. Apple's tools only run on a Mac, so you don't need one yourself. The workflow does this:
-  1. Builds the Kotlin framework in Release for a real iPhone (arm64).
-  2. Generates the Xcode project with XcodeGen.
-  3. Builds `Waypoint.app` in Release with code signing turned off.
-  4. Zips it into `Payload/Waypoint.app`. That zip is `Waypoint.ipa`.
-  5. Uploads `Waypoint.ipa` as a workflow artifact.
+- `android/shared/` is a Kotlin Multiplatform Gradle module with Waypoint's pure-Kotlin logic. No Compose and no Android classes, only the Kotlin standard library, kotlinx-serialization and kotlinx-datetime. It targets Android, the iPhone (`iosArm64`) and the simulator on Apple-silicon Macs (`iosSimulatorArm64`), and the Android app depends on it. So far it holds:
+  - the notes' Markdown reader and editor model, note listings, list rules and capture titles
+  - the calendar reader (ICS parser, repeat rules, event guesser, weekly series, correction words)
+  - the sync model (hybrid clock, merge rules, schema reader, record JSON)
+  - pairing's crypto, QR and typed code
+  - the budget's heading and food purchase words
 
-  The workflow runs on every push to `main` that changes `android/shared/`, `android/iosApp/`, the Gradle build files or the workflow itself. You can also start it by hand from the Actions tab.
+  Its tests are in `commonTest`. They read the same vector files the PC reads (`sync/`, `shared/calendar`) straight from the repo. They run on the JVM as part of the Android app's `testDebugUnitTest`, and on an iPhone simulator in CI, so both phones are checked against the same answers. Tests that compare the shared code with Java's own (`androidHostTest`) run on the JVM only. The one platform-specific piece is secure random bytes (`expect fun secureRandomBytes`).
+- `android/composeApp/` holds the iPhone's Compose Multiplatform screens. For the iPhone it builds a static framework called `ComposeApp`. The screen is drawn by Compose code in `commonMain`, and `iosMain` wraps it in a `UIViewController`. The Android app keeps its own Jetpack Compose screens and doesn't use this module.
+- `android/iosApp/` holds the Xcode side: a small SwiftUI shell (`iosApp/*.swift`) that shows the shared screen, `Info.plist`, and `project.yml`. [XcodeGen](https://github.com/yonaskolb/XcodeGen) makes `Waypoint.xcodeproj` from `project.yml`. The generated project is not kept in the repo. Before Xcode compiles anything, its build step runs `./gradlew :composeApp:embedAndSignAppleFrameworkForXcode`, which builds the Kotlin framework for whatever Xcode is building.
+- `.github/workflows/ios.yml` runs on GitHub's free macOS runners. Apple's tools only run on a Mac, so you don't need one yourself. The workflow does this:
+  1. Runs the shared tests on an iPhone simulator.
+  2. Builds the Kotlin framework in Release for a real iPhone (arm64).
+  3. Generates the Xcode project with XcodeGen.
+  4. Builds `Waypoint.app` in Release with code signing turned off.
+  5. Zips it into `Payload/Waypoint.app`. That zip is `Waypoint.ipa`.
+  6. Uploads `Waypoint.ipa` as a workflow artifact.
+
+  The workflow runs on every push to `main` that changes `android/shared/`, `android/composeApp/`, `android/iosApp/`, the shared vector files (`sync/`, `shared/`, `tests/vectors/`), the Gradle build files or the workflow itself. You can also start it by hand from the Actions tab.
 
 The `.ipa` is **unsigned**. No certificate, profile or Apple account is in the repo or in CI. SideStore signs the app on your own phone with your own free Apple ID.
 
