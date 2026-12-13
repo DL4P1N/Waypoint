@@ -160,7 +160,7 @@ item isn't on.
   (`due_override`, `due_override_at`), and `nudges` (`nudges` plus the embedded `calendar_reminders` list). Which typed
   item an event is shown as is worked out again on each PC, so it stays there.
 - **`calendars`**: one group per column, without the link or how reading it went. **`calendar_type_rules`**:
-  `calendar`, `rule` (`scope`, `key`), `type`, `hidden`, `remind`, `made`, `removed`; only the PC has them so far.
+  `calendar`, `rule` (`scope`, `key`), `type`, `hidden`, `remind`, `label` (`title`), `made`, `removed`; both apps keep them, two devices correcting the same series join on calendar, scope and key, and each device applies them to the events it reads. **`regular_schedule`**: one group per column; both apps keep it in a table of the same shape (the PC moved its `class_schedule` preference into it once).
 - **`activation_sessions`**: one group per column, `task` as a uid. **`handoffs`**: one group per column.
 - **`dose_taken`**, **`bedtime_marks`**, **`reminder_answers`**, **`feedback`**, **`work_hours`**, **`work_dates`**:
   one group per column. Each gets a `uid` column.
