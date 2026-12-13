@@ -214,6 +214,50 @@ public sealed class WaitingOnTests : IDisposable
         Assert.Empty(_database.GetDueReminders(new DateTime(2026, 11, 20)));
     }
 
+    /// <summary>
+    /// The phone's nudge comes in through sync as a plain reminder row, so the PC's wait doesn't point at it, and
+    /// a sync that rewrites the item's reminders leaves the PC's own pointer on a row that's gone.
+    /// </summary>
+    private void NudgeFromThePhone(WaitingItem waiting)
+    {
+        using var connection = new SqliteConnection($"Data Source={_path}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            DELETE FROM reminders WHERE item_id = $id;
+            INSERT INTO reminders (item_id, remind_at, message) VALUES ($id, $at, $message);
+            UPDATE waiting_on SET reminder_id = NULL WHERE item_id = $id;
+            """;
+        command.Parameters.AddWithValue("$id", waiting.ItemId);
+        command.Parameters.AddWithValue("$at", waiting.FollowUpOn.ToDateTime(WaitingOn.NudgeTime).ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$message", WaitingOn.NudgeMessage(waiting));
+        command.ExecuteNonQuery();
+    }
+
+    [Fact]
+    public void Stopping_a_wait_drops_a_nudge_the_phone_made()
+    {
+        var waiting = AddWaiting();
+        NudgeFromThePhone(waiting);
+
+        Assert.True(_database.StopWaiting(waiting.ItemId));
+
+        Assert.Single(_database.GetOpenItems());
+        Assert.Empty(_database.GetDueReminders(new DateTime(2026, 11, 20)));
+    }
+
+    [Fact]
+    public void Still_waiting_replaces_a_nudge_the_phone_made()
+    {
+        var waiting = AddWaiting();
+        NudgeFromThePhone(waiting);
+
+        _database.StillWaiting(waiting.ItemId, null, new DateTime(2026, 11, 12, 10, 5, 0));
+
+        Assert.Empty(_database.GetDueReminders(new DateTime(2026, 11, 15, 23, 0, 0)));
+        Assert.Single(_database.GetDueReminders(new DateTime(2026, 11, 16, 10, 0, 0)));
+    }
+
     [Fact]
     public void Done_closes_the_wait_and_logs_it_in_history()
     {

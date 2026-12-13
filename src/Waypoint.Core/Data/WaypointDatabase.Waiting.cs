@@ -62,6 +62,7 @@ public sealed partial class WaypointDatabase
         // A listed task is what the wait is about when its title doesn't say, as in "Refund for the headphones".
         var topic = WaitingOn.TopicOf(item!.Title) ?? (listed ? item.Title : null);
 
+        var old = ReadWaiting(connection, item.Id);
         using (var command = connection.CreateCommand())
         {
             command.CommandText = """
@@ -80,7 +81,7 @@ public sealed partial class WaypointDatabase
         }
 
         var waiting = ReadWaiting(connection, item.Id)!;
-        PlanNudge(connection, waiting, new PlannedReminder(day.ToDateTime(WaitingOn.NudgeTime), WaitingOn.NudgeMessage(waiting)));
+        PlanNudge(connection, old, waiting, new PlannedReminder(day.ToDateTime(WaitingOn.NudgeTime), WaitingOn.NudgeMessage(waiting)));
         transaction.Commit();
         return new OpReply($"Waiting on {name}: {item.Title}. I'll check in {WaitingOn.When(day, today)}.");
     }
@@ -130,7 +131,7 @@ public sealed partial class WaypointDatabase
             command.ExecuteNonQuery();
         }
 
-        PlanNudge(connection, waiting, new PlannedReminder(day.ToDateTime(WaitingOn.NudgeTime), WaitingOn.NudgeMessage(waiting)));
+        PlanNudge(connection, waiting, waiting, new PlannedReminder(day.ToDateTime(WaitingOn.NudgeTime), WaitingOn.NudgeMessage(waiting)));
         transaction.Commit();
         return new OpReply($"Still waiting on {waiting.Who}. I'll check in {WaitingOn.When(day, today)}.");
     }
@@ -140,10 +141,7 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
-        if (ReadReminderId(connection, itemId) is { } reminder)
-        {
-            DeleteReminder(connection, itemId, reminder);
-        }
+        DropNudge(connection, ReadWaiting(connection, itemId), itemId);
 
         using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM waiting_on WHERE item_id = $id";
@@ -219,7 +217,7 @@ public sealed partial class WaypointDatabase
                 command.ExecuteNonQuery();
             }
 
-            PlanNudge(connection, waiting, new PlannedReminder(received, WaitingOn.ReplyMessage(waiting.Who, subject)));
+            PlanNudge(connection, waiting, waiting, new PlannedReminder(received, WaitingOn.ReplyMessage(waiting.Who, subject)));
         }
 
         transaction.Commit();
@@ -262,17 +260,38 @@ public sealed partial class WaypointDatabase
             .FirstOrDefault();
 
     /// <summary>Only ever one nudge per wait, so a new one replaces the last.</summary>
-    private static void PlanNudge(SqliteConnection connection, WaitingItem waiting, PlannedReminder nudge)
+    private static void PlanNudge(SqliteConnection connection, WaitingItem? old, WaitingItem waiting, PlannedReminder nudge)
     {
-        if (ReadReminderId(connection, waiting.ItemId) is { } old)
-        {
-            DeleteReminder(connection, waiting.ItemId, old);
-        }
-
+        DropNudge(connection, old, waiting.ItemId);
         AddReminder(connection, waiting.ItemId, nudge);
         using var command = connection.CreateCommand();
         command.CommandText = "UPDATE waiting_on SET reminder_id = last_insert_rowid() WHERE item_id = $id";
         command.Parameters.AddWithValue("$id", waiting.ItemId);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Takes out the wait's nudge, whichever device made it. The phone's nudge comes in through sync as a plain
+    /// reminder, and a sync rewrites an item's reminders with new ids, so reminder_id only finds one the PC made
+    /// and still holds. The rest are found as the phone finds them: the reminder that says the nudge's words.
+    /// </summary>
+    private static void DropNudge(SqliteConnection connection, WaitingItem? waiting, long itemId)
+    {
+        if (ReadReminderId(connection, itemId) is { } old)
+        {
+            DeleteReminder(connection, itemId, old);
+        }
+
+        if (waiting is null)
+        {
+            return;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM reminders WHERE item_id = $item AND message IN ($nudge, $reply)";
+        command.Parameters.AddWithValue("$item", itemId);
+        command.Parameters.AddWithValue("$nudge", WaitingOn.NudgeMessage(waiting));
+        command.Parameters.AddWithValue("$reply", WaitingOn.ReplyMessage(waiting.Who, waiting.ReplySubject ?? ""));
         command.ExecuteNonQuery();
     }
 
