@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -403,16 +404,17 @@ private fun PurchaseRow(row: SpendingRow, actions: BudgetActions, state: BudgetU
   val day = row.date.format(shortDay)
   Row(
     Modifier.fillMaxWidth().heightIn(min = 56.dp).menuOnHold(onClick = null, onHold = { menu = true }).padding(start = PageMarginsInner, end = 4.dp).testTag(BudgetTags.purchase(row.id)),
-    verticalAlignment = Alignment.CenterVertically,
+    verticalAlignment = Alignment.Top,
   ) {
-    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+    // The text sits 6 dp down from the row's top (56 dp row, 44 dp of text), so the ⋯ lines up with the title and amount line.
+    Column(Modifier.weight(1f).padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
       Row {
         Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(amount, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
       }
       Text("$day  ·  ${row.source}", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    Box {
+    Box(Modifier.offset(y = (-6).dp)) {
       MoreButton(onClick = { menu = true }, description = "More for this purchase", modifier = Modifier.testTag(BudgetTags.purchaseMore(row.id)))
       EntryMenu(menu, actions.purchaseMenu(row, state.page.categories)) { menu = false }
     }
