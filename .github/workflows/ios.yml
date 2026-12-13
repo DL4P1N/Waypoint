@@ -66,6 +66,13 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      # Kotlin/Native links the whole app, Compose included, inside Gradle's JVM, and the 2 GB that suits the Android
+      # build runs out of heap there. The runner has room for more; local builds keep 2 GB.
+      - name: Give Gradle more memory for Kotlin/Native
+        run: |
+          sed -i '' 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' gradle.properties
+          grep '^org.gradle.jvmargs' gradle.properties
+
       # The shared logic's tests, with every shared vector, on an iPhone simulator, so the iPhone is known to get the
       # same answers as the Android app (which runs the same tests on the JVM) and the PC.
       - name: Run the shared tests on an iPhone simulator
