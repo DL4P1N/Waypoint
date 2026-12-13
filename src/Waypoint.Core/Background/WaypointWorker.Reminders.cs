@@ -19,7 +19,7 @@ public sealed partial class WaypointWorker
         {
             var meeting = alert.Class.Meeting;
             var leaveAt = alert.LeaveAt.ToString("h:mm tt", CultureInfo.CurrentCulture);
-            _ = NotifyAsync($"{meeting.Course} coming up", $"Leave by: {leaveAt}\nRoom: {meeting.Room}", CardTone.Attention);
+            _ = NotifyAsync($"{meeting.Course} coming up", string.IsNullOrWhiteSpace(meeting.Room) ? $"Leave by {leaveAt}." : $"Leave by {leaveAt}. {meeting.Room.Trim()}", CardTone.Attention);
             return;
         }
 
@@ -28,12 +28,13 @@ public sealed partial class WaypointWorker
         bool first;
         lock (_leaveAlertsSent)
         {
-            first = _leaveAlertsSent.Add(alert.Class);
+            first = _leaveAlertsSent.Add(ClassAlertTracker.Key(alert.Class));
         }
 
         if (first)
         {
-            _ = NotifyAsync("Time to leave", $"Class: {alert.Class.Meeting.Course}\nRoom: {alert.Class.Meeting.Room}", CardTone.Urgent);
+            var gone = alert.Class.Meeting;
+            _ = NotifyAsync("Time to leave", string.IsNullOrWhiteSpace(gone.Room) ? gone.Course : $"{gone.Course}, {gone.Room.Trim()}", CardTone.Urgent);
         }
     }
 
