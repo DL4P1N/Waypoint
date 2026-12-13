@@ -5081,7 +5081,7 @@
         null
        ],
        [
-        "Roth invest, Oct 5: Confirmed. Seen in a brokerage deposit email Oct 7.",
+        "Roth invest, Oct 5: Confirmed. Seen in an older brokerage deposit email Oct 7.",
         "$150.00",
         false,
         null
@@ -5093,7 +5093,7 @@
         null
        ],
        [
-        "Checked against checking exports through Oct 19 and brokerage deposit emails.",
+        "Checked against checking exports through Oct 19 and older brokerage deposit emails.",
         "",
         false,
         null
@@ -8196,7 +8196,7 @@
         null
        ],
        [
-        "Checked against checking exports through Dec 6 and Fabrikam deposit emails.",
+        "Checked against checking exports through Dec 6 and older Fabrikam deposit emails.",
         "",
         false,
         null

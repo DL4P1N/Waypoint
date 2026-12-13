@@ -137,12 +137,17 @@ class SeedReceiver : BroadcastReceiver() {
     dao.insertOtherIncome(OtherIncomeEntity(receivedOn = day(3).toString(), source = "tutoring", amountCents = 6000))
 
     // Payment app money: one waiting to say what it was, and one answered as paying back the noodle bar.
-    dao.insertRepayment(RepaymentEntity(importKey = "app|demo-1", payer = "Alex Rivera", cents = 4000, note = "tacos and groceries", receivedOn = today.minusDays(1).toString()))
+    dao.insertRepayment(
+      RepaymentEntity(importKey = "app|demo-1", payer = "Alex Rivera", cents = 4000, note = "tacos and groceries", receivedOn = today.minusDays(1).toString(), sameMoney = "app|demo-1")
+    )
     val noodles = dao.allExpenses().first { it.title == "Made up noodle bar" && it.dueDate == day(2).toString() }
     dao.insertRepayment(
-      RepaymentEntity(importKey = "app|demo-2", payer = "Sam Lee", cents = 1850, note = "noodles", receivedOn = day(2).toString(), status = PaymentAppAnswers.PAID_BACK)
+      RepaymentEntity(importKey = "app|demo-2", payer = "Sam Lee", cents = 1850, note = "noodles", receivedOn = day(2).toString(), status = PaymentAppAnswers.PAID_BACK,
+        answerId = DEMO_ANSWER, sameMoney = "app|demo-2",
+      )
     )
-    dao.insertRepaymentShare(RepaymentShareEntity(repaymentKey = "app|demo-2", itemUid = noodles.uid, cents = 1850))
+    // The share carries its answer's ID, which is what makes it count.
+    dao.insertRepaymentShare(RepaymentShareEntity(repaymentKey = "app|demo-2", itemUid = noodles.uid, cents = 1850, answerId = DEMO_ANSWER))
 
     val payday = generateSequence(today.plusDays(1)) { it.plusDays(1) }.first { it.dayOfWeek == java.time.DayOfWeek.FRIDAY }
     dao.insertSchedule(ScheduleEntity(label = "Paycheck", amountCents = 68000, days = "", earlierOnWeekend = true, pattern = "Biweekly", anchor = payday.toString(), addedOn = today.minusDays(40).toString()))
@@ -265,5 +270,10 @@ class SeedReceiver : BroadcastReceiver() {
     lists.addToList("Morning routine", listOf("Make the bed", "Drink a glass of water", "Stretch for five minutes"))
     val packing = lists.observeOverview().first().first { it.name == "Packing" }
     packing.entries.take(2).forEach { lists.setDone(it, true) }
+  }
+
+  private companion object {
+    /** The made-up paid back answer's ID, on the demo payment and its share. */
+    const val DEMO_ANSWER = "a1000000-0000-4000-8000-00000000de01"
   }
 }

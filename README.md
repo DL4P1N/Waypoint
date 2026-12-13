@@ -405,11 +405,11 @@ The pinned History view shows recent activity with **All**, **Completed**, **Can
 
 Money that comes in through your payment app (Tailspin Pay in the built-in [bank profiles](#bank-profiles)) is never assumed to be a repayment. It's seen in three places: a transfer from the app into checking, through bank sync or a checking CSV, and the app's own CSV export (**Import card or bank CSV...** reads it too, with who sent each payment and their note). Each one asks on Budget's Overview, and in a card in the capture channel when Discord is set up, "$18.50 came in from Alex Rivera for tacos on Dec 1. What was it?", with three equal answers:
 
-- **Paid me back for a purchase**, then pick which one from recent purchases with money left to pay back. It comes off that purchase's spending, never past what it cost.
+- **Paid me back for what I bought**, then pick one or more recent purchases with money left to pay back. The money fills each one in the order picked, and each share can be changed before saving. Each share comes off its purchase's spending, never past what it cost. If some is left over, it asks what the rest was: money earned or given, or your own money moved.
 - **Money I earned or was given** counts as income.
 - **Moved my own money** isn't counted anywhere.
 
-Answers from the last 30 days stay under **Answered lately** with **Change**, which asks again and takes back what the old answer did. Questions and answers sync with the phone, which asks the same way. In Discord you can also reply to the card with the purchase's name ("Trader Joes" finds "TRADER JOES #123"), "income" or "a gift", or "my own money", or type "that was Chipotle" in Ask. The same money seen by bank sync and in a checking CSV a day or two apart asks once.
+Answers from the last 30 days stay under **Answered lately** with **Change**, which asks again and takes back what the old answer did. Questions and answers sync with the phone, which asks the same way. In Discord you can also reply to the card with the purchase's name ("Trader Joes" finds "TRADER JOES #123"), "income" or "a gift", or "my own money", or type "that was Chipotle" in Ask. A reply can name several purchases ("lunch and groceries"); names that find nothing are said back, and the rest of the money is asked about. The same money seen by bank sync and in a checking CSV a day or two apart asks once, and so does the same money seen by bank sync on the PC and in a checking CSV on the phone the same day. Payments matched to a purchase before this came in stay on that purchase's repaid amount and show as kept from before; change them on the purchase.
 
 ## Settings, data, and backups
 

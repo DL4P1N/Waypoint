@@ -374,17 +374,22 @@ waiting-on tasks). Money that came in through the payment app, from bank sync, a
 export, is never taken as a repayment on its own: each one asks "What was it?" with three equal answers. `repayments`
 now syncs, so the question and its answer are the same on both devices:
 
-- `key` (the PC's `message_id`, the phone's `import_key`) is made the same way on every device:
-  `checking|<date>|<details>|<cents>|<n>`, `app|<id>` or `teller|<id>`. Records join by it, so the same file imported on both before
-  they sync asks once, and the newer answer stays. `sync/vectors/merge/payment-app-money-join.json` has the cases and
-  `sync/vectors/wire/payment-app-money.json` the rows.
-- The `answer` group holds `status` (pending, repaid, income, moved) and `item`, the purchase paid back (the phone's
-  `item_uid` keeps its uid, as `import_matches` does). A purchase's repaid part is worked out from the answers each time
-  it's read (`reimbursed_cents` plus repaid answers, never past what's left), so changing an answer on either device,
-  or both answering before they sync, never counts money twice. Income answers count as other income.
-- The PC's `card_message_id` (which Discord card asked) never syncs. Older PC rows said matched (money written onto the
-  purchase) or cleared; the PC turns them into repaid (taking the money back off the purchase) and moved once, before
-  they're stamped.
+- `key` (the PC's `message_id`, the phone's `import_key`) says where it was read: `checking|<date>|<details>|<cents>|<n>`,
+  `app|<id>` or `teller|<id>`. `same_money` (in the same group) is the money itself: `bank|<date>|<cents>|<n>` for a bank
+  row from either a checking export or bank sync, n counting payments the device already kept that day for that amount,
+  or the key for the app's export. Records join by `same_money` (2026-12-12), so the same money read on both before
+  they sync asks once, even from a checking file on the phone and bank sync on the PC, and the newer answer stays.
+  `sync/vectors/merge/payment-app-money-join.json` has the cases and `sync/vectors/wire/payment-app-money.json` the rows.
+- The `answer` group holds `status` (pending, repaid, income, moved, or matched from before), `rest` (what the money
+  left after the shares was) and `answer_id`. One payment can pay back several purchases: `repayment_shares` has a row
+  per purchase with its share and the `answer_id` of the answer it belongs to. Only the shares of the payment's current
+  answer count, so when both devices answered before they synced, the newer answer stays with its own shares and the
+  other's never count twice. A purchase's repaid part is `reimbursed_cents` plus the shares that count, never past what's
+  left. Income, and the rest said to be income, count as other income.
+- The PC's `card_message_id` (which Discord card asked) and its old `item_id` never sync. Older PC rows said matched
+  (money added straight onto the purchase's `reimbursed_cents`) or cleared. A matched one stays matched with its money
+  where it is, counted nowhere else and not asked again; a cleared one is called moved. That runs once, after a copy
+  of the database kept apart from the daily ones, in one write with a preference set last.
 
 **Bank profiles (2026-12-09).** `bank-profiles.json` holds the user's own bank names and statement wording, so it
 syncs too, one way:

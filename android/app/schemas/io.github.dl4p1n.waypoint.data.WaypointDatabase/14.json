@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 14,
-    "identityHash": "c711f2376ee829404007e47a5bcb252a",
+    "identityHash": "6eff52b3737d6ce8faeff25e1d421c54",
     "entities": [
       {
         "tableName": "items",
@@ -3246,7 +3246,7 @@
       },
       {
         "tableName": "repayments",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `import_key` TEXT NOT NULL, `payer` TEXT NOT NULL, `cents` INTEGER NOT NULL, `note` TEXT, `received_on` TEXT NOT NULL, `status` TEXT NOT NULL DEFAULT 'pending', `rest` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `import_key` TEXT NOT NULL, `payer` TEXT NOT NULL, `cents` INTEGER NOT NULL, `note` TEXT, `received_on` TEXT NOT NULL, `status` TEXT NOT NULL DEFAULT 'pending', `rest` TEXT, `answer_id` TEXT, `same_money` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -3296,6 +3296,16 @@
             "affinity": "TEXT"
           },
           {
+            "fieldPath": "answerId",
+            "columnName": "answer_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sameMoney",
+            "columnName": "same_money",
+            "affinity": "TEXT"
+          },
+          {
             "fieldPath": "uid",
             "columnName": "uid",
             "affinity": "TEXT",
@@ -3339,7 +3349,7 @@
       },
       {
         "tableName": "repayment_shares",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `repayment_key` TEXT NOT NULL, `item_uid` TEXT, `cents` INTEGER NOT NULL, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `repayment_key` TEXT NOT NULL, `item_uid` TEXT, `cents` INTEGER NOT NULL, `answer_id` TEXT, `uid` TEXT NOT NULL DEFAULT '', `changed_at` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -3363,6 +3373,11 @@
             "columnName": "cents",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "answerId",
+            "columnName": "answer_id",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "uid",
@@ -3660,7 +3675,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c711f2376ee829404007e47a5bcb252a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6eff52b3737d6ce8faeff25e1d421c54')"
     ]
   }
 }

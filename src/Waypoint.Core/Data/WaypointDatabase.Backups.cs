@@ -60,10 +60,16 @@ public sealed partial class WaypointDatabase
             var beforeRestore = stamp.EndsWith(BeforeRestoreSuffix, StringComparison.OrdinalIgnoreCase);
             var beforeNoteRepair = stamp.EndsWith(BeforeNoteRepairSuffix, StringComparison.OrdinalIgnoreCase);
             var beforeSchedule = stamp.EndsWith(BeforeScheduleSuffix, StringComparison.OrdinalIgnoreCase);
-            var beforeCalendars = beforeSchedule || stamp.EndsWith(BeforeCalendarsSuffix, StringComparison.OrdinalIgnoreCase);
+            // The copy from before payment app answers came in is kept the same way as the calendar ones.
+            var beforePaymentApp = stamp.EndsWith(BeforePaymentAppSuffix, StringComparison.OrdinalIgnoreCase);
+            var beforeCalendars = beforeSchedule || beforePaymentApp || stamp.EndsWith(BeforeCalendarsSuffix, StringComparison.OrdinalIgnoreCase);
             if (beforeSchedule)
             {
                 stamp = stamp[..^BeforeScheduleSuffix.Length];
+            }
+            else if (beforePaymentApp)
+            {
+                stamp = stamp[..^BeforePaymentAppSuffix.Length];
             }
             else if (beforeRestore)
             {
@@ -370,7 +376,7 @@ public sealed partial class WaypointDatabase
     {
         var cutoff = now.Date.AddDays(-BackupsKept);
         var backups = GetBackups();
-        // The copies from before the notes' typed marks were repaired and before calendars came in are never cleared out,
+        // The copies from before the notes' typed marks were repaired, before calendars came in and before payment app answers are never cleared out,
         // so those changes can always be undone.
         var old = backups.Where(backup => !backup.KeptApart).Skip(BackupsKept).Where(backup => backup.At.Date <= cutoff)
             .Concat(backups.Where(backup => backup.BeforeRestore).Skip(BeforeRestoreKept))

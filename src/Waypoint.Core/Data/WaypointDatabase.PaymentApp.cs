@@ -14,10 +14,14 @@ namespace Waypoint.Core.Data;
 /// </summary>
 public sealed partial class WaypointDatabase
 {
-    // Older copies settled a payment straight onto the purchase (matched, with item_id), or dropped it (cleared). Both
-    // are turned into today's answers once, by UpgradeOldRepayments.
-    private const string OldMatched = "matched";
+    // Older copies settled a payment straight onto the purchase (matched, with item_id), which stays as it was
+    // (PaymentAppAnswers.Settled), or dropped it (cleared), which UpgradeOldRepayments calls moved once.
     private const string OldCleared = "cleared";
+
+    /// <summary>The preference set last by UpgradeOldRepayments, so it runs once.</summary>
+    public const string PaymentAppUpgradeKey = "payment_app_upgrade";
+
+    private const string BeforePaymentAppSuffix = "-before-payment-app";
     private const int RepaymentLookBackDays = 21;
     private const int TypedMatchLookBackDays = 60;
 
@@ -38,7 +42,16 @@ public sealed partial class WaypointDatabase
     public const string BankSyncMoneyPrefix = "teller|";
     public const string AppExportMoneyPrefix = "app|";
 
-    private const string SharedSql = "(SELECT COALESCE(SUM(s.cents), 0) FROM repayment_shares s WHERE s.repayment_key = r.message_id)";
+    /// <summary>
+    /// The start of a payment's same-money key when a bank row showed it (a checking export or bank sync):
+    /// bank|date|cents|n, with n counting payments already kept for that day and amount. The same money read from a
+    /// checking file on one device and from bank sync on the other gets the same one, so they join when they sync.
+    /// </summary>
+    public const string SameMoneyPrefix = "bank|";
+
+    // A share counts only for its payment's current answer (answer_id), so when both devices answered before they synced,
+    // the answer that stayed brings only its own shares and the other's are left out.
+    private const string SharedSql = "(SELECT COALESCE(SUM(s.cents), 0) FROM repayment_shares s WHERE s.answer_id = r.answer_id)";
 
     /// <summary>SQL that's true for a payment under r still waiting: not answered, or paid back in part with the rest not said.</summary>
     private static readonly string WaitingSql =
@@ -50,7 +63,7 @@ public sealed partial class WaypointDatabase
     /// </summary>
     internal static string RepaidSql(string alias) =>
         $"({alias}.reimbursed_cents + MIN(MAX(COALESCE({alias}.amount_cents, 0) - {alias}.reimbursed_cents, 0), "
-        + $"COALESCE((SELECT SUM(s.cents) FROM repayment_shares s JOIN repayments r ON r.message_id = s.repayment_key "
+        + $"COALESCE((SELECT SUM(s.cents) FROM repayment_shares s JOIN repayments r ON r.answer_id = s.answer_id "
         + $"WHERE s.item_id = {alias}.id AND r.status = '{PaymentAppAnswers.PaidBack}'), 0)))";
 
     /// <summary>SQL for other income from payment app money: whole payments earned or given, and the rest of ones partly paid back.</summary>
@@ -66,11 +79,15 @@ public sealed partial class WaypointDatabase
             id INTEGER PRIMARY KEY,
             repayment_key TEXT NOT NULL,
             item_id INTEGER NOT NULL,
-            cents INTEGER NOT NULL
+            cents INTEGER NOT NULL,
+            answer_id TEXT
         );
         CREATE INDEX IF NOT EXISTS repayment_shares_key ON repayment_shares (repayment_key);
         CREATE INDEX IF NOT EXISTS repayment_shares_item ON repayment_shares (item_id);
         """;
+
+    /// <summary>A new answer's ID, which its shares carry.</summary>
+    private static string NewAnswerId() => Guid.NewGuid().ToString();
 
     /// <summary>Keeps one payment to ask about, unless it's already kept. True when it's new.</summary>
     public bool AddPaymentAppMoney(PaymentAppRepayment money)
@@ -108,11 +125,36 @@ public sealed partial class WaypointDatabase
             }
         }
 
+        using (var known = connection.CreateCommand())
+        {
+            known.CommandText = "SELECT EXISTS (SELECT 1 FROM repayments WHERE message_id = $id)";
+            known.Parameters.AddWithValue("$id", money.MessageId);
+            if ((long)known.ExecuteScalar()! == 1)
+            {
+                return false;
+            }
+        }
+
+        var day = money.ReceivedOn.ToString("O", CultureInfo.InvariantCulture);
+        string sameMoney;
+        if (other is null)
+        {
+            sameMoney = money.MessageId;
+        }
+        else
+        {
+            using var count = connection.CreateCommand();
+            count.CommandText = "SELECT COUNT(*) FROM repayments WHERE substr(same_money, 1, length($start)) = $start";
+            count.Parameters.AddWithValue("$start", $"{SameMoneyPrefix}{day}|{money.Cents}|");
+            sameMoney = $"{SameMoneyPrefix}{day}|{money.Cents}|{(long)count.ExecuteScalar()! + 1}";
+        }
+
         using var insert = connection.CreateCommand();
         insert.CommandText = """
-            INSERT OR IGNORE INTO repayments (message_id, payer, cents, note, received_on, status)
-            VALUES ($id, $payer, $cents, $note, $received, $status)
+            INSERT OR IGNORE INTO repayments (message_id, payer, cents, note, received_on, status, same_money)
+            VALUES ($id, $payer, $cents, $note, $received, $status, $same)
             """;
+        insert.Parameters.AddWithValue("$same", sameMoney);
         insert.Parameters.AddWithValue("$id", money.MessageId);
         insert.Parameters.AddWithValue("$payer", money.Payer);
         insert.Parameters.AddWithValue("$cents", money.Cents);
@@ -151,7 +193,7 @@ public sealed partial class WaypointDatabase
         var shares = new Dictionary<string, List<RepaymentShare>>(StringComparer.Ordinal);
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT s.repayment_key, s.item_id, i.title, s.cents FROM repayment_shares s LEFT JOIN items i ON i.id = s.item_id ORDER BY s.id";
+            command.CommandText = "SELECT r.message_id, s.item_id, i.title, s.cents FROM repayment_shares s JOIN repayments r ON r.answer_id = s.answer_id LEFT JOIN items i ON i.id = s.item_id ORDER BY s.id";
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -329,6 +371,7 @@ public sealed partial class WaypointDatabase
         }
 
         var picked = new List<(long Id, string Title, long LeftCents)>();
+        var missing = new List<string>();
         foreach (var name in names.Count == 0 ? [purchase] : names)
         {
             // A purchase whose name holds what was typed beats one whose name is only inside it. Then one the money
@@ -344,13 +387,36 @@ public sealed partial class WaypointDatabase
                 .FirstOrDefault();
             if (match.Title is null)
             {
-                return new OpReply($"Couldn't find a recent {name.Trim()} purchase. {DescribeCandidates(repayment)}");
+                missing.Add(name.Trim());
+                continue;
             }
 
             picked.Add((match.Id, match.Title, match.LeftCents));
         }
 
-        return SharePayment(repayment.MessageId, PaymentAppAnswers.Split(repayment.LeftCents, picked.Select(row => (row.Id, row.LeftCents))), null, requireRest: false);
+        var notFound = PaymentAppAnswers.Names(missing);
+        if (picked.Count == 0)
+        {
+            return new OpReply($"Couldn't find a recent {notFound} purchase. {DescribeCandidates(repayment)}");
+        }
+
+        // The ones found are kept, and the rest is asked about, rather than turning the whole reply down for one name.
+        var reply = SharePayment(repayment.MessageId, PaymentAppAnswers.Split(repayment.LeftCents, picked.Select(row => (row.Id, row.LeftCents))), null, requireRest: false);
+        if (missing.Count == 0)
+        {
+            return reply;
+        }
+
+        using (Connect(out var connection))
+        {
+            // Shares turned down leave it as it was, and that reply says why.
+            if (ReadOne(connection, repayment.MessageId) is not { Answer: PaymentAppAnswers.PaidBack } after || after.SharedCents == repayment.SharedCents)
+            {
+                return reply;
+            }
+
+            return new OpReply(PaymentAppAnswers.PartlyFound(after, notFound, after.LeftCents > 0 ? DescribeCandidates(after) : null));
+        }
     }
 
     /// <summary>The purchases it could be for, so a name that didn't match can be typed again or picked.</summary>
@@ -481,15 +547,18 @@ public sealed partial class WaypointDatabase
             return new OpReply(PaymentAppAnswers.SayTheRest, true);
         }
 
+        // More shares for one partly paid back keep its answer; otherwise this is a new answer with its own ID.
+        var answerId = repayment.SharedCents > 0 ? AnswerIdOf(connection, messageId)! : NewAnswerId();
         foreach (var (item, cents) in asked)
         {
             using var add = connection.CreateCommand();
             add.CommandText = """
-                UPDATE repayment_shares SET cents = cents + $cents WHERE repayment_key = $key AND item_id = $item;
-                INSERT INTO repayment_shares (repayment_key, item_id, cents)
-                SELECT $key, $item, $cents WHERE changes() = 0;
+                UPDATE repayment_shares SET cents = cents + $cents WHERE answer_id = $answer AND item_id = $item;
+                INSERT INTO repayment_shares (repayment_key, item_id, cents, answer_id)
+                SELECT $key, $item, $cents, $answer WHERE changes() = 0;
                 """;
             add.Parameters.AddWithValue("$key", messageId);
+            add.Parameters.AddWithValue("$answer", answerId);
             add.Parameters.AddWithValue("$item", item);
             add.Parameters.AddWithValue("$cents", cents);
             add.ExecuteNonQuery();
@@ -497,8 +566,9 @@ public sealed partial class WaypointDatabase
 
         using (var answer = connection.CreateCommand())
         {
-            answer.CommandText = "UPDATE repayments SET status = $answer, rest = $rest, item_id = NULL WHERE message_id = $key";
+            answer.CommandText = "UPDATE repayments SET status = $answer, rest = $rest, answer_id = $id, item_id = NULL WHERE message_id = $key";
             answer.Parameters.AddWithValue("$answer", PaymentAppAnswers.PaidBack);
+            answer.Parameters.AddWithValue("$id", answerId);
             answer.Parameters.AddWithValue("$rest", leftAfter > 0 && rest is not null ? rest : DBNull.Value);
             answer.Parameters.AddWithValue("$key", messageId);
             answer.ExecuteNonQuery();
@@ -534,7 +604,7 @@ public sealed partial class WaypointDatabase
             // Partly paid back, it's the rest that's answered; otherwise the whole payment.
             command.CommandText = repayment.Answer == PaymentAppAnswers.PaidBack && repayment.SharedCents > 0
                 ?"UPDATE repayments SET rest = $answer WHERE message_id = $key"
-                : "UPDATE repayments SET status = $answer, rest = NULL, item_id = NULL WHERE message_id = $key";
+                : "UPDATE repayments SET status = $answer, rest = NULL, answer_id = NULL, item_id = NULL WHERE message_id = $key";
             command.Parameters.AddWithValue("$answer", answer);
             command.Parameters.AddWithValue("$key", messageId);
             command.ExecuteNonQuery();
@@ -557,11 +627,16 @@ public sealed partial class WaypointDatabase
             return new OpReply("That payment is already waiting for an answer");
         }
 
+        if (!PaymentAppAnswers.CanChange(repayment))
+        {
+            return new OpReply(PaymentAppAnswers.SettledBefore);
+        }
+
         using (var command = connection.CreateCommand())
         {
             command.CommandText = """
-                DELETE FROM repayment_shares WHERE repayment_key = $key;
-                UPDATE repayments SET status = $waiting, rest = NULL, item_id = NULL WHERE message_id = $key;
+                DELETE FROM repayment_shares WHERE repayment_key = $key OR answer_id = (SELECT answer_id FROM repayments WHERE message_id = $key);
+                UPDATE repayments SET status = $waiting, rest = NULL, answer_id = NULL, item_id = NULL WHERE message_id = $key;
                 """;
             command.Parameters.AddWithValue("$waiting", PaymentAppAnswers.Waiting);
             command.Parameters.AddWithValue("$key", messageId);
@@ -570,6 +645,14 @@ public sealed partial class WaypointDatabase
 
         transaction.Commit();
         return new OpReply(PaymentAppAnswers.AskedAgain(repayment));
+    }
+
+    private static string? AnswerIdOf(SqliteConnection connection, string messageId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT answer_id FROM repayments WHERE message_id = $key";
+        command.Parameters.AddWithValue("$key", messageId);
+        return command.ExecuteScalar() as string;
     }
 
     private PaymentAppRepayment? FindWaitingByKey(string messageId) =>
@@ -608,31 +691,52 @@ public sealed partial class WaypointDatabase
         return rows;
     }
 
-    /// <summary>
-    /// The shares table and the rest column, then once, payments settled before answers were kept this way. One matched
-    /// to a purchase had its money added to the purchase itself, so that's taken back off and becomes a share, which
-    /// comes to the same. One cleared ("Not a repayment") was dropped, which is what Moved my own money does.
-    /// </summary>
-    private void UpgradeOldRepayments()
+    /// <summary>The shares table and the columns answers need.</summary>
+    private void AddPaymentAppColumns()
     {
         Execute(SharesTableSql);
         AddColumnIfMissing("repayments", "rest", "TEXT");
-        using var lease = Connect(out var connection);
-        using var transaction = Begin(connection);
-        using (var undo = connection.CreateCommand())
+        AddColumnIfMissing("repayments", "answer_id", "TEXT");
+        AddColumnIfMissing("repayments", "same_money", "TEXT");
+        AddColumnIfMissing("repayment_shares", "answer_id", "TEXT");
+    }
+
+    /// <summary>
+    /// Once, payments answered before answers were kept this way.
+    /// Nothing about money changes: a payment matched to a purchase added its money to the purchase's repaid amount,
+    /// which stays exactly as it was, and the payment stays matched (<see cref="PaymentAppAnswers.Settled"/>), counted
+    /// nowhere else. Only cleared ones ("Not a repayment", counted nowhere) are called moved, which is the same.
+    /// A copy of the database is made first, kept apart from the daily ones, and it's all one write with the
+    /// preference set last, so a failure leaves everything as it was and the next start tries again.
+    /// </summary>
+    private void UpgradeOldRepayments(DateTime now)
+    {
+        if (GetPreference(PaymentAppUpgradeKey) is not null)
         {
-            undo.CommandText = $"""
-                UPDATE items SET reimbursed_cents = reimbursed_cents - MIN(reimbursed_cents,
-                  (SELECT SUM(r.cents) FROM repayments r WHERE r.item_id = items.id AND r.status = '{OldMatched}'))
-                WHERE id IN (SELECT item_id FROM repayments WHERE status = '{OldMatched}');
-                INSERT INTO repayment_shares (repayment_key, item_id, cents)
-                  SELECT message_id, item_id, cents FROM repayments WHERE item_id IS NOT NULL AND status IN ('{OldMatched}', '{PaymentAppAnswers.PaidBack}');
-                UPDATE repayments SET status = '{PaymentAppAnswers.PaidBack}', item_id = NULL WHERE item_id IS NOT NULL AND status IN ('{OldMatched}', '{PaymentAppAnswers.PaidBack}');
-                UPDATE repayments SET status = '{PaymentAppAnswers.Moved}', item_id = NULL WHERE status IN ('{OldCleared}', '{OldMatched}');
-                """;
-            undo.ExecuteNonQuery();
+            return;
         }
 
+        using var lease = Connect(out var connection);
+        if (ScalarLong(connection, $"SELECT COUNT(*) FROM repayments WHERE status IN ('{OldCleared}', '{PaymentAppAnswers.Settled}')") > 0)
+        {
+            try
+            {
+                SaveCopy(now, BeforePaymentAppSuffix);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException)
+            {
+                // Nothing about money changes, so it goes ahead without the copy.
+            }
+        }
+
+        using var transaction = Begin(connection);
+        if (ReadPreference(connection, PaymentAppUpgradeKey) is not null)
+        {
+            return;
+        }
+
+        RunSql(connection, $"UPDATE repayments SET status = '{PaymentAppAnswers.Moved}', item_id = NULL WHERE status = '{OldCleared}'");
+        WritePreference(connection, PaymentAppUpgradeKey, "1");
         transaction.Commit();
     }
 }

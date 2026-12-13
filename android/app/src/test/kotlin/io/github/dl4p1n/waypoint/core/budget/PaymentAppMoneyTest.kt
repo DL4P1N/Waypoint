@@ -36,8 +36,10 @@ class PaymentAppMoneyTest {
   private fun purchase(id: Long, title: String, cents: Long, daysBack: Long, reimbursed: Long = 0, oneOff: Boolean = false, canceled: Boolean = false) =
     ExpenseRow(id, title, today.minusDays(daysBack).toString(), cents, "Meals out", oneOff, reimbursed, createdAt = "${today.minusDays(daysBack)}T12:00:00", canceled = canceled, uid = "item-$id")
 
-  private fun money(key: String, payer: String, cents: Long, note: String? = null, daysBack: Long = 0, status: String = PaymentAppAnswers.WAITING, rest: String? = null, id: Long = 1) =
-    RepaymentRow(key, payer, cents, note, today.minusDays(daysBack).toString(), status, rest, id)
+  private fun money(
+    key: String, payer: String, cents: Long, note: String? = null, daysBack: Long = 0, status: String = PaymentAppAnswers.WAITING, rest: String? = null, id: Long = 1,
+    answerId: String? = null,
+  ) = RepaymentRow(key, payer, cents, note, today.minusDays(daysBack).toString(), status, rest, id, key, answerId)
 
   private val purchases = listOf(
     purchase(1, "BLUE PLATE DINER #12", 3000, 3),
@@ -45,7 +47,7 @@ class PaymentAppMoneyTest {
     purchase(3, "Made up cinema", 1200, 1),
   )
 
-  private fun ops(data: BudgetData) = BudgetOps(data, today, now, zone)
+  private fun ops(data: BudgetData) = BudgetOps(data, today, now, zone) { ANSWER }
 
   private fun book(data: BudgetData) = BudgetBook(data, zone, null)
 
@@ -101,7 +103,11 @@ class PaymentAppMoneyTest {
     val result = ops(data).sharePayment("app|1", listOf(1L to 2000L, 2L to 500L, 1L to 1000L), PaymentAppAnswers.INCOME)
     assertEquals("Marked \$35.00 from Alex Rivera repaid on Blue Plate Diner and Made up market. The other \$5.00 counts as income", result.reply.text)
     assertEquals(
-      listOf(BudgetWrite.AddRepaymentShare("app|1", "item-1", 3000), BudgetWrite.AddRepaymentShare("app|1", "item-2", 500), BudgetWrite.SetRepaymentAnswer("app|1", PaymentAppAnswers.PAID_BACK, PaymentAppAnswers.INCOME)),
+      listOf(
+        BudgetWrite.AddRepaymentShare("app|1", "item-1", 3000, ANSWER),
+        BudgetWrite.AddRepaymentShare("app|1", "item-2", 500, ANSWER),
+        BudgetWrite.SetRepaymentAnswer("app|1", PaymentAppAnswers.PAID_BACK, PaymentAppAnswers.INCOME, ANSWER),
+      ),
       result.writes,
     )
     data = PaymentAppWrites.apply(data, result.writes)
@@ -124,7 +130,8 @@ class PaymentAppMoneyTest {
 
     val moved = ops(data).clearRepayment("app|1")
     assertEquals("Marked \$12.00 from Alex Rivera repaid on Made up cinema. The other \$28.00 won't count in your budget", moved.reply.text)
-    assertEquals(listOf(BudgetWrite.SetRepaymentAnswer("app|1", PaymentAppAnswers.PAID_BACK, PaymentAppAnswers.MOVED)), moved.writes)
+    // Answering the rest keeps the answer's ID, so its share still counts.
+    assertEquals(listOf(BudgetWrite.SetRepaymentAnswer("app|1", PaymentAppAnswers.PAID_BACK, PaymentAppAnswers.MOVED, ANSWER)), moved.writes)
     data = PaymentAppWrites.apply(data, moved.writes)
     assertTrue(book(data).otherIncomeFor(today.year).isEmpty())
     assertEquals(OpResult(PaymentAppAnswers.ALREADY_ANSWERED), ops(data).countRepaymentAsIncome("app|1"))
@@ -135,7 +142,7 @@ class PaymentAppMoneyTest {
     val data = BudgetData(expenses = purchases, repayments = listOf(money("app|1", "Alex Rivera", 4000), money("app|2", "Sam Lee", 1500, id = 2)))
     val income = ops(data).countRepaymentAsIncome("app|1")
     assertEquals("\$40.00 from Alex Rivera counts as income", income.reply.text)
-    assertEquals(listOf(BudgetWrite.SetRepaymentAnswer("app|1", PaymentAppAnswers.INCOME, null)), income.writes)
+    assertEquals(listOf(BudgetWrite.SetRepaymentAnswer("app|1", PaymentAppAnswers.INCOME, null, null)), income.writes)
     val after = PaymentAppWrites.apply(data, income.writes)
     assertEquals(listOf(OtherIncome(today, "Alex Rivera", 4000)), book(after).otherIncomeFor(today.year))
 
@@ -161,13 +168,89 @@ class PaymentAppMoneyTest {
   fun a_purchase_is_never_repaid_past_what_it_cost() {
     val data = BudgetData(
       expenses = listOf(purchase(1, "Made up market", 2500, 1, reimbursed = 1000)),
-      repayments = listOf(money("app|1", "Alex Rivera", 4000, status = PaymentAppAnswers.PAID_BACK, rest = PaymentAppAnswers.MOVED)),
-      repaymentShares = listOf(RepaymentShareRow("app|1", "item-1", 4000, 1)),
+      repayments = listOf(money("app|1", "Alex Rivera", 4000, status = PaymentAppAnswers.PAID_BACK, rest = PaymentAppAnswers.MOVED, answerId = ANSWER)),
+      repaymentShares = listOf(RepaymentShareRow("app|1", "item-1", 4000, 1, ANSWER)),
     )
     assertEquals(2500L, book(data).repaid(data.expenses.single()))
     // A share whose payment was taken back doesn't count.
     val waiting = data.copy(repayments = listOf(money("app|1", "Alex Rivera", 4000)))
     assertEquals(1000L, book(waiting).repaid(waiting.expenses.single()))
+  }
+
+  // ---- Answer IDs ----
+
+  @Test
+  fun only_shares_of_the_payments_current_answer_count_and_null_never_does() {
+    val data = BudgetData(
+      expenses = purchases,
+      repayments = listOf(
+        money("app|1", "Alex Rivera", 4000, status = PaymentAppAnswers.PAID_BACK, rest = PaymentAppAnswers.INCOME, answerId = "made-up-pc"),
+        money("app|2", "Sam Lee", 1200, status = PaymentAppAnswers.PAID_BACK, rest = PaymentAppAnswers.INCOME, id = 2),
+      ),
+      repaymentShares = listOf(
+        // The phone's answer from before the sync, which the PC's newer answer replaced.
+        RepaymentShareRow("app|1", "item-1", 3000, 1, "made-up-phone"),
+        RepaymentShareRow("app|1", "item-1", 1000, 2, "made-up-pc"),
+        RepaymentShareRow("app|1", "item-2", 500, 3, "made-up-pc"),
+        // Neither the payment nor its share has an ID, so it never counts.
+        RepaymentShareRow("app|2", "item-3", 1200, 4, null),
+      ),
+    )
+    val book = book(data)
+    assertEquals(listOf(1000L, 500L, 0L), data.expenses.map(book::repaid))
+    assertEquals(listOf(OtherIncome(today, "Alex Rivera", 2500), OtherIncome(today, "Sam Lee", 1200)), book.otherIncomeFor(today.year))
+    assertEquals(listOf(1000L, 500L), book.repayment("app|1")!!.shares.map { it.cents })
+    assertEquals("\$40.00 from Alex Rivera, Dec 8: paid back Blue Plate Diner and Made up market, and \$25.00 was money earned or given", PaymentAppAnswers.answered(book.repayment("app|1")!!))
+
+    // Change takes back the payment's shares by its key and by its answer, the other device's too.
+    val reopen = ops(data).reopenRepayment("app|1")
+    assertEquals(listOf(BudgetWrite.DeleteRepaymentShares("app|1", "made-up-pc"), BudgetWrite.SetRepaymentAnswer("app|1", PaymentAppAnswers.WAITING, null, null)), reopen.writes)
+    val after = PaymentAppWrites.apply(data, reopen.writes)
+    assertEquals(listOf(4L), after.repaymentShares.map { it.id })
+    assertNull(after.repayments.first().answerId)
+  }
+
+  @Test
+  fun a_new_answer_gets_a_new_id_and_more_shares_for_a_part_keep_it() {
+    var data = BudgetData(expenses = purchases, repayments = listOf(money("app|1", "Alex Rivera", 4000)))
+    var made = 0
+    fun ops() = BudgetOps(data, today, now, zone) { "made-up-${++made}" }
+    data = PaymentAppWrites.apply(data, ops().matchRepaymentTo("app|1", 3).writes)
+    assertEquals("made-up-1", data.repayments.single().answerId)
+    data = PaymentAppWrites.apply(data, ops().matchRepaymentTo("app|1", 2).writes)
+    assertEquals("made-up-1", data.repayments.single().answerId)
+    assertEquals(listOf("made-up-1", "made-up-1"), data.repaymentShares.map { it.answerId })
+    assertEquals(1, made)
+
+    // Taken back and answered again, it's a new answer.
+    data = PaymentAppWrites.apply(data, ops().reopenRepayment("app|1").writes)
+    data = PaymentAppWrites.apply(data, ops().sharePayment("app|1", listOf(1L to 3000L), PaymentAppAnswers.MOVED).writes)
+    assertEquals("made-up-2", data.repayments.single().answerId)
+    // Income for a whole payment has no ID.
+    data = PaymentAppWrites.apply(data, ops().reopenRepayment("app|1").writes)
+    data = PaymentAppWrites.apply(data, ops().countRepaymentAsIncome("app|1").writes)
+    assertNull(data.repayments.single().answerId)
+    assertTrue(data.repaymentShares.isEmpty())
+  }
+
+  // ---- Kept on the purchase from before ----
+
+  @Test
+  fun one_kept_on_its_purchase_from_before_counts_only_there_and_cant_be_changed() {
+    val data = BudgetData(
+      expenses = listOf(purchase(1, "Made up market", 2500, 1, reimbursed = 2000)),
+      repayments = listOf(money("made-up-email-1", "Sam Lee", 2000, status = PaymentAppAnswers.SETTLED)),
+    )
+    val book = book(data)
+    assertEquals(2000L, book.repaid(data.expenses.single()))
+    assertTrue(book.waitingRepayments().isEmpty())
+    assertTrue(book.otherIncomeFor(today.year).isEmpty())
+    val money = book.answeredRepayments(today).single()
+    assertEquals("\$20.00 from Sam Lee, Dec 8: paid back a purchase (kept on the purchase from before)", PaymentAppAnswers.answered(money))
+    assertFalse(PaymentAppAnswers.canChange(money))
+    assertTrue(PaymentAppAnswers.canChange(money.copy(answer = PaymentAppAnswers.INCOME)))
+    assertEquals(OpResult(PaymentAppAnswers.SETTLED_BEFORE), ops(data).reopenRepayment("made-up-email-1"))
+    assertEquals(OpResult(PaymentAppAnswers.ALREADY_ANSWERED), ops(data).countRepaymentAsIncome("made-up-email-1"))
   }
 
   // ---- Purchases offered ----
@@ -199,6 +282,29 @@ class PaymentAppMoneyTest {
     assertEquals(
       "Couldn't find a recent bowling purchase. Recent ones: Made up cinema, Dec 7, \$12.00 left; Made up market, Dec 6, \$25.00 left; Blue Plate Diner, Dec 5, \$30.00 left.",
       ops(data).matchRepaymentNamed("app|1", "bowling").reply.text,
+    )
+    assertEquals(
+      "Couldn't find a recent bowling, golf and darts purchase. Recent ones: Made up cinema, Dec 7, \$12.00 left; Made up market, Dec 6, \$25.00 left; Blue Plate Diner, Dec 5, \$30.00 left.",
+      ops(data).matchRepaymentNamed("app|1", "bowling, golf and darts").reply.text,
+    )
+  }
+
+  @Test
+  fun typed_names_keep_the_ones_found_and_say_the_rest() {
+    val data = BudgetData(expenses = purchases, repayments = listOf(money("app|1", "Alex Rivera", 4000)))
+    val some = ops(data).matchRepaymentNamed("app|1", "cinema and bowling")
+    assertEquals(
+      "Marked \$12.00 from Alex Rivera repaid on Made up cinema. Couldn't find a recent bowling purchase, so \$28.00 is left. Pick a purchase or say what the rest was. " +
+        "Recent ones: Blue Plate Diner, Dec 5, \$30.00 left; Made up market, Dec 6, \$25.00 left.",
+      some.reply.text,
+    )
+    assertEquals(listOf(BudgetWrite.AddRepaymentShare("app|1", "item-3", 1200, ANSWER), BudgetWrite.SetRepaymentAnswer("app|1", PaymentAppAnswers.PAID_BACK, null, ANSWER)), some.writes)
+
+    // All of it used, nothing is left to ask about.
+    val small = data.copy(repayments = listOf(money("app|1", "Alex Rivera", 1000)))
+    assertEquals(
+      "Marked \$10.00 from Alex Rivera repaid on Made up cinema. Couldn't find a recent bowling and golf purchase, and nothing is left of the payment for it.",
+      ops(small).matchRepaymentNamed("app|1", "cinema, bowling and golf").reply.text,
     )
   }
 
@@ -240,6 +346,20 @@ class PaymentAppMoneyTest {
       today,
     )
     assertEquals(listOf(CheckingKind.Other, CheckingKind.Spending), rows.map { it.kind })
+  }
+
+  @Test
+  fun checking_money_gets_a_same_money_numbered_by_the_payments_kept_that_day_for_that_amount() {
+    // One kept already for Dec 5 and $18.50, from another checking row.
+    val kept = RepaymentRow("checking|2026-12-05|MADE UP OTHER|1850|1", "Tailspin Pay", 1850, null, "2026-12-05", id = 1, sameMoney = "bank|2026-12-05|1850|1")
+    val engine = StatementImport(BudgetData(repayments = listOf(kept)), today, now, zone)
+    BankProfiles.use(BankProfiles.NONE) {
+      engine.importStatement(
+        "Date,Details,Amount,Balance\n12/05/2026,TAILSPIN PAY CASHOUT MADE UP ME,18.50,1\n12/05/2026,TAILSPIN PAY PAYMENT RECEIVED,18.50,1\n12/06/2026,TAILSPIN PAY PAYMENT RECEIVED,18.50,1\n"
+      )
+    }
+    val added = engine.writes.filterIsInstance<BudgetWrite.AddRepayment>().map { it.row.sameMoney }
+    assertEquals(listOf("bank|2026-12-05|1850|2", "bank|2026-12-05|1850|3", "bank|2026-12-06|1850|1"), added)
   }
 
   @Test
@@ -303,8 +423,10 @@ class PaymentAppMoneyTest {
         "income" to JsonArray(book.otherIncomeFor(day.year).map { JsonArray(listOf(JsonPrimitive(it.date.toString()), JsonPrimitive(it.source), JsonPrimitive(it.amountCents))) }),
         "waiting" to JsonArray(book.waitingRepayments().map { JsonPrimitive(it.key) }),
         "answered" to JsonArray(book.answeredRepayments(day).map { JsonPrimitive(PaymentAppAnswers.answered(it)) }),
+        // Only the shares that count: the ones carrying their payment's current answer_id.
         "shares" to JsonArray(
-          data.repaymentShares.map { Triple(it.repaymentKey, idOf[it.itemUid] ?: 0L, it.cents) }.sortedWith(compareBy({ it.first }, { it.second }))
+          data.repaymentShares.filter { share -> share.answerId != null && data.repayments.any { it.answerId == share.answerId } }
+            .map { Triple(it.repaymentKey, idOf[it.itemUid] ?: 0L, it.cents) }.sortedWith(compareBy({ it.first }, { it.second }))
             .map { JsonArray(listOf(JsonPrimitive(it.first), JsonPrimitive(it.second), JsonPrimitive(it.third))) }
         ),
       )
@@ -325,6 +447,8 @@ class PaymentAppMoneyTest {
   }
 }
 
+private const val ANSWER = "made-up-answer"
+
 /** Payment app writes applied to rows in memory, the way BudgetRepository stores them. */
 object PaymentAppWrites {
   fun apply(data: BudgetData, writes: List<BudgetWrite>): BudgetData {
@@ -335,12 +459,13 @@ object PaymentAppWrites {
       when (write) {
         is BudgetWrite.AddRepayment -> if (repayments.none { it.importKey == write.row.importKey }) repayments += write.row.copy(id = (repayments.maxOfOrNull { it.id } ?: 0) + 1)
         is BudgetWrite.AddRepaymentShare -> {
-          val at = shares.indexOfFirst { it.repaymentKey == write.repaymentKey && it.itemUid == write.itemUid }
+          val at = shares.indexOfFirst { it.answerId == write.answerId && it.itemUid == write.itemUid }
           if (at >= 0) shares[at] = shares[at].copy(cents = shares[at].cents + write.cents)
-          else shares += RepaymentShareRow(write.repaymentKey, write.itemUid, write.cents, (shares.maxOfOrNull { it.id } ?: 0) + 1)
+          else shares += RepaymentShareRow(write.repaymentKey, write.itemUid, write.cents, (shares.maxOfOrNull { it.id } ?: 0) + 1, write.answerId)
         }
-        is BudgetWrite.SetRepaymentAnswer -> repayments.replaceAll { if (it.importKey == write.repaymentKey) it.copy(status = write.status, rest = write.rest) else it }
-        is BudgetWrite.DeleteRepaymentShares -> shares.removeAll { it.repaymentKey == write.repaymentKey }
+        is BudgetWrite.SetRepaymentAnswer ->
+          repayments.replaceAll { if (it.importKey == write.repaymentKey) it.copy(status = write.status, rest = write.rest, answerId = write.answerId) else it }
+        is BudgetWrite.DeleteRepaymentShares -> shares.removeAll { it.repaymentKey == write.repaymentKey || (write.answerId != null && it.answerId == write.answerId) }
         is BudgetWrite.SaveAccount -> accounts = accounts.map { if (it.name == write.account.name) write.account else it }
         else -> fail("Payment app money doesn't write $write")
       }

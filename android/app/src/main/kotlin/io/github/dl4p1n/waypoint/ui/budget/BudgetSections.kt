@@ -229,16 +229,21 @@ private fun CardLink(text: String, onClick: () -> Unit, modifier: Modifier = Mod
   )
 }
 
-/** An answered payment from the last few weeks, which Change asks about again. */
+/**
+ * An answered payment from the last few weeks, which Change asks about again. One kept on its purchase from before
+ * answers could be changed has no Change: its money is in the purchase's own repaid amount, changed there.
+ */
 @Composable
 private fun AnsweredRow(money: PaymentAppRepayment, actions: BudgetActions) {
   Row(Modifier.margins().fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(PaymentAppAnswers.answered(money), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-    LinkButton(
-      "Change",
-      { actions.viewModel.run { reopenRepayment(money.key) } },
-      Modifier.padding(start = 12.dp).semantics { contentDescription = PaymentAppAnswers.changeName(money) }.testTag(BudgetTags.change(money.key)),
-    )
+    if (PaymentAppAnswers.canChange(money)) {
+      LinkButton(
+        "Change",
+        { actions.viewModel.run { reopenRepayment(money.key) } },
+        Modifier.padding(start = 12.dp).semantics { contentDescription = PaymentAppAnswers.changeName(money) }.testTag(BudgetTags.change(money.key)),
+      )
+    }
   }
 }
 

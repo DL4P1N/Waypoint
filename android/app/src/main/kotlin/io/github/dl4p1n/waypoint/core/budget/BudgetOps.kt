@@ -6,6 +6,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 /**
  * What a change said, as the PC's OpReply: [isAnswer] keeps a form open to show it (a question back, or an answer
@@ -91,14 +92,17 @@ sealed interface BudgetWrite {
   /** Payment app money to ask about. Kept only when no row has its key yet (INSERT OR IGNORE). */
   data class AddRepayment(val row: RepaymentRow) : BudgetWrite
 
-  /** A share of a payment for one purchase, added to the share it already has for that purchase, or a new one. */
-  data class AddRepaymentShare(val repaymentKey: String, val itemUid: String, val cents: Long) : BudgetWrite
+  /**
+   * A share of a payment for one purchase, carrying its answer's ID: added to the share that answer already has for
+   * that purchase, or a new one.
+   */
+  data class AddRepaymentShare(val repaymentKey: String, val itemUid: String, val cents: Long, val answerId: String) : BudgetWrite
 
-  /** What a payment was: its status and what the rest was. */
-  data class SetRepaymentAnswer(val repaymentKey: String, val status: String, val rest: String?) : BudgetWrite
+  /** What a payment was: its status, what the rest was, and the paid back answer's ID (null for the other answers). */
+  data class SetRepaymentAnswer(val repaymentKey: String, val status: String, val rest: String?, val answerId: String?) : BudgetWrite
 
-  /** Every share of a payment, taken back with its answer. */
-  data class DeleteRepaymentShares(val repaymentKey: String) : BudgetWrite
+  /** Every share of a payment, taken back with its answer: the ones made here (by key) and its answer's (by [answerId]). */
+  data class DeleteRepaymentShares(val repaymentKey: String, val answerId: String?) : BudgetWrite
 }
 
 /** A change's reply and the writes that make it. A question back has no writes. */
@@ -110,9 +114,16 @@ data class OpResult(val reply: OpReply, val writes: List<BudgetWrite> = emptyLis
  * The Budget page's changes, ported from the PC (WaypointDatabase.Budget.cs, .Pay.cs, .Bills.cs, .Savings.cs,
  * .CreditScores.cs and the forms in BudgetView.xaml.cs), with the same checks and the same words. Each reads [data]
  * as it is and says what to write, so nothing here touches a database. [now] is local wall time and [today] the day
- * the page is on; [zone] gives a balance or score its offset, the way the PC writes a DateTimeOffset.
+ * the page is on; [zone] gives a balance or score its offset, the way the PC writes a DateTimeOffset. [newAnswerId]
+ * makes a new paid back answer's ID.
  */
-class BudgetOps(private val data: BudgetData, private val today: LocalDate, private val now: LocalDateTime, private val zone: ZoneId = ZoneId.systemDefault()) {
+class BudgetOps(
+  private val data: BudgetData,
+  private val today: LocalDate,
+  private val now: LocalDateTime,
+  private val zone: ZoneId = ZoneId.systemDefault(),
+  private val newAnswerId: () -> String = { UUID.randomUUID().toString() },
+) {
   private val book = BudgetBook(data, zone, null)
 
   // ---- Purchases ----
@@ -181,33 +192,40 @@ class BudgetOps(private val data: BudgetData, private val today: LocalDate, priv
    * money is left over, [rest] says what it was (income or moved); the Budget page has to say, and a pick on a card can
    * leave it to be asked next.
    */
-  fun sharePayment(key: String, shares: List<Pair<Long, Long>>, rest: String?, requireRest: Boolean = true): OpResult {
+  fun sharePayment(key: String, shares: List<Pair<Long, Long>>, rest: String?, requireRest: Boolean = true): OpResult = share(key, shares, rest, requireRest).first
+
+  /** [sharePayment], with the payment as it is after, or null when nothing was kept. */
+  private fun share(key: String, shares: List<Pair<Long, Long>>, rest: String?, requireRest: Boolean): Pair<OpResult, PaymentAppRepayment?> {
+    fun no(result: OpResult) = result to null
     require(rest == null || rest == PaymentAppAnswers.INCOME || rest == PaymentAppAnswers.MOVED) { "The rest can only be ${PaymentAppAnswers.INCOME} or ${PaymentAppAnswers.MOVED}." }
-    val repayment = book.repayment(key)?.takeIf { it.isWaiting } ?: return OpResult(PaymentAppAnswers.ALREADY_ANSWERED)
+    val repayment = book.repayment(key)?.takeIf { it.isWaiting } ?: return no(OpResult(PaymentAppAnswers.ALREADY_ANSWERED))
     val asked = LinkedHashMap<Long, Long>()
     for ((item, cents) in shares) if (cents > 0) asked[item] = (asked[item] ?: 0) + cents
-    if (asked.isEmpty()) return OpResult("Pick at least one purchase, with a share above \$0.00.", true)
-    if (asked.values.sum() > repayment.leftCents) return OpResult(PaymentAppAnswers.tooMuch(repayment), true)
+    if (asked.isEmpty()) return no(OpResult("Pick at least one purchase, with a share above \$0.00.", true))
+    if (asked.values.sum() > repayment.leftCents) return no(OpResult(PaymentAppAnswers.tooMuch(repayment), true))
 
     val open = book.openPurchases(LocalDate.MIN, LocalDate.MAX).associateBy { it.row.id }
     for ((item, cents) in asked) {
-      val row = open[item] ?: return OpResult("Couldn't find that purchase")
-      if (cents > row.leftCents) return OpResult("That's more than is left to pay back on ${MerchantName.clean(row.row.title)} (${money(row.leftCents)}).", true)
+      val row = open[item] ?: return no(OpResult("Couldn't find that purchase"))
+      if (cents > row.leftCents) return no(OpResult("That's more than is left to pay back on ${MerchantName.clean(row.row.title)} (${money(row.leftCents)}).", true))
     }
     val leftAfter = repayment.leftCents - asked.values.sum()
-    if (leftAfter > 0 && rest == null && requireRest) return OpResult(PaymentAppAnswers.SAY_THE_REST, true)
+    if (leftAfter > 0 && rest == null && requireRest) return no(OpResult(PaymentAppAnswers.SAY_THE_REST, true))
 
+    // More shares for one partly paid back keep its answer; otherwise this is a new answer with its own ID.
+    val answerId = repayment.answerId?.takeIf { repayment.sharedCents > 0 } ?: newAnswerId()
     val writes = ArrayList<BudgetWrite>()
     val after = ArrayList(repayment.shares)
     for ((item, cents) in asked) {
       val row = open.getValue(item).row
-      writes += BudgetWrite.AddRepaymentShare(key, row.uid, cents)
+      writes += BudgetWrite.AddRepaymentShare(key, row.uid, cents, answerId)
       val index = after.indexOfFirst { it.itemUid == row.uid }
       if (index >= 0) after[index] = after[index].copy(cents = after[index].cents + cents) else after += RepaymentShare(row.id, row.title, cents, row.uid)
     }
     val keptRest = if (leftAfter > 0 && rest != null) rest else null
-    writes += BudgetWrite.SetRepaymentAnswer(key, PaymentAppAnswers.PAID_BACK, keptRest)
-    return OpResult(OpReply(PaymentAppAnswers.paidBackReply(repayment.copy(answer = PaymentAppAnswers.PAID_BACK, shares = after, rest = keptRest))), writes)
+    writes += BudgetWrite.SetRepaymentAnswer(key, PaymentAppAnswers.PAID_BACK, keptRest, answerId)
+    val kept = repayment.copy(answer = PaymentAppAnswers.PAID_BACK, shares = after, rest = keptRest, answerId = answerId)
+    return OpResult(OpReply(PaymentAppAnswers.paidBackReply(kept)), writes) to kept
   }
 
   /** Money I earned or was given, for one exact payment, or for the rest of one partly paid back. */
@@ -219,23 +237,25 @@ class BudgetOps(private val data: BudgetData, private val today: LocalDate, priv
   /** Only a payment still waiting is answered, so one answered meanwhile keeps its answer. */
   private fun answerRepayment(key: String, answer: String): OpResult {
     val repayment = book.repayment(key)?.takeIf { it.isWaiting } ?: return OpResult(PaymentAppAnswers.ALREADY_ANSWERED)
-    // Partly paid back, it's the rest that's answered; otherwise the whole payment.
-    val after = if (repayment.answer == PaymentAppAnswers.PAID_BACK) repayment.copy(rest = answer) else repayment.copy(answer = answer, rest = null)
+    // Partly paid back, it's the rest that's answered and the answer's ID stays; otherwise the whole payment.
+    val after = if (repayment.answer == PaymentAppAnswers.PAID_BACK && repayment.sharedCents > 0) repayment.copy(rest = answer)
+    else repayment.copy(answer = answer, rest = null, answerId = null, shares = emptyList())
     val reply = when {
       after.answer == PaymentAppAnswers.PAID_BACK -> PaymentAppAnswers.paidBackReply(after)
       answer == PaymentAppAnswers.INCOME -> PaymentAppAnswers.countsAsIncome(after)
       else -> PaymentAppAnswers.notCounted(after)
     }
-    return OpResult(OpReply(reply), listOf(BudgetWrite.SetRepaymentAnswer(key, after.answer, after.rest)))
+    return OpResult(OpReply(reply), listOf(BudgetWrite.SetRepaymentAnswer(key, after.answer, after.rest, after.answerId)))
   }
 
   /** Takes an answer back, so the payment is asked about again. Every share comes off its purchase with it. */
   fun reopenRepayment(key: String): OpResult {
     val repayment = book.repayment(key)
     if (repayment == null || (repayment.answer == PaymentAppAnswers.WAITING && repayment.sharedCents == 0L)) return OpResult(PaymentAppAnswers.ALREADY_WAITING)
+    if (!PaymentAppAnswers.canChange(repayment)) return OpResult(PaymentAppAnswers.SETTLED_BEFORE)
     return OpResult(
       OpReply(PaymentAppAnswers.askedAgain(repayment)),
-      listOf(BudgetWrite.DeleteRepaymentShares(key), BudgetWrite.SetRepaymentAnswer(key, PaymentAppAnswers.WAITING, null)),
+      listOf(BudgetWrite.DeleteRepaymentShares(key, repayment.answerId), BudgetWrite.SetRepaymentAnswer(key, PaymentAppAnswers.WAITING, null, null)),
     )
   }
 
@@ -248,7 +268,8 @@ class BudgetOps(private val data: BudgetData, private val today: LocalDate, priv
 
   /**
    * Purchases named in what was typed, each split from the next by "and", a comma, or the like (the PC's MatchNamed).
-   * Each name finds its own purchase, and the money is shared out over them in the order named.
+   * Each name finds its own purchase, and the money is shared out over them in the order named. When some names find
+   * nothing, the ones found are kept and the rest is asked about, rather than turning the whole reply down for one name.
    */
   fun matchRepaymentNamed(key: String, purchase: String?): OpResult {
     val repayment = book.waitingRepayments().firstOrNull { it.key == key } ?: return OpResult(PaymentAppAnswers.ALREADY_ANSWERED)
@@ -256,6 +277,7 @@ class BudgetOps(private val data: BudgetData, private val today: LocalDate, priv
     val names = purchase.split(*NAME_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() }
     val recent = book.openPurchases(today.minusDays(TYPED_MATCH_LOOK_BACK_DAYS), today)
     val picked = ArrayList<BudgetBook.OpenPurchase>()
+    val missing = ArrayList<String>()
     for (name in names.ifEmpty { listOf(purchase) }) {
       // A purchase whose name holds what was typed beats one whose name is only inside it. Then one the money fits
       // inside comes first, then the newest, which is the order they're read in. One already picked is skipped.
@@ -265,10 +287,16 @@ class BudgetOps(private val data: BudgetData, private val today: LocalDate, priv
         .filter { it.second > 0 }
         .sortedWith(compareByDescending<Pair<BudgetBook.OpenPurchase, Int>> { it.second }.thenByDescending { it.first.leftCents >= repayment.leftCents })
         .firstOrNull()?.first
-        ?: return OpResult("Couldn't find a recent ${name.trim()} purchase. ${describeCandidates(repayment)}")
-      picked += match
+      if (match == null) missing += name.trim() else picked += match
     }
-    return sharePayment(key, PaymentAppAnswers.split(repayment.leftCents, picked.map { it.row.id to it.leftCents }), null, requireRest = false)
+    val notFound = PaymentAppAnswers.names(missing)
+    if (picked.isEmpty()) return OpResult("Couldn't find a recent $notFound purchase. ${describeCandidates(repayment)}")
+
+    val (reply, after) = share(key, PaymentAppAnswers.split(repayment.leftCents, picked.map { it.row.id to it.leftCents }), null, requireRest = false)
+    // Shares turned down leave it as it was, and that reply says why.
+    if (missing.isEmpty() || after == null || after.sharedCents == repayment.sharedCents) return reply
+    // The purchases it now pays back aren't offered, so the candidates read the same as after the write.
+    return reply.copy(reply = OpReply(PaymentAppAnswers.partlyFound(after, notFound, if (after.leftCents > 0) describeCandidates(after) else null)))
   }
 
   /** The purchases it could be for, so a name that didn't match can be typed again or picked. */

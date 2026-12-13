@@ -120,7 +120,16 @@ class StatementImport(
       if (repayments.any { it.importKey.startsWith(other) && it.cents == money.cents && it.receivedOn.take(10) in from..through }) return false
     }
     if (repayments.any { it.importKey == money.key }) return false
-    val row = RepaymentRow(money.key, money.payer, money.cents, money.note, money.receivedOn.toString(), PaymentAppAnswers.WAITING, null, (repayments.maxOfOrNull { it.id } ?: 0) + 1)
+    // The money itself, so the same payment read two ways joins when it syncs: for a bank row, its day and amount and
+    // how many such payments are kept already, so a checking file here and bank sync on the PC give the same one.
+    val sameMoney = if (other == null) money.key else {
+      val start = "$SAME_MONEY_PREFIX${money.receivedOn}|${money.cents}|"
+      "$start${repayments.count { it.sameMoney?.startsWith(start) == true } + 1}"
+    }
+    val row = RepaymentRow(
+      money.key, money.payer, money.cents, money.note, money.receivedOn.toString(), PaymentAppAnswers.WAITING, null, (repayments.maxOfOrNull { it.id } ?: 0) + 1,
+      sameMoney = sameMoney,
+    )
     repayments += row
     writes += BudgetWrite.AddRepayment(row)
     return true
@@ -446,6 +455,12 @@ class StatementImport(
 
     /** A bank row and a bank sync row this many days apart, for the same amount, are the same money. */
     const val SAME_MONEY_DAYS = 2
+
+    /**
+     * The start of a payment's same_money when a bank row showed it (a checking export or bank sync): bank|date|cents|n,
+     * with n counting payments already kept for that day and amount.
+     */
+    const val SAME_MONEY_PREFIX = "bank|"
     private const val SOURCE_FILE = 0
     private const val SOURCE_ALERT = 1
     private const val SOURCE_BANK = 2

@@ -111,7 +111,7 @@ public sealed class PaymentAppVectorsTests
                 .Select(income => (JsonNode)new JsonArray(income.Date.ToString("O", CultureInfo.InvariantCulture), income.Source, income.AmountCents)).ToArray()),
             ["waiting"] = new JsonArray(database.GetWaitingRepayments().Select(money => (JsonNode)JsonValue.Create(money.MessageId)!).ToArray()),
             ["answered"] = new JsonArray(database.GetAnsweredRepayments(today).Select(money => (JsonNode)JsonValue.Create(PaymentAppAnswers.Answered(money))!).ToArray()),
-            ["shares"] = Rows(connection, "SELECT repayment_key, item_id, cents FROM repayment_shares ORDER BY repayment_key, item_id"),
+            ["shares"] = Rows(connection, "SELECT s.repayment_key, s.item_id, s.cents FROM repayment_shares s JOIN repayments r ON r.answer_id = s.answer_id ORDER BY s.repayment_key, s.item_id"),
         };
     }
 

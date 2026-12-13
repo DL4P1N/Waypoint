@@ -49,7 +49,7 @@ object TransferCheck {
       val seen = unused.filter { fits(it, item.label, day, cents) }.minByOrNull { abs(it.date.toEpochDay() - day.toEpochDay()) }
       if (seen != null) {
         unused.remove(seen)
-        val where = if (seen.fromEmail) "a $brokerageName deposit email" else "the checking export"
+        val where = if (seen.fromEmail) "an older $brokerageName deposit email" else "the checking export"
         statuses += TransferStatus(item.label, day, cents, TransferState.Confirmed, "Seen in $where ${BudgetText.short(seen.date)}", investing)
         continue
       }
@@ -63,7 +63,7 @@ object TransferCheck {
           val note = if (checkingThrough != null) {
             "Checking exports only go through ${BudgetText.short(checkingThrough)}, so I can't tell yet"
           } else {
-            "No checking export or $brokerageName deposit email shows it, so I can't tell"
+            "No checking export shows it, so I can't tell"
           }
           TransferStatus(item.label, day, cents, TransferState.NotSeenYet, note, investing)
         }
@@ -82,12 +82,12 @@ object TransferCheck {
 
     val sources = mutableListOf<String>()
     checkingThrough?.let { sources += "checking exports through ${BudgetText.short(it)}" }
-    if (hasDepositEmails) sources += "$brokerageName deposit emails"
+    if (hasDepositEmails) sources += "older $brokerageName deposit emails"
 
     rows += ReportRow(if (sources.isNotEmpty()) {
       "Checked against ${sources.joinToString(" and ")}."
     } else {
-      "Nothing to check these against yet. Import a checking CSV, or connect email for $brokerageName deposit alerts."
+      "Nothing to check these against yet. Import a checking CSV. Bank sync doesn't show transfers yet."
     }, "")
     if (statuses.any { it.investing }) rows += ReportRow("For investing, this shows the money moving. Purchases inside $brokerageName aren't read.", "")
     return ReportSection("TRANSFERS", rows)

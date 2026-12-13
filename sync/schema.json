@@ -684,20 +684,24 @@
       "phase": 3,
       "pc": "repayments",
       "android": "repayments",
-      "note": "Payment app money that came in, and what the person said it was (2026-12-10): status is pending (waiting), repaid (paid me back for what I bought: the purchases and their shares are in repayment_shares), income (money earned or given) or moved (my own money, not counted). rest says what money left after the shares was (income or moved); a repaid payment whose shares don't cover it and whose rest is null is still waiting. A purchase's repaid part is worked out from the shares when it's read, so an answer changed on either device never counts money twice. Older PC rows said matched (with item_id) or cleared; the PC turns them into repaid with one share, and moved, before they're first sent, and item_id is left empty from then on.",
+      "note": "Payment app money that came in, and what the person said it was (2026-12-10): status is pending (waiting), repaid (paid me back for what I bought: the purchases and their shares are in repayment_shares), income (money earned or given) or moved (my own money, not counted). rest says what money left after the shares was (income or moved); a repaid payment whose shares don't cover it and whose rest is null is still waiting. A purchase's repaid part is worked out from the shares of the current answer when it's read, so an answer changed on either device never counts money twice. Older PC rows said matched (with item_id) or cleared. A matched one stays matched: its money was added to the purchase's own reimbursed_cents, which keeps it, so it counts nowhere else and can't be asked again. A cleared one is called moved once (2026-12-12), and item_id is left empty from then on.",
       "groups": [
         { "name": "key", "fields": [ { "name": "key", "type": "text", "required": true, "pc": "message_id", "android": "import_key",
-          "note": "Where it was read, made the same way on every device: checking|<date>|<details>|<cents>|<n> from a checking export, app|<id> from the payment app's export, teller|<id> from bank sync. Older PC rows have an email's ID." } ] },
+          "note": "Where it was read, made the same way on every device: checking|<date>|<details>|<cents>|<n> from a checking export, app|<id> from the payment app's export, teller|<id> from bank sync. Older PC rows have an email's ID." },
+          { "name": "same_money", "type": "text",
+          "note": "The money itself, so the same payment read two ways joins (2026-12-12): bank|<date>|<cents>|<n> when a bank row showed it (a checking export or bank sync), n counting payments the device already kept for that day and amount, so the same bank row read from a checking file on the phone and from bank sync on the PC gets the same one; the key itself for the payment app's export. Null on older PC rows, which never join." } ] },
         { "name": "payer", "fields": [ { "name": "payer", "type": "text", "required": true } ] },
         { "name": "cents", "fields": [ { "name": "cents", "type": "int", "required": true } ] },
         { "name": "note", "fields": [ { "name": "note", "type": "text" } ] },
         { "name": "received_on", "fields": [ { "name": "received_on", "type": "date", "required": true } ] },
         { "name": "answer", "fields": [
           { "name": "status", "type": "text", "required": true, "default": "pending" },
-          { "name": "rest", "type": "text" } ] }
+          { "name": "rest", "type": "text" },
+          { "name": "answer_id", "type": "text",
+            "note": "A new ID for each paid back answer, which its shares carry; more shares for one partly paid back keep it. Only shares with the current answer's ID count, so when both devices answered before they synced, the newer answer stays with only its own shares (2026-12-12). Null for the other answers." } ] }
       ],
-      "join": [ { "key": ["key"] } ],
-      "join_note": "The same file imported on the PC and the phone before they sync asks once.",
+      "join": [ { "key": ["same_money"] } ],
+      "join_note": "The same money read on the PC and the phone before they sync asks once: the same file twice, or a checking file on one and bank sync on the other, which have different keys but the same same_money. Each group keeps the newer, so the newer answer stays.",
       "never_sent": { "pc": ["card_message_id", "item_id"], "android": ["id", "changed_at"] }
     },
     {
@@ -708,12 +712,14 @@
       "note": "Part of a payment app payment that paid back one purchase (2026-12-12). One payment can pay back several purchases, each with its own share; the shares add up to the payment or less. They count only while their payment's status is repaid, and taking the answer back deletes them.",
       "groups": [
         { "name": "repayment", "fields": [ { "name": "repayment_key", "type": "text", "required": true,
-          "note": "The payment's key (repayments.key), which is the same on every device and survives a join." } ] },
+          "note": "The payment's key (repayments.key) when the share was made. After a join it can be the other key; the share is found by answer_id." },
+          { "name": "answer_id", "type": "text", "required": true,
+          "note": "The answer the share belongs to (repayments.answer_id). It counts only while that's the payment's answer." } ] },
         { "name": "item", "fields": [ { "name": "item", "type": "uid", "ref": "items", "required": true, "pc": "item_id", "android": "item_uid",
           "note": "On the phone a purchase is in expenses, not items, so this column keeps the uid itself (a TEXT reference column), as import_matches.item_uid does." } ] },
         { "name": "cents", "fields": [ { "name": "cents", "type": "int", "required": true } ] }
       ],
-      "join_note": "Shares don't join: answering the same payment on both devices before they sync is rare, and a purchase's repaid part never goes past what it cost, nor the rest below nothing.",
+      "join_note": "Shares don't join and don't need to: each carries its answer's ID, and only the shares of the payment's current answer count, so answering the same payment on both devices before they sync never counts a purchase's repayment twice. The other answer's shares stay, unused, until the answer is taken back, which deletes the payment's shares.",
       "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     }
   ],

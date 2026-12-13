@@ -209,7 +209,10 @@ data class ImportMatchEntity(
 /**
  * Payment app money that came in, and what the person said it was (the PC's repayments). import_key is the PC's
  * message_id, made the same way on every device, so the same money read on both asks once. status is pending,
- * repaid, income or moved; rest is what money left after the shares was.
+ * repaid, income, moved or matched (paid back before answers were kept this way, on the purchase's own repaid amount);
+ * rest is what money left after the shares was. same_money is the money itself, which the same payment read two ways
+ * (a checking file here, bank sync on the PC) joins on when it syncs. answer_id is the paid back answer's ID, which
+ * its shares carry: only shares with the payment's answer_id count.
  */
 @Entity(tableName = "repayments", indices = [Index(value = ["uid"], unique = true), Index(value = ["import_key"], unique = true)])
 data class RepaymentEntity(
@@ -221,17 +224,23 @@ data class RepaymentEntity(
   @ColumnInfo(name = "received_on") val receivedOn: String,
   @ColumnInfo(defaultValue = "'pending'") val status: String = "pending",
   val rest: String? = null,
+  @ColumnInfo(name = "answer_id") val answerId: String? = null,
+  @ColumnInfo(name = "same_money") val sameMoney: String? = null,
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
 ) : Synced
 
-/** Part of a payment that paid back one purchase. item_uid is that purchase's uid (in expenses here, so the uid itself is kept). */
+/**
+ * Part of a payment that paid back one purchase. item_uid is that purchase's uid (in expenses here, so the uid itself
+ * is kept). answer_id is the answer it belongs to; it counts only while that's its payment's answer_id.
+ */
 @Entity(tableName = "repayment_shares", indices = [Index(value = ["uid"], unique = true), Index(value = ["repayment_key"])])
 data class RepaymentShareEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
   @ColumnInfo(name = "repayment_key") val repaymentKey: String,
   @ColumnInfo(name = "item_uid") val itemUid: String? = null,
   val cents: Long,
+  @ColumnInfo(name = "answer_id") val answerId: String? = null,
   @ColumnInfo(defaultValue = "''") override val uid: String = "",
   @ColumnInfo(name = "changed_at", defaultValue = "''") override val changedAt: String = "",
 ) : Synced

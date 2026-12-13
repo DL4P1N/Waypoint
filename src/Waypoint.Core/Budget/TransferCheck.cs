@@ -77,7 +77,7 @@ public static partial class TransferCheck
             if (seen is not null)
             {
                 unused.Remove(seen);
-                var where = seen.FromEmail ? $"a {BankProfiles.Current.Brokerage.Name} deposit email" : "the checking export";
+                var where = seen.FromEmail ? $"an older {BankProfiles.Current.Brokerage.Name} deposit email" : "the checking export";
                 statuses.Add(new TransferStatus(item.Label, day, cents, TransferState.Confirmed, $"Seen in {where} {Short(seen.Date)}", investing));
                 continue;
             }
@@ -95,7 +95,7 @@ public static partial class TransferCheck
             {
                 var note = checkingThrough is { } last
                     ? $"Checking exports only go through {Short(last)}, so I can't tell yet"
-                    : $"No checking export or {BankProfiles.Current.Brokerage.Name} deposit email shows it, so I can't tell";
+                    : "No checking export shows it, so I can't tell";
                 statuses.Add(new TransferStatus(item.Label, day, cents, TransferState.NotSeenYet, note, investing));
             }
         }
@@ -124,12 +124,12 @@ public static partial class TransferCheck
 
         if (hasDepositEmails)
         {
-            sources.Add($"{BankProfiles.Current.Brokerage.Name} deposit emails");
+            sources.Add($"older {BankProfiles.Current.Brokerage.Name} deposit emails");
         }
 
         rows.Add(new ReportRow(sources.Count > 0
             ? $"Checked against {string.Join(" and ", sources)}."
-            : $"Nothing to check these against yet. Import a checking CSV, or connect email for {BankProfiles.Current.Brokerage.Name} deposit alerts.", ""));
+            : "Nothing to check these against yet. Import a checking CSV. Bank sync doesn't show transfers yet.", ""));
         if (statuses.Any(status => status.Investing))
         {
             rows.Add(new ReportRow($"For investing, this shows the money moving. Purchases inside {BankProfiles.Current.Brokerage.Name} aren't read.", ""));

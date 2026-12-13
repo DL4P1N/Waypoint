@@ -241,7 +241,7 @@ public sealed partial class WaypointDatabase
         AddColumnIfMissing("calendar_events", "reopened", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing("reminders", "follow_up", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing("repayments", "card_message_id", "TEXT");
-        UpgradeOldRepayments();
+        AddPaymentAppColumns();
         AddColumnIfMissing("calendar_reminders", "follow_up", "INTEGER NOT NULL DEFAULT 0");
         MoveToCalendars();
         AddColumnIfMissing("calendar_type_rules", "title", "TEXT");
@@ -253,6 +253,8 @@ public sealed partial class WaypointDatabase
             """);
         BackfillHistory();
         SeparateBudgetPeriods();
+        // After the other one-time moves, so a failure in one of them leaves this one to the next start too.
+        UpgradeOldRepayments(DateTime.Now);
         BackfillImportMatches();
         CreateChangeStamps();
         CreateAppChanges();

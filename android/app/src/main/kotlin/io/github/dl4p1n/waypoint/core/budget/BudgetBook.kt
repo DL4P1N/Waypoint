@@ -29,9 +29,17 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
   private val matchesByKey = data.importMatches.groupBy { it.importKey }
   private val repaymentsByKey = data.repayments.associateBy { it.importKey }
 
+  /**
+   * Shares that count, by their answer's ID: a share counts only while its answer_id is its payment's answer_id, so
+   * when both devices answered before they synced, the answer that stayed brings only its own shares. Null never counts.
+   */
+  private val sharesByAnswer: Map<String, List<RepaymentShareRow>> = data.repaymentShares.filter { it.answerId != null }.groupBy { it.answerId!! }
+
+  /** A payment's shares that count, in the order they were kept. */
+  private fun sharesOf(row: RepaymentRow): List<RepaymentShareRow> = row.answerId?.let { sharesByAnswer[it] }.orEmpty().sortedBy { it.id }
+
   /** Shares of payment app money answered as paid back, by purchase uid. A share whose payment isn't repaid doesn't count. */
-  private val sharedByItem: Map<String, Long> = data.repaymentShares
-    .filter { repaymentsByKey[it.repaymentKey]?.status == PaymentAppAnswers.PAID_BACK }
+  private val sharedByItem: Map<String, Long> = data.repayments.filter { it.status == PaymentAppAnswers.PAID_BACK }.flatMap(::sharesOf)
     .groupBy { it.itemUid }.mapValues { (_, shares) -> shares.sumOf { it.cents } }
 
   // ---- Categories and accounts ----
@@ -397,7 +405,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
   /** Payment app money that counts as income: whole payments earned or given, and the rest of ones partly paid back. */
   private fun moneyIncome(): List<OtherIncome> = data.repayments.sortedBy { it.id }.mapNotNull { row ->
     val day = BudgetText.date(row.receivedOn) ?: return@mapNotNull null
-    val shared = data.repaymentShares.filter { it.repaymentKey == row.importKey }.sumOf { it.cents }
+    val shared = sharesOf(row).sumOf { it.cents }
     when {
       row.status == PaymentAppAnswers.INCOME -> OtherIncome(day, row.payer, row.cents)
       row.status == PaymentAppAnswers.PAID_BACK && row.rest == PaymentAppAnswers.INCOME && row.cents > shared -> OtherIncome(day, row.payer, row.cents - shared)
@@ -412,11 +420,11 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
 
   /** A payment with its shares, in the order they were kept, each with its purchase's name when it's still there. */
   fun repayment(row: RepaymentRow): PaymentAppRepayment {
-    val shares = data.repaymentShares.filter { it.repaymentKey == row.importKey }.sortedBy { it.id }.map { share ->
+    val shares = sharesOf(row).map { share ->
       val item = expensesByUid[share.itemUid]
       RepaymentShare(item?.id ?: 0, item?.title, share.cents, share.itemUid)
     }
-    return PaymentAppRepayment(row.importKey, row.payer, row.cents, row.note, BudgetText.date(row.receivedOn) ?: LocalDate.MIN, row.status, shares, row.rest)
+    return PaymentAppRepayment(row.importKey, row.payer, row.cents, row.note, BudgetText.date(row.receivedOn) ?: LocalDate.MIN, row.status, shares, row.rest, row.answerId)
   }
 
   fun repayment(key: String): PaymentAppRepayment? = repaymentsByKey[key]?.let(::repayment)

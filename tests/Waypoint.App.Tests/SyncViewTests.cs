@@ -344,13 +344,16 @@ public sealed class SyncViewTests : IDisposable
         Assert.Equal("Remove Made up phone", row.RemoveLabel);
         Assert.Equal("Pair another phone", UiTest.Named<Button>(view, "SyncPair").Content);
 
-        // The first sync after pairing goes on in the same session, and the row says when.
+        // The first sync after pairing goes on in the same session, and the row says when. The clock can tick over a
+        // minute (or midnight) between the sync and the check, so the row is one of the words for a time in between.
+        var syncedFrom = DateTime.Now;
         Assert.Equal("welcome", session.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
         session.Handle(new JsonObject { ["type"] = "bye" });
         session.End();
         ui.Pump();
         row = Assert.IsType<SettingsView.SyncPhoneRow>(Assert.Single(UiTest.Named<ItemsControl>(view, "SyncPhones").Items));
-        Assert.Equal($"Made up phone · Synced at {DateTime.Now:h:mm tt}", row.Label);
+        var checkedAt = DateTime.Now;
+        Assert.Contains(row.Label, new[] { syncedFrom, checkedAt }.SelectMany(at => new[] { syncedFrom, checkedAt }.Select(now => SyncWords.Row("Made up phone", new DateTimeOffset(at), now))));
         Assert.Null(row.Note);
         window.Close();
     });

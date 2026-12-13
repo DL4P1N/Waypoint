@@ -91,7 +91,9 @@ data class ImportMatchRow(val importKey: String, val itemUid: String, val typed:
 
 /**
  * Payment app money that came in, and what it was (the PC's repayments). [importKey] is the PC's message_id, made the
- * same way on every device. [status] is pending, repaid, income or moved; [rest] what money left after the shares was.
+ * same way on every device. [status] is pending, repaid, income, moved or matched; [rest] what money left after the
+ * shares was. [sameMoney] is the money itself, which the same payment read two ways joins on when it syncs, and
+ * [answerId] the paid back answer's ID, which its shares carry.
  */
 data class RepaymentRow(
   val importKey: String,
@@ -102,10 +104,15 @@ data class RepaymentRow(
   val status: String = PaymentAppAnswers.WAITING,
   val rest: String? = null,
   val id: Long = 0,
+  val sameMoney: String? = null,
+  val answerId: String? = null,
 )
 
-/** Part of a payment that paid back one purchase. [itemUid] is the purchase's uid (an ExpenseRow's). */
-data class RepaymentShareRow(val repaymentKey: String, val itemUid: String, val cents: Long, val id: Long = 0)
+/**
+ * Part of a payment that paid back one purchase. [itemUid] is the purchase's uid (an ExpenseRow's). [answerId] is the
+ * answer it belongs to; it counts only while that's its payment's answer, and null never does.
+ */
+data class RepaymentShareRow(val repaymentKey: String, val itemUid: String, val cents: Long, val id: Long = 0, val answerId: String? = null)
 
 /** A weekly shift: day is a DayOfWeek name as the PC writes it ("Monday"), times "HH:mm". */
 data class WorkHourRow(val day: String, val startTime: String, val endTime: String)

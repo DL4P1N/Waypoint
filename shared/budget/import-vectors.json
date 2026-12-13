@@ -11,7 +11,7 @@
   "matches are [import_key, the matched purchase's import key or item-<id> for a typed one, typed], checking [import_key, posted_on, description, cents],",
   "card_payments [import_key, account, paid_on, cents], all sorted by import key; pay_deposits [label, due_on, received_on, cents, typed_key] by label and due date;",
   "wait_list [description, decision] by id.",
-  "questions are payment app money to ask about, [key, payer, cents, note, received_on, status], sorted by key.",
+  "questions are payment app money to ask about, [key, payer, cents, note, received_on, status, same_money], sorted by key. same_money is bank|<date>|<cents>|<n> for a checking row, n counting payments already kept that day for that amount, and the key for the app's export.",
   "All banks, names, places and amounts are made up."
  ],
  "cases": [
@@ -314,9 +314,9 @@
     "pay_deposits": [],
     "wait_list": [],
     "questions": [
-     ["checking|2026-12-01|TAILSPIN PAY CASHOUT MADE UP ME|1850|1", "Tailspin Pay", 1850, null, "2026-12-01", "pending"],
-     ["checking|2026-12-02|TAILSPIN PAY PAYMENT RECEIVED|4000|1", "Tailspin Pay", 4000, null, "2026-12-02", "pending"],
-     ["teller|txn-made-up-77", "Tailspin Pay", 2500, null, "2026-12-02", "pending"]
+     ["checking|2026-12-01|TAILSPIN PAY CASHOUT MADE UP ME|1850|1", "Tailspin Pay", 1850, null, "2026-12-01", "pending", "bank|2026-12-01|1850|1"],
+     ["checking|2026-12-02|TAILSPIN PAY PAYMENT RECEIVED|4000|1", "Tailspin Pay", 4000, null, "2026-12-02", "pending", "bank|2026-12-02|4000|1"],
+     ["teller|txn-made-up-77", "Tailspin Pay", 2500, null, "2026-12-02", "pending", null]
     ]
    }
   },
@@ -335,9 +335,9 @@
     "pay_deposits": [],
     "wait_list": [],
     "questions": [
-     ["app|3001", "Alex Rivera", 1850, "tacos", "2026-12-01", "pending"],
-     ["app|3004", "Pat Morgan", 100000, "birthday, from Pat", "2026-12-04", "pending"],
-     ["app|3007", "Riley Chen", 525, null, "2026-12-06", "pending"]
+     ["app|3001", "Alex Rivera", 1850, "tacos", "2026-12-01", "pending", "app|3001"],
+     ["app|3004", "Pat Morgan", 100000, "birthday, from Pat", "2026-12-04", "pending", "app|3004"],
+     ["app|3007", "Riley Chen", 525, null, "2026-12-06", "pending", "app|3007"]
     ]
    }
   }

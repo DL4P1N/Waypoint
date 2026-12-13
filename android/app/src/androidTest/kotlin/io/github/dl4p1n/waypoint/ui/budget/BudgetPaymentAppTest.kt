@@ -29,6 +29,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -97,20 +98,33 @@ class BudgetPaymentAppTest {
     compose.onNodeWithText("\$40.00 from Alex Rivera, Dec 7: paid back Made up market and Made up diner, and \$5.00 was my own money moved").assertExists()
     val shares = runBlocking { db.budget().allRepaymentShares() }
     assertEquals(listOf(2500L, 1000L), shares.map { it.cents })
+    // The new answer has its own ID, which both shares carry.
+    val answer = runBlocking { db.budget().repaymentByKey("app|1")!!.answerId }
+    assertTrue(answer != null && shares.all { it.answerId == answer })
   }
 
   @Test
   fun shares_that_leave_money_over_ask_what_the_rest_was_on_the_card() {
     runBlocking {
       val uid = db.budget().allExpenses().first { it.id == diner }.uid
-      db.budget().updateRepayment(db.budget().repaymentByKey("app|1")!!.copy(status = PaymentAppAnswers.PAID_BACK))
-      db.budget().insertRepaymentShare(RepaymentShareEntity(repaymentKey = "app|1", itemUid = uid, cents = 3000))
+      db.budget().updateRepayment(db.budget().repaymentByKey("app|1")!!.copy(status = PaymentAppAnswers.PAID_BACK, answerId = "made-up-answer"))
+      db.budget().insertRepaymentShare(RepaymentShareEntity(repaymentKey = "app|1", itemUid = uid, cents = 3000, answerId = "made-up-answer"))
     }
     show()
     waitFor("\$30.00 of Alex Rivera's \$40.00 paid back Made up diner. \$10.00 is left. What was the rest?")
     compose.onNodeWithTag(BudgetTags.repaymentChoice("app|1", PaymentAppAnswers.INCOME)).performScrollTo().performClick()
     waitFor("Marked \$30.00 from Alex Rivera repaid on Made up diner. The other \$10.00 counts as income")
     waitFor("\$40.00 from Alex Rivera, Dec 7: paid back Made up diner, and \$10.00 was money earned or given")
+    // More of the same answer keeps its ID, so the share still counts.
+    assertEquals("made-up-answer", runBlocking { db.budget().repaymentByKey("app|1")!!.answerId })
+  }
+
+  @Test
+  fun one_kept_on_its_purchase_from_before_has_no_change() {
+    runBlocking { db.budget().updateRepayment(db.budget().repaymentByKey("app|1")!!.copy(status = PaymentAppAnswers.SETTLED)) }
+    show()
+    waitFor("\$40.00 from Alex Rivera, Dec 7: paid back a purchase (kept on the purchase from before)")
+    compose.onNodeWithTag(BudgetTags.change("app|1")).assertDoesNotExist()
   }
 
   @Test

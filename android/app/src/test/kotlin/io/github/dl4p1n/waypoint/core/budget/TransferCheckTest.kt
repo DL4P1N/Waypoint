@@ -46,7 +46,7 @@ class TransferCheckTest {
 
     val status = statuses.single { it.label == investing.label }
     assertEquals(TransferState.Confirmed, status.state)
-    assertEquals("Seen in a brokerage deposit email Nov 11", status.note)
+    assertEquals("Seen in an older brokerage deposit email Nov 11", status.note)
   }
 
   @Test
@@ -58,7 +58,7 @@ class TransferCheckTest {
 
     val section = TransferCheck.section(statuses, null, false)
     assertTrue(section.rows[section.rows.size - 2].label.contains("Nothing to check these against yet"))
-    assertTrue(section.rows[section.rows.size - 2].label.contains("connect email for brokerage deposit alerts"))
+    assertTrue(section.rows[section.rows.size - 2].label.contains("Bank sync doesn't show transfers yet"))
     assertTrue(section.rows.last().label.contains("Purchases inside brokerage aren't read"))
   }
 
@@ -130,9 +130,9 @@ class TransferCheckTest {
     assertEquals("Fabrikam transfer, Nov 3: Confirmed. Seen in the checking export Nov 4." to "$100.00", rows[1].label to rows[1].value)
     assertEquals("Checked against checking exports through Nov 17.", rows[rows.size - 2].label)
 
-    assertEquals("Checked against brokerage deposit emails.", TransferCheck.section(statuses, null, true).rows[statuses.size].label)
+    assertEquals("Checked against older brokerage deposit emails.", TransferCheck.section(statuses, null, true).rows[statuses.size].label)
     assertEquals(
-      "Checked against checking exports through Nov 17 and brokerage deposit emails.",
+      "Checked against checking exports through Nov 17 and older brokerage deposit emails.",
       TransferCheck.section(statuses, LocalDate.of(2026, 11, 17), true).rows[statuses.size].label,
     )
   }

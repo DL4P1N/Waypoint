@@ -286,7 +286,9 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: ZoneId, priva
 
   private fun toWire(spec: SyncTable, route: SyncTable.Route?, field: SyncField, db: Any?, heldAll: Map<String, JsonElement>): JsonElement =
     when {
-      route != null && field.name == "created_at" && field.type == "instant" -> db?.let { JsonPrimitive(WireValues.localToInstant(it.toString(), zone)) } ?: JsonNull
+      // A row that never had its made group (a record that came without it leaves the column empty) sends none.
+      route != null && field.name == "created_at" && field.type == "instant" ->
+        db?.toString()?.takeIf { it.isNotEmpty() }?.let { JsonPrimitive(WireValues.localToInstant(it, zone)) } ?: JsonNull
       field.type == "history_reminders" -> WireValues.historyRemindersToWire(db as String?)
       field.isReference && db is String -> JsonPrimitive(db)
       field.isReference -> {

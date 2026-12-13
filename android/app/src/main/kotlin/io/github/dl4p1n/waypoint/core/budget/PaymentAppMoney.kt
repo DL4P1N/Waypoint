@@ -14,7 +14,8 @@ data class RepaymentShare(val itemId: Long, val title: String?, val cents: Long,
 /**
  * Money that came in through the payment app, and what the person said it was. [key] is where it was read from, made
  * the same way on every device. [answer] is one of [PaymentAppAnswers]' kept values, and [rest] what money left after
- * the shares was (income or moved), or null when not said yet.
+ * the shares was (income or moved), or null when not said yet. [answerId] is the paid back answer's ID, which its
+ * shares carry; only shares with it count, and [shares] holds only those.
  */
 data class PaymentAppRepayment(
   val key: String,
@@ -25,6 +26,7 @@ data class PaymentAppRepayment(
   val answer: String = PaymentAppAnswers.WAITING,
   val shares: List<RepaymentShare> = emptyList(),
   val rest: String? = null,
+  val answerId: String? = null,
 ) {
   val sharedCents: Long get() = shares.sumOf { it.cents }
 
@@ -54,6 +56,13 @@ object PaymentAppAnswers {
   /** Moved my own money. It isn't counted anywhere. */
   const val MOVED = "moved"
 
+  /**
+   * Paid back before answers were kept this way: an older PC added the money straight onto one purchase's repaid
+   * amount, and it stays there exactly as it was. It counts nowhere else, and it can't be taken back here, since the
+   * purchase's repaid amount already holds it; that's changed on the purchase.
+   */
+  const val SETTLED = "matched"
+
   const val PAID_BACK_CHOICE = "Paid me back for what I bought"
   const val INCOME_CHOICE = "Money I earned or was given"
   const val MOVED_CHOICE = "Moved my own money"
@@ -76,6 +85,7 @@ object PaymentAppAnswers {
     val said = when (money.answer) {
       PAID_BACK -> "paid back ${titles(money.shares)}${restWords(money)}"
       INCOME -> "money earned or given"
+      SETTLED -> "paid back a purchase (kept on the purchase from before)"
       else -> "my own money moved"
     }
     return "${m(money.cents)} from ${money.payer}, ${BudgetText.short(money.receivedOn)}: $said"
@@ -111,6 +121,12 @@ object PaymentAppAnswers {
 
   const val ALREADY_WAITING = "That payment is already waiting for an answer"
 
+  /** When an answer from before can't be taken back, since it's part of the purchase's repaid amount. */
+  const val SETTLED_BEFORE = "That one was kept on the purchase before answers could be changed. Change what's repaid on the purchase instead."
+
+  /** Whether an answer can be taken back and asked again. */
+  fun canChange(money: PaymentAppRepayment): Boolean = money.answer != SETTLED
+
   const val NONE_WAITING = "No payment is waiting for an answer"
 
   /** Said above the purchases to pick from, or when there are none. */
@@ -123,6 +139,23 @@ object PaymentAppAnswers {
 
   /** When the rest isn't said but has to be, such as on the Budget page. */
   const val SAY_THE_REST = "Some of it is left. Say what the rest was: money earned or given, or your own money moved."
+
+  /**
+   * A typed reply where some names found purchases and some didn't: what was kept, which weren't found, and when money
+   * is left, what it could be for and that the rest can be said instead.
+   */
+  fun partlyFound(money: PaymentAppRepayment, notFound: String, candidates: String?): String {
+    val kept = "Marked ${m(money.sharedCents)} from ${money.payer} repaid on ${titles(money.shares)}. Couldn't find a recent $notFound purchase"
+    return if (money.leftCents <= 0) "$kept, and nothing is left of the payment for it."
+    else "$kept, so ${m(money.leftCents)} is left. Pick a purchase or say what the rest was. ${candidates ?: ""}".trimEnd()
+  }
+
+  /** "A", "A and B", "A, B and C", for names as they were typed. */
+  fun names(names: List<String>): String = when (names.size) {
+    0 -> ""
+    1 -> names[0]
+    else -> "${names.dropLast(1).joinToString(", ")} and ${names.last()}"
+  }
 
   /** "A", "A and B", "A, B and C". */
   fun titles(shares: List<RepaymentShare>): String {

@@ -155,7 +155,11 @@ interface BudgetDao {
 
   @Query("SELECT * FROM repayment_shares ORDER BY id") suspend fun allRepaymentShares(): List<RepaymentShareEntity>
 
-  @Query("SELECT * FROM repayment_shares WHERE repayment_key = :key ORDER BY id") suspend fun sharesOf(key: String): List<RepaymentShareEntity>
+  /** A payment's shares: the ones made with its key, and its answer's, which after a join can carry the other key. */
+  @Query("SELECT * FROM repayment_shares WHERE repayment_key = :key OR answer_id = :answerId ORDER BY id")
+  suspend fun sharesOf(key: String, answerId: String?): List<RepaymentShareEntity>
+
+  @Query("SELECT * FROM repayment_shares WHERE answer_id = :answerId ORDER BY id") suspend fun sharesOfAnswer(answerId: String): List<RepaymentShareEntity>
 
   @Insert suspend fun insertRepaymentShare(row: RepaymentShareEntity): Long
 

@@ -231,49 +231,6 @@ public sealed class PaymentAppTests : IDisposable
     }
 
     [Fact]
-    public void Older_matched_and_cleared_payments_become_todays_answers_without_counting_twice()
-    {
-        var bakery = Spend("Corner Bakery", 3000);
-        Spend("Thai Place", 2000);
-        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.Reimburse, "Corner Bakery", 500, null), _today);
-
-        // As an older copy left it: the matched money written onto the purchase itself, and a cleared one.
-        using (var connection = _database.Open())
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = """
-                UPDATE items SET reimbursed_cents = reimbursed_cents + 1200 WHERE id = $item;
-                INSERT INTO repayments (message_id, payer, cents, note, received_on, status, item_id) VALUES
-                  ('old-matched', 'Sam Lee', 1200, NULL, $day, 'matched', $item),
-                  ('old-cleared', 'Alex Rivera', 900, NULL, $day, 'cleared', NULL);
-                """;
-            command.Parameters.AddWithValue("$item", bakery);
-            command.Parameters.AddWithValue("$day", _today.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
-            command.ExecuteNonQuery();
-        }
-
-        Assert.Equal(1700, Repaid("Corner Bakery"));
-        SqliteConnection.ClearAllPools();
-
-        var upgraded = new WaypointDatabase(_path);
-        _ = new WaypointDatabase(_path);
-
-        var spending = upgraded.GetSpending(_today.AddDays(-90), _today);
-        Assert.Equal(1700, spending.Single(row => row.Title == "Corner Bakery").ReimbursedCents);
-        Assert.Equal(0, spending.Single(row => row.Title == "Thai Place").ReimbursedCents);
-        var answered = upgraded.GetAnsweredRepayments(_today);
-        var matched = answered.Single(money => money.MessageId == "old-matched");
-        Assert.Equal(PaymentAppAnswers.PaidBack, matched.Answer);
-        Assert.Equal([new RepaymentShare(bakery, "Corner Bakery", 1200)], matched.Shares);
-        Assert.Equal(PaymentAppAnswers.Moved, answered.Single(money => money.MessageId == "old-cleared").Answer);
-        Assert.Empty(upgraded.GetWaitingRepayments());
-
-        // Changing the old answer takes the money back off the purchase, and leaves what was recorded by hand.
-        upgraded.ReopenRepayment("old-matched");
-        Assert.Equal(500, upgraded.GetSpending(_today.AddDays(-90), _today).Single(row => row.Title == "Corner Bakery").ReimbursedCents);
-    }
-
-    [Fact]
     public void A_typed_answer_settles_it_and_stops_at_the_charge()
     {
         Spend("Chipotle", 1000);
@@ -512,6 +469,84 @@ public sealed class PaymentAppTests : IDisposable
         // The app's own export isn't a bank row, so it's kept beside them.
         Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("app|t-1", "Sam Lee", 2000, null, day)));
         Assert.Equal(4, _database.GetWaitingRepayments().Count);
+    }
+
+    [Fact]
+    public void Money_a_bank_row_showed_gets_a_same_money_key_the_other_device_makes_the_same_way()
+    {
+        var day = _today.AddDays(-3);
+        string SameMoney(string key)
+        {
+            using var connection = _database.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT same_money FROM repayments WHERE message_id = $key";
+            command.Parameters.AddWithValue("$key", key);
+            return (string)command.ExecuteScalar()!;
+        }
+
+        // Bank sync here; a checking file on the phone gives bank|date|cents|1 for the same money, so they join.
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-1", "Tailspin Pay", 2000, null, day)));
+        Assert.Equal($"{WaypointDatabase.SameMoneyPrefix}{day:O}|2000|1", SameMoney("teller|tx-1"));
+
+        // A second payment of the same amount that day is the second one, and a different amount starts again at 1.
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-2", "Tailspin Pay", 2000, null, day)));
+        Assert.Equal($"bank|{day:O}|2000|2", SameMoney("teller|tx-2"));
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-3", "Tailspin Pay", 2500, null, day)));
+        Assert.Equal($"bank|{day:O}|2500|1", SameMoney("teller|tx-3"));
+
+        // The app's own export has its own ID, which is the same on every device.
+        Assert.True(_database.AddPaymentAppMoney(new PaymentAppRepayment("app|t-1", "Sam Lee", 2000, null, day)));
+        Assert.Equal("app|t-1", SameMoney("app|t-1"));
+
+        // The same key again is the same money.
+        Assert.False(_database.AddPaymentAppMoney(new PaymentAppRepayment("teller|tx-1", "Tailspin Pay", 2000, null, day)));
+    }
+
+    [Fact]
+    public void A_typed_reply_keeps_the_purchases_it_found_and_asks_about_the_rest()
+    {
+        Spend("Corner Bakery", 1500);
+        Add("m1", 4000);
+
+        var reply = _database.MatchRepayment(null, "bakery and made up bookshop", _today);
+
+        Assert.StartsWith("Marked $15.00 from Sam Lee repaid on Corner Bakery. Couldn't find a recent made up bookshop purchase, so $25.00 is left. Pick a purchase or say what the rest was.", reply.Text);
+        Assert.Equal(1500, Repaid("Corner Bakery"));
+        var waiting = Assert.Single(_database.GetWaitingRepayments());
+        Assert.Equal(2500, waiting.LeftCents);
+
+        // Nothing found at all leaves it as it was.
+        Assert.StartsWith("Couldn't find a recent made up bookshop and made up florist purchase.", _database.MatchRepayment(null, "made up bookshop and made up florist", _today).Text);
+        Assert.Equal(2500, Assert.Single(_database.GetWaitingRepayments()).LeftCents);
+    }
+
+    [Fact]
+    public void Only_the_shares_of_the_answer_that_stayed_count()
+    {
+        var bakery = Spend("Corner Bakery", 3000);
+        Add("m1", 3000);
+        _database.SharePayment("app|m1", [(bakery, 1200)], PaymentAppAnswers.Income);
+
+        // The other device's answer, which lost to this one when they synced, left its share behind.
+        using (var connection = _database.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "INSERT INTO repayment_shares (repayment_key, item_id, cents, answer_id) VALUES ('app|m1', $item, 3000, 'made-up-other-answer')";
+            command.Parameters.AddWithValue("$item", bakery);
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Equal(1200, Repaid("Corner Bakery"));
+        Assert.Equal(1800, IncomeThisYear());
+        Assert.Equal([new RepaymentShare(bakery, "Corner Bakery", 1200)], Answered("m1").Shares);
+
+        // Changing the answer takes every share off, the other device's too.
+        _database.ReopenRepayment("app|m1");
+        Assert.Equal(0, Repaid("Corner Bakery"));
+        using var check = _database.Open();
+        using var count = check.CreateCommand();
+        count.CommandText = "SELECT COUNT(*) FROM repayment_shares";
+        Assert.Equal(0L, count.ExecuteScalar());
     }
 
     private const string TailspinExport = """

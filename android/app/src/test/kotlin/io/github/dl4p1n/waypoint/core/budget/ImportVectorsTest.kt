@@ -107,7 +107,7 @@ class ImportVectorsTest {
         "card_payments" to rows(data.cardPayments.sortedBy { it.importKey }.map { listOf(it.importKey, it.account, it.paidOn, it.cents) }),
         "pay_deposits" to rows(data.payDeposits.sortedWith(compareBy({ it.label }, { it.dueOn })).map { listOf(it.label, it.dueOn, it.receivedOn, it.cents, it.typedKey) }),
         "wait_list" to rows(data.waitList.sortedBy { it.id }.map { listOf(it.description, it.decision) }),
-        "questions" to rows(data.repayments.sortedBy { it.importKey }.map { listOf(it.importKey, it.payer, it.cents, it.note, it.receivedOn, it.status) }),
+        "questions" to rows(data.repayments.sortedBy { it.importKey }.map { listOf(it.importKey, it.payer, it.cents, it.note, it.receivedOn, it.status, it.sameMoney) }),
       )
     )
   }

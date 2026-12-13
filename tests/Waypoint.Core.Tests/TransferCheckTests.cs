@@ -52,7 +52,7 @@ public sealed class TransferCheckTests : IDisposable
         var statuses = Check(Today, [new TransferSighting(new DateOnly(2026, 11, 11), 5000, "Fabrikam deposit", true)], null);
 
         var investing = statuses.Single(status => status.Label == Investing.Label);
-        Assert.Equal((TransferState.Confirmed, "Seen in a Fabrikam deposit email Nov 11"), (investing.State, investing.Note));
+        Assert.Equal((TransferState.Confirmed, "Seen in an older Fabrikam deposit email Nov 11"), (investing.State, investing.Note));
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class TransferCheckTests : IDisposable
 
         var status = Assert.Single(_database.GetTransferStatuses(Today));
         Assert.Equal(TransferState.Confirmed, status.State);
-        Assert.Equal("Checked against Fabrikam deposit emails.", _database.GetTransferSection(Today).Rows[^2].Label);
+        Assert.Equal("Checked against older Fabrikam deposit emails.", _database.GetTransferSection(Today).Rows[^2].Label);
     }
 
     [Fact]

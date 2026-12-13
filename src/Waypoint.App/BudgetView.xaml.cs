@@ -1368,6 +1368,9 @@ public partial class BudgetView : UserControl
 
         public string ChangeName => $"Change the answer for {Briefing.Money(money.Cents)} from {money.Payer}";
 
+        /// <summary>One kept on its purchase from before can't be asked again; that's changed on the purchase.</summary>
+        public Visibility ChangeShown => PaymentAppAnswers.CanChange(money) ? Visibility.Visible : Visibility.Collapsed;
+
         /// <summary>What a screen reader says for the row, rather than the class name.</summary>
         public override string ToString() => Text;
     }

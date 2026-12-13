@@ -1,7 +1,7 @@
 {
   "about": [
     "Payment app money and what the person said it was (repayments), and the purchases it paid back (repayment_shares), as each database holds them (2026-12-12). Read with the about notes in records.json.",
-    "key is the PC's message_id and the phone's import_key. A share names its payment by that key, and its purchase by the PC's item_id; on the phone item_uid keeps the purchase's uid itself, since a purchase is in expenses there. The PC's card_message_id (which Discord card asked) and its old item_id never sync.",
+    "key is the PC's message_id and the phone's import_key; same_money is the money itself, which payments join on. A share names its payment by that key and its answer by answer_id (only the payment's current answer's shares count), and its purchase by the PC's item_id; on the phone item_uid keeps the purchase's uid itself, since a purchase is in expenses there. The PC's card_message_id (which Discord card asked) and its old item_id never sync.",
     "Every value is made up. The purchase is the one in budget.json's last case."
   ],
   "cases": [
@@ -114,7 +114,8 @@
             "key": {
               "s": "1796744580000-0000-3f2a9c1b",
               "v": {
-                "key": "app|3001"
+                "key": "app|3001",
+                "same_money": "app|3001"
               }
             },
             "payer": {
@@ -145,7 +146,8 @@
               "s": "1796744580000-0000-3f2a9c1b",
               "v": {
                 "status": "repaid",
-                "rest": "income"
+                "rest": "income",
+                "answer_id": "a1000000-0000-4000-8000-0000000000c3"
               }
             }
           }
@@ -159,7 +161,8 @@
             "key": {
               "s": "1796744640000-0000-3f2a9c1b",
               "v": {
-                "key": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|2500|1"
+                "key": "checking|2026-12-08|TAILSPIN PAY CASHOUT MADE UP ME|2500|1",
+                "same_money": "bank|2026-12-08|2500|1"
               }
             },
             "payer": {
@@ -190,7 +193,8 @@
               "s": "1796744640000-0000-3f2a9c1b",
               "v": {
                 "status": "pending",
-                "rest": null
+                "rest": null,
+                "answer_id": null
               }
             }
           }
@@ -204,7 +208,8 @@
             "repayment": {
               "s": "1796744700000-0000-3f2a9c1b",
               "v": {
-                "repayment_key": "app|3001"
+                "repayment_key": "app|3001",
+                "answer_id": "a1000000-0000-4000-8000-0000000000c3"
               }
             },
             "item": {
@@ -280,6 +285,8 @@
               "item_id": null,
               "card_message_id": null,
               "rest": "income",
+              "answer_id": "a1000000-0000-4000-8000-0000000000c3",
+              "same_money": "app|3001",
               "uid": "8b000000-0000-4000-8000-000000000031"
             },
             {
@@ -292,6 +299,8 @@
               "item_id": null,
               "card_message_id": null,
               "rest": null,
+              "answer_id": null,
+              "same_money": "bank|2026-12-08|2500|1",
               "uid": "8b000000-0000-4000-8000-000000000032"
             }
           ],
@@ -301,6 +310,7 @@
               "repayment_key": "app|3001",
               "item_id": 21,
               "cents": 3000,
+              "answer_id": "a1000000-0000-4000-8000-0000000000c3",
               "uid": "8b000000-0000-4000-8000-000000000033"
             }
           ]
@@ -360,6 +370,8 @@
               "received_on": "2026-12-07",
               "status": "repaid",
               "rest": "income",
+              "answer_id": "a1000000-0000-4000-8000-0000000000c3",
+              "same_money": "app|3001",
               "uid": "8b000000-0000-4000-8000-000000000031",
               "changed_at": "2026-12-08T15:43:00.000Z"
             },
@@ -372,6 +384,8 @@
               "received_on": "2026-12-08",
               "status": "pending",
               "rest": null,
+              "answer_id": null,
+              "same_money": "bank|2026-12-08|2500|1",
               "uid": "8b000000-0000-4000-8000-000000000032",
               "changed_at": "2026-12-08T15:44:00.000Z"
             }
@@ -382,6 +396,7 @@
               "repayment_key": "app|3001",
               "item_uid": "8b000000-0000-4000-8000-000000000014",
               "cents": 3000,
+              "answer_id": "a1000000-0000-4000-8000-0000000000c3",
               "uid": "8b000000-0000-4000-8000-000000000033",
               "changed_at": "2026-12-08T15:45:00.000Z"
             }

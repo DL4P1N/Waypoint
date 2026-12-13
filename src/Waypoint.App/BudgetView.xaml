@@ -176,7 +176,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <DockPanel Margin="0,2">
-                                            <Button DockPanel.Dock="Right" Margin="12,0,0,0" Padding="0,2" Style="{StaticResource LinkButton}" Content="Change" AutomationProperties.Name="{Binding ChangeName}" Click="OnRepaymentChanged" />
+                                            <Button DockPanel.Dock="Right" Margin="12,0,0,0" Padding="0,2" Style="{StaticResource LinkButton}" Content="Change" AutomationProperties.Name="{Binding ChangeName}" Visibility="{Binding ChangeShown}" Click="OnRepaymentChanged" />
                                             <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Text="{Binding Text}" />
                                         </DockPanel>
                                     </DataTemplate>

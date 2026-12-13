@@ -53,6 +53,13 @@ public static class PaymentAppAnswers
     /// <summary>Moved my own money. It isn't counted anywhere.</summary>
     public const string Moved = "moved";
 
+    /// <summary>
+    /// Paid back before answers were kept this way: an older PC added the money straight onto one purchase's repaid
+    /// amount, and it stays there exactly as it was. It counts nowhere else, and it can't be taken back here, since
+    /// the purchase's repaid amount already holds it; that's changed on the purchase.
+    /// </summary>
+    public const string Settled = "matched";
+
     public const string PaidBackChoice = "Paid me back for what I bought";
     public const string IncomeChoice = "Money I earned or was given";
     public const string MovedChoice = "Moved my own money";
@@ -78,6 +85,7 @@ public static class PaymentAppAnswers
         {
             PaidBack => $"paid back {Titles(money.Shares ?? [])}{RestWords(money)}",
             Income => "money earned or given",
+            Settled => "paid back a purchase (kept on the purchase from before)",
             _ => "my own money moved",
         };
         return $"{Briefing.Money(money.Cents)} from {money.Payer}, {Day(money.ReceivedOn)}: {said}";
@@ -115,6 +123,12 @@ public static class PaymentAppAnswers
 
     public const string AlreadyAnswered = "That payment is already answered";
 
+    /// <summary>When an answer from before can't be taken back, since it's part of the purchase's repaid amount.</summary>
+    public const string SettledBefore = "That one was kept on the purchase before answers could be changed. Change what's repaid on the purchase instead.";
+
+    /// <summary>Whether an answer can be taken back and asked again.</summary>
+    public static bool CanChange(PaymentAppRepayment money) => money.Answer != Settled;
+
     public const string NoneWaiting = "No payment is waiting for an answer";
 
     /// <summary>Said above the purchases to pick from, or when there are none.</summary>
@@ -127,6 +141,26 @@ public static class PaymentAppAnswers
 
     /// <summary>When the rest isn't said but has to be, such as on the Budget page.</summary>
     public const string SayTheRest = "Some of it is left. Say what the rest was: money earned or given, or your own money moved.";
+
+    /// <summary>
+    /// A typed reply where some names found purchases and some didn't: what was kept, which weren't found, and when
+    /// money is left, what it could be for and that the rest can be said instead.
+    /// </summary>
+    public static string PartlyFound(PaymentAppRepayment money, string notFound, string? candidates)
+    {
+        var kept = $"Marked {Briefing.Money(money.SharedCents)} from {money.Payer} repaid on {Titles(money.Shares ?? [])}. Couldn't find a recent {notFound} purchase";
+        return money.LeftCents <= 0
+            ? $"{kept}, and nothing is left of the payment for it."
+            : $"{kept}, so {Briefing.Money(money.LeftCents)} is left. Pick a purchase or say what the rest was. {candidates}".TrimEnd();
+    }
+
+    /// <summary>"A", "A and B", "A, B and C", for names as they were typed.</summary>
+    public static string Names(IReadOnlyList<string> names) => names.Count switch
+    {
+        0 => "",
+        1 => names[0],
+        _ => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}",
+    };
 
     /// <summary>"A", "A and B", "A, B and C".</summary>
     public static string Titles(IEnumerable<RepaymentShare> shares)

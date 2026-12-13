@@ -225,11 +225,11 @@ class BudgetVectorsTest {
       repayments = rows("repayments").mapIndexed { index, it ->
         RepaymentRow(
           it.string("message_id")!!, it.string("payer")!!, it.long("cents")!!, it.string("note"), it.string("received_on")!!, it.string("status") ?: PaymentAppAnswers.WAITING,
-          it.string("rest"), it.long("id") ?: (index + 1L),
+          it.string("rest"), it.long("id") ?: (index + 1L), it.string("same_money"), it.string("answer_id"),
         )
       },
       repaymentShares = rows("repayment_shares").mapIndexed { index, it ->
-        RepaymentShareRow(it.string("repayment_key")!!, "item-${it.long("item_id")}", it.long("cents")!!, it.long("id") ?: (index + 1L))
+        RepaymentShareRow(it.string("repayment_key")!!, "item-${it.long("item_id")}", it.long("cents")!!, it.long("id") ?: (index + 1L), it.string("answer_id"))
       },
       workHours = rows("work_hours").map { WorkHourRow(it.string("day")!!, it.string("start_time")!!, it.string("end_time")!!) },
       workDates = rows("work_dates").map { WorkDateRow(it.string("work_date")!!, it.string("start_time"), it.string("end_time")) },
