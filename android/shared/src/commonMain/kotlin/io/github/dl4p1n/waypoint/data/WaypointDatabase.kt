@@ -169,7 +169,7 @@ abstract class WaypointDatabase : RoomDatabase() {
   abstract fun budget(): BudgetDao
 
   companion object {
-    const val VERSION = 14
+    const val VERSION = 15
     const val FILE_NAME = "waypoint.db"
   }
 }

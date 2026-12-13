@@ -810,7 +810,7 @@ public sealed partial class WaypointDatabase
         var transfers = GetTransferStatuses(today);
         return BudgetReport.Build(today, GetCategories(), rows, accounts, schedule, received)
             .Concat(BudgetReport.Extras(now, GetWaitList(), schedule, GetOtherIncome(today.Year), received, transfers))
-            .Append(TransferCheck.Section(transfers, CheckingExportThrough(), HasBrokerageDeposits()))
+            .Append(TransferCheck.Section(transfers, CheckingExportThrough(), HasBrokerageDeposits(), GetBankTransfers().Through))
             .ToList();
     }
 

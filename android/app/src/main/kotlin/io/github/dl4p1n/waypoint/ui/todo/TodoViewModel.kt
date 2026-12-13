@@ -26,6 +26,7 @@ import io.github.dl4p1n.waypoint.core.RowActions
 import io.github.dl4p1n.waypoint.core.RowSelection
 import io.github.dl4p1n.waypoint.core.SetupCard
 import io.github.dl4p1n.waypoint.core.SetupLine
+import io.github.dl4p1n.waypoint.core.StandIn
 import io.github.dl4p1n.waypoint.core.TodoFilter
 import io.github.dl4p1n.waypoint.core.TodoFilters
 import io.github.dl4p1n.waypoint.core.TodoPageWords
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -96,6 +98,8 @@ data class TodoUiState(
   val waitingOnly: Boolean = false,
   /** Whether Waiting on has a place among the filters. */
   val offersWaiting: Boolean = false,
+  /** Whether the quiet line "Nothing from your calendars in the next 7 days." shows. */
+  val quietWeek: Boolean = false,
 ) {
   val isEmpty: Boolean get() = loaded && groups.isEmpty()
 
@@ -156,7 +160,14 @@ class CalendarHooks(
   val remindBefore: suspend (occurrenceId: Long, minutes: Int?) -> ScheduleReply? = { _, _ -> null },
   /** The series' own Remind me before, so the menu offers No reminder only when there is one. */
   val seriesRemindBefore: suspend (occurrenceId: Long) -> Int? = { null },
+  /** Each typed item that stands in for a calendar event, by item id, so it shows under that calendar (plan 2.4). */
+  val standIns: Flow<Map<Long, StandIn>> = flowOf(emptyMap()),
+  /** Whether the calendars have nothing from a day to six days on, for To do's quiet line. */
+  val quietWeek: (today: LocalDate) -> Flow<Boolean> = { flowOf(false) },
 )
+
+/** The typed items, the calendar rows and their waits, with what To do knows of the calendars. */
+private data class Listed(val items: List<Item>, val waits: Map<Long, Waiting>, val standIns: Map<Long, StandIn>, val quietWeek: Boolean)
 
 /** Where every screen's messages go, so the one bar on To do shows them, such as after saving on the edit screen. */
 class MessageBus {
@@ -219,11 +230,17 @@ class TodoViewModel(
 
   private val filterList: Flow<List<TodoFilter>> = filterStore?.observe() ?: flowOf(emptyList())
 
-  private val listAndWaits: Flow<Pair<List<Item>, Map<Long, Waiting>>> =
-    combine(repository.observeList().combine(calendarRows) { typed, calendar -> typed + calendar }, extras?.waiting?.observe() ?: flowOf(emptyMap())) { items, waits -> items to waits }
+  @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+  private val listAndWaits: Flow<Listed> =
+    combine(
+      repository.observeList().combine(calendarRows) { typed, calendar -> typed + calendar },
+      extras?.waiting?.observe() ?: flowOf(emptyMap()),
+      calendar?.standIns ?: flowOf(emptyMap()),
+      calendar?.let { hooks -> today.flatMapLatest { hooks.quietWeek(it) } } ?: flowOf(false),
+    ) { items, waits, standIns, quiet -> Listed(items, waits, standIns, quiet) }
 
   val state: StateFlow<TodoUiState> =
-    combine(listAndWaits, filterList, hideDone, today, local) { (items, waits), filters, hide, today, local -> build(items, waits, filters, hide, today, local) }
+    combine(listAndWaits, filterList, hideDone, today, local) { listed, filters, hide, today, local -> build(listed, filters, hide, today, local) }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodoUiState())
 
   init {
@@ -238,7 +255,8 @@ class TodoViewModel(
     }
   }
 
-  private fun build(items: List<Item>, waits: Map<Long, Waiting>, filters: List<TodoFilter>, hide: Boolean, today: LocalDate, local: LocalState): TodoUiState {
+  private fun build(listed: Listed, filters: List<TodoFilter>, hide: Boolean, today: LocalDate, local: LocalState): TodoUiState {
+    val (items, waits, standIns) = listed
     val waitingOnly = local.waitingOnly && extras != null
     val filter = if (waitingOnly) null else filters.firstOrNull { it.id == local.filterId }
     val shown = ItemGroups.visible(items, today, hide)
@@ -250,12 +268,12 @@ class TodoViewModel(
       return if (waitingOnly) wait != null else wait == null || wait.isDue(today) || local.search.isNotBlank()
     }
     fun passes(item: Item) =
-      TodoFilters.matches(filter, item, filters) && passesWaiting(item) && TodoFilters.matchesSearch(local.search, item, stepsOf[item.id].orEmpty())
+      TodoFilters.matches(filter, item, filters, standIns) && passesWaiting(item) && TodoFilters.matchesSearch(local.search, item, stepsOf[item.id].orEmpty())
     val tops = shown.filter { it.parentItemId == null && passes(it) }
     val topIds = tops.map { it.id }.toSet()
     val groups = ItemGroups.byDay(tops + shown.filter { it.parentItemId in topIds }, today)
     val doneCount = items.count { it.parentItemId == null && ItemGroups.showsWhenDone(it, today) && passes(it) }
-    val counts = TodoFilters.counts(filters, items)
+    val counts = TodoFilters.counts(filters, items, standIns)
     val choices = listOf(FilterChoice(null, TodoFilters.ALL)) + filters.map { FilterChoice(it, TodoFilters.label(it, counts[it.id] ?: 0)) }
     val shownIds = groups.flatMap { group -> group.rows.flatMap { row -> listOf(row.item.id) + row.shownSteps.map { it.id } } }.toSet()
     val lines = SetupCard.lines(local.setup, items.isNotEmpty())
@@ -278,6 +296,7 @@ class TodoViewModel(
       waiting = waits,
       waitingOnly = waitingOnly,
       offersWaiting = extras != null,
+      quietWeek = listed.quietWeek,
     )
   }
 

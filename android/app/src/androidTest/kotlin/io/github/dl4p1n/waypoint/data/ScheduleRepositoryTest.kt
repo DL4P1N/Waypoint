@@ -17,6 +17,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import io.github.dl4p1n.waypoint.core.calendar.CalendarFollow
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -198,5 +201,41 @@ class ScheduleRepositoryTest {
     val first = repo.commitments(zone)!!.firstOn(LocalDate.of(2026, 12, 10), planNightOnly = true)!!
     assertEquals("CS 101", first.title)
     assertEquals(LocalTime.of(9, 0), first.start.withZoneSameInstant(zone).toLocalTime())
+  }
+
+  private fun itemDate(id: Long) = runBlocking { db.items().find(id)!!.dueDate }
+
+  @Test
+  fun a_typed_item_follows_its_event_to_a_new_date_and_undo_keeps_it_there() = runBlocking {
+    val id = db.items().insert(ItemEntity(kind = "Event", title = "Dentist", dueDate = "2026-12-10", dueTime = "15:00"))
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    assertEquals(id, occurrences().single().matchedItemId)
+
+    // The calendar moves the dentist a day on: the typed item follows, and the bar hears of it.
+    val heard = async(start = CoroutineStart.UNDISPATCHED) { repo.follows.first() }
+    body = calendar("Dentist").replace("20261210T21", "20261211T21").replace("20261210T22", "20261211T22")
+    now = now.plus(Duration.ofMinutes(61))
+    repo.refresh()
+    val follows = heard.await()
+    assertEquals("2026-12-11", itemDate(id))
+    assertEquals("Moved Dentist to Friday, as Made-up family says.", CalendarFollow.message(follows, LocalDate.of(2026, 12, 9)))
+
+    // Undo puts it back, and the next move leaves it there.
+    repo.keepDates(follows)
+    assertEquals("2026-12-10", itemDate(id))
+    body = calendar("Dentist").replace("20261210T21", "20261212T21").replace("20261210T22", "20261212T22")
+    now = now.plus(Duration.ofMinutes(61))
+    repo.refresh()
+    assertEquals("2026-12-10", itemDate(id))
+  }
+
+  @Test
+  fun the_quiet_line_shows_only_for_a_read_calendar_with_nothing_in_the_next_7_days() = runBlocking {
+    val today = LocalDate.of(2026, 12, 9)
+    assertFalse(repo.observeQuietWeek(today).first())
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    // The dentist is tomorrow.
+    assertFalse(repo.observeQuietWeek(today).first())
+    assertTrue(repo.observeQuietWeek(today.plusDays(2)).first())
   }
 }

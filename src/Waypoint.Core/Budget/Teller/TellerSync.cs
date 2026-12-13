@@ -94,6 +94,9 @@ public sealed class TellerSync
     /// <summary>Runs after a sync or a change to the setup, so the window can show it. It may run on any thread.</summary>
     public event Action? Changed;
 
+    /// <summary>A scheduled transfer a sync just confirmed from checking, once each, for its "Added to your cushion" alert.</summary>
+    public event Action<TransferStatus>? TransferConfirmed;
+
     /// <summary>A problem that stops every bank, such as being offline, from the last sync, or null.</summary>
     public string? LastProblem { get; private set; }
 
@@ -403,6 +406,11 @@ public sealed class TellerSync
 
             LastProblem = null;
             Update(state => state with { CertificateTurnedDown = false });
+            foreach (var confirmed in _database.TakeTransferAlerts(DateOnly.FromDateTime(_clock().LocalDateTime)))
+            {
+                TransferConfirmed?.Invoke(confirmed);
+            }
+
             var outcome = added switch
             {
                 0 => "Synced. Nothing new.",
@@ -466,6 +474,11 @@ public sealed class TellerSync
                     foreach (var money in mapped.AppMoney)
                     {
                         _database.AddPaymentAppMoney(money);
+                    }
+
+                    if (kind == AccountKind.Checking)
+                    {
+                        _database.RecordBankTransfers(mapped.Transfers, today);
                     }
                 }
 

@@ -67,11 +67,11 @@ class WaypointDatabaseTest {
     val place = databaseTestPlace() ?: return
     withDatabase(place) { db ->
       db.items().insert(item)
-      // The same schema as the Android app's version 14 (shared/schemas/.../14.json): Room's identity hash and version.
+      // The same schema as the Android app's current version (shared/schemas/.../15.json): Room's identity hash and version.
       db.useReaderConnection { connection ->
         connection.usePrepared("SELECT identity_hash FROM room_master_table") { statement ->
           assertTrue(statement.step())
-          assertEquals(IDENTITY_HASH_14, statement.getText(0))
+          assertEquals(IDENTITY_HASH, statement.getText(0))
         }
         connection.usePrepared("PRAGMA user_version") { statement ->
           assertTrue(statement.step())
@@ -101,7 +101,7 @@ class WaypointDatabaseTest {
     }
 
   private companion object {
-    /** From shared/schemas/io.github.dl4p1n.waypoint.data.WaypointDatabase/14.json. */
-    const val IDENTITY_HASH_14 = "6eff52b3737d6ce8faeff25e1d421c54"
+    /** From shared/schemas/io.github.dl4p1n.waypoint.data.WaypointDatabase/15.json, the current version. */
+    const val IDENTITY_HASH = "c3de1a15b32a3d2be2dce290f11cc9c0"
   }
 }

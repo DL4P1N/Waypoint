@@ -86,4 +86,20 @@ class CalendarTodoTest {
     assertEquals("1 item with no date is in the list.", WeekSources.undatedLine(1))
     assertEquals("4 items with no date are in the list.", WeekSources.undatedLine(4))
   }
+
+  @Test
+  fun on_week_a_typed_item_standing_in_for_an_event_follows_its_calendar_filter_not_personal() {
+    val sunday = LocalDate.of(2026, 12, 6)
+    val school = io.github.dl4p1n.waypoint.core.TodoFilters.calendarFilters(listOf(io.github.dl4p1n.waypoint.core.FilterCalendar(1, "Made-up school", 0)), emptyList())
+    val personal = io.github.dl4p1n.waypoint.core.TodoFilter(9, "Personal", io.github.dl4p1n.waypoint.core.FilterSource.Personal)
+    val filters = school + personal
+    val paper = Item(1, ItemKind.Task, "Made-up paper", today)
+    val occurrences = listOf(stored(5, "Made-up paper", EventType.Deadline, today, start = null).copy(matchedItemId = 1))
+    val commitments = Commitments(emptyList(), emptyList(), zone, SharedFiles.rules)
+    fun strip(filter: io.github.dl4p1n.waypoint.core.TodoFilter) =
+      WeekSources.build(sunday, listOf(paper), commitments, occurrences, LocalDateTime.of(today, LocalTime.NOON), zone, filter = filter, filters = filters)
+        .plan.days.flatMap { day -> day.strip.map { it.title } }
+    assertEquals(listOf("Made-up paper"), strip(school.first()))
+    assertEquals(emptyList<String>(), strip(personal))
+  }
 }

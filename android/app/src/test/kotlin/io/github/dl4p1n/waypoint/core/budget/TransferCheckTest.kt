@@ -58,7 +58,7 @@ class TransferCheckTest {
 
     val section = TransferCheck.section(statuses, null, false)
     assertTrue(section.rows[section.rows.size - 2].label.contains("Nothing to check these against yet"))
-    assertTrue(section.rows[section.rows.size - 2].label.contains("Bank sync doesn't show transfers yet"))
+    assertTrue(section.rows[section.rows.size - 2].label.contains("Import a checking CSV or link checking with bank sync"))
     assertTrue(section.rows.last().label.contains("Purchases inside brokerage aren't read"))
   }
 
@@ -135,6 +135,70 @@ class TransferCheckTest {
       "Checked against checking exports through Nov 17 and older brokerage deposit emails.",
       TransferCheck.section(statuses, LocalDate.of(2026, 11, 17), true).rows[statuses.size].label,
     )
+  }
+
+  private fun synced(day: Int, cents: Long, description: String, id: String = "txn_t1") =
+    TransferSighting(LocalDate.of(2026, 11, day), cents, description, false, id)
+
+  @Test
+  fun a_transfer_bank_sync_saw_leave_checking_is_confirmed_by_the_same_rules_as_an_export() {
+    val statuses = check(today, listOf(synced(4, 10000, "ONLINE TRANSFER TO FABRIKAM"), synced(11, 5000, "RENT PAYMENT ACME APTS", "txn_t2")), null)
+
+    val status = statuses.single { it.label == transfer.label }
+    assertEquals(TransferState.Confirmed to "Seen in bank sync Nov 4", status.state to status.note)
+    assertEquals("txn_t1", status.seen?.bankSyncId)
+    assertEquals(TransferState.NotSeenYet, statuses.single { it.label == investing.label }.state)
+  }
+
+  @Test
+  fun the_same_transfer_in_a_checking_export_and_bank_sync_counts_once() {
+    val twice = ScheduledItem("Cushion top up", -2000, listOf(3, 4), id = 4)
+
+    val statuses = TransferCheck.check(
+      today, listOf(twice), emptyMap(),
+      listOf(checkingSighting(4, 2000, "ONLINE CUSHION TOP UP"), synced(5, 2000, "ONLINE CUSHION TOP UP")),
+      LocalDate.of(2026, 11, 18),
+    )
+
+    assertEquals(listOf(TransferState.Confirmed, TransferState.Missed), statuses.map { it.state })
+    assertEquals("Seen in the checking export Nov 4", statuses[0].note)
+  }
+
+  @Test
+  fun bank_sync_and_an_export_join_only_for_the_same_cents_a_couple_of_days_apart_each_row_once() {
+    val joined = TransferCheck.join(listOf(
+      checkingSighting(4, 2000, "ONLINE CUSHION TOP UP"),
+      synced(6, 2000, "ONLINE CUSHION TOP UP", "txn_a"),
+      synced(6, 2000, "ONLINE CUSHION TOP UP", "txn_b"),
+      synced(4, 2001, "ONLINE CUSHION TOP UP", "txn_c"),
+      synced(12, 2000, "ONLINE CUSHION TOP UP", "txn_d"),
+      TransferSighting(LocalDate.of(2026, 11, 5), 2000, "Fabrikam deposit", true),
+    ))
+
+    assertEquals(listOf(null, "txn_b", "txn_c", "txn_d", null), joined.map { it.bankSyncId })
+  }
+
+  @Test
+  fun the_section_names_bank_sync_as_a_source() {
+    val statuses = check(today, emptyList(), null)
+
+    assertEquals("Checked against bank sync through Nov 20.", TransferCheck.section(statuses, null, false, today).rows[statuses.size].label)
+    assertEquals(
+      "Checked against checking exports through Nov 18, bank sync through Nov 20 and older brokerage deposit emails.",
+      TransferCheck.section(statuses, LocalDate.of(2026, 11, 18), true, today).rows[statuses.size].label,
+    )
+  }
+
+  @Test
+  fun the_pcs_bank_sync_rows_are_read_from_their_synced_preference() {
+    val json = """{"through":"2026-11-20","rows":[{"id":"txn_t1","on":"2026-11-18","cents":10000,"description":"ONLINE TRANSFER TO FABRIKAM","told":true},{"id":"","on":"2026-11-18","cents":1}]}"""
+
+    val kept = BankTransfers.parse(json)
+
+    assertEquals(LocalDate.of(2026, 11, 20), kept.through)
+    assertEquals(listOf(TransferSighting(LocalDate.of(2026, 11, 18), 10000, "ONLINE TRANSFER TO FABRIKAM", false, "txn_t1")), kept.sightings)
+    assertEquals(BankTransfers.NONE, BankTransfers.parse("not json"))
+    assertEquals(BankTransfers.NONE, BankTransfers.parse(null))
   }
 
   @Test

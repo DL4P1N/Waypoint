@@ -31,6 +31,18 @@ public interface IToDoData : IPreferences
     /// <summary>"Not the same": splits a typed item (or a calendar event) from what it was matched to, for good.</summary>
     bool SplitMatch(StoredItem item);
 
+    /// <summary>Typed items that stand in for a calendar event (plan 2.5): item id to that event's calendar and group.</summary>
+    IReadOnlyDictionary<long, Calendar.CalendarStandIn> GetCalendarStandIns();
+
+    /// <summary>Items calendar reads moved along with their events since the last call, for the undo bar.</summary>
+    IReadOnlyList<Calendar.CalendarFollow> TakeCalendarFollows();
+
+    /// <summary>Undo on items that followed their calendar: back to their old days, and they stop following.</summary>
+    void KeepItemDates(IReadOnlyList<Calendar.CalendarFollow> follows, DateTime now);
+
+    /// <summary>True when To do says "Nothing from your calendars in the next 7 days."</summary>
+    bool CalendarWeekIsQuiet(DateOnly today);
+
     IReadOnlyList<ToDoFilter> GetToDoFilters();
 
     /// <summary>One filter per calendar with its course groups nested (plan 2.4).</summary>
@@ -118,6 +130,14 @@ public sealed class LocalToDoData(WaypointDatabase database) : IToDoData
     public IReadOnlyDictionary<long, string> GetCalendarMatches() => database.GetCalendarMatches();
 
     public bool SplitMatch(StoredItem item) => database.SplitMatch(item);
+
+    public IReadOnlyDictionary<long, Calendar.CalendarStandIn> GetCalendarStandIns() => database.GetCalendarStandIns();
+
+    public IReadOnlyList<Calendar.CalendarFollow> TakeCalendarFollows() => database.TakeCalendarFollows();
+
+    public void KeepItemDates(IReadOnlyList<Calendar.CalendarFollow> follows, DateTime now) => database.KeepItemDates(follows, now);
+
+    public bool CalendarWeekIsQuiet(DateOnly today) => database.CalendarWeekIsQuiet(today);
 
     public IReadOnlyList<ToDoFilter> GetToDoFilters() => database.GetToDoFilters();
 

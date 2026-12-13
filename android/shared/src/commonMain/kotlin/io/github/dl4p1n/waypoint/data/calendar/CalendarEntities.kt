@@ -10,6 +10,7 @@ import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
 import io.github.dl4p1n.waypoint.core.CalendarGroup
+import io.github.dl4p1n.waypoint.core.StandInRow
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.OccurrenceTyping
 import io.github.dl4p1n.waypoint.core.calendar.TypeSource
@@ -100,6 +101,8 @@ data class OccurrenceEntity(
   /** The typed item this event is the same as (plan 2.5), and how: "auto" when matched, "refused" after Not the same. */
   @ColumnInfo(name = "matched_item_id") val matchedItemId: Long? = null,
   @ColumnInfo(name = "match_source") val matchSource: String? = null,
+  /** Set by Undo after the typed item followed this event to a new date: the item keeps its own date from then on. */
+  @ColumnInfo(name = "item_stays", defaultValue = "0") val itemStays: Boolean = false,
 ) {
   fun toTyping() =
     OccurrenceTyping(
@@ -255,6 +258,19 @@ interface CalendarDao {
 
   @Query("SELECT id, done, canceled FROM items WHERE id IN (:ids)") suspend fun itemStates(ids: List<Long>): List<ItemStateRow>
 
+  /** Undo after a follow: the typed item keeps its date, and no read moves it with these events again. */
+  @Query("UPDATE calendar_occurrences SET item_stays = 1 WHERE matched_item_id = :itemId AND match_source = 'auto'") suspend fun keepItemDate(itemId: Long)
+
+  /** The typed items that may follow their event to a new date, as following reads them. */
+  @Query("SELECT id, title, due_date AS dueDate, done, canceled, recurrence FROM items WHERE id IN (:ids)") suspend fun followItems(ids: List<Long>): List<FollowItemRow>
+
+  /** Each auto match in a calendar in use, with the calendar's place in the list, for the filters (plan 2.4 and 2.5). */
+  @Query(
+    "SELECT o.matched_item_id AS itemId, o.calendar_id AS calendarId, o.grp AS `group`, c.position AS position FROM calendar_occurrences o " +
+      "JOIN calendars c ON c.id = o.calendar_id WHERE c.removed_at IS NULL AND o.match_source = 'auto' AND o.matched_item_id IS NOT NULL"
+  )
+  fun observeStandIns(): Flow<List<StandInRow>>
+
   /** The typed items that stand in for a calendar event. */
   @Query("SELECT DISTINCT matched_item_id FROM calendar_occurrences WHERE match_source = 'auto' AND matched_item_id IS NOT NULL")
   fun observeMatchedItems(): Flow<List<Long>>
@@ -269,6 +285,9 @@ interface CalendarDao {
 data class OpenItemRow(val id: Long, val kind: String, val title: String, val dueDate: String, val dueTime: String?)
 
 data class ItemStateRow(val id: Long, val done: Boolean, val canceled: Boolean)
+
+/** A typed item as following its calendar event reads it. */
+data class FollowItemRow(val id: Long, val title: String, val dueDate: String?, val done: Boolean, val canceled: Boolean, val recurrence: String?)
 
 @Dao
 interface RegularScheduleDao {
