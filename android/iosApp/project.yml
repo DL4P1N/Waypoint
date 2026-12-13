@@ -1,0 +1,56 @@
+# XcodeGen makes Waypoint.xcodeproj from this file (`xcodegen generate` in this folder).
+# CI does that on a macOS runner; the generated project is not kept in the repo.
+name: Waypoint
+options:
+  bundleIdPrefix: io.github.dl4p1n
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Waypoint:
+    type: application
+    platform: iOS
+    sources:
+      - path: iosApp
+    settings:
+      base:
+        PRODUCT_NAME: Waypoint
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dl4p1n.waypoint
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        # The Gradle step below runs outside Xcode's script sandbox.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        # embedAndSignAppleFrameworkForXcode puts Shared.framework here for the configuration and SDK being built.
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "Shared"
+    preBuildScripts:
+      - name: Compile Kotlin framework
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "YES" = "$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED" ]; then
+            echo "Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \"YES\""
+            exit 0
+          fi
+          cd "$SRCROOT/.."
+          # gradlew is not marked executable in git, so run it through bash.
+          bash ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+schemes:
+  Waypoint:
+    build:
+      targets:
+        Waypoint: all
+    run:
+      config: Debug
+    archive:
+      config: Release

@@ -19,3 +19,14 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+
+# The shared Kotlin Multiplatform module and the iPhone app
+/shared/build
+.kotlin
+# XcodeGen makes the Xcode project from iosApp/project.yml, so the generated project is not kept.
+/iosApp/*.xcodeproj
+/iosApp/build
+/iosApp/Payload
+/iosApp/*.ipa
+xcuserdata/
+*.xcworkspace
