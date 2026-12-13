@@ -229,6 +229,18 @@ data class RegularEntryEntity(
   }
 }
 
+/**
+ * SQL that is true when occurrence `o` (of calendar `c`) isn't the same event as one in a calendar higher in the list
+ * (docs/general-calendar-plan.md 2.4, the PC's EventShows): the same UID and occurrence, or the same title, ignoring
+ * case, on the same date at the same start (both untimed for all-day). The one higher up (lower position, then lower
+ * id), in a calendar in use and not hidden, is the one that shows.
+ */
+const val NOT_SHOWN_HIGHER =
+  "NOT EXISTS (SELECT 1 FROM calendar_occurrences d JOIN calendars dc ON dc.id = d.calendar_id AND dc.removed_at IS NULL " +
+    "WHERE d.calendar_id <> o.calendar_id AND d.hidden = 0 " +
+    "AND ((d.event_uid = o.event_uid AND d.occurrence = o.occurrence) OR (lower(d.title) = lower(o.title) AND d.date = o.date AND d.start_at IS o.start_at)) " +
+    "AND (dc.position < c.position OR (dc.position = c.position AND dc.id < c.id)))"
+
 @Dao
 interface CalendarDao {
   @Query("SELECT * FROM calendars WHERE removed_at IS NULL ORDER BY position, id") fun observeActive(): Flow<List<CalendarEntity>>
@@ -253,13 +265,15 @@ interface CalendarDao {
 
   @Query(
     "SELECT o.* FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id " +
-      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.date <= :last AND COALESCE(o.end_date, o.date) >= :first ORDER BY o.date, o.start_at"
+      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.date <= :last AND COALESCE(o.end_date, o.date) >= :first AND " + NOT_SHOWN_HIGHER + " " +
+      "ORDER BY o.date, o.start_at"
   )
   fun observeBetween(first: String, last: String): Flow<List<OccurrenceEntity>>
 
   @Query(
     "SELECT o.* FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id " +
-      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.date <= :last AND COALESCE(o.end_date, o.date) >= :first ORDER BY o.date, o.start_at"
+      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.date <= :last AND COALESCE(o.end_date, o.date) >= :first AND " + NOT_SHOWN_HIGHER + " " +
+      "ORDER BY o.date, o.start_at"
   )
   suspend fun occurrencesBetween(first: String, last: String): List<OccurrenceEntity>
 
@@ -279,12 +293,16 @@ interface CalendarDao {
   @Query(
     "SELECT o.* FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id " +
       "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.type_source = 'guess' AND o.confidence < :threshold AND COALESCE(o.end_date, o.date) >= :today " +
+      "AND " + NOT_SHOWN_HIGHER + " " +
       "ORDER BY c.position, c.id, o.date, o.start_at"
   )
   fun observeUnsure(threshold: Int, today: String): Flow<List<OccurrenceEntity>>
 
-  /** Unmatched occurrences that may be matched to a typed item: not done, from [from] on. */
-  @Query("SELECT * FROM calendar_occurrences WHERE matched_item_id IS NULL AND match_source IS NULL AND done = 0 AND date >= :from ORDER BY id")
+  /** Unmatched occurrences that may be matched to a typed item: not done, from [from] on, and not shown from a higher calendar. */
+  @Query(
+    "SELECT o.* FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id " +
+      "WHERE o.matched_item_id IS NULL AND o.match_source IS NULL AND o.done = 0 AND o.date >= :from AND " + NOT_SHOWN_HIGHER + " ORDER BY o.id"
+  )
   suspend fun matchable(from: String): List<OccurrenceEntity>
 
   @Query("SELECT * FROM calendar_occurrences WHERE match_source = 'auto'") suspend fun matched(): List<OccurrenceEntity>
