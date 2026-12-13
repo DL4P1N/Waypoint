@@ -4,6 +4,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.Test
+import kotlin.time.TimeSource
 
 /** Editing a note the way the PC's editor does (MarkdownBoxEditingTests, PolishTests and ReviewTests). */
 class NoteDocTest {
@@ -473,9 +474,10 @@ class NoteDocTest {
   /** The PC's check (A_big_transcript_note_stays_quick_to_edit): a key on a 10,000 line note writes only its line. */
   @Test
   fun a_big_transcript_note_stays_quick_to_edit() {
+    fun two(value: Int) = value.toString().padStart(2, '0')
     fun transcript(count: Int) =
       (0 until count).joinToString("\r\n") { i ->
-        "[%02d:%02d:%02d] This is line $i of the lecture, about **cells** and membranes.".format(i / 3600, i / 60 % 60, i % 60)
+        "[${two(i / 3600)}:${two(i / 60 % 60)}:${two(i % 60)}] This is line $i of the lecture, about **cells** and membranes."
       }
     val small = NoteDoc(transcript(100))
     val big = NoteDoc(transcript(10_000))
@@ -489,14 +491,14 @@ class NoteDocTest {
     val smallCost = ArrayList<Long>()
     val bigCost = ArrayList<Long>()
     repeat(typed) {
-      var start = System.nanoTime()
+      var start = TimeSource.Monotonic.markNow()
       small.type("x")
       small.markdown()
-      smallCost.add(System.nanoTime() - start)
-      start = System.nanoTime()
+      smallCost.add(start.elapsedNow().inWholeNanoseconds)
+      start = TimeSource.Monotonic.markNow()
       big.type("x")
       big.markdown()
-      bigCost.add(System.nanoTime() - start)
+      bigCost.add(start.elapsedNow().inWholeNanoseconds)
     }
     fun median(values: List<Long>) = values.sorted()[values.size / 2]
     val written = (big.linesWritten - writtenBefore) / typed.toDouble()
