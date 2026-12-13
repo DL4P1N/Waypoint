@@ -99,9 +99,13 @@ public sealed class TellerSyncTests : IDisposable
     public async Task A_transfer_out_of_checking_confirms_a_scheduled_transfer_and_says_so_once()
     {
         SetUp();
+        _database.SaveBudgetAccount(new BudgetAccount("Fabrikam", AccountKind.Cushion, 50000, Today.AddDays(-30)));
         _database.AddScheduledItem(new ScheduledItem("Fabrikam transfer", -10000, [17]), Today.AddDays(-60));
-        _checkingTransactions.Add(FakeTeller.Transaction("txn_c3", "acc_chk", "2026-11-18", "-100.00", "ONLINE TRANSFER TO FABRIKAM", type: "transfer"));
+        _database.AddScheduledItem(new ScheduledItem("Savings transfer", -2500, [18]), Today.AddDays(-60));
+        _checkingTransactions.Add(FakeTeller.Transaction("txn_c3", "acc_chk", "2026-11-18", "-100.00", "FABRIKAM INV TRANSFER", type: "transfer"));
         _checkingTransactions.Add(FakeTeller.Transaction("txn_c4", "acc_chk", "2026-11-19", "-40.00", "TRANSFER TO SAVINGS", "pending", type: "transfer"));
+        _checkingTransactions.Add(FakeTeller.Transaction("txn_c5", "acc_chk", "2026-11-18", "-25.00", "ONLINE TRANSFER TO NORTHWIND SAVINGS", type: "transfer"));
+        _checkingTransactions.Add(FakeTeller.Transaction("txn_c6", "acc_chk", "2026-11-19", "15.00", "ONLINE TRANSFER FROM NORTHWIND SAVINGS", type: "transfer"));
         var told = new List<TransferStatus>();
         _sync.TransferConfirmed += told.Add;
 
@@ -112,9 +116,18 @@ public sealed class TellerSyncTests : IDisposable
         Assert.Equal(("Fabrikam transfer", "Seen in bank sync Nov 18"), (alert.Label, alert.Note));
         Assert.Equal(("$100.00 deposit", "Added to your cushion"), TransferCheck.Alert(alert));
 
-        // A transfer isn't spending, and a pending one waits until it posts.
+        // A transfer isn't spending, and a pending one waits until it posts. The savings transfer is confirmed too, but
+        // only money to the brokerage is added to the cushion, so only that one says so.
         Assert.Empty(Spending());
-        Assert.Equal(["txn_c3"], BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey)).Rows.Select(row => row.Id));
+        Assert.Equal(TransferState.Confirmed, _database.GetTransferStatuses(Today).Single(status => status.Label == "Savings transfer" && status.Due == Today.AddDays(-2)).State);
+        Assert.Equal(
+            [("txn_c3", 10000L), ("txn_c5", 2500L), ("txn_c6", -1500L)],
+            BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey)).Rows.OrderBy(row => row.Id).Select(row => (row.Id, row.Cents)));
+
+        // The savings account is linked, so its balance comes straight from the bank and the transfers don't move it again.
+        var accounts = _database.GetCurrentAccounts(Today);
+        Assert.Equal(300000, accounts.Single(account => account.Kind == AccountKind.Savings).BalanceCents);
+        Assert.Equal(60000, accounts.Single(account => account.Kind == AccountKind.Cushion).BalanceCents);
     }
 
     [Fact]

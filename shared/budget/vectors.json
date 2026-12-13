@@ -9578,6 +9578,348 @@
     "default_wait_hours": 48,
     "searches": []
    }
+  },
+  {
+   "name": "bank_sync_moves_savings",
+   "about": "What bank sync on the PC saw move between checking and savings moves the first savings account the way a checking export row does, once. The Dec 4 export row and the Dec 5 bank sync row are the same cents within 2 days, so they count once. The Dec 6 row counts with its case ignored, and the Dec 7 row is money back from savings, kept with negative cents, so it comes off savings and confirms no transfer. Northwind Savings: $1,000.00 + $200.00 + $150.00 - $50.00. The Dec 3 brokerage row moves only the cushion. The savings transfer bank sync confirmed is said nowhere as cushion money. Checking's balance is the one bank sync set on Dec 7, which already holds these. Banks and amounts are made up.",
+   "profiles": "// Made-up banks for the shared budget cases.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\", \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"] },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n}\n",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 60000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Northwind Savings",
+      "kind": "Savings",
+      "balance_cents": 100000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Fabrikam",
+      "kind": "Cushion",
+      "balance_cents": 200000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Savings transfer",
+      "amount_cents": -15000,
+      "days": "6",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-25"
+     }
+    ],
+    "checking_activity": [
+     {
+      "import_key": "checking|2026-12-04|ONLINE TRANSFER TO NORTHWIND SAVINGS|-20000|1",
+      "posted_on": "2026-12-04",
+      "description": "ONLINE TRANSFER TO NORTHWIND SAVINGS",
+      "cents": -20000
+     }
+    ],
+    "brokerage_deposits": [],
+    "items": [],
+    "preferences": {
+     "monthly_budget_cents": "100000",
+     "bank_transfers": "{\"through\":\"2026-12-07\",\"rows\":[{\"id\":\"txn_madeup_13\",\"on\":\"2026-12-03\",\"cents\":10000,\"description\":\"FABRIKAM INV 7788\",\"told\":true},{\"id\":\"txn_madeup_11\",\"on\":\"2026-12-05\",\"cents\":20000,\"description\":\"ONLINE TRANSFER TO NORTHWIND SAVINGS\",\"told\":false},{\"id\":\"txn_madeup_12\",\"on\":\"2026-12-06\",\"cents\":15000,\"description\":\"Online Transfer To Northwind Savings\",\"told\":false},{\"id\":\"txn_madeup_14\",\"on\":\"2026-12-07\",\"cents\":-5000,\"description\":\"ONLINE TRANSFER FROM NORTHWIND SAVINGS\",\"told\":false}]}"
+    }
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 4166,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 7)",
+        "$600.00",
+        false,
+        "Northwind Bank checking is at $600.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Jan 6",
+        "$450.00",
+        false,
+        "Checking dips to $450.00 on Jan 6, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$450.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Fabrikam (as of Nov 30)",
+        "$2,100.00",
+        false,
+        "Cushion is -$1,600.00 short of $500.00."
+       ],
+       [
+        "$500.00 cushion goal",
+        "Met",
+        false,
+        null
+       ],
+       [
+        "Past $600.00, ready to invest",
+        "$1,500.00",
+        true,
+        "Cushion has $1,500.00 more than $600.00, ready to invest when you're ready."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$4,000.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$4,000.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Savings transfer, Jan 6 (last one, Dec 6: confirmed)",
+        "-$150.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": [
+       [
+        "Savings transfer, Dec 6: Confirmed. Seen in bank sync Dec 6.",
+        "$150.00",
+        false,
+        null
+       ],
+       [
+        "Checked against checking exports through Dec 4 and bank sync through Dec 7.",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "attention": [
+     "Cushion has $1,500.00 more than $600.00, ready to invest when you're ready."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      60000
+     ],
+     [
+      "Northwind Savings",
+      "Savings",
+      130000
+     ],
+     [
+      "Fabrikam",
+      "Cushion",
+      210000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Savings transfer"
+    ],
+    "bills_line": "Savings transfer: $150.00 on the 6th of each month, next Jan 6",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
+   }
   }
  ]
 }

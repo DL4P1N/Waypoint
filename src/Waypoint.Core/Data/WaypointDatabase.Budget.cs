@@ -466,8 +466,10 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// Money moved from checking to savings after one day, through another, less what came back, from checking's export.
-    /// It's the same row checking counts, the other way round, so the move leaves net worth where it was.
+    /// Money moved from checking to savings after one day, through another, less what came back: rows that read as
+    /// savings in checking's export, and in what bank sync saw move between checking and savings. It's the same money
+    /// checking counts, the other way round, so the move leaves net worth where it was. The same transfer in both counts
+    /// once (<see cref="TransferCheck.SavingsMoved"/>).
     /// </summary>
     private long SavingsActivity(DateOnly after, DateOnly through)
     {
@@ -477,21 +479,36 @@ public sealed partial class WaypointDatabase
             return 0;
         }
 
+        // Rows from a little before the balance day too, so a bank sync row that's one of theirs isn't counted again.
+        var from = after.AddDays(-TransferCheck.SameMoneyDays);
         using var lease = Connect(out var connection);
-        using var command = connection.CreateCommand();
-        var anyDescriptor = string.Join(" OR ", descriptors.Select((_, i) => $"instr(upper(description), upper($text{i})) > 0"));
-        command.CommandText = $"""
-            SELECT COALESCE(SUM(-cents), 0) FROM checking_activity
-            WHERE posted_on > $after AND posted_on <= $through AND ({anyDescriptor}) AND import_key NOT LIKE 'alert|%' AND import_key NOT LIKE 'typed|%'
-            """;
-        command.Parameters.AddWithValue("$after", after.ToString("O", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$through", through.ToString("O", CultureInfo.InvariantCulture));
-        for (var i = 0; i < descriptors.Count; i++)
+        var sightings = new List<TransferSighting>();
+        using (var command = connection.CreateCommand())
         {
-            command.Parameters.AddWithValue($"$text{i}", descriptors[i]);
+            var anyDescriptor = string.Join(" OR ", descriptors.Select((_, i) => $"instr(upper(description), upper($text{i})) > 0"));
+            command.CommandText = $"""
+                SELECT posted_on, -cents, description FROM checking_activity
+                WHERE posted_on >= $from AND posted_on <= $through AND ({anyDescriptor}) AND import_key NOT LIKE 'alert|%' AND import_key NOT LIKE 'typed|%'
+                ORDER BY posted_on
+                """;
+            command.Parameters.AddWithValue("$from", from.ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$through", through.ToString("O", CultureInfo.InvariantCulture));
+            for (var i = 0; i < descriptors.Count; i++)
+            {
+                command.Parameters.AddWithValue($"$text{i}", descriptors[i]);
+            }
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                sightings.Add(new TransferSighting(DateOnly.Parse(reader.GetString(0), CultureInfo.InvariantCulture), reader.GetInt64(1), reader.GetString(2), false));
+            }
         }
 
-        return (long)command.ExecuteScalar()!;
+        sightings.AddRange(BankTransfers.Parse(ReadPreference(connection, BankTransfers.PreferenceKey)).Rows
+            .Where(row => row.On >= from && row.On <= through && CheckingImport.IsSavingsTransfer(row.Description))
+            .Select(row => new TransferSighting(row.On, row.Cents, row.Description, false, row.Id)));
+        return TransferCheck.SavingsMoved(after, sightings);
     }
 
     /// <summary>Checking and card balances last set more than a week ago, in one line, or null.</summary>
@@ -593,7 +610,26 @@ public sealed partial class WaypointDatabase
         return CushionActivity(connection, after, through);
     }
 
-    private static long CushionActivity(SqliteConnection connection, DateOnly after, DateOnly through)
+    /// <summary>
+    /// The bank sync rows that raise the cushion today, by Teller's id: none without a cushion account, and none from
+    /// before its balance was set.
+    /// </summary>
+    private IReadOnlySet<string> CushionBankSyncIds(DateOnly today)
+    {
+        if (GetBudgetAccounts().FirstOrDefault(account => account.Kind == AccountKind.Cushion) is not { } cushion)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        using var lease = Connect(out var connection);
+        return CushionCounted(connection, cushion.UpdatedOn, today).Select(sighting => sighting.BankSyncId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static long CushionActivity(SqliteConnection connection, DateOnly after, DateOnly through) =>
+        CushionCounted(connection, after, through).Sum(sighting => sighting.Cents);
+
+    /// <summary>The rows <see cref="CushionActivity(DateOnly, DateOnly)"/> adds to the cushion.</summary>
+    private static IReadOnlyList<TransferSighting> CushionCounted(SqliteConnection connection, DateOnly after, DateOnly through)
     {
         var rowsFrom = after.AddDays(-2 * CushionMatchDays);
         var sightings = new List<TransferSighting>();
@@ -617,7 +653,7 @@ public sealed partial class WaypointDatabase
 
         // Teller writes its own wording, so bank sync rows match the brokerage ignoring case, as an import does.
         sightings.AddRange(BankTransfers.Parse(ReadPreference(connection, BankTransfers.PreferenceKey)).Rows
-            .Where(row => row.On > rowsFrom && row.On <= through && CheckingImport.IsBrokerageDeposit(row.Description))
+            .Where(row => row.Cents > 0 && row.On > rowsFrom && row.On <= through && CheckingImport.IsBrokerageDeposit(row.Description))
             .Select(row => new TransferSighting(row.On, row.Cents, row.Description, false, row.Id)));
 
         using (var command = connection.CreateCommand())
@@ -632,7 +668,7 @@ public sealed partial class WaypointDatabase
             }
         }
 
-        return TransferCheck.CushionMoved(after, sightings);
+        return TransferCheck.CushionCounted(after, sightings);
     }
 
     /// <summary>Teaches which category a merchant belongs to, by text found in its name.</summary>

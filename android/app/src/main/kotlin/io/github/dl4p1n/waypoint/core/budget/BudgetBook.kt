@@ -211,20 +211,32 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
   }
 
   /**
-   * Money moved from checking to savings after one day, through another, less what came back, from checking's export
-   * (SavingsActivity). It's the same row checking counts, the other way round, so the move leaves net worth where it was.
-   * The wording is matched ignoring case as SQLite's upper() does, which only folds A to Z.
+   * Money moved from checking to savings after one day, through another, less what came back (SavingsActivity): rows
+   * that read as savings in checking's export, and in what bank sync on the PC saw move between checking and savings.
+   * It's the same money checking counts, the other way round, so the move leaves net worth where it was. The same
+   * transfer in both counts once ([TransferCheck.savingsMoved]). The wording is matched ignoring case as SQLite's upper()
+   * does, which only folds A to Z.
    */
   private fun savingsActivity(after: LocalDate, through: LocalDate): Long {
     val descriptors = BankProfiles.current.savingsDescriptors.filter { it.trim().isNotEmpty() }.map(::asciiUpper)
     if (descriptors.isEmpty()) return 0
-    return data.checkingActivity.sumOf { row ->
-      val day = BudgetText.date(row.postedOn)
+    // Rows from a little before the balance day too, so a bank sync row that's one of theirs isn't counted again.
+    val from = after.minusDays(TransferCheck.SAME_MONEY_DAYS.toLong())
+    val exported = data.checkingActivity.mapNotNull { row ->
+      val day = BudgetText.date(row.postedOn) ?: return@mapNotNull null
       val description = asciiUpper(row.description)
-      if (day != null && day > after && day <= through && descriptors.any { description.contains(it) } &&
+      if (day >= from && day <= through && descriptors.any { description.contains(it) } &&
         !row.importKey.startsWith("alert|", ignoreCase = true) && !row.importKey.startsWith("typed|", ignoreCase = true)
-      ) -row.cents else 0L
+      ) {
+        row.id to TransferSighting(day, -row.cents, row.description, false)
+      } else {
+        null
+      }
+    }.sortedWith(compareBy<Pair<Long, TransferSighting>> { it.second.date }.thenBy { it.first }).map { it.second }
+    val synced = bankTransfers().sightings.filter { row ->
+      row.date >= from && row.date <= through && descriptors.any { asciiUpper(row.description).contains(it) }
     }
+    return TransferCheck.savingsMoved(after, exported + synced)
   }
 
   /**
@@ -247,7 +259,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
     }.sortedWith(compareBy<Pair<Long, TransferSighting>> { it.second.date }.thenBy { it.first }).map { it.second }
 
     val synced = bankTransfers().sightings.filter { row ->
-      row.date > rowsFrom && row.date <= through && descriptors.any { row.description.contains(it, ignoreCase = true) }
+      row.cents > 0 && row.date > rowsFrom && row.date <= through && descriptors.any { row.description.contains(it, ignoreCase = true) }
     }
 
     val emailsFrom = after.minusDays(3L * CUSHION_MATCH_DAYS)
@@ -590,7 +602,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: ZoneId
       val day = BudgetText.date(row.receivedOn) ?: return@mapNotNull null
       if (day >= from) TransferSighting(day, row.cents, "${TransferCheck.brokerageName} deposit", true) else null
     }
-    return exported + emails + bankTransfers().sightings.filter { it.date >= from }
+    return exported + emails + bankTransfers().sightings.filter { it.date >= from && it.cents > 0 }
   }
 
   /** The last day an imported checking export covers, or null if none was ever imported. */

@@ -4,8 +4,9 @@ using System.Text.Json.Nodes;
 namespace Waypoint.Core.Budget;
 
 /// <summary>
-/// Money bank sync saw leave checking that isn't spending or a card payment, posted, by Teller's transaction id.
-/// Cents is positive. Told is set once its transfer's "Added to your cushion" alert has gone out.
+/// Money bank sync saw leave checking that isn't spending or a card payment, posted, by Teller's transaction id, with
+/// positive cents, and money it saw come back from savings, with negative cents. Told is set once its transfer's
+/// "Added to your cushion" alert has gone out.
 /// </summary>
 public sealed record BankTransferRow(string Id, DateOnly On, long Cents, string Description, bool Told = false);
 
@@ -97,9 +98,9 @@ public sealed record BankTransfers(DateOnly? Through, IReadOnlyList<BankTransfer
         return new BankTransfers(last, rows.Values.Where(row => row.On >= from).ToList());
     }
 
-    /// <summary>The rows as sightings for the transfer check, from a day on.</summary>
+    /// <summary>The rows of money out as sightings for the transfer check, from a day on.</summary>
     public IEnumerable<TransferSighting> Sightings(DateOnly from) =>
-        Rows.Where(row => row.On >= from).Select(row => new TransferSighting(row.On, row.Cents, row.Description, false, row.Id));
+        Rows.Where(row => row.On >= from && row.Cents > 0).Select(row => new TransferSighting(row.On, row.Cents, row.Description, false, row.Id));
 
     private static DateOnly? Date(JsonNode? node) =>
         node?.GetValue<string>() is { } text && DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;

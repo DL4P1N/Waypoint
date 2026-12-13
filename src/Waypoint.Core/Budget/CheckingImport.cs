@@ -26,6 +26,10 @@ public static class CheckingImport
     public static bool IsBrokerageDeposit(string description) =>
         BankProfiles.Current.Brokerage.CheckingDescriptors.Any(text => description.Contains(text, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Whether a checking row is money moved to or from savings, case ignored as the savings balance reads it.</summary>
+    public static bool IsSavingsTransfer(string description) =>
+        BankProfiles.Current.Checking.SavingsDescriptors.Any(text => text.Trim().Length > 0 && description.Contains(text, StringComparison.OrdinalIgnoreCase));
+
     public static bool IsChecking(string csv)
     {
         var first = csv.Split('\n')[0];

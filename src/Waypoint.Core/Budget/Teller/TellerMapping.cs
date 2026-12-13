@@ -7,7 +7,10 @@ namespace Waypoint.Core.Budget.Teller;
 /// <param name="Purchases">Spending, pending or posted. A refund is a purchase with a negative amount, as in a card export.</param>
 /// <param name="CardPayments">Posted card payments, by the card they paid: the card itself, or the card a checking row paid.</param>
 /// <param name="AppMoney">Posted money that came into checking from the payment app, to ask what it was.</param>
-/// <param name="Transfers">Other posted money out of checking, for matching scheduled transfers to savings or the brokerage.</param>
+/// <param name="Transfers">
+/// Other posted money out of checking, for matching scheduled transfers to savings or the brokerage, and posted money
+/// back from savings with negative cents.
+/// </param>
 public sealed record TellerMapped(
     IReadOnlyList<BankRow> Purchases,
     IReadOnlyList<(string Card, string Id, ImportedTransaction Payment)> CardPayments,
@@ -138,6 +141,10 @@ public static partial class TellerMapping
                     appMoney.Add(new PaymentAppRepayment(WaypointDatabase.BankSyncMoneyPrefix + transaction.Id, BankProfiles.Current.PaymentApp.Name, cents, null, transaction.Date));
                     break;
                 case AccountKind.Checking when cents < 0 && !transaction.Pending:
+                    transfers.Add(new BankTransferRow(transaction.Id, transaction.Date, -cents, transaction.Description));
+                    break;
+                case AccountKind.Checking when cents > 0 && !transaction.Pending && CheckingImport.IsSavingsTransfer(transaction.Description):
+                    // Money back from savings, kept with negative cents so the savings balance comes down as an export's row brings it.
                     transfers.Add(new BankTransferRow(transaction.Id, transaction.Date, -cents, transaction.Description));
                     break;
             }

@@ -154,10 +154,14 @@ public static partial class TransferCheck
     /// <see cref="CushionMatchDays"/> days, nearest first, and that row isn't counted. Rows are taken by date, export
     /// rows before bank sync rows on the same day, and each email is taken in the order given.
     /// </summary>
-    public static long CushionMoved(DateOnly after, IReadOnlyList<TransferSighting> sightings)
+    public static long CushionMoved(DateOnly after, IReadOnlyList<TransferSighting> sightings) =>
+        CushionCounted(after, sightings).Sum(sighting => sighting.Cents);
+
+    /// <summary>The rows <see cref="CushionMoved"/> adds to the cushion, in the order it takes them.</summary>
+    public static IReadOnlyList<TransferSighting> CushionCounted(DateOnly after, IReadOnlyList<TransferSighting> sightings)
     {
         var emails = sightings.Where(sighting => sighting.FromEmail).ToList();
-        var total = 0L;
+        var counted = new List<TransferSighting>();
         foreach (var row in Join(sightings).Where(sighting => !sighting.FromEmail).OrderBy(sighting => sighting.Date).ThenBy(sighting => sighting.FromBankSync))
         {
             var email = emails
@@ -170,12 +174,21 @@ public static partial class TransferCheck
             }
             else if (row.Date > after)
             {
-                total += row.Cents;
+                counted.Add(row);
             }
         }
 
-        return total;
+        return counted;
     }
+
+    /// <summary>
+    /// Money moved to savings after the day its balance was set (<paramref name="after"/>), less what came back, from
+    /// sightings that already read as savings: checking export rows and rows bank sync saw, cents positive into savings
+    /// and negative back out. A bank sync row that's the same money as an export row is dropped first
+    /// (<see cref="Join"/>). No deposit email ever told of savings, so none stands in here.
+    /// </summary>
+    public static long SavingsMoved(DateOnly after, IReadOnlyList<TransferSighting> sightings) =>
+        Join(sightings).Where(sighting => !sighting.FromEmail && sighting.Date > after).Sum(sighting => sighting.Cents);
 
     /// <summary>The alert for a transfer bank sync confirmed, as the brokerage deposit email's alert used to read.</summary>
     public static (string Title, string Text) Alert(TransferStatus status) =>

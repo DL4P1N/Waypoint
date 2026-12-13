@@ -74,7 +74,9 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Transfers bank sync has just confirmed and that haven't been announced: ones it saw leave checking in the last
-    /// few days, not ones a checking export already showed. Each is marked told, so it's returned once.
+    /// few days, not ones a checking export already showed, and only ones that raise the cushion, as the brokerage's
+    /// deposit emails were the only ones that ever said so. A confirmed transfer to savings says nothing. Each is marked
+    /// told, so it's returned once.
     /// </summary>
     public IReadOnlyList<TransferStatus> TakeTransferAlerts(DateOnly today)
     {
@@ -82,10 +84,12 @@ public sealed partial class WaypointDatabase
         {
             var kept = GetBankTransfers();
             var told = kept.Rows.Where(row => row.Told).Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+            var cushion = CushionBankSyncIds(today);
             var alerts = GetTransferStatuses(today)
                 .Where(status => status.State == TransferState.Confirmed
                     && status.Seen is { BankSyncId: { } id } seen
                     && !told.Contains(id)
+                    && cushion.Contains(id)
                     && seen.Date >= today.AddDays(-TransferCheck.AlertDays))
                 .ToList();
             if (alerts.Count > 0)
