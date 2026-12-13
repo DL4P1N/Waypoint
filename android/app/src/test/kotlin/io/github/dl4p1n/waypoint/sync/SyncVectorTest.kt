@@ -24,8 +24,6 @@ object SyncVectorRunner {
   fun run(vector: SyncVectorCase): Unit =
     when (vector.set) {
       "wire" -> WireVectors.run(vector)
-      "crypto" -> CryptoVectors.run(vector)
-      "qr" -> QrVectors.run(vector)
       "session" -> SessionVectors.run(vector)
       else -> throw NotImplementedError("Not built yet: sync/${vector.file} ${vector.id} (${vector.name}). ${task(vector.set)} builds what it checks.")
     }
@@ -50,6 +48,6 @@ class SyncVectorTest(private val set: String, private val file: String, private 
       (SyncFiles.sets.keys - SHARED).flatMap { set -> SyncFiles.cases(set).map { arrayOf(set, it.file, it.id) } }
 
     /** The sets the shared module runs (shared/src/commonTest), on the JVM and the iPhone simulator. */
-    private val SHARED = setOf("hlc", "merge")
+    private val SHARED = setOf("hlc", "merge", "crypto", "qr")
   }
 }

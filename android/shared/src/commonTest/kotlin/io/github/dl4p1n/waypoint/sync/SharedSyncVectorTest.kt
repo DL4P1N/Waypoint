@@ -6,9 +6,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The sync vectors for the pure model (docs/sync-design.md 7): the hybrid clock and the merge rules, every case in
- * sync/vectors/hlc and sync/vectors/merge. Both are built, so they always run; -PsyncVectors makes no difference here.
- * The app's SyncVectorTest runs the wire, crypto, qr and session sets on the phone's own code.
+ * The sync vectors for the shared code (docs/sync-design.md 7): the hybrid clock, the merge rules, pairing's crypto
+ * and the pairing QR and typed code: every case in sync/vectors/hlc, merge, crypto.json and qr.json. All are built, so
+ * they always run; -PsyncVectors makes no difference here. The app's SyncVectorTest runs the wire and session sets on
+ * the phone's own database and network code.
  */
 class SharedSyncVectorTest {
   private fun runSet(set: String, run: (SyncVectorCase) -> Unit) {
@@ -23,4 +24,10 @@ class SharedSyncVectorTest {
 
   @Test
   fun every_merge_vector_matches() = runSet("merge", MergeVectors::run)
+
+  @Test
+  fun every_crypto_vector_matches() = runSet("crypto", CryptoVectors::run)
+
+  @Test
+  fun every_qr_vector_matches() = runSet("qr", QrVectors::run)
 }

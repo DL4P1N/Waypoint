@@ -1,9 +1,5 @@
 package io.github.dl4p1n.waypoint.sync
 
-import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 
 /**
  * What the PC's pairing QR says (docs/sync-design.md 2.3): the group, the PC's device id and name, its certificate's
@@ -84,33 +80,30 @@ object PairCode {
 
   /** UTF-8, with only A-Z a-z 0-9 - . _ ~ left as they are, and %XX in upper case for the rest. */
   fun percentEncode(text: String): String = buildString {
-    for (b in text.toByteArray(Charsets.UTF_8)) {
+    for (b in text.encodeToByteArray()) {
       val c = b.toInt() and 0xff
-      if (c.toChar().isLetterOrDigit() && c < 128 || c.toChar() in "-._~") append(c.toChar()) else append("%%%02X".format(c))
+      if (c.toChar().isLetterOrDigit() && c < 128 || c.toChar() in "-._~") append(c.toChar()) else append("%" + c.toString(16).uppercase().padStart(2, '0'))
     }
   }
 
   private fun percentDecode(text: String): String? {
-    val out = ByteArrayOutputStream()
+    val out = ArrayList<Byte>(text.length)
     var i = 0
     while (i < text.length) {
       val c = text[i]
       if (c == '%') {
         if (i + 2 >= text.length) return null
         val byte = text.substring(i + 1, i + 3).toIntOrNull(16) ?: return null
-        out.write(byte)
+        out += byte.toByte()
         i += 3
       } else {
         if (c.code > 127) return null
-        out.write(c.code)
+        out += c.code.toByte()
         i++
       }
     }
-    return try {
-      Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(out.toByteArray())).toString()
-    } catch (_: CharacterCodingException) {
-      null
-    }
+    // Strict UTF-8: a malformed sequence is no code at all, as Java's REPORT decoder had it.
+    return runCatching { out.toByteArray().decodeToString(throwOnInvalidSequence = true) }.getOrNull()
   }
 }
 
