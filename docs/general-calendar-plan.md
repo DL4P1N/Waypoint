@@ -22,7 +22,9 @@ Status (2026-12-12): calendar classes, work shifts, appointments and exams now s
 card on the PC (P4); plain events and deadlines don't, and a work shift never gets a leave alert. "Remind me before ▸"
 on a calendar row sets `remind_before` for the whole series on both apps, in place of the type's own reminders, with
 Undo. The phone shows the same event in two calendars once, names each calendar row's type on To do, and gives a
-matched class one leave alert. Left for later: nesting course filters under their calendar.
+matched class one leave alert. Each calendar is now a filter on To do and Week on both apps, in Settings order, with
+its course codes one step in under the first calendar that has them (2.4); they're worked out when read, so nothing
+new is stored or synced. Calendar events are under their calendar, no longer under Personal.
 
 Today Waypoint assumes its user is a student: a class schedule with term dates, one Canvas-style feed whose events are all treated as assignments, "Time to leave" for classes, a "School" color mark, and an AI sorter that is told it works for "a student". This plan makes the frame general:
 
