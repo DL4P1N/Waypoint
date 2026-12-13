@@ -9247,6 +9247,337 @@
     "default_wait_hours": 48,
     "searches": []
    }
+  },
+  {
+   "name": "bank_sync_moves_the_cushion",
+   "about": "Money bank sync on the PC saw leave checking moves the cushion the way a checking export row does, once. The Dec 4 export row and the Dec 5 bank sync row are the same cents within 2 days, so they count once. The Dec 3 bank sync row has an older Fabrikam deposit email for it, already added to the cushion, so it adds nothing. Bank sync wording is matched ignoring case, so the Dec 7 row counts. Rent isn't the brokerage, and the Nov 29 row is before the cushion's balance was set. Fabrikam: $2,000.00 + $100.00 + $25.00. Banks and amounts are made up.",
+   "profiles": "// Made-up banks for the shared budget cases.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\" },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n}\n",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 90000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Fabrikam",
+      "kind": "Cushion",
+      "balance_cents": 200000,
+      "updated_on": "2026-11-30",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Fabrikam deposit",
+      "amount_cents": -10000,
+      "days": "4",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-25"
+     }
+    ],
+    "checking_activity": [
+     {
+      "import_key": "checking|2026-12-04|FABRIKAM INV 1234|-10000|1",
+      "posted_on": "2026-12-04",
+      "description": "FABRIKAM INV 1234",
+      "cents": -10000
+     }
+    ],
+    "brokerage_deposits": [
+     {
+      "id": 1,
+      "received_on": "2026-12-06",
+      "cents": 7500
+     }
+    ],
+    "items": [],
+    "preferences": {
+     "monthly_budget_cents": "100000",
+     "bank_transfers": "{\"through\":\"2026-12-07\",\"rows\":[{\"id\":\"txn_madeup_5\",\"on\":\"2026-11-29\",\"cents\":6000,\"description\":\"FABRIKAM INV 0042\",\"told\":true},{\"id\":\"txn_madeup_2\",\"on\":\"2026-12-03\",\"cents\":7500,\"description\":\"Fabrikam Inv Transfer\",\"told\":false},{\"id\":\"txn_madeup_1\",\"on\":\"2026-12-05\",\"cents\":10000,\"description\":\"Fabrikam Inv 1234\",\"told\":false},{\"id\":\"txn_madeup_4\",\"on\":\"2026-12-06\",\"cents\":4000,\"description\":\"RENT ACME APTS\",\"told\":false},{\"id\":\"txn_madeup_3\",\"on\":\"2026-12-07\",\"cents\":2500,\"description\":\"fabrikam inv transfer\",\"told\":false}]}"
+    }
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 4166,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Nov 30)",
+        "$800.00",
+        false,
+        "Northwind Bank checking is at $800.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Jan 4",
+        "$700.00",
+        false,
+        "Checking dips to $700.00 on Jan 4, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$700.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Fabrikam (as of Nov 30)",
+        "$2,125.00",
+        false,
+        "Cushion is -$1,625.00 short of $500.00."
+       ],
+       [
+        "$500.00 cushion goal",
+        "Met",
+        false,
+        null
+       ],
+       [
+        "Past $600.00, ready to invest",
+        "$1,525.00",
+        true,
+        "Cushion has $1,525.00 more than $600.00, ready to invest when you're ready."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$2,925.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$2,925.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Fabrikam deposit, Jan 4 (last one, Dec 4: confirmed)",
+        "-$100.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": [
+       [
+        "Fabrikam deposit, Dec 4: Confirmed. Seen in the checking export Dec 4.",
+        "$100.00",
+        false,
+        null
+       ],
+       [
+        "Checked against checking exports through Dec 4, bank sync through Dec 7 and older Fabrikam deposit emails.",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "attention": [
+     "Cushion has $1,525.00 more than $600.00, ready to invest when you're ready."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      80000
+     ],
+     [
+      "Fabrikam",
+      "Cushion",
+      212500
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": "Checking last set 8 days ago",
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Fabrikam deposit"
+    ],
+    "bills_line": "Fabrikam deposit: $100.00 on the 4th of each month, next Jan 4",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
+   }
   }
  ]
 }

@@ -439,7 +439,8 @@ syncs too, one way:
   at the next sync. Nothing on the phone changes it, so it never goes back. It's never logged.
 - **The phone's Budget uses it as the PC does:** a purchase's source is its account's short name, the profiles'
   merchant names come first, checking rows that read as a savings descriptor move the first savings account,
-  rows that read as the brokerage's checking descriptor move the cushion unless a deposit email already did, and the
+  rows that read as the brokerage's checking descriptor move the cushion unless a deposit email already did (export
+  rows with their case, and the `bank_transfers` rows bank sync saw ignoring case, the same money in both once), and the
   brokerage's name counts in transfer names and is said in the transfer check. Until the PC has sent profiles, the
   phone uses none: accounts show their own names, no checking row moves savings or the cushion, and the brokerage is
   called "brokerage". `shared/budget/vectors.json` has cases with profiles and without, and

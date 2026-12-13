@@ -48,6 +48,9 @@ public static partial class TransferCheck
     /// <summary>A transfer bank sync confirms is announced only when it left checking this recently, so a first sync doesn't announce weeks of them.</summary>
     public const int AlertDays = LateDays;
 
+    /// <summary>A brokerage deposit email and the checking row for the same transfer land within this many days of each other.</summary>
+    public const int CushionMatchDays = 4;
+
     /// <summary>
     /// Each scheduled transfer that fell in the last few weeks, oldest first. AddedOn keeps one added today from
     /// reading as missed for dates before it existed. CheckingThrough is the last day a checking export covers.
@@ -141,6 +144,37 @@ public static partial class TransferCheck
         }
 
         return sightings.Where(sighting => !dropped.Contains(sighting)).ToList();
+    }
+
+    /// <summary>
+    /// Money moved to the cushion after the day its balance was set (<paramref name="after"/>), from sightings that
+    /// already read as the brokerage: checking export rows, rows bank sync saw leave checking, and older deposit emails.
+    /// A bank sync row that's the same money as an export row is dropped first (<see cref="Join"/>). Then each email,
+    /// whose money was added to the cushion when it came, stands in for one remaining row of the same cents within
+    /// <see cref="CushionMatchDays"/> days, nearest first, and that row isn't counted. Rows are taken by date, export
+    /// rows before bank sync rows on the same day, and each email is taken in the order given.
+    /// </summary>
+    public static long CushionMoved(DateOnly after, IReadOnlyList<TransferSighting> sightings)
+    {
+        var emails = sightings.Where(sighting => sighting.FromEmail).ToList();
+        var total = 0L;
+        foreach (var row in Join(sightings).Where(sighting => !sighting.FromEmail).OrderBy(sighting => sighting.Date).ThenBy(sighting => sighting.FromBankSync))
+        {
+            var email = emails
+                .Where(email => email.Cents == row.Cents && Math.Abs(email.Date.DayNumber - row.Date.DayNumber) <= CushionMatchDays)
+                .OrderBy(email => Math.Abs(email.Date.DayNumber - row.Date.DayNumber))
+                .FirstOrDefault();
+            if (email is not null)
+            {
+                emails.Remove(email);
+            }
+            else if (row.Date > after)
+            {
+                total += row.Cents;
+            }
+        }
+
+        return total;
     }
 
     /// <summary>The alert for a transfer bank sync confirmed, as the brokerage deposit email's alert used to read.</summary>

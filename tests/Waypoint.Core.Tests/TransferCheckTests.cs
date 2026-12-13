@@ -286,6 +286,42 @@ public sealed class TransferCheckTests : IDisposable
         Assert.Equal(Today, kept.Through);
     }
 
+    private static TransferSighting ToCushion(int day, long cents, string id) => new(new DateOnly(2026, 11, day), cents, "FABRIKAM INV TRANSFER", false, id);
+
+    private static TransferSighting Email(int day, long cents) => new(new DateOnly(2026, 11, day), cents, "Fabrikam deposit", true);
+
+    [Fact]
+    public void Money_bank_sync_saw_go_to_the_cushion_counts_after_the_balance_day_like_an_export_row()
+    {
+        var after = new DateOnly(2026, 11, 4);
+
+        Assert.Equal(12000, TransferCheck.CushionMoved(after, [ToCushion(5, 12000, "txn_a")]));
+        Assert.Equal(12000, TransferCheck.CushionMoved(after, [Checking(5, 12000, "FABRIKAM INV TRANSFER")]));
+        Assert.Equal(0, TransferCheck.CushionMoved(after, [ToCushion(4, 12000, "txn_a")]));
+        Assert.Equal(24000, TransferCheck.CushionMoved(after, [ToCushion(5, 12000, "txn_a"), ToCushion(12, 12000, "txn_b")]));
+    }
+
+    [Fact]
+    public void The_same_money_in_an_export_and_bank_sync_moves_the_cushion_once_by_the_two_day_rule()
+    {
+        var after = new DateOnly(2026, 11, 4);
+
+        Assert.Equal(12000, TransferCheck.CushionMoved(after, [Checking(5, 12000, "FABRIKAM INV TRANSFER"), ToCushion(7, 12000, "txn_a")]));
+        Assert.Equal(24000, TransferCheck.CushionMoved(after, [Checking(5, 12000, "FABRIKAM INV TRANSFER"), ToCushion(8, 12000, "txn_a")]));
+        Assert.Equal(24001, TransferCheck.CushionMoved(after, [Checking(5, 12000, "FABRIKAM INV TRANSFER"), ToCushion(5, 12001, "txn_a")]));
+    }
+
+    [Fact]
+    public void A_deposit_email_already_in_the_cushion_stands_in_for_one_row_from_either_source()
+    {
+        var after = new DateOnly(2026, 11, 4);
+
+        Assert.Equal(0, TransferCheck.CushionMoved(after, [ToCushion(5, 12000, "txn_a"), Email(8, 12000)]));
+        Assert.Equal(0, TransferCheck.CushionMoved(after, [Checking(5, 12000, "FABRIKAM INV TRANSFER"), ToCushion(6, 12000, "txn_a"), Email(8, 12000)]));
+        Assert.Equal(12000, TransferCheck.CushionMoved(after, [ToCushion(5, 12000, "txn_a"), ToCushion(6, 12000, "txn_b"), Email(8, 12000)]));
+        Assert.Equal(12000, TransferCheck.CushionMoved(after, [ToCushion(5, 12000, "txn_a"), Email(10, 12000)]));
+    }
+
     [Fact]
     public void A_transfer_the_export_doesnt_show_reads_as_not_seen_yet_rather_than_missed()
     {

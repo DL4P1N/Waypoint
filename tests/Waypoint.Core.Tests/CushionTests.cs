@@ -4,7 +4,7 @@ using Waypoint.Core.Data;
 
 namespace Waypoint.Core.Tests;
 
-/// <summary>Money moved to the cushion is seen in a checking export. It counts once.</summary>
+/// <summary>Money moved to the cushion is seen in a checking export or by bank sync. It counts once.</summary>
 public sealed class CushionTests : IDisposable
 {
     private static readonly DateOnly Set = new(2026, 11, 1);
@@ -63,5 +63,62 @@ public sealed class CushionTests : IDisposable
         _database.ImportChecking([new CheckingRow(Set.AddDays(4), "RENT PAYMENT", -12000, CheckingKind.Other)]);
 
         Assert.Equal((88000, 50000), (Checking(), Cushion()));
+    }
+
+    private static BankTransferRow Synced(string id, DateOnly on, long cents, string description = "FABRIKAM INV TRANSFER 261106") => new(id, on, cents, description);
+
+    [Fact]
+    public void A_transfer_bank_sync_saw_moves_money_to_the_cushion_like_an_export_row()
+    {
+        _database.RecordBankTransfers([Synced("txn_a", Set.AddDays(5), 12000)], Set.AddDays(6));
+
+        Assert.Equal(62000, Cushion());
+    }
+
+    [Fact]
+    public void Bank_sync_reading_the_same_rows_again_counts_them_once()
+    {
+        _database.RecordBankTransfers([Synced("txn_a", Set.AddDays(5), 12000)], Set.AddDays(6));
+        _database.RecordBankTransfers([Synced("txn_a", Set.AddDays(5), 12000), Synced("txn_b", Set.AddDays(12), 12000)], Set.AddDays(13));
+        _database.RecordBankTransfers([Synced("txn_a", Set.AddDays(5), 12000), Synced("txn_b", Set.AddDays(12), 12000)], Set.AddDays(13));
+
+        Assert.Equal(74000, Cushion());
+    }
+
+    [Fact]
+    public void The_same_transfer_in_a_checking_export_and_bank_sync_counts_once_whichever_came_first()
+    {
+        _database.RecordBankTransfers([Synced("txn_a", Set.AddDays(6), 12000, "Fabrikam Inv Transfer")], Set.AddDays(7));
+        _database.ImportChecking([Fabrikam(Set.AddDays(5), 12000)]);
+
+        Assert.Equal((88000, 62000), (Checking(), Cushion()));
+    }
+
+    [Fact]
+    public void A_deposit_email_already_in_the_cushion_keeps_bank_sync_from_counting_it_again()
+    {
+        _database.RecordBrokerageDeposit(12000, Set.AddDays(7));
+        _database.RecordBankTransfers([Synced("txn_a", Set.AddDays(5), 12000)], Set.AddDays(6));
+        var bankSyncOnly = Cushion();
+        _database.ImportChecking([Fabrikam(Set.AddDays(5), 12000)]);
+
+        Assert.Equal((50000, 50000), (bankSyncOnly, Cushion()));
+    }
+
+    [Fact]
+    public void Other_money_bank_sync_saw_leave_checking_is_not_taken_for_a_cushion_transfer()
+    {
+        _database.RecordBankTransfers([Synced("txn_a", Set.AddDays(5), 12000, "RENT PAYMENT ACME APTS"), Synced("txn_b", Set.AddDays(6), 5000, "ONLINE TRANSFER TO LUCERNE SAVINGS")], Set.AddDays(7));
+
+        Assert.Equal(50000, Cushion());
+    }
+
+    [Fact]
+    public void A_cushion_balance_read_straight_from_the_bank_already_holds_what_bank_sync_saw_leave_checking()
+    {
+        _database.RecordBankTransfers([Synced("txn_a", Set.AddDays(5), 12000)], Set.AddDays(6));
+        _database.SetBalanceFromBank("Cushion fund", AccountKind.Cushion, 62000, new DateTimeOffset(Set.AddDays(6).ToDateTime(new TimeOnly(9, 0))));
+
+        Assert.Equal(62000, Cushion());
     }
 }
