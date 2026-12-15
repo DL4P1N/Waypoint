@@ -2,6 +2,11 @@ package io.github.dl4p1n.waypoint.history
 
 import io.github.dl4p1n.waypoint.data.HistoryAction
 import io.github.dl4p1n.waypoint.data.HistoryEntity
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.ReminderEntity
+import io.github.dl4p1n.waypoint.data.extras.DoseTakenEntity
+import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
+import kotlin.test.assertNull
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.databaseTestPlace
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
@@ -63,6 +68,43 @@ class HistoryStoreTest {
     assertTrue(history.observe(HistoryFilter.All).first().isEmpty())
     history.undoDelete(deleted)
     assertEquals(listOf("Made up gone task"), history.observe(HistoryFilter.All).first().map { it.title })
+  }
+
+  @Test
+  fun a_doses_took_it_from_android_goes_back_as_it_was() = withStore { db, todo, history ->
+    // Android's Took it on a daily dose: the dose moved on to tomorrow, History kept today's date and reminder, and
+    // the day was recorded as taken. Made-up dose.
+    val dose = todo.insert(ItemEntity(kind = "Reminder", title = "Made-up vitamin", dueDate = "2026-12-09", dueTime = "08:00", recurrence = "Day/1/", dose = true))
+    db.reminders().insert(ReminderEntity(itemId = dose, remindAt = "2026-12-09T08:00:00", message = "Made-up vitamin"))
+    db.history()
+      .insert(
+        HistoryEntity(
+          happenedAt = "2026-12-08T08:05:00", action = HistoryAction.DONE, itemId = dose, kind = "Reminder", title = "Made-up vitamin",
+          dueDate = "2026-12-08", nextDueDate = "2026-12-09", reminders = "2026-12-08T08:00:00\tMade-up vitamin",
+        )
+      )
+    db.doses().insert(DoseTakenEntity(itemId = dose, dueOn = "2026-12-08", takenAt = "2026-12-08T08:05:00"))
+    val row = history.observe(HistoryFilter.All).first().single()
+    assertTrue(row.canReopen)
+
+    assertTrue(history.reopen(row))
+    val back = todo.find(dose)!!
+    assertEquals("2026-12-08", back.dueDate)
+    assertFalse(back.done)
+    assertNull(db.doses().on(dose, "2026-12-08"))
+    assertEquals(listOf("2026-12-08T08:00:00"), db.reminders().forItem(dose).map { it.remindAt })
+    assertEquals(listOf(HistoryAction.REOPENED), history.observe(HistoryFilter.Reopened).first().map { it.action })
+  }
+
+  @Test
+  fun the_view_is_kept_under_androids_key() {
+    val prefs = MemoryKeyValues()
+    assertEquals(HistoryFilter.All, HistoryView.read(prefs))
+    HistoryView.save(prefs, HistoryFilter.Canceled)
+    assertEquals("Canceled", prefs.getString("history_view"))
+    assertEquals(HistoryFilter.Canceled, HistoryView.read(prefs))
+    prefs.putString("history_view", "Something newer")
+    assertEquals(HistoryFilter.All, HistoryView.read(prefs))
   }
 
   private fun withStore(block: suspend (WaypointDatabase, TodoStore, HistoryStore) -> Unit) {
