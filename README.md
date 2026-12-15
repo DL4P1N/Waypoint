@@ -171,7 +171,7 @@ The side menu has To do, Notes, Budget, History, and Settings. Your lists are on
 
 | Shortcut | Does |
 | --- | --- |
-| Ctrl+1 to Ctrl+5 | Switch page: To do, Notes, Budget, History, Settings |
+| Ctrl+1 to Ctrl+6 | Switch page: Home, To do, Notes, Budget, History, Settings |
 | Ctrl+F | Search this page |
 | Ctrl+N | Add the page's usual kind straight away: a task on To do (a waiting-on item while **Waiting on** is open), an expense on Budget, a note on Notes. **+** still lists every kind. |
 | Ctrl+K | Find anywhere (in a note, Ctrl+K is the link box) |

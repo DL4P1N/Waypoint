@@ -68,6 +68,15 @@ import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import io.github.dl4p1n.waypoint.composeapp.ui.calmItem
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
+import io.github.dl4p1n.waypoint.composeapp.ui.MenuOptionLine
+import io.github.dl4p1n.waypoint.composeapp.ui.Rule
+import io.github.dl4p1n.waypoint.composeapp.waiting.followUpOptions
+import io.github.dl4p1n.waypoint.composeapp.waiting.StillWaitingMenu
+import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingForm
+import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
+import io.github.dl4p1n.waypoint.composeapp.waiting.rememberCopyFollowUp
+import io.github.dl4p1n.waypoint.waiting.Waiting
+import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.data.dueAt
@@ -92,12 +101,24 @@ import kotlinx.datetime.LocalTime
  * box at the bottom. A row is its done box, its title with the detail line, when it is on the right, and the ⋯ for
  * Rename and Delete; due today or overdue gets a red bar, an exam coming up a white one. The logic is the shared
  * TodoModel.
+ *
+ * With [waiting], the ⋯ also has Android's Waiting on lines: Waiting on someone... for an open task or deadline, and
+ * for one that's waiting, Copy follow-up draft, Still waiting and Not waiting anymore; a waiting row says who it's
+ * waiting on and until when.
  */
 @Composable
-fun TodoScreen(model: TodoModel, topBar: PageBar) {
+fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null) {
   val state by model.state.collectAsState()
+  val waitState = waiting?.state?.collectAsState()?.value
+  val waits = waitState?.byItem.orEmpty()
   var menuFor by remember { mutableStateOf<ItemEntity?>(null) }
   var renaming by remember { mutableStateOf<ItemEntity?>(null) }
+  var waitFormFor by remember { mutableStateOf<ItemEntity?>(null) }
+  var stillFor by remember { mutableStateOf<Waiting?>(null) }
+  val copy = waiting?.let { rememberCopyFollowUp(it) }
+  // One bar at a time: the newest news, To do's or Waiting on's, closes the other.
+  LaunchedEffect(waitState?.bar) { if (waitState?.bar != null) model.closeBar() }
+  LaunchedEffect(state.bar) { if (state.bar != null) waiting?.closeBar() }
   val colors = WaypointTheme.colors
   val now by produceState(localNow()) {
     while (true) {
@@ -115,9 +136,11 @@ fun TodoScreen(model: TodoModel, topBar: PageBar) {
         if (state.isEmpty) item(key = "empty") { EmptyLine(TodoWords.EMPTY, calmItem().padding(top = 16.dp)) }
         state.groups.forEachIndexed { index, group ->
           val toggle: (@Composable RowScope.() -> Unit)? = if (index == 0) ({ HideDone(state, model::setHideDone) }) else null
-          groupItems(group, state.today, toggle, onToggle = model::toggleDone, onMenu = { menuFor = it })
+          groupItems(group, state.today, toggle, waits, onToggle = model::toggleDone, onMenu = { menuFor = it })
         }
       }
+      // Waiting on's own bar, after a change from the ⋯.
+      Appearing(waitState?.bar?.takeIf { state.bar == null }) { bar -> UndoBar(bar.text, showUndo = false, onUndo = {}, onClose = { waiting?.closeBar() }) }
       Appearing(state.bar) { bar -> UndoBar(bar.text, showUndo = bar.undo != null, onUndo = model::undo, onClose = model::closeBar) }
       CaptureBar(TodoWords.CAPTURE_HINT, onAdd = model::add, description = "Add to To do", multiLine = true)
     }
@@ -125,6 +148,31 @@ fun TodoScreen(model: TodoModel, topBar: PageBar) {
     menuFor?.let { item ->
       RowMenu(
         item,
+        waits =
+          if (waiting != null) {
+            { close ->
+              WaitLines(
+                item,
+                waits[item.id],
+                waiting,
+                onCopy = { wait ->
+                  close()
+                  copy?.invoke(wait)
+                },
+                onStill = { wait ->
+                  close()
+                  stillFor = wait
+                },
+                onForm = {
+                  close()
+                  waitFormFor = item
+                },
+                onStopped = close,
+              )
+            }
+          } else {
+            null
+          },
         onRename = {
           menuFor = null
           renaming = item
@@ -145,6 +193,10 @@ fun TodoScreen(model: TodoModel, topBar: PageBar) {
         },
         onClose = { renaming = null },
       )
+    }
+    if (waiting != null) {
+      WaitingForm(waitFormFor, waiting, onClose = { waitFormFor = null })
+      StillWaitingMenu(stillFor, waiting, onClose = { stillFor = null })
     }
   }
 }
@@ -184,6 +236,7 @@ private fun LazyListScope.groupItems(
   group: TodoGroup,
   today: LocalDate?,
   trailing: (@Composable RowScope.() -> Unit)?,
+  waits: Map<Long, Waiting>,
   onToggle: (ItemEntity) -> Unit,
   onMenu: (ItemEntity) -> Unit,
 ) {
@@ -191,10 +244,10 @@ private fun LazyListScope.groupItems(
   item(key = "group-${group.label}") { Box(calmItem()) { GroupHeading(group.label, trailing) } }
   if (group.showsScheduledHeading) item(key = "scheduled-${group.label}") { Box(calmItem()) { SubHeading(TodoWords.SCHEDULED) } }
   group.scheduled.forEachIndexed { at, row ->
-    item(key = row.id) { ItemRow(row, today, overdue, last = at == group.scheduled.lastIndex, onToggle, onMenu, calmItem()) }
+    item(key = row.id) { ItemRow(row, today, overdue, last = at == group.scheduled.lastIndex, waits[row.id], onToggle, onMenu, calmItem()) }
   }
   if (group.showsTodoHeading) item(key = "todo-${group.label}") { Box(calmItem()) { SubHeading(TodoWords.TO_DO) } }
-  group.todo.forEachIndexed { at, row -> item(key = row.id) { ItemRow(row, today, overdue, last = at == group.todo.lastIndex, onToggle, onMenu, calmItem()) } }
+  group.todo.forEachIndexed { at, row -> item(key = row.id) { ItemRow(row, today, overdue, last = at == group.todo.lastIndex, waits[row.id], onToggle, onMenu, calmItem()) } }
 }
 
 /** The bar a row gets: red when it's due today (as Android's Urgent) or overdue, white for an exam soon, else none. */
@@ -233,6 +286,7 @@ private fun ItemRow(
   today: LocalDate?,
   overdue: Boolean,
   last: Boolean,
+  wait: Waiting?,
   onToggle: (ItemEntity) -> Unit,
   onMenu: (ItemEntity) -> Unit,
   modifier: Modifier = Modifier,
@@ -255,7 +309,8 @@ private fun ItemRow(
     }
     TitleAndDetail(
       item.title,
-      detailLine(item),
+      // As on Android, the wait comes after the rest: "Waiting on Prof. Quill until Thu, Nov 12".
+      listOfNotNull(detailLine(item).ifEmpty { null }, WaitingOn.detail(wait)).joinToString("  ·  "),
       Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp),
       titleStyle = WaypointTheme.type.bodyLarge.copy(fontWeight = if (mark != null) FontWeight.SemiBold else FontWeight.Normal),
       titleColor = if (item.done) colors.finished else colors.text,
@@ -266,14 +321,25 @@ private fun ItemRow(
   }
 }
 
-/** The row's ⋯: a sheet at the bottom with what can be done to it here. */
+/**
+ * The row's ⋯: a sheet at the bottom with what can be done to it here, in Android's order: Rename, then [waits]
+ * (Waiting on's lines, when there are any), then Delete set apart.
+ */
 @Composable
-private fun RowMenu(item: ItemEntity, onRename: () -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
+private fun RowMenu(
+  item: ItemEntity,
+  waits: (@Composable (close: () -> Unit) -> Unit)? = null,
+  onRename: () -> Unit,
+  onDelete: () -> Unit,
+  onClose: () -> Unit,
+) {
   val colors = WaypointTheme.colors
   Box(Modifier.fillMaxSize().background(colors.scrim).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
     Column(Modifier.fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(vertical = 8.dp)) {
       Words(item.title, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp), color = colors.secondaryText)
       MenuLine("Rename", onRename)
+      waits?.invoke(onClose)
+      Rule(Modifier.padding(vertical = 4.dp))
       MenuLine("Delete", onDelete)
       MenuLine("Cancel", onClose)
       Spacer(Modifier.height(8.dp))
@@ -300,6 +366,33 @@ private fun RenameSheet(item: ItemEntity, onSave: (String) -> Unit, onClose: () 
         FlatButton("Save", { onSave(field.text) }, main = true)
       }
     }
+  }
+}
+
+/**
+ * Waiting on's part of the ⋯, as Android's: for a top item that's waiting, Copy follow-up draft, Still waiting and
+ * Not waiting anymore; for an open task or deadline that isn't, Waiting on someone....
+ */
+@Composable
+private fun WaitLines(
+  item: ItemEntity,
+  wait: Waiting?,
+  model: WaitingModel,
+  onCopy: (Waiting) -> Unit,
+  onStill: (Waiting) -> Unit,
+  onForm: () -> Unit,
+  onStopped: () -> Unit,
+) {
+  when {
+    wait != null && item.parentItemId == null ->
+      followUpOptions(wait, model, onCopy = { onCopy(wait) }, onStill = { onStill(wait) }).forEach { option ->
+        MenuOptionLine(option) {
+          // Copy and Still waiting close the menu themselves; Not waiting anymore closes it here.
+          option.onClick()
+          if (option.text == WaitingOn.NOT_WAITING) onStopped()
+        }
+      }
+    wait == null && WaitingOn.canWait(item) -> MenuLine(WaitingOn.WAITING_ON_SOMEONE, onForm)
   }
 }
 

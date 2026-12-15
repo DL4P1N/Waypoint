@@ -1,0 +1,115 @@
+package io.github.dl4p1n.waypoint.budget
+
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.databaseTestPlace
+import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
+import io.github.dl4p1n.waypoint.find.FindStore
+import io.github.dl4p1n.waypoint.find.FoundPage
+import io.github.dl4p1n.waypoint.find.FoundTarget
+import io.github.dl4p1n.waypoint.lists.ListsStore
+import io.github.dl4p1n.waypoint.testing.RepoFiles
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+
+/**
+ * The Budget page's shared reads and writes on the database as the iPhone opens it, on the iPhone simulator and the
+ * JVM: what BudgetOps says to write lands in the budget tables as the Android app's BudgetRepository leaves it. All
+ * the data is made up.
+ */
+class BudgetStoreTest {
+  // A Tuesday.
+  private val now = LocalDateTime(2026, 12, 8, 9, 30, 0)
+  private val zone = TimeZone.of("America/Denver")
+
+  @Test
+  fun a_purchase_added_shows_on_the_page_and_can_be_taken_back() = withStore { db, store ->
+    assertEquals("Added Groceries with \$400.00 a month", store.change { addCategory("Groceries", 40000, BudgetPeriod.Month) }!!.text)
+    val reply = store.change { addExpense("Made up market", 1250, "Groceries", now.date) }!!
+    assertEquals("Added \$12.50 for Made up market", reply.text)
+    val id = assertNotNull(reply.itemId)
+
+    val row = db.budget().allExpenses().single()
+    assertEquals("Made up market", row.title)
+    assertEquals("2026-12-08", row.dueDate)
+    assertEquals(1250L, row.amountCents)
+    assertEquals("Groceries", row.category)
+    assertEquals("2026-12-08T09:30:00", row.createdAt)
+
+    val page = store.observePage(LocalDate(2026, 12, 1)).first()
+    val groceries = page.month.single { it.name == "Groceries" }
+    assertEquals(1250L, groceries.monthCents)
+    assertEquals(listOf("Made up market"), groceries.rows.map { it.title })
+    assertEquals(PurchasePlace(LocalDate(2026, 12, 1), "Groceries"), store.place(id))
+
+    assertEquals("Took it back off the budget", store.change { takeBack(id) }!!.text)
+    assertTrue(db.budget().allExpenses().single().canceled)
+    assertNull(store.place(id))
+  }
+
+  @Test
+  fun settings_and_balances_are_written_as_the_android_app_writes_them() = withStore { db, store ->
+    store.change { setDefaultWaitHours("24") }
+    assertEquals("24", store.snapshot().preferences["wait_hours"])
+    assertEquals("pref:wait_hours", db.evening().preference("pref:wait_hours")!!.uid)
+
+    assertEquals("Added Northwind checking at \$900.00", store.change { addAccount("Northwind checking", AccountKind.Checking, 90000) }!!.text)
+    val account = db.budget().allAccounts().single()
+    assertEquals("2026-12-08", account.updatedOn)
+    // The moment it was set, in the PC's round-trip form with the zone's offset then.
+    assertEquals("2026-12-08T09:30:00.0000000-07:00", account.setAt)
+    assertEquals(90000L, store.snapshot().accounts.single().balanceCents)
+  }
+
+  @Test
+  fun a_card_export_imports_once_and_find_anywhere_finds_its_purchases() = withStore { db, store ->
+    val file = StatementFile.read("contoso-card.csv", RepoFiles.text("shared/budget/import/contoso-card.csv").encodeToByteArray())
+    val first = store.importStatements(listOf(file))
+    assertTrue(first.reply.startsWith("Added "), first.reply)
+    val imported = db.budget().allExpenses()
+    assertTrue(imported.isNotEmpty())
+    assertTrue(imported.all { it.importKey != null && it.uid.isNotEmpty() })
+
+    // The same file again adds nothing new.
+    store.importStatements(listOf(file))
+    assertEquals(imported.map { it.importKey }, db.budget().allExpenses().map { it.importKey })
+
+    // A file that couldn't be opened is said, and doesn't stop the others.
+    val mixed = store.importStatements(listOf(StatementFile.unreadable("made-up.csv"), file))
+    assertTrue(mixed.reply.contains("made-up.csv couldn't be opened."), mixed.reply)
+
+    val find = FindStore(db, ListsStore(db) { now }, readPurchases = store::purchaseSearch)
+    assertTrue(find.hasBudget)
+    val found = find.look("kettle")
+    assertEquals(FoundPage.Budget, found.searched.last())
+    val cafe = found.found.single()
+    assertEquals(FoundPage.Budget, cafe.page)
+    assertEquals(FoundTarget.Purchase(imported.single { it.title.contains("KETTLE") }.id), cafe.target)
+  }
+
+  @Test
+  fun too_big_a_file_is_not_read() {
+    val file = StatementFile.read("huge.csv", ByteArray(StatementText.MAX_BYTES.toInt() + 1))
+    assertNull(file.text)
+    assertEquals(StatementText.tooBig("huge.csv"), file.problem)
+    assertFalse(StatementFile.read("small.csv", "Date,Amount".encodeToByteArray()).text.isNullOrEmpty())
+  }
+
+  private fun withStore(block: suspend (WaypointDatabase, BudgetStore) -> Unit) {
+    val place = databaseTestPlace() ?: return
+    val db = inMemoryWaypointDatabaseBuilder(place).build()
+    try {
+      runBlocking { block(db, BudgetStore(db, { now }, zone)) }
+    } finally {
+      db.close()
+    }
+  }
+}

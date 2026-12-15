@@ -35,21 +35,58 @@ public sealed class SideMenuTests
     private static ListsView Lists(ItemsWindow window) => UiTest.Named<ListsView>(window.NotesPage, "ListsPanel");
 
     [Fact]
-    public void The_menu_has_no_lists_page_and_ctrl_numbers_follow_it() => Ui.Run(ui =>
+    public void The_menu_starts_with_Home_has_no_lists_page_and_ctrl_numbers_follow_it() => Ui.Run(ui =>
     {
         var window = Shown(ui);
         var menu = UiTest.Named<ListBox>(window, "Menu");
         var items = menu.Items.Cast<ListBoxItem>().ToList();
 
-        Assert.Equal(["To do", "Notes", "Budget", "History", "Settings"], items.Select(item => (string)item.Content));
-        Assert.Equal(["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5"], items.Select(AutomationProperties.GetAcceleratorKey));
+        Assert.Equal(["Home", "To do", "Notes", "Budget", "History", "Settings"], items.Select(item => (string)item.Content));
+        Assert.Equal(["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5", "Ctrl+6"], items.Select(AutomationProperties.GetAcceleratorKey));
         Assert.All(items, item => Assert.EndsWith($"({AutomationProperties.GetAcceleratorKey(item)})", (string)item.ToolTip, StringComparison.Ordinal));
 
-        // The second entry is Notes, which Ctrl+2 picks.
-        menu.SelectedIndex = 1;
+        // Each page has its line icon.
+        Assert.All(items, item => Assert.IsAssignableFrom<System.Windows.Media.Geometry>(item.Tag));
+
+        // The third entry is Notes, which Ctrl+3 picks.
+        menu.SelectedIndex = 2;
         ui.Pump();
         Assert.Equal(Visibility.Visible, window.NotesPage.Visibility);
         Assert.Equal("Notes", ui.Database.GetPreference("last_page"));
+        window.Hide();
+    });
+
+    [Fact]
+    public void A_fresh_window_opens_on_Home_and_one_left_on_a_page_opens_there() => Ui.Run(ui =>
+    {
+        var window = Shown(ui, lastPage: true);
+        Assert.Equal(Visibility.Visible, UiTest.Named<HomeView>(window, "HomePage").Visibility);
+        Assert.Equal(0, UiTest.Named<ListBox>(window, "Menu").SelectedIndex);
+        window.Hide();
+
+        ui.Database.SetPreference("last_page", "ToDo");
+        var again = Shown(ui, lastPage: true);
+        Assert.Equal(Visibility.Visible, again.TodayPage.Visibility);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<HomeView>(again, "HomePage").Visibility);
+        again.Hide();
+    });
+
+    [Fact]
+    public void Budget_gets_a_red_dot_while_a_payment_waits_for_an_answer() => Ui.Run(ui =>
+    {
+        var window = Shown(ui);
+        var budget = UiTest.Named<ListBoxItem>(window, "BudgetEntry");
+        Assert.False(SideEntry.GetAlert(budget));
+        Assert.Equal("Budget", AutomationProperties.GetName(budget));
+
+        ui.Database.AddPaymentAppMoney(new Waypoint.Core.Budget.PaymentAppRepayment("app|made-up-1", "Made Up Friend", 2500, null, DateOnly.FromDateTime(DateTime.Now)));
+        window.Refresh(0, null, null, null, null, null);
+        ui.Pump();
+
+        Assert.True(SideEntry.GetAlert(budget));
+        Assert.Equal("Budget, a payment to sort out", AutomationProperties.GetName(budget));
+        var dot = (System.Windows.Shapes.Ellipse)budget.Template.FindName("Alert", budget);
+        Assert.Equal(Visibility.Visible, dot.Visibility);
         window.Hide();
     });
 

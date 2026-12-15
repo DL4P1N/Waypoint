@@ -1,0 +1,246 @@
+package io.github.dl4p1n.waypoint.sync.engine
+
+import io.github.dl4p1n.waypoint.sync.B64
+import io.github.dl4p1n.waypoint.sync.Endpoint
+import io.github.dl4p1n.waypoint.sync.NetworkReach
+import io.github.dl4p1n.waypoint.sync.PairCrypto
+import io.github.dl4p1n.waypoint.sync.PairInvite
+import io.github.dl4p1n.waypoint.sync.TypedCode
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
+
+/** The shared engine against the stand-in PC listener on a made-up network: pairing, syncing, and what each ending says. */
+class SyncEngineTest {
+  private val network = FakeNetwork()
+  private val listener = FakeListener(FakeListener.fingerprintOf("desk")).also(network::add)
+  private val store = MemoryStore()
+  private var clockDevice: String? = null
+  private val finders = Counter()
+  private var found: Map<String, List<Endpoint>> = emptyMap()
+  private val file = MemoryTextStorage()
+  private var identity = SyncIdentityFile(file, MemoryBox())
+  private var paired = 0
+  private var stopped = 0
+  private var nowMs = Clock.System.now().toEpochMilliseconds()
+
+  init {
+    listener.nowMs = { nowMs }
+  }
+
+  private fun engine(reach: NetworkReach = NetworkReach(lan = true, vpn = false)) =
+    SyncEngine(
+      identity = identity,
+      data =
+        object : SyncData {
+          override val store = this@SyncEngineTest.store
+
+          override suspend fun turnOn(now: Instant) {
+            clockDevice = identity.device!!.take(8)
+          }
+
+          override suspend fun clockDevice() = clockDevice
+        },
+      connector = network.connector,
+      finder = {
+        finders.increment()
+        Finder { key, value, _ -> found["$key=$value"].orEmpty() }
+      },
+      reach = { reach },
+      now = { Instant.fromEpochMilliseconds(nowMs) },
+      phoneName = { "Test phone" },
+      app = "1.0",
+      onPaired = { paired++ },
+      onStopped = { stopped++ },
+      findMs = 100,
+    )
+
+  private fun invite() = listener.invite(PairCrypto.random(8), PairCrypto.random(32))
+
+  private fun pair(): PairOutcome = runBlocking { engine().pair(invite()) }
+
+  @Test
+  fun an_unpaired_phone_makes_no_socket_and_never_looks_for_the_pc() = runBlocking<Unit> {
+    val status = engine().syncNow()
+    assertEquals(PairState.UNPAIRED, status.state)
+    assertEquals(0, network.opens)
+    assertEquals(0, finders.get())
+    assertEquals(0, listener.connections.get())
+  }
+
+  @Test
+  fun pairing_with_the_qr_logs_in_and_runs_the_first_sync() = runBlocking<Unit> {
+    store.feed += 1L to madeUpItem("1a000000-0000-4000-8000-000000000001", "Made up errand", "1796745600000-0000-77d0e1aa")
+    listener.addToFeed(madeUpItem("7a000000-0000-4000-8000-000000000001", "Made up thing 1", "1796742060000-0000-3f2a9c1b"))
+    val outcome = engine().pair(invite())
+    assertEquals(PairOutcome.Paired("Desk PC"), outcome)
+    assertEquals(PairState.PAIRED, engine().pairState())
+    assertEquals(1, paired)
+    assertEquals(listOf("Made up errand"), listener.merged.map { (it.groups.getValue("text").value["title"] as JsonPrimitive).content })
+    assertEquals(listOf("7a000000-0000-4000-8000-000000000001"), store.merged.map { it.uid })
+    // The pair message carries the verifier, never the key.
+    val pairMessage = listener.heard.first()
+    assertEquals("pair", (pairMessage["type"] as JsonPrimitive).content)
+    assertNull(pairMessage["key"])
+    assertEquals(listener.device, identity.peer)
+    assertNotNull(identity.syncedAt)
+    // The identity file keeps the key only as the box sealed it.
+    val key = identity.deviceKey()!!
+    assertFalse(file.read()!!.contains(B64.encode(key)))
+  }
+
+  @Test
+  fun a_listener_with_another_certificate_hears_nothing() = runBlocking<Unit> {
+    val stranger = FakeListener(FakeListener.fingerprintOf("stranger"), Endpoint("192.0.2.20", 5281)).also(network::add)
+    val real = invite()
+    val spoofed = PairInvite(1, real.group, real.device, real.name, real.fingerprint, real.key, real.id, listOf(stranger.endpoint.address), stranger.endpoint.port, real.expires)
+    val outcome = engine().pair(spoofed)
+    assertEquals(PairOutcome.Problem(SyncWords.WRONG_PC), outcome)
+    assertTrue(stranger.heard.isEmpty())
+    assertEquals(0, stranger.handshakes.get())
+    assertEquals(PairState.UNPAIRED, engine().pairState())
+  }
+
+  @Test
+  fun a_used_code_and_a_code_that_ran_out_say_so() = runBlocking<Unit> {
+    val code = invite()
+    assertEquals(PairOutcome.Paired("Desk PC"), engine().pair(code))
+    identity.forget()
+    assertEquals(PairOutcome.Problem(SyncWords.USED), engine().pair(code))
+    val late = invite()
+    nowMs += 601_000
+    assertEquals(PairOutcome.Problem(SyncWords.EXPIRED), engine().pair(late))
+  }
+
+  @Test
+  fun nothing_answering_says_it_couldnt_reach_the_pc() = runBlocking<Unit> {
+    val code = invite()
+    listener.close()
+    assertEquals(PairOutcome.Problem(SyncWords.UNREACHABLE), engine().pair(code))
+  }
+
+  @Test
+  fun a_typed_code_finds_the_pc_learns_its_certificate_and_pairs() = runBlocking<Unit> {
+    val code = TypedCode.parse("1WF2-TF2B-B9MQ-H1WP")!!
+    val typed = PairCrypto.typed(code)
+    listener.showCode(typed.id, typed.key, group = ByteArray(0))
+    found = mapOf("t=${typed.find}" to listOf(listener.endpoint))
+    val outcome = engine().pairTyped(code)
+    assertEquals(PairOutcome.Paired("Desk PC"), outcome)
+    assertEquals(B64.encode(listener.group), identity.group)
+    // The first connection only learned the certificate: the listener heard nothing on it.
+    assertEquals("pair", (listener.heard.first()["type"] as JsonPrimitive).content)
+  }
+
+  @Test
+  fun a_later_sync_uses_the_address_that_worked_and_takes_new_changes() = runBlocking<Unit> {
+    pair()
+    listener.addToFeed(madeUpItem("7a000000-0000-4000-8000-000000000002", "Made up thing 2", "1796742120000-0000-3f2a9c1b"))
+    val before = network.opens
+    val status = engine().syncNow()
+    assertEquals(PairState.PAIRED, status.state)
+    assertNull(status.problem)
+    assertEquals(before + 1, network.opens)
+    assertEquals(0, finders.get())
+    assertTrue(store.merged.any { it.uid == "7a000000-0000-4000-8000-000000000002" })
+  }
+
+  @Test
+  fun clocks_seven_minutes_apart_still_sync_with_a_note() = runBlocking<Unit> {
+    pair()
+    listener.nowMs = { nowMs + 7 * 60_000 }
+    val status = engine().syncNow()
+    assertEquals(7L, status.clockNote)
+  }
+
+  @Test
+  fun a_removed_phone_forgets_its_key_and_says_so() = runBlocking<Unit> {
+    pair()
+    listener.members = listener.members.copy(devices = listener.members.devices.map { if (it.kind == "phone") it.copy(removed = true) else it })
+    val status = engine().syncNow()
+    assertEquals(PairState.UNPAIRED, status.state)
+    assertEquals("removed", status.problem)
+    assertEquals(SyncWords.REMOVED, SyncProblems.words(status.problem!!, "Desk PC"))
+    assertFalse(identity.hasKey)
+    assertEquals(1, stopped)
+  }
+
+  @Test
+  fun a_pc_that_cant_be_reached_leaves_changes_waiting() = runBlocking<Unit> {
+    pair()
+    listener.close()
+    val status = engine().syncNow()
+    assertEquals(PairState.PAIRED, status.state)
+    assertEquals("not_near", status.problem)
+    assertEquals(SyncWords.NOT_NEAR, SyncProblems.words("not_near", "Desk PC"))
+    // It asked mDNS once the known addresses didn't answer.
+    assertEquals(1, finders.get())
+  }
+
+  @Test
+  fun off_wifi_and_off_vpn_no_home_address_is_tried() = runBlocking<Unit> {
+    pair()
+    val before = network.opens
+    engine(NetworkReach(lan = false, vpn = false)).syncNow()
+    assertEquals(before, network.opens)
+    assertEquals(0, finders.get())
+  }
+
+  @Test
+  fun a_key_that_cant_be_opened_here_asks_to_pair_again() = runBlocking<Unit> {
+    pair()
+    // The same file on another install: its key isn't there.
+    identity = SyncIdentityFile(file, MemoryBox(install = 2))
+    val status = engine().refresh()
+    assertEquals(PairState.RESTORED, status.state)
+    assertEquals(SyncWords.RESTORED, SyncProblems.words(status.problem!!, "Desk PC"))
+    val before = network.opens
+    engine().syncNow()
+    assertEquals(before, network.opens)
+  }
+
+  @Test
+  fun a_database_restored_without_its_identity_asks_to_pair_again() = runBlocking<Unit> {
+    clockDevice = "77d0e1aa"
+    assertEquals(PairState.RESTORED, engine().pairState())
+  }
+
+  @Test
+  fun stop_syncing_tells_the_pc_and_forgets_the_key_but_keeps_the_data() = runBlocking<Unit> {
+    pair()
+    engine().stop()
+    assertEquals(1, stopped)
+    assertEquals(PairState.UNPAIRED, engine().pairState())
+    assertTrue(listener.members.devices.single { it.kind == "phone" }.removed)
+    // The change log stays on, and that doesn't read as a restore.
+    assertNotNull(clockDevice)
+    assertTrue(identity.exists)
+  }
+
+  @Test
+  fun the_identity_file_reads_back_as_written() = runBlocking<Unit> {
+    pair()
+    val again = SyncIdentityFile(file, MemoryBox())
+    assertEquals(identity.device, again.device)
+    assertEquals(identity.peer, again.peer)
+    assertEquals(identity.members, again.members)
+    assertEquals(listener.endpoint, again.lastGood)
+    assertTrue(again.deviceKey()!!.contentEquals(identity.deviceKey()!!))
+    assertEquals(identity.cursor(listener.device), again.cursor(listener.device))
+  }
+
+  @Test
+  fun the_sync_words_write_times_as_the_pc_does() {
+    assertEquals("3:15 PM", SyncWords.time(kotlinx.datetime.LocalTime(15, 15)))
+    assertEquals("12:05 AM", SyncWords.time(kotlinx.datetime.LocalTime(0, 5)))
+    assertEquals("12:00 PM", SyncWords.time(kotlinx.datetime.LocalTime(12, 0)))
+    assertEquals("9:41 AM", SyncWords.time(kotlinx.datetime.LocalTime(9, 41)))
+  }
+}

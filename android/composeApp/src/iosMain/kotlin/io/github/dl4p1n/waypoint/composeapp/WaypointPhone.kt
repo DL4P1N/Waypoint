@@ -2,13 +2,21 @@ package io.github.dl4p1n.waypoint.composeapp
 
 import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeModel
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
-import io.github.dl4p1n.waypoint.core.prefs.UserDefaultsKeyValues
+import io.github.dl4p1n.waypoint.composeapp.find.FindModel
+import io.github.dl4p1n.waypoint.composeapp.history.HistoryModel
+import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
+import io.github.dl4p1n.waypoint.composeapp.week.CalendarRulesFile
+import io.github.dl4p1n.waypoint.composeapp.week.WeekPicks
+import io.github.dl4p1n.waypoint.core.calendar.GuessRules
+import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.data.DatabasePlace
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.waypointDatabaseBuilder
 import io.github.dl4p1n.waypoint.evening.EveningLocal
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.StoredEveningCalendar
+import io.github.dl4p1n.waypoint.find.FindStore
+import io.github.dl4p1n.waypoint.history.HistoryStore
 import io.github.dl4p1n.waypoint.lists.ListsModel
 import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.notes.NoteStore
@@ -19,6 +27,10 @@ import io.github.dl4p1n.waypoint.notify.PhoneReminders
 import io.github.dl4p1n.waypoint.notify.RefillReport
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
+import io.github.dl4p1n.waypoint.waiting.WaitingStore
+import io.github.dl4p1n.waypoint.week.WeekModel
+import io.github.dl4p1n.waypoint.week.WeekStore
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -27,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
 import platform.BackgroundTasks.BGAppRefreshTaskRequest
 import platform.BackgroundTasks.BGTask
 import platform.BackgroundTasks.BGTaskScheduler
@@ -38,7 +51,6 @@ import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
-import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.writeToFile
@@ -78,13 +90,23 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     db = waypointDatabaseBuilder(place).build()
   }
 
-  private val prefs = UserDefaultsKeyValues(NSUserDefaults.standardUserDefaults)
+  /** Small choices kept on the phone (NSUserDefaults): Week's filter, the evening's sent stages and switches. */
+  val prefs: KeyValues = KeyValues()
   val todoStore = TodoStore(db, ::localNow)
   val todo = TodoModel(todoStore, scope) { localNow().date }
   val listsStore = ListsStore(db, ::localNow)
   val lists = ListsModel(listsStore, scope)
+  // Week reads the calendar rules shared with the PC (CalendarRulesFile, written from
+  // shared/calendar/runtime/rules.json at build time) and remembers its filter in [prefs].
+  private val weekStore = WeekStore(db, GuessRules.fromJson(CalendarRulesFile.RULES_JSON), ::localNow, TimeZone::currentSystemDefault)
+  val week = WeekModel(weekStore, scope, pickedFilterId = WeekPicks.filterId(prefs))
   val noteStore = NoteStore(db, ::localNow)
   val notes = NotesModel(noteStore, scope)
+  private val waitingStore = WaitingStore(db, ::localNow)
+  val waiting = WaitingModel(waitingStore, scope) { localNow().date }
+  val history = HistoryModel(HistoryStore(db, todoStore), scope)
+  // The iPhone has no Budget yet, so Find doesn't search purchases.
+  val find = FindModel(FindStore(db, listsStore), scope)
   val evening = EveningStore(db, ::localNow, EveningLocal(prefs), calendar = StoredEveningCalendar(db))
   val bedtime = BedtimeModel(evening, scope, changed = { requestRefill() })
 
@@ -109,6 +131,13 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       if (launch.demo || launch.add != null) launch.applyTo(todoStore, todo)
       if (launch.listsDemo) launch.applyTo(listsStore)
       if (launch.notesDemo || launch.notesPlace != null || launch.note != null) launch.applyTo(noteStore, notes)
+      // Week reads the database as it changes, so the made-up week shows as soon as it's in.
+      if (launch.weekDemo) launch.applyTo(db)
+      // Find types its words once the made-up items are in, so it finds them.
+      if (launch.moreDemo || launch.find != null) {
+        launch.applyTo(db, todoStore, waitingStore)
+        launch.applyTo(find)
+      }
       if (launch.bedtimeDemo) launch.applyTo(evening)
       bedtime.refresh()
       permission.check()
@@ -186,7 +215,19 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     }
   }
 
-  // The background refresh: a few times a day, when the phone allows, the list is set again.
+  // The background refresh: a few times a day, when the phone allows, the notifications are set again and every other
+  // job in [refreshJobs] runs. This is the app's one BGAppRefreshTask (iOS allows one handler per identifier); other
+  // background work, such as sync, adds itself with [addRefreshJob] rather than registering its own task.
+
+  private val refreshJobs = ArrayList<Pair<String, suspend () -> Unit>>()
+
+  /**
+   * Adds [job] to the background refresh, after the notifications are set. [name] is for the log. Each job gets what's
+   * left of the refresh's time, one after another; one that fails doesn't stop the rest. Add it when the app starts.
+   */
+  fun addRefreshJob(name: String, job: suspend () -> Unit) {
+    refreshJobs += name to job
+  }
 
   private fun registerBackgroundRefresh() {
     BGTaskScheduler.sharedScheduler.registerForTaskWithIdentifier(REFRESH_TASK, usingQueue = null) { task -> task?.let(::runBackgroundRefresh) }
@@ -202,7 +243,21 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       finished = true
       task.setTaskCompletedWithSuccess(ok)
     }
-    val job: Job = scope.launch { finish(runRefill(checkDue = true) != null) }
+    val job: Job =
+      scope.launch {
+        var ok = runRefill(checkDue = true) != null
+        for ((name, work) in refreshJobs.toList()) {
+          try {
+            work()
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Throwable) {
+            ok = false
+            NSLog("Waypoint background refresh: %@ failed: %@", name, e.toString())
+          }
+        }
+        finish(ok)
+      }
     task.setExpirationHandler {
       scope.launch {
         job.cancel()

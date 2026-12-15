@@ -16,8 +16,8 @@ fun startWaypoint() {
 
 /**
  * The iPhone app's root screen. Swift calls this as `MainViewControllerKt.MainViewController()`. It shows the pages
- * over the one [WaypointPhone], which keeps the database and the pages' models (To do, Lists, Notes, Bedtime) for as
- * long as the app runs.
+ * over the one [WaypointPhone], which keeps the database and the pages' models (To do, Week, Lists, Notes, Waiting on,
+ * History, Find, Bedtime) for as long as the app runs.
  */
 @Suppress("FunctionName", "unused")
 fun MainViewController(): UIViewController {
@@ -30,6 +30,11 @@ fun MainViewController(): UIViewController {
       phone.todo,
       phone.lists,
       phone.notes,
+      phone.waiting,
+      phone.history,
+      phone.find,
+      phone.week,
+      phone.prefs,
       startPage = launch.startPage,
       startWithMore = launch.more,
       openList = launch.list,

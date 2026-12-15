@@ -20,29 +20,13 @@ import io.github.dl4p1n.waypoint.composeapp.ui.PageTitle
  * page: its name, and that it isn't on the iPhone yet. No made-up figures.
  */
 
-/** Week: the week's schedule and free time. */
-@Composable
-fun WeekPage(topBar: PageBar) = ComingSoon(Page.Week, topBar)
-
 /** Budget: safe to spend, categories, payments to sort out. When it lands, it also sets the bar's alert dot. */
 @Composable
 fun BudgetPage(topBar: PageBar) = ComingSoon(Page.Budget, topBar)
 
-/** Waiting on: what others owe an answer, with nudges. */
-@Composable
-fun WaitingOnPage(topBar: PageBar) = ComingSoon(Page.WaitingOn, topBar)
-
 /** Bedtime: tonight's bedtime and wind-down. */
 @Composable
 fun BedtimePage(topBar: PageBar) = ComingSoon(Page.Bedtime, topBar)
-
-/** History: what was done, and when. */
-@Composable
-fun HistoryPage(topBar: PageBar) = ComingSoon(Page.History, topBar)
-
-/** Find: one search over everything. */
-@Composable
-fun FindPage(topBar: PageBar) = ComingSoon(Page.Find, topBar)
 
 /** Settings. */
 @Composable
