@@ -1,6 +1,5 @@
 package io.github.dl4p1n.waypoint.composeapp.sync
 
-import io.github.dl4p1n.waypoint.composeapp.background.BackgroundRefresh
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import io.github.dl4p1n.waypoint.sync.engine.BonjourFinder
@@ -44,10 +43,17 @@ import platform.UIKit.UIDevice
  * never looks on the network.
  *
  * A paired phone syncs when the app opens, when it comes back to the front, 5 seconds after a change here (a burst of
- * changes is one sync, and what a sync merged in doesn't start another), and in background refresh. [afterSync] runs
- * after a sync merged something in, so notifications are planned again from what came over.
+ * changes is one sync, and what a sync merged in doesn't start another), and in the app's background refresh, as a
+ * job on WaypointPhone's one BGAppRefreshTask ([syncIfPaired]). [afterSync] runs after a sync merged something in, so
+ * the notifications are set again from what came over. [pairingChanged] runs once paired and after Stop syncing, so
+ * the background refresh can be asked for sooner or later.
  */
-class IosSync(private val db: WaypointDatabase, private val scope: CoroutineScope, private val afterSync: suspend () -> Unit) {
+class IosSync(
+  private val db: WaypointDatabase,
+  private val scope: CoroutineScope,
+  private val afterSync: suspend () -> Unit,
+  private val pairingChanged: () -> Unit = {},
+) {
   private val folder = iosSyncFolder()
   private val identityFile = fileTextStorage("$folder/$IDENTITY_FILE")
 
@@ -91,10 +97,10 @@ class IosSync(private val db: WaypointDatabase, private val scope: CoroutineScop
       now = { Clock.System.now() },
       phoneName = { UIDevice.currentDevice.name },
       app = appVersion(),
-      onPaired = { BackgroundRefresh.schedule() },
+      onPaired = pairingChanged,
       onStopped = {
-        BackgroundRefresh.cancel()
         reach.stop()
+        pairingChanged()
       },
     )
   }
@@ -105,6 +111,9 @@ class IosSync(private val db: WaypointDatabase, private val scope: CoroutineScop
   private suspend fun merged(@Suppress("UNUSED_PARAMETER") summary: MergeSummary) {
     runCatching { afterSync() }
   }
+
+  /** Whether the phone was paired when it last looked (no file is read for it). */
+  fun pairedNow(): Boolean = opened && engine.status.value.state == PairState.PAIRED
 
   /** One sync, when the phone is paired and its files can be read. Returns whether it was paired. */
   suspend fun syncIfPaired(): Boolean =
@@ -127,7 +136,8 @@ class IosSync(private val db: WaypointDatabase, private val scope: CoroutineScop
   fun start() {
     if (watching) return
     watching = true
-    scope.launch { withBackgroundTime { syncIfPaired() } }
+    // Paired: the background refresh is asked for sooner from now on.
+    scope.launch { if (withBackgroundTime { syncIfPaired() }) pairingChanged() }
     val center = NSNotificationCenter.defaultCenter
     observers +=
       center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, NSOperationQueue.mainQueue) { _ ->
@@ -139,7 +149,6 @@ class IosSync(private val db: WaypointDatabase, private val scope: CoroutineScop
           soon?.cancel()
           scope.launch { withBackgroundTime { syncIfPaired() } }
         }
-        if (ready() && engine.status.value.state == PairState.PAIRED) BackgroundRefresh.schedule()
       }
     // The triggers write sync_rows for every change to synced data, so that's the one table to watch.
     scope.launch {

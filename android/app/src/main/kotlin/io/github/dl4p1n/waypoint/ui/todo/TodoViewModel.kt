@@ -103,8 +103,8 @@ data class TodoUiState(
 ) {
   val isEmpty: Boolean get() = loaded && groups.isEmpty()
 
-  /** "Up next", the filter's name while one is picked, or Waiting on. */
-  val title: String get() = if (waitingOnly) WaitingOn.FILTER else filter?.name ?: TodoPageWords.UP_NEXT
+  /** "To do", the filter's name while one is picked, or Waiting on. */
+  val title: String get() = if (waitingOnly) WaitingOn.FILTER else filter?.name ?: TodoPageWords.PAGE_TITLE
 
   /** "Waiting on  ·  2". */
   val waitingLabel: String get() = WaitingOn.filterLabel(waiting.size)
