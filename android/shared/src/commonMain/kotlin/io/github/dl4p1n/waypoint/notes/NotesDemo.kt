@@ -8,7 +8,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
 
 /**
- * A few made-up folders and notes for a test launch's screenshots (the iPhone's -waypointDemo launch argument): a
+ * A few made-up folders and notes for a test launch's screenshots (the iPhone's -waypointNotesDemo launch argument): a
  * folder with one inside it, notes in each and one Unfiled, written with headings, lists, a checklist, a quote, a link
  * and code, so the list and the editor show their parts. Nothing here is anyone's real data.
  */
