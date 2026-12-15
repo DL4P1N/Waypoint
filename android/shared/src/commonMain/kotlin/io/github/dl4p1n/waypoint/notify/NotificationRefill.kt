@@ -1,0 +1,256 @@
+package io.github.dl4p1n.waypoint.notify
+
+import io.github.dl4p1n.waypoint.core.prefs.KeyValues
+import io.github.dl4p1n.waypoint.core.time.isAfter
+import io.github.dl4p1n.waypoint.data.StoredForms
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.evening.EveningNotice
+import io.github.dl4p1n.waypoint.evening.EveningNotifications
+import io.github.dl4p1n.waypoint.evening.EveningStore
+import io.github.dl4p1n.waypoint.evening.Summaries
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+
+/** Whether the phone may show Waypoint's notifications. */
+enum class NotificationAccess {
+  /** Not asked yet. */
+  NotAsked,
+  Allowed,
+  Denied,
+}
+
+/**
+ * The phone's notification center, as [NotificationRefill] needs it: the iPhone's UNUserNotificationCenter in the app,
+ * a fake in the tests. Ids are [PhoneNotification.id]s.
+ */
+interface PhoneNotificationCenter {
+  suspend fun access(): NotificationAccess
+
+  /** The ids still waiting for their time. */
+  suspend fun pending(): List<String>
+
+  /** The ids shown and still in the phone's list. */
+  suspend fun delivered(): List<String>
+
+  suspend fun setCategories(categories: List<PhoneCategory>)
+
+  /** Sets [notification] for its time, replacing any with its id, or shows it straight away when [now]. Returns why it couldn't, or null. */
+  suspend fun add(notification: PhoneNotification, now: Boolean = false): String?
+
+  suspend fun remove(ids: List<String>)
+}
+
+/** What one refill did, for the log and CI. */
+data class RefillReport(
+  val access: NotificationAccess,
+  /** How many were planned: To do's, the evening's, and the note when the list was cut short. */
+  val planned: Int,
+  val todo: Int,
+  val evening: Int,
+  val cut: Boolean,
+  /** How many were handed to the phone, and how many it holds afterwards. */
+  val set: Int,
+  val pending: Int,
+  /** Evening notifications due right now (EveningStore.checkDue), shown straight away. */
+  val shownNow: Int,
+  val problems: List<String> = emptyList(),
+) {
+  fun describe(): String =
+    "access=$access planned=$planned todo=$todo evening=$evening cut=$cut set=$set pending=$pending shownNow=$shownNow" +
+      if (problems.isEmpty()) "" else " problems=${problems.distinct().joinToString("; ")}"
+}
+
+/**
+ * Keeps the phone's notifications set ahead: To do's reminders and the evening's (bedtime stages, their snooze, the
+ * morning briefing and the Sunday summary), merged soonest first and held to the phone's 64 ([NotificationSchedule]).
+ * Call [refill] when the app opens or comes back, after any change, and from the background refresh. Each refill:
+ *
+ * 1. Notes which evening notifications went out since last time (still in the phone's list, or set before and now
+ *    past and gone), so nothing is sent twice ([EveningStore.delivered]).
+ * 2. Shows what's due right now and wasn't set ahead ([EveningStore.checkDue]), as Android does when it wakes.
+ * 3. Sets the whole list again, under the same lasting ids, and takes away what's no longer on it.
+ *
+ * Nothing is set until notifications are allowed. Bedtime stays gentle: notifications only, nothing is locked, and
+ * every stage has Skip tonight. [answer] runs a notification's button.
+ */
+class NotificationRefill(
+  private val center: PhoneNotificationCenter,
+  private val reminders: PhoneReminders,
+  private val evening: EveningStore,
+  private val prefs: KeyValues,
+  private val nights: Int = 3,
+) {
+  private val lock = Mutex()
+
+  /** The last refill's report. */
+  var last: RefillReport? = null
+    private set
+
+  suspend fun refill(checkDue: Boolean = true): RefillReport =
+    lock.withLock {
+      val now = evening.now()
+      val access = center.access()
+      val pending = center.pending()
+      // Set before, past their time and still waiting: going out right now, so left alone.
+      val going = settleDelivered(center.delivered(), pending, now)
+
+      val problems = ArrayList<String>()
+      var shownNow = 0
+      val immediate = if (checkDue) evening.checkDue().map { notice(it, now) } else emptyList()
+      if (access == NotificationAccess.Allowed) {
+        for (n in immediate) {
+          val problem = center.add(n, now = true)
+          if (problem == null) shownNow++ else problems += problem
+        }
+      }
+
+      val todo = reminders.planned(now)
+      val eveningList = evening.notifications(nights).map(EveningPhoneNotifications::of)
+      val list = NotificationSchedule.merge(todo, eveningList)
+      var set = 0
+      if (access == NotificationAccess.Allowed) {
+        center.setCategories(PhoneActions.categories(evening.bedtimeSettings()))
+        val keep = list.map { it.id }.toSet() + immediate.map { it.id } + going.map { it.first }
+        pending.filter { it !in keep }.takeIf { it.isNotEmpty() }?.let { center.remove(it) }
+        val setNow = ArrayList<Pair<String, LocalDateTime>>()
+        for (n in list) {
+          val problem = center.add(n)
+          if (problem == null) {
+            set++
+            setNow += n.id to n.at
+          } else {
+            problems += problem
+          }
+        }
+        remember(going.filter { (id, _) -> setNow.none { it.first == id } } + setNow)
+      }
+      val report =
+        RefillReport(
+          access = access,
+          planned = list.size,
+          todo = list.count { it.kind == PhoneKind.Todo },
+          evening = list.count { it.kind == PhoneKind.Evening },
+          cut = list.any { it.id == NotificationSchedule.MORE_ID },
+          set = set,
+          pending = if (access == NotificationAccess.Allowed) center.pending().size else pending.size,
+          shownNow = shownNow,
+          problems = problems,
+        )
+      last = report
+      report
+    }
+
+  /** A notification went out while the app was open, or was tapped: an evening one isn't sent again. */
+  suspend fun shown(id: String) = lock.withLock { settle(id, evening.now()) }
+
+  /**
+   * A notification's button ([PhoneActions]): Done or Not now on a reminder, Done: <step>, Not now or Skip tonight on a
+   * bedtime stage. Then the list is set again. Returns what to say, as Android's reply, or null.
+   */
+  suspend fun answer(action: String, id: String, extras: Map<String, String>): String? {
+    shown(id)
+    val item = extras[PhoneActions.ITEM]?.toLongOrNull()
+    val morning = extras[PhoneActions.MORNING]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val reply =
+      when (action) {
+        PhoneActions.TODO_DONE -> item?.let { reminders.done(it) }
+        PhoneActions.TODO_NOT_NOW -> item?.let { reminders.notNow(it, extras[PhoneActions.REMINDER]?.toLongOrNull()) }
+        PhoneActions.BEDTIME_DONE -> extras[PhoneActions.STEP]?.let { evening.markStep(it, true, morning).text }
+        PhoneActions.BEDTIME_NOT_NOW -> evening.snooze().text
+        PhoneActions.BEDTIME_SKIP -> evening.skip(morning).text
+        else -> null
+      }
+    refill(checkDue = false)
+    return reply
+  }
+
+  /** What's due now, as the phone shows it straight away, under the id it would have had if set ahead. */
+  private fun notice(notice: EveningNotice, now: LocalDateTime): PhoneNotification =
+    when (notice) {
+      is EveningNotice.Stage -> {
+        val task = notice.task
+        val category =
+          when {
+            notice.snoozes -> PhoneActions.BEDTIME_BED
+            notice.step != null -> PhoneActions.bedtimeStep(task)
+            else -> PhoneActions.BEDTIME
+          }
+        val extras = buildMap {
+          put(PhoneActions.MORNING, notice.morning.toString())
+          notice.step?.let { put(PhoneActions.STEP, it) }
+          put(PhoneActions.PAGE, EveningPhoneNotifications.STAGE_PAGE)
+        }
+        PhoneNotification(EveningNotifications.stageId(notice.morning, task), now, notice.headline, notice.text, PhoneKind.Evening, category = category, extras = extras)
+      }
+      is EveningNotice.Summary -> {
+        val id = if (notice.week) EveningNotifications.weekId(Summaries.weekOf(now.date)) else EveningNotifications.briefingId(now.date)
+        PhoneNotification(id, now, notice.title, notice.text, PhoneKind.Evening, extras = mapOf(PhoneActions.PAGE to EveningPhoneNotifications.SUMMARY_PAGE))
+      }
+    }
+
+  /**
+   * The evening ones that went out: those still in the phone's list, and those set before whose time has passed and
+   * that aren't waiting any more (shown, and maybe swiped away since). Returns those set before whose time has passed
+   * but that are still waiting, as the phone is about to show them.
+   */
+  private fun settleDelivered(delivered: List<String>, pending: List<String>, now: LocalDateTime): List<Pair<String, LocalDateTime>> {
+    for (id in delivered) settle(id, now)
+    val waiting = pending.toSet()
+    val going = ArrayList<Pair<String, LocalDateTime>>()
+    for ((id, at) in remembered()) {
+      if (at.isAfter(now)) continue
+      if (id in waiting) going += id to at else settle(id, now)
+    }
+    return going
+  }
+
+  /**
+   * Marks one evening notification as gone out, only ever forward: the snooze once its time has come (a snooze set
+   * again since keeps its own), and a summary only when it's newer than the last one sent.
+   */
+  private fun settle(id: String, now: LocalDateTime) {
+    val local = evening.local
+    when {
+      id == EveningNotifications.SNOOZE_ID -> if (local.snoozedUntil?.isAfter(now) == false) evening.delivered(id)
+      id.startsWith(BRIEFING) -> if (newer(id.removePrefix(BRIEFING), local.lastBriefing)) evening.delivered(id)
+      id.startsWith(WEEK) -> if (newer(id.removePrefix(WEEK), local.lastWeek)) evening.delivered(id)
+      id.startsWith(BEDTIME) -> evening.delivered(id)
+    }
+  }
+
+  private fun newer(day: String, last: LocalDate?): Boolean {
+    val date = runCatching { LocalDate.parse(day) }.getOrNull() ?: return false
+    return last == null || date > last
+  }
+
+  /** The notifications set last time, with their times, kept on the phone ([KeyValues]). */
+  private fun remembered(): List<Pair<String, LocalDateTime>> =
+    prefs.getString(SET_KEY).orEmpty().split('\n').mapNotNull { line ->
+      val id = line.substringBefore('\t')
+      val at = runCatching { StoredForms.readMoment(line.substringAfter('\t', "")) }.getOrNull()
+      if (id.isEmpty() || at == null) null else id to at
+    }
+
+  private fun remember(set: List<Pair<String, LocalDateTime>>) {
+    prefs.putString(SET_KEY, set.joinToString("\n") { (id, at) -> "$id\t${StoredForms.storeMoment(at)}" })
+  }
+
+  companion object {
+    /** Where the notifications set ahead are kept between launches, with their times. */
+    const val SET_KEY = "phone_notifications_set"
+
+    private const val BRIEFING = "briefing:"
+    private const val WEEK = "week:"
+    private const val BEDTIME = "bedtime:"
+
+    /** The tables whose changes can change the list: To do's items and reminders, the evening's, and the schedule. */
+    val TABLES =
+      arrayOf("items", "reminders", "work_hours", "work_dates", "bedtime_marks", "preferences", "calendars", "calendar_occurrences", "regular_schedule")
+
+    /** Each change to [TABLES], for a phone to set the list again (debounced by the caller). */
+    fun changes(db: WaypointDatabase): Flow<Set<String>> = db.invalidationTracker.createFlow(*TABLES, emitInitialState = false)
+  }
+}

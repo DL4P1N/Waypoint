@@ -73,6 +73,16 @@ interface ReminderDao {
   )
   suspend fun due(now: String): List<ReminderEntity>
 
+  /** Every reminder of items that are still open, soonest first, for a phone that sets its notifications ahead (the iPhone). */
+  @Query(
+    """
+    SELECT r.* FROM reminders r JOIN items i ON i.id = r.item_id
+    WHERE i.done = 0 AND i.canceled = 0
+    ORDER BY r.remind_at, r.id
+    """
+  )
+  suspend fun open(): List<ReminderEntity>
+
   /** When the next reminder is due, for the alarm. */
   @Query(
     """

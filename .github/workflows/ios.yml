@@ -412,6 +412,74 @@ jobs:
           cp more.txt screenshots/
       # --- Waiting on, History and Find screenshots (end) ---
 
+      # --- Bedtime and notifications (start) ---
+      # Bedtime with made-up work hours and choices (BedtimeDemo: shifts from home, and a latest bedtime half an hour
+      # away, so tonight's list shows when the clock allows), Home's Tonight, To do with the notifications question,
+      # and More's sheet with tonight's bedtime. Each launch sets the notifications ahead and, with
+      # -waypointNotificationsReport, writes what it planned and set to Documents/notifications.txt. The simulator
+      # can't answer the phone's own notifications question, so they may stay unasked: some must be planned, and when
+      # they're allowed some must be waiting.
+      - name: "Bedtime: take screenshots and check the notifications were planned"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          # Not every simctl knows notifications as a privacy service; without it they stay unasked, which is fine.
+          xcrun simctl privacy "$SIMULATOR" grant notifications "$BUNDLE_ID" 2>&1 || echo "simctl couldn't allow notifications; the report still says what was planned."
+          shoot_bedtime() {
+            local name="$1"; shift
+            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            sleep 15
+            xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+            if ! grep -q "$BUNDLE_ID" running.txt; then
+              echo "::error::Waypoint isn't running after launching with: $*"
+              exit 1
+            fi
+            xcrun simctl io booted screenshot "screenshots/$name.png"
+            xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+            sleep 2
+          }
+
+          shoot_bedtime bedtime-1-page -waypointBedtimeDemo -waypointPage Bedtime -waypointNotificationsReport
+          shoot_bedtime bedtime-2-home-tonight -waypointPage Home -waypointNotificationsReport
+          shoot_bedtime bedtime-3-todo-asks-for-notifications -waypointPage Todo
+          shoot_bedtime bedtime-4-more-with-bedtime -waypointPage Bedtime -waypointMore
+          ls -l screenshots
+
+          DATA="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)"
+          # The made-up hours were kept: every day of the week, from home.
+          sqlite3 "$DATA/Documents/waypoint.db" "SELECT day, start_time, end_time FROM work_hours ORDER BY id" | tee bedtime.txt
+          test "$(wc -l < bedtime.txt)" -eq 7
+          cp bedtime.txt screenshots/
+
+          REPORT="$DATA/Documents/notifications.txt"
+          if [ ! -f "$REPORT" ]; then
+            echo "::error::The app didn't write notifications.txt, so the notifications were never set."
+            exit 1
+          fi
+          cp "$REPORT" screenshots/notifications.txt
+          cat "$REPORT"
+          FIRST="$(head -n 1 "$REPORT")"
+          PLANNED="$(echo "$FIRST" | sed -n 's/.*planned=\([0-9]*\).*/\1/p')"
+          PENDING="$(echo "$FIRST" | sed -n 's/.*pending=\([0-9]*\).*/\1/p')"
+          ACCESS="$(echo "$FIRST" | sed -n 's/.*access=\([A-Za-z]*\).*/\1/p')"
+          echo "Planned: $PLANNED, waiting: $PENDING, access: $ACCESS"
+          if [ -z "$PLANNED" ] || [ "$PLANNED" -eq 0 ]; then
+            echo "::error::No notifications were planned, though the made-up hours have a shift every morning."
+            exit 1
+          fi
+          if [ "$ACCESS" = "Allowed" ]; then
+            if [ "$PENDING" -eq 0 ]; then
+              echo "::error::Notifications are allowed but none are waiting."
+              exit 1
+            fi
+          else
+            echo "::warning::Notifications weren't allowed on the simulator ($ACCESS), so only the plan was checked."
+          fi
+      # --- Bedtime and notifications (end) ---
+
       - name: Keep the app's log and any crash report
         if: always()
         working-directory: ${{ runner.temp }}

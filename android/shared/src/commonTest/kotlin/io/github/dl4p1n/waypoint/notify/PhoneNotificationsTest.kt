@@ -1,0 +1,106 @@
+package io.github.dl4p1n.waypoint.notify
+
+import io.github.dl4p1n.waypoint.core.time.plusMinutes
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.ReminderEntity
+import io.github.dl4p1n.waypoint.evening.BedtimeSettings
+import io.github.dl4p1n.waypoint.evening.BedtimeTask
+import io.github.dl4p1n.waypoint.evening.NotificationKind
+import io.github.dl4p1n.waypoint.evening.PlannedNotification
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+
+/** To do's reminders and the evening's as the notifications a phone sets ahead, merged and held to 64. Made-up items. */
+class PhoneNotificationsTest {
+  private val now = LocalDateTime(2026, 12, 7, 12, 0)
+
+  @Test
+  fun each_reminder_is_set_at_its_time_with_its_buttons() {
+    val dentist = ItemEntity(id = 1, kind = "Reminder", title = "Made-up dentist", dueDate = "2026-12-11", dueTime = "15:00")
+    val exam = ItemEntity(id = 2, kind = "Exam", title = "Made-up exam", dueDate = "2026-12-09", dueTime = "10:00")
+    val rows =
+      listOf(
+        ReminderEntity(id = 10, itemId = 2, remindAt = "2026-12-08T10:00:00"),
+        ReminderEntity(id = 11, itemId = 2, remindAt = "2026-12-09T09:15:00"),
+        ReminderEntity(id = 12, itemId = 1, remindAt = "2026-12-11T15:00:00", message = "Bring the card"),
+        // Gone by already: settled where it went off.
+        ReminderEntity(id = 13, itemId = 1, remindAt = "2026-12-07T09:00:00"),
+      )
+    val list = TodoNotifications.plan(rows, mapOf(1L to dentist, 2L to exam), now)
+    assertEquals(listOf("todo:10", "todo:11", "todo:12"), list.map { it.id })
+    assertEquals(LocalDateTime(2026, 12, 8, 10, 0), list[0].at)
+    assertEquals(PhoneActions.TODO_PLAIN, list[0].category)
+    assertEquals("Exam", list[0].subtitle)
+    assertEquals("Due Wed, Dec 9 at 10:00 AM", list[0].body)
+    assertEquals(PhoneActions.TODO_FINISHES, list[2].category)
+    assertEquals("Bring the card", list[2].body)
+    assertEquals(mapOf(PhoneActions.ITEM to "1", PhoneActions.REMINDER to "12", PhoneActions.PAGE to "Todo"), list[2].extras)
+  }
+
+  @Test
+  fun one_that_keeps_reminding_is_set_again_and_again_until_done() {
+    val laundry = ItemEntity(id = 3, kind = "Task", title = "Made-up laundry", repeatMinutes = 30)
+    // Went off at 11:40 and wasn't answered: it keeps its rhythm, 12:10, 12:40...
+    val list = TodoNotifications.plan(listOf(ReminderEntity(id = 20, itemId = 3, remindAt = "2026-12-07T11:40:00")), mapOf(3L to laundry), now)
+    assertEquals(TodoNotifications.REPEATS_AHEAD, list.size)
+    assertEquals(LocalDateTime(2026, 12, 7, 12, 10), list.first().at)
+    assertEquals(LocalDateTime(2026, 12, 7, 14, 40), list.last().at)
+    assertEquals(listOf("todo:20", "todo:20:1"), list.take(2).map { it.id })
+    assertEquals(PhoneActions.TODO_FINISHES, list.first().category)
+    assertEquals(30, TodoNotifications.notNowMinutes(laundry))
+    // A dose gets no buttons, and done items nothing.
+    val dose = ItemEntity(id = 4, kind = "Reminder", title = "Made-up pill", dose = true, recurrence = "Day/1/")
+    val done = ItemEntity(id = 5, kind = "Task", title = "Made-up done", done = true)
+    val more =
+      TodoNotifications.plan(
+        listOf(ReminderEntity(id = 21, itemId = 4, remindAt = "2026-12-07T20:00:00"), ReminderEntity(id = 22, itemId = 5, remindAt = "2026-12-07T20:00:00")),
+        mapOf(4L to dose, 5L to done),
+        now,
+      )
+    assertEquals(listOf("todo:21"), more.map { it.id })
+    assertNull(more.single().category)
+  }
+
+  @Test
+  fun the_evening_stages_get_their_buttons() {
+    val morning = LocalDate(2026, 12, 8)
+    val bed = EveningPhoneNotifications.of(PlannedNotification("bedtime:2026-12-08:Bed", now, "Bedtime", "Time to head to bed for work.", NotificationKind.Stage, BedtimeTask.Bed, morning))
+    assertEquals(PhoneActions.BEDTIME_BED, bed.category)
+    assertEquals("2026-12-08", bed.extras[PhoneActions.MORNING])
+    assertEquals("Bedtime", bed.extras[PhoneActions.PAGE])
+    val step =
+      EveningPhoneNotifications.of(
+        PlannedNotification("bedtime:2026-12-08:EveningStep", now, "Time for stretch", "", NotificationKind.Stage, BedtimeTask.EveningStep, morning, step = "Stretch")
+      )
+    assertEquals(PhoneActions.bedtimeStep(BedtimeTask.EveningStep), step.category)
+    assertEquals("Stretch", step.extras[PhoneActions.STEP])
+    val briefing = EveningPhoneNotifications.of(PlannedNotification("briefing:2026-12-08", now, "Today", "Nothing on the schedule today.", NotificationKind.Briefing))
+    assertNull(briefing.category)
+    assertEquals("Home", briefing.extras[PhoneActions.PAGE])
+
+    val categories = PhoneActions.categories(BedtimeSettings(eveningStepName = "Stretch"))
+    assertEquals(listOf("Done: Stretch", "Skip tonight"), categories.single { it.id == step.category }.actions.map { it.title })
+    assertEquals(listOf("Done", "Not now"), categories.single { it.id == PhoneActions.TODO_FINISHES }.actions.map { it.title })
+  }
+
+  @Test
+  fun the_list_is_held_to_64_with_a_note_in_the_last_place() {
+    fun at(minutes: Int) = now.plusMinutes(minutes.toLong())
+    val todo = (0 until 50).map { PhoneNotification("todo:$it", at(it * 10), "Made-up $it", "", PhoneKind.Todo) }
+    val evening = (0 until 20).map { PhoneNotification("bedtime:$it", at(it * 10 + 5), "Made-up stage $it", "", PhoneKind.Evening) }
+    val merged = NotificationSchedule.merge(todo, evening)
+    assertEquals(NotificationSchedule.MAX_PENDING, merged.size)
+    assertTrue(merged.zipWithNext().all { (a, b) -> a.at <= b.at })
+    val last = merged.last()
+    assertEquals(NotificationSchedule.MORE_ID, last.id)
+    assertEquals("Open Waypoint to keep reminders coming.", last.body)
+    // A minute after the last one kept, so before the first one left out, 5 minutes after it.
+    assertEquals(merged[62].at.plusMinutes(1), last.at)
+    // A short list is kept whole, with no note.
+    assertEquals(todo.take(3).map { it.id }, NotificationSchedule.merge(todo.take(3), emptyList()).map { it.id })
+  }
+}
