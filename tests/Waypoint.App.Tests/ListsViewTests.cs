@@ -405,10 +405,12 @@ public sealed class ListsViewTests
         Assert.Equal(Visibility.Visible, empty.Visibility);
         Assert.Equal("Nothing on this list yet. Type below to add something, or say \"add milk to shopping\" in Ask.", empty.Text);
 
-        // The box follows the entries in the same scrolling panel, not docked at the bottom of the page.
-        var panel = Assert.IsType<StackPanel>(page.Entries.Parent);
+        // The box follows the entries, which sit in their group panel, in the same scrolling panel, not docked at the
+        // bottom of the page.
+        var group = Assert.IsType<Border>(page.Entries.Parent);
+        var panel = Assert.IsType<StackPanel>(group.Parent);
         Assert.Same(panel, page.AddItem.Parent);
-        Assert.True(panel.Children.IndexOf(page.AddItem) > panel.Children.IndexOf(page.Entries));
+        Assert.True(panel.Children.IndexOf(page.AddItem) > panel.Children.IndexOf(group));
 
         page.Pick(ui, ListKey("packing"));
         Assert.Equal(Visibility.Collapsed, empty.Visibility);

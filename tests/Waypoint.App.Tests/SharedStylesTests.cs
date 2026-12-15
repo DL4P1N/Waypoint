@@ -91,6 +91,9 @@ public sealed class SharedStylesTests
     [InlineData("Surface", Waypoint.Core.Theme.ThemePalette.Surface)]
     [InlineData("SurfaceHover", Waypoint.Core.Theme.ThemePalette.SurfaceHover)]
     [InlineData("Rule", Waypoint.Core.Theme.ThemePalette.Rule)]
+    [InlineData("InputBorder", Waypoint.Core.Theme.ThemePalette.InputBorder)]
+    [InlineData("QuietText", Waypoint.Core.Theme.ThemePalette.QuietText)]
+    [InlineData("FocusOutline", Waypoint.Core.Theme.ThemePalette.FocusOutline)]
     [InlineData("PrimaryText", Waypoint.Core.Theme.ThemePalette.PrimaryText)]
     [InlineData("OnAccent", Waypoint.Core.Theme.ThemePalette.OnAccent)]
     [InlineData("ScrollThumb", Waypoint.Core.Theme.ThemePalette.ScrollThumb)]
@@ -173,8 +176,8 @@ public sealed class SharedStylesTests
         var offer = new RecordOfferWindow("Biology 101", () => { });
         try
         {
-            Assert.Equal("Segoe UI Variable Text, Segoe UI", capture.FontFamily.Source);
-            Assert.Equal("Segoe UI Variable Text, Segoe UI", offer.FontFamily.Source);
+            Assert.Equal(ThemeBrushes.AppFontSource, capture.FontFamily.Source);
+            Assert.Equal(ThemeBrushes.AppFontSource, offer.FontFamily.Source);
         }
         finally
         {

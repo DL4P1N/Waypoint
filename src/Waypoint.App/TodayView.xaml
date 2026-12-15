@@ -18,12 +18,12 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Back" Width="26" Height="22" CornerRadius="4" Background="Transparent">
-                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" Text="⋯" Foreground="{TemplateBinding Foreground}" />
+                        <Border x:Name="Back" Width="32" Height="28" Background="Transparent">
+                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Text="⋯" Foreground="{TemplateBinding Foreground}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource Surface}" />
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource SurfaceHover}" />
                                 <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -39,44 +39,48 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <!-- A row in its group's panel. The rule above it is the divider, and the first row's sits on the panel's own
+             border. A marked row (due today, late, or an exam soon) has a 3 px bar on its left and a SemiBold title;
+             every other row is plain (docs/look.md). -->
         <DataTemplate x:Key="RowTemplate">
-            <Border Margin="-6,-2,-6,6" Padding="6,2,6,0" CornerRadius="4" Background="{Binding SelectedBrush}">
-            <DockPanel>
+            <Border Margin="0,-1,0,0" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0" Background="{Binding SelectedBrush}">
+            <Grid>
+                <Rectangle Width="3" HorizontalAlignment="Left" Fill="{Binding Mark}" />
                 <!-- Wider than the bar, so its tip can be found with the mouse. -->
-                <Border DockPanel.Dock="Left" Padding="0,3,8,6" Background="Transparent" ToolTip="{Binding MarkTip}">
-                    <Border Width="3" Background="{Binding Mark}" />
-                </Border>
+                <Border Width="11" HorizontalAlignment="Left" Background="Transparent" ToolTip="{Binding MarkTip}" />
+            <DockPanel Margin="14,10,6,8" MinHeight="26">
                 <Button DockPanel.Dock="Right" Style="{StaticResource RowMoreButton}" AutomationProperties.Name="{Binding MoreName}" Click="OnRowMoreClicked" />
-                <StackPanel Margin="0,0,0,4">
+                <StackPanel>
                     <CheckBox Style="{StaticResource DoneBox}" AutomationProperties.Name="{Binding SpokenName}" IsChecked="{Binding Done, Mode=OneWay}" Checked="OnItemChecked" Unchecked="OnItemChecked" ContextMenuOpening="OnRowMenuOpening" PreviewMouseLeftButtonDown="OnRowPressed">
                         <StackPanel>
-                            <TextBlock FontSize="14"
+                            <TextBlock FontSize="15"
                                        TextWrapping="Wrap"
                                        Text="{Binding Title}"
+                                       FontWeight="{Binding TitleWeight}"
                                        TextDecorations="{Binding Strike}"
                                        Foreground="{Binding TitleBrush}" />
-                            <TextBlock Margin="0,1,0,0"
-                                       FontSize="12"
+                            <TextBlock Margin="0,2,0,0"
+                                       FontSize="13"
                                        Text="{Binding Details}"
                                        Foreground="{Binding DetailBrush}"
                                        Visibility="{Binding DetailsVisibility}" />
                             <TextBlock x:Name="FullText"
                                        Margin="0,4,0,0"
-                                       FontSize="12"
+                                       FontSize="13"
                                        TextWrapping="Wrap"
                                        Text="{Binding FullText}"
                                        Foreground="{Binding DetailBrush}"
                                        Visibility="{Binding FullTextVisibility}" />
                         </StackPanel>
                     </CheckBox>
-                    <ItemsControl Margin="26,6,0,0" Focusable="False" ItemsSource="{Binding Steps}">
+                    <ItemsControl Margin="26,8,0,0" Focusable="False" ItemsSource="{Binding Steps}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Margin="-4,0" Padding="4,0" CornerRadius="4" Background="{Binding SelectedBrush}">
+                                <Border Margin="-4,0,0,2" Padding="4,2,0,2" Background="{Binding SelectedBrush}">
                                 <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource RowMoreButton}" AutomationProperties.Name="{Binding MoreName}" Click="OnRowMoreClicked" />
                                 <CheckBox Style="{StaticResource DoneBox}" AutomationProperties.Name="{Binding SpokenName}" IsChecked="{Binding Done, Mode=OneWay}" Checked="OnItemChecked" Unchecked="OnItemChecked" ContextMenuOpening="OnRowMenuOpening" PreviewMouseLeftButtonDown="OnRowPressed">
-                                    <TextBlock FontSize="13"
+                                    <TextBlock FontSize="14"
                                                TextWrapping="Wrap"
                                                TextDecorations="{Binding Strike}"
                                                Text="{Binding Title}"
@@ -88,31 +92,40 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock Margin="51,3,0,0"
-                               FontSize="12"
+                               FontSize="13"
                                Text="{Binding MoreSteps}"
-                               Foreground="{DynamicResource SecondaryText}"
+                               Foreground="{DynamicResource QuietText}"
                                Visibility="{Binding MoreStepsVisibility}" />
                 </StackPanel>
             </DockPanel>
+            </Grid>
             </Border>
         </DataTemplate>
+        <!-- Inside a group's panel, the quiet line that tells what happens at a time from what's due. -->
+        <Style x:Key="GroupPart" TargetType="Border">
+            <Setter Property="Margin" Value="0,-1,0,0" />
+            <Setter Property="Padding" Value="14,7,14,5" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+        </Style>
+        <!-- Each group's heading sits above it, small and muted, and its rows sit in one flat panel. -->
         <DataTemplate x:Key="GroupTemplate">
-            <StackPanel Margin="0,0,0,20">
+            <StackPanel Margin="0,0,0,22">
                 <TextBlock Margin="0,0,0,8"
                            Style="{StaticResource SectionHeading}"
                            Text="{Binding Label}" />
-                <TextBlock Margin="0,0,0,6"
-                           FontSize="12"
-                           Text="Scheduled"
-                           Foreground="{DynamicResource SecondaryText}"
-                           Visibility="{Binding ScheduledVisibility}" />
-                <ItemsControl Focusable="False" ItemsSource="{Binding ScheduledRows}" ItemTemplate="{StaticResource RowTemplate}" />
-                <TextBlock Margin="0,4,0,6"
-                           FontSize="12"
-                           Text="To do"
-                           Foreground="{DynamicResource SecondaryText}"
-                           Visibility="{Binding ToDoHeadingVisibility}" />
-                <ItemsControl Focusable="False" ItemsSource="{Binding ToDoRows}" ItemTemplate="{StaticResource RowTemplate}" />
+                <Border Style="{StaticResource GroupPanel}">
+                    <StackPanel>
+                        <Border Style="{StaticResource GroupPart}" Visibility="{Binding ScheduledVisibility}">
+                            <TextBlock Style="{StaticResource QuietLine}" FontSize="12" Text="Scheduled" />
+                        </Border>
+                        <ItemsControl Focusable="False" ItemsSource="{Binding ScheduledRows}" ItemTemplate="{StaticResource RowTemplate}" />
+                        <Border Style="{StaticResource GroupPart}" Visibility="{Binding ToDoHeadingVisibility}">
+                            <TextBlock Style="{StaticResource QuietLine}" FontSize="12" Text="To do" />
+                        </Border>
+                        <ItemsControl Focusable="False" ItemsSource="{Binding ToDoRows}" ItemTemplate="{StaticResource RowTemplate}" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -135,7 +148,7 @@
                 <TextBlock x:Name="PageTitle"
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
-                           Style="{StaticResource ColumnTitle}"
+                           Style="{StaticResource PageTitle}"
                            Text="Up next" />
                 <Button x:Name="ViewToggle"
                         Grid.Column="1"
@@ -174,13 +187,38 @@
                         <!-- The cards scroll away with the list, so a short window still shows the rows. -->
                         <Border x:Name="ListCards" Grid.ColumnSpan="2" SizeChanged="OnListCardsResized">
                             <StackPanel x:Name="Cards">
+                        <!-- Left today, what's next, money left this week and bedtime, each only when there's something behind it. -->
+                        <Border x:Name="Figures"
+                                Margin="28,0,24,18"
+                                MaxWidth="{x:Static local:TodayView.FiguresMaxWidth}"
+                                HorizontalAlignment="Stretch"
+                                Style="{StaticResource FigureStrip}"
+                                Visibility="Collapsed">
+                            <ItemsControl x:Name="FigureCells" Focusable="False" AutomationProperties.Name="Today in figures">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Rows="1" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,0,1,0" Padding="14,10,14,12" Background="{DynamicResource Surface}" AutomationProperties.Name="{Binding}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource FigureNumber}"><Run Text="{Binding Number, Mode=OneWay}" /><Run Text="{Binding UnitShown, Mode=OneWay}" FontSize="15" FontWeight="Normal" Foreground="{DynamicResource SecondaryText}" /></TextBlock>
+                                                <TextBlock Style="{StaticResource FigureLabel}" Text="{Binding Label}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
                         <Border x:Name="SuggestionCard"
                    
                                 Margin="28,0,24,12"
                                 Padding="14,10"
                                 Background="{DynamicResource Surface}"
-                                BorderBrush="{DynamicResource Accent}"
-                                BorderThickness="2,0,0,0"
+                                BorderBrush="{DynamicResource Rule}"
+                                BorderThickness="1"
                                 Visibility="Collapsed">
                             <DockPanel>
                                 <StackPanel x:Name="SuggestionButtons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -229,8 +267,8 @@
                                 Margin="28,0,24,12"
                                 Padding="14,10"
                                 Background="{DynamicResource Surface}"
-                                BorderBrush="{DynamicResource Accent}"
-                                BorderThickness="2,0,0,0"
+                                BorderBrush="{DynamicResource Rule}"
+                                BorderThickness="1"
                                 Visibility="Collapsed">
                             <DockPanel>
                                 <Button x:Name="SetupHide"
@@ -286,8 +324,8 @@
                                 Margin="28,0,24,14"
                                 Padding="14,11"
                                 Background="{StaticResource Surface}"
-                                BorderBrush="{DynamicResource Accent}"
-                                BorderThickness="2,0,0,0"
+                                BorderBrush="{DynamicResource Rule}"
+                                BorderThickness="1"
                                 Visibility="Collapsed">
                             <StackPanel>
                                 <TextBlock x:Name="TonightLabel"

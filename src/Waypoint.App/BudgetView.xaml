@@ -69,7 +69,7 @@
                 <TextBlock x:Name="PageTitle"
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
-                           Style="{StaticResource ColumnTitle}"
+                           Style="{StaticResource PageTitle}"
                            Text="Budget" />
                 <StackPanel x:Name="MonthSwitcher" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Padding="10,3"
@@ -136,8 +136,8 @@
                                     <Border Margin="0,0,0,6"
                                             Padding="14,11"
                                             Background="{DynamicResource Surface}"
-                                            BorderBrush="{DynamicResource MoneyMark}"
-                                            BorderThickness="2,0,0,0">
+                                            BorderBrush="{DynamicResource Rule}"
+                                            BorderThickness="1">
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Text="{Binding Question}" />
                                             <!-- Three equal answers. -->
@@ -192,8 +192,8 @@
                                         <Border Margin="0,0,0,4"
                                                 Padding="12,8"
                                                 Background="{DynamicResource Surface}"
-                                                BorderBrush="{DynamicResource Soon}"
-                                                BorderThickness="2,0,0,0">
+                                                BorderBrush="{DynamicResource Rule}"
+                                                BorderThickness="1">
                                             <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Text="{Binding}" />
                                         </Border>
                                     </DataTemplate>

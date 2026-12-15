@@ -208,9 +208,13 @@ public sealed class LocalToDoData(WaypointDatabase database) : IToDoData
     public bool StopWaiting(long itemId) => database.StopWaiting(itemId);
 
     /// <summary>Safe to spend and the first budget line that needs a look, the same on both ends.</summary>
-    public static SpendSummary ReadSpendSummary(WaypointDatabase database, DateOnly today) =>
-        new(
+    public static SpendSummary ReadSpendSummary(WaypointDatabase database, DateOnly today)
+    {
+        var categories = database.GetCategoryDetails(new DateOnly(today.Year, today.Month, 1), today);
+        return new(
             database.GetSafeToSpend(today),
             BudgetReport.Attention(database.GetBudgetReport(today)).Select(BudgetReport.ShortAttention).FirstOrDefault(),
-            database.GetSafeToSpendReason(today));
+            database.GetSafeToSpendReason(today),
+            categories.Any(category => category.WeekCapCents is not null) ? BudgetReport.LeftThisWeek(categories) : null);
+    }
 }

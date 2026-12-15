@@ -9,11 +9,13 @@ public enum ItemMark
     School,
     Money,
     Personal,
+    Overdue,
 }
 
 /// <summary>
-/// Picks the small color mark beside a row. The row's text already says the same thing, and anything
-/// past its date keeps its plain category, because a list of red late items is only guilt.
+/// Picks the mark beside a row. Only three things are marked, each with a 3 px bar and a SemiBold title (docs/look.md):
+/// work due today and anything open past its date get a red bar, and an exam in the next few days a white one.
+/// Every other row is plain. The category is still worked out, for the week's blocks and Budget's bars.
 /// </summary>
 public static class ItemMarks
 {
@@ -24,6 +26,11 @@ public static class ItemMarks
         if (item.Done)
         {
             return ItemMark.Personal;
+        }
+
+        if (item.DueDate is { } due && due < today && ItemGroups.IsToDo(item))
+        {
+            return ItemMark.Overdue;
         }
 
         if (item.DueDate == today && item.Recurs is null && item.Kind is ItemKind.Deadline or ItemKind.Exam or ItemKind.Task)
@@ -44,10 +51,14 @@ public static class ItemMarks
         };
     }
 
+    /// <summary>Whether a row shows its mark: a bar beside it and a SemiBold title. Every other row is plain.</summary>
+    public static bool StandsOut(ItemMark mark) => mark is ItemMark.Urgent or ItemMark.Overdue or ItemMark.Soon;
+
     /// <summary>What a mark means, for the tip on hover. Plain rows have no mark to explain.</summary>
     public static string? Describe(ItemMark mark) => mark switch
     {
         ItemMark.Urgent => "Due today",
+        ItemMark.Overdue => "Past its date",
         ItemMark.Soon => "Exam in the next 3 days",
         ItemMark.School => "Schoolwork",
         ItemMark.Money => "Shopping or money",

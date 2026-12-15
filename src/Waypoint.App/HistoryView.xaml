@@ -14,7 +14,7 @@
             <Grid DockPanel.Dock="Top" Margin="28,22,24,12" MinHeight="34">
                 <TextBlock x:Name="PageTitle"
                            VerticalAlignment="Center"
-                           Style="{StaticResource ColumnTitle}"
+                           Style="{StaticResource PageTitle}"
                            Text="History" />
             </Grid>
             <local:UndoBar x:Name="Bar" DockPanel.Dock="Top" Margin="28,0,24,12" />

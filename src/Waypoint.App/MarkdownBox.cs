@@ -19,7 +19,7 @@ namespace Waypoint.App;
 public sealed partial class MarkdownBox : RichTextBox
 {
     internal const double BaseSize = 14;
-    internal static readonly FontFamily TextFont = new("Segoe UI Variable Text, Segoe UI");
+    internal static readonly FontFamily TextFont = new(ThemeBrushes.AppFontSource);
     internal static readonly FontFamily CodeFont = new("Cascadia Mono, Consolas, Courier New");
     private static readonly TimeSpan UndoPause = TimeSpan.FromMilliseconds(800);
     private const int MaxUndo = 200;

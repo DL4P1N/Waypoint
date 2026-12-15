@@ -201,8 +201,8 @@
                             Margin="24,0,24,14"
                             Padding="14,11"
                             Background="{StaticResource Surface}"
-                            BorderBrush="{DynamicResource Accent}"
-                            BorderThickness="2,0,0,0"
+                            BorderBrush="{DynamicResource Rule}"
+                            BorderThickness="1"
                             Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock x:Name="PayCardText"
@@ -222,8 +222,8 @@
                             Margin="24,0,24,14"
                             Padding="14,11"
                             Background="{StaticResource Surface}"
-                            BorderBrush="{DynamicResource Accent}"
-                            BorderThickness="2,0,0,0"
+                            BorderBrush="{DynamicResource Rule}"
+                            BorderThickness="1"
                             Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock x:Name="SessionTask"
@@ -253,8 +253,8 @@
                             Margin="24,0,24,14"
                             Padding="14,11"
                             Background="{StaticResource Surface}"
-                            BorderBrush="{DynamicResource Accent}"
-                            BorderThickness="2,0,0,0"
+                            BorderBrush="{DynamicResource Rule}"
+                            BorderThickness="1"
                             Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock x:Name="AfterThisLine"
@@ -276,10 +276,10 @@
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Background" Value="{StaticResource Surface}" />
-                                <Setter Property="BorderBrush" Value="Transparent" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
                                 <Style.Triggers>
                                     <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource FocusOutline}" />
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>
@@ -302,7 +302,7 @@
                                      VerticalScrollBarVisibility="Auto"
                                      Background="Transparent"
                                      Foreground="{StaticResource PrimaryText}"
-                                     CaretBrush="{DynamicResource Accent}"
+                                     CaretBrush="{DynamicResource PrimaryText}"
                                      SelectionBrush="{DynamicResource Accent}"
                                      TextChanged="OnInputChanged"
                                      PreviewKeyDown="OnInputKeyDown" />

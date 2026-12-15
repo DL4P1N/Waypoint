@@ -73,7 +73,7 @@
                        Margin="0,10,0,0"
                        FontSize="13"
                        TextWrapping="Wrap"
-                       Foreground="{DynamicResource Soon}"
+                       Foreground="{DynamicResource Urgent}"
                        Visibility="Collapsed" />
             <Button x:Name="OpenHelp"
                     Margin="0,8,0,0"

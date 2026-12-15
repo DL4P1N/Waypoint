@@ -147,10 +147,75 @@ public sealed class ThemeTests : IDisposable
         Assert.Equal(ItemMark.Urgent, ItemMarks.For(Item(ItemKind.Deadline, Today), Today));
 
     [Fact]
-    public void Past_work_never_turns_red()
+    public void Anything_open_past_its_date_gets_the_red_bar_and_done_rows_none()
     {
-        Assert.Equal(ItemMark.School, ItemMarks.For(Item(ItemKind.Deadline, Today.AddDays(-3)), Today));
-        Assert.Equal(ItemMark.Personal, ItemMarks.For(Item(ItemKind.Task, Today.AddDays(-3)), Today));
+        Assert.Equal(ItemMark.Overdue, ItemMarks.For(Item(ItemKind.Deadline, Today.AddDays(-3)), Today));
+        Assert.Equal(ItemMark.Overdue, ItemMarks.For(Item(ItemKind.Task, Today.AddDays(-1)), Today));
+        Assert.Equal(ItemMark.Personal, ItemMarks.For(Item(ItemKind.Task, Today.AddDays(-1)) with { Done = true }, Today));
+        Assert.Equal("Past its date", ItemMarks.Describe(ItemMark.Overdue));
+    }
+
+    [Fact]
+    public void Only_due_today_late_and_an_exam_soon_stand_out()
+    {
+        Assert.All(new[] { ItemMark.Urgent, ItemMark.Overdue, ItemMark.Soon }, mark => Assert.True(ItemMarks.StandsOut(mark)));
+        Assert.All(new[] { ItemMark.School, ItemMark.Money, ItemMark.Personal }, mark => Assert.False(ItemMarks.StandsOut(mark)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Soon_is_white_now_and_no_theme_marks_rows_in_yellow(ThemePalette palette)
+    {
+        Assert.Equal(ThemePalette.PrimaryText, palette.Soon);
+        Assert.NotEqual("#FFC857", palette.Urgent);
+        Assert.NotEqual("#FFC857", palette.Accent);
+    }
+
+    [Fact]
+    public void The_page_is_black_with_panels_a_step_up_and_rules_and_fields_lighter_again()
+    {
+        Assert.Equal("#000000", ThemePalette.Background);
+        Assert.Equal("#121212", ThemePalette.Surface);
+        Assert.Equal("#1E1E1E", ThemePalette.SurfaceHover);
+        Assert.Equal("#2A2A2A", ThemePalette.Rule);
+        Assert.Equal("#444444", ThemePalette.InputBorder);
+        Assert.True(ThemePalette.Contrast(ThemePalette.InputBorder, ThemePalette.Surface) > ThemePalette.Contrast(ThemePalette.Rule, ThemePalette.Surface), "a field's frame stands out more than a rule");
+    }
+
+    // The pairs the look adds (docs/look.md), each checked against WCAG AA: 4.5:1 for text, 3:1 for a bar or outline.
+    [Theory]
+    [InlineData(ThemePalette.PrimaryText, ThemePalette.Background)]
+    [InlineData(ThemePalette.PrimaryText, ThemePalette.Surface)]
+    [InlineData(ThemePalette.PrimaryText, ThemePalette.SurfaceHover)]
+    [InlineData(ThemePalette.QuietText, ThemePalette.Background)]
+    [InlineData(ThemePalette.QuietText, ThemePalette.Surface)]
+    [InlineData(ThemePalette.QuietText, ThemePalette.SurfaceHover)]
+    [InlineData("#B8B8B8", ThemePalette.Background)]
+    [InlineData("#B8B8B8", ThemePalette.Surface)]
+    [InlineData("#FF7A70", ThemePalette.Background)]
+    [InlineData("#FF7A70", ThemePalette.Surface)]
+    [InlineData(ThemePalette.OnAccent, "#D0D0D0")]
+    public void New_text_pairs_meet_AA(string text, string behind) =>
+        Assert.True(ThemePalette.Contrast(text, behind) >= TextContrast, $"{text} on {behind} is {ThemePalette.Contrast(text, behind):0.00}:1");
+
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void The_focus_outline_and_the_row_bars_show_against_the_page_and_the_panels(ThemePalette palette)
+    {
+        foreach (var behind in new[] { ThemePalette.Background, ThemePalette.Surface, ThemePalette.SurfaceHover })
+        {
+            Assert.True(ThemePalette.Contrast(ThemePalette.FocusOutline, behind) >= QuietContrast, $"focus outline on {behind}");
+            Assert.True(ThemePalette.Contrast(palette.Urgent, behind) >= QuietContrast, $"{palette.Name} red bar on {behind}");
+            Assert.True(ThemePalette.Contrast(palette.Soon, behind) >= QuietContrast, $"{palette.Name} white bar on {behind}");
+        }
+    }
+
+    [Fact]
+    public void Quiet_text_is_quieter_than_secondary_and_done_rows_use_it()
+    {
+        Assert.True(ThemePalette.Contrast(ThemePalette.QuietText, ThemePalette.Surface) < ThemePalette.Contrast(Themes.Default.SecondaryText, ThemePalette.Surface));
+        Assert.Equal(ThemePalette.QuietText, ThemePalette.FinishedText);
+        Assert.Equal(ThemePalette.QuietText, Themes.Default.QuietMark);
     }
 
     [Fact]
