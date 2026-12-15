@@ -1,0 +1,83 @@
+package io.github.dl4p1n.waypoint.budget
+
+import io.github.dl4p1n.waypoint.data.databaseTestPlace
+import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+
+/** The Budget page's screen logic, as the Android app's BudgetViewModel has it, on the shared database. All made up. */
+class BudgetModelTest {
+  private val now = LocalDateTime(2026, 12, 8, 9, 30, 0)
+
+  @Test
+  fun the_page_reads_moves_by_month_and_undoes_a_delete() = withModel { store, scope ->
+    store.change { addCategory("Fun", 5000, BudgetPeriod.Month) }
+    val id = store.change { addExpense("Made up cinema", 1200, "Fun", LocalDate(2026, 11, 20)) }!!.itemId!!
+
+    val model = BudgetModel(store, scope)
+    val first = model.state.first { it.loaded }
+    assertEquals(LocalDate(2026, 12, 1), first.month)
+    assertEquals(BudgetSection.Overview, first.section)
+    assertFalse(first.canGoForward)
+
+    model.nextMonth()
+    assertEquals(LocalDate(2026, 12, 1), model.state.value.month)
+    model.previousMonth()
+    // The month changes at once; its page follows once it has been read.
+    val november = model.state.first { it.month == LocalDate(2026, 11, 1) && it.page.month.any { detail -> detail.rows.isNotEmpty() } }
+    assertEquals(listOf("Made up cinema"), november.shownPurchases.flatMap { (_, rows) -> rows.map { it.title } })
+
+    model.search("cinema")
+    assertEquals(BudgetSection.Purchases, model.state.value.section)
+    assertTrue(model.state.value.isOpen("Fun"))
+    model.search("bowling")
+    assertTrue(model.state.value.shownPurchases.isEmpty())
+    model.search("")
+
+    val row = november.page.month.single { it.name == "Fun" }.rows.single()
+    model.delete(row).join()
+    val bar = assertNotNull(model.state.value.bar)
+    assertTrue(store.snapshot().expenses.single { it.id == id }.canceled)
+    model.undo(bar)!!.join()
+    assertNull(model.state.value.bar)
+    assertFalse(store.snapshot().expenses.single { it.id == id }.canceled)
+  }
+
+  @Test
+  fun a_purchase_find_opened_shows_in_its_month_with_its_category_open() = withModel { store, scope ->
+    store.change { addCategory("Fun", 5000, BudgetPeriod.Month) }
+    val id = store.change { addExpense("Made up arcade", 900, "Fun", LocalDate(2026, 10, 3)) }!!.itemId!!
+    val model = BudgetModel(store, scope, found = id)
+    val state = model.state.first { it.month == LocalDate(2026, 10, 1) }
+    assertEquals(BudgetSection.Purchases, state.section)
+    assertEquals(setOf("Fun"), state.expanded)
+  }
+
+  private fun withModel(block: suspend (BudgetStore, CoroutineScope) -> Unit) {
+    val place = databaseTestPlace() ?: return
+    val db = inMemoryWaypointDatabaseBuilder(place).build()
+    try {
+      runBlocking {
+        val job = Job()
+        try {
+          block(BudgetStore(db, { now }, TimeZone.of("America/Denver")), CoroutineScope(coroutineContext + job))
+        } finally {
+          job.cancel()
+        }
+      }
+    } finally {
+      db.close()
+    }
+  }
+}
