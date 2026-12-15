@@ -1,0 +1,215 @@
+package io.github.dl4p1n.waypoint.composeapp.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+
+/*
+ * Sheets and dialogs, drawn inside the page rather than in a window of their own, as More's sheet is: a scrim that
+ * fades in over the page and closes it when tapped, and the panel sliding calmly from its edge (a sheet from the
+ * bottom, a dialog a short way up from below the middle). Square, the surface, a 1 dp rule frame, no shadow.
+ *
+ * Each is a BoxScope function: put it last in the screen's root Box, so it draws over the page. The page area
+ * already sits inside the iPhone's safe area (WaypointApp pads the top and sides and keeps the home indicator's or
+ * the keyboard's room under the bar), so these don't pad again; a dialog scrolls when the keyboard leaves it short.
+ *
+ * The keyed forms take what the overlay is about (`value: T?`, such as the row a menu is for): null closes it, and
+ * the last value stays on show while it fades out, so a closing dialog never draws empty.
+ */
+
+/** What a scrim says to VoiceOver: a tap on it closes the overlay. */
+const val CLOSE_LABEL = "Close"
+
+/** A menu or form at the bottom of the page, sliding up over the scrim, for as long as [value] isn't null. */
+@Composable
+fun <T : Any> BoxScope.BottomSheet(
+  value: T?,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+  heading: ((T) -> String?)? = null,
+  closeLabel: String = CLOSE_LABEL,
+  content: @Composable ColumnScope.(T) -> Unit,
+) {
+  OverlayLayer(
+    value = value,
+    onClose = onClose,
+    closeLabel = closeLabel,
+    alignment = Alignment.BottomCenter,
+    enter = slideInVertically(Motion.calm(Motion.LONG)) { it } + fadeIn(Motion.calm(Motion.MEDIUM)),
+    exit = slideOutVertically(Motion.calm(Motion.MEDIUM)) { it } + fadeOut(Motion.calm(Motion.SHORT)),
+  ) { shown ->
+    val colors = WaypointTheme.colors
+    Column(
+      modifier.fillMaxWidth().heightIn(max = 640.dp).blockTaps().background(colors.surface).border(1.dp, colors.rule).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)
+    ) {
+      heading?.invoke(shown)?.let { SheetHeading(it) }
+      content(shown)
+    }
+  }
+}
+
+/** [BottomSheet] while [open]. */
+@Composable
+fun BoxScope.BottomSheet(
+  open: Boolean,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+  heading: String? = null,
+  closeLabel: String = CLOSE_LABEL,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  BottomSheet(if (open) Unit else null, onClose, modifier, heading?.let { h -> { _: Unit -> h } }, closeLabel) { content() }
+}
+
+/**
+ * A form in the middle of the page over the scrim, as the Android app's dialogs: an optional Light [heading], then
+ * its parts 16 dp apart, at most 400 dp wide and 24 dp in from the sides. End it with [DialogButtons].
+ */
+@Composable
+fun <T : Any> BoxScope.CenterDialog(
+  value: T?,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+  heading: ((T) -> String?)? = null,
+  closeLabel: String = CLOSE_LABEL,
+  content: @Composable ColumnScope.(T) -> Unit,
+) {
+  OverlayLayer(
+    value = value,
+    onClose = onClose,
+    closeLabel = closeLabel,
+    alignment = Alignment.Center,
+    enter = slideInVertically(Motion.calm(Motion.LONG)) { it / 8 } + fadeIn(Motion.calm(Motion.MEDIUM)),
+    exit = slideOutVertically(Motion.calm(Motion.MEDIUM)) { it / 8 } + fadeOut(Motion.calm(Motion.SHORT)),
+  ) { shown ->
+    val colors = WaypointTheme.colors
+    Column(
+      modifier
+        .padding(horizontal = 24.dp, vertical = 16.dp)
+        .widthIn(max = 400.dp)
+        .fillMaxWidth()
+        .blockTaps()
+        .background(colors.surface)
+        .border(1.dp, colors.rule)
+        .verticalScroll(rememberScrollState())
+        .padding(20.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      heading?.invoke(shown)?.let { Words(it, WaypointTheme.type.headline, Modifier.semantics { heading() }) }
+      content(shown)
+    }
+  }
+}
+
+/** [CenterDialog] while [open]. */
+@Composable
+fun BoxScope.CenterDialog(
+  open: Boolean,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+  heading: String? = null,
+  closeLabel: String = CLOSE_LABEL,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  CenterDialog(if (open) Unit else null, onClose, modifier, heading?.let { h -> { _: Unit -> h } }, closeLabel) { content() }
+}
+
+/**
+ * A dialog's or form's buttons, as the PC lays them out: at the end, [dismiss] outlined and then the main action
+ * filled. [outlined] draws the action outlined too, for a form on a page that already has its one filled button.
+ */
+@Composable
+fun DialogButtons(
+  confirm: String,
+  onConfirm: () -> Unit,
+  onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
+  dismiss: String = "Cancel",
+  confirmEnabled: Boolean = true,
+  outlined: Boolean = false,
+) {
+  Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+    OutlinedButton(dismiss, onDismiss)
+    if (outlined || !confirmEnabled) OutlinedButton(confirm, onConfirm, enabled = confirmEnabled) else PrimaryButton(confirm, onConfirm)
+  }
+}
+
+/** A sheet's heading, in secondary words, as on To do's and Notes' menus. */
+@Composable
+fun SheetHeading(text: String, modifier: Modifier = Modifier) {
+  Words(
+    text,
+    WaypointTheme.type.bodyMedium,
+    modifier.fillMaxWidth().padding(horizontal = PageMargins.Start, vertical = 10.dp).semantics { heading() },
+    color = WaypointTheme.colors.secondaryText,
+  )
+}
+
+/**
+ * Keeps a tap on a panel from falling through to the scrim (or the page) behind it, without making the panel one
+ * VoiceOver element, as a clickable would.
+ */
+fun Modifier.blockTaps(): Modifier = pointerInput(Unit) { detectTapGestures {} }
+
+@Composable
+private fun <T : Any> BoxScope.OverlayLayer(
+  value: T?,
+  onClose: () -> Unit,
+  closeLabel: String,
+  alignment: Alignment,
+  enter: EnterTransition,
+  exit: ExitTransition,
+  panel: @Composable (T) -> Unit,
+) {
+  // Not state: it only changes along with value, which already recomposes this.
+  val kept = remember { KeptValue<T>() }
+  if (value != null) kept.value = value
+  val open = value != null
+  Box(Modifier.matchParentSize()) {
+    AnimatedVisibility(open, Modifier.fillMaxSize(), enter = fadeIn(Motion.calm(Motion.MEDIUM)), exit = fadeOut(Motion.calm(Motion.MEDIUM))) {
+      Box(
+        Modifier.fillMaxSize()
+          .background(WaypointTheme.colors.scrim)
+          .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
+          .semantics { contentDescription = closeLabel }
+      )
+    }
+    AnimatedVisibility(open, Modifier.align(alignment), enter = enter, exit = exit) { kept.value?.let { panel(it) } }
+  }
+}
+
+private class KeptValue<T : Any> {
+  var value: T? = null
+}
