@@ -5,6 +5,8 @@ import androidx.compose.ui.window.ComposeUIViewController
 import io.github.dl4p1n.waypoint.data.DatabasePlace
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.waypointDatabaseBuilder
+import io.github.dl4p1n.waypoint.lists.ListsModel
+import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -16,8 +18,8 @@ import platform.UIKit.UIViewController
 
 /**
  * The iPhone app's root screen. Swift calls this as `MainViewControllerKt.MainViewController()`. It opens the shared
- * database in the app's Documents folder (waypoint.db, kept across launches), and keeps it and To do's model for as
- * long as the app runs.
+ * database in the app's Documents folder (waypoint.db, kept across launches), and keeps it and the pages' models (To
+ * do, Lists) for as long as the app runs.
  */
 @Suppress("FunctionName", "unused")
 fun MainViewController(): UIViewController {
@@ -30,11 +32,14 @@ fun MainViewController(): UIViewController {
   val store = TodoStore(db, ::localNow)
   val todo = TodoModel(store, scope) { localNow().date }
   if (launch.demo || launch.add != null) scope.launch { launch.applyTo(store, todo) }
+  val listsStore = ListsStore(db, ::localNow)
+  val lists = ListsModel(listsStore, scope)
+  if (launch.listsDemo) scope.launch { launch.applyTo(listsStore) }
 
   // The screens make room for the keyboard themselves (WindowInsets.safeDrawing includes it), so Compose isn't to
   // slide the whole view up as well.
   return ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) {
-    WaypointApp(todo, startWithPageList = launch.pages)
+    WaypointApp(todo, lists, startWithPageList = launch.pages, startPage = launch.startPage, openList = launch.list)
   }
 }
 

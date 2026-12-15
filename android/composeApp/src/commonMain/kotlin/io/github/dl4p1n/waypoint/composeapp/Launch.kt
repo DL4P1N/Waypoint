@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import io.github.dl4p1n.waypoint.lists.ListsDemo
+import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.todo.TodoDemo
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
@@ -19,20 +21,47 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  * - `-waypointDemo`: start from an empty database with a few made-up items (TodoDemo).
  * - `-waypointAdd <text>`: add a line as the capture box would, after any demo items.
  * - `-waypointPages`: open with the page list showing.
+ * - `-waypointListsDemo`: put in a few made-up lists (ListsDemo), into whatever database is there.
+ * - `-waypointPage <page>`: open on that page, by its name or label ("Lists").
+ * - `-waypointList <name>`: on Lists, open the list with that name.
  */
-data class LaunchOptions(val demo: Boolean = false, val add: String? = null, val pages: Boolean = false) {
+data class LaunchOptions(
+  val demo: Boolean = false,
+  val add: String? = null,
+  val pages: Boolean = false,
+  val listsDemo: Boolean = false,
+  val page: String? = null,
+  val list: String? = null,
+) {
+  /** The page to open on: the one asked for, or To do. */
+  val startPage: Page get() = page?.let { asked -> Page.entries.firstOrNull { it.name.equals(asked, true) || it.label.equals(asked, true) } } ?: Page.Todo
+
   companion object {
     const val DEMO = "-waypointDemo"
     const val ADD = "-waypointAdd"
     const val PAGES = "-waypointPages"
+    const val LISTS_DEMO = "-waypointListsDemo"
+    const val PAGE = "-waypointPage"
+    const val LIST = "-waypointList"
 
     fun read(arguments: List<String>): LaunchOptions =
       LaunchOptions(
         demo = DEMO in arguments,
-        add = arguments.indexOf(ADD).takeIf { it >= 0 }?.let { arguments.getOrNull(it + 1) }?.takeIf { it.isNotBlank() },
+        add = arguments.valueOf(ADD),
         pages = PAGES in arguments,
+        listsDemo = LISTS_DEMO in arguments,
+        page = arguments.valueOf(PAGE),
+        list = arguments.valueOf(LIST),
       )
+
+    /** The argument after [name], when there is one and it isn't blank. */
+    private fun List<String>.valueOf(name: String): String? = indexOf(name).takeIf { it >= 0 }?.let { getOrNull(it + 1) }?.takeIf { it.isNotBlank() }
   }
+}
+
+/** Puts in the made-up lists a test launch asked for. */
+suspend fun LaunchOptions.applyTo(lists: ListsStore) {
+  if (listsDemo) ListsDemo.putIn(lists)
 }
 
 /** Puts in the demo items and adds the line a test launch asked for, in that order. */
