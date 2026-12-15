@@ -1,7 +1,12 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import io.github.dl4p1n.waypoint.composeapp.find.FindModel
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.extras.WaitingOnEntity
 import io.github.dl4p1n.waypoint.lists.ListsDemo
 import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.notes.NoteStore
@@ -10,6 +15,11 @@ import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.todo.TodoDemo
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
+import io.github.dl4p1n.waypoint.waiting.WaitingStore
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
 import io.github.dl4p1n.waypoint.week.WeekDemo
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -34,6 +44,9 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  * - `-waypointNotesDemo`: put in a few made-up folders and notes (NotesDemo), into whatever database is there.
  * - `-waypointNotes <place>`: on Notes, open a list of notes: `All`, `Unfiled`, or a folder's name.
  * - `-waypointNote <title>`: on Notes, open the note with that title to edit.
+ * - `-waypointMoreDemo`: put in a few made-up items for Waiting on and History (two waits, one due today, and three
+ *   things finished today), into whatever database is there.
+ * - `-waypointFind <words>`: on Find, type these words into the box.
  * - `-waypointWeekDemo`: put in a made-up calendar, regular schedule and Personal filter for this week (WeekDemo),
  *   into whatever database is there, so Week has classes, a shift, markers and free time to show.
  */
@@ -47,6 +60,8 @@ data class LaunchOptions(
   val notesDemo: Boolean = false,
   val notesPlace: String? = null,
   val note: String? = null,
+  val moreDemo: Boolean = false,
+  val find: String? = null,
   val weekDemo: Boolean = false,
 ) {
   /** The page to open on: the one asked for, or Home. */
@@ -63,6 +78,8 @@ data class LaunchOptions(
     const val NOTES_DEMO = "-waypointNotesDemo"
     const val NOTES_PLACE = "-waypointNotes"
     const val NOTE = "-waypointNote"
+    const val MORE_DEMO = "-waypointMoreDemo"
+    const val FIND = "-waypointFind"
     const val WEEK_DEMO = "-waypointWeekDemo"
 
     fun read(arguments: List<String>): LaunchOptions =
@@ -76,6 +93,8 @@ data class LaunchOptions(
         notesDemo = NOTES_DEMO in arguments,
         notesPlace = arguments.valueOf(NOTES_PLACE),
         note = arguments.valueOf(NOTE),
+        moreDemo = MORE_DEMO in arguments,
+        find = arguments.valueOf(FIND),
         weekDemo = WEEK_DEMO in arguments,
       )
 
@@ -100,6 +119,41 @@ suspend fun LaunchOptions.applyTo(store: NoteStore, model: NotesModel) {
   if (notesDemo) store.insertDemo(NotesDemo.demo(localNow().date))
   notesPlace?.let { model.openPlaceNamed(it) }
   note?.let { model.openNoteTitled(it) }
+}
+
+/**
+ * Puts in the made-up waits and History a test launch asked for: one wait whose follow-up day is today (so it shows
+ * under To follow up, with its red bar), one checking back in a few days, and three things finished today, written
+ * through To do's own Done so History has them. Nothing here is anyone's real data.
+ */
+suspend fun LaunchOptions.applyTo(db: WaypointDatabase, todo: TodoStore, waiting: WaitingStore) {
+  if (!moreDemo) return
+  val today = localNow().date
+  fun task(title: String) = ItemEntity(kind = ItemKind.Task.name, title = title)
+
+  val internship = todo.insert(task("Hear back about the summer internship"))
+  db.waiting()
+    .insert(
+      WaitingOnEntity(
+        itemId = internship,
+        who = "Ms. Rivera",
+        topic = "the summer internship",
+        since = StoredForms.storeMoment(today.minus(4, DateTimeUnit.DAY).atTime(LocalTime(9, 30)))!!,
+        followUpOn = today.toString(),
+        email = "rivera@example.edu",
+      )
+    )
+  val refund = todo.insert(task("Refund for the headphones"))
+  waiting.mark(refund, "the help desk", null, null)
+
+  for (title in listOf("Sell the old textbook", "Pay the phone bill", "Print the lab safety form")) {
+    todo.finish(todo.insert(task(title)))
+  }
+}
+
+/** Types the words a test launch asked Find to look for. */
+fun LaunchOptions.applyTo(find: FindModel) {
+  this.find?.let(find::type)
 }
 
 /** Puts in the made-up week a test launch asked for. */

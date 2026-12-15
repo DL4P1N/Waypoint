@@ -35,12 +35,12 @@ enum class Page(val label: String, val tab: Tab, val icon: ImageVector, val live
   Todo("To do", Tab.Todo, WaypointIcons.Todo, live = true),
   Week("Week", Tab.Week, WaypointIcons.Week, live = true),
   Budget("Budget", Tab.Budget, WaypointIcons.Budget),
-  WaitingOn("Waiting on", Tab.More, WaypointIcons.WaitingOn),
+  WaitingOn("Waiting on", Tab.More, WaypointIcons.WaitingOn, live = true),
   Bedtime("Bedtime", Tab.More, WaypointIcons.Bedtime),
   Lists("Lists", Tab.More, WaypointIcons.Lists, live = true),
   Notes("Notes", Tab.More, WaypointIcons.Notes, live = true),
-  History("History", Tab.More, WaypointIcons.History),
-  Find("Find", Tab.More, WaypointIcons.Find),
+  History("History", Tab.More, WaypointIcons.History, live = true),
+  Find("Find", Tab.More, WaypointIcons.Find, live = true),
   Settings("Settings", Tab.More, WaypointIcons.Settings);
 
   companion object {
