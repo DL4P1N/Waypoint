@@ -1,0 +1,171 @@
+package io.github.dl4p1n.waypoint.calendar
+
+import androidx.room.immediateTransaction
+import androidx.room.useWriterConnection
+import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
+import io.github.dl4p1n.waypoint.core.calendar.EventGuesser
+import io.github.dl4p1n.waypoint.core.calendar.EventType
+import io.github.dl4p1n.waypoint.core.calendar.GuessRules
+import io.github.dl4p1n.waypoint.core.calendar.TypeRuleScope
+import io.github.dl4p1n.waypoint.data.StoredForms
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.calendar.OccurrenceEntity
+import io.github.dl4p1n.waypoint.data.calendar.TypeRuleEntity
+import kotlinx.datetime.LocalDateTime
+
+/**
+ * What a correction said, with Undo, and [also] when the same change can go further ("Also for 2 like it"): Android's
+ * ScheduleReply.
+ */
+class CorrectionReply(val text: String, val undo: (suspend () -> Unit)? = null, val also: AlsoLikeIt? = null)
+
+/** A second action on a correction's bar, which says what it did in a reply of its own. */
+class AlsoLikeIt(val label: String, val run: suspend () -> CorrectionReply)
+
+/**
+ * A calendar event's What is this? and Remind me before (docs/general-calendar-plan.md 2.7 and 3.4) on the shared
+ * database, for a phone that uses the shared code (the iPhone so far): the Android app's ScheduleRepository.correct,
+ * remindBefore and seriesRemindBefore, rule for rule. Each writes the synced calendar_type_rules row the PC and Android
+ * write, so a series typed or hidden here is typed or hidden on every device, and the occurrences this phone has are
+ * typed again at once, as the next read would type them.
+ *
+ * [clock] is the phone's local time; [afterChange] runs after each change (the phone sets its notifications again).
+ */
+class SeriesCorrections(
+  private val db: WaypointDatabase,
+  rules: GuessRules,
+  private val clock: () -> LocalDateTime,
+  private val afterChange: suspend () -> Unit = {},
+) {
+  private val userRules = rules.userRules
+  private val guesser = EventGuesser(rules)
+
+  private fun stem(title: String) = guesser.titleStem(title)
+
+  private fun moment(): String = StoredForms.storeMoment(clock())!!
+
+  /** What is this?: every occurrence of [occurrenceId]'s series is [type] from now on, or hidden when [type] is null. */
+  suspend fun correct(occurrenceId: Long, type: EventType?): CorrectionReply? {
+    val o = db.calendars().occurrence(occurrenceId) ?: return null
+    val calendarId = o.calendarId
+    val before = db.calendars().occurrencesOf(calendarId)
+    val undoRule = saveRule(calendarId, TypeRuleScope.Series, o.eventUid, type, o.title)
+    applyNow(calendarId)
+    afterChange()
+    val text = if (type == null) CalendarCorrections.hid(o.title) else CalendarCorrections.typed(o.title, type)
+    val undo: suspend () -> Unit = {
+      undoRule()
+      restore(before)
+      afterChange()
+    }
+    val like = CalendarCorrections.likeIt(before.map { it.toTyping() }, o.eventUid, ::stem)
+    val also = if (like > 0) AlsoLikeIt(CalendarCorrections.alsoFor(like)) { alsoLikeIt(calendarId, stem(o.title), o.title, type, like) } else null
+    return CorrectionReply(text, undo, also)
+  }
+
+  /** Also for N like it: a title rule, so every series with the same title stem is [type] too, or hidden. */
+  private suspend fun alsoLikeIt(calendarId: Long, stem: String, title: String, type: EventType?, count: Int): CorrectionReply {
+    val before = db.calendars().occurrencesOf(calendarId)
+    val undoRule = saveRule(calendarId, TypeRuleScope.Title, stem, type, title)
+    applyNow(calendarId)
+    afterChange()
+    val text = if (type == null) CalendarCorrections.moreHid(count) else CalendarCorrections.moreTyped(count, type)
+    return CorrectionReply(text, undo = {
+      undoRule()
+      restore(before)
+      afterChange()
+    })
+  }
+
+  /** The series' own Remind me before, for the menu's No reminder. Null when it has none. */
+  suspend fun seriesRemindBefore(occurrenceId: Long): Int? {
+    val o = db.calendars().occurrence(occurrenceId) ?: return null
+    return db.typeRules().find(o.calendarId, TypeRuleEntity.SERIES, o.eventUid)?.takeIf { it.live }?.remindBefore
+  }
+
+  /**
+   * Remind me before for every occurrence of [occurrenceId]'s series: [minutes] before (or the evening before with
+   * [CalendarCorrections.EVENING_BEFORE]), or no reminder with null. The series rule keeps its type and hidden; a rule
+   * left with nothing to do goes. Undo puts the rule back as it was.
+   */
+  suspend fun remindBefore(occurrenceId: Long, minutes: Int?): CorrectionReply? {
+    val o = db.calendars().occurrence(occurrenceId) ?: return null
+    val dao = db.typeRules()
+    val previous = dao.find(o.calendarId, TypeRuleEntity.SERIES, o.eventUid)
+    val undo: suspend () -> Unit
+    if (previous == null) {
+      if (minutes == null) return CorrectionReply(CalendarCorrections.notReminding(o.title))
+      val id =
+        dao.insert(TypeRuleEntity(calendarId = o.calendarId, scope = TypeRuleEntity.SERIES, key = o.eventUid, remindBefore = minutes, title = o.title, createdAt = moment()))
+      undo = { dao.find(id)?.let { dao.update(it.copy(removedAt = moment(), changedAt = "")) } }
+    } else {
+      val wasLive = previous.live
+      val type = previous.type.takeIf { wasLive }
+      val hidden = wasLive && previous.hidden
+      val idle = minutes == null && type == null && !hidden
+      dao.update(
+        previous.copy(
+          type = type,
+          hidden = hidden,
+          remindBefore = minutes,
+          title = previous.title ?: o.title,
+          removedAt = if (idle) (previous.removedAt ?: moment()) else null,
+          changedAt = "",
+        )
+      )
+      undo = { dao.find(previous.id)?.let { now -> dao.update(previous.copy(uid = now.uid, changedAt = "")) } }
+    }
+    afterChange()
+    val text = if (minutes == null) CalendarCorrections.notReminding(o.title) else CalendarCorrections.reminding(o.title, minutes)
+    return CorrectionReply(text, undo = {
+      undo()
+      afterChange()
+    })
+  }
+
+  /**
+   * Saves a rule for [type], or one that hides when [type] is null, and gives what puts the rule back as it was. A rule
+   * that's there already is changed, so two devices' corrections of one series stay one rule.
+   */
+  private suspend fun saveRule(calendarId: Long, scope: TypeRuleScope, key: String, type: EventType?, title: String): suspend () -> Unit {
+    val dao = db.typeRules()
+    val name = TypeRuleEntity.scopeOf(scope)
+    val previous = dao.find(calendarId, name, key)
+    if (previous == null) {
+      val id = dao.insert(TypeRuleEntity(calendarId = calendarId, scope = name, key = key, type = type?.name, hidden = type == null, title = title, createdAt = moment()))
+      return { dao.find(id)?.let { dao.update(it.copy(removedAt = moment(), changedAt = "")) } }
+    }
+    val wasLive = previous.removedAt == null
+    dao.update(
+      previous.copy(
+        type = type?.name ?: previous.type.takeIf { wasLive },
+        hidden = type == null,
+        remindBefore = previous.remindBefore.takeIf { wasLive },
+        title = title,
+        removedAt = null,
+        changedAt = "",
+      )
+    )
+    return { dao.find(previous.id)?.let { now -> dao.update(previous.copy(uid = now.uid, changedAt = "")) } }
+  }
+
+  /** Puts rows back as they were typed in [rows], for Undo. */
+  private suspend fun restore(rows: List<OccurrenceEntity>) {
+    val now = db.calendars().occurrencesOf(rows.firstOrNull()?.calendarId ?: return).associateBy { it.id }
+    val back = rows.mapNotNull { old -> now[old.id]?.let { current -> current.withTyping(old.toTyping()).takeIf { it != current } } }
+    if (back.isNotEmpty()) db.calendars().updateOccurrences(back)
+  }
+
+  /** Applies a calendar's live rules to the occurrences it has, straight away, as the next read would. */
+  suspend fun applyNow(calendarId: Long) {
+    val live = db.typeRules().liveFor(calendarId).mapNotNull { it.toRule() }
+    db.useWriterConnection {
+      it.immediateTransaction {
+        val rows = db.calendars().occurrencesOf(calendarId)
+        val typed = CalendarCorrections.apply(rows.map { row -> row.toTyping() }, live, ::stem, userRules)
+        val changed = rows.zip(typed).mapNotNull { (row, t) -> row.withTyping(t).takeIf { it != row } }
+        if (changed.isNotEmpty()) db.calendars().updateOccurrences(changed)
+      }
+    }
+  }
+}
