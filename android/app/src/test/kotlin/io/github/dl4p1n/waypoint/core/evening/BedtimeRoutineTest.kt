@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.core.evening
 
+import kotlin.time.toKotlinInstant
+import io.github.dl4p1n.waypoint.calendar.Commitment
+import io.github.dl4p1n.waypoint.calendar.CommitmentSource
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -100,9 +103,9 @@ class BedtimeRoutineTest {
     val zone = java.time.ZoneId.of("America/Chicago")
     val start = java.time.ZonedDateTime.of(2026, 11, 3, 15, 30, 0, 0, java.time.ZoneOffset.UTC)
     val c =
-      io.github.dl4p1n.waypoint.core.calendar.Commitment(
-        start, start.plusHours(1), "CS 101", io.github.dl4p1n.waypoint.core.calendar.EventType.Class,
-        io.github.dl4p1n.waypoint.core.calendar.CommitmentSource.Regular, "entry-1", travelMinutes = 20,
+      io.github.dl4p1n.waypoint.calendar.Commitment(
+        start.toInstant().toKotlinInstant(), start.plusHours(1).toInstant().toKotlinInstant(), "CS 101", io.github.dl4p1n.waypoint.core.calendar.EventType.Class,
+        io.github.dl4p1n.waypoint.calendar.CommitmentSource.Regular, "entry-1", travelMinutes = 20,
       )
     val m = MorningCommitment.of(c, zone)
     assertEquals(LocalTime.of(9, 30), m.start.toLocalTime())

@@ -1,5 +1,11 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import kotlinx.datetime.toKotlinLocalDate
+import kotlin.time.toKotlinInstant
+import kotlinx.datetime.toKotlinTimeZone
+import io.github.dl4p1n.waypoint.calendar.CalendarInfo
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.core.ItemGroups
 import java.time.Instant
 import java.time.LocalDate
@@ -40,7 +46,8 @@ class CalendarFollowUpTest {
   ) =
     StoredOccurrence(
       id = id, calendarId = 1, eventUid = "u$id", occurrence = "", title = title, group = null, allDay = hour == null,
-      start = hour?.let { at(day, it) }, end = hour?.let { at(day, it + 1) }, date = day, endDate = if (hour == null) day.plusDays(1) else null,
+      start = hour?.let { at(day, it).toKotlinInstant() }, end = hour?.let { at(day, it + 1).toKotlinInstant() }, date = day.toKotlinLocalDate(),
+      endDate = if (hour == null) day.plusDays(1).toKotlinLocalDate() else null,
       location = "Made up hall", repeats = false, type = type, done = done, confidence = confidence, typeSource = source, hidden = hidden,
       matchedItemId = matched, remindBefore = remind,
     )
@@ -61,8 +68,8 @@ class CalendarFollowUpTest {
   @Test
   fun a_calendar_class_shown_as_a_typed_item_stays_a_commitment_but_gives_no_time_to_leave() {
     val leave = calendar.copy(travelMinutes = 20, leaveAlerts = true)
-    val own = event(EventType.Class, "MADE 101 Lecture").toCommitment(zone, leave)!!
-    val matched = event(EventType.Class, "MADE 101 Lecture", matched = 7).toCommitment(zone, leave)
+    val own = event(EventType.Class, "MADE 101 Lecture").toCommitment(leave)!!
+    val matched = event(EventType.Class, "MADE 101 Lecture", matched = 7).toCommitment(leave)
     assertTrue(own.leaveAlerts)
     // Still there for bedtime and the top bar.
     assertNotNull(matched)
@@ -70,9 +77,9 @@ class CalendarFollowUpTest {
     val now = at(day, 9, 45)
     assertEquals(1, LeaveAlerts.due(listOf(own), now, emptySet()).size)
     assertEquals(0, LeaveAlerts.due(listOf(matched), now, emptySet()).size)
-    val commitments = Commitments(emptyList(), listOf(matched), zone, SharedFiles.rules)
-    assertEquals("MADE 101 Lecture", commitments.firstOn(day)?.title)
-    assertEquals("MADE 101 Lecture", commitments.next(at(day, 8))?.title)
+    val commitments = Commitments(emptyList(), listOf(matched), zone.toKotlinTimeZone(), SharedFiles.rules)
+    assertEquals("MADE 101 Lecture", commitments.firstOn(day.toKotlinLocalDate())?.title)
+    assertEquals("MADE 101 Lecture", commitments.next(at(day, 8).toKotlinInstant())?.title)
   }
 
   // 4. Remind me before.

@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.debug
 
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDate
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
@@ -8,7 +10,7 @@ import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.HttpAnswer
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleDraft
 import io.github.dl4p1n.waypoint.core.calendar.SharedCalendarFiles
-import io.github.dl4p1n.waypoint.core.week.WeekLayout
+import io.github.dl4p1n.waypoint.week.WeekLayout
 import io.github.dl4p1n.waypoint.data.calendar.MemoryLinkStore
 import io.github.dl4p1n.waypoint.data.calendar.ScheduleRepository
 import java.time.DayOfWeek
@@ -33,7 +35,7 @@ object ScheduleDemo {
 
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
-    val sunday = WeekLayout.startOf(today)
+    val sunday = WeekLayout.startOf(today.toKotlinLocalDate()).toJavaLocalDate()
     val text = calendar(today, sunday, zone)
     val school = school(today, zone)
     val offline =

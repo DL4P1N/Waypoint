@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.core
 
+import io.github.dl4p1n.waypoint.filters.TodoFilter
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale

@@ -14,7 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
-import io.github.dl4p1n.waypoint.core.calendar.CalendarInfo
+import io.github.dl4p1n.waypoint.calendar.CalendarInfo
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.HiddenSeries
 import io.github.dl4p1n.waypoint.core.calendar.UnsureSeries

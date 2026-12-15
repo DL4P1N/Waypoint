@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint
 
+import kotlin.time.toKotlinInstant
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
@@ -371,7 +372,7 @@ class WaypointApp : Application() {
     val now = Instant.now()
     val commitments = schedule.commitmentsNow()
     val sent = leaveSent.getStringSet(SENT, emptySet()).orEmpty()
-    val due = LeaveAlerts.due(LeaveAlerts.upcoming(commitments, LocalDate.now()), now, sent, busy = commitments.isBusy(now))
+    val due = LeaveAlerts.due(LeaveAlerts.upcoming(commitments, LocalDate.now()), now, sent, busy = commitments.isBusy(now.toKotlinInstant()))
     due.forEach { notifier.leaveAlert(it.key, it.title, it.text) }
     if (due.isNotEmpty()) {
       // Keys name a start time, so only the last day's are worth keeping.
