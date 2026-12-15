@@ -1,20 +1,38 @@
 package io.github.dl4p1n.waypoint.composeapp.budget
 
 import io.github.dl4p1n.waypoint.budget.BankProfiles
-import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.sync.engine.PrivateRows
+import io.github.dl4p1n.waypoint.sync.engine.StoredPrivateRows
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
 /**
- * Where the iPhone's Budget gets the bank profiles that change how purchases and balances read (the PC keeps the real
- * ones in its gitignored bank-profiles.json and sends them; nothing about a real bank is in the repo). The iPhone talks
- * to no bank: bank rows and these profiles only come through sync.
- *
- * For now there are none, so the budget reads with [BankProfiles.NONE], as a phone does before the PC has sent any.
- * TODO(sync): once sync brings the PC's profiles, return them from here (read from [db] as they change) — this is the
- * one line to swap; BudgetStore already re-reads the page whenever the flow gives new profiles.
+ * The PC's bank profiles on the iPhone, as the Android app's BankProfilesSource (docs/sync-design.md 1.9). The PC sends
+ * the text of its bank-profiles.json (gitignored there; nothing about a real bank is in the repo) as the synced
+ * preference bank_profiles, and the phone keeps it apart from its database, in sync's private rows, out of backups.
+ * The phone only reads it: nothing here changes it, so it never goes back to the PC. Never logged. The iPhone talks to
+ * no bank: bank rows and these profiles only come through sync.
  */
 object BankProfilesSource {
-  @Suppress("UNUSED_PARAMETER")
-  fun profiles(db: WaypointDatabase): Flow<BankProfiles> = flowOf(BankProfiles.NONE)
+  const val TABLE = "preferences"
+  const val UID = "pref:bank_profiles"
+
+  /**
+   * The profiles in use, read again each time a sync writes the private rows ([StoredPrivateRows.changes]), and
+   * [BankProfiles.NONE] before the PC has sent any. [rows] is only asked for once the flow is collected, so sync's
+   * files aren't opened while the app is still being put together; BudgetStore adopts each one as it comes.
+   */
+  fun profiles(rows: () -> StoredPrivateRows): Flow<BankProfiles> =
+    flow {
+      val private = rows()
+      emitAll(private.changes.map { read(private) })
+    }.flowOn(Dispatchers.Default)
+
+  /** The profiles the PC sent, or [BankProfiles.NONE] before it has, or when they can't be read. */
+  fun read(rows: PrivateRows): BankProfiles =
+    runCatching { (rows.read()["$TABLE/$UID"]?.get("value") as? String)?.let(BankProfiles::parse) }.getOrNull() ?: BankProfiles.NONE
 }

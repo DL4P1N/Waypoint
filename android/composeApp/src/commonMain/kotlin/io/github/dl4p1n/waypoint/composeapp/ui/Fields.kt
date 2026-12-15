@@ -40,7 +40,7 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 /**
  * A labelled box in a form: [label] over it in secondary words, the box, and [problem] under it (the frame turns red
  * and VoiceOver reads it). [prefix] sits in the box before the words, quiet ("$"). The keyboard's action key runs
- * [onAction].
+ * [onAction]. Turn [autoCorrect] off for a code, so the keyboard doesn't change what's typed.
  */
 @Composable
 fun Field(
@@ -58,6 +58,7 @@ fun Field(
   imeAction: ImeAction = ImeAction.Done,
   capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
   enabled: Boolean = true,
+  autoCorrect: Boolean = true,
   onAction: () -> Unit = {},
 ) {
   val colors = WaypointTheme.colors
@@ -72,7 +73,7 @@ fun Field(
       maxLines = maxLines,
       textStyle = WaypointTheme.type.bodyLarge.copy(color = if (enabled) colors.text else colors.quiet),
       cursorBrush = SolidColor(colors.text),
-      keyboardOptions = KeyboardOptions(capitalization = capitalization, keyboardType = keyboardType, imeAction = imeAction),
+      keyboardOptions = KeyboardOptions(capitalization = capitalization, autoCorrectEnabled = autoCorrect, keyboardType = keyboardType, imeAction = imeAction),
       keyboardActions = KeyboardActions(onDone = { onAction() }, onSend = { onAction() }, onSearch = { onAction() }, onGo = { onAction() }, onNext = { onAction() }),
       modifier =
         Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics {

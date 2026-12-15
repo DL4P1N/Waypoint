@@ -41,7 +41,7 @@ enum class Page(val label: String, val tab: Tab, val icon: ImageVector, val live
   Notes("Notes", Tab.More, WaypointIcons.Notes, live = true),
   History("History", Tab.More, WaypointIcons.History, live = true),
   Find("Find", Tab.More, WaypointIcons.Find, live = true),
-  Settings("Settings", Tab.More, WaypointIcons.Settings);
+  Settings("Settings", Tab.More, WaypointIcons.Settings, live = true);
 
   companion object {
     /** A page by its name or label, any case, spaces ignored ("Lists", "to do", "WaitingOn", "Waiting on"), or null. */

@@ -43,6 +43,51 @@ val generateCalendarRules =
     outputDir.set(layout.buildDirectory.dir("generated/calendarRules/kotlin"))
   }
 
+// The sync contract shared with the PC and the Android app (sync/schema.json at the repo root), written into a small
+// Kotlin file the same way, so the iPhone's sync reads the very same file. The text is cut into pieces under the
+// 64 KB a single string constant may hold on the JVM, and joined again when first read.
+abstract class GenerateSyncSchema : DefaultTask() {
+  @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE) abstract val schema: RegularFileProperty
+
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+  @TaskAction
+  fun write() {
+    val file = outputDir.get().asFile.resolve("io/github/dl4p1n/waypoint/composeapp/sync/SyncSchemaFile.kt")
+    file.parentFile.mkdirs()
+    val text = schema.get().asFile.readText().replace("\r", "")
+    val pieces = ArrayList<String>()
+    var at = 0
+    while (at < text.length) {
+      var end = minOf(at + 8_000, text.length)
+      // Never between the two halves of a surrogate pair.
+      if (end < text.length && text[end - 1].isHighSurrogate()) end -= 1
+      pieces += text.substring(at, end)
+      at = end
+    }
+    fun quote(piece: String) =
+      "\"" + piece.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\n", "\\n").replace("\t", "\\t") + "\""
+    file.writeText(
+      "// Written by :composeApp:generateSyncSchema from sync/schema.json. Do not edit.\n" +
+        "package io.github.dl4p1n.waypoint.composeapp.sync\n\n" +
+        "internal object SyncSchemaFile {\n" +
+        "  /** sync/schema.json, word for word. */\n" +
+        "  val SCHEMA_JSON: String by lazy {\n" +
+        "    listOf(\n" +
+        pieces.joinToString("") { "      ${quote(it)},\n" } +
+        "    ).joinToString(\"\")\n" +
+        "  }\n" +
+        "}\n"
+    )
+  }
+}
+
+val generateSyncSchema =
+  tasks.register<GenerateSyncSchema>("generateSyncSchema") {
+    schema.set(rootDir.resolve("../sync/schema.json"))
+    outputDir.set(layout.buildDirectory.dir("generated/syncSchema/kotlin"))
+  }
+
 kotlin {
   jvmToolchain(17)
 
@@ -65,6 +110,8 @@ kotlin {
   sourceSets {
     // Week's calendar rules, from the repo's shared file (see generateCalendarRules above).
     commonMain { kotlin.srcDir(generateCalendarRules) }
+    // The sync contract, from the repo's shared file (see generateSyncSchema above).
+    commonMain { kotlin.srcDir(generateSyncSchema) }
     commonMain.dependencies {
       implementation(project(":shared"))
       implementation(libs.cmp.runtime)

@@ -37,6 +37,14 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Waypoint finds your PC on your Wi-Fi and syncs with it, only after you pair them. Nothing goes anywhere else.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_waypoint-sync._tcp</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Waypoint uses the camera only to scan the pairing code your PC shows. Nothing is recorded.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>

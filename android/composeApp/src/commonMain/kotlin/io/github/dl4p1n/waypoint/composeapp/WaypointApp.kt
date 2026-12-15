@@ -58,8 +58,9 @@ import io.github.dl4p1n.waypoint.composeapp.nav.Tab
 import io.github.dl4p1n.waypoint.composeapp.notes.NotesScreen
 import io.github.dl4p1n.waypoint.composeapp.notify.NotificationPermission
 import io.github.dl4p1n.waypoint.composeapp.notify.NotificationsAsk
+import io.github.dl4p1n.waypoint.composeapp.settings.SettingsDeps
+import io.github.dl4p1n.waypoint.composeapp.settings.SettingsScreen
 import io.github.dl4p1n.waypoint.composeapp.pages.BedtimePage
-import io.github.dl4p1n.waypoint.composeapp.pages.SettingsPage
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
 import io.github.dl4p1n.waypoint.composeapp.week.WeekScreen
@@ -91,9 +92,11 @@ import io.github.dl4p1n.waypoint.week.WeekModel
  * models; a thing Find found opens on its own page (To do, the list, the note, or History searched for it). [week] is
  * Week's model and [prefs] where small choices are kept (Week's filter). [bedtime] is the Bedtime page's model, which
  * also feeds Home's Tonight and More's Bedtime line; [permission] puts the notifications question at the top of To
- * do; [pageRequests] opens a page from outside, such as a tapped notification. [budget] is Budget's model: the bar's
- * Budget button gets its red dot while a payment app payment needs an answer, Home glances at it, and a purchase Find
- * found opens on Budget's Purchases. [statementPicker] is the phone's file picker for Budget's bank file import.
+ * do; [pageRequests] opens a page from outside, such as a tapped notification. [settings] is what
+ * the Settings page reads and changes: sync, work hours and the summaries. [budget] is Budget's model:
+ * the bar's Budget button gets its red dot while a payment app payment needs an answer, Home glances at it, and a
+ * purchase Find found opens on Budget's Purchases. [statementPicker] is the phone's file picker for Budget's bank file
+ * import.
  */
 @Composable
 fun WaypointApp(
@@ -106,6 +109,7 @@ fun WaypointApp(
   week: WeekModel,
   budget: BudgetModel,
   prefs: KeyValues,
+  settings: SettingsDeps,
   startPage: Page = Page.Home,
   startWithMore: Boolean = false,
   openList: String? = null,
@@ -215,6 +219,8 @@ fun WaypointApp(
               listAskedFor = null
             },
             listAskedFor = listAskedFor,
+            settings = settings,
+            openPage = go,
             bedtime = bedtime,
             onBedtime = { go(Page.Bedtime) },
           )
@@ -276,8 +282,8 @@ private fun BarSlot(shown: Boolean, bar: @Composable () -> Unit) {
 }
 
 /**
- * The screen for each page. Home, To do, Week, Budget, Waiting on, Bedtime, Lists, Notes, History and Find are the real
- * ones; every other page is routed to its own stand-in in pages/ComingPages.kt (SettingsPage), so
+ * The screen for each page. Home, To do, Week, Budget, Waiting on, Bedtime, Lists, Notes, History, Find and Settings
+ * are all real ones; a page still to come would be routed to its own stand-in in pages/ComingPages.kt, so
  * bringing one over only changes its line here and sets it `live` in nav/Pages.kt.
  */
 @Composable
@@ -300,6 +306,8 @@ private fun PageContent(
   openListId: Long?,
   onOpenList: (Long?) -> Unit,
   listAskedFor: String?,
+  settings: SettingsDeps,
+  openPage: (Page) -> Unit,
   bedtime: BedtimeModel?,
   onBedtime: () -> Unit,
 ) {
@@ -314,6 +322,6 @@ private fun PageContent(
     Page.Notes -> NotesScreen(notes, topBar)
     Page.History -> HistoryScreen(history, topBar)
     Page.Find -> FindScreen(find, topBar, openFound)
-    Page.Settings -> SettingsPage(topBar)
+    Page.Settings -> SettingsScreen(settings, topBar, openPage)
   }
 }

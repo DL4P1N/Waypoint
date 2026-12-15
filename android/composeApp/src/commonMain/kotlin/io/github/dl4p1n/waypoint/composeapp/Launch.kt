@@ -23,6 +23,8 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.DayOfWeek
 import io.github.dl4p1n.waypoint.week.WeekDemo
 import io.github.dl4p1n.waypoint.budget.BudgetDemo
 import io.github.dl4p1n.waypoint.budget.BudgetStore
@@ -60,6 +62,8 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  * - `-waypointFind <words>`: on Find, type these words into the box.
  * - `-waypointWeekDemo`: put in a made-up calendar, regular schedule and Personal filter for this week (WeekDemo),
  *   into whatever database is there, so Week has classes, a shift, markers and free time to show.
+ * - `-waypointPair`: open Settings' Pair with your PC (on Settings, unless `-waypointPage` asks for another page).
+ * - `-waypointWorkDemo`: put in made-up work hours, a shift and an hourly rate for Settings' Work hours.
  * - `-waypointBudgetDemo`: put in a made-up budget (BudgetDemo: categories, accounts at made-up banks, purchases, a
  *   pay schedule, a bill, a goal, a waiting purchase, and one payment app payment that asks what it was, so Budget
  *   shows safe to spend and the bar its dot), into whatever database is there.
@@ -79,10 +83,12 @@ data class LaunchOptions(
   val moreDemo: Boolean = false,
   val find: String? = null,
   val weekDemo: Boolean = false,
+  val pair: Boolean = false,
+  val workDemo: Boolean = false,
   val budgetDemo: Boolean = false,
 ) {
-  /** The page to open on: the one asked for, or Home. */
-  val startPage: Page get() = page?.let(Page::named) ?: Page.Home
+  /** The page to open on: the one asked for, Settings for pairing, or Home. */
+  val startPage: Page get() = page?.let(Page::named) ?: if (pair) Page.Settings else Page.Home
 
   companion object {
     const val DEMO = "-waypointDemo"
@@ -100,6 +106,8 @@ data class LaunchOptions(
     const val MORE_DEMO = "-waypointMoreDemo"
     const val FIND = "-waypointFind"
     const val WEEK_DEMO = "-waypointWeekDemo"
+    const val PAIR = "-waypointPair"
+    const val WORK_DEMO = "-waypointWorkDemo"
     const val BUDGET_DEMO = "-waypointBudgetDemo"
 
     fun read(arguments: List<String>): LaunchOptions =
@@ -118,6 +126,8 @@ data class LaunchOptions(
         moreDemo = MORE_DEMO in arguments,
         find = arguments.valueOf(FIND),
         weekDemo = WEEK_DEMO in arguments,
+        pair = PAIR in arguments,
+        workDemo = WORK_DEMO in arguments,
         budgetDemo = BUDGET_DEMO in arguments,
       )
 
@@ -215,6 +225,14 @@ fun LaunchOptions.applyTo(find: FindModel) {
 /** Puts in the made-up week a test launch asked for. */
 suspend fun LaunchOptions.applyTo(db: WaypointDatabase) {
   if (weekDemo) WeekDemo.putIn(db, localNow().date, TimeZone.currentSystemDefault())
+}
+
+/** Puts in the made-up work hours a test launch asked for: mornings three days a week, one evening shift, $18.00 an hour. */
+suspend fun LaunchOptions.applyWorkDemo(evening: EveningStore) {
+  if (!workDemo) return
+  evening.setWeekly(listOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY), LocalTime(9, 0), LocalTime(13, 0))
+  evening.addShift(localNow().date.plus(2, DateTimeUnit.DAY), LocalTime(17, 0), LocalTime(21, 0))
+  evening.setHourlyRate(1_800)
 }
 
 /** Puts in the made-up budget a test launch asked for. */
