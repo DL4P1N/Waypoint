@@ -3,11 +3,11 @@ package io.github.dl4p1n.waypoint.data.evening
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.dl4p1n.waypoint.core.evening.BedtimeChoices
-import io.github.dl4p1n.waypoint.core.evening.BedtimeTask
-import io.github.dl4p1n.waypoint.core.evening.EveningNotice
-import io.github.dl4p1n.waypoint.core.evening.WeeklyHours
-import io.github.dl4p1n.waypoint.core.evening.WorkDate
+import io.github.dl4p1n.waypoint.evening.BedtimeChoices
+import io.github.dl4p1n.waypoint.evening.BedtimeTask
+import io.github.dl4p1n.waypoint.evening.EveningNotice
+import io.github.dl4p1n.waypoint.evening.WeeklyHours
+import io.github.dl4p1n.waypoint.evening.WorkDate
 import io.github.dl4p1n.waypoint.data.MigrationTesting
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.WaypointDatabase

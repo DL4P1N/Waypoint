@@ -6,9 +6,9 @@ import io.github.dl4p1n.waypoint.core.ListEntry
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Lists
 import io.github.dl4p1n.waypoint.core.Waiting
-import io.github.dl4p1n.waypoint.core.evening.BedtimePlan
-import io.github.dl4p1n.waypoint.core.evening.MorningCommitment
-import io.github.dl4p1n.waypoint.core.evening.WorkShift
+import io.github.dl4p1n.waypoint.evening.BedtimePlan
+import io.github.dl4p1n.waypoint.evening.MorningCommitment
+import io.github.dl4p1n.waypoint.evening.WorkShift
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime

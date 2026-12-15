@@ -7,11 +7,12 @@ import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Waiting
 import io.github.dl4p1n.waypoint.core.budget.BudgetText
-import io.github.dl4p1n.waypoint.core.evening.BedtimePlan
+import io.github.dl4p1n.waypoint.evening.BedtimePlan
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
+import kotlinx.datetime.toJavaLocalTime
 
 /** One payment app payment that still asks what it was: how much, and who sent it. */
 data class PaymentToSort(val cents: Long, val payer: String)
@@ -126,15 +127,15 @@ object HomeSummary {
   fun bedtimeLabel(plan: BedtimePlan): String {
     val morning =
       when {
-        plan.shift != null -> "work at ${Formats.time(plan.shift.start)}"
-        plan.first != null -> "${plan.first.title} at ${Formats.time(plan.first.start.toLocalTime())}"
+        plan.shift != null -> "work at ${Formats.time(plan.shift.start.toJavaLocalTime())}"
+        plan.first != null -> "${plan.first.title} at ${Formats.time(plan.first.start.time.toJavaLocalTime())}"
         else -> null
       }
     return listOfNotNull("bedtime", morning).joinToString("  ·  ")
   }
 
   /** The night's bedtime for More's Bedtime line, "11:30 PM", only on a night with a morning to get up for. */
-  fun bedtimeEnd(night: NightAhead?): String? = night?.plan?.takeIf { it.isSchoolNight }?.let { Formats.time(it.bedtime.toLocalTime()) }
+  fun bedtimeEnd(night: NightAhead?): String? = night?.plan?.takeIf { it.isSchoolNight }?.let { Formats.time(it.bedtime.time.toJavaLocalTime()) }
 
   /** Shopping on Home: the first few open things, "Oat milk, Bananas, Coffee filters", or null when it's all bought. */
   fun shoppingLine(shopping: ListOverview?, shown: Int = 3): String? {
