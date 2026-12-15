@@ -9,12 +9,18 @@ import kotlinx.coroutines.flow.first
 
 /**
  * Reads each page's data as it is now, for Find anywhere, through the same tables the pages use, as the Android app's
- * FindRepository does. Nothing is kept or sent. [purchases] is Budget's search, for once the phone has Budget; until
- * then it's null and Budget isn't searched.
+ * FindRepository does. Nothing is kept or sent. Budget is searched through [readPurchases], which gives a search over
+ * the budget as it is at each search (budget.BudgetStore.purchaseSearch), or [purchases], a fixed one, as in tests.
+ * With neither, Budget isn't searched.
  */
-class FindStore(private val db: WaypointDatabase, private val lists: ListsStore, private val purchases: PurchaseSearch? = null) {
+class FindStore(
+  private val db: WaypointDatabase,
+  private val lists: ListsStore,
+  private val readPurchases: (suspend () -> PurchaseSearch)? = null,
+  private val purchases: PurchaseSearch? = null,
+) {
   /** Whether Budget is searched, for the box's hint ([FindAnywhere.boxHint]). */
-  val hasBudget: Boolean get() = purchases != null
+  val hasBudget: Boolean get() = purchases != null || readPurchases != null
 
   suspend fun read(): FindData {
     val find = db.find()
@@ -23,7 +29,7 @@ class FindStore(private val db: WaypointDatabase, private val lists: ListsStore,
       lists = lists.observe().first(),
       notes = find.notes().map { FindNote(it.id, it.title, it.body, StoredForms.readMoment(it.editedAt) ?: StoredForms.readMoment(it.createdAt)) },
       history = db.historyPage().observe("").first().map(HistoryPageRow::toRow),
-      purchases = purchases,
+      purchases = purchases ?: readPurchases?.invoke(),
     )
   }
 
