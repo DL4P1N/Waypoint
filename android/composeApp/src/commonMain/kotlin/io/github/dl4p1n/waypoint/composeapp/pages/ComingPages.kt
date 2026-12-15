@@ -28,10 +28,6 @@ fun BudgetPage(topBar: PageBar) = ComingSoon(Page.Budget, topBar)
 @Composable
 fun BedtimePage(topBar: PageBar) = ComingSoon(Page.Bedtime, topBar)
 
-/** Settings. */
-@Composable
-fun SettingsPage(topBar: PageBar) = ComingSoon(Page.Settings, topBar)
-
 /** A page that isn't on the iPhone yet: its top bar and title, and one honest line. */
 @Composable
 private fun ComingSoon(page: Page, topBar: PageBar) {

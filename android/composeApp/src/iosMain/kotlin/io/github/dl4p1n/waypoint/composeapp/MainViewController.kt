@@ -41,6 +41,7 @@ fun MainViewController(): UIViewController {
       bedtime = phone.bedtime,
       permission = phone.permission,
       pageRequests = phone.pages,
+      settings = phone.settings,
     )
   }
 }

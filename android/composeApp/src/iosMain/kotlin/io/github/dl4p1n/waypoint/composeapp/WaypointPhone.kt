@@ -2,6 +2,10 @@ package io.github.dl4p1n.waypoint.composeapp
 
 import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeModel
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
+import io.github.dl4p1n.waypoint.composeapp.settings.SettingsDeps
+import io.github.dl4p1n.waypoint.composeapp.settings.SyncAccess
+import io.github.dl4p1n.waypoint.composeapp.sync.IosSync
+import io.github.dl4p1n.waypoint.composeapp.sync.QrScannerView
 import io.github.dl4p1n.waypoint.composeapp.find.FindModel
 import io.github.dl4p1n.waypoint.composeapp.history.HistoryModel
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
@@ -110,6 +114,22 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   val evening = EveningStore(db, ::localNow, EveningLocal(prefs), calendar = StoredEveningCalendar(db))
   val bedtime = BedtimeModel(evening, scope, changed = { requestRefill() })
 
+  /**
+   * PC sync (see [IosSync]): a job on the background refresh, which is asked for every 15 minutes while paired. A sync
+   * that merged something in sets the notifications again.
+   */
+  val sync = IosSync(db, scope, afterSync = { requestRefill() }, pairingChanged = { scope.launch { scheduleBackgroundRefresh() } })
+
+  /** What the Settings page reads and changes: sync, with the camera for pairing, work hours and the summaries. */
+  val settings =
+    SettingsDeps(
+      sync = SyncAccess(engine = { sync.engine }, pairFlow = { sync.pairFlow }, scope = scope, scanner = { onRead, onCannot, modifier -> QrScannerView(onRead, onCannot, modifier) }),
+      evening = evening,
+      version = IosSync.appVersion(),
+      afterEveningChange = { requestRefill() },
+      startPairing = launch.pair,
+    )
+
   private val center = IosNotificationCenter()
   private val refill = NotificationRefill(center, PhoneReminders(db, ::localNow, todoStore), evening, prefs)
   val permission = IosNotificationPermission(center, prefs, scope, answered = { requestRefill(checkDue = true) })
@@ -125,6 +145,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
 
   private fun begin() {
     UNUserNotificationCenter.currentNotificationCenter().delegate = delegate
+    addRefreshJob("sync") { sync.syncIfPaired() }
     registerBackgroundRefresh()
     scope.launch {
       // A test launch's made-up rows go in first, so the first notifications are set from them.
@@ -139,6 +160,9 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
         launch.applyTo(find)
       }
       if (launch.bedtimeDemo) launch.applyTo(evening)
+      if (launch.workDemo) launch.applyWorkDemo(evening)
+      // Syncs with the PC on launch, on coming back to the front, and after changes, once paired.
+      sync.start()
       bedtime.refresh()
       permission.check()
       requestRefill(checkDue = true)
@@ -268,7 +292,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
 
   private fun scheduleBackgroundRefresh() {
     val request = BGAppRefreshTaskRequest(identifier = REFRESH_TASK)
-    request.setEarliestBeginDate(NSDate.dateWithTimeIntervalSinceNow(REFRESH_EVERY_SECONDS))
+    // Every 15 minutes at most while paired with the PC, as Android syncs; otherwise a few times a day is plenty.
+    request.setEarliestBeginDate(NSDate.dateWithTimeIntervalSinceNow(if (sync.pairedNow()) SYNC_EVERY_SECONDS else REFRESH_EVERY_SECONDS))
     // Refused on the simulator, and when Background App Refresh is off; the list is still set whenever the app opens.
     BGTaskScheduler.sharedScheduler.submitTaskRequest(request, error = null)
   }
@@ -277,6 +302,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     /** Also in Info.plist's BGTaskSchedulerPermittedIdentifiers. */
     const val REFRESH_TASK = "io.github.dl4p1n.waypoint.refresh"
     private const val REFRESH_EVERY_SECONDS = 4.0 * 60 * 60
+    private const val SYNC_EVERY_SECONDS = 15.0 * 60
     private const val REFILL_PAUSE_MILLIS = 400L
     const val REPORT_FILE = "notifications.txt"
 

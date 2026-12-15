@@ -480,6 +480,53 @@ jobs:
           fi
       # --- Bedtime and notifications (end) ---
 
+      # --- Settings screenshots (start) ---
+      # Settings with made-up work hours, a shift and an hourly rate (-waypointWorkDemo, into the database the launches
+      # above left), then Pair with your PC (-waypointPair opens it over Settings). Nothing here is paired, so the app
+      # must not have turned sync on or written sync's files: the checks below make sure.
+      - name: "Settings: take screenshots of Settings and Pair with your PC"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          shoot_settings() {
+            local name="$1"; shift
+            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            sleep 15
+            xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+            if ! grep -q "$BUNDLE_ID" running.txt; then
+              echo "::error::Waypoint isn't running after launching with: $*"
+              exit 1
+            fi
+            xcrun simctl io booted screenshot "screenshots/$name.png"
+            xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+            sleep 2
+          }
+
+          shoot_settings settings-1-page -waypointWorkDemo -waypointPage Settings
+          shoot_settings settings-2-pair -waypointPair
+          ls -l screenshots
+
+          DATA="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)"
+          DB="$DATA/Documents/waypoint.db"
+          sqlite3 "$DB" "SELECT day, start_time, end_time FROM work_hours ORDER BY id" | tee settings.txt
+          sqlite3 "$DB" "SELECT uid, value FROM preferences ORDER BY id" | tee -a settings.txt
+          echo "sync_clock rows: $(sqlite3 "$DB" "SELECT COUNT(*) FROM sync_clock")" | tee -a settings.txt
+          cp settings.txt screenshots/
+          grep -qi "monday" settings.txt
+          grep -q "hourly_rate|18" settings.txt
+          if ! grep -q "sync_clock rows: 0" settings.txt; then
+            echo "::error::Sync's change log was turned on without pairing"
+            exit 1
+          fi
+          if [ -e "$DATA/Library/Application Support/Sync/sync-identity.json" ]; then
+            echo "::error::The sync identity file was written without pairing"
+            exit 1
+          fi
+      # --- Settings screenshots (end) ---
+
       - name: Keep the app's log and any crash report
         if: always()
         working-directory: ${{ runner.temp }}
