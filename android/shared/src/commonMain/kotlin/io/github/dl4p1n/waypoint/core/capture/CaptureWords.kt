@@ -1,0 +1,32 @@
+package io.github.dl4p1n.waypoint.core.capture
+
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.Recurrence
+import io.github.dl4p1n.waypoint.todo.TodoWords
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+
+/** What quick capture says, matching the PC's To do page, for both phones (the Android app's Messages uses these). */
+object CaptureWords {
+  const val TIME_HINT = "Try a time like 3pm or 15:30."
+  const val DATE_HINT = "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14."
+
+  /**
+   * What quick capture says it made: "Added Call the bank to To do, with no date", "..., for Fri, Nov 14 at 3:00 PM",
+   * "..., due Fri, Nov 14" for a deadline, and "..., every week, for Mon, Nov 16 at 9:00 AM" for one that repeats.
+   */
+  fun added(kind: ItemKind, title: String, date: LocalDate?, time: LocalTime?, recurrence: Recurrence?): String {
+    val day = date?.let(TodoWords::day)
+    val at = time?.let(TodoWords::time)
+    val repeats = recurrence?.let { "${it.label.lowercase()}, " } ?: ""
+    val verb = if (kind == ItemKind.Deadline) "due" else "for"
+    val whenText =
+      when {
+        day == null && at == null -> recurrence?.label?.lowercase() ?: "with no date"
+        day == null -> "${repeats}at $at"
+        at == null -> "$repeats$verb $day"
+        else -> "$repeats$verb $day at $at"
+      }
+    return "Added $title to To do, $whenText"
+  }
+}

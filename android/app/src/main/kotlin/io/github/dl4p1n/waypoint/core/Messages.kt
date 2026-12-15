@@ -1,13 +1,16 @@
 package io.github.dl4p1n.waypoint.core
 
+import io.github.dl4p1n.waypoint.core.capture.CaptureWords
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalTime
 
 /** The words the app says, matching the PC's To do page and reminder cards so both always read the same. */
 object Messages {
   const val NOTHING_YET = "Nothing here yet."
-  const val TIME_HINT = "Try a time like 3pm or 15:30."
-  const val DATE_HINT = "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14."
+  const val TIME_HINT = CaptureWords.TIME_HINT
+  const val DATE_HINT = CaptureWords.DATE_HINT
   const val NOT_NOW = "Not now"
   const val DONE = "Done"
   const val DONE_THIS_TIME = "Done for this time. It comes back on its next date."
@@ -41,20 +44,8 @@ object Messages {
    * What quick capture says it made: "Added Call the bank to To do, with no date", "..., for Fri, Nov 14 at 3:00 PM",
    * "..., due Fri, Nov 14" for a deadline, and "..., every week, for Mon, Nov 16 at 9:00 AM" for one that repeats.
    */
-  fun added(kind: ItemKind, title: String, date: LocalDate?, time: LocalTime?, recurrence: Recurrence?): String {
-    val day = date?.let(Formats::day)
-    val at = time?.let(Formats::time)
-    val repeats = recurrence?.let { "${it.label.lowercase()}, " } ?: ""
-    val verb = if (kind == ItemKind.Deadline) "due" else "for"
-    val whenText =
-      when {
-        day == null && at == null -> recurrence?.label?.lowercase() ?: "with no date"
-        day == null -> "${repeats}at $at"
-        at == null -> "$repeats$verb $day"
-        else -> "$repeats$verb $day at $at"
-      }
-    return "Added $title to To do, $whenText"
-  }
+  fun added(kind: ItemKind, title: String, date: LocalDate?, time: LocalTime?, recurrence: Recurrence?): String =
+    CaptureWords.added(kind, title, date?.toKotlinLocalDate(), time?.toKotlinLocalTime(), recurrence)
 }
 
 /** What a reminder's notification shows. */

@@ -1,13 +1,19 @@
 package io.github.dl4p1n.waypoint.core
 
-import java.time.LocalDate
-import java.time.YearMonth
+import io.github.dl4p1n.waypoint.core.time.atDay
+import io.github.dl4p1n.waypoint.core.time.isAfter
+import io.github.dl4p1n.waypoint.core.time.lengthOfMonth
+import io.github.dl4p1n.waypoint.core.time.plusDays
+import io.github.dl4p1n.waypoint.core.time.plusMonths
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.yearMonth
 
 enum class RecurrenceUnit { Day, Week, Month }
 
 /**
  * How often an item comes back. DayOfMonth keeps "the 31st" from drifting after a short month. Stored as the PC
- * stores it: "Unit/Interval/DayOfMonth", such as "Month/1/31" or "Week/2/".
+ * stores it: "Unit/Interval/DayOfMonth", such as "Month/1/31" or "Week/2/". Shared by both phones; the Android app
+ * reaches [next] and [startingOn] with java.time through RecurrenceDates.
  */
 data class Recurrence(val unit: RecurrenceUnit, val interval: Int = 1, val dayOfMonth: Int? = null) {
   /** "Every day", "Every 2 weeks". */
@@ -34,8 +40,8 @@ data class Recurrence(val unit: RecurrenceUnit, val interval: Int = 1, val dayOf
       return date.plusDays(if (unit == RecurrenceUnit.Week) every * 7L else every.toLong())
     }
 
-    val month = YearMonth.from(date).plusMonths(every.toLong())
-    return month.atDay(minOf(dayOfMonth ?: date.dayOfMonth, month.lengthOfMonth()))
+    val month = date.yearMonth.plusMonths(every.toLong())
+    return month.atDay(minOf(dayOfMonth ?: date.day, month.lengthOfMonth()))
   }
 
   companion object {
@@ -51,6 +57,6 @@ data class Recurrence(val unit: RecurrenceUnit, val interval: Int = 1, val dayOf
 
     /** A repeat with its interval kept to at least one, and its day of the month taken from the first date. */
     fun startingOn(unit: RecurrenceUnit, interval: Int, first: LocalDate): Recurrence =
-      Recurrence(unit, interval.coerceAtLeast(1), if (unit == RecurrenceUnit.Month) first.dayOfMonth else null)
+      Recurrence(unit, interval.coerceAtLeast(1), if (unit == RecurrenceUnit.Month) first.day else null)
   }
 }

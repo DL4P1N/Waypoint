@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.core.time
 
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -46,6 +47,19 @@ internal fun YearMonth.plusMonths(months: Long): YearMonth = plus(months, DateTi
 internal fun YearMonth.atDay(day: Int): LocalDate = LocalDate(year, month, day)
 
 internal fun YearMonth.lengthOfMonth(): Int = numberOfDays
+
+internal fun LocalDate.plusYears(years: Long): LocalDate = plus(years, DateTimeUnit.YEAR)
+
+/** LocalDateTime.plusMinutes: the wall clock moved on, with no zone, so no gap or overlap comes into it. */
+internal fun LocalDateTime.plusMinutes(minutes: Long): LocalDateTime = (toInstant(TimeZone.UTC) + minutes.minutes).toLocalDateTime(TimeZone.UTC)
+
+internal fun LocalDateTime.minusMinutes(minutes: Long): LocalDateTime = plusMinutes(-minutes)
+
+internal fun LocalDateTime.plusHours(hours: Long): LocalDateTime = plusMinutes(hours * 60)
+
+internal fun LocalDateTime.isAfter(other: LocalDateTime): Boolean = this > other
+
+internal fun LocalDateTime.isBefore(other: LocalDateTime): Boolean = this < other
 
 internal fun Instant.isAfter(other: Instant): Boolean = this > other
 

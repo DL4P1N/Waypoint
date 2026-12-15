@@ -1,8 +1,11 @@
 package io.github.dl4p1n.waypoint.todo
 
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.capture.CaptureResult
+import io.github.dl4p1n.waypoint.core.capture.QuickCapture
 import io.github.dl4p1n.waypoint.data.HistoryAction
 import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.ReminderEntity
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.databaseTestPlace
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
@@ -75,10 +78,66 @@ class TodoStoreTest {
   }
 
   @Test
-  fun aRepeatingItemIsLeftForAndroid() = withStore { _, store ->
-    val id = store.insert(ItemEntity(kind = ItemKind.Task.name, title = "Water the plants", dueDate = "2026-12-08", recurrence = "Week/1/"))
+  fun aTypedLineIsReadForItsDayAndTime() = withStore { db, store ->
+    val added = assertNotNull(store.add("Dentist Friday at 3pm"))
+    assertEquals("Dentist", added.title)
+    assertEquals(ItemKind.Reminder.name, added.kind)
+    assertEquals("2026-12-11", added.dueDate)
+    assertEquals("15:00", added.dueTime)
+    // A Reminder gets one when it's due, as on Android.
+    assertEquals(listOf("2026-12-11T15:00:00"), db.reminders().forItem(added.id).map { it.remindAt })
+    val read = QuickCapture.parse("Dentist Friday at 3pm", now) as CaptureResult.Added
+    assertEquals("Added Dentist to To do, for Fri, Dec 11 at 3:00 PM", read.capture.confirmation)
+
+    val weekly = assertNotNull(store.add("water the plants every saturday"))
+    assertEquals("Week/1/", weekly.recurrence)
+    assertEquals("2026-12-12", weekly.dueDate)
+
+    // A line that only gets a hint adds nothing.
+    assertNull(store.add("call at 4:75"))
+  }
+
+  @Test
+  fun aRepeatingItemMovesOnToItsNextDateAndUndoPutsItBack() = withStore { db, store ->
+    val id =
+      store.insert(ItemEntity(kind = ItemKind.Reminder.name, title = "Water the plants", dueDate = "2026-12-08", dueTime = "18:00", recurrence = "Week/1/"))
+    db.reminders().insertAll(listOf(ReminderEntity(itemId = id, remindAt = "2026-12-08T18:00:00")))
+
+    assertNotNull(store.finish(id))
+    val moved = store.find(id)!!
+    assertFalse(moved.done)
+    assertEquals("2026-12-15", moved.dueDate)
+    assertNull(moved.usualDate)
+    assertEquals(listOf("2026-12-15T18:00:00"), db.reminders().forItem(id).map { it.remindAt })
+    val done = db.history().forItem(id).single()
+    assertEquals(HistoryAction.DONE, done.action)
+    assertEquals("2026-12-08", done.dueDate)
+    assertEquals("2026-12-15", done.nextDueDate)
+    assertEquals("2026-12-08T18:00:00", done.reminders)
+
+    assertNotNull(store.reopen(id))
+    val back = store.find(id)!!
+    assertFalse(back.done)
+    assertEquals("2026-12-08", back.dueDate)
+    assertEquals(listOf("2026-12-08T18:00:00"), db.reminders().forItem(id).map { it.remindAt })
+    val log = db.history().forItem(id)
+    assertEquals(listOf(HistoryAction.DONE, HistoryAction.REOPENED), log.map { it.action })
+    assertEquals(log[0].id, log[1].undoesId)
+  }
+
+  @Test
+  fun anOverdueRepeatCountsFromItsUsualDate() = withStore { _, store ->
+    // Moved from Monday the 7th to Tuesday; the next one still counts from the 7th, so it's Monday the 14th.
+    val id = store.insert(ItemEntity(kind = ItemKind.Task.name, title = "Take out the bins", dueDate = "2026-12-08", usualDate = "2026-12-07", recurrence = "Week/1/"))
+    assertNotNull(store.finish(id))
+    assertEquals("2026-12-14", store.find(id)!!.dueDate)
+  }
+
+  @Test
+  fun aDoseIsLeftForAndroid() = withStore { _, store ->
+    val id = store.insert(ItemEntity(kind = ItemKind.Reminder.name, title = "Made-up vitamin", dueDate = "2026-12-08", recurrence = "Day/1/", dose = true))
     assertNull(store.finish(id))
-    assertFalse(store.find(id)!!.done)
+    assertEquals("2026-12-08", store.find(id)!!.dueDate)
   }
 
   @Test
