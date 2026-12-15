@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.dl4p1n.waypoint.Edit
 import io.github.dl4p1n.waypoint.WaypointApp
@@ -24,18 +26,28 @@ import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
-import io.github.dl4p1n.waypoint.ui.budget.BudgetMoneyLine
-import io.github.dl4p1n.waypoint.ui.budget.rememberWeekMoneyFigure
+import io.github.dl4p1n.waypoint.ui.common.AppNav
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuItem
-import io.github.dl4p1n.waypoint.ui.evening.TonightCard
 import io.github.dl4p1n.waypoint.ui.session.Sessions
 import io.github.dl4p1n.waypoint.ui.setup.SetupNote
-import io.github.dl4p1n.waypoint.ui.week.rememberNextCommitmentFigure
 import java.time.ZoneId
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import io.github.dl4p1n.waypoint.Route
+
+/** Asks To do for something when it's next shown: [waiting] picks the Waiting on entry. */
+object TodoRequests {
+  val waiting = MutableStateFlow(false)
+}
+
+/** To do with only the items waiting on someone, from More's Waiting on and Home's. */
+fun AppNav.showWaitingOn() {
+  TodoRequests.waiting.value = true
+  goTo(Route.Todo)
+}
 
 /** The To do page as the shell shows it, wired to the app's data and to Edit. */
 @Composable
@@ -63,6 +75,14 @@ fun TodoPage() {
   val suggestion = viewModel { SuggestionViewModel(app.repository, app.suggestion, app.messages, sessionGoing = { app.sessions.active() != null }) }
   val context = LocalContext.current
   val starter = SessionStarter { id, method -> Sessions.start(context, id, method = method) }
+  // Waiting on, from More or Home's Waiting on: only the waits show.
+  val wantsWaiting by TodoRequests.waiting.collectAsStateWithLifecycle()
+  LaunchedEffect(wantsWaiting) {
+    if (wantsWaiting) {
+      todo.pickWaiting()
+      TodoRequests.waiting.value = false
+    }
+  }
   // Back from a session or Save my spot, what's going may have changed.
   LifecycleResumeEffect(suggestion) {
     suggestion.refresh()
@@ -74,19 +94,11 @@ fun TodoPage() {
     todo,
     onOpen = { nav?.open(Edit(it.id)) },
     bottomBar = { CaptureBar(onAdd = todo::capture, drafts = CaptureActivity.pending) },
-    topNote = {
-      SetupNote(say = { todo.say(UiMessage(it)) })
-      TonightCard(say = { todo.say(UiMessage(it)) })
-    },
+    topNote = { SetupNote(say = { todo.say(UiMessage(it)) }) },
     menu = { item -> if (CalendarTodo.isCalendarRow(item)) CalendarRowMenu(item, todo) else ItemMenu(item, todo, onEdit = { nav?.open(Edit(it.id)) }) },
     onAdd = { nav?.open(Edit()) },
-    // The next commitment (gap #42) and what's left to spend this week, after "left today".
-    figures = { listOfNotNull(rememberNextCommitmentFigure(app.schedule, now = { app.repository.now() }), rememberWeekMoneyFigure()) },
-    cards = { setupCard ->
-      SuggestionArea(suggestion, starter, onSaveSpot = { Sessions.saveSpot(context) }, setupCard = setupCard)
-      // The PC's one money line sits under the buttons, before the night's card.
-      BudgetMoneyLine()
-    },
+    // To do is only tasks: money, bedtime and the figures strip are on Home.
+    cards = { setupCard -> SuggestionArea(suggestion, starter, onSaveSpot = { Sessions.saveSpot(context) }, setupCard = setupCard) },
   )
 }
 

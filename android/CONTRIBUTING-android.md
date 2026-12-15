@@ -12,18 +12,24 @@ Build and test from `android/`:
 
 ## Pages and navigation
 
-The app has one page list, opened from the button at the top left of every page. It mirrors the PC's left column.
+The app has a bottom bar with five buttons: Home, To do, Week, Budget and More. The page showing is white and
+lifted 5 dp with a 2 dp line under it; a small red dot on Budget's banknote means a payment needs an answer. More
+lifts a sheet above the bar (the page dims) with Find at its top, then Plan (Waiting on, Bedtime), Keep (Lists, Notes,
+History) and Settings. Home is the start page: a glance at To do, money, tonight, shopping, waiting and the latest
+note. To do is only tasks.
 
-| Route | Page | Package |
-|---|---|---|
-| `Route.Todo` | To do (the start page) | `ui/todo` |
-| `Route.Week` | Week | `ui/week` |
-| `Route.Lists` | Lists | `ui/lists` |
-| `Route.Notes` | Notes | `ui/notes` |
-| `Route.Budget` | Budget (`BudgetPurchase(id)` opens a purchase from Find) | `ui/budget` |
-| `Route.History` | History | `ui/history` |
-| `Route.Settings` | Settings | `ui/settings` |
-| `Route.Find` | Find anywhere (last, as on the PC) | `ui/find` |
+| Route | Page | Reached from | Package |
+|---|---|---|---|
+| `Route.Home` | Home (the start page) | bar | `ui/home` |
+| `Route.Todo` | To do | bar; More's Waiting on opens it on the Waiting on filter | `ui/todo` |
+| `Route.Week` | Week | bar | `ui/week` |
+| `Route.Budget` | Budget (`BudgetPurchase(id)` opens a purchase from Find) | bar | `ui/budget` |
+| `Route.Lists` | Lists | More | `ui/lists` |
+| `Route.Notes` | Notes | More | `ui/notes` |
+| `Route.History` | History | More | `ui/history` |
+| `Route.Settings` | Settings | More | `ui/settings` |
+| `Route.Bedtime` | Bedtime's settings on their own | More | `ui/settings` |
+| `Route.Find` | Find anywhere | More's magnifier | `ui/find` |
 
 Screens that open over any page: `Edit(itemId)` (0 adds a new item).
 
@@ -31,15 +37,22 @@ Outside the app: the Up next widget (`widget/`, Jetpack Glance) and the Quick Se
 (`capture/`). The tile and a share put text in To do's capture box through `CaptureActivity.pending`, so it's read by
 the same QuickCapture as typing.
 
-- Routes are in `NavigationKeys.kt`. The list is `Pages` in `Pages.kt`: one line per page, in the order shown.
-- To do is always at the bottom of the stack. Back from any page comes home to To do.
-- **Adding a page:** add a `Route`, make `ui/<page>/<Page>Screen.kt`, and add one line to `Pages`.
+- Routes are in `NavigationKeys.kt`. `Pages` in `Pages.kt` has one line per page; `Tab` is the bar and `MoreItem`
+  the sheet. The bar and sheet are in `ui/nav`, Home's picks and words in `core/home/HomeSummary.kt` (unit tested).
+- Home is always at the bottom of the stack. Back from any page comes Home; Back closes More first.
+- A screen opened over a page (Edit, an open list, a note) has the whole screen: the bar slides away while it shows.
+- Motion is short and calm, from `ui/common/Motion.kt` (150, 220 and 250 ms; decelerate in, accelerate out, no
+  bounce): pages crossfade with a few dp of rise, a screen opened over a page slides in and Back reverses it (with
+  the predictive back swipe), More's sheet rises as the page dims, and LazyColumn rows use `animateItem` with
+  `Motion.rowFade`/`Motion.rowPlace`. The phone's "Remove animations" setting turns it all off.
+- **Adding a page:** add a `Route`, make `ui/<page>/<Page>Screen.kt`, add one line to `Pages`, and a `Tab` or
+  `MoreItem` so it can be reached.
 - **Working on a page:** stay in your own package. Each page has:
   - `XxxScreen()`, the page itself. Start it with `PageScaffold(title = "...")`.
   - `xxxEntries()`, for screens of its own (a form, an editor). Put the key in your package
     (`@Serializable data class NoteEditor(val id: Long) : NavKey`), register it with `entry<NoteEditor> { ... }`
     in `xxxEntries()`, and open it with `LocalAppNav.current?.open(NoteEditor(id))`.
-- `LocalAppNav.current` gives `open(key)`, `back()`, `goTo(route)` and `openPageList()`. It's null in a test that
+- `LocalAppNav.current` gives `open(key)`, `back()`, `goTo(route)` and `openMore()`. It's null in a test that
   shows one screen on its own, so use `?.`.
 - Get the app's data with `WaypointApp.of(LocalContext.current)` and build your ViewModel with `viewModel { ... }`.
 
@@ -80,7 +93,7 @@ Type is Selawik, Microsoft's open match for Segoe UI, with no extra letter spaci
 | Style | Use |
 |---|---|
 | `headlineSmall` | Page title, 24 sp Light |
-| `titleLarge` | The date at the top of the page list, 20 sp SemiBold |
+| `titleLarge` | 20 sp SemiBold headings in dialogs |
 | `titleMedium` | Settings section title, 17 sp SemiBold |
 | `titleSmall` | Group heading ("Today"), 15 sp Regular, in secondary text |
 | `labelMedium` | Sub-heading ("Scheduled") or field label, 13 sp |
@@ -95,7 +108,7 @@ Headings are sentence case, never capitals. Use SemiBold only for something pick
 
 | Component | What it is |
 |---|---|
-| `PageScaffold(title, actions, snackbarHost, bottomBar) { padding -> }` | Every page's frame: top bar with the page list button, title, a rule under it, and the Undo bar host |
+| `PageScaffold(title, actions, snackbarHost, bottomBar) { padding -> }` | Every page's frame: top bar with the title, a rule under it, and the Undo bar host |
 | `PageTopBar(title, actions)` | The top bar on its own |
 | `EmptyPage(padding, text)` | "Nothing here yet." in the middle of a page |
 | `PageTitle`, `SectionHeading`, `SubHeading`, `SettingsSectionTitle`, `Note` | Headings and quiet notes |
