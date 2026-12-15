@@ -1,6 +1,9 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import io.github.dl4p1n.waypoint.budget.BudgetModel
+import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeModel
+import io.github.dl4p1n.waypoint.composeapp.budget.BankProfilesSource
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
 import io.github.dl4p1n.waypoint.composeapp.settings.SettingsDeps
 import io.github.dl4p1n.waypoint.composeapp.settings.SyncAccess
@@ -109,8 +112,12 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   private val waitingStore = WaitingStore(db, ::localNow)
   val waiting = WaitingModel(waitingStore, scope) { localNow().date }
   val history = HistoryModel(HistoryStore(db, todoStore), scope)
-  // The iPhone has no Budget yet, so Find doesn't search purchases.
-  val find = FindModel(FindStore(db, listsStore), scope)
+  // Budget reads the bank profiles the PC sends through sync, from sync's private rows, again after each sync that
+  // brings new ones (BankProfilesSource; [sync] is only asked for once the page reads them). Bank rows only come
+  // through sync too: the iPhone talks to no bank.
+  val budgetStore = BudgetStore(db, ::localNow, TimeZone.currentSystemDefault(), BankProfilesSource.profiles { sync.privateRows })
+  val budget = BudgetModel(budgetStore, scope)
+  val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch), scope)
   val evening = EveningStore(db, ::localNow, EveningLocal(prefs), calendar = StoredEveningCalendar(db))
   val bedtime = BedtimeModel(evening, scope, changed = { requestRefill() })
 
@@ -154,6 +161,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       if (launch.notesDemo || launch.notesPlace != null || launch.note != null) launch.applyTo(noteStore, notes)
       // Week reads the database as it changes, so the made-up week shows as soon as it's in.
       if (launch.weekDemo) launch.applyTo(db)
+      // Budget reads the database as it changes, so the made-up budget shows as soon as it's in.
+      if (launch.budgetDemo) launch.applyTo(budgetStore)
       // Find types its words once the made-up items are in, so it finds them.
       if (launch.moreDemo || launch.find != null) {
         launch.applyTo(db, todoStore, waitingStore)

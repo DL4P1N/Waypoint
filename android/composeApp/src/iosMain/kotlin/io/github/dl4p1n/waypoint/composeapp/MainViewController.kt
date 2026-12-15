@@ -17,12 +17,15 @@ fun startWaypoint() {
 /**
  * The iPhone app's root screen. Swift calls this as `MainViewControllerKt.MainViewController()`. It shows the pages
  * over the one [WaypointPhone], which keeps the database and the pages' models (To do, Week, Lists, Notes, Waiting on,
- * History, Find, Bedtime) for as long as the app runs.
+ * History, Find, Bedtime, Budget) for as long as the app runs. Budget's bank file import opens the iPhone's document
+ * picker over this screen ([DocumentStatementPicker]).
  */
 @Suppress("FunctionName", "unused")
 fun MainViewController(): UIViewController {
   val phone = WaypointPhone.get()
   val launch = phone.launch
+  var screen: UIViewController? = null
+  val picker = DocumentStatementPicker { screen }
   // The screens make room for the keyboard themselves (WindowInsets.safeDrawing includes it), so Compose isn't to
   // slide the whole view up as well.
   return ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) {
@@ -34,6 +37,7 @@ fun MainViewController(): UIViewController {
       phone.history,
       phone.find,
       phone.week,
+      phone.budget,
       phone.prefs,
       startPage = launch.startPage,
       startWithMore = launch.more,
@@ -42,6 +46,7 @@ fun MainViewController(): UIViewController {
       permission = phone.permission,
       pageRequests = phone.pages,
       settings = phone.settings,
+      statementPicker = picker,
     )
-  }
+  }.also { screen = it }
 }

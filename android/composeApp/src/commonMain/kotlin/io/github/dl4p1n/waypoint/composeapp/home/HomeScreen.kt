@@ -29,7 +29,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.LazyListScope
+import io.github.dl4p1n.waypoint.budget.BudgetText
+import io.github.dl4p1n.waypoint.composeapp.budget.MoneyGlance
 import io.github.dl4p1n.waypoint.composeapp.localNow
+import io.github.dl4p1n.waypoint.composeapp.ui.Figure
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.detailLine
 import io.github.dl4p1n.waypoint.composeapp.todo.figures
@@ -75,6 +79,7 @@ class HomeLinks(
   val openList: (Long) -> Unit,
   val notes: () -> Unit,
   val openNote: (Long) -> Unit,
+  val budget: () -> Unit = {},
 )
 
 /** How many of the next open items Home shows under Up next. */
@@ -86,9 +91,10 @@ private const val LIST_ROWS = 3
 /**
  * Home, the page the app opens on: everything at a glance, from what the iPhone really has. The top bar ("Home" and
  * today's date), a greeting for the time of day, what's left today and what's overdue, the figures strip (left
- * today, the next thing at a time; no money figure, as the iPhone has no budget yet), Up next (the next few open
- * items, marked as on To do, with their done box), Tonight ([tonight]: bedtime on a night before a morning class or
- * shift), then Shopping (or the lists with something left) and the latest
+ * today, the next thing at a time, and what's left this week when a category is weekly), Up next (the next few open
+ * items, marked as on To do, with their done box), Money ([money]: safe to spend today and the payments to sort out,
+ * each opening Budget), Tonight ([tonight]: bedtime on a night before a morning class or shift), then Shopping (or the
+ * lists with something left) and the latest
  * note, each only when there's something to show. Every heading's link and every row opens its page. Checking an
  * item off here puts up To do's Undo bar at the bottom.
  */
@@ -100,6 +106,7 @@ fun HomeScreen(
   topBar: PageBar,
   links: HomeLinks,
   tonight: (@Composable () -> Unit)? = null,
+  money: MoneyGlance = MoneyGlance(),
 ) {
   val state by todo.state.collectAsState()
   val listsState by lists.state.collectAsState()
@@ -120,8 +127,9 @@ fun HomeScreen(
     LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
       item(key = "greeting") { PageTitle(greeting(now.hour)) }
       if (state.loaded) {
-        item(key = "sub") { SubLine(subLine(state), calmItem()) }
-        item(key = "figures") { Figures(figures(state, now), calmItem().padding(top = 14.dp)) }
+        item(key = "sub") { SubLine(subLine(state, money.payments.size), calmItem()) }
+        val cells = figures(state, now) + listOfNotNull(money.leftThisWeek?.let { Figure(MoneyGlance.dollars(it), MoneyGlance.LEFT_THIS_WEEK) })
+        item(key = "figures") { Figures(cells, calmItem().padding(top = 14.dp)) }
       }
 
       item(key = "up-next") { Box(calmItem()) { GroupHeading("Up next") { HeadingLink("To do", links.toDo) } } }
@@ -132,7 +140,8 @@ fun HomeScreen(
         UpNextRow(item, state.today, last = at == upNext.lastIndex, onToggle = { todo.toggleDone(item) }, onOpen = links.toDo, modifier = calmItem())
       }
 
-      // Tonight, as Android's Home has it after Up next: shown only on a night with a morning to get up for.
+      moneyRows(money, links.budget)
+      // Tonight, as Android's Home has it after Up next and Money: shown only on a night with a morning to get up for.
       if (tonight != null) item(key = "tonight") { Box(calmItem()) { tonight() } }
 
       val shopping = listsState.shopping?.takeIf { it.openCount > 0 }
@@ -171,14 +180,40 @@ private fun greeting(hour: Int): String =
     else -> "Good evening"
   }
 
-/** "2 left today  ·  nothing overdue", or "1 overdue". */
-private fun subLine(state: TodoState): String {
+/** "2 left today  ·  nothing overdue", or "1 overdue", and "1 payment to sort out" when Budget has one. */
+private fun subLine(state: TodoState, payments: Int): String {
   val today = state.today ?: return ""
   val open = state.groups.flatMap { it.rows }.filter { !it.done }
   val left = open.count { it.dueOn == today }
   val overdue = open.count { item -> item.dueOn.let { it != null && it < today } }
   val leftText = if (left == 0) "Nothing left today" else "$left left today"
-  return "$leftText  ·  ${if (overdue == 0) "nothing overdue" else "$overdue overdue"}"
+  val line = "$leftText  ·  ${if (overdue == 0) "nothing overdue" else "$overdue overdue"}"
+  return if (payments > 0) "$line  ·  ${MoneyGlance.paymentsLine(payments)}" else line
+}
+
+/**
+ * Money, as the Android app's Home has it: safe to spend today while there's some, and the payments to sort out, each
+ * opening Budget. Nothing when there's neither.
+ */
+private fun LazyListScope.moneyRows(money: MoneyGlance, onOpen: () -> Unit) {
+  if (money.safeToSpend == null && money.payments.isEmpty()) return
+  item(key = "money") { Box(calmItem()) { GroupHeading(MoneyGlance.MONEY) { HeadingLink("Budget", onOpen) } } }
+  money.safeToSpend?.let { cents ->
+    item(key = "safe") {
+      PanelRow(last = money.payments.isEmpty(), modifier = calmItem(), onClick = onOpen, onClickLabel = "Open Budget") {
+        TitleAndDetail(MoneyGlance.SAFE_TO_SPEND, money.safeReason)
+        RowEnd(BudgetText.money(cents), color = WaypointTheme.colors.text)
+      }
+    }
+  }
+  if (money.payments.isNotEmpty()) {
+    item(key = "payments") {
+      PanelRow(last = true, modifier = calmItem(), mark = WaypointTheme.colors.urgent, onClick = onOpen, onClickLabel = "Open Budget") {
+        TitleAndDetail(MoneyGlance.paymentsLine(money.payments.size), MoneyGlance.paymentsDetail(money.payments))
+        RowEnd(null, opens = true)
+      }
+    }
+  }
 }
 
 /** The next few open items, in To do's order (overdue, today, then the days after). */

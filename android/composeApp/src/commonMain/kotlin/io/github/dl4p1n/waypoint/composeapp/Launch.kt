@@ -26,6 +26,8 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.DayOfWeek
 import io.github.dl4p1n.waypoint.week.WeekDemo
+import io.github.dl4p1n.waypoint.budget.BudgetDemo
+import io.github.dl4p1n.waypoint.budget.BudgetStore
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.ExperimentalTime
@@ -62,6 +64,9 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  *   into whatever database is there, so Week has classes, a shift, markers and free time to show.
  * - `-waypointPair`: open Settings' Pair with your PC (on Settings, unless `-waypointPage` asks for another page).
  * - `-waypointWorkDemo`: put in made-up work hours, a shift and an hourly rate for Settings' Work hours.
+ * - `-waypointBudgetDemo`: put in a made-up budget (BudgetDemo: categories, accounts at made-up banks, purchases, a
+ *   pay schedule, a bill, a goal, a waiting purchase, and one payment app payment that asks what it was, so Budget
+ *   shows safe to spend and the bar its dot), into whatever database is there.
  */
 data class LaunchOptions(
   val demo: Boolean = false,
@@ -80,6 +85,7 @@ data class LaunchOptions(
   val weekDemo: Boolean = false,
   val pair: Boolean = false,
   val workDemo: Boolean = false,
+  val budgetDemo: Boolean = false,
 ) {
   /** The page to open on: the one asked for, Settings for pairing, or Home. */
   val startPage: Page get() = page?.let(Page::named) ?: if (pair) Page.Settings else Page.Home
@@ -102,6 +108,7 @@ data class LaunchOptions(
     const val WEEK_DEMO = "-waypointWeekDemo"
     const val PAIR = "-waypointPair"
     const val WORK_DEMO = "-waypointWorkDemo"
+    const val BUDGET_DEMO = "-waypointBudgetDemo"
 
     fun read(arguments: List<String>): LaunchOptions =
       LaunchOptions(
@@ -121,6 +128,7 @@ data class LaunchOptions(
         weekDemo = WEEK_DEMO in arguments,
         pair = PAIR in arguments,
         workDemo = WORK_DEMO in arguments,
+        budgetDemo = BUDGET_DEMO in arguments,
       )
 
     /** The argument after [name], when there is one and it isn't blank. */
@@ -225,4 +233,9 @@ suspend fun LaunchOptions.applyWorkDemo(evening: EveningStore) {
   evening.setWeekly(listOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY), LocalTime(9, 0), LocalTime(13, 0))
   evening.addShift(localNow().date.plus(2, DateTimeUnit.DAY), LocalTime(17, 0), LocalTime(21, 0))
   evening.setHourlyRate(1_800)
+}
+
+/** Puts in the made-up budget a test launch asked for. */
+suspend fun LaunchOptions.applyTo(budget: BudgetStore) {
+  if (budgetDemo) BudgetDemo.putIn(budget)
 }
