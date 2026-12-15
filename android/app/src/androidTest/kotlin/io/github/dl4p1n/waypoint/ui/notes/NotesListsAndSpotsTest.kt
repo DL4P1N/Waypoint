@@ -57,8 +57,10 @@ class NotesListsAndSpotsTest {
     compose.setContent { WaypointTheme { NotesPlaces(NotesViewModel(NotesRepository(db, Now { now }), NotesBus(), source)) } }
 
     compose.onNodeWithText("Lists").assertIsDisplayed()
-    compose.onNodeWithText("Shopping  ·  3 left").assertIsDisplayed()
-    compose.onNodeWithText("Packing  ·  1 left").assertIsDisplayed()
+    compose.onNodeWithText("Shopping").assertIsDisplayed()
+    compose.onNodeWithText("3 left", substring = true).assertIsDisplayed()
+    compose.onNodeWithText("Packing").assertIsDisplayed()
+    compose.onNodeWithText("1 left", substring = true).assertIsDisplayed()
   }
 
   @Test

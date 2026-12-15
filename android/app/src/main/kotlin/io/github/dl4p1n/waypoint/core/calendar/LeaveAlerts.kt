@@ -86,6 +86,17 @@ object NextCommitmentWords {
     return listOfNotNull(c.place?.trim()?.takeIf { it.isNotEmpty() }, leave).joinToString("  ·  ").ifEmpty { null }
   }
 
+  /** To do's figure for it: the start time ("2:00 PM") as the number. */
+  fun figureTime(c: Commitment): String = Formats.time(c.start.toLocalDateTime().toLocalTime())
+
+  /** The figure's label: "next: CS 101", the day when it isn't today, and Leave by only with leave alerts on. */
+  fun figureLabel(c: Commitment, now: LocalDateTime): String {
+    val date = c.start.toLocalDateTime().toLocalDate()
+    val day = if (date.isAfter(now.toLocalDate())) ", ${day(date, now.toLocalDate())}" else ""
+    val leave = if (LeaveAlerts.eligible(c) && c.leaveAlerts) c.leaveBy?.let { "  ·  leave by ${Formats.time(it.toLocalTime())}" } ?: "" else ""
+    return "next: ${c.title}$day$leave"
+  }
+
   /** "today", "tomorrow", a weekday for 2 to 6 days ahead, then "Mon, Dec 14". */
   fun day(date: LocalDate, today: LocalDate): String {
     val days = ChronoUnit.DAYS.between(today, date)

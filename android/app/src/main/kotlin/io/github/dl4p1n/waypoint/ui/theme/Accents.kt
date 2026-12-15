@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * The PC's accent themes, with the exact colours from ThemePalette.cs (Themes.All). Gray is the default. Each theme
- * changes the accent, and mono also turns the due-today and exam-soon marks white and the money mark light grey. The
+ * changes the accent, and mono also turns the due-today mark white (exam-soon is white in every theme) and the money mark light grey. The
  * neutrals (background, surface, words) are the same in every theme.
  */
 enum class AccentTheme(

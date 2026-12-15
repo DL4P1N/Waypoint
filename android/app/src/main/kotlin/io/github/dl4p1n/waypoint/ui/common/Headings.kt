@@ -13,7 +13,7 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 
 /** Page margins, from the PC's 28 left and 24 right, made phone sized. */
 object PageMargins {
-  val Start = 20.dp
+  val Start = 16.dp
   val End = 16.dp
 }
 
@@ -39,7 +39,7 @@ fun SectionHeading(text: String, modifier: Modifier = Modifier) {
     style = MaterialTheme.typography.titleSmall,
     color = WaypointTheme.colors.secondaryText,
     modifier =
-      modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 20.dp, bottom = 8.dp).semantics { heading() },
+      modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 22.dp, bottom = 8.dp).semantics { heading() },
   )
 }
 

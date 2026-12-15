@@ -7,11 +7,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,77 +20,104 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.dl4p1n.waypoint.composeapp.localNow
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointColors
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.BarNote
+import io.github.dl4p1n.waypoint.composeapp.ui.CaptureBar
 import io.github.dl4p1n.waypoint.composeapp.ui.DoneBox
+import io.github.dl4p1n.waypoint.composeapp.ui.EmptyLine
+import io.github.dl4p1n.waypoint.composeapp.ui.Figure
+import io.github.dl4p1n.waypoint.composeapp.ui.Figures
 import io.github.dl4p1n.waypoint.composeapp.ui.FlatButton
-import io.github.dl4p1n.waypoint.composeapp.ui.LinkButton
-import io.github.dl4p1n.waypoint.composeapp.ui.MarkBar
+import io.github.dl4p1n.waypoint.composeapp.ui.GroupHeading
+import io.github.dl4p1n.waypoint.composeapp.ui.Input
 import io.github.dl4p1n.waypoint.composeapp.ui.MenuLine
+import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
-import io.github.dl4p1n.waypoint.composeapp.ui.Rule
-import io.github.dl4p1n.waypoint.composeapp.ui.SectionHeading
-import io.github.dl4p1n.waypoint.composeapp.ui.SendGlyph
+import io.github.dl4p1n.waypoint.composeapp.ui.PageTitle
+import io.github.dl4p1n.waypoint.composeapp.ui.PanelRow
+import io.github.dl4p1n.waypoint.composeapp.ui.RowEnd
+import io.github.dl4p1n.waypoint.composeapp.ui.RowMore
 import io.github.dl4p1n.waypoint.composeapp.ui.SubHeading
 import io.github.dl4p1n.waypoint.composeapp.ui.TickBox
+import io.github.dl4p1n.waypoint.composeapp.ui.TitleAndDetail
+import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
+import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
 import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.data.dueAt
+import io.github.dl4p1n.waypoint.data.dueOn
+import io.github.dl4p1n.waypoint.data.endsAt
+import io.github.dl4p1n.waypoint.data.itemKind
 import io.github.dl4p1n.waypoint.todo.TodoGroup
 import io.github.dl4p1n.waypoint.todo.TodoMark
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoRows
 import io.github.dl4p1n.waypoint.todo.TodoState
 import io.github.dl4p1n.waypoint.todo.TodoWords
+import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 /**
- * To do on the iPhone, laid out as the Android app's To do: today's date at the top, the Undo bar under it, "Up next"
- * with Hide done, the rows by day (Scheduled first), and the capture box at the bottom. A row is its mark, its done
- * box, its title with the detail line, and the ⋯ for Rename and Delete. The logic is the shared TodoModel.
+ * To do on the iPhone, laid out as the Android app's To do: the top bar (☰, "To do", today's date), the Light "Up
+ * next" title, the figures strip (what's left today and the next thing at a time), then the rows by day, each day a
+ * panel under its heading (Scheduled first), with Hide done on the first heading. The Undo bar sits over the capture
+ * box at the bottom. A row is its done box, its title with the detail line, when it is on the right, and the ⋯ for
+ * Rename and Delete; due today or overdue gets a red bar, an exam coming up a white one. The logic is the shared
+ * TodoModel.
  */
 @Composable
-fun TodoScreen(model: TodoModel, topBar: @Composable (title: String) -> Unit) {
+fun TodoScreen(model: TodoModel, topBar: PageBar) {
   val state by model.state.collectAsState()
   var menuFor by remember { mutableStateOf<ItemEntity?>(null) }
   var renaming by remember { mutableStateOf<ItemEntity?>(null) }
   val colors = WaypointTheme.colors
+  val now by produceState(localNow()) {
+    while (true) {
+      delay(30_000)
+      value = localNow()
+    }
+  }
 
   Box(Modifier.fillMaxSize().background(colors.background)) {
     Column(Modifier.fillMaxSize()) {
-      topBar(state.topDate)
-      state.bar?.let { bar -> UndoBar(bar.text, showUndo = bar.undo != null, onUndo = model::undo, onClose = model::closeBar) }
+      topBar(TodoWords.TO_DO) { if (state.topDate.isNotEmpty()) BarNote(state.topDate) }
       LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item(key = "title") { TitleRow(state, model::setHideDone) }
-        if (state.isEmpty) item(key = "empty") { EmptyLine(TodoWords.EMPTY) }
-        state.groups.forEach { group -> groupItems(group, state.today, onToggle = model::toggleDone, onMenu = { menuFor = it }) }
+        item(key = "title") { PageTitle(TodoWords.UP_NEXT) }
+        if (state.loaded) item(key = "figures") { Figures(figures(state, now), Modifier.padding(top = 14.dp)) }
+        if (state.isEmpty) item(key = "empty") { EmptyLine(TodoWords.EMPTY, Modifier.padding(top = 16.dp)) }
+        state.groups.forEachIndexed { index, group ->
+          val toggle: (@Composable RowScope.() -> Unit)? = if (index == 0) ({ HideDone(state, model::setHideDone) }) else null
+          groupItems(group, state.today, toggle, onToggle = model::toggleDone, onMenu = { menuFor = it })
+        }
       }
-      CaptureBar(onAdd = model::add)
+      state.bar?.let { bar -> UndoBar(bar.text, showUndo = bar.undo != null, onUndo = model::undo, onClose = model::closeBar) }
+      CaptureBar(TodoWords.CAPTURE_HINT, onAdd = model::add, description = "Add to To do", multiLine = true)
     }
 
     menuFor?.let { item ->
@@ -121,77 +147,91 @@ fun TodoScreen(model: TodoModel, topBar: @Composable (title: String) -> Unit) {
   }
 }
 
-/** The PC's Undo bar: the surface, what just happened, Undo, and ✕. It stays until the next change or ✕. */
+/**
+ * The figures strip, from what's on To do: how many open items are due today, and the next one today at a time
+ * that hasn't passed (a dash when there's none). The iPhone has no budget yet, so it has no money figure.
+ */
+private fun figures(state: TodoState, now: LocalDateTime): List<Figure> {
+  val today = state.today ?: return emptyList()
+  val open = state.groups.flatMap { it.rows }.filter { !it.done && it.dueOn == today }
+  val next =
+    open
+      .filter { item -> item.dueAt.let { it != null && (now.date != today || it >= LocalTime(now.hour, now.minute)) } }
+      .minByOrNull { it.dueAt!! }
+  val left = Figure(open.size.toString(), "left today")
+  if (next == null) return listOf(left, Figure("–", "nothing else at a time today"))
+  val (clock, half) = TodoWords.time(next.dueAt!!).split(' ').let { it[0] to it.getOrNull(1) }
+  return listOf(left, Figure(clock, "next: ${next.title}", unit = half))
+}
+
+/** Hide done, on the first day's heading: the small check box and "Hide 2 done" in quiet words. */
 @Composable
-private fun UndoBar(text: String, showUndo: Boolean, onUndo: () -> Unit, onClose: () -> Unit) {
-  val colors = WaypointTheme.colors
+private fun HideDone(state: TodoState, onHideDone: (Boolean) -> Unit) {
   Row(
-    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).background(colors.surface).padding(start = 14.dp),
+    Modifier.heightIn(min = 44.dp).focusOutline().toggleable(state.hideDone, role = Role.Checkbox, onValueChange = onHideDone).padding(start = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    Words(text, WaypointTheme.type.bodyMedium, Modifier.weight(1f).padding(vertical = 10.dp))
-    if (showUndo) LinkButton(TodoWords.UNDO, onUndo)
-    LinkButton("✕", onClose, description = "Close")
+    TickBox(state.hideDone, size = 16.dp)
+    Words(state.hideDoneLabel, WaypointTheme.type.labelMedium, color = WaypointTheme.colors.quiet)
   }
 }
 
-/** "Up next" in the PC's Light title, with the Hide done check box at its end. */
-@Composable
-private fun TitleRow(state: TodoState, onHideDone: (Boolean) -> Unit) {
-  val colors = WaypointTheme.colors
-  Row(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = 8.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    Words(TodoWords.UP_NEXT, WaypointTheme.type.headline, Modifier.weight(1f))
-    Row(
-      Modifier.heightIn(min = 48.dp).toggleable(state.hideDone, role = Role.Checkbox, onValueChange = onHideDone).padding(horizontal = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      TickBox(state.hideDone)
-      Words(state.hideDoneLabel, WaypointTheme.type.labelLarge, color = colors.secondaryText)
-    }
-  }
-}
-
-@Composable
-private fun EmptyLine(text: String) {
-  Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp), contentAlignment = Alignment.Center) {
-    Words(text, WaypointTheme.type.titleSmall, color = WaypointTheme.colors.secondaryText, align = TextAlign.Center)
-  }
-}
-
-/** A day: its heading, then "Scheduled" and its rows, then "To do" and its rows, each sub-heading only when it helps. */
-private fun LazyListScope.groupItems(group: TodoGroup, today: LocalDate?, onToggle: (ItemEntity) -> Unit, onMenu: (ItemEntity) -> Unit) {
-  item(key = "group-${group.label}") { SectionHeading(group.label) }
+/** A day: its heading, then "Scheduled" and its panel, then "To do" and its panel, each sub-heading only when it helps. */
+private fun LazyListScope.groupItems(
+  group: TodoGroup,
+  today: LocalDate?,
+  trailing: (@Composable RowScope.() -> Unit)?,
+  onToggle: (ItemEntity) -> Unit,
+  onMenu: (ItemEntity) -> Unit,
+) {
+  val overdue = group.label == "Overdue"
+  item(key = "group-${group.label}") { GroupHeading(group.label, trailing) }
   if (group.showsScheduledHeading) item(key = "scheduled-${group.label}") { SubHeading(TodoWords.SCHEDULED) }
-  group.scheduled.forEach { row -> item(key = row.id) { ItemRow(row, today, onToggle, onMenu) } }
+  group.scheduled.forEachIndexed { at, row -> item(key = row.id) { ItemRow(row, today, overdue, last = at == group.scheduled.lastIndex, onToggle, onMenu) } }
   if (group.showsTodoHeading) item(key = "todo-${group.label}") { SubHeading(TodoWords.TO_DO) }
-  group.todo.forEach { row -> item(key = row.id) { ItemRow(row, today, onToggle, onMenu) } }
+  group.todo.forEachIndexed { at, row -> item(key = row.id) { ItemRow(row, today, overdue, last = at == group.todo.lastIndex, onToggle, onMenu) } }
 }
 
-private fun markColor(item: ItemEntity, today: LocalDate?, colors: WaypointColors) =
-  if (item.done || today == null) {
-    colors.finished.takeIf { item.done } ?: colors.quiet
-  } else {
-    when (TodoRows.mark(item, today)) {
-      TodoMark.Urgent -> colors.urgent
-      TodoMark.Soon -> colors.soon
-      TodoMark.School -> colors.school
-      TodoMark.Personal -> colors.quiet
-    }
+/** The bar a row gets: red when it's due today (as Android's Urgent) or overdue, white for an exam soon, else none. */
+private fun markColor(item: ItemEntity, today: LocalDate?, colors: WaypointColors): Color? {
+  if (item.done || today == null) return null
+  val mark = TodoRows.mark(item, today)
+  return when {
+    !mark.standsOut -> null
+    mark == TodoMark.Soon -> colors.soon
+    else -> colors.urgent
   }
+}
 
-/** A row as on the PC: the mark, the box, the title with its detail line, and the ⋯. Only the box finishes a row. */
+/** The line under a row's title: its kind (but a task's or deadline's), when it ends, and how often it comes back. */
+private fun detailLine(item: ItemEntity): String {
+  val kind = item.itemKind
+  return listOfNotNull(
+      kind?.name?.takeIf { kind != ItemKind.Task && kind != ItemKind.Deadline },
+      item.endsAt?.takeIf { item.dueAt != null }?.let { "until ${TodoWords.time(it)}" },
+      TodoWords.repeatLabel(item.recurrence),
+    )
+    .joinToString("  ·  ")
+}
+
+/** When, on the row's right: its time, or for an overdue row the day it was due. */
+private fun whenText(item: ItemEntity, overdue: Boolean): String? =
+  if (overdue) item.dueOn?.let(TodoWords::day) else item.dueAt?.let(TodoWords::time)
+
+/**
+ * A row in its day's panel: the bar, the box, the title (SemiBold when marked, grey and crossed out when done) with
+ * its detail line, when on the right, and the ⋯. Only the box finishes a row.
+ */
 @Composable
-private fun ItemRow(item: ItemEntity, today: LocalDate?, onToggle: (ItemEntity) -> Unit, onMenu: (ItemEntity) -> Unit) {
+private fun ItemRow(item: ItemEntity, today: LocalDate?, overdue: Boolean, last: Boolean, onToggle: (ItemEntity) -> Unit, onMenu: (ItemEntity) -> Unit) {
   val colors = WaypointTheme.colors
-  val detail = TodoRows.rowDetail(item)
   val canTick = TodoRows.canFinishHere(item)
-  val textColor = if (item.done) colors.finished else colors.text
-  val detailColor = if (item.done) colors.finished else colors.secondaryText
-  Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 2.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-    MarkBar(markColor(item, today, colors), Modifier.fillMaxHeight().padding(vertical = 10.dp))
+  val mark = markColor(item, today, colors)
+  PanelRow(last = last, mark = mark, padding = PaddingValues(start = 4.dp, end = 0.dp)) {
     Box(
-      Modifier.size(56.dp)
+      Modifier.size(44.dp)
+        .focusOutline()
         .toggleable(value = item.done, enabled = canTick, role = Role.Checkbox, onValueChange = { onToggle(item) })
         .semantics {
           contentDescription = item.title
@@ -201,69 +241,16 @@ private fun ItemRow(item: ItemEntity, today: LocalDate?, onToggle: (ItemEntity) 
     ) {
       DoneBox(done = item.done, frame = if (canTick) colors.boxFrame else colors.rule)
     }
-    Column(Modifier.weight(1f).heightIn(min = 56.dp).padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.Center) {
-      Words(item.title, WaypointTheme.type.bodyLarge, color = textColor, strike = item.done)
-      if (detail.isNotEmpty()) Words(detail, WaypointTheme.type.bodyMedium, Modifier.padding(top = 1.dp), color = detailColor)
-    }
-    Box(
-      Modifier.size(48.dp).clickable(role = Role.Button, onClick = { onMenu(item) }).semantics { contentDescription = "More for ${item.title}" },
-      contentAlignment = Alignment.Center,
-    ) {
-      Words("⋯", WaypointTheme.type.titleLarge, color = colors.secondaryText)
-    }
-  }
-}
-
-/**
- * The box at the bottom, as the PC's Ask box: square, the surface fill, a 1 dp accent frame while typing, and the
- * square send button filled with the accent once there's something to add. The keyboard's Send adds it too.
- */
-@Composable
-private fun CaptureBar(onAdd: (String) -> Boolean) {
-  val colors = WaypointTheme.colors
-  var field by remember { mutableStateOf(TextFieldValue("")) }
-  var focused by remember { mutableStateOf(false) }
-  val canSend = field.text.isNotBlank()
-  val send = { if (onAdd(field.text)) field = TextFieldValue("") }
-
-  Column(Modifier.fillMaxWidth().background(colors.background)) {
-    Rule()
-    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-      BasicTextField(
-        value = field,
-        onValueChange = { field = it },
-        maxLines = 4,
-        textStyle = WaypointTheme.type.bodyLarge.copy(color = colors.text),
-        cursorBrush = SolidColor(colors.accent),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-        keyboardActions = KeyboardActions(onSend = { send() }),
-        modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "Add to To do" },
-        decorationBox = { inner ->
-          Box(
-            Modifier.fillMaxWidth()
-              .heightIn(min = 48.dp)
-              .background(colors.surface)
-              .border(1.dp, if (focused) colors.accent else colors.surface)
-              .padding(horizontal = 14.dp, vertical = 12.dp),
-            contentAlignment = Alignment.CenterStart,
-          ) {
-            if (field.text.isEmpty()) Words(TodoWords.CAPTURE_HINT, WaypointTheme.type.bodyLarge, color = colors.secondaryText)
-            inner()
-          }
-        },
-      )
-      Box(
-        Modifier.padding(start = 8.dp)
-          .size(48.dp)
-          .background(if (canSend) colors.accent else colors.background)
-          .border(1.dp, if (canSend) colors.accent else colors.rule)
-          .clickable(enabled = canSend, role = Role.Button, onClick = { send() })
-          .semantics { contentDescription = "Add" },
-        contentAlignment = Alignment.Center,
-      ) {
-        SendGlyph(if (canSend) colors.onAccent else colors.quiet)
-      }
-    }
+    TitleAndDetail(
+      item.title,
+      detailLine(item),
+      Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp),
+      titleStyle = WaypointTheme.type.bodyLarge.copy(fontWeight = if (mark != null) FontWeight.SemiBold else FontWeight.Normal),
+      titleColor = if (item.done) colors.finished else colors.text,
+      strike = item.done,
+    )
+    RowEnd(whenText(item, overdue))
+    RowMore("More for ${item.title}") { onMenu(item) }
   }
 }
 
@@ -294,20 +281,8 @@ private fun RenameSheet(item: ItemEntity, onSave: (String) -> Unit, onClose: () 
       Modifier.padding(horizontal = 24.dp).fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(20.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      Words("Rename", WaypointTheme.type.titleLarge)
-      BasicTextField(
-        value = field,
-        onValueChange = { field = it },
-        singleLine = true,
-        textStyle = WaypointTheme.type.bodyLarge.copy(color = colors.text),
-        cursorBrush = SolidColor(colors.accent),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onSave(field.text) }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Title" },
-        decorationBox = { inner ->
-          Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.background).border(1.dp, colors.accent).padding(horizontal = 14.dp, vertical = 12.dp)) { inner() }
-        },
-      )
+      Words("Rename", WaypointTheme.type.headline)
+      Input(field, { field = it }, Modifier.fillMaxWidth().focusRequester(focus), description = "Title", onAction = { onSave(field.text) })
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         FlatButton("Cancel", onClose)
         FlatButton("Save", { onSave(field.text) }, main = true)

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -72,9 +73,12 @@ class ListsScreenTest {
     var opened: Long? = null
     compose.setContent { WaypointTheme { ListsRoute(viewModel, onOpen = { opened = it }) } }
 
-    waitFor("Packing  ·  1 left")
+    waitFor("Packing")
     compose.onNodeWithText(Lists.SHOPPING).assertExists()
-    compose.onNodeWithText("Packing  ·  1 left").performClick()
+    // Each list shows its name over what's on it, and how many are left at its end.
+    compose.onNodeWithText("Hat").assertExists()
+    compose.onNodeWithTag(ListsTags.list(list("Packing").id)).assert(androidx.compose.ui.test.hasText("1 left", substring = true))
+    compose.onNodeWithText("Packing").performClick()
 
     assertEquals(list("Packing").id, opened)
   }

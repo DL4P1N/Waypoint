@@ -43,8 +43,13 @@ data class NotesUi(
   fun label(name: String, count: Int): String = if (count > 0) "$name  ·  $count" else name
 }
 
-/** A note as its row shows it: the title, and "Dec 8  ·  Folder  ·  first line". */
-data class NoteRow(val id: Long, val title: String, val line: String, val folderId: Long?)
+/**
+ * A note as its row shows it: the title, the [date] at the row's end, and the [detail] under the title ("Folder  ·
+ * first line"). [line] is the two together, "Dec 8  ·  Folder  ·  first line", as the PC words it.
+ */
+data class NoteRow(val id: Long, val title: String, val date: String, val detail: String, val folderId: Long?) {
+  val line: String get() = listOf(date, detail).filter { it.isNotEmpty() }.joinToString("  ·  ")
+}
 
 /** The Notes pages: the folder list, a list of notes, and every change to them, each with Undo where it can be undone. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -154,9 +159,8 @@ class NotesViewModel(
         .map { row ->
           val folder = row.folderId?.takeIf { it in known && !(place is Place.Folder && it == place.id) }?.let { known[it] }
           val date = Formats.readMoment(row.createdAt)?.let(day::format) ?: ""
-          val start = if (folder == null) date else "$date  ·  $folder"
           val first = NoteListing.preview(row.title, row.head)
-          NoteRow(row.id, row.title, if (first.isEmpty()) start else "$start  ·  $first", row.folderId)
+          NoteRow(row.id, row.title, date, listOfNotNull(folder, first.ifEmpty { null }).joinToString("  ·  "), row.folderId)
         }
     }
   }

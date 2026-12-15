@@ -20,6 +20,7 @@ import io.github.dl4p1n.waypoint.core.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.core.calendar.SharedCalendarFiles
 import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.week.WeekSources
+import io.github.dl4p1n.waypoint.ui.common.Figures
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -113,12 +114,12 @@ class WeekScreenTest {
   }
 
   @Test
-  fun the_top_bar_names_the_next_commitment() {
+  fun the_next_figure_names_the_next_commitment() {
     val lecture = ScheduleEntry("4", "CS 101", EventType.Class, setOf(DayOfWeek.WEDNESDAY), LocalTime.of(9, 0), LocalTime.of(10, 15), place = "ABC 100", travelMinutes = 20)
     val next = Commitments(listOf(lecture), emptyList(), zone, rules).next(now.atZone(zone).toInstant())!!
-    compose.setContent { WaypointTheme { NextCommitmentText(next, now) } }
-    compose.onNodeWithText("Next: CS 101, today 9:00 AM").assertExists()
-    compose.onNodeWithText("ABC 100  ·  Leave by 8:40 AM").assertExists()
+    compose.setContent { WaypointTheme { Figures(listOf(nextCommitmentFigure(next, now))) } }
+    compose.onNodeWithText("9:00 AM").assertExists()
+    compose.onNodeWithText("next: CS 101  ·  leave by 8:40 AM").assertExists()
   }
 
   @Test

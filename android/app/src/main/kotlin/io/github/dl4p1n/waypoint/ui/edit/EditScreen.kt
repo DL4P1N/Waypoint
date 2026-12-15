@@ -61,6 +61,8 @@ import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ItemRules
 import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.RecurrenceUnit
+import io.github.dl4p1n.waypoint.ui.common.PageMargins
+import io.github.dl4p1n.waypoint.ui.common.BackButton
 import io.github.dl4p1n.waypoint.ui.common.PickDayDialog
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.common.WaypointField
@@ -99,7 +101,7 @@ private fun EditScreen(state: EditUiState, viewModel: EditViewModel, onClose: ()
     topBar = {
       TopAppBar(
         title = { Text(if (state.isNew) "Add to To do" else "Edit", modifier = Modifier.semantics { heading() }) },
-        navigationIcon = { IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") } },
+        navigationIcon = { BackButton("Back", Modifier.padding(start = PageMargins.Start - 4.dp, end = 4.dp), onBack = onClose) },
         actions = { if (!state.isNew) EditMenu(state, viewModel) },
       )
     },

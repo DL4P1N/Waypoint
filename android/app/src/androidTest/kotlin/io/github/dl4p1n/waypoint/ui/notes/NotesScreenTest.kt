@@ -64,9 +64,10 @@ class NotesScreenTest {
     note("Soup to try", "Lentils")
     compose.setContent { WaypointTheme { NotesPlaces(NotesViewModel(repo, bus)) } }
 
-    compose.onNodeWithText("All").assertIsDisplayed()
-    compose.onNodeWithText("Unfiled  ·  1").assertIsDisplayed()
-    compose.onNodeWithText("Made up class  ·  1").assertIsDisplayed()
+    compose.onNodeWithText("All notes").assertIsDisplayed()
+    compose.onNodeWithText("Unfiled").assertIsDisplayed()
+    compose.onNodeWithText("Made up class").assertIsDisplayed()
+    compose.onNodeWithTag(NotesTags.UNFILED).assert(hasText("1", substring = true))
     compose.onNodeWithText("Saved spots").assertIsDisplayed()
     compose.onNodeWithText("From Save my spot").assertIsDisplayed()
   }
@@ -93,7 +94,8 @@ class NotesScreenTest {
 
     compose.onNodeWithText("All notes").assertIsDisplayed()
     compose.onNodeWithText("Hike packing ideas").assertIsDisplayed()
-    compose.onNodeWithText("Dec 8  ·  Water, two bottles").assertIsDisplayed()
+    compose.onNodeWithText("Water, two bottles").assertIsDisplayed()
+    compose.onNodeWithText("Dec 8", substring = true).assertIsDisplayed()
 
     compose.onNodeWithTag(NotesTags.SEARCH).performTextInput("cumin")
     compose.waitUntil(5_000) { compose.onAllNodes(hasText("Hike packing ideas")).fetchSemanticsNodes().isEmpty() }

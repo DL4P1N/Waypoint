@@ -12,8 +12,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 
 /**
- * The PC's text box (FieldBox): square, the surface fill, a 1 dp rule frame that turns the accent while typing, and
- * the hint inside the box in secondary text rather than a floating label.
+ * The style guide's input: square, the surface fill, a 1 dp #444 frame that turns white while typing, and the hint
+ * inside the box in quiet text rather than a floating label.
  */
 @Composable
 fun WaypointField(
@@ -30,7 +30,7 @@ fun WaypointField(
   OutlinedTextField(
     value = value,
     onValueChange = onValueChange,
-    placeholder = { Text(placeholder, color = colors.secondaryText) },
+    placeholder = { Text(placeholder, color = colors.quiet) },
     singleLine = singleLine,
     textStyle = MaterialTheme.typography.bodyLarge,
     shape = RectangleShape,
@@ -41,8 +41,8 @@ fun WaypointField(
       OutlinedTextFieldDefaults.colors(
         focusedContainerColor = colors.surface,
         unfocusedContainerColor = colors.surface,
-        focusedBorderColor = colors.accent,
-        unfocusedBorderColor = colors.rule,
+        focusedBorderColor = colors.text,
+        unfocusedBorderColor = colors.inputBorder,
         cursorColor = colors.accent,
         focusedTextColor = colors.text,
         unfocusedTextColor = colors.text,

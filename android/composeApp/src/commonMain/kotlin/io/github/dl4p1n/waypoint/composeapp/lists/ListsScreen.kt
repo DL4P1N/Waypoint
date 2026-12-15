@@ -1,6 +1,5 @@
 package io.github.dl4p1n.waypoint.composeapp.lists
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,19 +7,16 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,28 +31,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.BackTopBar
+import io.github.dl4p1n.waypoint.composeapp.ui.CaptureBar
+import io.github.dl4p1n.waypoint.composeapp.ui.EmptyLine
 import io.github.dl4p1n.waypoint.composeapp.ui.FlatButton
-import io.github.dl4p1n.waypoint.composeapp.ui.LinkButton
+import io.github.dl4p1n.waypoint.composeapp.ui.GroupHeading
+import io.github.dl4p1n.waypoint.composeapp.ui.Input
 import io.github.dl4p1n.waypoint.composeapp.ui.MenuLine
+import io.github.dl4p1n.waypoint.composeapp.ui.MoreSquare
+import io.github.dl4p1n.waypoint.composeapp.ui.OutlinedButton
+import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
-import io.github.dl4p1n.waypoint.composeapp.ui.Rule
+import io.github.dl4p1n.waypoint.composeapp.ui.PageTitle
+import io.github.dl4p1n.waypoint.composeapp.ui.PanelRow
+import io.github.dl4p1n.waypoint.composeapp.ui.PlusGlyph
+import io.github.dl4p1n.waypoint.composeapp.ui.RowEnd
+import io.github.dl4p1n.waypoint.composeapp.ui.RowMore
+import io.github.dl4p1n.waypoint.composeapp.ui.SquareButton
+import io.github.dl4p1n.waypoint.composeapp.ui.SubLine
 import io.github.dl4p1n.waypoint.composeapp.ui.TickBox
+import io.github.dl4p1n.waypoint.composeapp.ui.TitleAndDetail
+import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
+import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
 import io.github.dl4p1n.waypoint.core.ListEdit
 import io.github.dl4p1n.waypoint.core.ListEntry
 import io.github.dl4p1n.waypoint.core.ListOverview
@@ -76,7 +81,7 @@ private const val BAR_MILLIS = 10_000L
  * list with that name once it's read (a test launch's screenshot).
  */
 @Composable
-fun ListsScreen(model: ListsModel, topBar: @Composable (title: String) -> Unit, openFirst: String? = null) {
+fun ListsScreen(model: ListsModel, topBar: PageBar, openFirst: String? = null) {
   val state by model.state.collectAsState()
   var openId by remember { mutableStateOf<Long?>(null) }
   var askedFor by remember { mutableStateOf(openFirst) }
@@ -98,34 +103,28 @@ fun ListsScreen(model: ListsModel, topBar: @Composable (title: String) -> Unit, 
         OpenList(model, id, onClose = { openId = null })
       }
     }
-    state.bar?.let { bar -> Box(Modifier.align(Alignment.BottomCenter)) { ShownBar(model, bar) } }
+    // Over an open list, the bar sits above its Add item box.
+    state.bar?.let { bar -> Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (openId != null) 66.dp else 0.dp)) { ShownBar(model, bar) } }
   }
 }
 
-/** The Android app's Undo bar: the surface in a 1 dp frame, what just happened, Undo, and ✕. */
+/** The Undo bar: what just happened, Undo, and ✕. It goes after 10 seconds. */
 @Composable
 private fun ShownBar(model: ListsModel, bar: ListsBar) {
-  val colors = WaypointTheme.colors
   LaunchedEffect(bar) {
     delay(BAR_MILLIS)
     model.clear(bar)
   }
-  Row(
-    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).background(colors.surface).border(1.dp, colors.rule).padding(start = 16.dp, end = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Words(bar.text, WaypointTheme.type.bodyMedium, Modifier.weight(1f).padding(vertical = 12.dp))
-    if (bar.undo != null) LinkButton("Undo", { model.undo() })
-    LinkButton("✕", { model.clear(bar) }, description = "Close")
-  }
+  UndoBar(bar.text, showUndo = bar.undo != null, onUndo = { model.undo() }, onClose = { model.clear(bar) })
 }
 
 /**
- * The Lists page: Shopping first, then the user's own lists with how much is left ("Packing  ·  2 left"). A tap
- * opens a list. Hold and drag one of the user's own to move it, or use its ⋯. The + makes a new list.
+ * The Lists page: the Light title with how many lists and things are left, then "Your lists", one panel with
+ * Shopping first and the user's own lists, each with how much is left and the first few things on it. A tap opens a
+ * list. Hold and drag one of the user's own to move it, or use its ⋯. The + makes a new list.
  */
 @Composable
-private fun AllLists(model: ListsModel, topBar: @Composable (String) -> Unit, onOpen: (Long) -> Unit) {
+private fun AllLists(model: ListsModel, topBar: PageBar, onOpen: (Long) -> Unit) {
   val state by model.state.collectAsState()
   val scope = rememberCoroutineScope()
   var naming by remember { mutableStateOf(false) }
@@ -136,26 +135,22 @@ private fun AllLists(model: ListsModel, topBar: @Composable (String) -> Unit, on
 
   Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-      Box(Modifier.fillMaxWidth()) {
-        topBar("Lists")
-        Box(
-          Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 4.dp).size(48.dp)
-            .clickable(role = Role.Button, onClick = { naming = true })
-            .semantics { contentDescription = Lists.NEW_LIST },
-          contentAlignment = Alignment.Center,
-        ) {
-          PlusGlyph(WaypointTheme.colors.text)
-        }
-      }
+      topBar("Lists") { SquareButton(Lists.NEW_LIST, { naming = true }) { PlusGlyph() } }
       if (state.loaded) {
         val own = state.own
         val shown = order.shown(own.map { it.name })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 96.dp)) {
-          state.shopping?.let { shopping -> ListRow(shopping, onOpen = { onOpen(shopping.id) }) }
-          for (name in shown) {
-            val list = own.firstOrNull { it.name == name } ?: continue
+        val all = listOfNotNull(state.shopping) + own
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+          PageTitle("Lists")
+          SubLine(listsSummary(all))
+          GroupHeading("Your lists")
+          val shopping = state.shopping
+          if (shopping != null) ListRow(shopping, last = shown.isEmpty(), onOpen = { onOpen(shopping.id) })
+          shown.forEachIndexed { at, name ->
+            val list = own.firstOrNull { it.name == name } ?: return@forEachIndexed
             ListRow(
               list,
+              last = at == shown.lastIndex,
               onOpen = { onOpen(list.id) },
               onMenu = { menuFor = list.name },
               dragging = order.dragging == name,
@@ -221,26 +216,36 @@ private fun AllLists(model: ListsModel, topBar: @Composable (String) -> Unit, on
   }
 }
 
+/** "4 lists  ·  8 things left". */
+private fun listsSummary(lists: List<ListOverview>): String {
+  val left = lists.sumOf { it.openCount }
+  val count = if (lists.size == 1) "1 list" else "${lists.size} lists"
+  return "$count  ·  $left ${if (left == 1) "thing" else "things"} left"
+}
+
+/** A list in the panel: its name over the first few things on it, how many are left (or "empty"), ›, and its ⋯. */
 @Composable
-private fun ListRow(list: ListOverview, onOpen: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, dragging: Boolean = false) {
+private fun ListRow(list: ListOverview, last: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, dragging: Boolean = false) {
   val colors = WaypointTheme.colors
-  Row(
-    modifier
-      .fillMaxWidth()
-      .background(if (dragging) colors.surface else colors.background)
-      .clickable(onClickLabel = "Open", onClick = onOpen)
-      .heightIn(min = 52.dp)
-      .padding(start = PageMargins.Start, end = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
+  val preview = list.entries.filter { !it.done }.take(3).joinToString(", ") { it.text }
+  PanelRow(
+    last = last,
+    modifier = modifier,
+    fill = if (dragging) colors.surfaceHover else colors.surface,
+    onClick = onOpen,
+    onClickLabel = "Open",
+    padding = PaddingValues(start = 14.dp, end = if (onMenu != null) 0.dp else 14.dp, top = 10.dp, bottom = 10.dp),
   ) {
-    Words(Lists.summaryLabel(list.name, list.openCount, list.entries.size), WaypointTheme.type.bodyLarge, Modifier.weight(1f).padding(vertical = 12.dp))
-    if (onMenu != null) MoreButton("More for ${list.name}", onMenu) else Spacer(Modifier.size(48.dp))
+    TitleAndDetail(list.name, preview, maxLines = 1)
+    if (list.entries.isEmpty()) RowEnd("empty", opens = true, color = colors.quiet) else RowEnd("${list.openCount} left", opens = true)
+    if (onMenu != null) RowMore("More for ${list.name}", onMenu)
   }
 }
 
 /**
- * One list, as the Android app's open list: Back, the title with Start over and the list's ⋯, the entries, and Add
- * item right under the last one. A box checks an entry off; a tap on its words changes them. Hold and drag an entry
+ * One list, as the Android app's open list: "← All lists" with Start over and the list's ⋯, the Light title with how
+ * much is left, the open entries ("Left") and the checked ones ("Checked") in their panels, and Add item at the
+ * bottom. A box checks an entry off; a tap on its words changes them. Hold and drag an entry
  * to move it, or use its ⋯. Shopping drops what's checked, keeps its name, and keeps the order things were added.
  */
 @Composable
@@ -257,13 +262,15 @@ private fun OpenList(model: ListsModel, listId: Long, onClose: () -> Unit) {
   Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
       ListTopBar(
-        title = list?.name.orEmpty(),
         onBack = onClose,
         canStartOver = list?.canStartOver == true,
         onStartOver = { list?.let { model.startOver(it.name) } },
         onOptions = if (list != null && !list.isShopping) ({ options = true }) else null,
       )
-      if (list != null) Entries(list, model, onMenu = { menuFor = it })
+      if (list != null) {
+        Entries(list, model, onMenu = { menuFor = it }, modifier = Modifier.weight(1f))
+        CaptureBar(Lists.ADD_ITEM, onAdd = { model.add(list.name, it) }, primary = false, button = Lists.ADD)
+      }
     }
 
     if (options && list != null) {
@@ -319,59 +326,29 @@ private fun OpenList(model: ListsModel, listId: Long, onClose: () -> Unit) {
   }
 }
 
-/** An open list's top: Back, the list's name, then Start over when something's checked, and the list's ⋯. */
+/** An open list's top: "← All lists", then Start over when something's checked, and the list's ⋯. */
 @Composable
-private fun ListTopBar(title: String, onBack: () -> Unit, canStartOver: Boolean, onStartOver: () -> Unit, onOptions: (() -> Unit)?) {
-  val colors = WaypointTheme.colors
-  Column(Modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      Box(
-        Modifier.padding(start = 4.dp).size(48.dp).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = "Back" },
-        contentAlignment = Alignment.Center,
-      ) {
-        BackGlyph(colors.text)
-      }
-      Words(title, WaypointTheme.type.titleLarge, Modifier.padding(start = 8.dp, end = 8.dp).weight(1f))
-      if (canStartOver) {
-        Box(
-          Modifier.heightIn(min = 36.dp)
-            .border(1.dp, colors.rule)
-            .clickable(role = Role.Button, onClick = onStartOver)
-            .semantics { contentDescription = Lists.START_OVER_TIP }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Words(Lists.START_OVER, WaypointTheme.type.labelLarge, color = colors.secondaryText)
-        }
-      }
-      if (onOptions != null) MoreButton(Lists.LIST_OPTIONS, onOptions)
-    }
-    Rule()
+private fun ListTopBar(onBack: () -> Unit, canStartOver: Boolean, onStartOver: () -> Unit, onOptions: (() -> Unit)?) {
+  BackTopBar("All lists", onBack, description = "Back to all lists") {
+    if (canStartOver) OutlinedButton(Lists.START_OVER, onStartOver, small = true, description = Lists.START_OVER_TIP)
+    if (onOptions != null) MoreSquare(Lists.LIST_OPTIONS, onOptions)
   }
 }
 
 @Composable
-private fun Entries(list: ListOverview, model: ListsModel, onMenu: (ListEntry) -> Unit) {
-  val colors = WaypointTheme.colors
+private fun Entries(list: ListOverview, model: ListsModel, onMenu: (ListEntry) -> Unit, modifier: Modifier = Modifier) {
   var editing by remember(list.id) { mutableStateOf<Long?>(null) }
   val byId = list.entries.associateBy { it.id }
   val order = rememberDragOrder<Long>(onDrop = { model.orderEntries(list.name, it) }, canSwap = { a, b -> byId[a]?.done == byId[b]?.done })
-  val shown = order.shown(list.entries.map { it.id })
+  val shown = order.shown(list.entries.map { it.id }).mapNotNull { byId[it] }
   val haptics = dragHaptics()
+  val (open, checked) = shown.partition { !it.done }
 
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 96.dp)) {
-    if (list.entries.isEmpty()) {
-      Words(
-        Lists.emptyText(list.name),
-        WaypointTheme.type.bodyMedium,
-        Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp, bottom = 8.dp),
-        color = colors.secondaryText,
-      )
-    }
-    for (id in shown) {
-      val entry = byId[id] ?: continue
+  val panel: @Composable (List<ListEntry>) -> Unit = { entries ->
+    entries.forEachIndexed { at, entry ->
       EntryRow(
         entry,
+        last = at == entries.lastIndex,
         editing = editing == entry.id,
         dragging = order.dragging == entry.id,
         onDone = { model.setDone(entry, it) },
@@ -384,13 +361,27 @@ private fun Entries(list: ListOverview, model: ListsModel, onMenu: (ListEntry) -
         modifier = if (list.isShopping) Modifier else Modifier.dragToReorder(order, entry.id, haptics),
       )
     }
-    AddItem(onAdd = { model.add(list.name, it) })
+  }
+
+  Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+    PageTitle(list.name)
+    if (list.entries.isNotEmpty()) SubLine("${list.openCount} left of ${list.entries.size}")
+    if (list.entries.isEmpty()) EmptyLine(Lists.emptyText(list.name))
+    if (open.isNotEmpty()) {
+      GroupHeading("Left")
+      panel(open)
+    }
+    if (checked.isNotEmpty()) {
+      GroupHeading("Checked")
+      panel(checked)
+    }
   }
 }
 
 @Composable
 private fun EntryRow(
   entry: ListEntry,
+  last: Boolean,
   editing: Boolean,
   dragging: Boolean,
   onDone: (Boolean) -> Unit,
@@ -400,12 +391,10 @@ private fun EntryRow(
   modifier: Modifier = Modifier,
 ) {
   val colors = WaypointTheme.colors
-  Row(
-    modifier.fillMaxWidth().background(if (dragging) colors.surface else colors.background).heightIn(min = 48.dp).padding(start = 6.dp, end = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
+  PanelRow(last = last, modifier = modifier, fill = if (dragging) colors.surfaceHover else colors.surface, padding = PaddingValues(start = 4.dp)) {
     Box(
-      Modifier.size(48.dp)
+      Modifier.size(44.dp)
+        .focusOutline()
         .toggleable(entry.done, role = Role.Checkbox, onValueChange = onDone)
         .semantics {
           contentDescription = entry.text
@@ -421,12 +410,12 @@ private fun EntryRow(
       Words(
         entry.text,
         WaypointTheme.type.bodyLarge,
-        Modifier.weight(1f).clickable(onClickLabel = "Change it", onClick = onEdit).padding(start = 4.dp, top = 12.dp, bottom = 12.dp),
-        color = if (entry.done) colors.secondaryText else colors.text,
+        Modifier.weight(1f).focusOutline().clickable(onClickLabel = "Change it", onClick = onEdit).padding(start = 8.dp, top = 12.dp, bottom = 12.dp),
+        color = if (entry.done) colors.quiet else colors.text,
         strike = entry.done,
       )
     }
-    MoreButton("More for ${entry.text}", onMenu)
+    RowMore("More for ${entry.text}", onMenu)
   }
 }
 
@@ -437,67 +426,15 @@ private fun EditBox(text: String, onEdited: (String) -> Unit, modifier: Modifier
   val focus = remember { FocusRequester() }
   var focused by remember { mutableStateOf(false) }
   LaunchedEffect(Unit) { focus.requestFocus() }
-  Field(
+  Input(
     draft,
     { draft = it },
-    modifier =
-      modifier.padding(start = 4.dp).focusRequester(focus).onFocusChanged {
-        if (focused && !it.isFocused) onEdited(draft.text)
-        focused = it.isFocused
-      },
-    framed = true,
-    onDone = { onEdited(draft.text) },
-  )
-}
-
-/** Add item, right under the last entry, so a short list doesn't leave it far below. It stays ready for the next. */
-@Composable
-private fun AddItem(onAdd: (String) -> Boolean) {
-  var field by remember { mutableStateOf(TextFieldValue("")) }
-  var focused by remember { mutableStateOf(false) }
-  Field(
-    field,
-    { field = it },
-    modifier =
-      Modifier.fillMaxWidth()
-        .padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp)
-        .onFocusChanged { focused = it.isFocused }
-        .semantics { contentDescription = Lists.ADD_ITEM },
-    framed = focused,
-    hint = Lists.ADD_ITEM,
-    onDone = { if (onAdd(field.text)) field = TextFieldValue("") },
-  )
-}
-
-/** A one-line box as the PC's: square, the surface fill, and a 1 dp accent frame while typing. */
-@Composable
-private fun Field(
-  value: TextFieldValue,
-  onChange: (TextFieldValue) -> Unit,
-  modifier: Modifier = Modifier,
-  framed: Boolean = false,
-  hint: String? = null,
-  onDone: () -> Unit,
-) {
-  val colors = WaypointTheme.colors
-  BasicTextField(
-    value = value,
-    onValueChange = onChange,
-    singleLine = true,
-    textStyle = WaypointTheme.type.bodyLarge.copy(color = colors.text),
-    cursorBrush = SolidColor(colors.accent),
-    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-    keyboardActions = KeyboardActions(onDone = { onDone() }),
-    modifier = modifier,
-    decorationBox = { inner ->
-      Box(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.surface).border(1.dp, if (framed) colors.accent else colors.rule).padding(horizontal = 14.dp, vertical = 12.dp),
-        contentAlignment = Alignment.CenterStart,
-      ) {
-        if (hint != null && value.text.isEmpty()) Words(hint, WaypointTheme.type.bodyLarge, color = colors.secondaryText)
-        inner()
-      }
+    modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).focusRequester(focus).onFocusChanged {
+      if (focused && !it.isFocused) onEdited(draft.text)
+      focused = it.isFocused
     },
+    description = draft.text,
+    onAction = { onEdited(draft.text) },
   )
 }
 
@@ -532,31 +469,18 @@ private fun NameSheet(
       Modifier.padding(horizontal = 24.dp).fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(20.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Words(heading, WaypointTheme.type.titleLarge)
+      Words(heading, WaypointTheme.type.headline)
       Words(label, WaypointTheme.type.labelMedium, color = colors.secondaryText)
-      BasicTextField(
-        value = name,
-        onValueChange = {
+      Input(
+        name,
+        {
           name = it
           problem = null
         },
-        singleLine = true,
-        textStyle = WaypointTheme.type.bodyLarge.copy(color = colors.text),
-        cursorBrush = SolidColor(colors.accent),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { save() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
-        decorationBox = { inner ->
-          Box(
-            Modifier.fillMaxWidth()
-              .heightIn(min = 48.dp)
-              .background(colors.background)
-              .border(1.dp, if (problem != null) colors.urgent else colors.accent)
-              .padding(horizontal = 14.dp, vertical = 12.dp)
-          ) {
-            inner()
-          }
-        },
+        Modifier.fillMaxWidth().focusRequester(focus),
+        description = label,
+        problem = problem != null,
+        onAction = { save() },
       )
       problem?.let { Words(it, WaypointTheme.type.bodyMedium, color = colors.urgent) }
       Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -577,37 +501,6 @@ private fun Sheet(title: String, onClose: () -> Unit, lines: @Composable () -> U
       lines()
       Spacer(Modifier.height(8.dp))
     }
-  }
-}
-
-/** The row's ⋯ in secondary words, one 48 dp target. */
-@Composable
-private fun MoreButton(description: String, onClick: () -> Unit) {
-  Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
-    Words("⋯", WaypointTheme.type.titleLarge, color = WaypointTheme.colors.secondaryText, align = TextAlign.Center)
-  }
-}
-
-/** A plus, New list's button. */
-@Composable
-private fun PlusGlyph(color: Color) {
-  Canvas(Modifier.size(24.dp)) {
-    val stroke = 2.dp.toPx()
-    val w = size.width
-    drawLine(color, Offset(w * 0.5f, w * 0.18f), Offset(w * 0.5f, w * 0.82f), stroke, StrokeCap.Square)
-    drawLine(color, Offset(w * 0.18f, w * 0.5f), Offset(w * 0.82f, w * 0.5f), stroke, StrokeCap.Square)
-  }
-}
-
-/** An arrow pointing left, Back. */
-@Composable
-private fun BackGlyph(color: Color) {
-  Canvas(Modifier.size(24.dp)) {
-    val stroke = 2.dp.toPx()
-    val w = size.width
-    drawLine(color, Offset(w * 0.8f, w * 0.5f), Offset(w * 0.2f, w * 0.5f), stroke, StrokeCap.Square)
-    drawLine(color, Offset(w * 0.46f, w * 0.24f), Offset(w * 0.2f, w * 0.5f), stroke, StrokeCap.Square)
-    drawLine(color, Offset(w * 0.46f, w * 0.76f), Offset(w * 0.2f, w * 0.5f), stroke, StrokeCap.Square)
   }
 }
 

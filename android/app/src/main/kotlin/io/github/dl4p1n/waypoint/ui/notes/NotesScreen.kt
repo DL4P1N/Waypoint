@@ -49,6 +49,22 @@ import io.github.dl4p1n.waypoint.data.NotesInFolder
 import io.github.dl4p1n.waypoint.data.NotesRepository
 import io.github.dl4p1n.waypoint.data.ShownFolder
 import io.github.dl4p1n.waypoint.ui.common.EmptyPage
+import io.github.dl4p1n.waypoint.ui.common.BackButton
+import io.github.dl4p1n.waypoint.ui.common.PageHeader
+import io.github.dl4p1n.waypoint.ui.common.PageListButton
+import io.github.dl4p1n.waypoint.ui.common.PageTags
+import io.github.dl4p1n.waypoint.ui.common.RowWords
+import io.github.dl4p1n.waypoint.ui.common.SectionHeading
+import io.github.dl4p1n.waypoint.ui.common.SmallButton
+import io.github.dl4p1n.waypoint.ui.common.SquareButton
+import io.github.dl4p1n.waypoint.ui.common.TopBarRow
+import io.github.dl4p1n.waypoint.ui.common.TouchTarget
+import io.github.dl4p1n.waypoint.ui.common.focusRing
+import io.github.dl4p1n.waypoint.ui.common.panelRow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.focus.onFocusChanged
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
@@ -124,97 +140,134 @@ private fun NoteMessages(viewModel: NotesViewModel, snackbar: SnackbarHostState)
   }
 }
 
+/** "12 notes in 3 folders", under the Notes title. */
+internal fun notesSummary(ui: NotesUi): String {
+  val notes = if (ui.rows.size == 1) "1 note" else "${ui.rows.size} notes"
+  val folders = ui.folders.size
+  return if (folders == 0) notes else "$notes in ${if (folders == 1) "1 folder" else "$folders folders"}"
+}
+
+/**
+ * The Notes page, as in the mockup: the Light title and how many notes there are, a search over every note, then
+ * "Folders" (All notes, the folders as a tree, Unfiled), the Lists page's lists, and Saved spots, each in its panel.
+ */
 @Composable
 internal fun NotesPlaces(viewModel: NotesViewModel) {
   val colors = WaypointTheme.colors
   val ui by viewModel.state.collectAsStateWithLifecycle()
+  val matches by viewModel.matches.collectAsStateWithLifecycle()
+  val search by viewModel.search.collectAsStateWithLifecycle()
   val nav = LocalAppNav.current
   val snackbar = remember { SnackbarHostState() }
   val dialogs = remember { FolderDialogs() }
   var adding by remember { mutableStateOf(false) }
   NoteMessages(viewModel, snackbar)
-  PageScaffold(
-    title = "Notes",
-    snackbarHost = snackbar,
-    actions = {
-      Box {
-        IconButton(onClick = { adding = true }, colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text), modifier = Modifier.testTag(NotesTags.ADD)) {
-          Icon(painterResource(R.drawable.ic_add), contentDescription = "Add", modifier = Modifier.size(24.dp))
-        }
-        WaypointMenu(expanded = adding, onDismissRequest = { adding = false }) {
-          WaypointMenuItem(
-            "Note",
-            {
-              adding = false
-              nav?.open(NoteEditor())
-            },
-          )
-          WaypointMenuItem(
-            "Folder",
-            {
-              adding = false
-              dialogs.open = FolderDialog.New(null)
-            },
-          )
-        }
-      }
+  Scaffold(
+    topBar = {
+      TopBarRow(
+        "Notes",
+        Modifier.statusBarsPadding(),
+        button = { PageListButton() },
+        end = {
+          Box {
+            SquareButton(onClick = { adding = true }, icon = R.drawable.ic_add, description = "Add", modifier = Modifier.testTag(NotesTags.ADD))
+            WaypointMenu(expanded = adding, onDismissRequest = { adding = false }) {
+              WaypointMenuItem(
+                "Note",
+                {
+                  adding = false
+                  nav?.open(NoteEditor())
+                },
+              )
+              WaypointMenuItem(
+                "Folder",
+                {
+                  adding = false
+                  dialogs.open = FolderDialog.New(null)
+                },
+              )
+            }
+          }
+        },
+      )
     },
+    snackbarHost = { UndoBarHost(snackbar) },
+    containerColor = colors.background,
+    contentColor = colors.text,
   ) { padding ->
-    LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(vertical = 8.dp)) {
-      item { PlaceRow("All", onClick = { nav?.open(NoteList(Place.All)) }, tag = NotesTags.ALL) }
-      item {
-        PlaceRow(ui.label("Unfiled", ui.counts[null] ?: 0), onClick = { nav?.open(NoteList(Place.Unfiled)) }, tag = NotesTags.UNFILED)
+    LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+      item(key = "title") { PageHeader("Notes", sub = if (ui.loaded) notesSummary(ui) else null, titleModifier = Modifier.testTag(PageTags.TITLE)) }
+      item(key = "search") { SearchBox(search, { viewModel.search.value = it }) }
+      if (search.isNotBlank()) {
+        val found = NotesViewModel.rows(ui, Place.All, matches)
+        item(key = "found") { SectionHeading("Found") }
+        if (found.isEmpty()) {
+          item(key = "none") { QuietLine("No notes match that search.") }
+        } else {
+          itemsIndexed(found, key = { _, row -> row.id }) { at, row ->
+            NoteRowItem(row, ui, dialogs, viewModel, first = at == 0, onOpen = { nav?.open(NoteEditor(row.id)) })
+          }
+        }
+        return@LazyColumn
       }
-      if (ui.folders.isNotEmpty()) item { Rule() }
+      item(key = "folders") { SectionHeading("Folders") }
+      item(key = "all") { PlaceRow("All notes", ui.rows.size, first = true, onClick = { nav?.open(NoteList(Place.All)) }, tag = NotesTags.ALL) }
       items(ui.folders, key = { it.folder.id }) { shown ->
         PlaceRow(
-          ui.label(shown.folder.name, ui.counts[shown.folder.id] ?: 0),
+          shown.folder.name,
+          ui.counts[shown.folder.id]?.takeIf { it > 0 },
           onClick = { nav?.open(NoteList(Place.Folder(shown.folder.id))) },
           depth = shown.depth,
           tag = NotesTags.folder(shown.folder.id),
           more = { FolderMenuButton(shown, dialogs, viewModel) },
         )
       }
-      // The Lists page's lists, "Packing  ·  2 left", Shopping first.
+      item(key = "unfiled") { PlaceRow("Unfiled", ui.counts[null] ?: 0, onClick = { nav?.open(NoteList(Place.Unfiled)) }, quiet = true, tag = NotesTags.UNFILED) }
+      // The Lists page's lists, "Packing  3 left", Shopping first.
       if (ui.lists.isNotEmpty()) {
-        item { Rule() }
-        item { SubHeading("Lists", Modifier.padding(top = 4.dp)) }
-        items(ui.lists, key = { "list-" + it.name }) { list -> PlaceRow(list.label, onClick = { nav?.goTo(Route.Lists) }) }
+        item(key = "lists") { SectionHeading("Lists") }
+        itemsIndexed(ui.lists, key = { _, list -> "list-" + list.name }) { at, list ->
+          PlaceRow(list.name, null, end = if (list.entries == 0) "empty" else "${list.left} left", first = at == 0, onClick = { nav?.goTo(Route.Lists) })
+        }
       }
-      item { Rule() }
-      item { PlaceRow("Saved spots", onClick = { nav?.open(SavedSpotsList) }, subtitle = "From Save my spot", tag = NotesTags.SAVED_SPOTS) }
+      item(key = "spots") { SectionHeading("Save my spot") }
+      item(key = "saved") { PlaceRow("Saved spots", null, first = true, onClick = { nav?.open(SavedSpotsList) }, subtitle = "From Save my spot", tag = NotesTags.SAVED_SPOTS) }
     }
   }
   FolderDialogsHost(dialogs, viewModel, ui)
 }
 
+/** A quiet line where a panel would be, such as an empty search. */
 @Composable
-private fun Rule() {
-  HorizontalDivider(color = WaypointTheme.colors.rule, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+private fun QuietLine(text: String) {
+  Text(text, style = MaterialTheme.typography.bodyMedium, color = WaypointTheme.colors.quiet, modifier = Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 4.dp))
 }
 
-/** One place in the folder list: its name and count, indented under the folder it's in, with a ⋯ for folders. */
+/** One place in a panel: its name (indented under the folder it's in), its count and ›, with a ⋯ for folders. */
 @Composable
 private fun PlaceRow(
   label: String,
+  count: Int?,
   onClick: () -> Unit,
+  first: Boolean = false,
   depth: Int = 0,
   subtitle: String? = null,
+  end: String? = count?.toString(),
+  quiet: Boolean = false,
   tag: String? = null,
   more: (@Composable () -> Unit)? = null,
 ) {
   Row(
     Modifier.fillMaxWidth()
+      .panelRow(first)
+      .focusRing()
       .heightIn(min = 48.dp)
       .clickable(onClick = onClick)
-      .padding(start = PageMargins.Start + (depth * 16).dp, end = if (more != null) 4.dp else PageMargins.End)
+      .padding(start = 14.dp + (depth * 20).dp, end = if (more != null) 2.dp else 14.dp)
       .let { if (tag != null) it.testTag(tag) else it },
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-      Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = WaypointTheme.colors.secondaryText)
-    }
+    RowWords(label, detail = subtitle, end = end, chevron = true, quietTitle = quiet)
     more?.invoke()
   }
 }
@@ -241,12 +294,12 @@ internal class FolderDialogs {
 }
 
 @Composable
-private fun FolderMenuButton(shown: ShownFolder, dialogs: FolderDialogs, viewModel: NotesViewModel) {
+private fun FolderMenuButton(shown: ShownFolder, dialogs: FolderDialogs, viewModel: NotesViewModel, square: Boolean = false) {
   var menu by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val name = shown.folder.name
   Box {
-    MoreButton({ menu = true }, "More for $name")
+    if (square) SquareButton(onClick = { menu = true }, icon = R.drawable.ic_more_horiz, description = "More for $name") else MoreButton({ menu = true }, "More for $name")
     WaypointMenu(expanded = menu, onDismissRequest = { menu = false }) {
       WaypointMenuItem(
         "Rename",
@@ -373,7 +426,10 @@ internal fun FolderDialogsHost(dialogs: FolderDialogs, viewModel: NotesViewModel
 
 // A list of notes
 
-/** The notes in one place, newest first, each with its date, folder and first line, and a search over them. */
+/** "2 notes", under a list of notes' title. */
+private fun countWords(count: Int): String = if (count == 1) "1 note" else "$count notes"
+
+/** The notes in one place, newest first, each with its first line and date, and a search over them. */
 @Composable
 internal fun NoteListScreen(viewModel: NotesViewModel, place: Place) {
   val colors = WaypointTheme.colors
@@ -386,24 +442,17 @@ internal fun NoteListScreen(viewModel: NotesViewModel, place: Place) {
   NoteMessages(viewModel, snackbar)
   val folder = (place as? Place.Folder)?.let { ui.folder(it.id) }
   val rows = remember(ui, place, matches) { NotesViewModel.rows(ui, place, matches) }
+  val all = remember(ui, place) { NotesViewModel.rows(ui, place, null) }
   Scaffold(
     topBar = {
-      PageTopBar(
-        title = ui.title(place),
-        navigationIcon = {
-          IconButton(onClick = { nav?.back() }, colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text)) {
-            Icon(painterResource(R.drawable.ic_back), contentDescription = "Back to Notes", modifier = Modifier.size(24.dp))
-          }
-        },
-        actions = {
-          IconButton(
-            onClick = { nav?.open(NoteEditor(folderId = (place as? Place.Folder)?.id)) },
-            colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text),
-            modifier = Modifier.testTag(NotesTags.ADD),
-          ) {
-            Icon(painterResource(R.drawable.ic_add), contentDescription = "New note", modifier = Modifier.size(24.dp))
-          }
-          if (folder != null) FolderMenuButton(folder, dialogs, viewModel)
+      TopBarRow(
+        "Notes",
+        Modifier.statusBarsPadding(),
+        quietName = true,
+        button = { BackButton("Back to Notes") },
+        end = {
+          SmallButton("New note", onClick = { nav?.open(NoteEditor(folderId = (place as? Place.Folder)?.id)) }, modifier = Modifier.testTag(NotesTags.ADD))
+          if (folder != null) FolderMenuButton(folder, dialogs, viewModel, square = true)
         },
       )
     },
@@ -411,22 +460,23 @@ internal fun NoteListScreen(viewModel: NotesViewModel, place: Place) {
     containerColor = colors.background,
     contentColor = colors.text,
   ) { padding ->
-    Column(Modifier.fillMaxSize().padding(padding)) {
-      SearchBox(search, { viewModel.search.value = it })
+    LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+      item(key = "title") { PageHeader(ui.title(place), sub = if (ui.loaded) countWords(all.size) else null, titleModifier = Modifier.testTag(PageTags.TITLE)) }
+      item(key = "search") { SearchBox(search, { viewModel.search.value = it }) }
       if (ui.loaded && rows.isEmpty()) {
-        EmptyPage(
-          PaddingValues(0.dp),
-          when {
-            search.isNotBlank() -> "No notes match that search."
-            place is Place.Folder -> "No notes in this folder yet. Add one with +."
-            else -> "No notes here."
-          },
-        )
+        item(key = "empty") {
+          QuietLine(
+            when {
+              search.isNotBlank() -> "No notes match that search."
+              place is Place.Folder -> "No notes in this folder yet. Add one with New note."
+              else -> "No notes here."
+            }
+          )
+        }
       } else {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-          items(rows, key = { it.id }) { row ->
-            NoteRowItem(row, ui, dialogs, viewModel, onOpen = { nav?.open(NoteEditor(row.id)) })
-          }
+        item(key = "heading") { SectionHeading(if (search.isNotBlank()) "Found" else "Newest first") }
+        itemsIndexed(rows, key = { _, row -> row.id }) { at, row ->
+          NoteRowItem(row, ui, dialogs, viewModel, first = at == 0, onOpen = { nav?.open(NoteEditor(row.id)) })
         }
       }
     }
@@ -436,10 +486,12 @@ internal fun NoteListScreen(viewModel: NotesViewModel, place: Place) {
   LaunchedEffect(ui.loaded, folder) { if (ui.loaded && place is Place.Folder && folder == null) nav?.back() }
 }
 
+/** The style guide's search input: the surface, a 1 dp #444 frame that turns white while typing, 44 dp tall. */
 @Composable
 private fun SearchBox(text: String, onChange: (String) -> Unit) {
   val colors = WaypointTheme.colors
   val style = MaterialTheme.typography.bodyLarge.copy(color = colors.text)
+  var focused by remember { mutableStateOf(false) }
   BasicTextField(
     value = text,
     onValueChange = onChange,
@@ -447,27 +499,38 @@ private fun SearchBox(text: String, onChange: (String) -> Unit) {
     textStyle = style,
     cursorBrush = SolidColor(colors.text),
     decorationBox = { field ->
-      Box(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 12.dp, vertical = 12.dp)) {
-        if (text.isEmpty()) Text("Search notes", style = style, color = colors.secondaryText)
+      Box(
+        Modifier.fillMaxWidth()
+          .heightIn(min = TouchTarget)
+          .background(colors.surface)
+          .border(if (focused) 2.dp else 1.dp, if (focused) colors.text else colors.inputBorder)
+          .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.CenterStart,
+      ) {
+        if (text.isEmpty()) Text("Search notes", style = style, color = colors.quiet)
         field()
       }
     },
-    modifier = Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp, bottom = 8.dp).testTag(NotesTags.SEARCH),
+    modifier =
+      Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 14.dp).onFocusChanged { focused = it.isFocused }.testTag(NotesTags.SEARCH),
   )
 }
 
+/** A note in its panel, as in the mockup: the title, its folder and first line under it, the date and ›, and its ⋯. */
 @Composable
-private fun NoteRowItem(row: NoteRow, ui: NotesUi, dialogs: FolderDialogs, viewModel: NotesViewModel, onOpen: () -> Unit) {
-  val colors = WaypointTheme.colors
+private fun NoteRowItem(row: NoteRow, ui: NotesUi, dialogs: FolderDialogs, viewModel: NotesViewModel, first: Boolean, onOpen: () -> Unit) {
   var menu by remember { mutableStateOf(false) }
   Row(
-    Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 56.dp).padding(start = PageMargins.Start, end = 4.dp).testTag(NotesTags.note(row.id)),
+    Modifier.fillMaxWidth()
+      .panelRow(first)
+      .focusRing()
+      .clickable(onClick = onOpen)
+      .heightIn(min = 52.dp)
+      .padding(start = 14.dp, end = 2.dp)
+      .testTag(NotesTags.note(row.id)),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-      Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text(row.line, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    RowWords(row.title, detail = row.detail, end = row.date.ifEmpty { null }, chevron = true)
     Box {
       MoreButton({ menu = true }, "More for ${row.title}")
       WaypointMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -512,14 +575,7 @@ internal fun SavedSpotsScreen(spots: SavedSpots) {
   val rows by remember(spots) { spots.observe() }.collectAsStateWithLifecycle(emptyList())
   Scaffold(
     topBar = {
-      PageTopBar(
-        title = "Saved spots",
-        navigationIcon = {
-          IconButton(onClick = { nav?.back() }, colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text)) {
-            Icon(painterResource(R.drawable.ic_back), contentDescription = "Back to Notes", modifier = Modifier.size(24.dp))
-          }
-        },
-      )
+      PageTopBar(title = "Saved spots", navigationIcon = { BackButton("Back to Notes", Modifier.padding(start = PageMargins.Start - 4.dp, end = 4.dp)) })
     },
     containerColor = colors.background,
     contentColor = colors.text,
@@ -528,10 +584,10 @@ internal fun SavedSpotsScreen(spots: SavedSpots) {
       EmptyPage(padding, "No saved spots yet. Save my spot keeps one.")
     } else {
       LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-        items(rows, key = { it.id }) { spot ->
-          Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = PageMargins.Start, vertical = 8.dp)) {
-            Text(spot.project, style = MaterialTheme.typography.bodyLarge)
-            Text(spot.line, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
+        item(key = "heading") { SectionHeading("Newest first") }
+        itemsIndexed(rows, key = { _, spot -> spot.id }) { at, spot ->
+          Row(Modifier.fillMaxWidth().panelRow(at == 0).heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            RowWords(spot.project, detail = spot.line)
           }
         }
       }

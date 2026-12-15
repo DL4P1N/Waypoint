@@ -111,7 +111,7 @@ fun SetupCard(text: String, action: String, onAction: () -> Unit, onSkip: () -> 
   TodoCard {
     Column(Modifier.padding(top = 14.dp, bottom = 10.dp, end = 8.dp)) {
       Text(text, style = MaterialTheme.typography.bodyLarge)
-      ButtonPair(confirm = action, onConfirm = onAction, dismiss = SetupWords.SKIP, onDismiss = onSkip, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+      ButtonPair(confirm = action, onConfirm = onAction, dismiss = SetupWords.SKIP, onDismiss = onSkip, outlined = true, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
     }
   }
 }

@@ -44,6 +44,8 @@ import io.github.dl4p1n.waypoint.core.calendar.ScheduleDraft
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleForm
 import io.github.dl4p1n.waypoint.data.calendar.ScheduleReply
+import io.github.dl4p1n.waypoint.ui.common.PageMargins
+import io.github.dl4p1n.waypoint.ui.common.BackButton
 import io.github.dl4p1n.waypoint.ui.common.ChoiceChip
 import io.github.dl4p1n.waypoint.ui.common.CheckRow
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
@@ -118,9 +120,7 @@ fun ScheduleEntryForm(initial: ScheduleEntry?, onSave: suspend (ScheduleDraft) -
     topBar = {
       PageTopBar(
         title = initial?.let { ScheduleForm.changeTitle(it.name) } ?: ScheduleForm.ADD_TITLE,
-        navigationIcon = {
-          IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back", tint = colors.text) }
-        },
+        navigationIcon = { BackButton("Back", Modifier.padding(start = PageMargins.Start - 4.dp, end = 4.dp), onBack = onClose) },
       )
     },
     containerColor = colors.background,

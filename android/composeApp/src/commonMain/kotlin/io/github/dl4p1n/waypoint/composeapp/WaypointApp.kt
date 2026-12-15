@@ -39,8 +39,10 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.lists.ListsScreen
 import io.github.dl4p1n.waypoint.composeapp.notes.NotesScreen
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
-import io.github.dl4p1n.waypoint.composeapp.ui.MenuGlyph
+import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
+import io.github.dl4p1n.waypoint.composeapp.ui.PageTopBar
+import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
 import io.github.dl4p1n.waypoint.composeapp.ui.Rule
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.lists.ListsModel
@@ -63,7 +65,7 @@ enum class Page(val label: String, val live: Boolean = false) {
 
 /**
  * The iPhone app: the page showing, with the page list in a side sheet opened from the button at the top left of
- * every page, as on Android. [startWithPageList] opens the list at launch, [startPage] picks the page, and
+ * every page (its ☰), as on Android. [startWithPageList] opens the list at launch, [startPage] picks the page, and
  * [openList] opens that list on Lists (a test launch's screenshots).
  */
 @Composable
@@ -75,7 +77,7 @@ fun WaypointApp(todo: TodoModel, lists: ListsModel, notes: NotesModel, startWith
     val todoState by todo.state.collectAsState()
 
     Box(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
-      val topBar: @Composable (String) -> Unit = { title -> TopBar(title, onPages = { listOpen = true }) }
+      val topBar: PageBar = { title, trailing -> PageTopBar(title, onPages = { listOpen = true }, trailing = trailing) }
       when (page) {
         Page.Todo -> TodoScreen(todo, topBar)
         Page.Lists -> ListsScreen(lists, topBar, openFirst = openList)
@@ -97,28 +99,11 @@ fun WaypointApp(todo: TodoModel, lists: ListsModel, notes: NotesModel, startWith
   }
 }
 
-/** The top of every page: the page list button, the page's title, and a 1 dp rule under it. */
-@Composable
-private fun TopBar(title: String, onPages: () -> Unit) {
-  Column(Modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-      Box(
-        Modifier.padding(start = 4.dp).size(48.dp).clickable(role = Role.Button, onClick = onPages).semantics { contentDescription = "Pages" },
-        contentAlignment = Alignment.Center,
-      ) {
-        MenuGlyph()
-      }
-      Words(title, WaypointTheme.type.titleLarge, Modifier.padding(start = 8.dp, end = 16.dp))
-    }
-    Rule()
-  }
-}
-
 /** A page that hasn't moved to the iPhone yet. */
 @Composable
-private fun ComingSoon(page: Page, topBar: @Composable (String) -> Unit) {
+private fun ComingSoon(page: Page, topBar: PageBar) {
   Column(Modifier.fillMaxSize()) {
-    topBar(page.label)
+    topBar(page.label) {}
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
       Words(
         "${page.label} is coming soon to the iPhone. It's on the Android app and the PC for now.",
@@ -145,7 +130,7 @@ private fun PageList(current: Page, date: String, onPick: (Page) -> Unit, onClos
         .border(1.dp, colors.rule)
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
     ) {
-      Words(date, WaypointTheme.type.titleLarge, Modifier.padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 18.dp))
+      Words(date, WaypointTheme.type.titleSmall, Modifier.heightIn(min = 52.dp).padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 14.dp), color = colors.secondaryText)
       Rule()
       Spacer(Modifier.height(12.dp))
       Column(Modifier.selectableGroup()) {
@@ -156,6 +141,7 @@ private fun PageList(current: Page, date: String, onPick: (Page) -> Unit, onClos
               .padding(horizontal = 8.dp, vertical = 2.dp)
               .heightIn(min = 48.dp)
               .background(if (picked) colors.surface else colors.background)
+              .focusOutline()
               .selectable(selected = picked, role = Role.Tab, onClick = { onPick(page) }),
             verticalAlignment = Alignment.CenterVertically,
           ) {

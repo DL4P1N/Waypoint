@@ -58,8 +58,8 @@ object PageTags {
 }
 
 /**
- * The top of every page: the button for the page list (when there's a shell), the page's title in the PC's Light
- * style, any [actions] at the end, and a 1 dp rule under it, as under the PC's top bar.
+ * The top of every page: the square button for the page list (when there's a shell), the page's title in the Light
+ * style, any [actions] at the end, and a 1 dp rule under it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,14 +72,7 @@ fun PageTopBar(title: String, actions: @Composable RowScope.() -> Unit = {}, nav
       navigationIcon = {
         when {
           navigationIcon != null -> navigationIcon()
-          nav != null ->
-            IconButton(
-              onClick = nav::openPageList,
-              colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text),
-              modifier = Modifier.testTag(PageTags.PAGE_LIST_BUTTON),
-            ) {
-              Icon(painterResource(R.drawable.ic_menu), contentDescription = "Pages", modifier = Modifier.size(24.dp))
-            }
+          nav != null -> PageListButton(Modifier.padding(start = PageMargins.Start - 4.dp, end = 4.dp))
           else -> Spacer(Modifier.width(4.dp))
         }
       },
@@ -95,6 +88,20 @@ fun PageTopBar(title: String, actions: @Composable RowScope.() -> Unit = {}, nav
     )
     HorizontalDivider(color = colors.rule)
   }
+}
+
+/** The square ☰ button that opens the page list, as at the top left of every page. */
+@Composable
+fun PageListButton(modifier: Modifier = Modifier) {
+  val nav = LocalAppNav.current ?: return
+  SquareButton(onClick = nav::openPageList, icon = R.drawable.ic_menu, description = "Pages", modifier = modifier.testTag(PageTags.PAGE_LIST_BUTTON))
+}
+
+/** The square ← button that goes back a step. */
+@Composable
+fun BackButton(description: String, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
+  val nav = LocalAppNav.current
+  SquareButton(onClick = { onBack?.invoke() ?: nav?.back() }, icon = R.drawable.ic_back, description = description, modifier = modifier)
 }
 
 /**

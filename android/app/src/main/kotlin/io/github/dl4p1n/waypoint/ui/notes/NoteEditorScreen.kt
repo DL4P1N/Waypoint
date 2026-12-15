@@ -42,7 +42,12 @@ import io.github.dl4p1n.waypoint.core.notes.NoteDoc
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
-import io.github.dl4p1n.waypoint.ui.common.PageTopBar
+import io.github.dl4p1n.waypoint.core.Formats
+import io.github.dl4p1n.waypoint.ui.common.BackButton
+import io.github.dl4p1n.waypoint.ui.common.SmallButton
+import io.github.dl4p1n.waypoint.ui.common.SquareButton
+import io.github.dl4p1n.waypoint.ui.common.TopBarRow
+import androidx.compose.foundation.layout.statusBarsPadding
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.common.UndoBarHost
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
@@ -89,30 +94,19 @@ fun NoteEditorRoute(viewModel: NoteEditorViewModel, onClose: () -> Unit) {
 
   Scaffold(
     topBar = {
-      PageTopBar(
-        title = "",
-        navigationIcon = {
-          IconButton(onClick = onClose, colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text)) {
-            Icon(painterResource(R.drawable.ic_back), contentDescription = "Back to the notes", modifier = Modifier.size(24.dp))
-          }
-        },
-        actions = {
+      val folderName = viewModel.currentFolder?.let { id -> folders.firstOrNull { it.folder.id == id }?.folder?.name }
+      TopBarRow(
+        folderName ?: "Notes",
+        Modifier.statusBarsPadding(),
+        quietName = true,
+        button = { BackButton("Back to the notes", onBack = onClose) },
+        end = {
           if (viewModel.saved) {
-            Text(
-              "Saved",
-              style = MaterialTheme.typography.labelMedium,
-              color = colors.secondaryText,
-              modifier = Modifier.padding(end = 8.dp).testTag(NoteEditorScreenTags.SAVED),
-            )
+            Text("Saved", style = MaterialTheme.typography.labelMedium, color = colors.quiet, modifier = Modifier.testTag(NoteEditorScreenTags.SAVED))
           }
-          SecondaryButton(
-            if (viewModel.raw) "Show formatted" else "Show Markdown",
-            viewModel::toggleMarkdown,
-            quiet = true,
-            modifier = Modifier.testTag(NoteEditorScreenTags.MODE),
-          )
+          SmallButton(if (viewModel.raw) "Show formatted" else "Show Markdown", viewModel::toggleMarkdown, modifier = Modifier.testTag(NoteEditorScreenTags.MODE))
           Box {
-            MoreButton({ menu = true }, "More for this note", Modifier.testTag(NoteEditorScreenTags.MORE))
+            SquareButton(onClick = { menu = true }, icon = R.drawable.ic_more_horiz, description = "More for this note", modifier = Modifier.testTag(NoteEditorScreenTags.MORE))
             WaypointMenu(expanded = menu, onDismissRequest = { menu = false }) {
               WaypointMenuItem(
                 "Move to folder",
@@ -144,7 +138,19 @@ fun NoteEditorRoute(viewModel: NoteEditorViewModel, onClose: () -> Unit) {
         editor,
         modifier = Modifier.weight(1f).fillMaxWidth(),
         onOpenLink = { dialog = EditorDialog.Link },
-        header = { TitleField(viewModel.title, viewModel::changeTitle, onNext = { editor.command { select(0, 0) } }) },
+        header = {
+          Column {
+            TitleField(viewModel.title, viewModel::changeTitle, onNext = { editor.command { select(0, 0) } })
+            val folderName = viewModel.currentFolder?.let { id -> folders.firstOrNull { it.folder.id == id }?.folder?.name } ?: "Unfiled"
+            val edited = viewModel.editedAt?.let(Formats::readMoment)?.let { "edited ${Formats.day(it.toLocalDate())}" }
+            Text(
+              listOfNotNull(folderName, edited).joinToString("  ·  "),
+              style = MaterialTheme.typography.titleSmall,
+              color = colors.secondaryText,
+              modifier = Modifier.padding(start = PageMargins.Start, end = PageMargins.End, bottom = 10.dp),
+            )
+          }
+        },
       )
       NoteToolbar(editor, onLink = { dialog = EditorDialog.Link })
     }
@@ -208,7 +214,7 @@ fun NoteEditorRoute(viewModel: NoteEditorViewModel, onClose: () -> Unit) {
 @Composable
 private fun TitleField(title: String, onChange: (String) -> Unit, onNext: () -> Unit) {
   val colors = WaypointTheme.colors
-  val style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal, color = colors.text)
+  val style = MaterialTheme.typography.displaySmall.copy(color = colors.text)
   BasicTextField(
     value = title,
     onValueChange = { onChange(it.replace('\n', ' ')) },
@@ -219,13 +225,13 @@ private fun TitleField(title: String, onChange: (String) -> Unit, onNext: () -> 
     keyboardActions = KeyboardActions(onNext = { onNext() }),
     decorationBox = { field ->
       Box {
-        if (title.isEmpty()) Text("Title", style = style, color = colors.secondaryText)
+        if (title.isEmpty()) Text("Title", style = style, color = colors.quiet)
         field()
       }
     },
     modifier =
       Modifier.fillMaxWidth()
-        .padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp, bottom = 10.dp)
+        .padding(start = PageMargins.Start, end = PageMargins.End, top = 2.dp, bottom = 4.dp)
         .testTag(NoteEditorScreenTags.TITLE),
   )
 }

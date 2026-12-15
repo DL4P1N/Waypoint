@@ -74,7 +74,9 @@ class TodoRowsTest {
     assertEquals(TodoMark.Urgent, TodoRows.mark(item(3, "Due", due = "2026-12-08"), today))
     assertEquals(TodoMark.Soon, TodoRows.mark(item(4, "Exam", ItemKind.Exam, due = "2026-12-10"), today))
     assertEquals(TodoMark.School, TodoRows.mark(item(5, "Exam later", ItemKind.Exam, due = "2026-12-20"), today))
-    assertEquals(TodoMark.Personal, TodoRows.mark(item(6, "Overdue", due = "2026-12-01"), today))
+    assertEquals(TodoMark.Overdue, TodoRows.mark(item(6, "Overdue", due = "2026-12-01"), today))
+    assertTrue(TodoMark.Overdue.standsOut && TodoMark.Urgent.standsOut && TodoMark.Soon.standsOut)
+    assertFalse(TodoMark.School.standsOut || TodoMark.Personal.standsOut)
     assertTrue(TodoRows.canFinishHere(item(7, "Repeats").copy(recurrence = "Week/1/")))
     assertFalse(TodoRows.canFinishHere(item(8, "Dose").copy(recurrence = "Day/1/", dose = true)))
   }

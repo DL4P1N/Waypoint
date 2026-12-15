@@ -57,7 +57,20 @@ import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Lists
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
-import io.github.dl4p1n.waypoint.ui.common.PageTopBar
+import io.github.dl4p1n.waypoint.ui.common.BackButton
+import io.github.dl4p1n.waypoint.ui.common.PageHeader
+import io.github.dl4p1n.waypoint.ui.common.PageTags
+import io.github.dl4p1n.waypoint.ui.common.SectionHeading
+import io.github.dl4p1n.waypoint.ui.common.SmallButton
+import io.github.dl4p1n.waypoint.ui.common.SquareButton
+import io.github.dl4p1n.waypoint.ui.common.TopBarRow
+import io.github.dl4p1n.waypoint.ui.common.WaypointField
+import io.github.dl4p1n.waypoint.ui.common.focusRing
+import io.github.dl4p1n.waypoint.ui.common.panelRow
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Color
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.common.TickBox
 import io.github.dl4p1n.waypoint.ui.common.UndoBarHost
@@ -87,20 +100,18 @@ fun ListRoute(viewModel: ListsViewModel, listId: Long, onClose: () -> Unit) {
 
   Scaffold(
     topBar = {
-      PageTopBar(
-        title = list?.name.orEmpty(),
-        navigationIcon = {
-          IconButton(onClick = onClose, colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text)) {
-            Icon(painterResource(R.drawable.ic_back), contentDescription = "Back", modifier = Modifier.size(24.dp))
-          }
-        },
-        actions = {
+      TopBarRow(
+        "All lists",
+        Modifier.statusBarsPadding(),
+        quietName = true,
+        button = { BackButton("Back to all lists", onBack = onClose) },
+        end = {
           if (list != null && list.canStartOver) {
-            SecondaryButton(Lists.START_OVER, onClick = { viewModel.startOver(list.name) }, quiet = true, modifier = Modifier.testTag(ListsTags.START_OVER))
+            SmallButton(Lists.START_OVER, onClick = { viewModel.startOver(list.name) }, modifier = Modifier.testTag(ListsTags.START_OVER))
           }
           if (list != null && !list.isShopping) {
             Box {
-              MoreButton(onClick = { options = true }, description = Lists.LIST_OPTIONS, modifier = Modifier.testTag(ListsTags.LIST_OPTIONS))
+              SquareButton(onClick = { options = true }, icon = R.drawable.ic_more_horiz, description = Lists.LIST_OPTIONS, modifier = Modifier.testTag(ListsTags.LIST_OPTIONS))
               WaypointMenu(expanded = options, onDismissRequest = { options = false }) {
                 WaypointMenuItem(
                   Lists.RENAME,
@@ -123,6 +134,7 @@ fun ListRoute(viewModel: ListsViewModel, listId: Long, onClose: () -> Unit) {
         },
       )
     },
+    bottomBar = { if (list != null) AddItem(onAdd = { viewModel.add(list.name, it) }) },
     snackbarHost = { UndoBarHost(snackbar) },
     containerColor = colors.background,
     contentColor = colors.text,
@@ -152,21 +164,25 @@ private fun Entries(list: ListOverview, viewModel: ListsViewModel, modifier: Mod
   val shown = order.shown(list.entries.map { it.id })
   val haptics = dragHaptics()
 
-  Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp)) {
+  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+    PageHeader(list.name, sub = ListsWords.leftOf(list), titleModifier = Modifier.testTag(PageTags.TITLE))
     if (list.entries.isEmpty()) {
       Text(
         Lists.emptyText(list.name),
         style = MaterialTheme.typography.bodyMedium,
-        color = colors.secondaryText,
-        modifier = Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp, bottom = 8.dp),
+        color = colors.quiet,
+        modifier = Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 16.dp, bottom = 8.dp),
       )
     }
     for ((at, id) in shown.withIndex()) {
       val entry = byId[id] ?: continue
+      val first = at == 0 || byId[shown[at - 1]]?.done != entry.done
+      if (first) SectionHeading(if (entry.done) ListsWords.CHECKED else ListsWords.LEFT)
       val canUp = at > 0 && byId[shown[at - 1]]?.done == entry.done
       val canDown = at < shown.lastIndex && byId[shown[at + 1]]?.done == entry.done
       EntryRow(
         entry,
+        first = first,
         editing = editing == entry.id,
         dragging = order.dragging == entry.id,
         onDone = { viewModel.setDone(entry, it) },
@@ -206,13 +222,13 @@ private fun Entries(list: ListOverview, viewModel: ListsViewModel, modifier: Mod
         },
       )
     }
-    AddItem(onAdd = { viewModel.add(list.name, it) })
   }
 }
 
 @Composable
 private fun EntryRow(
   entry: ListEntry,
+  first: Boolean,
   editing: Boolean,
   dragging: Boolean,
   onDone: (Boolean) -> Unit,
@@ -228,14 +244,16 @@ private fun EntryRow(
   Row(
     modifier
       .fillMaxWidth()
-      .background(if (dragging) colors.surface else colors.background)
+      .panelRow(first)
+      .background(if (dragging) colors.surfaceHover else Color.Transparent)
       .heightIn(min = 48.dp)
-      .padding(start = 6.dp, end = 4.dp)
+      .padding(start = 2.dp, end = 2.dp)
       .testTag(ListsTags.entry(entry.id)),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Box(
       Modifier.size(48.dp)
+        .focusRing()
         .toggleable(entry.done, interaction, indication = null, role = Role.Checkbox, onValueChange = onDone)
         .semantics { contentDescription = entry.text }
         .testTag(ListsTags.checkbox(entry.id)),
@@ -249,7 +267,7 @@ private fun EntryRow(
       Text(
         entry.text,
         style = MaterialTheme.typography.bodyLarge,
-        color = if (entry.done) colors.secondaryText else colors.text,
+        color = if (entry.done) colors.finished else colors.text,
         textDecoration = if (entry.done) TextDecoration.LineThrough else null,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f).clickable(onClickLabel = "Change it", onClick = onEdit).padding(start = 4.dp, top = 12.dp, bottom = 12.dp),
@@ -283,29 +301,32 @@ private fun EditBox(text: String, onEdited: (String) -> Unit, modifier: Modifier
   )
 }
 
-/** Add item, right under the last entry, so a short list doesn't leave it far below. It stays ready for the next. */
+/**
+ * Add item, in a bar at the bottom as in the mockup: the input and an outlined Add. The keyboard's Done adds too, and
+ * the box stays ready for the next.
+ */
 @Composable
 private fun AddItem(onAdd: (String) -> Unit) {
   var text by rememberSaveable { mutableStateOf("") }
-  OutlinedTextField(
-    value = text,
-    onValueChange = { text = it },
-    placeholder = { Text(Lists.ADD_ITEM) },
-    singleLine = true,
-    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-    keyboardActions =
-      KeyboardActions(
-        onDone = {
-          if (text.isNotBlank()) {
-            onAdd(text)
-            text = ""
-          }
-        }
-      ),
-    modifier =
-      Modifier.fillMaxWidth()
-        .padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp)
-        .semantics { contentDescription = Lists.ADD_ITEM }
-        .testTag(ListsTags.ADD_ITEM),
-  )
+  val add = {
+    if (text.isNotBlank()) {
+      onAdd(text)
+      text = ""
+    }
+  }
+  val colors = WaypointTheme.colors
+  Column(Modifier.fillMaxWidth().background(colors.background).navigationBarsPadding().imePadding()) {
+    HorizontalDivider(color = colors.rule)
+    Row(Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+      WaypointField(
+        value = text,
+        onValueChange = { text = it },
+        placeholder = Lists.ADD_ITEM,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { add() }),
+        modifier = Modifier.weight(1f).semantics { contentDescription = Lists.ADD_ITEM }.testTag(ListsTags.ADD_ITEM),
+      )
+      SecondaryButton(Lists.ADD, onClick = add, enabled = text.isNotBlank(), modifier = Modifier.padding(start = 8.dp))
+    }
+  }
 }

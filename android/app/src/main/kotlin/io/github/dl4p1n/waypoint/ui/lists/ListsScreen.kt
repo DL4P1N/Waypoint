@@ -60,7 +60,19 @@ import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
-import io.github.dl4p1n.waypoint.ui.common.PageScaffold
+import io.github.dl4p1n.waypoint.ui.common.PageHeader
+import io.github.dl4p1n.waypoint.ui.common.PageListButton
+import io.github.dl4p1n.waypoint.ui.common.PageTags
+import io.github.dl4p1n.waypoint.ui.common.RowWords
+import io.github.dl4p1n.waypoint.ui.common.SectionHeading
+import io.github.dl4p1n.waypoint.ui.common.SquareButton
+import io.github.dl4p1n.waypoint.ui.common.TopBarRow
+import io.github.dl4p1n.waypoint.ui.common.UndoBarHost
+import io.github.dl4p1n.waypoint.ui.common.focusRing
+import io.github.dl4p1n.waypoint.ui.common.panelRow
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Scaffold
+import androidx.compose.ui.graphics.Color
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuDivider
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuItem
@@ -128,28 +140,32 @@ fun ListsRoute(viewModel: ListsViewModel, onOpen: (Long) -> Unit) {
   val haptics = dragHaptics()
   ShowListMessages(viewModel, snackbar)
 
-  PageScaffold(
-    title = "Lists",
-    snackbarHost = snackbar,
-    actions = {
-      IconButton(
-        onClick = { naming = true },
-        colors = IconButtonDefaults.iconButtonColors(contentColor = WaypointTheme.colors.text),
-        modifier = Modifier.testTag(ListsTags.NEW_LIST),
-      ) {
-        Icon(painterResource(R.drawable.ic_add), contentDescription = Lists.NEW_LIST, modifier = Modifier.size(24.dp))
-      }
+  Scaffold(
+    topBar = {
+      TopBarRow(
+        "Lists",
+        Modifier.statusBarsPadding(),
+        button = { PageListButton() },
+        end = { SquareButton(onClick = { naming = true }, icon = R.drawable.ic_add, description = Lists.NEW_LIST, modifier = Modifier.testTag(ListsTags.NEW_LIST)) },
+      )
     },
+    snackbarHost = { UndoBarHost(snackbar) },
+    containerColor = WaypointTheme.colors.background,
+    contentColor = WaypointTheme.colors.text,
   ) { padding ->
-    val all = lists ?: return@PageScaffold
+    val all = lists ?: return@Scaffold
     val own = all.filterNot { it.isShopping }
     val shown = order.shown(own.map { it.name })
-    Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp)) {
-      all.firstOrNull { it.isShopping }?.let { shopping -> ListRow(shopping, onOpen = { onOpen(shopping.id) }) }
+    val shopping = all.firstOrNull { it.isShopping }
+    Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+      PageHeader("Lists", sub = ListsWords.summary(all), titleModifier = Modifier.testTag(PageTags.TITLE))
+      SectionHeading(ListsWords.YOUR_LISTS)
+      shopping?.let { ListRow(it, first = true, onOpen = { onOpen(it.id) }) }
       for ((at, name) in shown.withIndex()) {
         val list = own.firstOrNull { it.name == name } ?: continue
         ListRow(
           list,
+          first = shopping == null && at == 0,
           onOpen = { onOpen(list.id) },
           dragging = order.dragging == name,
           modifier = Modifier.dragToReorder(order, name, haptics),
@@ -225,9 +241,32 @@ private suspend fun openWhenRead(viewModel: ListsViewModel, made: ListEdit, onOp
   onOpen(viewModel.lists.mapNotNull { lists -> lists?.firstOrNull { Lists.same(it.name, made.name) }?.id }.first())
 }
 
+/** The Lists page's words, the same on the iPhone. */
+object ListsWords {
+  const val YOUR_LISTS = "Your lists"
+  const val LEFT = "Left"
+  const val CHECKED = "Checked"
+  const val EMPTY = "empty"
+
+  /** "4 lists  ·  8 things left". */
+  fun summary(lists: List<ListOverview>): String {
+    val left = lists.sumOf { it.openCount }
+    val count = if (lists.size == 1) "1 list" else "${lists.size} lists"
+    return "$count  ·  $left ${if (left == 1) "thing" else "things"} left"
+  }
+
+  /** "3 left of 4", under an open list's title. */
+  fun leftOf(list: ListOverview): String? = if (list.entries.isEmpty()) null else "${list.openCount} left of ${list.entries.size}"
+
+  /** The first few open things, under a list's name. */
+  fun preview(list: ListOverview): String = list.entries.filter { !it.done }.take(3).joinToString(", ") { it.text }
+}
+
+/** A list in the panel, as in the mockup: its name over the first few things on it, "3 left ›" (or "empty ›"), and its ⋯. */
 @Composable
 private fun ListRow(
   list: ListOverview,
+  first: Boolean,
   onOpen: () -> Unit,
   modifier: Modifier = Modifier,
   dragging: Boolean = false,
@@ -238,26 +277,26 @@ private fun ListRow(
   Row(
     modifier
       .fillMaxWidth()
-      .background(if (dragging) colors.surface else colors.background)
+      .panelRow(first)
+      .background(if (dragging) colors.surfaceHover else Color.Transparent)
+      .focusRing()
       .clickable(onClickLabel = "Open", onClick = onOpen)
       .heightIn(min = 52.dp)
-      .padding(start = PageMargins.Start, end = 4.dp)
+      .padding(start = 14.dp, end = if (menu != null) 2.dp else 14.dp)
       .testTag(ListsTags.list(list.id)),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(
-      Lists.summaryLabel(list.name, list.openCount, list.entries.size),
-      style = MaterialTheme.typography.bodyLarge,
-      color = colors.text,
-      modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+    RowWords(
+      list.name,
+      detail = ListsWords.preview(list),
+      end = if (list.entries.isEmpty()) ListsWords.EMPTY else "${list.openCount} left",
+      chevron = true,
     )
     if (menu != null) {
       Box {
         MoreButton(onClick = { open = true }, description = "More for ${list.name}")
         WaypointMenu(expanded = open, onDismissRequest = { open = false }) { menu { open = false } }
       }
-    } else {
-      Box(Modifier.size(48.dp))
     }
   }
 }

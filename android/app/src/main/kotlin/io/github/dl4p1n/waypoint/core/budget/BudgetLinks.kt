@@ -25,6 +25,16 @@ object BudgetLinks {
     return "Safe to spend today: ${BudgetText.money(cents)}$reason"
   }
 
+  /**
+   * To do's "left this week" figure: what's left this week across the weekly categories, as Budget's Overview says it,
+   * or null when no category is weekly, so there's no week to count.
+   */
+  fun leftThisWeek(data: BudgetData, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Long? {
+    val details = BudgetBook(data, zone, null).categoryDetails(today.withDayOfMonth(1), today)
+    if (details.none { it.weekCapCents != null }) return null
+    return BudgetReport.leftThisWeek(details)
+  }
+
   /** Find anywhere's purchases: every word typed in the merchant or category, newest first. */
   fun find(data: BudgetData, words: String, today: LocalDate, limit: Int, zone: ZoneId = ZoneId.systemDefault()): List<FoundThing> =
     PurchaseSearch.search(data, words, today, limit, zone).map(::found)

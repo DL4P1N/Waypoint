@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,7 +24,8 @@ import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 
 private val ButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-private val MinHeight = 48.dp
+private val MinHeight = TouchTarget
+private val SmallPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 
 /**
  * The main action, the PC's default button: accent fill and black words. Pressed, it turns white, as the PC's does
@@ -49,7 +51,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         disabledContentColor = colors.quiet,
       ),
     elevation = null,
-    modifier = modifier.heightIn(min = MinHeight),
+    modifier = modifier.focusRing().heightIn(min = MinHeight),
   ) {
     Text(text)
   }
@@ -84,9 +86,38 @@ fun SecondaryButton(
         disabledContainerColor = Color.Transparent,
         disabledContentColor = colors.quiet,
       ),
-    modifier = modifier.heightIn(min = MinHeight),
+    modifier = modifier.focusRing().heightIn(min = MinHeight),
   ) {
     Text(text)
+  }
+}
+
+/**
+ * The style guide's small outlined button (36 dp, 13 sp), for inside a list or a top bar: "Undo", "Start over". It
+ * sits in a 44 dp tall target.
+ */
+@Composable
+fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+  val colors = WaypointTheme.colors
+  val interaction = remember { MutableInteractionSource() }
+  val pressed by interaction.collectIsPressedAsState()
+  OutlinedButton(
+    onClick = onClick,
+    enabled = enabled,
+    shape = RectangleShape,
+    interactionSource = interaction,
+    contentPadding = SmallPadding,
+    border = BorderStroke(1.dp, if (enabled) colors.text else colors.rule),
+    colors =
+      ButtonDefaults.outlinedButtonColors(
+        containerColor = if (pressed) colors.accent else Color.Transparent,
+        contentColor = if (pressed) colors.onAccent else colors.text,
+        disabledContainerColor = Color.Transparent,
+        disabledContentColor = colors.quiet,
+      ),
+    modifier = modifier.focusRing().heightIn(min = 36.dp),
+  ) {
+    Text(text, style = MaterialTheme.typography.labelMedium)
   }
 }
 
@@ -99,7 +130,7 @@ fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     shape = RectangleShape,
     colors =
       ButtonDefaults.textButtonColors(contentColor = WaypointTheme.colors.secondaryText, disabledContentColor = WaypointTheme.colors.quiet),
-    modifier = modifier.heightIn(min = MinHeight),
+    modifier = modifier.focusRing().heightIn(min = MinHeight),
   ) {
     Text(text)
   }
@@ -107,7 +138,8 @@ fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 
 /**
  * A form's or dialog's buttons, as the PC lays them out: at the end, [dismiss] outlined and then the main action.
- * Put it at the bottom of a dialog or form.
+ * Put it at the bottom of a dialog or form. [outlined] draws the action outlined too, for a card on a page that already
+ * has its one filled button.
  */
 @Composable
 fun ButtonPair(
@@ -117,12 +149,13 @@ fun ButtonPair(
   dismiss: String = "Cancel",
   onDismiss: () -> Unit,
   confirmEnabled: Boolean = true,
+  outlined: Boolean = false,
 ) {
   Row(
     modifier,
     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
   ) {
     SecondaryButton(dismiss, onDismiss)
-    PrimaryButton(confirm, onConfirm, enabled = confirmEnabled)
+    if (outlined) SecondaryButton(confirm, onConfirm, enabled = confirmEnabled) else PrimaryButton(confirm, onConfirm, enabled = confirmEnabled)
   }
 }

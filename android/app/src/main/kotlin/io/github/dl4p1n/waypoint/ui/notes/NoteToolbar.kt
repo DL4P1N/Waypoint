@@ -39,7 +39,9 @@ import io.github.dl4p1n.waypoint.core.notes.InlineMark
 import io.github.dl4p1n.waypoint.core.notes.ItemType
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuItem
-import io.github.dl4p1n.waypoint.ui.theme.PressShape
+import io.github.dl4p1n.waypoint.ui.common.focusRing
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 
 object NoteToolbarTags {
@@ -61,7 +63,8 @@ fun NoteToolbar(state: EditorState, onLink: () -> Unit, modifier: Modifier = Mod
   Column(modifier.fillMaxWidth().background(colors.background).testTag(NoteToolbarTags.BAR)) {
     HorizontalDivider(color = colors.rule)
     Row(
-      Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
+      Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       if (!raw) {
@@ -103,7 +106,10 @@ private fun Gap() {
   Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(20.dp).background(WaypointTheme.colors.rule))
 }
 
-/** One toolbar button. [on] is null for a button that isn't on or off. Pressed on, it has the surface fill and an accent line. */
+/**
+ * One toolbar button, a 44 dp cell with a 1 dp rule frame. [on] is null for a button that isn't on or off. Pressed on,
+ * it has the surface fill and an accent line.
+ */
 @Composable
 private fun Tool(
   glyph: String,
@@ -115,11 +121,12 @@ private fun Tool(
   onClick: () -> Unit,
 ) {
   val colors = WaypointTheme.colors
-  val shape = PressShape
   val base =
     Modifier.height(44.dp)
-      .widthIn(min = if (wide) 52.dp else 40.dp)
-      .background(if (on == true) colors.surface else colors.background, shape)
+      .widthIn(min = if (wide) 52.dp else 44.dp)
+      .focusRing()
+      .background(if (on == true) colors.surface else colors.background)
+      .border(1.dp, colors.rule)
   val clickable =
     if (on != null) {
       base.toggleable(value = on, enabled = enabled, role = Role.Checkbox) { onClick() }
@@ -141,6 +148,8 @@ private fun StylePicker(heading: Int, enabled: Boolean, onPick: (Int) -> Unit) {
     Box(
       Modifier.height(44.dp)
         .widthIn(min = 92.dp)
+        .focusRing()
+        .border(1.dp, colors.rule)
         .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
         .semantics { contentDescription = "Text style" }
         .testTag(NoteToolbarTags.tool("Text style")),

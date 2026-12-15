@@ -170,6 +170,16 @@ class ScheduleLogicTest {
   }
 
   @Test
+  fun to_dos_next_figure_has_the_time_then_the_title_day_and_leave_by() {
+    val next = commitments(lecture).next(at(monday, 7))!!
+    assertEquals("9:00 AM", NextCommitmentWords.figureTime(next))
+    assertEquals("next: CS 101  ·  leave by 8:40 AM", NextCommitmentWords.figureLabel(next, LocalDateTime.of(monday, LocalTime.of(7, 0))))
+
+    val later = commitments(lecture).next(at(monday, 11))!!
+    assertEquals("next: CS 101, Wednesday  ·  leave by 8:40 AM", NextCommitmentWords.figureLabel(later, LocalDateTime.of(monday, LocalTime.of(11, 0))))
+  }
+
+  @Test
   fun a_shift_shows_without_leave_by() {
     val shift = lecture.copy(type = EventType.Shift, name = "Front desk", place = null)
     val next = commitments(shift).next(at(monday, 7))!!

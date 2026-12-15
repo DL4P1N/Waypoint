@@ -36,8 +36,8 @@ object UndoBarTags {
 }
 
 /**
- * The PC's Undo bar: a flat surface strip with the message, an outlined Undo when there's something to undo, and a
- * ✕. Put it in a Scaffold's snackbarHost: `snackbarHost = { UndoBarHost(state) }`, and show messages with
+ * The Undo bar: a surface panel with a 1 dp rule frame, the message, a small outlined Undo when there's something to
+ * undo, and a ✕. Put it in a Scaffold's snackbarHost: `snackbarHost = { UndoBarHost(state) }`, and show messages with
  * `state.showSnackbar(message, actionLabel = "Undo")`.
  */
 @Composable
@@ -75,16 +75,16 @@ fun UndoBar(
     color = colors.surface,
     contentColor = colors.text,
     shape = RectangleShape,
-    modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).border(1.dp, colors.rule).testTag(UndoBarTags.BAR),
+    modifier = modifier.fillMaxWidth().padding(horizontal = PageMargins.Start, vertical = 8.dp).border(1.dp, colors.rule).testTag(UndoBarTags.BAR),
   ) {
     Column {
-      Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
           message,
           style = MaterialTheme.typography.bodyMedium,
           modifier = Modifier.weight(1f).padding(end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
         )
-        if (action != null && second == null) SecondaryButton(action, onAction)
+        if (action != null && second == null) SmallButton(action, onAction)
         IconButton(
           onClick = onClose,
           colors = IconButtonDefaults.iconButtonColors(contentColor = colors.secondaryText),
@@ -95,8 +95,8 @@ fun UndoBar(
       }
       if (second != null) {
         Row(Modifier.padding(start = 16.dp, end = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (action != null) SecondaryButton(action, onAction)
-          SecondaryButton(second, onSecond, modifier = Modifier.testTag(UndoBarTags.SECOND))
+          if (action != null) SmallButton(action, onAction)
+          SmallButton(second, onSecond, modifier = Modifier.testTag(UndoBarTags.SECOND))
         }
       }
     }

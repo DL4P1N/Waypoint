@@ -39,10 +39,17 @@ class ItemMarksTest {
   }
 
   @Test
-  fun anything_late_keeps_its_plain_mark_never_red() {
-    assertEquals(ItemMark.Personal, mark(ItemKind.Task, today.minusDays(1)))
-    assertEquals(ItemMark.School, mark(ItemKind.Deadline, today.minusDays(3)))
-    assertEquals(ItemMark.School, mark(ItemKind.Exam, today.minusDays(1)))
+  fun anything_open_past_its_date_is_overdue() {
+    assertEquals(ItemMark.Overdue, mark(ItemKind.Task, today.minusDays(1)))
+    assertEquals(ItemMark.Overdue, mark(ItemKind.Deadline, today.minusDays(3)))
+    assertEquals(ItemMark.Overdue, mark(ItemKind.Exam, today.minusDays(1)))
+    assertEquals(ItemMark.Overdue, mark(ItemKind.Reminder, today.minusDays(1), recurring = true))
+    assertEquals(ItemMark.Personal, mark(ItemKind.Task, today.minusDays(1), done = true))
+  }
+
+  @Test
+  fun only_due_today_overdue_and_soon_stand_out() {
+    assertEquals(listOf(ItemMark.Urgent, ItemMark.Soon, ItemMark.Overdue), ItemMark.entries.filter(ItemMarks::standsOut))
   }
 
   @Test
@@ -53,6 +60,7 @@ class ItemMarksTest {
   @Test
   fun each_mark_says_what_it_means_except_a_plain_one() {
     assertEquals("Due today", ItemMarks.describe(ItemMark.Urgent))
+    assertEquals("Past its date", ItemMarks.describe(ItemMark.Overdue))
     assertEquals("Exam in the next 3 days", ItemMarks.describe(ItemMark.Soon))
     assertEquals("Schoolwork", ItemMarks.describe(ItemMark.School))
     assertNull(ItemMarks.describe(ItemMark.Personal))

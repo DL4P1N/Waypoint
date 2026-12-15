@@ -43,6 +43,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.ui.FlatButton
+import io.github.dl4p1n.waypoint.composeapp.ui.Input
+import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
 import io.github.dl4p1n.waypoint.composeapp.ui.LinkButton
 import io.github.dl4p1n.waypoint.composeapp.ui.MenuLine
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
@@ -86,7 +88,7 @@ private fun FormSheet(heading: String, onClose: () -> Unit, content: @Composable
       Modifier.padding(horizontal = 24.dp).fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(20.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      Words(heading, WaypointTheme.type.titleLarge)
+      Words(heading, WaypointTheme.type.headline)
       content()
     }
   }
@@ -116,24 +118,18 @@ internal fun NameSheet(
   LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
   val submit = { if (field.text.isBlank() && emptyProblem != null) shown = emptyProblem else onConfirm(field.text.trim()) }
   FormSheet(heading, onClose) {
-    BasicTextField(
-      value = field,
-      onValueChange = {
+    Input(
+      field,
+      {
         field = it
         shown = null
       },
-      singleLine = true,
-      textStyle = WaypointTheme.type.bodyLarge.copy(color = colors.text),
-      cursorBrush = SolidColor(colors.accent),
-      keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, keyboardType = keyboard, imeAction = ImeAction.Done),
-      keyboardActions = KeyboardActions(onDone = { submit() }),
-      modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = hint },
-      decorationBox = { inner ->
-        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.background).border(1.dp, colors.accent).padding(horizontal = 14.dp, vertical = 12.dp)) {
-          if (field.text.isEmpty()) Words(hint, WaypointTheme.type.bodyLarge, color = colors.secondaryText)
-          inner()
-        }
-      },
+      Modifier.fillMaxWidth().focusRequester(focus),
+      hint = hint,
+      keyboardType = keyboard,
+      capitalization = if (keyboard == KeyboardType.Uri) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
+      problem = shown != null,
+      onAction = { submit() },
     )
     shown?.let { Words(it, WaypointTheme.type.bodyMedium, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.secondaryText) }
     extra?.invoke()
@@ -151,7 +147,7 @@ internal fun PlacePicker(heading: String, places: List<PlaceChoice>, onPick: (Pl
     LazyColumn(Modifier.heightIn(max = 360.dp)) {
       itemsIndexed(places) { _, place ->
         Box(
-          Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = { onPick(place) }).padding(start = (place.depth * 16).dp),
+          Modifier.fillMaxWidth().heightIn(min = 48.dp).focusOutline().clickable(role = Role.Button, onClick = { onPick(place) }).padding(start = (place.depth * 16).dp),
           contentAlignment = Alignment.CenterStart,
         ) {
           Words(place.name, WaypointTheme.type.bodyLarge)

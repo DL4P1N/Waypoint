@@ -25,6 +25,7 @@ import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.ui.budget.BudgetMoneyLine
+import io.github.dl4p1n.waypoint.ui.budget.rememberWeekMoneyFigure
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
@@ -32,7 +33,7 @@ import io.github.dl4p1n.waypoint.ui.common.WaypointMenuItem
 import io.github.dl4p1n.waypoint.ui.evening.TonightCard
 import io.github.dl4p1n.waypoint.ui.session.Sessions
 import io.github.dl4p1n.waypoint.ui.setup.SetupNote
-import io.github.dl4p1n.waypoint.ui.week.NextCommitment
+import io.github.dl4p1n.waypoint.ui.week.rememberNextCommitmentFigure
 import java.time.ZoneId
 import kotlinx.coroutines.flow.map
 
@@ -79,7 +80,8 @@ fun TodoPage() {
     },
     menu = { item -> if (CalendarTodo.isCalendarRow(item)) CalendarRowMenu(item, todo) else ItemMenu(item, todo, onEdit = { nav?.open(Edit(it.id)) }) },
     onAdd = { nav?.open(Edit()) },
-    topEnd = { NextCommitment(app.schedule, now = { app.repository.now() }) },
+    // The next commitment (gap #42) and what's left to spend this week, after "left today".
+    figures = { listOfNotNull(rememberNextCommitmentFigure(app.schedule, now = { app.repository.now() }), rememberWeekMoneyFigure()) },
     cards = { setupCard ->
       SuggestionArea(suggestion, starter, onSaveSpot = { Sessions.saveSpot(context) }, setupCard = setupCard)
       // The PC's one money line sits under the buttons, before the night's card.

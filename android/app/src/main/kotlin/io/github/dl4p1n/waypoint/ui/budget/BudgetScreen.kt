@@ -64,6 +64,7 @@ import io.github.dl4p1n.waypoint.core.budget.WaitItem
 import io.github.dl4p1n.waypoint.ui.common.ChoiceChip
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
+import io.github.dl4p1n.waypoint.ui.common.SquareButton
 import io.github.dl4p1n.waypoint.ui.common.PageScaffold
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.common.UndoBar
@@ -145,13 +146,7 @@ fun BudgetRoute(viewModel: BudgetViewModel) {
     title = state.section.title,
     actions = {
       Box {
-        IconButton(
-          onClick = { adding = true },
-          colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text),
-          modifier = Modifier.testTag(BudgetTags.ADD),
-        ) {
-          Icon(painterResource(R.drawable.ic_add), contentDescription = "Add to Budget", modifier = Modifier.size(24.dp))
-        }
+        SquareButton(onClick = { adding = true }, icon = R.drawable.ic_add, description = "Add to Budget", modifier = Modifier.padding(end = PageMargins.End - 4.dp).testTag(BudgetTags.ADD))
         // Wide enough for "Import card or bank CSV..." whole, which the menu would otherwise cut short.
         WaypointMenu(expanded = adding, onDismissRequest = { adding = false }, modifier = Modifier.widthIn(min = 264.dp)) {
           AddChoice.entries.forEach { choice ->

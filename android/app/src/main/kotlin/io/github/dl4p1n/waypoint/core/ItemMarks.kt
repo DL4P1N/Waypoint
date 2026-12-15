@@ -10,12 +10,16 @@ enum class ItemMark {
   School,
   Money,
   Personal,
+
+  /** Anything open past its date. */
+  Overdue,
 }
 
 /**
- * Picks the mark beside a row, ported from the PC's ItemMarks. The row's words already say the same thing, and
- * anything past its date keeps its plain mark, because a list of red late items is only guilt. A done row's mark is
- * the finished colour, which the screen gives it.
+ * Picks the mark beside a row, ported from the PC's ItemMarks. Only three things are marked, each with a 3 dp bar and
+ * a SemiBold title (see [standsOut]): work due today and anything open past its date get a red bar, and an exam in the
+ * next few days a white one. Every other row is plain. The category is still worked out, for the week's blocks. A
+ * done row is plain.
  */
 object ItemMarks {
   private const val EXAM_SOON_DAYS = 3L
@@ -23,6 +27,7 @@ object ItemMarks {
   fun of(item: Item, today: LocalDate): ItemMark {
     if (item.done) return ItemMark.Personal
     val due = item.dueDate
+    if (due != null && due.isBefore(today) && item.kind != ItemKind.Shopping) return ItemMark.Overdue
     if (due == today && item.recurrence == null && item.kind in setOf(ItemKind.Deadline, ItemKind.Exam, ItemKind.Task)) {
       return ItemMark.Urgent
     }
@@ -36,10 +41,14 @@ object ItemMarks {
     }
   }
 
+  /** Whether a row shows its mark: a bar beside it and a SemiBold title. Every other row is plain. */
+  fun standsOut(mark: ItemMark): Boolean = mark == ItemMark.Urgent || mark == ItemMark.Overdue || mark == ItemMark.Soon
+
   /** What a mark means, for TalkBack and a long press. Plain rows have no mark to explain. */
   fun describe(mark: ItemMark): String? =
     when (mark) {
       ItemMark.Urgent -> "Due today"
+      ItemMark.Overdue -> "Past its date"
       ItemMark.Soon -> "Exam in the next 3 days"
       ItemMark.School -> "Schoolwork"
       ItemMark.Money -> "Shopping or money"

@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.ui.budget
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -65,6 +66,7 @@ import io.github.dl4p1n.waypoint.core.budget.WaitItem
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
+import io.github.dl4p1n.waypoint.ui.common.panelRow
 import io.github.dl4p1n.waypoint.ui.common.WaypointField
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.time.LocalDate
@@ -98,24 +100,24 @@ internal fun LazyListScope.overview(state: BudgetUiState, actions: BudgetActions
   page.repayments.forEach { question -> item(key = "repayment-${question.repayment.key}") { RepaymentCard(question, actions) } }
   if (page.answeredRepayments.isNotEmpty()) {
     item(key = "answered-heading") { Heading("Answered lately") }
-    page.answeredRepayments.forEach { money -> item(key = "answered-${money.key}") { AnsweredRow(money, actions) } }
+    page.answeredRepayments.forEachIndexed { at, money -> item(key = "answered-${money.key}") { AnsweredRow(money, actions, first = at == 0) } }
   }
 
   val attention = BudgetReport.attention(page.report).map(BudgetReport::shortAttention).take(MAX_ATTENTION)
   if (attention.isNotEmpty()) {
     item(key = "attention") { Heading("Worth a look") }
-    attention.forEachIndexed { index, line -> item(key = "attention-$index") { Callout(line, WaypointTheme.colors.soon) } }
+    attention.forEachIndexed { index, line -> item(key = "attention-$index") { Callout(line) } }
   }
 
   val week = page.thisMonth.filter { (it.weekCapCents ?: 0) > 0 || ((it.weekCents ?: 0) > 0 && it.weekCapCents == 0L) }
   if (week.isNotEmpty()) {
     item(key = "week") { Heading("Left this week") }
-    week.forEach { detail -> item(key = "week-${detail.name}") { CapRow(detail.name, detail.weekCapCents ?: 0, detail.weekCents ?: 0, actions, state) } }
+    week.forEachIndexed { at, detail -> item(key = "week-${detail.name}") { CapRow(detail.name, detail.weekCapCents ?: 0, detail.weekCents ?: 0, actions, state, first = at == 0) } }
   }
   val month = page.thisMonth.filter { it.period == BudgetPeriod.Month && ((it.capCents ?: 0) > 0 || (it.monthCents > 0 && it.capCents == 0L)) }
   if (month.isNotEmpty()) {
     item(key = "month") { Heading("Left this month") }
-    month.forEach { detail -> item(key = "month-${detail.name}") { CapRow(detail.name, detail.capCents ?: 0, detail.monthCents, actions, state) } }
+    month.forEachIndexed { at, detail -> item(key = "month-${detail.name}") { CapRow(detail.name, detail.capCents ?: 0, detail.monthCents, actions, state, first = at == 0) } }
   }
 
   page.goal?.let { goal ->
@@ -175,11 +177,10 @@ private fun RepaymentCard(question: RepaymentQuestion, actions: BudgetActions) {
   // A new answer (some of it shared out) starts the card afresh.
   var picking by remember(money.key, money.sharedCents) { mutableStateOf(false) }
   val picked = remember(money.key, money.sharedCents) { mutableStateListOf<Long>() }
-  val mark = colors.money
   Column(
     Modifier.margins().padding(bottom = 6.dp).fillMaxWidth().background(colors.surface)
-      .drawBehind { drawRect(mark, size = Size(2.dp.toPx(), size.height)) }
-      .padding(start = 16.dp, end = 14.dp, top = 11.dp, bottom = 11.dp)
+      .border(1.dp, colors.rule)
+      .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 11.dp)
       .testTag(BudgetTags.repayment(money.key))
   ) {
     Text(PaymentAppAnswers.ask(money), style = MaterialTheme.typography.bodyLarge)
@@ -235,8 +236,8 @@ private fun CardLink(text: String, onClick: () -> Unit, modifier: Modifier = Mod
  * answers could be changed has no Change: its money is in the purchase's own repaid amount, changed there.
  */
 @Composable
-private fun AnsweredRow(money: PaymentAppRepayment, actions: BudgetActions) {
-  Row(Modifier.margins().fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun AnsweredRow(money: PaymentAppRepayment, actions: BudgetActions, first: Boolean = true) {
+  Row(Modifier.fillMaxWidth().panelRow(first).padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(PaymentAppAnswers.answered(money), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     if (PaymentAppAnswers.canChange(money)) {
       LinkButton(
@@ -250,23 +251,22 @@ private fun AnsweredRow(money: PaymentAppRepayment, actions: BudgetActions) {
 
 /** A line worth a look: the surface, with a 2 dp mark at its start. */
 @Composable
-private fun Callout(text: String, mark: Color) {
-  Row(Modifier.margins().padding(bottom = 4.dp).fillMaxWidth().height(IntrinsicSize.Min).background(WaypointTheme.colors.surface)) {
-    Box(Modifier.width(2.dp).fillMaxHeight().background(mark))
-    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+private fun Callout(text: String) {
+  Box(Modifier.margins().padding(bottom = 4.dp).fillMaxWidth().background(WaypointTheme.colors.surface).border(1.dp, WaypointTheme.colors.rule)) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
   }
 }
 
 /** A category at a glance: how much is left of its week or month cap. Tap or hold it for its menu. */
 @Composable
-private fun CapRow(name: String, cap: Long, spent: Long, actions: BudgetActions, state: BudgetUiState) {
+private fun CapRow(name: String, cap: Long, spent: Long, actions: BudgetActions, state: BudgetUiState, first: Boolean = true) {
   val colors = WaypointTheme.colors
   var menu by remember { mutableStateOf(false) }
   val over = spent > cap
   val left = if (over) "${Briefing.money(spent - cap)} over" else "${Briefing.money(cap - spent)} left"
   Box {
     Column(
-      Modifier.fillMaxWidth().menuOnHold(onClick = null, onHold = { menu = true }, clickLabel = "More").margins().padding(vertical = 6.dp).semantics { contentDescription = "$name, $left" }
+      Modifier.fillMaxWidth().panelRow(first).menuOnHold(onClick = null, onHold = { menu = true }, clickLabel = "More").padding(horizontal = 14.dp, vertical = 10.dp).semantics { contentDescription = "$name, $left" }
     ) {
       Row(Modifier.fillMaxWidth()) {
         Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -471,18 +471,18 @@ internal fun LazyListScope.summary(state: BudgetUiState) {
 internal fun LazyListScope.waiting(state: BudgetUiState, actions: BudgetActions) {
   val page = state.page
   item(key = "wait-top") { Box(Modifier.height(8.dp)) }
-  page.waitList.forEach { item -> item(key = "wait-${item.id}") { WaitRowView(item, state.now, actions) } }
+  page.waitList.forEachIndexed { at, item -> item(key = "wait-${item.id}") { WaitRowView(item, state.now, actions, first = at == 0) } }
   if (page.waitList.isEmpty()) item(key = "none") { QuietLine("Nothing is waiting. Use + to park a purchase for a day or two.", Modifier.padding(top = 4.dp)) }
   item(key = "hours") { LinkButton("New waits last ${page.defaultWaitHours} hours. Change...", { actions.open(actions.forms.waitHours()) }, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) }
 }
 
 @Composable
-private fun WaitRowView(item: WaitItem, now: LocalDateTime, actions: BudgetActions) {
+private fun WaitRowView(item: WaitItem, now: LocalDateTime, actions: BudgetActions, first: Boolean = true) {
   var menu by remember { mutableStateOf(false) }
   val ready = item.readyAt <= now
   val whenText = if (ready) "Ready to decide. Use its ⋯ button to choose Bought it or Let it go." else "Ready ${item.readyAt.format(readyAt)}"
   val details = item.reason?.takeIf { it.isNotEmpty() }?.let { "$whenText  ·  $it" } ?: whenText
-  Row(Modifier.fillMaxWidth().menuOnHold(onClick = null, onHold = { menu = true }).padding(start = PageMargins.Start, end = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth().panelRow(first).menuOnHold(onClick = null, onHold = { menu = true }).padding(start = 14.dp, end = 2.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
       Text(item.description, style = MaterialTheme.typography.bodyLarge, fontWeight = if (ready) FontWeight.SemiBold else null)
       Text(details, style = MaterialTheme.typography.bodyMedium, color = WaypointTheme.colors.secondaryText)

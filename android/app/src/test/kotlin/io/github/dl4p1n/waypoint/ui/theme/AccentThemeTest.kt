@@ -22,7 +22,7 @@ class AccentThemeTest {
   fun only_mono_changes_the_marks() {
     for (theme in AccentTheme.entries - AccentTheme.Mono) {
       assertEquals("#FF7A70", hex(theme.urgent))
-      assertEquals("#FFC857", hex(theme.soon))
+      assertEquals("#FFFFFF", hex(theme.soon))
       assertEquals("#6FD08C", hex(theme.money))
     }
     assertEquals("#FFFFFF", hex(AccentTheme.Mono.urgent))

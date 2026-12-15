@@ -192,13 +192,13 @@ private fun ItemRow(line: WidgetLine.Row, colors: WaypointColors) {
   }
 }
 
-/** The bar's colour for what the row means, or the finished grey once it's done, as on To do. */
+/**
+ * The bar's colour, as on To do: red for due today or past its date, white for an exam soon, and none for the rest
+ * or once it's done.
+ */
 private fun markColor(mark: ItemMark?, colors: WaypointColors): Color =
-  when (mark) {
-    null -> colors.finished
-    ItemMark.Urgent -> colors.urgent
-    ItemMark.Soon -> colors.soon
-    ItemMark.School -> colors.school
-    ItemMark.Money -> colors.money
-    ItemMark.Personal -> colors.quiet
+  when {
+    mark == null || !ItemMarks.standsOut(mark) -> Color.Transparent
+    mark == ItemMark.Soon -> colors.soon
+    else -> colors.urgent
   }

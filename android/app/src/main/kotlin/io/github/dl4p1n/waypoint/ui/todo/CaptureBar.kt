@@ -47,13 +47,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.core.CaptureDraft
 import io.github.dl4p1n.waypoint.core.TodoPageWords
+import io.github.dl4p1n.waypoint.ui.common.PageMargins
+import io.github.dl4p1n.waypoint.ui.common.TouchTarget
+import io.github.dl4p1n.waypoint.ui.common.focusRing
+import androidx.compose.ui.draw.alpha
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * The box at the bottom, as the PC's Ask box: square, the surface fill, no frame until it's typed in, then a 1 dp
- * accent frame. A line is read on the phone for its day, time and repeat. The keyboard's Send adds it, and so does the
- * square button beside it, filled with the accent once there's something to add. [onAdd] returns true when the line
+ * The box at the bottom, as in the mockup: a style guide input (square, the surface fill, a 1 dp #444 frame that turns
+ * white while typing) and the page's one filled button, Add. A line is read on the phone for its day, time and
+ * repeat. The keyboard's Send adds it, and so does Add, which is dimmed until there's something to add. [onAdd] returns true when the line
  * was used, which clears the box; a line it couldn't read stays to be fixed. [drafts] brings in text from outside the
  * app (shared to Waypoint, or the Quick Settings tile), which goes in the box with the keyboard up.
  */
@@ -81,7 +85,7 @@ fun CaptureBar(onAdd: (String) -> Boolean, modifier: Modifier = Modifier, drafts
 
   Column(modifier.fillMaxWidth().background(colors.background).navigationBarsPadding().imePadding()) {
     HorizontalDivider(color = colors.rule)
-    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
       BasicTextField(
         value = field,
         onValueChange = { field = it },
@@ -99,28 +103,29 @@ fun CaptureBar(onAdd: (String) -> Boolean, modifier: Modifier = Modifier, drafts
         decorationBox = { field ->
           Box(
             Modifier.fillMaxWidth()
-              .heightIn(min = 48.dp)
+              .heightIn(min = TouchTarget)
               .background(colors.surface)
-              .border(1.dp, if (focused) colors.accent else colors.surface)
-              .padding(horizontal = 14.dp, vertical = 12.dp),
+              .border(if (focused) 2.dp else 1.dp, if (focused) colors.text else colors.inputBorder)
+              .padding(horizontal = 12.dp, vertical = 10.dp),
             contentAlignment = Alignment.CenterStart,
           ) {
-            if (text.isEmpty()) Text(TodoPageWords.CAPTURE_HINT, style = MaterialTheme.typography.bodyLarge, color = colors.secondaryText)
+            if (text.isEmpty()) Text(TodoPageWords.CAPTURE_HINT, style = MaterialTheme.typography.bodyLarge, color = colors.quiet)
             field()
           }
         },
       )
       Box(
         Modifier.padding(start = 8.dp)
-          .size(48.dp)
-          .background(if (canSend) colors.accent else colors.background)
-          .border(1.dp, if (canSend) colors.accent else colors.rule)
+          .heightIn(min = TouchTarget)
+          .focusRing()
+          .alpha(if (canSend) 1f else 0.5f)
+          .background(colors.accent)
           .clickable(enabled = canSend, role = Role.Button, onClickLabel = "Add") { send() }
-          .semantics { contentDescription = "Add" }
+          .padding(horizontal = 16.dp)
           .testTag(TodoTags.CAPTURE_SEND),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(painterResource(R.drawable.ic_send), contentDescription = null, tint = if (canSend) colors.onAccent else colors.quiet, modifier = Modifier.size(22.dp))
+        Text("Add", style = MaterialTheme.typography.labelLarge, color = colors.onAccent)
       }
     }
   }

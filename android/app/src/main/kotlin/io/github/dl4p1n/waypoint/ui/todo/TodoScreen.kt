@@ -76,7 +76,24 @@ import io.github.dl4p1n.waypoint.core.SetupCard
 import io.github.dl4p1n.waypoint.core.SetupLine
 import io.github.dl4p1n.waypoint.core.TodoFilters
 import io.github.dl4p1n.waypoint.core.TodoPageWords
+import io.github.dl4p1n.waypoint.core.Formats
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.WaitingOn
 import io.github.dl4p1n.waypoint.ui.common.DoneBox
+import io.github.dl4p1n.waypoint.ui.common.Figure
+import io.github.dl4p1n.waypoint.ui.common.Figures
+import io.github.dl4p1n.waypoint.ui.common.PageListButton
+import io.github.dl4p1n.waypoint.ui.common.RowBar
+import io.github.dl4p1n.waypoint.ui.common.SquareButton
+import io.github.dl4p1n.waypoint.ui.common.TopBarRow
+import io.github.dl4p1n.waypoint.ui.common.TouchTarget
+import io.github.dl4p1n.waypoint.ui.common.focusRing
+import io.github.dl4p1n.waypoint.ui.common.panelRow
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.common.MarkBar
@@ -158,7 +175,7 @@ fun TodoRoute(
   topNote: @Composable () -> Unit = {},
   menu: (@Composable (Item) -> Unit)? = null,
   onAdd: (() -> Unit)? = null,
-  topEnd: @Composable () -> Unit = {},
+  figures: @Composable () -> List<Figure> = { emptyList() },
   cards: (@Composable (setupCard: @Composable () -> Unit) -> Unit)? = null,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -186,7 +203,7 @@ fun TodoRoute(
     selectionBar = { SelectionBar(state.selection.count, viewModel) },
     bottomBar = bottomBar,
     onAdd = onAdd,
-    topEnd = topEnd,
+    figures = if (state.loaded) listOf(TodoFigures.leftToday(state)) + figures() else emptyList(),
   )
   if (newFilter) NewFilterDialog(viewModel, onDismiss = { newFilter = false })
 }
@@ -203,17 +220,28 @@ fun TodoScreen(
   selectionBar: @Composable () -> Unit = {},
   bottomBar: @Composable () -> Unit = {},
   onAdd: (() -> Unit)? = null,
-  topEnd: @Composable () -> Unit = {},
+  figures: List<Figure> = emptyList(),
 ) {
   val colors = WaypointTheme.colors
   Scaffold(
-    topBar = { TodoTopBar(state, onAdd, topEnd) },
+    topBar = { TodoTopBar(state, onAdd) },
     bottomBar = bottomBar,
     containerColor = colors.background,
     contentColor = colors.text,
   ) { padding ->
     Column(Modifier.fillMaxSize().padding(padding)) {
-      // The PC's Undo bar sits at the top of the page and stays until the next change or its ✕, with no timer.
+      if (state.selection.picking) selectionBar()
+      LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(TodoTags.LIST), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item(key = "header") {
+          TitleRow(state, onHideDone)
+          if (state.quietWeek) QuietWeekLine()
+          Figures(figures, Modifier.padding(top = 14.dp, bottom = 6.dp))
+          header()
+        }
+        if (state.isEmpty) item(key = "empty") { EmptyLine(state.emptyText) }
+        state.groups.forEach { group -> groupItems(group, state, rows) }
+      }
+      // The Undo bar sits over the capture box and stays until the next change or its ✕, with no timer.
       state.bar?.let { message ->
         UndoBar(
           message = message.text,
@@ -224,68 +252,50 @@ fun TodoScreen(
           onSecond = { onAlso(message) },
         )
       }
-      if (state.selection.picking) selectionBar()
-      LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(TodoTags.LIST), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item(key = "header") {
-          header()
-          TitleRow(state, onHideDone)
-          if (state.quietWeek) QuietWeekLine()
-        }
-        if (state.isEmpty) item(key = "empty") { EmptyLine(state.emptyText) }
-        state.groups.forEach { group -> groupItems(group, state, rows) }
-      }
     }
   }
 }
 
-/** The top of the page: the page list button, then today's date as on the PC's top bar, and + to add with details. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** To do's own figures, from what's on the page. */
+object TodoFigures {
+  const val LEFT_TODAY = "todo-left-today"
+
+  /** How many open items are due today, under whatever filter or search is showing. */
+  fun leftToday(state: TodoUiState): Figure =
+    Figure(state.groups.sumOf { group -> group.rows.count { !it.item.done && it.item.dueDate == state.today } }.toString(), "left today", tag = LEFT_TODAY)
+}
+
+/** The top of the page, as in the mockup: the square ☰, "To do", then today's date and + to add with details. */
 @Composable
-private fun TodoTopBar(state: TodoUiState, onAdd: (() -> Unit)?, topEnd: @Composable () -> Unit) {
+private fun TodoTopBar(state: TodoUiState, onAdd: (() -> Unit)?) {
   val colors = WaypointTheme.colors
-  val nav = LocalAppNav.current
-  Column {
-    TopAppBar(
-      title = {
-        if (state.loaded) Text(TodoPageWords.topDate(state.today), style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag(TodoTags.TOP_DATE))
-      },
-      navigationIcon = {
-        if (nav != null) {
-          IconButton(
-            onClick = nav::openPageList,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text),
-            modifier = Modifier.testTag(PageTags.PAGE_LIST_BUTTON),
-          ) {
-            Icon(painterResource(R.drawable.ic_menu), contentDescription = "Pages", modifier = Modifier.size(24.dp))
-          }
-        } else {
-          Spacer(Modifier.width(4.dp))
-        }
-      },
-      actions = {
-        // The next commitment, after the date as on the PC (gap #42).
-        topEnd()
-        if (onAdd != null) {
-          IconButton(onClick = onAdd, colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text), modifier = Modifier.testTag(TodoTags.ADD)) {
-            Icon(painterResource(R.drawable.ic_add), contentDescription = "Add with details")
-          }
-        }
-      },
-      colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background, scrolledContainerColor = colors.background, titleContentColor = colors.text),
-    )
-    HorizontalDivider(color = colors.rule)
-  }
+  TopBarRow(
+    name = "To do",
+    modifier = Modifier.statusBarsPadding(),
+    button = { if (LocalAppNav.current != null) PageListButton() },
+    end = {
+      if (state.loaded) {
+        Text(TodoPageWords.topDate(state.today), style = MaterialTheme.typography.bodySmall, color = colors.secondaryText, modifier = Modifier.testTag(TodoTags.TOP_DATE))
+      }
+      if (onAdd != null) SquareButton(onClick = onAdd, icon = R.drawable.ic_add, description = "Add with details", modifier = Modifier.testTag(TodoTags.ADD))
+    },
+  )
 }
 
 /** "Up next" (or the filter's name) in the PC's Light title, with the Hide done check box at its end. */
 @Composable
 private fun TitleRow(state: TodoUiState, onHideDone: (Boolean) -> Unit) {
-  Row(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = 8.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    PageTitle(state.title, Modifier.weight(1f).testTag(PageTags.TITLE))
+  Row(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = 8.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(
+      state.title,
+      style = MaterialTheme.typography.displaySmall,
+      color = WaypointTheme.colors.text,
+      modifier = Modifier.weight(1f).semantics { heading() }.testTag(PageTags.TITLE),
+    )
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     Row(
-      Modifier.heightIn(min = 48.dp)
+      Modifier.heightIn(min = TouchTarget)
         .toggleable(state.hideDone, press, indication = null, role = Role.Checkbox, onValueChange = onHideDone)
         .padding(horizontal = 8.dp)
         .testTag(TodoTags.HIDE_DONE),
@@ -419,10 +429,10 @@ private fun SearchBox(search: String, onSearch: (String) -> Unit) {
 private fun SelectionBar(count: Int, viewModel: TodoViewModel) {
   var menu by remember { mutableStateOf(false) }
   Row(
-    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).background(WaypointTheme.colors.surface).testTag(TodoTags.SELECTION_BAR),
+    Modifier.fillMaxWidth().padding(horizontal = PageMargins.Start, vertical = 4.dp).background(WaypointTheme.colors.surface).border(1.dp, WaypointTheme.colors.rule).testTag(TodoTags.SELECTION_BAR),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(TodoPageWords.selected(count), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 16.dp))
+    Text(TodoPageWords.selected(count), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 14.dp))
     Box {
       MoreButton(onClick = { menu = true }, description = "More for $count selected", modifier = Modifier.testTag(TodoTags.SELECTION_MENU))
       SeveralMenu(viewModel, menu, onClose = { menu = false })
@@ -452,13 +462,14 @@ private fun SetupCardView(lines: List<SetupLine>, onLine: (SetupLine) -> Unit, o
   }
 }
 
-/** A card above the rows, as on the PC: the surface, square, with a 2 dp accent bar down its start. */
+/** A card above the rows, a style guide panel: the flat surface, square, with a 1 dp rule frame. */
 @Composable
 fun TodoCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val colors = WaypointTheme.colors
-  Row(modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp, bottom = 4.dp).height(IntrinsicSize.Min).background(colors.surface)) {
-    Box(Modifier.width(2.dp).fillMaxHeight().background(colors.accent))
-    Box(Modifier.weight(1f).padding(start = 14.dp, end = 4.dp)) { content() }
+  Box(
+    modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp, bottom = 4.dp).background(colors.surface).border(1.dp, colors.rule).padding(start = 14.dp, end = 4.dp)
+  ) {
+    content()
   }
 }
 
@@ -480,72 +491,130 @@ private fun QuietWeekLine() {
   )
 }
 
-/** A day: its heading, then "Scheduled" and its rows, then "To do" and its rows, each sub-heading only when it helps. */
-private fun LazyListScope.groupItems(group: ItemGroup, state: TodoUiState, rows: RowCallbacks) {
-  item(key = "group-${group.label}") { SectionHeading(group.label) }
-  if (group.showsScheduledHeading) item(key = "scheduled-${group.label}") { SubHeading(TodoPageWords.SCHEDULED) }
-  group.scheduled.forEach { row -> rowItems(row, state, rows) }
-  if (group.showsTodoHeading) item(key = "todo-${group.label}") { SubHeading(TodoPageWords.TO_DO, Modifier.padding(top = 4.dp)) }
-  group.todo.forEach { row -> rowItems(row, state, rows) }
-}
+/** One line inside a day's panel: a sub-heading, a row or a step, or "2 more after this". */
+private sealed interface PanelLine {
+  val key: Any
 
-private val StepIndent = 40.dp
+  data class Sub(val label: String, val group: String) : PanelLine {
+    override val key get() = "$label-$group"
+  }
 
-private fun LazyListScope.rowItems(row: ItemRow, state: TodoUiState, rows: RowCallbacks) {
-  item(key = row.item.id) { ItemRowView(row.item, state, rows, step = false) }
-  row.shownSteps.forEach { step -> item(key = step.id) { ItemRowView(step, state, rows, step = true) } }
-  row.moreSteps?.let { more ->
-    item(key = "more-${row.item.id}") {
-      Text(more, style = MaterialTheme.typography.bodyMedium, color = WaypointTheme.colors.secondaryText, modifier = Modifier.padding(start = StepIndent + 64.dp, bottom = 6.dp))
-    }
+  data class Row(val item: Item, val step: Boolean) : PanelLine {
+    override val key get() = item.id
+  }
+
+  data class More(val text: String, val parent: Long) : PanelLine {
+    override val key get() = "more-$parent"
   }
 }
-
-/** The mark's colour for a row: what it means, or the finished grey once it's done. */
-fun markColor(item: Item, state: TodoUiState, colors: WaypointColors) =
-  if (item.done) {
-    colors.finished
-  } else {
-    when (ItemMarks.of(item, state.today)) {
-      ItemMark.Urgent -> colors.urgent
-      ItemMark.Soon -> colors.soon
-      ItemMark.School -> colors.school
-      ItemMark.Money -> colors.money
-      ItemMark.Personal -> colors.quiet
-    }
-  }
 
 /**
- * A row as on the PC: the mark, the box, the title with its detail line, and the ⋯. Only the box finishes a row. A tap
- * on the words picks the row, with a faint accent fill, and shows a long capture's whole text; a long press picks
- * several. A step is indented under its parent, with no mark and a smaller title.
+ * A day: its heading above a panel holding "Scheduled" and its rows, then "To do" and its rows, each sub-heading only
+ * when it helps.
+ */
+private fun LazyListScope.groupItems(group: ItemGroup, state: TodoUiState, rows: RowCallbacks) {
+  item(key = "group-${group.label}") { SectionHeading(group.label) }
+  val lines = buildList {
+    if (group.showsScheduledHeading) add(PanelLine.Sub(TodoPageWords.SCHEDULED, group.label))
+    group.scheduled.forEach { addRow(it) }
+    if (group.showsTodoHeading) add(PanelLine.Sub(TodoPageWords.TO_DO, group.label))
+    group.todo.forEach { addRow(it) }
+  }
+  lines.forEachIndexed { index, line ->
+    val first = index == 0
+    item(key = line.key) {
+      when (line) {
+        is PanelLine.Sub -> SubHeading(line.label, Modifier.panelRow(first).padding(top = 6.dp, bottom = 2.dp).semantics { heading() })
+        is PanelLine.Row -> ItemRowView(line.item, state, rows, step = line.step, first = first)
+        is PanelLine.More ->
+          Text(
+            line.text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = WaypointTheme.colors.secondaryText,
+            modifier = Modifier.fillMaxWidth().panelRow(first).padding(start = StepIndent + 60.dp, top = 4.dp, bottom = 8.dp),
+          )
+      }
+    }
+  }
+}
+
+private fun MutableList<PanelLine>.addRow(row: ItemRow) {
+  add(PanelLine.Row(row.item, step = false))
+  row.shownSteps.forEach { add(PanelLine.Row(it, step = true)) }
+  row.moreSteps?.let { add(PanelLine.More(it, row.item.id)) }
+}
+
+private val StepIndent = 36.dp
+
+/** Whether a row is open and from before today, which gets the red bar as due today does. */
+fun isOverdue(item: Item, today: LocalDate): Boolean = !item.done && item.dueDate != null && item.dueDate.isBefore(today)
+
+/**
+ * The bar at a row's start: red for due today or overdue, white for an exam in the next 3 days, and none for the
+ * rest, done rows included. The style guide keeps colour for things that need attention.
+ */
+fun markColor(item: Item, state: TodoUiState, colors: WaypointColors): Color? {
+  val mark = ItemMarks.of(item, state.today)
+  return when {
+    item.done || !ItemMarks.standsOut(mark) -> null
+    mark == ItemMark.Soon -> colors.soon
+    else -> colors.urgent
+  }
+}
+
+/**
+ * The time at a row's end: its start time, or, for an overdue row, the day it was due ("Sat"). The rest of what's
+ * known goes on the detail line.
+ */
+private fun rowWhen(item: Item, today: LocalDate): String? =
+  when {
+    isOverdue(item, today) -> item.dueDate?.let { date -> if (ChronoUnit.DAYS.between(date, today) < 7) Formats.weekday(date).take(3) else Formats.day(date) }
+    else -> item.dueTime?.let { Formats.time(it) }
+  }
+
+/** The detail line without the start time, which shows at the row's end: "Event  ·  until 4:00 PM  ·  Every week". */
+private fun rowDetail(item: Item, state: TodoUiState): String =
+  listOfNotNull(
+    item.typeName ?: item.kind.name.takeIf { item.kind != ItemKind.Task && item.kind != ItemKind.Deadline },
+    item.endTime?.takeIf { item.dueTime != null }?.let { "until ${Formats.time(it)}" },
+    item.recurrence?.label,
+    WaitingOn.detail(state.waiting[item.id]),
+  ).joinToString("  ·  ")
+
+/**
+ * A row in its day's panel, as in the mockup: the bar, the box, the title with its detail line, the time at the end,
+ * and the ⋯. Only the box finishes a row. A tap on the words picks the row, with a faint accent fill, and shows a
+ * long capture's whole text; a long press picks several. A step is indented under its parent, with no bar and a
+ * smaller title. Marked rows have SemiBold titles; done rows are grey and struck through.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ItemRowView(item: Item, state: TodoUiState, rows: RowCallbacks, step: Boolean) {
+private fun ItemRowView(item: Item, state: TodoUiState, rows: RowCallbacks, step: Boolean, first: Boolean) {
   val colors = WaypointTheme.colors
   val selected = item.id in state.selection
-  val detail = if (step) "" else state.detail(item)
+  val detail = if (step) "" else rowDetail(item, state)
+  val bar = if (step) null else markColor(item, state, colors)
   val textColor = if (item.done) colors.finished else colors.text
   val detailColor = if (item.done) colors.finished else colors.secondaryText
+  val time = if (step) null else rowWhen(item, state.today)
   Row(
     Modifier.fillMaxWidth()
-      .padding(start = if (step) StepIndent + 12.dp else 12.dp, end = 4.dp, bottom = 2.dp)
+      .panelRow(first)
       .height(IntrinsicSize.Min)
-      .background(if (selected) colors.accent.copy(alpha = 0.22f) else colors.background, PressShape),
+      .background(if (selected) colors.accent.copy(alpha = 0.22f) else Color.Transparent),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (!step) {
       val meaning = if (item.done) null else ItemMarks.describe(ItemMarks.of(item, state.today))
-      MarkBar(
-        markColor(item, state, colors),
-        Modifier.fillMaxHeight().padding(vertical = 10.dp).testTag(TodoTags.mark(item.id)).semantics { meaning?.let { contentDescription = it } },
-      )
+      RowBar(bar, Modifier.testTag(TodoTags.mark(item.id)).semantics { meaning?.let { contentDescription = it } })
+    } else {
+      Box(Modifier.width(StepIndent))
     }
     val boxPress = remember { MutableInteractionSource() }
     val boxPressed by boxPress.collectIsPressedAsState()
     Box(
-      Modifier.size(if (step) 48.dp else 56.dp)
+      Modifier.size(if (step) 44.dp else 48.dp)
+        .focusRing()
         .toggleable(
           value = item.done,
           interactionSource = boxPress,
@@ -564,7 +633,7 @@ private fun ItemRowView(item: Item, state: TodoUiState, rows: RowCallbacks, step
     }
     Column(
       Modifier.weight(1f)
-        .heightIn(min = if (step) 44.dp else 56.dp)
+        .heightIn(min = if (step) 44.dp else 52.dp)
         .combinedClickable(
           onClick = { rows.onTap(item) },
           onClickLabel = if (selected) "Let go" else "Pick",
@@ -574,13 +643,14 @@ private fun ItemRowView(item: Item, state: TodoUiState, rows: RowCallbacks, step
           indication = ripple(color = colors.text),
         )
         .semantics { this.selected = selected }
-        .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+        .padding(start = 2.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
         .testTag(TodoTags.row(item.id)),
       verticalArrangement = Arrangement.Center,
     ) {
       Text(
         item.title,
         style = MaterialTheme.typography.bodyLarge.let { if (step) it.copy(fontSize = 15.sp) else it },
+        fontWeight = if (bar != null) FontWeight.SemiBold else FontWeight.Normal,
         textDecoration = if (item.done) TextDecoration.LineThrough else null,
         color = textColor,
       )
@@ -589,6 +659,7 @@ private fun ItemRowView(item: Item, state: TodoUiState, rows: RowCallbacks, step
         Text(item.body.orEmpty().trim(), style = MaterialTheme.typography.bodyMedium, color = detailColor, modifier = Modifier.padding(top = 4.dp))
       }
     }
+    if (time != null) Text(time, style = MaterialTheme.typography.bodyMedium, color = detailColor, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
     rows.menu(item)
   }
 }

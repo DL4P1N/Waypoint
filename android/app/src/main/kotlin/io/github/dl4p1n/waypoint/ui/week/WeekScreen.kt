@@ -386,7 +386,7 @@ private fun Free(gap: FreeGap, firstHour: Int, width: Dp) {
       .width(width - 2.dp)
       .height(height - 2.dp)
       .clip(RoundedCornerShape(4.dp))
-      .background(colors.money.copy(alpha = 0.08f))
+      .background(colors.text.copy(alpha = 0.06f))
       .semantics { contentDescription = WeekLayout.freeDescription(gap) }
       .testTag(WeekTags.free(gap.date))
   ) {
@@ -406,7 +406,7 @@ private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDat
     when {
       done -> colors.finished
       entry.kind == WeekBlockKind.Regular -> colors.accent
-      entry.kind == WeekBlockKind.Work -> colors.soon
+      entry.kind == WeekBlockKind.Work -> colors.secondaryText
       else -> markOf(entry.item, entry.occurrence, entry.type, today, colors)
     }
   val textColor = if (done) colors.finished else colors.text
@@ -552,25 +552,27 @@ private fun SmallMenu(label: String, onPick: () -> Unit, content: @Composable (o
   }
 }
 
-/** A block or card's mark, by what it is: as To do marks an item, and by type for a calendar event. */
+/**
+ * A block or card's bar, as To do marks a row: red for due today or past its date, white for an exam in the next 3
+ * days, and the quiet grey for the rest (classes keep the accent, work shifts the secondary grey), as on the PC.
+ */
 private fun markOf(item: Item?, occurrence: StoredOccurrence?, type: EventType?, today: LocalDate, colors: WaypointColors): Color {
   if (item != null) {
     if (item.done) return colors.finished
-    return when (ItemMarks.of(item, today)) {
-      ItemMark.Urgent -> colors.urgent
-      ItemMark.Soon -> colors.soon
-      ItemMark.School -> colors.school
-      ItemMark.Money -> colors.money
-      ItemMark.Personal -> colors.quiet
+    val mark = ItemMarks.of(item, today)
+    return when {
+      !ItemMarks.standsOut(mark) -> colors.quiet
+      mark == ItemMark.Soon -> colors.soon
+      else -> colors.urgent
     }
   }
   if (occurrence?.done == true) return colors.finished
   val date = occurrence?.date
   return when (type) {
-    EventType.Exam -> if (date != null && !date.isBefore(today) && ChronoUnit.DAYS.between(today, date) <= 3) colors.soon else colors.school
-    EventType.Deadline -> if (date == today) colors.urgent else colors.school
+    EventType.Exam -> if (date != null && !date.isBefore(today) && ChronoUnit.DAYS.between(today, date) <= 3) colors.soon else colors.quiet
+    EventType.Deadline -> if (date == today) colors.urgent else colors.quiet
     EventType.Class -> colors.accent
-    EventType.Shift -> colors.soon
+    EventType.Shift -> colors.secondaryText
     else -> colors.quiet
   }
 }

@@ -46,7 +46,11 @@ class NoteEditorViewModel(
     private set
 
   val folders: StateFlow<List<ShownFolder>> = repo.observeFolders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-  private var place: Long? = folderId
+  private var place: Long? by mutableStateOf(folderId)
+
+  /** When the note was last changed, as stored, or null for a new note. Shown under the title. */
+  var editedAt by mutableStateOf<String?>(null)
+    private set
   private var savedTitle = ""
   private var savedBody = ""
   private var saving: Job? = null
@@ -63,6 +67,7 @@ class NoteEditorViewModel(
       savedTitle = title
       savedBody = note?.body ?: ""
       place = note?.folderId ?: folderId
+      editedAt = note?.editedAt
       editor = EditorState(savedBody, raw = false, onEdited = ::changed)
     }
   }
@@ -104,6 +109,7 @@ class NoteEditorViewModel(
       savedTitle = title
       savedBody = body
       saved = true
+      editedAt = repo.find(id)?.editedAt ?: editedAt
     }
   }
 

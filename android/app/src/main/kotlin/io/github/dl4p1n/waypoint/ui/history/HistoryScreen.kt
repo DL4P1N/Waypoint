@@ -70,6 +70,8 @@ import io.github.dl4p1n.waypoint.ui.common.ChoiceChip
 import io.github.dl4p1n.waypoint.ui.common.DoneBox
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
+import io.github.dl4p1n.waypoint.ui.common.panelRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import io.github.dl4p1n.waypoint.ui.common.PageScaffold
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuDivider
@@ -152,9 +154,10 @@ fun HistoryRoute(viewModel: HistoryViewModel, snackbarHost: SnackbarHostState = 
           )
         else ->
           LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(HistoryTags.LIST), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
-            items(state.rows, key = { it.id }) { row ->
+            itemsIndexed(state.rows, key = { _, row -> row.id }) { at, row ->
               HistoryRowView(
                 row,
+                first = at == 0,
                 onReopen = { viewModel.reopen(row) },
                 onDelete = { viewModel.delete(row) },
                 onCopy = { copy(context, row, viewModel) },
@@ -203,19 +206,19 @@ private fun SearchField(text: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun HistoryRowView(row: HistoryRow, onReopen: () -> Unit, onDelete: () -> Unit, onCopy: () -> Unit) {
+private fun HistoryRowView(row: HistoryRow, first: Boolean, onReopen: () -> Unit, onDelete: () -> Unit, onCopy: () -> Unit) {
   val finished = WaypointTheme.colors.finished
   Row(
-    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 4.dp),
+    Modifier.fillMaxWidth().panelRow(first).heightIn(min = 56.dp).padding(start = 0.dp, end = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     // A row that can't be put back has no box, but keeps its place, so the titles line up.
-    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
       if (row.canReopen) {
         val press = remember { MutableInteractionSource() }
         val pressed by press.collectIsPressedAsState()
         Box(
-          Modifier.size(56.dp)
+          Modifier.size(52.dp)
             .toggleable(
               value = true,
               interactionSource = press,

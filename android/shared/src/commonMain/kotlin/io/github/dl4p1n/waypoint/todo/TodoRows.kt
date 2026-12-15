@@ -36,8 +36,14 @@ enum class TodoMark {
   /** Any other deadline or exam. */
   School,
 
-  /** Personal or plain, anything overdue, and anything done. */
+  /** Personal or plain, and anything done. */
   Personal,
+
+  /** Anything open past its date. */
+  Overdue;
+
+  /** Whether a row shows its mark, a bar and a SemiBold title, as on the PC: due today, overdue, or an exam soon. */
+  val standsOut: Boolean get() = this == Urgent || this == Overdue || this == Soon
 }
 
 /**
@@ -138,11 +144,12 @@ object TodoRows {
       .joinToString("  ·  ")
   }
 
-  /** The row's mark: due today, an exam soon, schoolwork, or plain. */
+  /** The row's mark: past its date, due today, an exam soon, schoolwork, or plain. */
   fun mark(item: ItemEntity, today: LocalDate): TodoMark {
     if (item.done) return TodoMark.Personal
     val kind = item.itemKind
     val due = item.dueOn
+    if (due != null && due < today && kind != ItemKind.Shopping) return TodoMark.Overdue
     if (due == today && item.recurrence.isNullOrBlank() && kind in setOf(ItemKind.Deadline, ItemKind.Exam, ItemKind.Task)) {
       return TodoMark.Urgent
     }

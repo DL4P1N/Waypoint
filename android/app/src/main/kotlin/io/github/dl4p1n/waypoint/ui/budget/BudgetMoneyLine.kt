@@ -12,6 +12,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.Route
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.core.budget.BudgetLinks
+import io.github.dl4p1n.waypoint.core.budget.BudgetText
+import io.github.dl4p1n.waypoint.ui.common.Figure
 import io.github.dl4p1n.waypoint.data.budget.BudgetRepository
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
@@ -22,6 +24,17 @@ import kotlinx.coroutines.flow.map
 
 object MoneyLineTags {
   const val LINE = "todo-money-line"
+  const val WEEK = "todo-money-week"
+}
+
+/** To do's money figure: "$212.00" left this week across the weekly categories, or null with none of those. */
+@Composable
+fun rememberWeekMoneyFigure(): Figure? {
+  val app = WaypointApp.of(LocalContext.current)
+  val repo = app.budget
+  val left = remember(repo) { repo.observe().map { BudgetLinks.leftThisWeek(it, repo.now().toLocalDate(), repo.zone) }.flowOn(Dispatchers.Default) }
+  val cents by left.collectAsStateWithLifecycle(initialValue = null)
+  return cents?.let { Figure(BudgetText.money(it), "left this week", tag = MoneyLineTags.WEEK) }
 }
 
 /**

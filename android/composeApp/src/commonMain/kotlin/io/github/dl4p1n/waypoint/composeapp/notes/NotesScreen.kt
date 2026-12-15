@@ -1,21 +1,15 @@
 package io.github.dl4p1n.waypoint.composeapp.notes
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,30 +21,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.BackTopBar
+import io.github.dl4p1n.waypoint.composeapp.ui.EmptyLine
+import io.github.dl4p1n.waypoint.composeapp.ui.GroupHeading
+import io.github.dl4p1n.waypoint.composeapp.ui.Input
 import io.github.dl4p1n.waypoint.composeapp.ui.LinkButton
+import io.github.dl4p1n.waypoint.composeapp.ui.MoreSquare
+import io.github.dl4p1n.waypoint.composeapp.ui.OutlinedButton
+import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
-import io.github.dl4p1n.waypoint.composeapp.ui.Rule
+import io.github.dl4p1n.waypoint.composeapp.ui.PageTitle
+import io.github.dl4p1n.waypoint.composeapp.ui.PanelRow
+import io.github.dl4p1n.waypoint.composeapp.ui.PlusGlyph
+import io.github.dl4p1n.waypoint.composeapp.ui.RowEnd
+import io.github.dl4p1n.waypoint.composeapp.ui.RowMore
+import io.github.dl4p1n.waypoint.composeapp.ui.SquareButton
+import io.github.dl4p1n.waypoint.composeapp.ui.SubLine
+import io.github.dl4p1n.waypoint.composeapp.ui.TitleAndDetail
+import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
+import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
+import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.core.notes.NoteDoc
 import io.github.dl4p1n.waypoint.notes.NoteEditorModel
 import io.github.dl4p1n.waypoint.notes.NoteRow
@@ -64,13 +65,14 @@ import io.github.dl4p1n.waypoint.notes.Place
 import io.github.dl4p1n.waypoint.notes.ShownFolder
 
 /**
- * Notes on the iPhone, laid out as the Android app's Notes pages: the folder list (All, Unfiled, the folders), a
- * place's notes with a search over them, and a note open to edit with the formatting toolbar above the keyboard. The
+ * Notes on the iPhone, laid out as the Android app's Notes pages: the folders page (the search box, then All notes,
+ * the folders as a tree and Unfiled in one panel), a place's notes newest first with a search over them, and a note
+ * open to edit with the formatting toolbar above the keyboard. The
  * logic and which page shows are the shared NotesModel; the editor is the shared NoteDoc. The folder list has the
  * page list button at the top left, and the pages over it a back button.
  */
 @Composable
-fun NotesScreen(model: NotesModel, topBar: @Composable (title: String) -> Unit) {
+fun NotesScreen(model: NotesModel, topBar: PageBar) {
   val ui by model.state.collectAsState()
   val place by model.place.collectAsState()
   val editor by model.editor.collectAsState()
@@ -86,7 +88,7 @@ fun NotesScreen(model: NotesModel, topBar: @Composable (title: String) -> Unit) 
     val open = editor
     val shownPlace = place
     when {
-      open != null -> NoteEditorPage(open, model, ui, bar)
+      open != null -> NoteEditorPage(open, model, ui, shownPlace, bar)
       shownPlace != null -> NoteListPage(model, ui, shownPlace, bar, onSheet = { sheet = it })
       else -> PlacesPage(model, ui, bar, topBar, onSheet = { sheet = it })
     }
@@ -233,120 +235,125 @@ private sealed interface NotesSheet {
 
 // The folder list
 
-/** The Notes page: All, Unfiled, then the folders as a tree, as the PC's Notes column. + adds a note or a folder. */
-@Composable
-private fun PlacesPage(model: NotesModel, ui: NotesState, bar: NotesBar?, topBar: @Composable (String) -> Unit, onSheet: (NotesSheet) -> Unit) {
-  Column(Modifier.fillMaxSize()) {
-    Box(Modifier.fillMaxWidth()) {
-      topBar(NoteWords.NOTES)
-      Row(Modifier.align(Alignment.TopEnd).height(56.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBox("Add", { onSheet(NotesSheet.Add) }) { PlusGlyph() }
-      }
-    }
-    bar?.let { NotesUndoBar(it, model) }
-    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
-      item(key = "all") { PlaceRow(NoteWords.ALL, onClick = { model.openPlace(Place.All) }) }
-      item(key = "unfiled") { PlaceRow(ui.label(NoteWords.UNFILED, ui.counts[null] ?: 0), onClick = { model.openPlace(Place.Unfiled) }) }
-      if (ui.folders.isNotEmpty()) item(key = "rule") { Rule(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
-      items(ui.folders, key = { it.folder.id }) { shown ->
-        PlaceRow(
-          ui.label(shown.folder.name, ui.counts[shown.folder.id] ?: 0),
-          onClick = { model.openPlace(Place.Folder(shown.folder.id)) },
-          depth = shown.depth,
-          more = { MoreButton("More for ${shown.folder.name}") { onSheet(NotesSheet.FolderMenu(shown)) } },
-        )
-      }
-    }
+/** "12 notes in 3 folders". */
+private fun notesSummary(ui: NotesState): String {
+  val notes = if (ui.rows.size == 1) "1 note" else "${ui.rows.size} notes"
+  return when (ui.folders.size) {
+    0 -> notes
+    1 -> "$notes in 1 folder"
+    else -> "$notes in ${ui.folders.size} folders"
   }
 }
 
-/** One place in the folder list: its name and count, indented under the folder it's in, with a ⋯ for folders. */
+/**
+ * The Notes page: the Light title with how many notes and folders there are, the search box (which finds notes in
+ * every place and lists them here), then "Folders": All notes, the folders as a tree, and Unfiled, each with its
+ * count. + adds a note or a folder; a folder's own page has its ⋯.
+ */
 @Composable
-private fun PlaceRow(label: String, onClick: () -> Unit, depth: Int = 0, more: (@Composable () -> Unit)? = null) {
-  Row(
-    Modifier.fillMaxWidth()
-      .heightIn(min = 48.dp)
-      .clickable(role = Role.Button, onClick = onClick)
-      .padding(start = PageMargins.Start + (depth * 16).dp, end = if (more != null) 4.dp else PageMargins.End),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Box(Modifier.weight(1f).padding(vertical = 8.dp)) { OneLine(label, WaypointTheme.type.bodyLarge) }
-    more?.invoke()
+private fun PlacesPage(model: NotesModel, ui: NotesState, bar: NotesBar?, topBar: PageBar, onSheet: (NotesSheet) -> Unit) {
+  val matches by model.matches.collectAsState()
+  val search by model.search.collectAsState()
+  Column(Modifier.fillMaxSize()) {
+    topBar(NoteWords.NOTES) { SquareButton("Add", { onSheet(NotesSheet.Add) }) { PlusGlyph() } }
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+      item(key = "title") { PageTitle(NoteWords.NOTES) }
+      if (ui.loaded) item(key = "summary") { SubLine(notesSummary(ui)) }
+      item(key = "search") { SearchBox(search, model::setSearch) }
+      if (search.isNotBlank()) {
+        val found = model.rows(ui, Place.All, matches)
+        item(key = "found") { GroupHeading("Found") }
+        if (found.isEmpty()) {
+          item(key = "none") { EmptyLine(NoteWords.NO_MATCHES) }
+        } else {
+          itemsIndexed(found, key = { _, row -> row.id }) { at, row ->
+            NoteRowItem(row, ui, last = at == found.lastIndex, onOpen = { model.openNote(row.id) }, onMore = { onSheet(NotesSheet.NoteMenu(row)) })
+          }
+        }
+      } else {
+        item(key = "heading") { GroupHeading("Folders") }
+        item(key = "all") { PlaceRow(NoteWords.ALL_NOTES, ui.rows.size, last = false, onClick = { model.openPlace(Place.All) }) }
+        items(ui.folders, key = { it.folder.id }) { shown ->
+          PlaceRow(shown.folder.name, ui.counts[shown.folder.id] ?: 0, last = false, depth = shown.depth, onClick = { model.openPlace(Place.Folder(shown.folder.id)) })
+        }
+        item(key = "unfiled") { PlaceRow(NoteWords.UNFILED, ui.counts[null] ?: 0, last = true, quiet = true, onClick = { model.openPlace(Place.Unfiled) }) }
+      }
+    }
+    bar?.let { NotesUndoBar(it, model) }
+  }
+}
+
+/** One place in the Folders panel: its name, indented under the folder it's in, its count and ›. */
+@Composable
+private fun PlaceRow(name: String, count: Int, last: Boolean, onClick: () -> Unit, depth: Int = 0, quiet: Boolean = false) {
+  val colors = WaypointTheme.colors
+  PanelRow(last = last, onClick = onClick, padding = PaddingValues(start = 14.dp + (depth * 20).dp, end = 14.dp, top = 10.dp, bottom = 10.dp)) {
+    TitleAndDetail(name, null, titleColor = if (quiet) colors.quiet else colors.text, maxLines = 1)
+    RowEnd(count.toString(), opens = true)
   }
 }
 
 // A list of notes
 
-/** The notes in one place, newest first, each with its date, folder and first line, and a search over them. */
+/** The notes in one place, newest first, each with its first line and date, and a search over them. */
 @Composable
 private fun NoteListPage(model: NotesModel, ui: NotesState, place: Place, bar: NotesBar?, onSheet: (NotesSheet) -> Unit) {
   val matches by model.matches.collectAsState()
   val search by model.search.collectAsState()
   val folder = (place as? Place.Folder)?.let { ui.folder(it.id) }
   val rows = remember(ui, place, matches) { model.rows(ui, place, matches) }
+  val total = remember(ui, place) { model.rows(ui, place, null).size }
   Column(Modifier.fillMaxSize()) {
-    SubPageBar(ui.title(place), "Back to Notes", model::back) {
-      IconBox("New note", { model.newNote() }) { PlusGlyph() }
-      if (folder != null) MoreButton("More for ${folder.folder.name}") { onSheet(NotesSheet.FolderMenu(folder)) }
+    BackTopBar(NoteWords.NOTES, model::back, description = "Back to Notes") {
+      OutlinedButton("New note", { model.newNote() }, small = true)
+      if (folder != null) MoreSquare("More for ${folder.folder.name}") { onSheet(NotesSheet.FolderMenu(folder)) }
+    }
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+      item(key = "title") { PageTitle(ui.title(place)) }
+      if (ui.loaded) item(key = "summary") { SubLine(if (total == 1) "1 note" else "$total notes") }
+      item(key = "search") { SearchBox(search, model::setSearch) }
+      if (ui.loaded && rows.isEmpty()) {
+        item(key = "empty") {
+          EmptyLine(
+            when {
+              search.isNotBlank() -> NoteWords.NO_MATCHES
+              place is Place.Folder -> NoteWords.EMPTY_FOLDER
+              else -> NoteWords.EMPTY_PLACE
+            },
+          )
+        }
+      } else {
+        item(key = "heading") { GroupHeading(if (search.isNotBlank()) "Found" else "Newest first") }
+        itemsIndexed(rows, key = { _, row -> row.id }) { at, row ->
+          NoteRowItem(row, ui, last = at == rows.lastIndex, onOpen = { model.openNote(row.id) }, onMore = { onSheet(NotesSheet.NoteMenu(row)) })
+        }
+      }
     }
     bar?.let { NotesUndoBar(it, model) }
-    SearchBox(search, model::setSearch)
-    if (ui.loaded && rows.isEmpty()) {
-      Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp), contentAlignment = Alignment.Center) {
-        Words(
-          when {
-            search.isNotBlank() -> NoteWords.NO_MATCHES
-            place is Place.Folder -> NoteWords.EMPTY_FOLDER
-            else -> NoteWords.EMPTY_PLACE
-          },
-          WaypointTheme.type.titleSmall,
-          color = WaypointTheme.colors.secondaryText,
-          align = TextAlign.Center,
-        )
-      }
-    } else {
-      LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-        items(rows, key = { it.id }) { row -> NoteRowItem(row, onOpen = { model.openNote(row.id) }, onMore = { onSheet(NotesSheet.NoteMenu(row)) }) }
-      }
-    }
   }
 }
 
 @Composable
 private fun SearchBox(text: String, onChange: (String) -> Unit) {
-  val colors = WaypointTheme.colors
-  val style = WaypointTheme.type.bodyLarge.copy(color = colors.text)
-  BasicTextField(
-    value = text,
-    onValueChange = onChange,
-    singleLine = true,
-    textStyle = style,
-    cursorBrush = SolidColor(colors.text),
-    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-    decorationBox = { field ->
-      Box(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 12.dp, vertical = 12.dp)) {
-        if (text.isEmpty()) Words(NoteWords.SEARCH_HINT, style, color = colors.secondaryText)
-        field()
-      }
-    },
-    modifier =
-      Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp, bottom = 8.dp).semantics {
-        contentDescription = NoteWords.SEARCH_HINT
-      },
+  Input(
+    text,
+    onChange,
+    Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 14.dp),
+    hint = NoteWords.SEARCH_HINT,
+    imeAction = ImeAction.Search,
+    capitalization = KeyboardCapitalization.None,
   )
 }
 
+/** A note in its panel: the title over the rest of its line (its folder, its first line), the date and ›, and its ⋯. */
 @Composable
-private fun NoteRowItem(row: NoteRow, onOpen: () -> Unit, onMore: () -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).heightIn(min = 56.dp).padding(start = PageMargins.Start, end = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-      OneLine(row.title, WaypointTheme.type.bodyLarge)
-      OneLine(row.line, WaypointTheme.type.bodyMedium, WaypointTheme.colors.secondaryText)
-    }
-    MoreButton("More for ${row.title}", onMore)
+private fun NoteRowItem(row: NoteRow, ui: NotesState, last: Boolean, onOpen: () -> Unit, onMore: () -> Unit) {
+  val date = remember(row, ui) { ui.rows.firstOrNull { it.id == row.id }?.let { data -> runCatching { StoredForms.readMoment(data.createdAt) }.getOrNull() }?.let(NoteRows::day) ?: "" }
+  val detail = if (date.isEmpty()) row.line else row.line.removePrefix(date).removePrefix("  ·  ")
+  PanelRow(last = last, onClick = onOpen, onClickLabel = "Open", padding = PaddingValues(start = 14.dp, top = 10.dp, bottom = 10.dp)) {
+    TitleAndDetail(row.title, detail, maxLines = 1)
+    RowEnd(date, opens = true)
+    RowMore("More for ${row.title}", onMore)
   }
 }
 
@@ -365,7 +372,7 @@ private enum class EditorSheet {
  * Show Markdown, and a menu to move or delete it. Back saves it.
  */
 @Composable
-private fun NoteEditorPage(editor: NoteEditorModel, model: NotesModel, ui: NotesState, bar: NotesBar?) {
+private fun NoteEditorPage(editor: NoteEditorModel, model: NotesModel, ui: NotesState, place: Place?, bar: NotesBar?) {
   val colors = WaypointTheme.colors
   val shown by editor.state.collectAsState()
   var sheet by remember(editor) { mutableStateOf(EditorSheet.None) }
@@ -378,12 +385,11 @@ private fun NoteEditorPage(editor: NoteEditorModel, model: NotesModel, ui: Notes
 
   Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-      SubPageBar("", "Back to the notes", model::back) {
-        if (shown.saved) Words(NoteWords.SAVED, WaypointTheme.type.labelMedium, Modifier.padding(end = 8.dp), color = colors.secondaryText)
-        LinkButton(if (shown.raw) NoteWords.SHOW_FORMATTED else NoteWords.SHOW_MARKDOWN, editor::toggleMarkdown)
-        MoreButton("More for this note") { sheet = EditorSheet.Menu }
+      BackTopBar(place?.let(ui::title) ?: NoteWords.NOTES, model::back, description = "Back to the notes") {
+        if (shown.saved) Words(NoteWords.SAVED, WaypointTheme.type.labelMedium, color = colors.quiet)
+        OutlinedButton(if (shown.raw) NoteWords.SHOW_FORMATTED else NoteWords.SHOW_MARKDOWN, editor::toggleMarkdown, small = true)
+        MoreSquare("More for this note") { sheet = EditorSheet.Menu }
       }
-      bar?.let { NotesUndoBar(it, model) }
       if (state != null) {
         MarkdownEditor(
           state,
@@ -392,12 +398,14 @@ private fun NoteEditorPage(editor: NoteEditorModel, model: NotesModel, ui: Notes
           header = {
             Column {
               TitleField(shown.title, editor::changeTitle, onNext = { state.command { select(0, 0) } })
+              SubLine(NoteRows.knownFolder(ui, shown.folderId)?.let { ui.folder(it)?.folder?.name } ?: NoteWords.UNFILED, Modifier.padding(bottom = 14.dp))
               if (shown.gone) {
                 Words(NoteWords.NOTE_GONE, WaypointTheme.type.bodyMedium, Modifier.padding(start = PageMargins.Start, end = PageMargins.End, bottom = 8.dp), color = colors.secondaryText)
               }
             }
           },
         )
+        bar?.let { NotesUndoBar(it, model) }
         NoteToolbar(state, onLink = { sheet = EditorSheet.Link }, onStyle = { sheet = EditorSheet.Style })
       }
     }
@@ -481,7 +489,7 @@ private fun LinkSheet(state: EditorState, onClose: () -> Unit) {
 @Composable
 private fun TitleField(title: String, onChange: (String) -> Unit, onNext: () -> Unit) {
   val colors = WaypointTheme.colors
-  val style = WaypointTheme.type.headline.copy(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal, color = colors.text)
+  val style = WaypointTheme.type.pageTitle.copy(color = colors.text)
   BasicTextField(
     value = title,
     onValueChange = onChange,
@@ -492,11 +500,11 @@ private fun TitleField(title: String, onChange: (String) -> Unit, onNext: () -> 
     keyboardActions = KeyboardActions(onNext = { onNext() }),
     decorationBox = { field ->
       Box {
-        if (title.isEmpty()) Words(NoteWords.TITLE_HINT, style, color = colors.secondaryText)
+        if (title.isEmpty()) Words(NoteWords.TITLE_HINT, style, color = colors.quiet)
         field()
       }
     },
-    modifier = Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp, bottom = 10.dp).semantics {
+    modifier = Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 2.dp).focusOutline().semantics {
       contentDescription = NoteWords.TITLE_HINT
     },
   )
@@ -504,70 +512,8 @@ private fun TitleField(title: String, onChange: (String) -> Unit, onNext: () -> 
 
 // Parts
 
-/** The PC's Undo bar: the surface, what just happened, Undo, and ✕. It stays until the next change or ✕. */
+/** The Undo bar: what just happened, Undo, and ✕. It stays until the next change or ✕. */
 @Composable
 private fun NotesUndoBar(bar: NotesBar, model: NotesModel) {
-  Row(
-    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).background(WaypointTheme.colors.surface).padding(start = 14.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Words(bar.text, WaypointTheme.type.bodyMedium, Modifier.weight(1f).padding(vertical = 10.dp))
-    if (bar.undo != null) LinkButton(NoteWords.UNDO, model::undo)
-    LinkButton("✕", model::closeBar, description = "Close")
-  }
-}
-
-/** The top of a page over the folder list: back, the title, what can be done here, and a 1 dp rule under it. */
-@Composable
-private fun SubPageBar(title: String, backLabel: String, onBack: () -> Unit, actions: @Composable () -> Unit) {
-  Column(Modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-      IconBox(backLabel, onBack, Modifier.padding(start = 4.dp)) { BackGlyph() }
-      Box(Modifier.weight(1f).padding(start = 8.dp, end = 8.dp)) { OneLine(title, WaypointTheme.type.titleLarge) }
-      Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
-    }
-    Rule()
-  }
-}
-
-/** A 48 dp button holding a glyph. */
-@Composable
-private fun IconBox(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, glyph: @Composable () -> Unit) {
-  Box(modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-    glyph()
-  }
-}
-
-@Composable
-private fun MoreButton(label: String, onClick: () -> Unit) {
-  IconBox(label, onClick) { Words("⋯", WaypointTheme.type.titleLarge, color = WaypointTheme.colors.secondaryText) }
-}
-
-/** One line of words, cut with … when it doesn't fit. */
-@Composable
-private fun OneLine(text: String, style: TextStyle, color: Color = WaypointTheme.colors.text) {
-  BasicText(text, style = style.copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-/** A plus, the Add button. */
-@Composable
-private fun PlusGlyph(color: Color = WaypointTheme.colors.text) {
-  Canvas(Modifier.size(24.dp)) {
-    val stroke = 2.dp.toPx()
-    val w = size.width
-    drawLine(color, Offset(w * 0.5f, w * 0.18f), Offset(w * 0.5f, w * 0.82f), stroke, StrokeCap.Square)
-    drawLine(color, Offset(w * 0.18f, w * 0.5f), Offset(w * 0.82f, w * 0.5f), stroke, StrokeCap.Square)
-  }
-}
-
-/** An arrow pointing left, the Back button. */
-@Composable
-private fun BackGlyph(color: Color = WaypointTheme.colors.text) {
-  Canvas(Modifier.size(24.dp)) {
-    val stroke = 2.dp.toPx()
-    val w = size.width
-    drawLine(color, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.82f, w * 0.5f), stroke, StrokeCap.Square)
-    drawLine(color, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.45f, w * 0.25f), stroke, StrokeCap.Square)
-    drawLine(color, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.45f, w * 0.75f), stroke, StrokeCap.Square)
-  }
+  UndoBar(bar.text, showUndo = bar.undo != null, onUndo = model::undo, onClose = model::closeBar, undoLabel = NoteWords.UNDO)
 }

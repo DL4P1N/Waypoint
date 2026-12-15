@@ -29,7 +29,6 @@ import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
-import io.github.dl4p1n.waypoint.ui.common.PrimaryButton
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -162,7 +161,7 @@ fun SuggestionArea(viewModel: SuggestionViewModel, starter: SessionStarter, onSa
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
               LinkButton(SuggestionCard.NOT_NOW, viewModel::notNow, Modifier.testTag(SuggestionTags.NOT_NOW))
-              PrimaryButton(SuggestionCard.START, { viewModel.start(starter) }, Modifier.padding(start = 6.dp).testTag(SuggestionTags.START))
+              SecondaryButton(SuggestionCard.START, { viewModel.start(starter) }, Modifier.padding(start = 6.dp).testTag(SuggestionTags.START))
             }
           }
         }
