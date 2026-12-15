@@ -11,7 +11,7 @@ The iPhone app is at an early stage. It has three real pages, **To do**, **Lists
 - Checking off a repeating item moves it on to its next date with fresh reminders, by the same shared repeat rules Android uses, and History keeps what it had so Undo puts it back. A dose's box is still greyed out, since Took it is Android-only.
 - Everything is saved in `waypoint.db` in the app's Documents folder, so it's still there after the app is closed.
 
-The look follows the Android app: a black page with flat panels framed by thin rules, Light page titles, outlined square buttons (one filled Add per page at most), a white outline on whatever has focus, the same done box, marks and page list. The Android app bundles the Selawik font; the iPhone uses its own system font for now.
+The look follows the Android app: a black page with flat panels framed by thin rules, Light page titles, outlined square buttons (one filled Add per page at most), a white outline on whatever has focus, the same done box, marks and page list. Selawik, the same font as Android and the PC, is bundled in composeApp (`composeResources/font`, with its OFL licence) and loaded through Compose Multiplatform's resources library (`components-resources`, same version as Compose Multiplatform). The framework is static, so its build step (`embedAndSignAppleFrameworkForXcode`, run by the Xcode pre-build script for Debug and Release alike) copies the `compose-resources` folder into the app bundle; nothing else is needed in `project.yml`.
 
 ## Lists on the iPhone
 
