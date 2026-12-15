@@ -65,14 +65,45 @@ class BudgetModelTest {
     assertEquals(setOf("Fun"), state.expanded)
   }
 
-  private fun withModel(block: suspend (BudgetStore, CoroutineScope) -> Unit) {
+  @Test
+  fun past_midnight_the_page_reads_the_new_day_and_a_page_on_the_old_month_moves_on() {
+    var clock = LocalDateTime(2026, 12, 31, 23, 59, 0)
+    withModel({ clock }) { store, scope ->
+      store.change { addCategory("Fun", 5000, BudgetPeriod.Month) }
+      val model = BudgetModel(store, scope)
+      assertEquals(LocalDate(2026, 12, 31), model.state.first { it.loaded }.today)
+      clock = LocalDateTime(2027, 1, 1, 0, 1, 0)
+      model.checkDay()
+      val after = model.state.first { it.today == LocalDate(2027, 1, 1) }
+      assertEquals(LocalDate(2027, 1, 1), after.month)
+      assertTrue(after.loaded)
+      assertFalse(after.canGoForward)
+    }
+  }
+
+  @Test
+  fun the_day_ticks_over_without_being_asked_and_an_older_month_stays_put() {
+    var clock = LocalDateTime(2026, 12, 31, 23, 59, 0)
+    withModel({ clock }) { store, scope ->
+      val model = BudgetModel(store, scope, dayCheckMs = 20)
+      model.state.first { it.loaded }
+      model.previousMonth()
+      model.state.first { it.loaded && it.month == LocalDate(2026, 11, 1) }
+      clock = LocalDateTime(2027, 1, 1, 0, 1, 0)
+      val after = model.state.first { it.today == LocalDate(2027, 1, 1) }
+      assertEquals(LocalDate(2026, 11, 1), after.month)
+      assertTrue(after.canGoForward)
+    }
+  }
+
+  private fun withModel(clock: () -> LocalDateTime = { now }, block: suspend (BudgetStore, CoroutineScope) -> Unit) {
     val place = databaseTestPlace() ?: return
     val db = inMemoryWaypointDatabaseBuilder(place).build()
     try {
       runBlocking {
         val job = Job()
         try {
-          block(BudgetStore(db, { now }, TimeZone.of("America/Denver")), CoroutineScope(coroutineContext + job))
+          block(BudgetStore(db, clock, TimeZone.of("America/Denver")), CoroutineScope(coroutineContext + job))
         } finally {
           // The model reads the page on Dispatchers.Default. Wait for a read under way to stop before the database
           // closes: one that meets a closed database fails, and on the iPhone that uncaught failure ends the test run.
