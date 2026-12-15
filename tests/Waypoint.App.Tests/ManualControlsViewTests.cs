@@ -66,9 +66,13 @@ public sealed class ManualControlsViewTests
     }
 
     [Fact]
-    public void Tonight_cards_checkboxes_and_buttons_go_through_the_bedtime_calls_and_say_their_reply() => Ui.Run(ui =>
+    public void Tonight_cards_checkboxes_and_buttons_on_Home_go_through_the_bedtime_calls_and_say_their_reply() => Ui.Run(ui =>
     {
-        var (view, replies, sent) = MakeToday(ui);
+        var replies = new List<string>();
+        var sent = new List<string>();
+        var view = new HomeView { Reply = replies.Add };
+        view.Connect(new LocalToDoData(ui.Database), null, null, null);
+        ui.Host(view);
         var sessions = new RecordingSessions();
         view.Sessions = sessions;
         var now = DateTime.Now;
@@ -76,6 +80,7 @@ public sealed class ManualControlsViewTests
         view.Refresh(new BedtimeStatus(plan, [new RoutineStep(BedtimeSettings.DefaultEveningStepName, false), new RoutineStep(BedtimeRoutine.Teeth, false)]));
         ui.Pump();
         var card = UiTest.Named<Border>(view, "TonightCard");
+        Assert.Equal(Visibility.Visible, card.Visibility);
 
         var step = UiTest.Descendants<CheckBox>(card).Single(box => box.DataContext is RoutineStep { Label: BedtimeSettings.DefaultEveningStepName });
         step.IsChecked = true;

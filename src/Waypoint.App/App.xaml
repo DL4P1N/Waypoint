@@ -1,6 +1,7 @@
 <Application x:Class="Waypoint.App.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Waypoint.App"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <!-- Every color the app shows, solid and dark, so nothing behind a window or menu shows through. The same
@@ -44,6 +45,34 @@
         <!-- Every window's font, so corner cards and Ask Waypoint read the same as the main window. -->
         <Style x:Key="AppWindow" TargetType="Window">
             <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+            <!-- Each window's content fades up from a touch smaller as it opens (docs/look.md, Motion). -->
+            <Setter Property="local:Motion.Opens" Value="True" />
+        </Style>
+
+        <!-- Line icons for the side list, the same drawings as the phones': 1.5 px strokes with square ends on a
+             24 px square (IconBox draws them). -->
+        <Geometry x:Key="IconHome">M3,11 L12,4 L21,11 M5,10 V20 H19 V10 M10,20 V14 H14 V20</Geometry>
+        <Geometry x:Key="IconToDo">M4,4 H20 V20 H4 Z M8,12 L11,15 L16,9</Geometry>
+        <Geometry x:Key="IconWeek">M3,5 H21 V21 H3 Z M3,10 H21 M8,3 V7 M16,3 V7 M7,14 H10 M14,14 H17 M7,17 H10</Geometry>
+        <Geometry x:Key="IconLists">M9,6 H20 M9,12 H20 M9,18 H20 M4,6 H5 M4,12 H5 M4,18 H5</Geometry>
+        <Geometry x:Key="IconNotes">M5,3 H15 L19,7 V21 H5 Z M15,3 V7 H19 M8,12 H16 M8,16 H14</Geometry>
+        <Geometry x:Key="IconBudget">M2.5,6 H21.5 V18 H2.5 Z M14,9.5 H11.4 A1.25,1.25 0 0 0 11.4,12 H12.6 A1.25,1.25 0 0 1 12.6,14.5 H10 M12,8.3 V9.5 M12,14.5 V15.7 M5,9 H5.01 M19,15 H19.01</Geometry>
+        <Geometry x:Key="IconBed">M20,14.5 A8,8 0 1 1 9.5,4 A6.5,6.5 0 0 0 20,14.5 Z</Geometry>
+        <Geometry x:Key="IconWaiting">M20.5,12 A8.5,8.5 0 1 1 3.5,12 A8.5,8.5 0 1 1 20.5,12 Z M12,7 V12 L15,14</Geometry>
+        <Geometry x:Key="IconHistory">M4,12 A8,8 0 1 0 6.3,6.4 M4,4 V8 H8 M12,8 V12 L15,14</Geometry>
+        <Geometry x:Key="IconSettings">M10.26,5.01 L10.17,2.58 L13.83,2.58 L13.74,5.01 L15.71,5.83 L17.37,4.04 L19.96,6.63 L18.17,8.29 L18.99,10.26 L21.42,10.17 L21.42,13.83 L18.99,13.74 L18.17,15.71 L19.96,17.37 L17.37,19.96 L15.71,18.17 L13.74,18.99 L13.83,21.42 L10.17,21.42 L10.26,18.99 L8.29,18.17 L6.63,19.96 L4.04,17.37 L5.83,15.71 L5.01,13.74 L2.58,13.83 L2.58,10.17 L5.01,10.26 L5.83,8.29 L4.04,6.63 L6.63,4.04 L8.29,5.83 Z M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12 Z</Geometry>
+        <Geometry x:Key="IconFind">M17,10.5 A6.5,6.5 0 1 1 4,10.5 A6.5,6.5 0 1 1 17,10.5 Z M15.5,15.5 L20.5,20.5</Geometry>
+
+        <!-- One line icon, drawn in the text color around it. Set its Data to one of the Icon geometries. -->
+        <Style x:Key="IconPath" TargetType="Path">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" />
+            <Setter Property="StrokeThickness" Value="1.5" />
+            <Setter Property="StrokeStartLineCap" Value="Square" />
+            <Setter Property="StrokeEndLineCap" Value="Square" />
+            <Setter Property="StrokeLineJoin" Value="Miter" />
+            <Setter Property="SnapsToDevicePixels" Value="False" />
         </Style>
 
         <Style x:Key="ColumnTitle" TargetType="TextBlock">
@@ -52,7 +81,7 @@
             <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
         </Style>
 
-        <!-- A page's own title, such as To do's "Up next": big and Light. -->
+        <!-- A page's own title, such as "To do" or Home's greeting: big and Light. -->
         <Style x:Key="PageTitle" TargetType="TextBlock" BasedOn="{StaticResource ColumnTitle}">
             <Setter Property="FontSize" Value="30" />
             <Setter Property="AutomationProperties.HeadingLevel" Value="Level1" />
@@ -115,9 +144,14 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}">
-                            <ContentPresenter Margin="{TemplateBinding Padding}"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
+                            <Grid>
+                                <!-- The hover fill fades in over the resting one, and a press darkens it a touch. -->
+                                <Border x:Name="Hover" Background="{DynamicResource Accent}" Opacity="0" IsHitTestVisible="False" />
+                                <Border x:Name="Press" Background="{DynamicResource OnAccent}" Opacity="0" IsHitTestVisible="False" />
+                                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                            </Grid>
                         </Border>
                         <!-- The button Enter presses is filled with the accent, so the main action stands out from Cancel. -->
                         <ControlTemplate.Triggers>
@@ -125,17 +159,46 @@
                                 <Setter Property="Background" Value="{DynamicResource Accent}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
                                 <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+                                <Setter TargetName="Hover" Property="Background" Value="{DynamicResource PrimaryText}" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource Accent}" />
                                 <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Press" Storyboard.TargetProperty="Opacity" To="0.18" Duration="0:0:0.08" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Press" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsDefault" Value="True" />
                                     <Condition Property="IsMouseOver" Value="True" />
                                 </MultiTrigger.Conditions>
-                                <Setter Property="Background" Value="{DynamicResource PrimaryText}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource PrimaryText}" />
                             </MultiTrigger>
                             <!-- Last, so a button that can't be pressed yet reads as resting even when it's the one Enter
@@ -145,6 +208,8 @@
                                 <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
                                 <Setter Property="Foreground" Value="{DynamicResource QuietMark}" />
                                 <Setter Property="Cursor" Value="Arrow" />
+                                <Setter TargetName="Hover" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Press" Property="Visibility" Value="Collapsed" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -315,17 +380,33 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Row"
-                                Margin="0,0,0,2"
-                                Padding="11,8"
-                                Background="Transparent"
-                                BorderBrush="Transparent"
-                                BorderThickness="3,0,0,0">
-                            <ContentPresenter />
-                        </Border>
+                        <Grid Margin="0,0,0,2">
+                            <!-- The hover fill fades in and out under the row. -->
+                            <Border x:Name="Hover" Background="{DynamicResource SurfaceHover}" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Row"
+                                    Padding="11,8"
+                                    Background="Transparent"
+                                    BorderBrush="Transparent"
+                                    BorderThickness="3,0,0,0">
+                                <ContentPresenter />
+                            </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SurfaceHover}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource Surface}" />
@@ -358,17 +439,32 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="Chip"
-                                            Margin="0,0,6,6"
-                                            Padding="9,4"
-                                            Background="Transparent"
-                                            BorderBrush="{DynamicResource Rule}"
-                                            BorderThickness="1">
-                                        <ContentPresenter />
-                                    </Border>
+                                    <Grid Margin="0,0,6,6">
+                                        <Border x:Name="Hover" Background="{DynamicResource SurfaceHover}" Opacity="0" IsHitTestVisible="False" />
+                                        <Border x:Name="Chip"
+                                                Padding="9,4"
+                                                Background="Transparent"
+                                                BorderBrush="{DynamicResource Rule}"
+                                                BorderThickness="1">
+                                            <ContentPresenter />
+                                        </Border>
+                                    </Grid>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Chip" Property="Background" Value="{DynamicResource SurfaceHover}" />
+                                            <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                                         </Trigger>
                                         <Trigger Property="IsSelected" Value="True">
                                             <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Surface}" />
@@ -526,6 +622,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
                         <Border MinWidth="190"
+                                local:Motion.Opens="True"
                                 Padding="0,4"
                                 Background="{DynamicResource Surface}"
                                 BorderBrush="{DynamicResource Rule}"
@@ -692,12 +789,22 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource Accent}" />
                             </Trigger>
+                            <!-- The chevron turns as the section opens and back as it closes. -->
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Chevron" Property="RenderTransform">
-                                    <Setter.Value>
-                                        <RotateTransform Angle="180" />
-                                    </Setter.Value>
-                                </Setter>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Turn Storyboard.TargetName="Turn" Storyboard.TargetProperty="Angle" To="180" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Turn Storyboard.TargetName="Turn" Storyboard.TargetProperty="Angle" To="0" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -719,8 +826,16 @@
                             </StackPanel>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <!-- What's inside fades in as it opens. -->
                             <Trigger Property="IsExpanded" Value="True">
                                 <Setter TargetName="Body" Property="Visibility" Value="Visible" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Body" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.18" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

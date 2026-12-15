@@ -43,7 +43,7 @@
              border. A marked row (due today, late, or an exam soon) has a 3 px bar on its left and a SemiBold title;
              every other row is plain (docs/look.md). -->
         <DataTemplate x:Key="RowTemplate">
-            <Border Margin="0,-1,0,0" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0" Background="{Binding SelectedBrush}">
+            <Border Margin="0,-1,0,0" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0" Background="{Binding SelectedBrush}" local:Motion.Enters="{Binding Enters}">
             <Grid>
                 <Rectangle Width="3" HorizontalAlignment="Left" Fill="{Binding Mark}" />
                 <!-- Wider than the bar, so its tip can be found with the mouse. -->
@@ -149,7 +149,7 @@
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
                            Style="{StaticResource PageTitle}"
-                           Text="Up next" />
+                           Text="To do" />
                 <Button x:Name="ViewToggle"
                         Grid.Column="1"
                         Margin="12,0,0,0"
@@ -187,33 +187,8 @@
                         <!-- The cards scroll away with the list, so a short window still shows the rows. -->
                         <Border x:Name="ListCards" Grid.ColumnSpan="2" SizeChanged="OnListCardsResized">
                             <StackPanel x:Name="Cards">
-                        <!-- Left today, what's next, money left this week and bedtime, each only when there's something behind it. -->
-                        <Border x:Name="Figures"
-                                Margin="28,0,24,18"
-                                MaxWidth="{x:Static local:TodayView.FiguresMaxWidth}"
-                                HorizontalAlignment="Stretch"
-                                Style="{StaticResource FigureStrip}"
-                                Visibility="Collapsed">
-                            <ItemsControl x:Name="FigureCells" Focusable="False" AutomationProperties.Name="Today in figures">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Rows="1" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="0,0,1,0" Padding="14,10,14,12" Background="{DynamicResource Surface}" AutomationProperties.Name="{Binding}">
-                                            <StackPanel>
-                                                <TextBlock Style="{StaticResource FigureNumber}"><Run Text="{Binding Number, Mode=OneWay}" /><Run Text="{Binding UnitShown, Mode=OneWay}" FontSize="15" FontWeight="Normal" Foreground="{DynamicResource SecondaryText}" /></TextBlock>
-                                                <TextBlock Style="{StaticResource FigureLabel}" Text="{Binding Label}" />
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </Border>
                         <Border x:Name="SuggestionCard"
-                   
+                                local:Motion.FadeOnShow="True"
                                 Margin="28,0,24,12"
                                 Padding="14,10"
                                 Background="{DynamicResource Surface}"
@@ -263,7 +238,7 @@
                             </DockPanel>
                         </Border>
                         <Border x:Name="SetupCard"
-                   
+                                local:Motion.FadeOnShow="True"
                                 Margin="28,0,24,12"
                                 Padding="14,10"
                                 Background="{DynamicResource Surface}"
@@ -307,11 +282,6 @@
                             <Button x:Name="RowSaveSpot" Style="{StaticResource PageAction}" Content="Save my spot" Click="OnSaveSpotClicked" />
                         </WrapPanel>
                         <StackPanel Margin="28,0,24,14" MaxWidth="{x:Static local:TodayView.RowsMaxWidth}" HorizontalAlignment="Left">
-                            <Button x:Name="SafeLine"
-                                    Style="{StaticResource LinkButton}"
-                                    FontSize="13"
-                                    Visibility="Collapsed"
-                                    Click="OnMoneyClicked" />
                             <TextBlock x:Name="CalendarQuiet"
                                        FontSize="13"
                                        TextWrapping="Wrap"
@@ -319,37 +289,6 @@
                                        Text="{x:Static calendar:CalendarFollows.QuietWeek}"
                                        Visibility="Collapsed" />
                         </StackPanel>
-                        <Border x:Name="TonightCard"
-                   
-                                Margin="28,0,24,14"
-                                Padding="14,11"
-                                Background="{StaticResource Surface}"
-                                BorderBrush="{DynamicResource Rule}"
-                                BorderThickness="1"
-                                Visibility="Collapsed">
-                            <StackPanel>
-                                <TextBlock x:Name="TonightLabel"
-                                           Margin="0,0,0,8"
-                                           FontSize="13"
-                                           Foreground="{DynamicResource SecondaryText}" />
-                                <ItemsControl x:Name="TonightSteps" Focusable="False">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <CheckBox Margin="0,0,0,5" AutomationProperties.Name="{Binding Label}" IsChecked="{Binding Done, Mode=OneWay}" Checked="OnRoutineStepClicked" Unchecked="OnRoutineStepClicked">
-                                                <TextBlock FontSize="13"
-                                                           Text="{Binding Label}"
-                                                           Foreground="{StaticResource PrimaryText}" />
-                                            </CheckBox>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <WrapPanel>
-                                    <Button Margin="0,4,6,0" Padding="10,5" Content="Save my spot" Click="OnSaveSpotClicked" />
-                                    <Button Margin="0,4,6,0" Padding="10,5" Content="{x:Static capture:CardLabels.NotNow}" ToolTip="Bring the bedtime reminder back in a little while" Click="OnBedtimeSnoozeClicked" />
-                                    <Button Margin="0,4,6,0" Padding="10,5" Content="Skip tonight" ToolTip="No more bedtime reminders tonight" Click="OnBedtimeSkipClicked" />
-                                </WrapPanel>
-                            </StackPanel>
-                        </Border>
                             </StackPanel>
                         </Border>
                         <StackPanel x:Name="RowsPanel" Grid.Row="1" Margin="28,0,24,24" LostKeyboardFocus="OnRowsLeft" PreviewKeyDown="OnRowsKeyDown">
