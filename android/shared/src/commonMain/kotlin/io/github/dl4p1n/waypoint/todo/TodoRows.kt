@@ -151,8 +151,9 @@ object TodoRows {
   }
 
   /**
-   * Whether a row's box can be ticked on a phone using this shared code. A repeating item moves on to its next date
-   * instead, by repeat rules only the Android app has so far, so it's left alone here rather than closed by mistake.
+   * Whether a row's box can be ticked on a phone using this shared code. A repeating item can: it moves on to its next
+   * date. A dose's box is its Took it on Android, which this phone doesn't have yet, so it's left alone here rather
+   * than closed by mistake.
    */
-  fun canFinishHere(item: ItemEntity): Boolean = item.done || item.recurrence.isNullOrBlank()
+  fun canFinishHere(item: ItemEntity): Boolean = item.done || !item.dose
 }

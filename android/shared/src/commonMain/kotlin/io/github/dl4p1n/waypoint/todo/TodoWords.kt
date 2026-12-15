@@ -45,8 +45,6 @@ object TodoWords {
     return if (interval > 1) "Every $interval ${unit}s" else "Every $unit"
   }
 
-  fun added(title: String) = "Added $title to To do"
-
   fun markedDone(title: String) = "Marked $title done"
 
   fun reopened(title: String) = "$title is back on the list"

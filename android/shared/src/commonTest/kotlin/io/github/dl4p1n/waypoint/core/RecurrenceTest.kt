@@ -1,12 +1,15 @@
 package io.github.dl4p1n.waypoint.core
 
-import java.time.LocalDate
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import io.github.dl4p1n.waypoint.core.time.minusDays
+import io.github.dl4p1n.waypoint.core.time.plusDays
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlinx.datetime.LocalDate
 
+/** The repeat rules, shared by both phones, on the JVM and the iPhone simulator. */
 class RecurrenceTest {
-  private val day = LocalDate.of(2026, 11, 1)
+  private val day = LocalDate(2026, 11, 1)
 
   @Test
   fun labels_say_how_often() {
@@ -38,26 +41,26 @@ class RecurrenceTest {
     val longAgo = day.minusDays(10)
 
     assertEquals(day.plusDays(1), Recurrence(RecurrenceUnit.Day).next(longAgo, day))
-    assertEquals(LocalDate.of(2026, 11, 3), Recurrence(RecurrenceUnit.Week).next(LocalDate.of(2026, 10, 20), day))
+    assertEquals(LocalDate(2026, 11, 3), Recurrence(RecurrenceUnit.Week).next(LocalDate(2026, 10, 20), day))
   }
 
   @Test
   fun the_31st_does_not_drift_after_a_short_month() {
     val monthly = Recurrence(RecurrenceUnit.Month, 1, 31)
-    val jan31 = LocalDate.of(2027, 1, 31)
+    val jan31 = LocalDate(2027, 1, 31)
 
     val feb = monthly.next(jan31, jan31)
     val march = monthly.next(feb, feb)
 
-    assertEquals(LocalDate.of(2027, 2, 28), feb)
-    assertEquals(LocalDate.of(2027, 3, 31), march)
+    assertEquals(LocalDate(2027, 2, 28), feb)
+    assertEquals(LocalDate(2027, 3, 31), march)
   }
 
   @Test
   fun a_leap_february_keeps_its_29th() {
     val monthly = Recurrence(RecurrenceUnit.Month, 1, 30)
 
-    assertEquals(LocalDate.of(2028, 2, 29), monthly.next(LocalDate.of(2028, 1, 30), LocalDate.of(2028, 1, 30)))
+    assertEquals(LocalDate(2028, 2, 29), monthly.next(LocalDate(2028, 1, 30), LocalDate(2028, 1, 30)))
   }
 
   @Test
@@ -67,7 +70,7 @@ class RecurrenceTest {
 
   @Test
   fun starting_on_keeps_the_day_of_the_month_only_for_months() {
-    assertEquals(Recurrence(RecurrenceUnit.Month, 1, 31), Recurrence.startingOn(RecurrenceUnit.Month, 1, LocalDate.of(2026, 12, 31)))
+    assertEquals(Recurrence(RecurrenceUnit.Month, 1, 31), Recurrence.startingOn(RecurrenceUnit.Month, 1, LocalDate(2026, 12, 31)))
     assertEquals(Recurrence(RecurrenceUnit.Week, 1), Recurrence.startingOn(RecurrenceUnit.Week, 0, day))
   }
 }

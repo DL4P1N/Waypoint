@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.todo
 
+import io.github.dl4p1n.waypoint.core.capture.CaptureResult
+import io.github.dl4p1n.waypoint.core.capture.QuickCapture
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,15 +52,26 @@ class TodoModel(private val store: TodoStore, private val scope: CoroutineScope,
       }
       .stateIn(scope, SharingStarted.Eagerly, TodoState())
 
-  /** Adds a typed line. False for a blank one, which leaves the box as it is. */
-  fun add(text: String): Boolean {
-    if (text.isBlank()) return false
-    scope.launch {
-      val added = store.add(text) ?: return@launch
-      say(TodoWords.added(added.title)) { store.delete(added.id) }
+  /**
+   * Adds a typed line, read for its day, time and repeat as the Android app reads it, and says what it made ("Added
+   * Dentist to To do, for Fri, Dec 18 at 3:00 PM") with Undo. False for a blank line, or one that only gets a hint
+   * ("Try a time like 3pm or 15:30."), which leaves the box as it is to fix.
+   */
+  fun add(text: String): Boolean =
+    when (val result = QuickCapture.parse(text, store.now())) {
+      CaptureResult.Empty -> false
+      is CaptureResult.Hint -> {
+        say(result.message)
+        false
+      }
+      is CaptureResult.Added -> {
+        scope.launch {
+          val added = store.add(result.capture)
+          say(result.capture.confirmation) { store.delete(added.id) }
+        }
+        true
+      }
     }
-    return true
-  }
 
   /** The box: Done for an open row, and the box again takes Done back. */
   fun toggleDone(item: ItemEntity) {

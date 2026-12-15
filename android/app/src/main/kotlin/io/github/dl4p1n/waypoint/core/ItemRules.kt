@@ -1,6 +1,11 @@
 package io.github.dl4p1n.waypoint.core
 
+import io.github.dl4p1n.waypoint.core.plan.RepeatRules
 import java.time.LocalDateTime
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
+import kotlinx.datetime.toKotlinLocalTime
 
 /** What finishing an item does to it. */
 sealed interface FinishOutcome {
@@ -29,13 +34,20 @@ object ItemRules {
    * Closes an item, or sends a repeating one on to its next date. Its next date counts from the usual date when it
    * was moved, and finishing yesterday's late doesn't use up today's if today's time hasn't come yet. [keepToday]
    * moves an earlier day's on to today's, if today has one, even once today's time has passed (a dose whose day ended).
+   * The next date comes from the shared RepeatRules, which the iPhone runs too.
    */
   fun finish(item: Item, now: LocalDateTime, keepToday: Boolean = false): FinishOutcome {
     val recurs = item.recurrence ?: return FinishOutcome.Closed(now)
-    val today = now.toLocalDate()
-    val isOverdue = item.dueDate != null && item.dueDate.isBefore(today)
-    val todayIsAhead = isOverdue && now.isBefore(ItemGroups.dueMoment(today, item.dueTime))
-    val next = recurs.next(item.usualDate ?: item.dueDate ?: today, if (todayIsAhead || (keepToday && isOverdue)) today.minusDays(1) else today)
+    val next =
+      RepeatRules.nextDate(
+          recurs,
+          item.dueDate?.toKotlinLocalDate(),
+          item.usualDate?.toKotlinLocalDate(),
+          item.dueTime?.toKotlinLocalTime(),
+          now.toKotlinLocalDateTime(),
+          keepToday,
+        )
+        .toJavaLocalDate()
     val reminders = ReminderPlan.build(item.kind, next, item.dueTime, item.remindBeforeMinutes, null, now)
     return FinishOutcome.MovedOn(next, reminders)
   }

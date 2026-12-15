@@ -187,7 +187,8 @@ jobs:
         working-directory: ${{ runner.temp }}
         env:
           BUNDLE_ID: io.github.dl4p1n.waypoint
-          ADDED: Call the dentist about Friday
+          # Capture reading: a line with no day or time words, so it's kept as typed (a dated line is checked below).
+          ADDED: Call the made-up bank
         run: |
           set -euo pipefail
           APP="SimDerivedData/Build/Products/Debug-iphonesimulator/Waypoint.app"
@@ -227,6 +228,40 @@ jobs:
           sqlite3 "$DB" "SELECT id, kind, title, done, due_date FROM items ORDER BY id" | tee items.txt
           grep -q "Lab report for Chemistry" items.txt
           grep -q "$ADDED" items.txt
+
+      # --- Capture reading (start) ---
+      # Capture reading: a typed line with a day and time is read as on Android. Launches once more with a dated line
+      # (no -waypointDemo, so the earlier items stay), screenshots To do, and checks the row got its due date and time.
+      - name: "Capture reading: add a dated line and check its due date"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+          DATED: Dentist Friday at 3pm
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" -waypointAdd "$DATED"
+          sleep 15
+          xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+          if ! grep -q "$BUNDLE_ID" running.txt; then
+            echo "::error::Waypoint isn't running after launching with: -waypointAdd $DATED"
+            exit 1
+          fi
+          xcrun simctl io booted screenshot "screenshots/2b-todo-after-adding-a-dated-line.png"
+          xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+
+          # "Friday" is the next Friday, or today on a Friday, in the simulator's zone, which is the Mac's.
+          FRIDAY="$(python3 -c 'import datetime; t = datetime.date.today(); print(t + datetime.timedelta(days=(4 - t.weekday()) % 7))')"
+          DB="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)/Documents/waypoint.db"
+          sqlite3 "$DB" "SELECT id, kind, title, due_date, due_time FROM items WHERE title = 'Dentist'" | tee dated.txt
+          sqlite3 "$DB" "SELECT r.remind_at FROM reminders r JOIN items i ON i.id = r.item_id WHERE i.title = 'Dentist'" | tee -a dated.txt
+          cp dated.txt screenshots/
+          if ! grep -q "|Reminder|Dentist|$FRIDAY|15:00$" dated.txt; then
+            echo "::error::The dated line wasn't kept as a Reminder for $FRIDAY at 15:00"
+            exit 1
+          fi
+          grep -q "^${FRIDAY}T15:00:00$" dated.txt
+      # --- Capture reading (end) ---
 
       # --- Lists screenshots (start) ---
       # Lists with a few made-up lists (ListsDemo, put into the database the To do launches above left), then one list

@@ -1,0 +1,449 @@
+package io.github.dl4p1n.waypoint.core.capture
+
+import io.github.dl4p1n.waypoint.core.CaptureTitle
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.Recurrence
+import io.github.dl4p1n.waypoint.core.RecurrenceUnit
+import io.github.dl4p1n.waypoint.core.plan.ReminderPlan
+import io.github.dl4p1n.waypoint.core.time.atDay
+import io.github.dl4p1n.waypoint.core.time.isAfter
+import io.github.dl4p1n.waypoint.core.time.isBefore
+import io.github.dl4p1n.waypoint.core.time.lengthOfMonth
+import io.github.dl4p1n.waypoint.core.time.minusDays
+import io.github.dl4p1n.waypoint.core.time.plusDays
+import io.github.dl4p1n.waypoint.core.time.plusHours
+import io.github.dl4p1n.waypoint.core.time.plusMinutes
+import io.github.dl4p1n.waypoint.core.time.plusMonths
+import io.github.dl4p1n.waypoint.core.time.plusWeeks
+import io.github.dl4p1n.waypoint.core.time.plusYears
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.YearMonth
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.yearMonth
+
+/** What quick capture made of a line. The Android app maps it to its java.time Capture and Item. */
+data class Capture(
+  val kind: ItemKind,
+  val title: String,
+  val body: String? = null,
+  val date: LocalDate? = null,
+  val time: LocalTime? = null,
+  val recurrence: Recurrence? = null,
+  val repeatMinutes: Int? = null,
+) {
+  /** "Added Call the bank to To do, with no date". */
+  val confirmation: String get() = CaptureWords.added(kind, title, date, time, recurrence)
+}
+
+sealed interface CaptureResult {
+  data object Empty : CaptureResult
+
+  data class Added(val capture: Capture) : CaptureResult
+
+  /** Something looked like a date or time but couldn't be one. Nothing is added, and the text stays to fix. */
+  data class Hint(val message: String) : CaptureResult
+}
+
+/**
+ * Reads a typed line the plain way, on the phone, with no AI, shared by both phones. On the PC Claude reads captures;
+ * this follows the same rules with fixed patterns:
+ * - Dates: today, tonight, tomorrow, the day after tomorrow, weekday names (the next one, or this one when it's
+ *   today), "next friday", "in 3 days", "in 2 weeks", 11/14, 11/14/2026, 2026-11-14, "Nov 14" and "14 November".
+ * - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
+ * - Repeats: daily, weekly, monthly, every day, every monday, every 2 weeks, every other week, "1st of each month".
+ *   They make a Reminder on its next date.
+ * - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
+ * - "due" or "by" before a date makes a Deadline, and "exam" or "midterm" with a date makes an Exam.
+ * A date is never made up: with no date words there's no date, except a time alone, which means today, or
+ * tomorrow once that time has passed.
+ */
+object QuickCapture {
+  private const val FULL_DAYS = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+  private const val SHORT_DAYS = "mon|tues|tue|wed|thurs|thur|thu|fri|sat|sun"
+  private const val MONTHS =
+    "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec"
+  private const val NUMBERS = "\\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+
+  /** "due friday", "by 11/14", "on monday", "for tomorrow", "starting 11/12". Due and by make it a deadline. */
+  private const val LEAD = """(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for|starting|from)\s+)?"""
+
+  /** A date with no year that's this far behind means next year's, as on the PC. */
+  private const val PAST_DAYS_BEFORE_NEXT_YEAR = 30L
+
+  private fun rx(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
+
+  private val keepReminding = rx("""\b(?:and\s+)?keep\s+reminding(?:\s+me)?(?:\s+(?:until|till|til)\s+(?:it'?s\s+|i'?m\s+)?done)?\b""")
+  private val remindMe = rx("""\b(?:please\s+)?remind\s+me(?:\s+(?:to|about|that))?\b|^\s*reminder\s*:?\s+""")
+
+  private val everyN = rx("""\b(?:every|each)\s+(\d{1,2}|other)\s+(day|week|month)s?\b""")
+  private val everyWeekday = rx("""\b(?:every|each)\s+($FULL_DAYS|$SHORT_DAYS)s?\b""")
+  private val nthOfMonth = rx("""\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:each|every)\s+month\b""")
+  private val monthOnNth = rx("""\b(?:(?:every|each)\s+month|monthly)\s+on\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b""")
+  private val everyUnit = rx("""\b(?:every|each)\s+(day|morning|evening|night|week|month)\b""")
+  private val adverb = rx("""\b(daily|nightly|weekly|monthly)\b""")
+
+  private val inHalfHour = rx("""\bin\s+half\s+an\s+hour\b""")
+  private val inSpan = rx("""\bin\s+($NUMBERS)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)\b""")
+  private val dayAfterTomorrow = rx("""$LEAD\b(?:the\s+)?day\s+after\s+tomorrow\b""")
+  private val todayWord = rx("""$LEAD\b(today|tonight)\b""")
+  private val tomorrowWord = rx("""$LEAD\b(tomorrow|tmrw|tmr)\b(?:\s+(morning|afternoon|evening|night))?""")
+  private val iso = rx("""$LEAD\b(\d{4})-(\d{1,2})-(\d{1,2})\b""")
+  private val slashed = rx("""$LEAD\b(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b""")
+  private val monthDay = rx("""$LEAD\b($MONTHS)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?""")
+  private val dayMonth = rx("""$LEAD\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($MONTHS)\b(?:,?\s+(\d{4})\b)?""")
+  private val weekday = rx("""$LEAD\b(?:(this|next)\s+)?($FULL_DAYS)\b""")
+  private val shortWeekdayLed = rx("""(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b($SHORT_DAYS)\b\.?""")
+  private val shortWeekdayLast = rx("""\b($SHORT_DAYS)\.?\s*$""")
+
+  private val timeWord = rx("""(?:\b(?:at|by)\s+|@\s*)?\b(noon|midday|midnight)\b""")
+  private val timeHalf = rx("""(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s?m\b\.?""")
+  private val timeColon = rx("""(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2}):(\d{2})\b""")
+  private val timeAt = rx("""(?:\bat\s+|@\s*)(\d{1,2})(?:\s*o'?clock)?\b(?![:/.-]?\d)(?!\s*(?:%|st\b|nd\b|rd\b|th\b))""")
+  private val period = rx("""\b(?:in\s+the\s+(morning|afternoon|evening)|at\s+(night))\b""")
+
+  private val dueWord = rx("""\bdue\b""")
+  private val examWord = rx("""\b(?:exam|midterm)s?\b""")
+  private val leadingFiller = rx("""^(?:to|about|that|and)\s+""")
+  private val trailingFiller = rx("""\s+(?:and|on|at|by|for)$""")
+  private val spaces = Regex("""\s+""")
+
+  private val weekdays =
+    mapOf(
+      "mon" to DayOfWeek.MONDAY,
+      "tue" to DayOfWeek.TUESDAY,
+      "wed" to DayOfWeek.WEDNESDAY,
+      "thu" to DayOfWeek.THURSDAY,
+      "fri" to DayOfWeek.FRIDAY,
+      "sat" to DayOfWeek.SATURDAY,
+      "sun" to DayOfWeek.SUNDAY,
+    )
+
+  private val monthNumbers =
+    listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec").withIndex().associate { it.value to it.index + 1 }
+
+  /** An hour typed with no am or pm. Which half of the day it means is worked out once the day is known. */
+  private data class Clock(val hour: Int, val minute: Int, val exact: Boolean)
+
+  private class Hint(override val message: String) : Exception(message)
+
+  /** The line as it's worked through: each pattern found is taken out, and what's left is the title. */
+  private class Work(var text: String) {
+    fun take(regex: Regex): MatchResult? {
+      val match = regex.find(text) ?: return null
+      text = text.substring(0, match.range.first) + " " + text.substring(match.range.last + 1)
+      return match
+    }
+  }
+
+  fun parse(typed: String, now: LocalDateTime): CaptureResult {
+    val raw = typed.trim()
+    if (raw.isEmpty()) return CaptureResult.Empty
+
+    // A long capture is titled by its first sentence, and the whole text is kept as the item's body.
+    val (head, body) = CaptureTitle.shorten(raw)
+    return try {
+      CaptureResult.Added(read(head, now).copy(body = body))
+    } catch (hint: Hint) {
+      CaptureResult.Hint(hint.message)
+    }
+  }
+
+  private fun read(head: String, now: LocalDateTime): Capture {
+    val today = now.date
+    val work = Work(" $head ")
+
+    val repeatMinutes = work.take(keepReminding)?.let { ReminderPlan.KEEP_REMINDING_MINUTES }
+    val wantsReminder = work.take(remindMe) != null || repeatMinutes != null
+
+    // Repeats come first, since "every monday" holds a weekday too.
+    var recurrence: Recurrence? = null
+    var anchorWeekday: DayOfWeek? = null
+    var anchorDay: Int? = null
+    var evening: Boolean? = null
+    work.take(everyN)?.let { m ->
+      val interval = if (m.groupValues[1].equals("other", true)) 2 else m.groupValues[1].toInt()
+      recurrence = Recurrence(unitOf(m.groupValues[2]), interval.coerceAtLeast(1))
+    }
+      ?: work.take(everyWeekday)?.let { m ->
+        recurrence = Recurrence(RecurrenceUnit.Week)
+        anchorWeekday = weekdayOf(m.groupValues[1])
+      }
+      ?: (work.take(nthOfMonth) ?: work.take(monthOnNth))?.let { m ->
+        val day = m.groupValues[1].toInt()
+        if (day !in 1..31) throw Hint(CaptureWords.DATE_HINT)
+        recurrence = Recurrence(RecurrenceUnit.Month, 1, day)
+        anchorDay = day
+      }
+      ?: (work.take(everyUnit) ?: work.take(adverb))?.let { m ->
+        val word = m.groupValues[1].lowercase()
+        recurrence = Recurrence(unitOf(word))
+        // "every night at 10" is 10 at night, and "every morning at 8" is 8 in the morning.
+        evening =
+          when (word) {
+            "morning" -> false
+            "evening", "night", "nightly" -> true
+            else -> null
+          }
+      }
+
+    var date: LocalDate? = null
+    var clock: Clock? = null
+    var deadline = false
+
+    fun lead(m: MatchResult) {
+      if (m.groupValues[1].isNotEmpty()) deadline = true
+    }
+
+    // "in 20 minutes" and "in 2 hours" are a moment; "in 3 days" is a day.
+    work.take(inHalfHour)?.let { now.plusMinutes(30).let { at -> date = at.date; clock = Clock(at.hour, at.minute, true) } }
+      ?: work.take(inSpan)?.let { m ->
+        val count = numberOf(m.groupValues[1])
+        val unit = m.groupValues[2].lowercase()
+        when {
+          unit.startsWith("min") -> now.plusMinutes(count.toLong()).let { date = it.date; clock = Clock(it.hour, it.minute, true) }
+          unit.startsWith("h") -> now.plusHours(count.toLong()).let { date = it.date; clock = Clock(it.hour, it.minute, true) }
+          unit.startsWith("d") -> date = today.plusDays(count.toLong())
+          else -> date = today.plusWeeks(count.toLong())
+        }
+      }
+
+    if (date == null) {
+      work.take(dayAfterTomorrow)?.let { lead(it); date = today.plusDays(2) }
+        ?: work.take(todayWord)?.let { m ->
+          lead(m)
+          date = today
+          if (m.groupValues[2].equals("tonight", true)) evening = true
+        }
+        ?: work.take(tomorrowWord)?.let { m ->
+          lead(m)
+          date = today.plusDays(1)
+          when (m.groupValues[3].lowercase()) {
+            "morning" -> evening = false
+            "afternoon", "evening", "night" -> evening = true
+          }
+        }
+        ?: work.take(iso)?.let { m ->
+          lead(m)
+          date = makeDate(m.groupValues[2].toInt(), m.groupValues[3].toInt(), m.groupValues[4].toInt(), today)
+        }
+        ?: work.take(slashed)?.let { m ->
+          lead(m)
+          val year = m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt()?.let { if (it < 100) 2000 + it else it }
+          date = makeDate(year, m.groupValues[2].toInt(), m.groupValues[3].toInt(), today)
+        }
+        ?: work.take(monthDay)?.let { m ->
+          lead(m)
+          date = makeDate(m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt(), monthOf(m.groupValues[2]), m.groupValues[3].toInt(), today)
+        }
+        ?: work.take(dayMonth)?.let { m ->
+          lead(m)
+          date = makeDate(m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt(), monthOf(m.groupValues[3]), m.groupValues[2].toInt(), today)
+        }
+        ?: work.take(weekday)?.let { m ->
+          lead(m)
+          date = nextWeekday(weekdayOf(m.groupValues[3]), m.groupValues[2].equals("next", true), today)
+        }
+        ?: work.take(shortWeekdayLed)?.let { m ->
+          lead(m)
+          date = nextWeekday(weekdayOf(m.groupValues[3]), m.groupValues[2].equals("next", true), today)
+        }
+        ?: work.take(shortWeekdayLast)?.let { m -> date = nextWeekday(weekdayOf(m.groupValues[1]), false, today) }
+    }
+
+    if (clock == null) {
+      clock =
+        work.take(timeWord)?.let { m ->
+          when (m.groupValues[1].lowercase()) {
+            "midnight" -> Clock(0, 0, true)
+            else -> Clock(12, 0, true)
+          }
+        }
+          ?: work.take(timeHalf)?.let { m ->
+            val hour = m.groupValues[1].toInt()
+            val minute = m.groupValues[2].takeIf { it.isNotEmpty() }?.toInt() ?: 0
+            if (hour !in 1..12 || minute > 59) throw Hint(CaptureWords.TIME_HINT)
+            Clock(hour % 12 + if (m.groupValues[3].equals("p", true)) 12 else 0, minute, true)
+          }
+          ?: work.take(timeColon)?.let { m ->
+            val hour = m.groupValues[1].toInt()
+            val minute = m.groupValues[2].toInt()
+            if (hour > 23 || minute > 59) throw Hint(CaptureWords.TIME_HINT)
+            Clock(hour, minute, exact = hour == 0 || hour > 12 || m.groupValues[1].startsWith("0"))
+          }
+          ?: work.take(timeAt)?.let { m ->
+            val hour = m.groupValues[1].toInt()
+            if (hour > 23) throw Hint(CaptureWords.TIME_HINT)
+            Clock(hour, 0, exact = hour == 0 || hour > 12)
+          }
+      work.take(period)?.let { m -> evening = m.groupValues[1].lowercase() != "morning" }
+    }
+
+    if (date != null && work.take(dueWord) != null) deadline = true
+
+    val title = tidy(work.text, wantsReminder).ifEmpty { head.trim() }.let(::capitalize)
+    val exam = examWord.containsMatchIn(title)
+
+    // Which day and time it is, now that everything's been read.
+    var time: LocalTime? = null
+    val firstClock = clock
+    val firstRecurrence = recurrence
+    if (firstRecurrence != null) {
+      // "daily at 8" is 8 in the morning every day, even once today's has gone.
+      time = firstClock?.let { sensible(it, evening) }
+      // A monthly repeat keeps the day it starts from, so the 31st stays the 31st after a short month.
+      val repeat =
+        if (firstRecurrence.unit == RecurrenceUnit.Month && anchorDay == null) {
+          Recurrence.startingOn(RecurrenceUnit.Month, firstRecurrence.interval, date ?: today)
+        } else {
+          firstRecurrence
+        }
+      recurrence = repeat
+      date = firstDate(repeat, anchorWeekday, anchorDay, date, time, now)
+    } else if (firstClock != null) {
+      val given = date
+      if (given != null) {
+        val at = resolveOn(firstClock, evening, given, now) ?: sensible(firstClock, evening)
+        time = at
+        // Midnight at night is the one that ends that day: "at 12 tonight" is the start of tomorrow.
+        if (evening == true && at == MIDNIGHT) date = given.plusDays(1)
+      } else {
+        // A time with no day is the next time it comes round: today, or tomorrow once it has passed.
+        val todayAt = resolveOn(firstClock, evening, today, now)
+        if (todayAt != null && LocalDateTime(today, todayAt).isAfter(now)) {
+          date = today
+          time = todayAt
+        } else {
+          val tomorrow = today.plusDays(1)
+          date = tomorrow
+          time = resolveOn(firstClock, evening, tomorrow, now) ?: sensible(firstClock, evening)
+        }
+      }
+    }
+
+    val kind =
+      when {
+        recurrence != null -> ItemKind.Reminder
+        deadline && date != null -> ItemKind.Deadline
+        exam && date != null && !wantsReminder -> ItemKind.Exam
+        wantsReminder && (date != null || repeatMinutes != null) -> ItemKind.Reminder
+        time != null -> ItemKind.Reminder
+        else -> ItemKind.Task
+      }
+    return Capture(kind, title, null, date, time, recurrence, repeatMinutes)
+  }
+
+  private val MIDNIGHT = LocalTime(0, 0)
+
+  /**
+   * The time a bare hour means on [day]: "at 4" is 4 in the afternoon, "at 9" is 9 in the morning unless that's gone
+   * today and 9 in the evening isn't. Returns null when no sensible reading is still ahead on a [day] that's today.
+   */
+  private fun resolveOn(clock: Clock, evening: Boolean?, day: LocalDate, now: LocalDateTime): LocalTime? {
+    val choices = readings(clock, evening)
+    if (day != now.date) return choices.first()
+    return choices.firstOrNull { LocalDateTime(day, it).isAfter(now) }
+  }
+
+  /** The first reading, for a day that's already gone or has none left. */
+  private fun sensible(clock: Clock, evening: Boolean?): LocalTime = readings(clock, evening).first()
+
+  /** The readings of an hour, earliest first: morning ones from 8 to noon, and evening ones up to 10 at night. */
+  private fun readings(clock: Clock, evening: Boolean?): List<LocalTime> {
+    val (hour, minute, exact) = clock
+    if (exact) return listOf(LocalTime(hour, minute))
+    val morning = if (hour in 8..12) LocalTime(hour, minute) else null
+    val afternoon = if (hour in 1..10) LocalTime(hour + 12, minute) else null
+    return when (evening) {
+      true -> listOf(LocalTime(if (hour == 12) 0 else hour + 12, minute))
+      false -> listOf(LocalTime(hour % 12, minute))
+      null -> listOfNotNull(morning, afternoon).ifEmpty { listOf(LocalTime(hour % 24, minute)) }
+    }
+  }
+
+  /** A repeat's first date: the next one to come, which is today when today's is still ahead. */
+  private fun firstDate(
+    recurrence: Recurrence,
+    weekday: DayOfWeek?,
+    dayOfMonth: Int?,
+    given: LocalDate?,
+    time: LocalTime?,
+    now: LocalDateTime,
+  ): LocalDate {
+    val today = now.date
+    val todayCounts = ReminderPlan.dueMoment(today, time).isAfter(now)
+    return when {
+      given != null -> given
+      weekday != null -> {
+        val ahead = (weekday.isoDayNumber - today.dayOfWeek.isoDayNumber + 7) % 7
+        if (ahead == 0 && !todayCounts) today.plusDays(7) else today.plusDays(ahead.toLong())
+      }
+      dayOfMonth != null -> {
+        val thisMonth = today.yearMonth.let { it.atDay(minOf(dayOfMonth, it.lengthOfMonth())) }
+        if (thisMonth.isAfter(today) || (thisMonth == today && todayCounts)) thisMonth
+        else today.yearMonth.plusMonths(1).let { it.atDay(minOf(dayOfMonth, it.lengthOfMonth())) }
+      }
+      todayCounts -> today
+      else -> recurrence.next(today, today)
+    }
+  }
+
+  /** Weekday names mean the next one, and today's own name means today, as on the PC. "next friday" on a Friday is a week on. */
+  private fun nextWeekday(day: DayOfWeek, next: Boolean, today: LocalDate): LocalDate {
+    val ahead = (day.isoDayNumber - today.dayOfWeek.isoDayNumber + 7) % 7
+    return today.plusDays(if (next && ahead == 0) 7L else ahead.toLong())
+  }
+
+  private fun makeDate(year: Int?, month: Int, day: Int, today: LocalDate): LocalDate {
+    val chosen = year ?: today.year
+    if (month !in 1..12 || day < 1 || chosen < 1) throw Hint(CaptureWords.DATE_HINT)
+    if (day > YearMonth(chosen, month).lengthOfMonth()) throw Hint(CaptureWords.DATE_HINT)
+    val date = LocalDate(chosen, month, day)
+    return if (year == null && date.isBefore(today.minusDays(PAST_DAYS_BEFORE_NEXT_YEAR))) date.plusYears(1) else date
+  }
+
+  private fun tidy(text: String, wantsReminder: Boolean): String {
+    var title = text.replace(spaces, " ").replace(" ,", ",").trim()
+    var before: String
+    do {
+      before = title
+      title = title.trim().trim(',', ';', ':', '-').trim()
+      title = trailingFiller.replace(title, "")
+      if (wantsReminder || title.startsWith("and ", ignoreCase = true)) title = leadingFiller.replace(title, "")
+    } while (title != before)
+    return title
+  }
+
+  private fun capitalize(title: String): String =
+    if (title.length > 1 && title[0].isLowerCase() && !title[1].isUpperCase()) title[0].uppercaseChar() + title.substring(1) else title
+
+  private fun unitOf(word: String): RecurrenceUnit =
+    when (word.lowercase()) {
+      "week", "weekly" -> RecurrenceUnit.Week
+      "month", "monthly" -> RecurrenceUnit.Month
+      else -> RecurrenceUnit.Day
+    }
+
+  private fun weekdayOf(word: String): DayOfWeek = weekdays.getValue(word.lowercase().take(3))
+
+  private fun monthOf(word: String): Int = monthNumbers.getValue(word.lowercase().take(3))
+
+  private fun numberOf(word: String): Int =
+    word.toIntOrNull()
+      ?: when (word.lowercase()) {
+        "a", "an", "one" -> 1
+        "two" -> 2
+        "three" -> 3
+        "four" -> 4
+        "five" -> 5
+        "six" -> 6
+        "seven" -> 7
+        "eight" -> 8
+        "nine" -> 9
+        "ten" -> 10
+        "eleven" -> 11
+        else -> 12
+      }
+}
