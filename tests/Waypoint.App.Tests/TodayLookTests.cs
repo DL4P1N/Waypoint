@@ -8,7 +8,7 @@ using Waypoint.Core.Data;
 
 namespace Waypoint.App.Tests;
 
-/// <summary>To do as docs/look.md describes it: marked rows, groups in panels, and the figures under "Up next".</summary>
+/// <summary>To do as docs/look.md describes it: marked rows, groups in panels, and only tasks.</summary>
 public sealed class TodayLookTests
 {
     private static DateOnly InDays(int days) => DateOnly.FromDateTime(DateTime.Now).AddDays(days);
@@ -94,18 +94,19 @@ public sealed class TodayLookTests
     });
 
     [Fact]
-    public void Up_next_is_a_Light_title_over_figures_and_a_figure_with_no_data_is_left_out() => Ui.Run(ui =>
+    public void To_do_is_a_Light_title_over_its_tasks_with_no_figures_money_or_bedtime() => Ui.Run(ui =>
     {
         ui.Database.AddByHand(new HandAddedItem(ItemKind.Task, "Water the plants", InDays(0)), DateTime.Now);
         var view = Make(ui);
 
         var title = UiTest.Named<TextBlock>(view, "PageTitle");
-        Assert.Equal("Up next", title.Text);
+        Assert.Equal("To do", title.Text);
         Assert.Equal(FontWeights.Light, title.FontWeight);
-        Assert.Equal(Visibility.Visible, UiTest.Named<Border>(view, "Figures").Visibility);
 
-        // No budget, no timed item and no bedtime schedule here, so only the count shows.
-        var figures = UiTest.Named<ItemsControl>(view, "FigureCells").Items.Cast<UpNextFigure>().ToList();
-        Assert.Equal([new UpNextFigure("1", "", "left today")], figures);
+        // The figures, the money line and tonight's card moved to Home.
+        foreach (var gone in new[] { "Figures", "FigureCells", "SafeLine", "TonightCard" })
+        {
+            Assert.Null(view.FindName(gone));
+        }
     });
 }

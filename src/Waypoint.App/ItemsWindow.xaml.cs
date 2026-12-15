@@ -171,6 +171,19 @@ public partial class ItemsWindow : Window
         };
         MoneyPage.Work = PageWork.Local;
         MoneyPage.Connect(budget, importCsv);
+        HomePage.Work = PageWork.Local;
+        HomePage.Connect(toDo, budget, lists, notes);
+        HomePage.Sessions = _sessions;
+        HomePage.Reply = ShowReply;
+        HomePage.Changed += OnDataChanged;
+        HomePage.Go += OnHomeLink;
+        HomePage.NoteChosen += id =>
+        {
+            ShowPage(Page.Notes);
+            NotesPage.ShowNote(id);
+        };
+        HomePage.SaveSpotRequested += () => TodayPage.OpenSaveSpot();
+        _budget = budget;
         HistoryPage.Work = PageWork.Local;
         HistoryPage.Connect(history, () => TodayPage.Work.Show(() => TodayPage.Refresh(_tonight)));
         FindPage.Connect(new FindSources(toDo, lists, notes, history, budget));
@@ -194,6 +207,7 @@ public partial class ItemsWindow : Window
 
     private enum Page
     {
+        Home,
         ToDo,
         Notes,
         Budget,
@@ -211,12 +225,14 @@ public partial class ItemsWindow : Window
     public void ConnectSettings(ISettingsData settings, BedtimeSchedule? bedtime, BedtimeSettings fileBedtime, Func<IReadOnlyList<ConnectionStatus>> connections)
     {
         TodayPage.Bedtime = bedtime;
+        HomePage.Bedtime = bedtime;
         TodayPage.Corrections = settings;
         if (_localSessions)
         {
             // Tonight's card checks steps against the running schedule.
             _sessions = new LocalSessionData(_database, bedtime);
             TodayPage.Sessions = _sessions;
+            HomePage.Sessions = _sessions;
         }
 
         SettingsPage.Connect(settings, _database, bedtime, fileBedtime, connections, () => DataChanged?.Invoke());
@@ -329,13 +345,16 @@ public partial class ItemsWindow : Window
         "Today" => Page.ToDo,
         "Money" => Page.Budget,
         OldListsPage => Page.Notes,
-        var saved => Enum.TryParse<Page>(saved, out var page) ? page : Page.ToDo,
+        null => Page.Home,
+        var saved => Enum.TryParse<Page>(saved, out var page) ? page : Page.Home,
     };
 
     private void ShowPage(Page page)
     {
         SaveDrafts();
+        var moved = page != _page || FindPage.IsVisible || !CurrentPage.IsVisible;
         _page = page;
+        HomePage.Visibility = PageVisibility(Page.Home);
         TodayPage.Visibility = PageVisibility(Page.ToDo);
         NotesPage.Visibility = PageVisibility(Page.Notes);
         MoneyPage.Visibility = PageVisibility(Page.Budget);
@@ -354,6 +373,59 @@ public partial class ItemsWindow : Window
 
         Visibility PageVisibility(Page shown) => shown == page ? Visibility.Visible : Visibility.Collapsed;
         FitAsk();
+        FollowMenu();
+        if (moved && IsVisible)
+        {
+            Motion.PageIn(CurrentPage);
+        }
+    }
+
+    /// <summary>The picked page's bar slides to its row once the rows are laid out.</summary>
+    private void FollowMenu() => Dispatcher.BeginInvoke(() =>
+        SideMark.Follow(MenuMark, MenuMarkShift, Menu.SelectedIndex < 0 ? null : Menu.ItemContainerGenerator.ContainerFromIndex(Menu.SelectedIndex) as FrameworkElement, Menu),
+        System.Windows.Threading.DispatcherPriority.Loaded);
+
+    private void OnMenuResized(object sender, SizeChangedEventArgs e) => FollowMenu();
+
+    private readonly IBudgetData _budget;
+
+    /// <summary>Budget's dot in the side list: a payment waiting for an answer. Read with each refresh, whatever the page.</summary>
+    private void ShowBudgetAlert()
+    {
+        var waiting = _askWork.Peek(() => _budget.GetPaymentsToSortOut().Count);
+        SideEntry.SetAlert(BudgetEntry, waiting > 0);
+        AutomationProperties.SetName(BudgetEntry, waiting > 0 ? $"Budget, {(waiting == 1 ? "a payment" : $"{waiting} payments")} to sort out" : "Budget");
+    }
+
+    /// <summary>Where a Home panel's link goes.</summary>
+    private void OnHomeLink(HomeLink link)
+    {
+        switch (link)
+        {
+            case HomeLink.ToDo:
+                ShowPage(Page.ToDo);
+                break;
+            case HomeLink.Waiting:
+                ShowPage(Page.ToDo);
+                TodayPage.ShowWaiting();
+                break;
+            case HomeLink.Bedtime:
+                ShowPage(Page.Settings);
+                SettingsPage.ShowSection("bedtime");
+                break;
+            case HomeLink.Notes:
+                ShowPage(Page.Notes);
+                break;
+            case HomeLink.Budget:
+                ShowPage(Page.Budget);
+                break;
+            case HomeLink.Shopping:
+                ShowPage(Page.Notes);
+                NotesPage.OpenList(WaypointDatabase.ShoppingList);
+                break;
+        }
+
+        _database.SetPreference(PageKey, _page.ToString());
     }
 
     /// <summary>The one rule for Ask's width, kept up as the window resizes, the page changes, or To do switches view.</summary>
@@ -476,8 +548,12 @@ public partial class ItemsWindow : Window
             return;
         }
 
+        ShowBudgetAlert();
         switch (_page)
         {
+            case Page.Home:
+                HomePage.Work.Show(() => HomePage.Refresh(_tonight));
+                break;
             case Page.ToDo:
                 TodayPage.Work.Show(() => TodayPage.Refresh(_tonight));
                 break;
@@ -538,12 +614,19 @@ public partial class ItemsWindow : Window
         _choosingPage = true;
         Menu.SelectedIndex = -1;
         _choosingPage = false;
-        foreach (var page in new FrameworkElement[] { TodayPage, NotesPage, MoneyPage, HistoryPage, SettingsPage })
+        foreach (var page in new FrameworkElement[] { HomePage, TodayPage, NotesPage, MoneyPage, HistoryPage, SettingsPage })
         {
             page.Visibility = Visibility.Collapsed;
         }
 
+        var opening = !FindPage.IsVisible;
         FindPage.Visibility = Visibility.Visible;
+        FollowMenu();
+        if (opening)
+        {
+            Motion.PageIn(FindPage);
+        }
+
         FindPage.Search();
         FindPage.FocusSearch();
     }
@@ -610,7 +693,7 @@ public partial class ItemsWindow : Window
         }
     }
 
-    /// <summary>Ctrl+N adds the page's usual kind (a task, an expense, or a note), Ctrl+F is its search, Ctrl+K finds anywhere, and Ctrl+1 to Ctrl+5 pick a page.</summary>
+    /// <summary>Ctrl+N adds the page's usual kind (a task, an expense, or a note), Ctrl+F is its search, Ctrl+K finds anywhere, and Ctrl+1 to Ctrl+6 pick a page.</summary>
     private void OnShortcutKey(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers == ModifierKeys.Control && HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key))
@@ -657,6 +740,13 @@ public partial class ItemsWindow : Window
             if (FindPage.IsVisible)
             {
                 CloseFind(restoreFocus: false);
+            }
+
+            if (_page == Page.Home)
+            {
+                // Home has nothing to add to itself, so Ctrl+N adds a task on To do.
+                ShowPage(Page.ToDo);
+                _database.SetPreference(PageKey, _page.ToString());
             }
 
             if (_page == Page.ToDo)
@@ -711,6 +801,7 @@ public partial class ItemsWindow : Window
 
     private FrameworkElement CurrentPage => _page switch
     {
+        Page.Home => HomePage,
         Page.ToDo => TodayPage,
         Page.Notes => NotesPage,
         Page.Budget => MoneyPage,

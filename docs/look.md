@@ -41,22 +41,37 @@ Each group, such as a day on To do, has its heading above it: 15 px, sentence ca
 one flat Surface panel (`GroupPanel`) with a 1 px Rule border and a Rule divider between rows. Lists put their entries
 in the same kind of panel.
 
-## To do
+## Home
 
-The page opens with a Light "Up next" title, then a strip of figures (`FigureStrip`): Surface cells with a 1 px Rule
-between them, a big Light number with a small unit after it, and a SecondaryText label under it. The figures are:
+Home is the page that opens first, and the first in the PC's side list. It has a Light greeting, one line on the day
+("2 left today · nothing overdue · $57.37 safe to spend today"), the strip of figures (`FigureStrip`), then short panels,
+each a heading with a link to its own page and a `GroupPanel` under it: Up next and Waiting on, Tonight and the latest
+note, Money and Shopping. On the PC they sit in three columns in a normal window, and two or one in a narrow one. The
+figures are:
 
 - how many are **left today**
 - the **next** timed thing today, as its time and "next: \<title\>"
 - money **left this week**, across the weekly budget categories
 - **bedtime** tonight
 
-A figure with nothing behind it, such as money with no weekly category, is left out rather than guessed. The strip is
-hidden in the week view, which needs the height.
+A figure or panel with nothing behind it, such as money with no budget, is left out rather than guessed. During the
+wind-down, Tonight holds tonight's steps and the bedtime buttons. The words come from `HomeSummary` in Waypoint.Core.
+
+## To do
+
+To do is only tasks: a Light "To do" title, what to start next, and the days' groups. The figures, the money line and
+tonight's card are on Home.
 
 On the PC, To do keeps one column of groups. The filter column is on its left and Ask, which is also where things are
 typed in, is on its right, so the page itself is about 590 px wide in the usual window, and its rows are held to a
 readable width.
+
+## Side list
+
+The PC keeps its side list: Home, To do, Notes, Budget, History and Settings, then Find. Each has a line icon (the
+phones' drawings: 1.5 px strokes with square ends on a 24 px square, `Icon*` in App.xaml) in the text colour. The
+picked page is white and SemiBold on a Surface fill, with a 3 px accent bar that slides from page to page. Budget gets
+a small round red (`Urgent`) dot just after its name while a payment waits for an answer.
 
 ## Type
 
@@ -76,6 +91,26 @@ No capitals for headings, and no italics for emphasis.
 - Boxes to type in are Surface with a 1 px InputBorder frame, about 44 px tall.
 - Targets are 44 px where there's room. Page actions are 36 px.
 - Whatever has keyboard focus gets a 2 px white outline, in every theme.
+
+## Motion
+
+The same rules hold on the PC and both phones.
+
+- **Calm and short.** Everything moves in 120 to 250 ms and eases out (quintic, or cubic where that's what's to hand):
+  fast at the start and settling gently. Nothing bounces, overshoots, or loops.
+- **Hover and press:** fills fade in over 120 ms and out over 200 ms. A press darkens the fill a touch.
+- **Pages:** a page coming in fades up and slides about 10 px in from the right, over 240 ms. The side list's bar
+  slides to the picked page over 180 ms.
+- **Rows:** a new row fades in and settles 6 px into place, and a row done (with Hide done on) or deleted fades and
+  folds up over 180 ms before the rows under it close the gap. A big change, such as a new filter, just redraws.
+- **Cards, bars and sections:** they fade and lift a few pixels in as they appear. A section's chevron turns as it
+  opens. Windows and menus fade up from 98% size over 180 ms. A red dot fades in.
+- **Reduce motion:** when the system asks for less motion (Windows' "Animation effects" off, Android's "Remove
+  animations", iOS's "Reduce Motion"), nothing moves and every change lands at once. On the PC that's
+  `SystemParameters.ClientAreaAnimation`, read each time, and `Motion.Off` (or `WAYPOINT_REDUCE_MOTION=1`), which the
+  UI tests set. Each movement ends exactly where the page would be without it.
+
+The PC's values and helpers are in `src/Waypoint.App/Motion.cs`.
 
 ## Contrast
 

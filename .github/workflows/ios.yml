@@ -342,6 +342,37 @@ jobs:
           cp notes.txt screenshots/
       # --- Notes screenshots (end) ---
 
+      # --- Week screenshots (start) ---
+      # Week with a made-up college calendar, regular schedule and Personal filter for this week (WeekDemo, put into the
+      # database the launches above left, so To do's made-up items show on it too). Then the calendar rows are checked
+      # in the database.
+      - name: "Week: take a screenshot of this week"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" -waypointWeekDemo -waypointPage Week
+          sleep 15
+          xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+          if ! grep -q "$BUNDLE_ID" running.txt; then
+            echo "::error::Waypoint isn't running after launching with: -waypointWeekDemo -waypointPage Week"
+            exit 1
+          fi
+          xcrun simctl io booted screenshot "screenshots/week-1-this-week.png"
+          xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+          sleep 2
+          ls -l screenshots
+
+          DB="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)/Documents/waypoint.db"
+          sqlite3 "$DB" "SELECT c.name, o.title, o.type, o.date FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id ORDER BY o.date, o.start_at" | tee week.txt
+          sqlite3 "$DB" "SELECT name, type, days, start_time, end_time FROM regular_schedule ORDER BY id" | tee -a week.txt
+          grep -q "Made-up college|CHEM 110 Lecture|Class" week.txt
+          grep -q "shift|Shift|Tuesday,Thursday,Saturday|17:00|21:00" week.txt
+          cp week.txt screenshots/
+      # --- Week screenshots (end) ---
+
       # --- Waiting on, History and Find screenshots (start) ---
       # A few made-up waits and finished things (-waypointMoreDemo, into the database the launches above left), then
       # Waiting on, History, and Find with words typed that turn up To do, Notes and History rows.

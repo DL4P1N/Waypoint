@@ -110,6 +110,9 @@ internal static class Ui
                 }
 
                 Foreground.Watch();
+
+                // Every change lands at once, so a test reads the end of a fade, never the middle of one.
+                Motion.Off = true;
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.Resources = AppResources();
                 app.DispatcherUnhandledException += (_, e) =>
@@ -175,7 +178,7 @@ internal static class Ui
         var path = Path.Combine(AppContext.BaseDirectory, "AppResources", "App.xaml");
         var xaml = File.ReadAllText(path);
         var inner = Regex.Match(xaml, @"<Application\.Resources>(?<body>.*)</Application\.Resources>", RegexOptions.Singleline).Groups["body"].Value;
-        var wrapped = "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">" + inner + "</ResourceDictionary>";
+        var wrapped = "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:local=\"clr-namespace:Waypoint.App;assembly=Waypoint\">" + inner + "</ResourceDictionary>";
         var resources = (ResourceDictionary)XamlReader.Parse(wrapped);
 
         // Menus still open and fill their items, but draw nothing, so no popup appears over the user's screen.

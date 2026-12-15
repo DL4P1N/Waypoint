@@ -17,6 +17,123 @@
         Closing="OnClosing"
         SizeChanged="OnSizeChanged"
         PreviewKeyDown="OnShortcutKey">
+    <Window.Resources>
+        <!-- A page in the side list: its line icon, its name, and a red dot after the name when it needs a look. The
+             picked page's bar is drawn once, beside the list, so it can slide (MenuMark). -->
+        <Style x:Key="SideRow" TargetType="ListBoxItem" BasedOn="{StaticResource PickRow}">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid Margin="0,0,0,2" Background="Transparent">
+                            <Border x:Name="Hover" Background="{DynamicResource SurfaceHover}" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Picked" Background="{DynamicResource Surface}" Opacity="0" IsHitTestVisible="False" />
+                            <StackPanel Margin="14,8,6,8" Orientation="Horizontal">
+                                <Viewbox Width="20" Height="20" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource IconPath}" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                                </Viewbox>
+                                <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" />
+                                <Ellipse x:Name="Alert"
+                                         Width="8"
+                                         Height="8"
+                                         Margin="6,1,0,0"
+                                         VerticalAlignment="Center"
+                                         Fill="{DynamicResource Urgent}"
+                                         Visibility="Collapsed" />
+                            </StackPanel>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Picked" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Picked" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="local:SideEntry.Alert" Value="True">
+                                <Setter TargetName="Alert" Property="Visibility" Value="Visible" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Alert" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.24" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Find, under the pages: a row like theirs that runs something rather than staying picked. -->
+        <Style x:Key="SideAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Border x:Name="Hover" Background="{DynamicResource SurfaceHover}" Opacity="0" IsHitTestVisible="False" />
+                            <StackPanel Margin="17,8,6,8" Orientation="Horizontal">
+                                <Viewbox Width="20" Height="20" VerticalAlignment="Top" Margin="0,1,0,0">
+                                    <Path Style="{StaticResource IconPath}" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                                </Viewbox>
+                                <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="64"
                       ResizeBorderThickness="6"
@@ -109,7 +226,7 @@
             </Grid>
         </Border>
 
-        <Border x:Name="StatusBar"
+        <Border x:Name="StatusBar" local:Motion.FadeOnShow="True"
                 DockPanel.Dock="Top"
                 Padding="28,8"
                 Background="{StaticResource Surface}"
@@ -133,38 +250,55 @@
 
             <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0">
                 <StackPanel>
-                    <ListBox x:Name="Menu"
-                             Margin="8,18,8,0"
-                             Style="{StaticResource PlainList}"
-                             ItemContainerStyle="{StaticResource PickRow}"
-                             AutomationProperties.Name="Pages"
-                             SelectionChanged="OnPageChosen">
-                        <ListBoxItem Content="To do" ToolTip="To do (Ctrl+1)" AutomationProperties.AcceleratorKey="Ctrl+1" />
-                        <ListBoxItem Content="Notes" ToolTip="Notes and lists (Ctrl+2)" AutomationProperties.AcceleratorKey="Ctrl+2" />
-                        <ListBoxItem Content="Budget" ToolTip="Budget (Ctrl+3)" AutomationProperties.AcceleratorKey="Ctrl+3" />
-                        <ListBoxItem Content="History" ToolTip="History (Ctrl+4)" AutomationProperties.AcceleratorKey="Ctrl+4" />
-                        <ListBoxItem Content="Settings" ToolTip="Settings (Ctrl+5)" AutomationProperties.AcceleratorKey="Ctrl+5" />
-                    </ListBox>
+                    <Grid>
+                        <ListBox x:Name="Menu"
+                                 Margin="8,18,8,0"
+                                 Style="{StaticResource PlainList}"
+                                 ItemContainerStyle="{StaticResource SideRow}"
+                                 AutomationProperties.Name="Pages"
+                                 SelectionChanged="OnPageChosen"
+                                 SizeChanged="OnMenuResized">
+                            <ListBoxItem Content="Home" Tag="{StaticResource IconHome}" ToolTip="Home (Ctrl+1)" AutomationProperties.AcceleratorKey="Ctrl+1" />
+                            <ListBoxItem Content="To do" Tag="{StaticResource IconToDo}" ToolTip="To do (Ctrl+2)" AutomationProperties.AcceleratorKey="Ctrl+2" />
+                            <ListBoxItem Content="Notes" Tag="{StaticResource IconNotes}" ToolTip="Notes and lists (Ctrl+3)" AutomationProperties.AcceleratorKey="Ctrl+3" />
+                            <ListBoxItem x:Name="BudgetEntry" Content="Budget" Tag="{StaticResource IconBudget}" ToolTip="Budget (Ctrl+4)" AutomationProperties.AcceleratorKey="Ctrl+4" />
+                            <ListBoxItem Content="History" Tag="{StaticResource IconHistory}" ToolTip="History (Ctrl+5)" AutomationProperties.AcceleratorKey="Ctrl+5" />
+                            <ListBoxItem Content="Settings" Tag="{StaticResource IconSettings}" ToolTip="Settings (Ctrl+6)" AutomationProperties.AcceleratorKey="Ctrl+6" />
+                        </ListBox>
+                        <!-- The picked page's bar. It slides from page to page rather than jumping. -->
+                        <Rectangle x:Name="MenuMark"
+                                   Width="3"
+                                   Margin="8,18,0,0"
+                                   HorizontalAlignment="Left"
+                                   VerticalAlignment="Top"
+                                   Fill="{DynamicResource Accent}"
+                                   Opacity="0"
+                                   IsHitTestVisible="False">
+                            <Rectangle.RenderTransform>
+                                <TranslateTransform x:Name="MenuMarkShift" />
+                            </Rectangle.RenderTransform>
+                        </Rectangle>
+                    </Grid>
                     <!-- Find anywhere searches every page at once. Ctrl+K opens it from anywhere in the window. -->
                     <Button x:Name="FindButton"
                             Margin="8,10,8,0"
-                            Padding="11,6"
-                            HorizontalContentAlignment="Left"
-                            Style="{StaticResource PageAction}"
+                            Style="{StaticResource SideAction}"
+                            Tag="{StaticResource IconFind}"
                             ToolTip="Search every page at once (Ctrl+K)"
                             AutomationProperties.Name="Find anywhere"
                             AutomationProperties.AcceleratorKey="Ctrl+K"
                             Click="OnFindClicked">
                         <StackPanel>
-                            <TextBlock Text="Find anywhere" />
-                            <TextBlock FontSize="12" Text="Ctrl+K" Foreground="{DynamicResource SecondaryText}" />
+                            <TextBlock Text="Find" />
+                            <TextBlock FontSize="12" Text="Ctrl+K" Foreground="{DynamicResource QuietText}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </Border>
 
             <Grid Grid.Column="1">
-                <local:TodayView x:Name="TodayPage" />
+                <local:HomeView x:Name="HomePage" />
+                <local:TodayView x:Name="TodayPage" Visibility="Collapsed" />
                 <local:NotesView x:Name="NotesPage" Visibility="Collapsed" />
                 <local:BudgetView x:Name="MoneyPage" Visibility="Collapsed" />
                 <local:HistoryView x:Name="HistoryPage" Visibility="Collapsed" />
@@ -196,7 +330,7 @@
                         <TextBlock Style="{StaticResource ColumnTitle}" Text="Ask" />
                     </DockPanel>
 
-                    <Border x:Name="PayCard"
+                    <Border x:Name="PayCard" local:Motion.FadeOnShow="True"
                             DockPanel.Dock="Top"
                             Margin="24,0,24,14"
                             Padding="14,11"
@@ -217,7 +351,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border x:Name="SessionCard"
+                    <Border x:Name="SessionCard" local:Motion.FadeOnShow="True"
                             DockPanel.Dock="Top"
                             Margin="24,0,24,14"
                             Padding="14,11"
@@ -248,7 +382,7 @@
                     </Border>
 
                     <!-- Something put off with "after this", brought back once when Ask or To do opens, or after Did it. -->
-                    <Border x:Name="AfterThisCard"
+                    <Border x:Name="AfterThisCard" local:Motion.FadeOnShow="True"
                             DockPanel.Dock="Top"
                             Margin="24,0,24,14"
                             Padding="14,11"
@@ -324,7 +458,7 @@
 
                     <!-- Messages typed here that are waiting, said once, here, rather than across every page. The detail
                          of a failure goes to errors.log. -->
-                    <Border x:Name="SortNotice"
+                    <Border x:Name="SortNotice" local:Motion.FadeOnShow="True"
                             DockPanel.Dock="Bottom"
                             Margin="24,8,24,0"
                             Padding="12,8,4,8"

@@ -20,6 +20,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 import kotlinx.datetime.minus
+import io.github.dl4p1n.waypoint.week.WeekDemo
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.datetime.LocalDateTime
@@ -46,6 +47,8 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  * - `-waypointMoreDemo`: put in a few made-up items for Waiting on and History (two waits, one due today, and three
  *   things finished today), into whatever database is there.
  * - `-waypointFind <words>`: on Find, type these words into the box.
+ * - `-waypointWeekDemo`: put in a made-up calendar, regular schedule and Personal filter for this week (WeekDemo),
+ *   into whatever database is there, so Week has classes, a shift, markers and free time to show.
  */
 data class LaunchOptions(
   val demo: Boolean = false,
@@ -59,6 +62,7 @@ data class LaunchOptions(
   val note: String? = null,
   val moreDemo: Boolean = false,
   val find: String? = null,
+  val weekDemo: Boolean = false,
 ) {
   /** The page to open on: the one asked for, or Home. */
   val startPage: Page get() = page?.let(Page::named) ?: Page.Home
@@ -76,6 +80,7 @@ data class LaunchOptions(
     const val NOTE = "-waypointNote"
     const val MORE_DEMO = "-waypointMoreDemo"
     const val FIND = "-waypointFind"
+    const val WEEK_DEMO = "-waypointWeekDemo"
 
     fun read(arguments: List<String>): LaunchOptions =
       LaunchOptions(
@@ -90,6 +95,7 @@ data class LaunchOptions(
         note = arguments.valueOf(NOTE),
         moreDemo = MORE_DEMO in arguments,
         find = arguments.valueOf(FIND),
+        weekDemo = WEEK_DEMO in arguments,
       )
 
     /** The argument after [name], when there is one and it isn't blank. */
@@ -148,4 +154,9 @@ suspend fun LaunchOptions.applyTo(db: WaypointDatabase, todo: TodoStore, waiting
 /** Types the words a test launch asked Find to look for. */
 fun LaunchOptions.applyTo(find: FindModel) {
   this.find?.let(find::type)
+}
+
+/** Puts in the made-up week a test launch asked for. */
+suspend fun LaunchOptions.applyTo(db: WaypointDatabase) {
+  if (weekDemo) WeekDemo.putIn(db, localNow().date, TimeZone.currentSystemDefault())
 }

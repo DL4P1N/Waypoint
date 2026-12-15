@@ -210,29 +210,29 @@ fun SquareButton(onClick: () -> Unit, icon: Int, description: String, modifier: 
 }
 
 /**
- * The top of To do, Lists and Notes, as in the mockup: a square button (☰ for the page list, or ← back), the page's
- * name or where Back goes, and [end] at the right (the date, a small button, ⋯).
+ * The top of Home, To do, Lists and Notes, as in the mockup: an optional square button (← back on a screen opened
+ * over a page), the page's name or where Back goes, and [end] at the right (the date, a small button, ⋯).
  */
 @Composable
 fun TopBarRow(
   name: String,
   modifier: Modifier = Modifier,
   quietName: Boolean = false,
-  button: @Composable () -> Unit,
+  button: (@Composable () -> Unit)? = null,
   end: @Composable RowScope.() -> Unit = {},
 ) {
   Row(
     modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = PageMargins.Start, end = PageMargins.End, top = 6.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    button()
+    button?.invoke()
     Text(
       name,
       style = MaterialTheme.typography.titleSmall,
       color = if (quietName) WaypointTheme.colors.quiet else WaypointTheme.colors.text,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.padding(start = 10.dp).weight(1f),
+      modifier = Modifier.padding(start = if (button != null) 10.dp else 0.dp).weight(1f),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = end)
   }

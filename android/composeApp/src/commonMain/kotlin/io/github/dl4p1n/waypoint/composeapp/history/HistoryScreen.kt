@@ -35,15 +35,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.ActionMenu
 import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
+import io.github.dl4p1n.waypoint.composeapp.ui.MenuOption
 import io.github.dl4p1n.waypoint.composeapp.ui.ChoiceChip
 import io.github.dl4p1n.waypoint.composeapp.ui.DoneBox
 import io.github.dl4p1n.waypoint.composeapp.ui.EmptyLine
 import io.github.dl4p1n.waypoint.composeapp.ui.Input
 import io.github.dl4p1n.waypoint.composeapp.ui.LinkButton
-import io.github.dl4p1n.waypoint.composeapp.ui.MenuLine
-import io.github.dl4p1n.waypoint.composeapp.ui.MenuRule
-import io.github.dl4p1n.waypoint.composeapp.ui.MenuSheet
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTitle
@@ -95,25 +94,31 @@ fun HistoryScreen(model: HistoryModel, topBar: PageBar) {
       Appearing(state.bar) { bar -> UndoBar(bar.text, showUndo = bar.undo != null, onUndo = model::undo, onClose = model::closeBar) }
     }
 
-    menuFor?.let { row ->
-      MenuSheet("${row.title}, ${row.details}", onClose = { menuFor = null }) {
-        for (entry in HistoryRules.menu(row)) {
-          if (entry == HistoryRules.DELETE) MenuRule()
-          MenuLine(entry) {
-            menuFor = null
-            when (entry) {
-              HistoryRules.REOPEN -> model.reopen(row)
-              HistoryRules.COPY_TITLE -> {
-                clipboard.setText(AnnotatedString(row.title))
-                model.copied(row)
+    ActionMenu(
+      menuFor,
+      onClose = { menuFor = null },
+      heading = { "${it.title}, ${it.details}" },
+      options = { row ->
+        HistoryRules.menu(row).map { entry ->
+          val delete = entry == HistoryRules.DELETE
+          MenuOption(
+            entry,
+            {
+              when (entry) {
+                HistoryRules.REOPEN -> model.reopen(row)
+                HistoryRules.COPY_TITLE -> {
+                  clipboard.setText(AnnotatedString(row.title))
+                  model.copied(row)
+                }
+                HistoryRules.DELETE -> model.delete(row)
               }
-              HistoryRules.DELETE -> model.delete(row)
-            }
-          }
+            },
+            danger = delete,
+            startsGroup = delete,
+          )
         }
-        MenuLine("Cancel") { menuFor = null }
-      }
-    }
+      },
+    )
   }
 }
 

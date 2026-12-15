@@ -18,7 +18,7 @@ using Waypoint.Core.Theme;
 namespace Waypoint.App;
 
 /// <summary>
-/// What's next, plus one line each on money and tonight. Everything else has its own page.
+/// Tasks only: the days' groups, what to start next, and the week. Money, the figures and tonight are on Home.
 /// The column filters it by class, Personal, or the user's own filters, and + adds by hand with no sorter.
 /// </summary>
 public partial class TodayView : UserControl
@@ -74,17 +74,9 @@ public partial class TodayView : UserControl
     private BedtimeStatus? _tonight;
     private bool _showingHideFinished;
 
-    /// <summary>Tonight's steps as last saved, so a box filled in from the list isn't saved again.</summary>
-    private readonly Dictionary<string, bool> _marks = new(StringComparer.Ordinal);
     /// <summary>The widest the rows get, margins included, so a big window doesn't spread a row across the screen.</summary>
     public const double RowsMaxWidth = 812;
 
-    /// <summary>The figures strip keeps to the rows' width, less the page's margins.</summary>
-    public const double FiguresMaxWidth = RowsMaxWidth - 52;
-
-    /// <summary>The To do items the figures last counted, so a new money figure can be shown without reading them again.</summary>
-    private IReadOnlyList<StoredItem> _figureItems = [];
-    private long? _leftThisWeek;
 
     private StudyOpportunity? _study;
 
@@ -429,8 +421,8 @@ public partial class TodayView : UserControl
         ShowFilters();
         ShowItems();
         ShowCalendarFollows();
-        ShowMoney();
-        ShowTonight(tonight);
+        ShowCalendarQuiet();
+        _tonight = tonight;
         FindStudy(tonight);
         ShowSuggestion();
         ShowSetup();
@@ -440,45 +432,12 @@ public partial class TodayView : UserControl
     private void OnRowsLeft(object sender, KeyboardFocusChangedEventArgs e) =>
         Dispatcher.BeginInvoke(() => Work.Show(() => ShowItems()), DispatcherPriority.Background);
 
-    /// <summary>
-    /// The money line on To do, or null when there's no budget set up or nothing is left today. A $0.00 isn't a thing
-    /// to do, so it stays on Budget, which explains it, rather than being the first thing read each morning.
-    /// </summary>
-    public static string? SafeToSpendLine(SpendSummary money) =>
-        money.SafeToSpend is { } cents && cents > 0
-            ? $"Safe to spend today: {Briefing.Money(cents)}{(money.SafeToSpendReason is { } reason ? $". {reason}" : "")}"
-            : null;
+    /// <summary>Says when the calendars have nothing in the coming week, so a quiet To do isn't mistaken for a broken one.</summary>
+    private void ShowCalendarQuiet() =>
+        CalendarQuiet.Visibility = _database.CalendarWeekIsQuiet(DateOnly.FromDateTime(DateTime.Now)) ? Visibility.Visible : Visibility.Collapsed;
 
-    private void ShowMoney()
-    {
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        var money = _database.GetSpendSummary(today);
-        var line = SafeToSpendLine(money);
-        SafeLine.Visibility = line is null ? Visibility.Collapsed : Visibility.Visible;
-        SafeLine.Content = line;
-        if (_leftThisWeek != money.LeftThisWeek)
-        {
-            _leftThisWeek = money.LeftThisWeek;
-            ShowFigures(_figureItems);
-        }
-
-        // What needs a look on Budget stays on Budget, so To do keeps to one money line.
-        CalendarQuiet.Visibility = _database.CalendarWeekIsQuiet(today) ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    /// <summary>
-    /// The strip under "Up next": left today, what's next, money left this week and bedtime. Whole To do, whatever the
-    /// filter, and a figure with nothing behind it is left out.
-    /// </summary>
-    private void ShowFigures(IReadOnlyList<StoredItem> items)
-    {
-        _figureItems = items;
-        var now = DateTime.Now;
-        var figures = UpNextFigures.For(items, now, _leftThisWeek, Bedtime?.GetPlan(now).Bedtime);
-        FigureCells.ItemsSource = figures;
-        // The week needs the height for its hours, and Waiting on isn't about today.
-        Figures.Visibility = figures.Count > 0 && !ShowingWaiting && !_weekShown ? Visibility.Visible : Visibility.Collapsed;
-    }
+    /// <summary>Opens the Waiting on entry, for Home's Waiting on link.</summary>
+    public void ShowWaiting() => Column.Select(WaitingKey);
 
     /// <summary>
     /// Plan 2.5: items that calendar reads moved along with their events get the undo bar, "Moved Paper 2 to Friday, as
@@ -515,6 +474,12 @@ public partial class TodayView : UserControl
             return;
         }
 
+        // Rows on their way out finish folding first, and then the list is read afresh.
+        if (_folding)
+        {
+            return;
+        }
+
         var today = DateOnly.FromDateTime(DateTime.Now);
         var hideFinished = HideFinished.IsChecked == true;
         var filter = SelectedFilter;
@@ -526,7 +491,6 @@ public partial class TodayView : UserControl
             .Where(item => !hideFinished || !item.Done)
             .ToList();
         ShowFinishedCount(everything, filter, search, today);
-        ShowFigures(everything);
         var items = all
             .Where(item => item.ParentRef is not null
                 || (Shows(filter, item) && PassesWaiting(item, search, today) && ToDoFilters.MatchesSearch(search, item, Placement(item), ItemGroups.StepsOf(item, all))))
@@ -540,7 +504,7 @@ public partial class TodayView : UserControl
             _rowsGate.Invalidate();
         }
 
-        PageTitle.Text = ShowingWaiting ? "Waiting on" : filter?.Name ?? "Up next";
+        PageTitle.Text = ShowingWaiting ? "Waiting on" : filter?.Name ?? "To do";
         if (_weekShown)
         {
             ShowWeek(everything, items, filter, search, signature);
@@ -553,6 +517,25 @@ public partial class TodayView : UserControl
         }
 
         var groups = ItemGroups.ByDay(items, today).Select(group => new GroupRow(group, items, _placements, WaitingFor)).ToList();
+        var rows = groups.SelectMany(group => group.ScheduledRows.Concat(group.ToDoRows)).ToList();
+        var keys = rows.SelectMany(row => row.Steps.Prepend(row)).Select(row => row.Key).ToHashSet(StringComparer.Ordinal);
+        var view = $"{today}\t{filter?.Name}\t{search}\t{hideFinished}\t{Column.SelectedKey}";
+        var sameView = view == _rowsView && _rowKeys is not null;
+        var justFolded = _folded;
+        _folded = false;
+        if (sameView && !justFolded && FoldLeaving(keys))
+        {
+            return;
+        }
+
+        // A row that wasn't there a moment ago, in the same view, fades in. A new filter or search shows at once.
+        foreach (var row in rows)
+        {
+            row.Enters = sameView && !_rowKeys!.Contains(row.Key);
+        }
+
+        _rowKeys = keys;
+        _rowsView = view;
         ShowSelection(groups);
 
         // Every row is rebuilt, so the place in the list is put back once they've been laid out.
@@ -571,6 +554,49 @@ public partial class TodayView : UserControl
             : ShowingWaiting ? "You're not waiting on anyone. Use + to add one."
             : filter is not null ? $"Nothing for {filter.Name}."
             : AllEmptyText;
+    }
+
+    /// <summary>The rows the list last showed, and the view they were in, so a rebuild can tell what came and went.</summary>
+    private HashSet<string>? _rowKeys;
+    private string? _rowsView;
+    private bool _folding;
+
+    /// <summary>Set as folded rows finish, so the rebuild that follows doesn't fold them a second time.</summary>
+    private bool _folded;
+
+    /// <summary>
+    /// Rows done (with Hide done on) or deleted fold away before the list is rebuilt, so the rows under them slide up
+    /// rather than jump. True while they fold; the list is read again once they have. A big change just redraws.
+    /// </summary>
+    private bool FoldLeaving(IReadOnlySet<string> keys)
+    {
+        if (!Motion.Enabled)
+        {
+            return false;
+        }
+
+        var leaving = _rowOrder.Where(row => !keys.Contains(row.Key)).Select(row => Shown(Groups, row)).OfType<FrameworkElement>().ToList();
+        if (leaving.Count is 0 or > 8)
+        {
+            return false;
+        }
+
+        _folding = true;
+        var left = leaving.Count;
+        foreach (var element in leaving)
+        {
+            Motion.Fold(element, () =>
+            {
+                if (--left == 0)
+                {
+                    _folding = false;
+                    _folded = true;
+                    ShowItems(force: true);
+                }
+            });
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -696,8 +722,6 @@ public partial class TodayView : UserControl
     /// <summary>Ctrl+N: a new task straight away, or a new wait while Waiting on is open. + still has every kind.</summary>
     public void AddByShortcut() => Column.AddByShortcut();
 
-    private void OnMoneyClicked(object sender, RoutedEventArgs e) => _openMoney();
-
     private static string Time(DateTime time) => time.ToString("h:mm tt", CultureInfo.CurrentCulture);
 
     /// <summary>One line on the setup card. Key is what's remembered once it's been opened.</summary>
@@ -748,6 +772,9 @@ public partial class TodayView : UserControl
         public StoredItem Item => item;
 
         public string Key { get; } = ItemRef.Format(item);
+
+        /// <summary>Just added to the list it's in, so it fades in rather than popping into place.</summary>
+        public bool Enters { get; set; }
 
         public bool IsSelected
         {

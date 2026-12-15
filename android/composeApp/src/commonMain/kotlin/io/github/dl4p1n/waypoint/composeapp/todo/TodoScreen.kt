@@ -68,9 +68,10 @@ import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import io.github.dl4p1n.waypoint.composeapp.ui.calmItem
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
-import io.github.dl4p1n.waypoint.composeapp.ui.MenuRule
-import io.github.dl4p1n.waypoint.composeapp.waiting.FollowUpLines
-import io.github.dl4p1n.waypoint.composeapp.waiting.StillWaitingSheet
+import io.github.dl4p1n.waypoint.composeapp.ui.MenuOptionLine
+import io.github.dl4p1n.waypoint.composeapp.ui.Rule
+import io.github.dl4p1n.waypoint.composeapp.waiting.followUpOptions
+import io.github.dl4p1n.waypoint.composeapp.waiting.StillWaitingMenu
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingForm
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.waiting.rememberCopyFollowUp
@@ -194,8 +195,8 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null)
       )
     }
     if (waiting != null) {
-      waitFormFor?.let { item -> WaitingForm(item, waiting, onClose = { waitFormFor = null }) }
-      stillFor?.let { wait -> StillWaitingSheet(wait, waiting, onClose = { stillFor = null }) }
+      WaitingForm(waitFormFor, waiting, onClose = { waitFormFor = null })
+      StillWaitingMenu(stillFor, waiting, onClose = { stillFor = null })
     }
   }
 }
@@ -338,7 +339,7 @@ private fun RowMenu(
       Words(item.title, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp), color = colors.secondaryText)
       MenuLine("Rename", onRename)
       waits?.invoke(onClose)
-      MenuRule()
+      Rule(Modifier.padding(vertical = 4.dp))
       MenuLine("Delete", onDelete)
       MenuLine("Cancel", onClose)
       Spacer(Modifier.height(8.dp))
@@ -383,7 +384,14 @@ private fun WaitLines(
   onStopped: () -> Unit,
 ) {
   when {
-    wait != null && item.parentItemId == null -> FollowUpLines(wait, model, onCopy = { onCopy(wait) }, onStill = { onStill(wait) }, onStopped = onStopped)
+    wait != null && item.parentItemId == null ->
+      followUpOptions(wait, model, onCopy = { onCopy(wait) }, onStill = { onStill(wait) }).forEach { option ->
+        MenuOptionLine(option) {
+          // Copy and Still waiting close the menu themselves; Not waiting anymore closes it here.
+          option.onClick()
+          if (option.text == WaitingOn.NOT_WAITING) onStopped()
+        }
+      }
     wait == null && WaitingOn.canWait(item) -> MenuLine(WaitingOn.WAITING_ON_SOMEONE, onForm)
   }
 }

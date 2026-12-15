@@ -57,17 +57,17 @@ public sealed class WindowShortcutTests
         Assert.Equal(Visibility.Visible, find.Visibility);
         Assert.Equal(-1, menu.SelectedIndex);
 
-        // Ctrl+2 is Notes, the page Find stood in for.
-        Assert.True(CtrlKey(window, Key.D2));
+        // Ctrl+3 is Notes, the page Find stood in for.
+        Assert.True(CtrlKey(window, Key.D3));
         ui.Pump();
         Assert.Equal(Visibility.Collapsed, find.Visibility);
         Assert.Equal(Visibility.Visible, notes.Visibility);
-        Assert.Equal(1, menu.SelectedIndex);
+        Assert.Equal(2, menu.SelectedIndex);
 
         // A click on Notes in the side menu does the same.
         Assert.True(CtrlKey(window, Key.K));
         ui.Pump();
-        menu.SelectedIndex = 1;
+        menu.SelectedIndex = 2;
         ui.Pump();
         Assert.Equal(Visibility.Collapsed, find.Visibility);
         Assert.Equal(Visibility.Visible, notes.Visibility);

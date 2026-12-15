@@ -33,7 +33,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 enum class Page(val label: String, val tab: Tab, val icon: ImageVector, val live: Boolean = false) {
   Home("Home", Tab.Home, WaypointIcons.Home, live = true),
   Todo("To do", Tab.Todo, WaypointIcons.Todo, live = true),
-  Week("Week", Tab.Week, WaypointIcons.Week),
+  Week("Week", Tab.Week, WaypointIcons.Week, live = true),
   Budget("Budget", Tab.Budget, WaypointIcons.Budget),
   WaitingOn("Waiting on", Tab.More, WaypointIcons.WaitingOn, live = true),
   Bedtime("Bedtime", Tab.More, WaypointIcons.Bedtime),

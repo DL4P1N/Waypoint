@@ -342,22 +342,6 @@ public sealed class TodayViewTests
     });
 
     [Fact]
-    public void The_money_line_shows_only_when_there_is_something_safe_to_spend()
-    {
-        Assert.Null(TodayView.SafeToSpendLine(new Waypoint.Core.Remote.SpendSummary(null, null)));
-        Assert.Null(TodayView.SafeToSpendLine(new Waypoint.Core.Remote.SpendSummary(0, null, "Spent more than today's share")));
-        Assert.StartsWith("Safe to spend today: $12.50", TodayView.SafeToSpendLine(new Waypoint.Core.Remote.SpendSummary(1250, null)));
-    }
-
-    [Fact]
-    public void With_no_budget_there_is_no_money_line() => Ui.Run(ui =>
-    {
-        var (view, _) = Make(ui);
-
-        Assert.Equal(Visibility.Collapsed, UiTest.Named<Button>(view, "SafeLine").Visibility);
-    });
-
-    [Fact]
     public void During_a_shift_the_card_says_until_when_and_the_row_start_stays() => Ui.Run(ui =>
     {
         Add(ui, "Email advisor", 1);

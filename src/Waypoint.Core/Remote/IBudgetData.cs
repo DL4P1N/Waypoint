@@ -76,6 +76,12 @@ public interface IBudgetData : IPreferences
 
     /// <summary>Purchases from any month that match, newest first, for Find anywhere.</summary>
     IReadOnlyList<SpendingRow> SearchPurchases(string? words, int limit);
+
+    /// <summary>Payment app money still waiting for an answer, for Home's Money panel and the side list's dot.</summary>
+    IReadOnlyList<Budget.PaymentAppRepayment> GetPaymentsToSortOut();
+
+    /// <summary>This month's categories so far, for what's left of each weekly one on Home.</summary>
+    IReadOnlyList<CategoryDetail> GetThisMonth(DateOnly today);
 }
 
 /// <summary>Today's behavior: every call goes to the database on this PC.</summary>
@@ -141,4 +147,8 @@ public sealed class LocalBudgetData(WaypointDatabase database) : IBudgetData
     public IReadOnlyList<string> GetSpendingPatterns(DateOnly today) => database.GetSpendingPatterns(today);
 
     public IReadOnlyList<SpendingRow> SearchPurchases(string? words, int limit) => database.SearchPurchases(words, limit);
+
+    public IReadOnlyList<Budget.PaymentAppRepayment> GetPaymentsToSortOut() => database.GetWaitingRepayments();
+
+    public IReadOnlyList<CategoryDetail> GetThisMonth(DateOnly today) => database.GetCategoryDetails(new DateOnly(today.Year, today.Month, 1), today);
 }

@@ -50,8 +50,8 @@ import io.github.dl4p1n.waypoint.data.NotesRepository
 import io.github.dl4p1n.waypoint.data.ShownFolder
 import io.github.dl4p1n.waypoint.ui.common.EmptyPage
 import io.github.dl4p1n.waypoint.ui.common.BackButton
+import io.github.dl4p1n.waypoint.ui.common.Motion
 import io.github.dl4p1n.waypoint.ui.common.PageHeader
-import io.github.dl4p1n.waypoint.ui.common.PageListButton
 import io.github.dl4p1n.waypoint.ui.common.PageTags
 import io.github.dl4p1n.waypoint.ui.common.RowWords
 import io.github.dl4p1n.waypoint.ui.common.SectionHeading
@@ -167,7 +167,6 @@ internal fun NotesPlaces(viewModel: NotesViewModel) {
       TopBarRow(
         "Notes",
         Modifier.statusBarsPadding(),
-        button = { PageListButton() },
         end = {
           Box {
             SquareButton(onClick = { adding = true }, icon = R.drawable.ic_add, description = "Add", modifier = Modifier.testTag(NotesTags.ADD))
@@ -205,7 +204,9 @@ internal fun NotesPlaces(viewModel: NotesViewModel) {
           item(key = "none") { QuietLine("No notes match that search.") }
         } else {
           itemsIndexed(found, key = { _, row -> row.id }) { at, row ->
-            NoteRowItem(row, ui, dialogs, viewModel, first = at == 0, onOpen = { nav?.open(NoteEditor(row.id)) })
+            Box(Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade)) {
+              NoteRowItem(row, ui, dialogs, viewModel, first = at == 0, onOpen = { nav?.open(NoteEditor(row.id)) })
+            }
           }
         }
         return@LazyColumn
@@ -476,7 +477,9 @@ internal fun NoteListScreen(viewModel: NotesViewModel, place: Place) {
       } else {
         item(key = "heading") { SectionHeading(if (search.isNotBlank()) "Found" else "Newest first") }
         itemsIndexed(rows, key = { _, row -> row.id }) { at, row ->
-          NoteRowItem(row, ui, dialogs, viewModel, first = at == 0, onOpen = { nav?.open(NoteEditor(row.id)) })
+          Box(Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade)) {
+            NoteRowItem(row, ui, dialogs, viewModel, first = at == 0, onOpen = { nav?.open(NoteEditor(row.id)) })
+          }
         }
       }
     }

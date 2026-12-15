@@ -50,9 +50,9 @@ import io.github.dl4p1n.waypoint.composeapp.notes.NotesScreen
 import io.github.dl4p1n.waypoint.composeapp.pages.BedtimePage
 import io.github.dl4p1n.waypoint.composeapp.pages.BudgetPage
 import io.github.dl4p1n.waypoint.composeapp.pages.SettingsPage
-import io.github.dl4p1n.waypoint.composeapp.pages.WeekPage
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
+import io.github.dl4p1n.waypoint.composeapp.week.WeekScreen
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTopBar
@@ -60,9 +60,11 @@ import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingOnScreen
 import io.github.dl4p1n.waypoint.find.FoundTarget
 import io.github.dl4p1n.waypoint.find.FoundThing
+import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.lists.ListsModel
 import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.todo.TodoModel
+import io.github.dl4p1n.waypoint.week.WeekModel
 
 /**
  * The iPhone app, in the approved B layout: the page showing, the bottom bar (Home, To do, Week, Budget, More) under
@@ -73,7 +75,8 @@ import io.github.dl4p1n.waypoint.todo.TodoModel
  *
  * [startPage] picks the page, [startWithMore] opens More's sheet, and [openList] opens that list on Lists (a test
  * launch's screenshots; see Launch.kt). [waiting], [history] and [find] are the Waiting on, History and Find pages'
- * models; a thing Find found opens on its own page (To do, the list, the note, or History searched for it).
+ * models; a thing Find found opens on its own page (To do, the list, the note, or History searched for it). [week] is
+ * Week's model and [prefs] where small choices are kept (Week's filter).
  */
 @Composable
 fun WaypointApp(
@@ -83,6 +86,8 @@ fun WaypointApp(
   waiting: WaitingModel,
   history: HistoryModel,
   find: FindModel,
+  week: WeekModel,
+  prefs: KeyValues,
   startPage: Page = Page.Home,
   startWithMore: Boolean = false,
   openList: String? = null,
@@ -162,6 +167,8 @@ fun WaypointApp(
             waiting,
             history,
             find,
+            week,
+            prefs,
             topBar,
             links,
             openFound,
@@ -230,8 +237,9 @@ private fun BarSlot(shown: Boolean, bar: @Composable () -> Unit) {
 }
 
 /**
- * The screen for each page. Home, To do, Waiting on, Lists, Notes, History and Find are the real ones; every other
- * page is routed to its own stand-in in pages/ComingPages.kt (WeekPage, BudgetPage, BedtimePage, SettingsPage), so bringing one over only changes its line here and sets it `live` in nav/Pages.kt.
+ * The screen for each page. Home, To do, Week, Waiting on, Lists, Notes, History and Find are the real ones; every
+ * other page is routed to its own stand-in in pages/ComingPages.kt (BudgetPage, BedtimePage, SettingsPage), so
+ * bringing one over only changes its line here and sets it `live` in nav/Pages.kt.
  */
 @Composable
 private fun PageContent(
@@ -242,6 +250,8 @@ private fun PageContent(
   waiting: WaitingModel,
   history: HistoryModel,
   find: FindModel,
+  week: WeekModel,
+  prefs: KeyValues,
   topBar: PageBar,
   links: HomeLinks,
   openFound: (FoundThing) -> Unit,
@@ -252,7 +262,7 @@ private fun PageContent(
   when (page) {
     Page.Home -> HomeScreen(todo, lists, notes, topBar, links)
     Page.Todo -> TodoScreen(todo, topBar, waiting)
-    Page.Week -> WeekPage(topBar)
+    Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo)
     Page.Budget -> BudgetPage(topBar)
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)
     Page.Bedtime -> BedtimePage(topBar)
