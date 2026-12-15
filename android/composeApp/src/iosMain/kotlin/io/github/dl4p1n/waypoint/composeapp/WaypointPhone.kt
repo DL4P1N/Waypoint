@@ -190,6 +190,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
           permission.check()
           bedtime.refresh()
         }
+        // Back after midnight: Budget and Home's money read the new day now, not at the next minute's look.
+        budget.checkDay()
         requestRefill(checkDue = true)
         scheduleBackgroundRefresh()
       }
