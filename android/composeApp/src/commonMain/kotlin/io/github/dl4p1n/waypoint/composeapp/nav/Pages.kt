@@ -36,7 +36,7 @@ enum class Page(val label: String, val tab: Tab, val icon: ImageVector, val live
   Week("Week", Tab.Week, WaypointIcons.Week),
   Budget("Budget", Tab.Budget, WaypointIcons.Budget),
   WaitingOn("Waiting on", Tab.More, WaypointIcons.WaitingOn),
-  Bedtime("Bedtime", Tab.More, WaypointIcons.Bedtime),
+  Bedtime("Bedtime", Tab.More, WaypointIcons.Bedtime, live = true),
   Lists("Lists", Tab.More, WaypointIcons.Lists, live = true),
   Notes("Notes", Tab.More, WaypointIcons.Notes, live = true),
   History("History", Tab.More, WaypointIcons.History),

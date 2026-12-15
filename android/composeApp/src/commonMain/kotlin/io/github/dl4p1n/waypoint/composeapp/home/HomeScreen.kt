@@ -87,12 +87,20 @@ private const val LIST_ROWS = 3
  * Home, the page the app opens on: everything at a glance, from what the iPhone really has. The top bar ("Home" and
  * today's date), a greeting for the time of day, what's left today and what's overdue, the figures strip (left
  * today, the next thing at a time; no money figure, as the iPhone has no budget yet), Up next (the next few open
- * items, marked as on To do, with their done box), then Shopping (or the lists with something left) and the latest
+ * items, marked as on To do, with their done box), Tonight ([tonight]: bedtime on a night before a morning class or
+ * shift), then Shopping (or the lists with something left) and the latest
  * note, each only when there's something to show. Every heading's link and every row opens its page. Checking an
  * item off here puts up To do's Undo bar at the bottom.
  */
 @Composable
-fun HomeScreen(todo: TodoModel, lists: ListsModel, notes: NotesModel, topBar: PageBar, links: HomeLinks) {
+fun HomeScreen(
+  todo: TodoModel,
+  lists: ListsModel,
+  notes: NotesModel,
+  topBar: PageBar,
+  links: HomeLinks,
+  tonight: (@Composable () -> Unit)? = null,
+) {
   val state by todo.state.collectAsState()
   val listsState by lists.state.collectAsState()
   val notesState by notes.state.collectAsState()
@@ -123,6 +131,9 @@ fun HomeScreen(todo: TodoModel, lists: ListsModel, notes: NotesModel, topBar: Pa
       itemsIndexed(upNext, key = { _, item -> "item-${item.id}" }) { at, item ->
         UpNextRow(item, state.today, last = at == upNext.lastIndex, onToggle = { todo.toggleDone(item) }, onOpen = links.toDo, modifier = calmItem())
       }
+
+      // Tonight, as Android's Home has it after Up next: shown only on a night with a morning to get up for.
+      if (tonight != null) item(key = "tonight") { Box(calmItem()) { tonight() } }
 
       val shopping = listsState.shopping?.takeIf { it.openCount > 0 }
       val ownLeft = listsState.own.filter { it.openCount > 0 }.take(LIST_ROWS)

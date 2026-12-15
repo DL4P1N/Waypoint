@@ -16,6 +16,11 @@ targets:
     platform: iOS
     sources:
       - path: iosApp
+    # The notifications set ahead and the background refresh that keeps them coming (WaypointPhone.kt). The Kotlin
+    # framework is static, so the app links the system frameworks it calls.
+    dependencies:
+      - sdk: UserNotifications.framework
+      - sdk: BackgroundTasks.framework
     settings:
       base:
         PRODUCT_NAME: Waypoint

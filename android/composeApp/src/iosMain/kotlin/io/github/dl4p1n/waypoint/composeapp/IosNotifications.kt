@@ -1,0 +1,177 @@
+package io.github.dl4p1n.waypoint.composeapp
+
+import io.github.dl4p1n.waypoint.composeapp.notify.NotificationPermission
+import io.github.dl4p1n.waypoint.core.prefs.KeyValues
+import io.github.dl4p1n.waypoint.core.prefs.getBoolean
+import io.github.dl4p1n.waypoint.notify.NotificationAccess
+import io.github.dl4p1n.waypoint.notify.PhoneCategory
+import io.github.dl4p1n.waypoint.notify.PhoneNotification
+import io.github.dl4p1n.waypoint.notify.PhoneNotificationCenter
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.datetime.LocalDateTime
+import platform.Foundation.NSDateComponents
+import platform.UserNotifications.UNAuthorizationOptionAlert
+import platform.UserNotifications.UNAuthorizationOptionSound
+import platform.UserNotifications.UNAuthorizationStatusAuthorized
+import platform.UserNotifications.UNAuthorizationStatusDenied
+import platform.UserNotifications.UNAuthorizationStatusEphemeral
+import platform.UserNotifications.UNAuthorizationStatusProvisional
+import platform.UserNotifications.UNCalendarNotificationTrigger
+import platform.UserNotifications.UNMutableNotificationContent
+import platform.UserNotifications.UNNotification
+import platform.UserNotifications.UNNotificationAction
+import platform.UserNotifications.UNNotificationCategory
+import platform.UserNotifications.UNNotificationRequest
+import platform.UserNotifications.UNNotificationSound
+import platform.UserNotifications.UNUserNotificationCenter
+
+/**
+ * The iPhone's notification center (UNUserNotificationCenter) as the shared NotificationRefill uses it. A notification
+ * is set for its local wall time with a calendar trigger that has no time zone, so 9:00 stays 9:00 wherever the phone
+ * is, as on Android. Its id is the request's identifier, so setting it again replaces it; [PhoneNotification.extras]
+ * go in userInfo, with the id, for the buttons.
+ */
+class IosNotificationCenter : PhoneNotificationCenter {
+  private val center: UNUserNotificationCenter get() = UNUserNotificationCenter.currentNotificationCenter()
+
+  override suspend fun access(): NotificationAccess =
+    suspendCancellableCoroutine { done ->
+      center.getNotificationSettingsWithCompletionHandler { settings ->
+        val access =
+          when (settings?.authorizationStatus) {
+            UNAuthorizationStatusAuthorized, UNAuthorizationStatusProvisional, UNAuthorizationStatusEphemeral -> NotificationAccess.Allowed
+            UNAuthorizationStatusDenied -> NotificationAccess.Denied
+            else -> NotificationAccess.NotAsked
+          }
+        done.resume(access)
+      }
+    }
+
+  /** Asks the phone, which shows its own question once; [answered] hears whether they're allowed. */
+  fun ask(answered: (Boolean) -> Unit) {
+    center.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound) { granted, _ -> answered(granted) }
+  }
+
+  override suspend fun pending(): List<String> =
+    suspendCancellableCoroutine { done ->
+      center.getPendingNotificationRequestsWithCompletionHandler { requests ->
+        done.resume(requests.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier })
+      }
+    }
+
+  override suspend fun delivered(): List<String> =
+    suspendCancellableCoroutine { done ->
+      center.getDeliveredNotificationsWithCompletionHandler { notifications ->
+        done.resume(notifications.orEmpty().mapNotNull { (it as? UNNotification)?.request?.identifier })
+      }
+    }
+
+  override suspend fun setCategories(categories: List<PhoneCategory>) {
+    val made =
+      categories.map { category ->
+        UNNotificationCategory.categoryWithIdentifier(
+          category.id,
+          actions = category.actions.map { UNNotificationAction.actionWithIdentifier(it.id, title = it.title, options = NO_OPTIONS) },
+          intentIdentifiers = emptyList<String>(),
+          options = NO_OPTIONS,
+        )
+      }
+    center.setNotificationCategories(made.toSet())
+  }
+
+  override suspend fun add(notification: PhoneNotification, now: Boolean): String? {
+    val content = UNMutableNotificationContent()
+    content.setTitle(notification.title)
+    content.setBody(notification.body)
+    notification.subtitle?.let { content.setSubtitle(it) }
+    content.setSound(UNNotificationSound.defaultSound())
+    notification.category?.let { content.setCategoryIdentifier(it) }
+    // Grouped in the phone's list by where they're from: reminders, bedtime, the summaries.
+    content.setThreadIdentifier(notification.id.substringBefore(':'))
+    content.setUserInfo(userInfo(notification))
+    val trigger = if (now) null else UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(components(notification.at), repeats = false)
+    val request = UNNotificationRequest.requestWithIdentifier(notification.id, content, trigger)
+    return suspendCancellableCoroutine { done -> center.addNotificationRequest(request) { error -> done.resume(error?.localizedDescription) } }
+  }
+
+  override suspend fun remove(ids: List<String>) {
+    center.removePendingNotificationRequestsWithIdentifiers(ids)
+  }
+
+  companion object {
+    /** No options: a button runs in the background, with no unlock, and isn't destructive. */
+    private const val NO_OPTIONS: ULong = 0uL
+
+    /** Where the id is kept in userInfo, beside the extras. */
+    const val ID = "id"
+
+    private fun userInfo(notification: PhoneNotification): Map<Any?, Any?> {
+      val info = HashMap<Any?, Any?>()
+      for ((key, value) in notification.extras) info[key] = value
+      info[ID] = notification.id
+      return info
+    }
+
+    /** Back from userInfo: the extras as text. */
+    fun extras(userInfo: Map<Any?, *>): Map<String, String> =
+      userInfo.entries.mapNotNull { (key, value) -> if (key is String && value is String) key to value else null }.toMap()
+
+    /** A local wall time, with no zone, so it goes off at that time wherever the phone is. */
+    private fun components(at: LocalDateTime): NSDateComponents {
+      val parts = NSDateComponents()
+      parts.setYear(at.year.toLong())
+      parts.setMonth((at.month.ordinal + 1).toLong())
+      parts.setDay(at.day.toLong())
+      parts.setHour(at.hour.toLong())
+      parts.setMinute(at.minute.toLong())
+      parts.setSecond(at.second.toLong())
+      return parts
+    }
+  }
+}
+
+/**
+ * The question at the top of To do, once: it shows while the phone hasn't been asked and it hasn't been answered here.
+ * Allow hands over to the phone's own question; Skip leaves it, and the phone's Settings can turn them on later. Each
+ * answer sets the notifications again ([answered]).
+ */
+class IosNotificationPermission(
+  private val center: IosNotificationCenter,
+  private val prefs: KeyValues,
+  private val scope: CoroutineScope,
+  private val answered: () -> Unit,
+) : NotificationPermission {
+  private val ask = MutableStateFlow(false)
+  override val shouldAsk: StateFlow<Boolean> = ask.asStateFlow()
+
+  /** Looks again, as the app opens and comes back (the phone's Settings may have changed). */
+  suspend fun check() {
+    ask.value = !prefs.getBoolean(ANSWERED, false) && center.access() == NotificationAccess.NotAsked
+  }
+
+  override fun allow() {
+    prefs.putBoolean(ANSWERED, true)
+    ask.value = false
+    center.ask {
+      scope.launch {
+        check()
+        answered()
+      }
+    }
+  }
+
+  override fun skip() {
+    prefs.putBoolean(ANSWERED, true)
+    ask.value = false
+  }
+
+  companion object {
+    const val ANSWERED = "notifications_answered"
+  }
+}

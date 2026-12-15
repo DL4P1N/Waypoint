@@ -1,0 +1,44 @@
+package io.github.dl4p1n.waypoint.evening
+
+import io.github.dl4p1n.waypoint.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.toEntry
+import io.github.dl4p1n.waypoint.calendar.toInfo
+import io.github.dl4p1n.waypoint.calendar.toStored
+import io.github.dl4p1n.waypoint.core.calendar.EventType
+import io.github.dl4p1n.waypoint.core.time.minusDays
+import io.github.dl4p1n.waypoint.core.time.plusDays
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+
+/**
+ * [EveningCalendar] from the shared database, so bedtime and the briefing follow the schedule on a phone that uses the
+ * shared code (the iPhone): the regular schedule and the calendars' stored occurrences (which reach the iPhone from the
+ * PC through sync), joined by [Commitments] as the Android app's ScheduleRepository joins them for its
+ * EveningRepository. The first commitment that plans the night sets the morning, and the day's classes go in the
+ * briefing. Typed items aren't commitments here, as on Android.
+ *
+ * [courseCode] tells a regular class and the same class in a calendar apart: the shared rules' pattern
+ * (shared/calendar/runtime/rules.json, checked against it in StoredEveningCalendarTest), so the phone needn't read the
+ * rules file. Each look reads a day either side, so an event that crosses midnight in [TimeZone] isn't lost.
+ */
+class StoredEveningCalendar(private val db: WaypointDatabase, private val courseCode: Regex = Regex(COURSE_CODE)) : EveningCalendar {
+  override suspend fun firstMorning(day: LocalDate, zone: TimeZone): MorningCommitment? =
+    commitments(day, zone).firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it.start, it.title, it.travelMinutes, zone) }
+
+  override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
+    commitments(day, zone).on(day).filter { it.type == EventType.Class }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time) }
+
+  private suspend fun commitments(day: LocalDate, zone: TimeZone): Commitments {
+    val entries = db.regularSchedule().active().mapNotNull { it.toEntry() }
+    val calendars = db.calendars().active().map { it.toInfo() }.associateBy { it.id }
+    val occurrences = db.calendars().occurrencesBetween(day.minusDays(1).toString(), day.plusDays(1).toString()).map { it.toStored() }
+    return Commitments(entries, occurrences.mapNotNull { it.toCommitment(calendars[it.calendarId]) }, zone, courseCode)
+  }
+
+  companion object {
+    /** The shared rules' course code (rules.json's courseCode.pattern): "CS 220", "MATH-1010", "BIO101L". */
+    const val COURSE_CODE = "\\b[A-Z]{2,5}[ -]?[0-9]{3,4}[A-Z]?\\b"
+  }
+}
