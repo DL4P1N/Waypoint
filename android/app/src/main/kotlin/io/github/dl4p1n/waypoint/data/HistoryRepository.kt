@@ -1,21 +1,18 @@
 package io.github.dl4p1n.waypoint.data
 
-import io.github.dl4p1n.waypoint.core.Formats
-import io.github.dl4p1n.waypoint.core.HistoryFilter
-import io.github.dl4p1n.waypoint.core.HistoryRow
-import io.github.dl4p1n.waypoint.core.HistoryRules
+import io.github.dl4p1n.waypoint.history.HistoryFilter
+import io.github.dl4p1n.waypoint.history.HistoryRow
+import io.github.dl4p1n.waypoint.history.HistoryRules
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.history.toRow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** A History entry as the page shows it. The row and its DAO are shared (HistoryPage.kt in the shared module). */
-fun HistoryPageRow.toRow() =
-  HistoryRow(entry.id, entry.itemId, entry.action, entry.title, Formats.readMoment(entry.happenedAt)!!, canReopen)
-
 /**
- * What the History page reads and changes. Putting a row back and deleting one go through To do's own changes, so
- * they work exactly as they do there, Undo included.
+ * What the History page reads and changes, with the shared rows and rules (history.HistoryRules). Putting a row back
+ * and deleting one go through To do's own changes, so they work exactly as they do there, Undo included. That's the
+ * app's TodoRepository, which rearms the reminder alarms, so this stays beside it rather than the shared HistoryStore.
  */
 class HistoryRepository(private val db: WaypointDatabase, private val todo: TodoRepository) {
   private val page = db.historyPage()

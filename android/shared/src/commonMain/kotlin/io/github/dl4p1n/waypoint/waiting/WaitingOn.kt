@@ -210,8 +210,11 @@ object WaitingOn {
     }
 
   /** Whether the menu offers "Waiting on someone...": an open top task or deadline that isn't waiting yet. */
-  fun canWait(item: ItemEntity): Boolean =
-    !item.done && !item.canceled && item.parentItemId == null && (item.itemKind == ItemKind.Task || item.itemKind == ItemKind.Deadline)
+  fun canWait(item: ItemEntity): Boolean = canWait(item.itemKind, item.done, item.canceled, item.parentItemId != null)
+
+  /** [canWait] for an item read some other way, such as the Android app's own Item. */
+  fun canWait(kind: ItemKind?, done: Boolean, canceled: Boolean, isStep: Boolean): Boolean =
+    !done && !canceled && !isStep && (kind == ItemKind.Task || kind == ItemKind.Deadline)
 
   /** The nudge's moment. */
   fun nudgeAt(day: LocalDate): LocalDateTime = LocalDateTime(day, NUDGE_TIME)
