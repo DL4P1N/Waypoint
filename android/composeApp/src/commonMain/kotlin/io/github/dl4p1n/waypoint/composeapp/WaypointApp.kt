@@ -47,9 +47,10 @@ import io.github.dl4p1n.waypoint.composeapp.nav.MoreSheet
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
 import io.github.dl4p1n.waypoint.composeapp.nav.Tab
 import io.github.dl4p1n.waypoint.composeapp.notes.NotesScreen
+import io.github.dl4p1n.waypoint.composeapp.settings.SettingsDeps
+import io.github.dl4p1n.waypoint.composeapp.settings.SettingsScreen
 import io.github.dl4p1n.waypoint.composeapp.pages.BedtimePage
 import io.github.dl4p1n.waypoint.composeapp.pages.BudgetPage
-import io.github.dl4p1n.waypoint.composeapp.pages.SettingsPage
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
 import io.github.dl4p1n.waypoint.composeapp.week.WeekScreen
@@ -76,7 +77,8 @@ import io.github.dl4p1n.waypoint.week.WeekModel
  * [startPage] picks the page, [startWithMore] opens More's sheet, and [openList] opens that list on Lists (a test
  * launch's screenshots; see Launch.kt). [waiting], [history] and [find] are the Waiting on, History and Find pages'
  * models; a thing Find found opens on its own page (To do, the list, the note, or History searched for it). [week] is
- * Week's model and [prefs] where small choices are kept (Week's filter).
+ * Week's model and [prefs] where small choices are kept (Week's filter). [settings] is what the Settings page reads and
+ * changes: sync, work hours and the summaries.
  */
 @Composable
 fun WaypointApp(
@@ -88,6 +90,7 @@ fun WaypointApp(
   find: FindModel,
   week: WeekModel,
   prefs: KeyValues,
+  settings: SettingsDeps,
   startPage: Page = Page.Home,
   startWithMore: Boolean = false,
   openList: String? = null,
@@ -178,6 +181,8 @@ fun WaypointApp(
               listAskedFor = null
             },
             listAskedFor = listAskedFor,
+            settings = settings,
+            openPage = go,
           )
         }
 
@@ -237,8 +242,8 @@ private fun BarSlot(shown: Boolean, bar: @Composable () -> Unit) {
 }
 
 /**
- * The screen for each page. Home, To do, Week, Waiting on, Lists, Notes, History and Find are the real ones; every
- * other page is routed to its own stand-in in pages/ComingPages.kt (BudgetPage, BedtimePage, SettingsPage), so
+ * The screen for each page. Home, To do, Week, Waiting on, Lists, Notes, History, Find and Settings are the real ones;
+ * every other page is routed to its own stand-in in pages/ComingPages.kt (BudgetPage, BedtimePage), so
  * bringing one over only changes its line here and sets it `live` in nav/Pages.kt.
  */
 @Composable
@@ -258,6 +263,8 @@ private fun PageContent(
   openListId: Long?,
   onOpenList: (Long?) -> Unit,
   listAskedFor: String?,
+  settings: SettingsDeps,
+  openPage: (Page) -> Unit,
 ) {
   when (page) {
     Page.Home -> HomeScreen(todo, lists, notes, topBar, links)
@@ -270,6 +277,6 @@ private fun PageContent(
     Page.Notes -> NotesScreen(notes, topBar)
     Page.History -> HistoryScreen(history, topBar)
     Page.Find -> FindScreen(find, topBar, openFound)
-    Page.Settings -> SettingsPage(topBar)
+    Page.Settings -> SettingsScreen(settings, topBar, openPage)
   }
 }
