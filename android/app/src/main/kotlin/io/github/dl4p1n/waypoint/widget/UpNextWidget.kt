@@ -50,6 +50,7 @@ import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.capture.CaptureActivity
 import io.github.dl4p1n.waypoint.core.ItemMark
+import io.github.dl4p1n.waypoint.core.ItemMarks
 import io.github.dl4p1n.waypoint.core.WidgetLine
 import io.github.dl4p1n.waypoint.core.WidgetRows
 import io.github.dl4p1n.waypoint.data.TodoRepository

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -95,7 +96,7 @@ class NotesScreenTest {
     compose.onNodeWithText("All notes").assertIsDisplayed()
     compose.onNodeWithText("Hike packing ideas").assertIsDisplayed()
     compose.onNodeWithText("Water, two bottles").assertIsDisplayed()
-    compose.onNodeWithText("Dec 8", substring = true).assertIsDisplayed()
+    compose.onAllNodes(hasText("Dec 8", substring = true)).onFirst().assertIsDisplayed()
 
     compose.onNodeWithTag(NotesTags.SEARCH).performTextInput("cumin")
     compose.waitUntil(5_000) { compose.onAllNodes(hasText("Hike packing ideas")).fetchSemanticsNodes().isEmpty() }

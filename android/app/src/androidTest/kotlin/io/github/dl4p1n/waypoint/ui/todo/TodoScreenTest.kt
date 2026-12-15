@@ -158,8 +158,11 @@ class TodoScreenTest {
     show()
 
     compose.onNodeWithText("Scheduled").assertExists()
-    compose.onNodeWithText("To do").assertExists()
-    compose.onNodeWithText("Event  ·  2:00 PM to 3:00 PM").assertExists()
+    // The sub-heading inside the day's panel, not the top bar's page name.
+    compose.onNode(hasText("To do") and androidx.compose.ui.test.isHeading()).assertExists()
+    // The start time sits at the row's end; the detail line says the kind and when it ends.
+    compose.onNodeWithText("Event  ·  until 3:00 PM").assertExists()
+    compose.onNodeWithText("2:00 PM").assertExists()
   }
 
   @Test
@@ -273,10 +276,10 @@ class TodoScreenTest {
     compose.waitUntil(5_000) { count("Personal  ·  1") == 1 }
     compose.onNodeWithTag(TodoTags.NEW_FILTER).performClick()
     compose.onNodeWithTag(TodoTags.DIALOG_FIELD).performTextInput("personal")
-    compose.onNode(hasText("Add") and hasClickAction()).performClick()
+    compose.onNode(hasText("Add") and hasClickAction() and !androidx.compose.ui.test.hasTestTag(TodoTags.CAPTURE_SEND)).performClick()
     compose.onNodeWithText("The name personal is already used.").assertExists()
     compose.onNodeWithTag(TodoTags.DIALOG_FIELD).performTextInput(" stuff")
-    compose.onNode(hasText("Add") and hasClickAction()).performClick()
+    compose.onNode(hasText("Add") and hasClickAction() and !androidx.compose.ui.test.hasTestTag(TodoTags.CAPTURE_SEND)).performClick()
 
     compose.waitUntil(5_000) { count("Nothing for personal stuff.") == 1 }
     compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("personal stuff")
@@ -335,7 +338,8 @@ class TodoScreenTest {
 
     compose.waitUntil(5_000) { count("Call the made up dentist") == 1 }
     compose.onNodeWithText("Tomorrow").assertExists()
-    compose.onNodeWithText("Reminder  ·  3:00 PM").assertExists()
+    compose.onNodeWithText("Reminder").assertExists()
+    compose.onNodeWithText("3:00 PM").assertExists()
     compose.onNodeWithText("Added Call the made up dentist to To do, for Tue, Nov 3 at 3:00 PM").assertExists()
     compose.onNodeWithTag(TodoTags.CAPTURE).assert(typed(""))
     val added = runBlocking { db.items().find(1)!!.toItem() }
