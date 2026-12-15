@@ -131,7 +131,7 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null)
     Column(Modifier.fillMaxSize()) {
       topBar(TodoWords.TO_DO) { if (state.topDate.isNotEmpty()) BarNote(state.topDate) }
       LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item(key = "title") { PageTitle(TodoWords.UP_NEXT) }
+        item(key = "title") { PageTitle(TodoWords.PAGE_TITLE) }
         if (state.loaded) item(key = "figures") { Figures(figures(state, now), Modifier.padding(top = 14.dp)) }
         if (state.isEmpty) item(key = "empty") { EmptyLine(TodoWords.EMPTY, calmItem().padding(top = 16.dp)) }
         state.groups.forEachIndexed { index, group ->

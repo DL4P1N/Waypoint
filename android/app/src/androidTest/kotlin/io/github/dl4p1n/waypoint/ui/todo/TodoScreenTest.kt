@@ -103,7 +103,7 @@ class TodoScreenTest {
     show()
 
     compose.waitUntil(5_000) { compose.onAllNodesWithTag(TodoTags.TOP_DATE).fetchSemanticsNodes().isNotEmpty() }
-    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Up next")
+    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("To do")
     compose.onNodeWithTag(TodoTags.TOP_DATE).assertTextEquals("Monday, November 2")
   }
 

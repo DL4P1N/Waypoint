@@ -297,7 +297,7 @@ private fun TodoTopBar(state: TodoUiState, onAdd: (() -> Unit)?) {
   )
 }
 
-/** "Up next" (or the filter's name) in the PC's Light title, with the Hide done check box at its end. */
+/** "To do" (or the filter's name) in the PC's Light title, with the Hide done check box at its end. */
 @Composable
 private fun TitleRow(state: TodoUiState, onHideDone: (Boolean) -> Unit) {
   Row(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = 8.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {

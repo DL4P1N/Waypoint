@@ -10,6 +10,9 @@ import kotlinx.datetime.LocalTime
 object TodoWords {
   /** The page's title, the PC's "Up next". */
   const val UP_NEXT = "Up next"
+
+  /** The To do page's big title, as on the PC. */
+  const val PAGE_TITLE = "To do"
   const val SCHEDULED = "Scheduled"
   const val TO_DO = "To do"
   const val CAPTURE_HINT = "What's on your mind?"

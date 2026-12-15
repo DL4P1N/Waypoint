@@ -6,7 +6,10 @@ import java.util.Locale
 
 /** The words on the To do page itself, as the PC's To do page says them. */
 object TodoPageWords {
-  /** The page's title, the PC's "Up next". With a filter picked, the filter's name. */
+  /** The page's title, as on the PC. With a filter picked, the filter's name. */
+  const val PAGE_TITLE = "To do"
+
+  /** The Up next widget's title. */
   const val UP_NEXT = "Up next"
   const val SCHEDULED = "Scheduled"
   const val TO_DO = "To do"
