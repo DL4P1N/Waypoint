@@ -56,6 +56,10 @@ public sealed class WindowLayoutTests
             window.Top = -20000;
             window.Show();
             ui.Pump();
+
+            // The window opens on Home, and the setup card is on To do.
+            UiTest.Named<ListBox>(window, "Menu").SelectedIndex = 1;
+            ui.Pump();
             var today = UiTest.Named<TodayView>(window, "TodayPage");
             var button = UiTest.Descendants<Button>(UiTest.Named<ItemsControl>(today, "SetupSteps")).Single(found => System.Windows.Automation.AutomationProperties.GetName(found) == line);
 

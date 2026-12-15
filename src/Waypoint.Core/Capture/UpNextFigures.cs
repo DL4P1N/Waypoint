@@ -13,7 +13,7 @@ public sealed record UpNextFigure(string Number, string Unit, string Label)
 }
 
 /// <summary>
-/// The figures under To do's "Up next": how many are left today, what's next and when, money left this week, and
+/// The figures on Home (and under the phones' "Up next"): how many are left today, what's next and when, money left this week, and
 /// bedtime. Each comes from what the app already knows, and a figure with nothing behind it is left out rather than
 /// shown as a guess.
 /// </summary>

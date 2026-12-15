@@ -15,7 +15,7 @@ using Waypoint.Core.Schedule;
 
 namespace Waypoint.App;
 
-/// <summary>The cards on To do: the setup card, the study window, the suggestion, and tonight's card, with Save my spot.</summary>
+/// <summary>The cards on To do: the setup card, the study window and the suggestion, with Save my spot. Tonight's card is on Home.</summary>
 public partial class TodayView
 {
     /// <summary>
@@ -180,7 +180,7 @@ public partial class TodayView
         var today = DateOnly.FromDateTime(now);
         var open = _database.GetOpenItems();
         _sessionGoing = _database.GetActiveTaskTitle(now) is not null;
-        var free = !_sessionGoing && TonightCard.Visibility != Visibility.Visible;
+        var free = !_sessionGoing && _tonight is null;
         var skipped = NextAction.ReadSkipped(_database.GetPreference(SkippedKey), today);
         var busy = Commitments(now, open);
         var declined = Declined(now);
@@ -211,15 +211,12 @@ public partial class TodayView
     }
 
     /// <summary>
-    /// One Start and one Save my spot on the page at a time. The suggestion has its own Start, so the row's Start steps
-    /// aside while it shows, and during the wind-down Save my spot lives in the Tonight card. While a session is going its
-    /// card is the Start, so the row's Start stays hidden and can't quietly replace it with something else.
+    /// One Start on the page at a time. The suggestion has its own Start, so the row's Start steps aside while it
+    /// shows. While a session is going its card is the Start, so the row's Start stays hidden and can't quietly
+    /// replace it with something else.
     /// </summary>
-    private void ShowRowActions()
-    {
+    private void ShowRowActions() =>
         RowStart.Visibility = _suggested is not null || _sessionGoing ? Visibility.Collapsed : Visibility.Visible;
-        RowSaveSpot.Visibility = TonightCard.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-    }
 
     private IReadOnlyList<Commitment> Commitments(DateTime now, IReadOnlyList<StoredItem> open)
     {
@@ -264,70 +261,6 @@ public partial class TodayView
         var reference = ItemRef.Format(item);
         await Work.Run(() => _database.SetPreference(SkippedKey, NextAction.AddSkipped(_database.GetPreference(SkippedKey), today, reference)));
         Work.ShowAfterChanges(nameof(ShowSuggestion), ShowSuggestion);
-    }
-
-    /// <summary>Only there during the wind-down. A step is only ever checked here by hand.</summary>
-    private void ShowTonight(BedtimeStatus? tonight)
-    {
-        _tonight = tonight;
-        TonightCard.Visibility = tonight is null ? Visibility.Collapsed : Visibility.Visible;
-        if (tonight is not null)
-        {
-            TonightLabel.Text = $"Bed by {Time(tonight.Plan.Bedtime)} for {tonight.Plan.Commitment}";
-            _marks.Clear();
-            foreach (var step in tonight.Steps)
-            {
-                _marks[step.Label] = step.Done;
-            }
-
-            TonightSteps.ItemsSource = tonight.Steps;
-        }
-
-        ShowRowActions();
-    }
-
-    private async void OnRoutineStepClicked(object sender, RoutedEventArgs e)
-    {
-        var box = (CheckBox)sender;
-        var label = ((RoutineStep)box.DataContext).Label;
-        var done = box.IsChecked == true;
-        if (_tonight is not null && Sessions is { } sessions && _marks.GetValueOrDefault(label) != done)
-        {
-            // The same as typing "done" and the step's name: it checks the step is on tonight's list and says what's
-            // left. Marked as asked straight away, so a second click before it's saved is told apart from the first.
-            var before = _marks.GetValueOrDefault(label);
-            _marks[label] = done;
-            OpReply reply;
-            try
-            {
-                reply = await Work.Run(() => sessions.MarkRoutineStep(label, done, DateTime.Now));
-            }
-            catch
-            {
-                if (_marks.GetValueOrDefault(label) == done)
-                {
-                    _marks[label] = before;
-                }
-
-                throw;
-            }
-
-            _reply(reply.Text);
-        }
-    }
-
-    /// <summary>Not now on tonight's card, the same as typing snooze during the wind-down.</summary>
-    private void OnBedtimeSnoozeClicked(object sender, RoutedEventArgs e) => Tonight(sessions => sessions.SnoozeBedtime(DateTime.Now));
-
-    private void OnBedtimeSkipClicked(object sender, RoutedEventArgs e) => Tonight(sessions => sessions.SkipBedtime(DateTime.Now));
-
-    private async void Tonight(Func<ISessionData, OpReply> change)
-    {
-        if (Sessions is { } sessions)
-        {
-            _reply((await Work.Run(() => change(sessions))).Text);
-            _changed();
-        }
     }
 
     /// <summary>The row of a session put off with Not now offers to pick it back up, the same as saying resume.</summary>
