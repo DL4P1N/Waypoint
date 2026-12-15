@@ -72,6 +72,56 @@ public sealed class SideMenuTests
     });
 
     [Fact]
+    public void The_tray_opens_on_Home_and_a_balloon_about_To_do_opens_there() => Ui.Run(ui =>
+    {
+        ui.Database.SetPreference("last_page", "ToDo");
+        ItemsWindow Hidden() => new(ui.Database, _ => { }, () => { }, _ => { })
+        {
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+        };
+
+        var window = Hidden();
+        App.OpenFromTray(window, aboutToDo: false);
+        ui.Pump();
+        Assert.Equal(Visibility.Visible, UiTest.Named<HomeView>(window, "HomePage").Visibility);
+        Assert.Equal(Visibility.Collapsed, window.TodayPage.Visibility);
+
+        // Already up on another page, it stays there.
+        UiTest.Named<ListBox>(window, "Menu").SelectedIndex = 2;
+        ui.Pump();
+        App.OpenFromTray(window, aboutToDo: false);
+        ui.Pump();
+        Assert.Equal(Visibility.Visible, window.NotesPage.Visibility);
+        window.Hide();
+
+        var about = Hidden();
+        App.OpenFromTray(about, aboutToDo: true);
+        ui.Pump();
+        Assert.Equal(Visibility.Visible, about.TodayPage.Visibility);
+        about.Hide();
+    });
+
+    [Fact]
+    public void The_latest_note_on_Home_opens_it_and_Notes_is_kept_as_the_last_page() => Ui.Run(ui =>
+    {
+        var id = ui.Database.CreateNote("Camping trip", "Tent, stove, two sleeping bags", DateTime.Now);
+        var window = Shown(ui, lastPage: true);
+        var home = UiTest.Named<HomeView>(window, "HomePage");
+        home.Refresh(null);
+        ui.Pump();
+
+        var note = UiTest.Named<Button>(home, "NoteRow");
+        note.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, note));
+        ui.Pump();
+
+        Assert.Equal(Visibility.Visible, window.NotesPage.Visibility);
+        Assert.Equal("Notes", ui.Database.GetPreference("last_page"));
+        window.Hide();
+    });
+
+    [Fact]
     public void Budget_gets_a_red_dot_while_a_payment_waits_for_an_answer() => Ui.Run(ui =>
     {
         var window = Shown(ui);

@@ -15,8 +15,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDateTime
@@ -232,7 +233,8 @@ class ListsStoreTest {
       model.clear(first)
       expectBar(model, null)
     } finally {
-      scope.cancel()
+      // Wait for work under way to stop before the database closes (see BudgetModelTest).
+      scope.coroutineContext.job.cancelAndJoin()
     }
   }
 

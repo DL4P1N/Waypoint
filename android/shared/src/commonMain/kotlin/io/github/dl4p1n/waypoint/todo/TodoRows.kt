@@ -7,6 +7,7 @@ import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.data.doneMoment
 import io.github.dl4p1n.waypoint.data.endsAt
 import io.github.dl4p1n.waypoint.data.itemKind
+import io.github.dl4p1n.waypoint.waiting.Waiting
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -155,6 +156,17 @@ object TodoRows {
     }
     if (kind == ItemKind.Exam && due != null && due > today && today.daysUntil(due) <= EXAM_SOON_DAYS) return TodoMark.Soon
     return if (kind == ItemKind.Deadline || kind == ItemKind.Exam) TodoMark.School else TodoMark.Personal
+  }
+
+  /**
+   * To do's default view, as on Android: a row waiting on someone stays out until its follow-up day comes (or they
+   * wrote back), so it doesn't sit in the list in the meantime. Waiting on still lists every wait. A day left with no
+   * rows goes too.
+   */
+  fun withoutQuietWaits(groups: List<TodoGroup>, waits: Map<Long, Waiting>, today: LocalDate): List<TodoGroup> {
+    if (waits.isEmpty()) return groups
+    fun shows(item: ItemEntity) = waits[item.id]?.isDue(today) ?: true
+    return groups.map { it.copy(scheduled = it.scheduled.filter(::shows), todo = it.todo.filter(::shows)) }.filter { it.rows.isNotEmpty() }
   }
 
   /**

@@ -11,9 +11,10 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDateTime
 
@@ -236,7 +237,8 @@ class NoteEditorModelTest {
           val notes = NotesModel(store, scope, pause = 50)
           block(store, notes, notes.state)
         } finally {
-          scope.cancel()
+          // Wait for work under way to stop before the database closes (see BudgetModelTest).
+          scope.coroutineContext.job.cancelAndJoin()
         }
       }
     } finally {

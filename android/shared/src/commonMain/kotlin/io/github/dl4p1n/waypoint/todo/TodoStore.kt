@@ -41,7 +41,8 @@ data class DeletedTodo(val item: ItemEntity, val wasOpen: Boolean, val wasFinish
  * - [rename], and [delete] (an open item is canceled; a done one only leaves the list), with [undoDelete].
  *
  * A dose's box is its Took it on Android, which this phone doesn't have yet, so [finish] leaves a dose alone (see
- * TodoRows.canFinishHere).
+ * TodoRows.canFinishHere). [reopen] takes any close back, a dose's Took it from Android included, as Android's
+ * TodoRepository.reopen does: the dose gets back the date and reminders it had, and the Took it record goes.
  *
  * [clock] is the phone's local time, passed in so nothing here reads the clock on its own.
  */
@@ -109,7 +110,7 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
    * again, with any reminder that came due meanwhile dropped. Null when there's nothing to undo.
    */
   suspend fun reopen(id: Long): ItemEntity? = write {
-    val item = items.find(id)?.takeIf { TodoRows.canFinishHere(it.copy(done = false)) } ?: return@write null
+    val item = items.find(id) ?: return@write null
     if (reopenIn(item, now())) item else null
   }
 
