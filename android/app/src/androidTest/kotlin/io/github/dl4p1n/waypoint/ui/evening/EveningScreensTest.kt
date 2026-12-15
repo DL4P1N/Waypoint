@@ -35,10 +35,10 @@ import io.github.dl4p1n.waypoint.ui.settings.WorkActions
 import io.github.dl4p1n.waypoint.ui.settings.WorkSectionContent
 import io.github.dl4p1n.waypoint.ui.settings.WorkTags
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -49,7 +49,7 @@ import org.junit.runner.RunWith
 class EveningScreensTest {
   @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-  private val today = LocalDate.of(2026, 12, 7)
+  private val today = LocalDate(2026, 12, 7)
   private val calls = ArrayList<String>()
 
   private val actions =
@@ -102,7 +102,7 @@ class EveningScreensTest {
 
   @Test
   fun a_removed_day_comes_back_with_undo() {
-    work(listOf(WeeklyHours(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(17, 0))))
+    work(listOf(WeeklyHours(DayOfWeek.MONDAY, LocalTime(9, 0), LocalTime(17, 0))))
     compose.onNodeWithText("Monday  9:00 AM to 5:00 PM").assertIsDisplayed()
     compose.onNodeWithTag(WorkTags.REMOTE).performScrollTo()
     compose.onNodeWithText("×").performClick()
@@ -184,11 +184,11 @@ class EveningScreensTest {
   fun tonights_card_checks_steps_and_offers_the_three_buttons() {
     val plan =
       BedtimePlan(
-        LocalDateTime.of(2026, 12, 7, 23, 15),
-        LocalDateTime.of(2026, 12, 8, 7, 15),
+        LocalDateTime(2026, 12, 7, 23, 15),
+        LocalDateTime(2026, 12, 8, 7, 15),
         null,
-        WorkShift(LocalDate.of(2026, 12, 8), LocalTime.of(8, 0), LocalTime.of(16, 0), 0),
-        LocalDate.of(2026, 12, 8),
+        WorkShift(LocalDate(2026, 12, 8), LocalTime(8, 0), LocalTime(16, 0), 0),
+        LocalDate(2026, 12, 8),
       )
     val status = BedtimeStatus(plan, listOf(RoutineStep("Made up stretch", false), RoutineStep("Brush teeth", true)))
     val pressed = ArrayList<String>()

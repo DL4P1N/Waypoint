@@ -1,8 +1,10 @@
 package io.github.dl4p1n.waypoint.composeapp.history
 
+import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.history.HistoryFilter
 import io.github.dl4p1n.waypoint.history.HistoryRow
 import io.github.dl4p1n.waypoint.history.HistoryStore
+import io.github.dl4p1n.waypoint.history.HistoryView
 import io.github.dl4p1n.waypoint.todo.TodoBar
 import io.github.dl4p1n.waypoint.todo.TodoWords
 import kotlinx.coroutines.CoroutineScope
@@ -28,11 +30,12 @@ data class HistoryState(
 /**
  * History's screen logic for the iPhone, on the shared [HistoryStore], as the Android app's HistoryViewModel: the
  * view, the search, putting a row back on To do, and Delete with Undo. The search box follows typing at once
- * ([searchText]) while the rows catch up.
+ * ([searchText]) while the rows catch up. With [prefs], the view picked is kept between launches under Android's key
+ * (HistoryView); a search from Find doesn't change it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class HistoryModel(private val store: HistoryStore, private val scope: CoroutineScope) {
-  private val filter = MutableStateFlow(HistoryFilter.All)
+class HistoryModel(private val store: HistoryStore, private val scope: CoroutineScope, private val prefs: KeyValues? = null) {
+  private val filter = MutableStateFlow(prefs?.let(HistoryView::read) ?: HistoryFilter.All)
   private val search = MutableStateFlow("")
   private val bar = MutableStateFlow<TodoBar?>(null)
 
@@ -41,11 +44,12 @@ class HistoryModel(private val store: HistoryStore, private val scope: Coroutine
       .flatMapLatest { (view, words) -> store.observe(view, words).map { HistoryState(view, words, it, loaded = true) } }
 
   val state: StateFlow<HistoryState> =
-    combine(shown, bar) { page, bar -> page.copy(bar = bar) }.stateIn(scope, SharingStarted.Eagerly, HistoryState())
+    combine(shown, bar) { page, bar -> page.copy(bar = bar) }.stateIn(scope, SharingStarted.Eagerly, HistoryState(filter.value))
 
   val searchText: StateFlow<String> = search
 
   fun pick(view: HistoryFilter) {
+    prefs?.let { HistoryView.save(it, view) }
     filter.value = view
   }
 

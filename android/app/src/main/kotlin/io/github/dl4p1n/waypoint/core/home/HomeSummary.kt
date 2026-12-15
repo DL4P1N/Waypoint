@@ -5,14 +5,16 @@ import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemGroups
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ListOverview
-import io.github.dl4p1n.waypoint.core.Waiting
+import io.github.dl4p1n.waypoint.waiting.Waiting
 import io.github.dl4p1n.waypoint.core.budget.BudgetText
 import io.github.dl4p1n.waypoint.evening.BedtimePlan
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
+import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toJavaLocalTime
+import kotlinx.datetime.toKotlinLocalDate
 
 /** One payment app payment that still asks what it was: how much, and who sent it. */
 data class PaymentToSort(val cents: Long, val payer: String)
@@ -80,7 +82,7 @@ object HomeSummary {
     val last = today.plusDays(UP_NEXT_DAYS)
     return items
       .filter { open(it) && it.dueDate != null && !it.dueDate.isAfter(last) }
-      .filter { item -> waits[item.id]?.isDue(today) ?: true }
+      .filter { item -> waits[item.id]?.isDue(today.toKotlinLocalDate()) ?: true }
       .sortedWith(ItemGroups.order)
       .take(limit)
   }
@@ -126,11 +128,8 @@ object HomeSummary {
   /** Under tonight's bedtime: "bedtime  ·  CS 101 at 9:00 AM", or "bedtime  ·  work at 7:00 AM". */
   fun bedtimeLabel(plan: BedtimePlan): String {
     val morning =
-      when {
-        plan.shift != null -> "work at ${Formats.time(plan.shift.start.toJavaLocalTime())}"
-        plan.first != null -> "${plan.first.title} at ${Formats.time(plan.first.start.time.toJavaLocalTime())}"
-        else -> null
-      }
+      plan.shift?.let { "work at ${Formats.time(it.start.toJavaLocalTime())}" }
+        ?: plan.first?.let { "${it.title} at ${Formats.time(it.start.time.toJavaLocalTime())}" }
     return listOfNotNull("bedtime", morning).joinToString("  ·  ")
   }
 
@@ -153,7 +152,7 @@ object HomeSummary {
 
   /** How long a wait has gone on: "Today", "1 day", "4 days". */
   fun waitedFor(waiting: Waiting, today: LocalDate): String =
-    when (val days = ChronoUnit.DAYS.between(waiting.since.toLocalDate(), today).coerceAtLeast(0)) {
+    when (val days = ChronoUnit.DAYS.between(waiting.since.date.toJavaLocalDate(), today).coerceAtLeast(0)) {
       0L -> "Today"
       1L -> "1 day"
       else -> "$days days"

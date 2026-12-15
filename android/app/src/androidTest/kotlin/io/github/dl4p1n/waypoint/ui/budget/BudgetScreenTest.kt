@@ -13,9 +13,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
-import io.github.dl4p1n.waypoint.core.find.FoundPage
-import io.github.dl4p1n.waypoint.core.find.FoundTarget
-import io.github.dl4p1n.waypoint.core.find.FoundThing
+import io.github.dl4p1n.waypoint.find.FoundPage
+import io.github.dl4p1n.waypoint.find.FoundTarget
+import io.github.dl4p1n.waypoint.find.FoundThing
 import io.github.dl4p1n.waypoint.data.FindRepository
 import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.Now

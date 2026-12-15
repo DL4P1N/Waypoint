@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -55,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.dl4p1n.waypoint.calendar.CorrectionReply
+import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.composeapp.localNow
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointColors
@@ -74,6 +77,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.UndoMessage
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
 import io.github.dl4p1n.waypoint.composeapp.ui.swap
+import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.data.ItemEntity
@@ -94,6 +98,7 @@ import io.github.dl4p1n.waypoint.week.WeekModel
 import io.github.dl4p1n.waypoint.week.WeekSources
 import io.github.dl4p1n.waypoint.week.WeekView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -125,7 +130,17 @@ private val CHIP_ROOM = 44.dp
 private val SWIPE = 72.dp
 
 /** What a tap on a block or strip card is about: its words for the menu's heading, and what Done works on. */
-private data class Pick(val words: String, val item: ItemEntity?, val occurrence: StoredOccurrence?)
+private data class Pick(val words: String, val item: ItemEntity?, val occurrence: StoredOccurrence?, val sub: Sub = Sub.None)
+
+/** Which list a calendar event's menu shows: its own lines, What is this?'s types, or Remind me before's choices. */
+private sealed interface Sub {
+  data object None : Sub
+
+  data object Types : Sub
+
+  /** [current] is the series' own Remind me before, so No reminder shows only when there is one. */
+  data class Remind(val current: Int?) : Sub
+}
 
 private fun WeekEntry.pick() = Pick(WeekSources.describe(this), item, occurrence)
 
@@ -139,12 +154,14 @@ private data class OwnBar(val text: String, val undo: (() -> Unit)?, val id: Lon
  * week, This week and Next week, To do's filters (remembered in [prefs]), the line about items with no date, then the
  * days' headers, the all-day strip and the grid of hours with blocks, markers, free time and the line for now. A tap on
  * a block opens its menu at the bottom: Mark done or Reopen for a typed item or a calendar deadline, exam, appointment
- * or event, and Open To do for a typed item. Done says so in the Undo bar. A new week, or a new filter, slides or
+ * or event, and Open To do for a typed item. With [corrections], a calendar event's menu also has Android's What is
+ * this? (its whole series is a type from now on, or hidden) and Remind me before (one reminder before every
+ * occurrence of the series), each with Undo. Done says so in the Undo bar. A new week, or a new filter, slides or
  * fades in calmly, and a sideways swipe on the days turns the week. The logic is the shared WeekModel; typed items are
  * ticked through [todo], so Undo and repeats work as on To do.
  */
 @Composable
-fun WeekScreen(model: WeekModel, todo: TodoModel, prefs: KeyValues, topBar: PageBar, onOpenTodo: () -> Unit) {
+fun WeekScreen(model: WeekModel, todo: TodoModel, prefs: KeyValues, topBar: PageBar, onOpenTodo: () -> Unit, corrections: SeriesCorrections? = null) {
   val state by model.state.collectAsState()
   val todoState by todo.state.collectAsState()
   val colors = WaypointTheme.colors
@@ -158,6 +175,7 @@ fun WeekScreen(model: WeekModel, todo: TodoModel, prefs: KeyValues, topBar: Page
   var moreFor by remember { mutableStateOf<MoreChip?>(null) }
   var ownBar by remember { mutableStateOf<OwnBar?>(null) }
   var bars by remember { mutableStateOf(0L) }
+  val scope = rememberCoroutineScope()
   // To do's bar as Week opened is about something done on To do, not here, so only a newer one shows.
   val todoBarAtOpen = remember { todoState.bar }
   val todoBar = todoState.bar?.takeIf { it !== todoBarAtOpen }
@@ -176,14 +194,50 @@ fun WeekScreen(model: WeekModel, todo: TodoModel, prefs: KeyValues, topBar: Page
       else OwnBar(TodoWords.markedDone(o.title), { model.toggleDone(StripEntry(o.date, o.title, occurrence = o.copy(done = true))) }, bars)
   }
 
+  // What is this? and Remind me before say what they did in Week's own bar, with Undo.
+  fun correction(change: suspend SeriesCorrections.() -> CorrectionReply?) {
+    val fixes = corrections ?: return
+    scope.launch {
+      val reply = fixes.change() ?: return@launch
+      todo.closeBar()
+      bars++
+      ownBar = OwnBar(reply.text, reply.undo?.let { undo -> { scope.launch { undo() } } }, bars)
+    }
+  }
+
   fun options(pick: Pick): List<MenuOption> = buildList {
     val item = pick.item
     val occurrence = pick.occurrence
+    if (occurrence != null && corrections != null) {
+      when (val sub = pick.sub) {
+        Sub.Types -> {
+          CalendarCorrections.TYPES.forEach { type -> add(MenuOption(CalendarCorrections.name(type), { correction { correct(occurrence.id, type) } })) }
+          add(MenuOption(CalendarCorrections.HIDE_SERIES, { correction { correct(occurrence.id, null) } }, startsGroup = true))
+          return@buildList
+        }
+        is Sub.Remind -> {
+          CalendarCorrections.REMIND_CHOICES.forEach { minutes ->
+            add(MenuOption(CalendarCorrections.remindChoice(minutes), { correction { remindBefore(occurrence.id, minutes) } }))
+          }
+          if (sub.current != null) add(MenuOption(CalendarCorrections.NO_REMINDER, { correction { remindBefore(occurrence.id, null) } }, startsGroup = true))
+          return@buildList
+        }
+        Sub.None -> Unit
+      }
+    }
     if (item != null) {
       if (TodoRows.canFinishHere(item)) add(MenuOption(if (item.done) "Reopen" else "Mark done", { toggleItem(item) }))
       add(MenuOption("Open To do", onOpenTodo, startsGroup = isNotEmpty()))
     } else if (occurrence != null && occurrence.type != EventType.Class && occurrence.type != EventType.Shift) {
       add(MenuOption(if (occurrence.done) "Reopen" else "Mark done", { toggleOccurrence(occurrence) }))
+    }
+    if (occurrence != null && corrections != null) {
+      add(MenuOption("${CalendarCorrections.WHAT_IS_THIS} ›", { menuFor = pick.copy(sub = Sub.Types) }, startsGroup = isNotEmpty()))
+      add(
+        MenuOption("${CalendarCorrections.REMIND_BEFORE} ›", {
+          scope.launch { menuFor = pick.copy(sub = Sub.Remind(corrections.seriesRemindBefore(occurrence.id))) }
+        })
+      )
     }
   }
 
