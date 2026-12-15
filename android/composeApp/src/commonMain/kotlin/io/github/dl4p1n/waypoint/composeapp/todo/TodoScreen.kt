@@ -64,6 +64,8 @@ import io.github.dl4p1n.waypoint.composeapp.ui.SubHeading
 import io.github.dl4p1n.waypoint.composeapp.ui.TickBox
 import io.github.dl4p1n.waypoint.composeapp.ui.TitleAndDetail
 import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
+import io.github.dl4p1n.waypoint.composeapp.ui.calmItem
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
 import io.github.dl4p1n.waypoint.data.ItemEntity
@@ -84,7 +86,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 
 /**
- * To do on the iPhone, laid out as the Android app's To do: the top bar (☰, "To do", today's date), the Light "Up
+ * To do on the iPhone, laid out as the Android app's To do: the top bar ("To do", today's date), the Light "Up
  * next" title, the figures strip (what's left today and the next thing at a time), then the rows by day, each day a
  * panel under its heading (Scheduled first), with Hide done on the first heading. The Undo bar sits over the capture
  * box at the bottom. A row is its done box, its title with the detail line, when it is on the right, and the ⋯ for
@@ -110,13 +112,13 @@ fun TodoScreen(model: TodoModel, topBar: PageBar) {
       LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "title") { PageTitle(TodoWords.UP_NEXT) }
         if (state.loaded) item(key = "figures") { Figures(figures(state, now), Modifier.padding(top = 14.dp)) }
-        if (state.isEmpty) item(key = "empty") { EmptyLine(TodoWords.EMPTY, Modifier.padding(top = 16.dp)) }
+        if (state.isEmpty) item(key = "empty") { EmptyLine(TodoWords.EMPTY, calmItem().padding(top = 16.dp)) }
         state.groups.forEachIndexed { index, group ->
           val toggle: (@Composable RowScope.() -> Unit)? = if (index == 0) ({ HideDone(state, model::setHideDone) }) else null
           groupItems(group, state.today, toggle, onToggle = model::toggleDone, onMenu = { menuFor = it })
         }
       }
-      state.bar?.let { bar -> UndoBar(bar.text, showUndo = bar.undo != null, onUndo = model::undo, onClose = model::closeBar) }
+      Appearing(state.bar) { bar -> UndoBar(bar.text, showUndo = bar.undo != null, onUndo = model::undo, onClose = model::closeBar) }
       CaptureBar(TodoWords.CAPTURE_HINT, onAdd = model::add, description = "Add to To do", multiLine = true)
     }
 
@@ -151,7 +153,7 @@ fun TodoScreen(model: TodoModel, topBar: PageBar) {
  * The figures strip, from what's on To do: how many open items are due today, and the next one today at a time
  * that hasn't passed (a dash when there's none). The iPhone has no budget yet, so it has no money figure.
  */
-private fun figures(state: TodoState, now: LocalDateTime): List<Figure> {
+internal fun figures(state: TodoState, now: LocalDateTime): List<Figure> {
   val today = state.today ?: return emptyList()
   val open = state.groups.flatMap { it.rows }.filter { !it.done && it.dueOn == today }
   val next =
@@ -186,15 +188,17 @@ private fun LazyListScope.groupItems(
   onMenu: (ItemEntity) -> Unit,
 ) {
   val overdue = group.label == "Overdue"
-  item(key = "group-${group.label}") { GroupHeading(group.label, trailing) }
-  if (group.showsScheduledHeading) item(key = "scheduled-${group.label}") { SubHeading(TodoWords.SCHEDULED) }
-  group.scheduled.forEachIndexed { at, row -> item(key = row.id) { ItemRow(row, today, overdue, last = at == group.scheduled.lastIndex, onToggle, onMenu) } }
-  if (group.showsTodoHeading) item(key = "todo-${group.label}") { SubHeading(TodoWords.TO_DO) }
-  group.todo.forEachIndexed { at, row -> item(key = row.id) { ItemRow(row, today, overdue, last = at == group.todo.lastIndex, onToggle, onMenu) } }
+  item(key = "group-${group.label}") { Box(calmItem()) { GroupHeading(group.label, trailing) } }
+  if (group.showsScheduledHeading) item(key = "scheduled-${group.label}") { Box(calmItem()) { SubHeading(TodoWords.SCHEDULED) } }
+  group.scheduled.forEachIndexed { at, row ->
+    item(key = row.id) { ItemRow(row, today, overdue, last = at == group.scheduled.lastIndex, onToggle, onMenu, calmItem()) }
+  }
+  if (group.showsTodoHeading) item(key = "todo-${group.label}") { Box(calmItem()) { SubHeading(TodoWords.TO_DO) } }
+  group.todo.forEachIndexed { at, row -> item(key = row.id) { ItemRow(row, today, overdue, last = at == group.todo.lastIndex, onToggle, onMenu, calmItem()) } }
 }
 
 /** The bar a row gets: red when it's due today (as Android's Urgent) or overdue, white for an exam soon, else none. */
-private fun markColor(item: ItemEntity, today: LocalDate?, colors: WaypointColors): Color? {
+internal fun markColor(item: ItemEntity, today: LocalDate?, colors: WaypointColors): Color? {
   if (item.done || today == null) return null
   val mark = TodoRows.mark(item, today)
   return when {
@@ -205,7 +209,7 @@ private fun markColor(item: ItemEntity, today: LocalDate?, colors: WaypointColor
 }
 
 /** The line under a row's title: its kind (but a task's or deadline's), when it ends, and how often it comes back. */
-private fun detailLine(item: ItemEntity): String {
+internal fun detailLine(item: ItemEntity): String {
   val kind = item.itemKind
   return listOfNotNull(
       kind?.name?.takeIf { kind != ItemKind.Task && kind != ItemKind.Deadline },
@@ -224,11 +228,19 @@ private fun whenText(item: ItemEntity, overdue: Boolean): String? =
  * its detail line, when on the right, and the ⋯. Only the box finishes a row.
  */
 @Composable
-private fun ItemRow(item: ItemEntity, today: LocalDate?, overdue: Boolean, last: Boolean, onToggle: (ItemEntity) -> Unit, onMenu: (ItemEntity) -> Unit) {
+private fun ItemRow(
+  item: ItemEntity,
+  today: LocalDate?,
+  overdue: Boolean,
+  last: Boolean,
+  onToggle: (ItemEntity) -> Unit,
+  onMenu: (ItemEntity) -> Unit,
+  modifier: Modifier = Modifier,
+) {
   val colors = WaypointTheme.colors
   val canTick = TodoRows.canFinishHere(item)
   val mark = markColor(item, today, colors)
-  PanelRow(last = last, mark = mark, padding = PaddingValues(start = 4.dp, end = 0.dp)) {
+  PanelRow(last = last, modifier = modifier, mark = mark, padding = PaddingValues(start = 4.dp, end = 0.dp)) {
     Box(
       Modifier.size(44.dp)
         .focusOutline()

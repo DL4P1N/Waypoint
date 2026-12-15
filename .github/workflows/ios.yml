@@ -163,9 +163,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # The app on an iPhone simulator, with screenshots: To do with a few made-up items, To do after adding one on a
-      # second launch (so the items were kept), and the page list. Launch arguments (see composeApp's Launch.kt) seed
-      # the items and add the line, since nothing here can tap the screen.
+      # The app on an iPhone simulator, with screenshots: Home (the page it opens on) with a few made-up items, To do,
+      # To do after adding one on a later launch (so the items were kept), and More's sheet open over Home. Launch
+      # arguments (see composeApp's Launch.kt) seed the items, pick the page, open the sheet and add the line, since
+      # nothing here can tap the screen.
       - name: Build the app for the simulator (Debug, arm64)
         working-directory: android/iosApp
         run: |
@@ -216,9 +217,10 @@ jobs:
             sleep 2
           }
 
-          shoot 1-todo -waypointDemo
-          shoot 2-todo-after-adding -waypointAdd "$ADDED"
-          shoot 3-page-list -waypointPages
+          shoot 1-home -waypointDemo
+          shoot 1b-todo -waypointPage Todo
+          shoot 2-todo-after-adding -waypointPage Todo -waypointAdd "$ADDED"
+          shoot 3-more-sheet -waypointMore
           ls -l screenshots
 
           # The database the app keeps in its Documents folder has the made-up items and the added line, written by
@@ -240,11 +242,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p screenshots
-          xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" -waypointAdd "$DATED"
+          xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" -waypointPage Todo -waypointAdd "$DATED"
           sleep 15
           xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
           if ! grep -q "$BUNDLE_ID" running.txt; then
-            echo "::error::Waypoint isn't running after launching with: -waypointAdd $DATED"
+            echo "::error::Waypoint isn't running after launching with: -waypointPage Todo -waypointAdd $DATED"
             exit 1
           fi
           xcrun simctl io booted screenshot "screenshots/2b-todo-after-adding-a-dated-line.png"
@@ -302,7 +304,8 @@ jobs:
 
       # --- Notes screenshots (start) ---
       # Notes with a few made-up folders and notes (NotesDemo, put into the database the launches above left): the
-      # folder list, All notes, and one note open to edit. Launch arguments pick the page, the list and the note.
+      # folder list, All notes, and one note open to edit. Launch arguments pick the page, the list and the note. Then
+      # Home again, now with Shopping and the latest note, and More's sheet over Notes with the Lists and Notes counts.
       - name: "Notes: take screenshots of the folders, a list of notes and an open note"
         working-directory: ${{ runner.temp }}
         env:
@@ -327,6 +330,8 @@ jobs:
           shoot_notes notes-1-folders -waypointNotesDemo -waypointPage Notes
           shoot_notes notes-2-all-notes -waypointPage Notes -waypointNotes All
           shoot_notes notes-3-open-note -waypointPage Notes -waypointNote "Camping trip"
+          shoot_notes home-2-with-lists-and-notes -waypointPage Home
+          shoot_notes more-2-over-notes -waypointPage Notes -waypointMore
           ls -l screenshots
 
           # The made-up notes were written to the app's database, in their folders, and later launches read them back.

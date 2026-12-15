@@ -1,26 +1,28 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,133 +31,204 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.home.HomeLinks
+import io.github.dl4p1n.waypoint.composeapp.home.HomeScreen
 import io.github.dl4p1n.waypoint.composeapp.lists.ListsScreen
+import io.github.dl4p1n.waypoint.composeapp.nav.BottomBar
+import io.github.dl4p1n.waypoint.composeapp.nav.MoreSheet
+import io.github.dl4p1n.waypoint.composeapp.nav.Page
+import io.github.dl4p1n.waypoint.composeapp.nav.Tab
 import io.github.dl4p1n.waypoint.composeapp.notes.NotesScreen
+import io.github.dl4p1n.waypoint.composeapp.pages.BedtimePage
+import io.github.dl4p1n.waypoint.composeapp.pages.BudgetPage
+import io.github.dl4p1n.waypoint.composeapp.pages.FindPage
+import io.github.dl4p1n.waypoint.composeapp.pages.HistoryPage
+import io.github.dl4p1n.waypoint.composeapp.pages.SettingsPage
+import io.github.dl4p1n.waypoint.composeapp.pages.WaitingOnPage
+import io.github.dl4p1n.waypoint.composeapp.pages.WeekPage
+import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
+import io.github.dl4p1n.waypoint.composeapp.ui.Motion
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
-import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTopBar
-import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
-import io.github.dl4p1n.waypoint.composeapp.ui.Rule
-import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.lists.ListsModel
 import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.todo.TodoModel
 
 /**
- * The app's pages, in the Android app's (and the PC's) order. To do, Lists and Notes are on the iPhone so far; the others show
- * "Coming soon" until their screen moves over. To add one: give it a screen in [PageContent] and set [live].
- */
-enum class Page(val label: String, val live: Boolean = false) {
-  Todo("To do", live = true),
-  Week("Week"),
-  Lists("Lists", live = true),
-  Notes("Notes", live = true),
-  Budget("Budget"),
-  History("History"),
-  Settings("Settings"),
-}
-
-/**
- * The iPhone app: the page showing, with the page list in a side sheet opened from the button at the top left of
- * every page (its ☰), as on Android. [startWithPageList] opens the list at launch, [startPage] picks the page, and
- * [openList] opens that list on Lists (a test launch's screenshots).
+ * The iPhone app, in the approved B layout: the page showing, the bottom bar (Home, To do, Week, Budget, More) under
+ * it, and More's sheet over the page, above the bar. Pages crossfade; the bar's lit button rises with its line
+ * under it; the sheet slides up over a fading scrim. An open list or note fills the screen with its own ← and the
+ * bar steps aside for it, and for the keyboard. The home indicator's room stays under the bar (or under the page when
+ * the bar is away), and the keyboard's room under whatever is at the bottom.
+ *
+ * [startPage] picks the page, [startWithMore] opens More's sheet, and [openList] opens that list on Lists (a test
+ * launch's screenshots; see Launch.kt).
  */
 @Composable
-fun WaypointApp(todo: TodoModel, lists: ListsModel, notes: NotesModel, startWithPageList: Boolean = false, startPage: Page = Page.Todo, openList: String? = null) {
+fun WaypointApp(
+  todo: TodoModel,
+  lists: ListsModel,
+  notes: NotesModel,
+  startPage: Page = Page.Home,
+  startWithMore: Boolean = false,
+  openList: String? = null,
+) {
   WaypointTheme {
     var page by remember { mutableStateOf(startPage) }
-    var listOpen by remember { mutableStateOf(startWithPageList) }
+    var moreOpen by remember { mutableStateOf(startWithMore) }
+    var openListId by remember { mutableStateOf<Long?>(null) }
+    // A test launch's list is opened once, the first time Lists shows, not every time Lists comes back.
+    var listAskedFor by remember { mutableStateOf(openList) }
     val colors = WaypointTheme.colors
-    val todoState by todo.state.collectAsState()
+    val editor by notes.editor.collectAsState()
+    val listsState by lists.state.collectAsState()
+    val notesState by notes.state.collectAsState()
 
-    Box(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
-      val topBar: PageBar = { title, trailing -> PageTopBar(title, onPages = { listOpen = true }, trailing = trailing) }
-      when (page) {
-        Page.Todo -> TodoScreen(todo, topBar)
-        Page.Lists -> ListsScreen(lists, topBar, openFirst = openList)
-        Page.Notes -> NotesScreen(notes, topBar)
-        else -> ComingSoon(page, topBar)
-      }
-      if (listOpen) {
-        PageList(
-          current = page,
-          date = todoState.topDate,
-          onPick = {
-            page = it
-            listOpen = false
+    val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val detailOpen = (page == Page.Lists && openListId != null) || (page == Page.Notes && editor != null)
+    val barShown = !detailOpen && !keyboardUp
+
+    val go: (Page) -> Unit = {
+      moreOpen = false
+      page = it
+    }
+    val links =
+      remember(notes) {
+        HomeLinks(
+          toDo = { go(Page.Todo) },
+          lists = {
+            openListId = null
+            go(Page.Lists)
           },
-          onClose = { listOpen = false },
+          openList = { id ->
+            openListId = id
+            go(Page.Lists)
+          },
+          notes = { go(Page.Notes) },
+          openNote = { id ->
+            notes.openNote(id)
+            go(Page.Notes)
+          },
         )
       }
+    val counts =
+      buildMap {
+        listsState.lists?.sumOf { it.openCount }?.takeIf { it > 0 }?.let { put(Page.Lists, "$it left") }
+        if (notesState.loaded && notesState.rows.isNotEmpty()) put(Page.Notes, notesState.rows.size.toString())
+      }
+
+    Column(
+      Modifier.fillMaxSize()
+        .background(colors.background)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+    ) {
+      Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
+        val topBar: PageBar = { title, trailing -> PageTopBar(title, trailing) }
+        Crossfade(targetState = page, modifier = Modifier.fillMaxSize(), animationSpec = Motion.calm(Motion.MEDIUM), label = "page") { shown ->
+          PageContent(
+            shown,
+            todo,
+            lists,
+            notes,
+            topBar,
+            links,
+            openListId = openListId,
+            onOpenList = { id ->
+              openListId = id
+              listAskedFor = null
+            },
+            listAskedFor = listAskedFor,
+          )
+        }
+
+        MoreOverlay(moreOpen, onClose = { moreOpen = false }) { MoreSheet(current = page, counts = counts, onPick = go) }
+      }
+
+      BarSlot(barShown) {
+        BottomBar(
+          active = if (moreOpen) Tab.More else page.tab,
+          onPick = { tab ->
+            val target = tab.page
+            if (target == null) moreOpen = !moreOpen else go(target)
+          },
+          // Nothing on the iPhone knows about payments yet; Budget sets this when it moves over.
+          budgetAlert = false,
+        )
+      }
+      // The home indicator's room, or the keyboard's while it's up.
+      Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.safeDrawing))
     }
   }
 }
 
-/** A page that hasn't moved to the iPhone yet. */
+/** More's sheet at the bottom of the page area, sliding up over a scrim that fades in; a tap on the scrim closes it. */
 @Composable
-private fun ComingSoon(page: Page, topBar: PageBar) {
-  Column(Modifier.fillMaxSize()) {
-    topBar(page.label) {}
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-      Words(
-        "${page.label} is coming soon to the iPhone. It's on the Android app and the PC for now.",
-        WaypointTheme.type.titleSmall,
-        color = WaypointTheme.colors.secondaryText,
-        align = TextAlign.Center,
+private fun MoreOverlay(open: Boolean, onClose: () -> Unit, sheet: @Composable () -> Unit) {
+  Box(Modifier.fillMaxSize()) {
+    AnimatedVisibility(open, Modifier.fillMaxSize(), enter = fadeIn(Motion.calm(Motion.MEDIUM)), exit = fadeOut(Motion.calm(Motion.MEDIUM))) {
+      Box(
+        Modifier.fillMaxSize()
+          .background(WaypointTheme.colors.scrim)
+          .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
+          .semantics { contentDescription = "Close More" },
       )
     }
+    AnimatedVisibility(
+      open,
+      Modifier.align(Alignment.BottomCenter),
+      enter = slideInVertically(Motion.calm(Motion.LONG)) { it } + fadeIn(Motion.calm(Motion.MEDIUM)),
+      exit = slideOutVertically(Motion.calm(Motion.MEDIUM)) { it } + fadeOut(Motion.calm(Motion.SHORT)),
+    ) {
+      sheet()
+    }
+  }
+}
+
+/** The bottom bar, folding away (and back) when an open list or note, or the keyboard, needs the room. */
+@Composable
+private fun BarSlot(shown: Boolean, bar: @Composable () -> Unit) {
+  AnimatedVisibility(
+    shown,
+    enter = expandVertically(Motion.calm(Motion.MEDIUM), expandFrom = Alignment.Top) + fadeIn(Motion.calm(Motion.MEDIUM)),
+    exit = shrinkVertically(Motion.calm(Motion.MEDIUM), shrinkTowards = Alignment.Top) + fadeOut(Motion.calm(Motion.SHORT)),
+  ) {
+    bar()
   }
 }
 
 /**
- * The page list, as on Android and the PC's left column: today's date at the top, then the page names. The page
- * showing has the surface fill, a 3 dp accent bar at its start, and SemiBold; the ones still to come say so.
+ * The screen for each page. Home, To do, Lists and Notes are the real ones; every other page is routed to its own
+ * stand-in in pages/ComingPages.kt (WeekPage, BudgetPage, WaitingOnPage, BedtimePage, HistoryPage, FindPage,
+ * SettingsPage), so bringing one over only changes its line here and sets it `live` in nav/Pages.kt.
  */
 @Composable
-private fun PageList(current: Page, date: String, onPick: (Page) -> Unit, onClose: () -> Unit) {
-  val colors = WaypointTheme.colors
-  Box(Modifier.fillMaxSize().background(colors.scrim).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
-    Column(
-      Modifier.width(280.dp)
-        .fillMaxHeight()
-        .background(colors.background)
-        .border(1.dp, colors.rule)
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
-    ) {
-      Words(date, WaypointTheme.type.titleSmall, Modifier.heightIn(min = 52.dp).padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 14.dp), color = colors.secondaryText)
-      Rule()
-      Spacer(Modifier.height(12.dp))
-      Column(Modifier.selectableGroup()) {
-        Page.entries.forEach { page ->
-          val picked = page == current
-          Row(
-            Modifier.fillMaxWidth()
-              .padding(horizontal = 8.dp, vertical = 2.dp)
-              .heightIn(min = 48.dp)
-              .background(if (picked) colors.surface else colors.background)
-              .focusOutline()
-              .selectable(selected = picked, role = Role.Tab, onClick = { onPick(page) }),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Box(Modifier.width(3.dp).height(32.dp).background(if (picked) colors.accent else colors.background))
-            Words(
-              page.label,
-              WaypointTheme.type.bodyLarge.copy(fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal),
-              Modifier.padding(start = 13.dp, end = 12.dp).weight(1f),
-              color = if (page.live) colors.text else colors.secondaryText,
-            )
-            if (!page.live) Words("Coming soon", WaypointTheme.type.labelMedium, Modifier.padding(end = PageMargins.End), color = colors.quiet)
-          }
-        }
-      }
-    }
+private fun PageContent(
+  page: Page,
+  todo: TodoModel,
+  lists: ListsModel,
+  notes: NotesModel,
+  topBar: PageBar,
+  links: HomeLinks,
+  openListId: Long?,
+  onOpenList: (Long?) -> Unit,
+  listAskedFor: String?,
+) {
+  when (page) {
+    Page.Home -> HomeScreen(todo, lists, notes, topBar, links)
+    Page.Todo -> TodoScreen(todo, topBar)
+    Page.Week -> WeekPage(topBar)
+    Page.Budget -> BudgetPage(topBar)
+    Page.WaitingOn -> WaitingOnPage(topBar)
+    Page.Bedtime -> BedtimePage(topBar)
+    Page.Lists -> ListsScreen(lists, topBar, openId = openListId, onOpen = onOpenList, openFirst = listAskedFor)
+    Page.Notes -> NotesScreen(notes, topBar)
+    Page.History -> HistoryPage(topBar)
+    Page.Find -> FindPage(topBar)
+    Page.Settings -> SettingsPage(topBar)
   }
 }

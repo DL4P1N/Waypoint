@@ -108,25 +108,25 @@ fun Rule(modifier: Modifier = Modifier) {
 // Top bar
 
 /**
- * The bar at the top of a page: a 44 dp square button ([lead]), the [label] beside it, and [trailing] on the right.
- * Use [PageTopBar] or [BackTopBar].
+ * The bar at the top of a page: a 44 dp square button ([lead], when there is one), the [label] beside it, and
+ * [trailing] on the right. Use [PageTopBar] or [BackTopBar].
  */
 @Composable
-fun TopBar(lead: @Composable () -> Unit, label: String, labelColor: Color, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
+fun TopBar(lead: (@Composable () -> Unit)?, label: String, labelColor: Color, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
   Row(
     modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = PageMargins.Start, end = PageMargins.End, top = 6.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    lead()
-    Words(label, WaypointTheme.type.titleSmall, Modifier.padding(start = 10.dp, end = 8.dp).weight(1f), color = labelColor, maxLines = 1)
+    lead?.invoke()
+    Words(label, WaypointTheme.type.titleSmall, Modifier.padding(start = if (lead != null) 10.dp else 0.dp, end = 8.dp).weight(1f), color = labelColor, maxLines = 1)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { trailing() }
   }
 }
 
-/** A page's top bar: ☰ (the page list) and the page's name. */
+/** A page's top bar: the page's name, and what goes on its right. The bottom bar gets around, so there's no ☰. */
 @Composable
-fun PageTopBar(title: String, onPages: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
-  TopBar(lead = { SquareButton("Pages", onPages) { MenuGlyph() } }, label = title, labelColor = WaypointTheme.colors.text, trailing = trailing)
+fun PageTopBar(title: String, trailing: @Composable RowScope.() -> Unit = {}) {
+  TopBar(lead = null, label = title, labelColor = WaypointTheme.colors.text, trailing = trailing)
 }
 
 /** A page opened over another: ← and, quiet, where it goes back to ("All lists"). */

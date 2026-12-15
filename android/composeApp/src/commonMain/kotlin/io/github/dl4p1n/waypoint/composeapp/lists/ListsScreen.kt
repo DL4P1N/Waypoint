@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp.lists
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,9 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,7 +42,12 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import io.github.dl4p1n.waypoint.composeapp.ui.BackTopBar
+import io.github.dl4p1n.waypoint.composeapp.ui.Motion
+import io.github.dl4p1n.waypoint.composeapp.ui.calmItem
+import io.github.dl4p1n.waypoint.composeapp.ui.push
+import io.github.dl4p1n.waypoint.composeapp.ui.swap
 import io.github.dl4p1n.waypoint.composeapp.ui.CaptureBar
 import io.github.dl4p1n.waypoint.composeapp.ui.EmptyLine
 import io.github.dl4p1n.waypoint.composeapp.ui.FlatButton
@@ -76,35 +84,48 @@ private const val BAR_MILLIS = 10_000L
 
 /**
  * Lists on the iPhone, as the Android app's Lists: the page of lists (Shopping first, then the user's own, each
- * with how much is left), and a list opened over it, with the Undo bar at the bottom that both share, so "Removed
- * Packing" stays up for its Undo when the list closes. The logic is the shared ListsModel. [openFirst] opens the
- * list with that name once it's read (a test launch's screenshot).
+ * with how much is left), and a list opened over it, which slides in from the right and back out on ←, with the
+ * Undo bar at the bottom that both share, so "Removed Packing" stays up for its Undo when the list closes. The
+ * logic is the shared ListsModel. The app keeps which list is open ([openId], null for the page of lists), so Home
+ * can open one and the bottom bar can step aside for it. [openFirst] opens the list with that name once it's read (a
+ * test launch's screenshot).
  */
 @Composable
-fun ListsScreen(model: ListsModel, topBar: PageBar, openFirst: String? = null) {
+fun ListsScreen(model: ListsModel, topBar: PageBar, openId: Long?, onOpen: (Long?) -> Unit, openFirst: String? = null) {
   val state by model.state.collectAsState()
-  var openId by remember { mutableStateOf<Long?>(null) }
   var askedFor by remember { mutableStateOf(openFirst) }
   val colors = WaypointTheme.colors
 
   LaunchedEffect(state.lists, askedFor) {
     val name = askedFor ?: return@LaunchedEffect
     val found = state.lists?.firstOrNull { Lists.same(it.name, name) } ?: return@LaunchedEffect
-    openId = found.id
+    onOpen(found.id)
     askedFor = null
   }
 
   Box(Modifier.fillMaxSize().background(colors.background)) {
-    Column(Modifier.fillMaxSize()) {
-      val id = openId
-      if (id == null) {
-        AllLists(model, topBar, onOpen = { openId = it })
-      } else {
-        OpenList(model, id, onClose = { openId = null })
+    AnimatedContent(
+      targetState = openId,
+      modifier = Modifier.fillMaxSize(),
+      transitionSpec = {
+        when {
+          initialState == null && targetState != null -> push(forward = true)
+          initialState != null && targetState == null -> push(forward = false)
+          else -> swap()
+        }
+      },
+      label = "list",
+    ) { id ->
+      Column(Modifier.fillMaxSize().background(colors.background)) {
+        if (id == null) {
+          AllLists(model, topBar, onOpen = { onOpen(it) })
+        } else {
+          OpenList(model, id, onClose = { onOpen(null) })
+        }
       }
     }
     // Over an open list, the bar sits above its Add item box.
-    state.bar?.let { bar -> Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (openId != null) 66.dp else 0.dp)) { ShownBar(model, bar) } }
+    Appearing(state.bar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (openId != null) 66.dp else 0.dp)) { bar -> ShownBar(model, bar) }
   }
 }
 
@@ -140,21 +161,21 @@ private fun AllLists(model: ListsModel, topBar: PageBar, onOpen: (Long) -> Unit)
         val own = state.own
         val shown = order.shown(own.map { it.name })
         val all = listOfNotNull(state.shopping) + own
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-          PageTitle("Lists")
-          SubLine(listsSummary(all))
-          GroupHeading("Your lists")
-          val shopping = state.shopping
-          if (shopping != null) ListRow(shopping, last = shown.isEmpty(), onOpen = { onOpen(shopping.id) })
-          shown.forEachIndexed { at, name ->
-            val list = own.firstOrNull { it.name == name } ?: return@forEachIndexed
+        val shopping = state.shopping
+        val rows = shown.mapNotNull { name -> own.firstOrNull { it.name == name } }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+          item(key = "title") { PageTitle("Lists") }
+          item(key = "summary") { SubLine(listsSummary(all)) }
+          item(key = "heading") { GroupHeading("Your lists") }
+          if (shopping != null) item(key = "list-${shopping.id}") { ListRow(shopping, last = rows.isEmpty(), onOpen = { onOpen(shopping.id) }, modifier = calmItem()) }
+          itemsIndexed(rows, key = { _, list -> "list-${list.id}" }) { at, list ->
             ListRow(
               list,
-              last = at == shown.lastIndex,
+              last = at == rows.lastIndex,
               onOpen = { onOpen(list.id) },
               onMenu = { menuFor = list.name },
-              dragging = order.dragging == name,
-              modifier = Modifier.dragToReorder(order, name, haptics),
+              dragging = order.dragging == list.name,
+              modifier = calmItem(placement = order.dragging != list.name).dragToReorder(order, list.name, haptics),
             )
           }
         }
@@ -344,13 +365,15 @@ private fun Entries(list: ListOverview, model: ListsModel, onMenu: (ListEntry) -
   val haptics = dragHaptics()
   val (open, checked) = shown.partition { !it.done }
 
-  val panel: @Composable (List<ListEntry>) -> Unit = { entries ->
-    entries.forEachIndexed { at, entry ->
+  // Each entry keeps its key as it moves between Left and Checked, so checking one off slides it down into place.
+  val panel: LazyListScope.(List<ListEntry>) -> Unit = { entries ->
+    itemsIndexed(entries, key = { _, entry -> "entry-${entry.id}" }) { at, entry ->
+      val held = order.dragging == entry.id
       EntryRow(
         entry,
         last = at == entries.lastIndex,
         editing = editing == entry.id,
-        dragging = order.dragging == entry.id,
+        dragging = held,
         onDone = { model.setDone(entry, it) },
         onEdit = { editing = entry.id },
         onEdited = { text ->
@@ -358,21 +381,21 @@ private fun Entries(list: ListOverview, model: ListsModel, onMenu: (ListEntry) -
           model.edit(entry, text)
         },
         onMenu = { onMenu(entry) },
-        modifier = if (list.isShopping) Modifier else Modifier.dragToReorder(order, entry.id, haptics),
+        modifier = calmItem(placement = !held).then(if (list.isShopping) Modifier else Modifier.dragToReorder(order, entry.id, haptics)),
       )
     }
   }
 
-  Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-    PageTitle(list.name)
-    if (list.entries.isNotEmpty()) SubLine("${list.openCount} left of ${list.entries.size}")
-    if (list.entries.isEmpty()) EmptyLine(Lists.emptyText(list.name))
+  LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    item(key = "title") { PageTitle(list.name) }
+    if (list.entries.isNotEmpty()) item(key = "summary") { SubLine("${list.openCount} left of ${list.entries.size}", calmItem()) }
+    if (list.entries.isEmpty()) item(key = "empty") { EmptyLine(Lists.emptyText(list.name), calmItem()) }
     if (open.isNotEmpty()) {
-      GroupHeading("Left")
+      item(key = "left") { Box(calmItem()) { GroupHeading("Left") } }
       panel(open)
     }
     if (checked.isNotEmpty()) {
-      GroupHeading("Checked")
+      item(key = "checked") { Box(calmItem()) { GroupHeading("Checked") } }
       panel(checked)
     }
   }
@@ -391,7 +414,12 @@ private fun EntryRow(
   modifier: Modifier = Modifier,
 ) {
   val colors = WaypointTheme.colors
-  PanelRow(last = last, modifier = modifier, fill = if (dragging) colors.surfaceHover else colors.surface, padding = PaddingValues(start = 4.dp)) {
+  PanelRow(
+    last = last,
+    modifier = modifier.animateContentSize(Motion.calm(Motion.MEDIUM)),
+    fill = if (dragging) colors.surfaceHover else colors.surface,
+    padding = PaddingValues(start = 4.dp),
+  ) {
     Box(
       Modifier.size(44.dp)
         .focusOutline()
