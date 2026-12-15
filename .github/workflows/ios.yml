@@ -342,6 +342,45 @@ jobs:
           cp notes.txt screenshots/
       # --- Notes screenshots (end) ---
 
+      # --- Waiting on, History and Find screenshots (start) ---
+      # A few made-up waits and finished things (-waypointMoreDemo, into the database the launches above left), then
+      # Waiting on, History, and Find with words typed that turn up To do, Notes and History rows.
+      - name: "Waiting on, History and Find: take screenshots"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          shoot_more() {
+            local name="$1"; shift
+            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            sleep 15
+            xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+            if ! grep -q "$BUNDLE_ID" running.txt; then
+              echo "::error::Waypoint isn't running after launching with: $*"
+              exit 1
+            fi
+            xcrun simctl io booted screenshot "screenshots/$name.png"
+            xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+            sleep 2
+          }
+
+          shoot_more waiting-1-list -waypointMoreDemo -waypointPage WaitingOn
+          shoot_more history-1-all -waypointPage History
+          shoot_more find-1-results -waypointPage Find -waypointFind book
+          ls -l screenshots
+
+          # The waits and the finished things were written to the app's database, and later launches read them back.
+          DB="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)/Documents/waypoint.db"
+          sqlite3 "$DB" "SELECT i.title, w.who, w.follow_up_on FROM waiting_on w JOIN items i ON i.id = w.item_id ORDER BY w.id" | tee more.txt
+          sqlite3 "$DB" "SELECT action, title FROM item_history ORDER BY id" | tee -a more.txt
+          grep -q "Hear back about the summer internship|Ms. Rivera|" more.txt
+          grep -q "Refund for the headphones|the help desk|" more.txt
+          grep -q "Done|Sell the old textbook" more.txt
+          cp more.txt screenshots/
+      # --- Waiting on, History and Find screenshots (end) ---
+
       - name: Keep the app's log and any crash report
         if: always()
         working-directory: ${{ runner.temp }}

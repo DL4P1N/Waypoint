@@ -35,6 +35,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import io.github.dl4p1n.waypoint.composeapp.find.FindModel
+import io.github.dl4p1n.waypoint.composeapp.find.FindScreen
+import io.github.dl4p1n.waypoint.composeapp.history.HistoryModel
+import io.github.dl4p1n.waypoint.composeapp.history.HistoryScreen
 import io.github.dl4p1n.waypoint.composeapp.home.HomeLinks
 import io.github.dl4p1n.waypoint.composeapp.home.HomeScreen
 import io.github.dl4p1n.waypoint.composeapp.lists.ListsScreen
@@ -45,16 +49,17 @@ import io.github.dl4p1n.waypoint.composeapp.nav.Tab
 import io.github.dl4p1n.waypoint.composeapp.notes.NotesScreen
 import io.github.dl4p1n.waypoint.composeapp.pages.BedtimePage
 import io.github.dl4p1n.waypoint.composeapp.pages.BudgetPage
-import io.github.dl4p1n.waypoint.composeapp.pages.FindPage
-import io.github.dl4p1n.waypoint.composeapp.pages.HistoryPage
 import io.github.dl4p1n.waypoint.composeapp.pages.SettingsPage
-import io.github.dl4p1n.waypoint.composeapp.pages.WaitingOnPage
 import io.github.dl4p1n.waypoint.composeapp.pages.WeekPage
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTopBar
+import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
+import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingOnScreen
+import io.github.dl4p1n.waypoint.find.FoundTarget
+import io.github.dl4p1n.waypoint.find.FoundThing
 import io.github.dl4p1n.waypoint.lists.ListsModel
 import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.todo.TodoModel
@@ -67,13 +72,17 @@ import io.github.dl4p1n.waypoint.todo.TodoModel
  * the bar is away), and the keyboard's room under whatever is at the bottom.
  *
  * [startPage] picks the page, [startWithMore] opens More's sheet, and [openList] opens that list on Lists (a test
- * launch's screenshots; see Launch.kt).
+ * launch's screenshots; see Launch.kt). [waiting], [history] and [find] are the Waiting on, History and Find pages'
+ * models; a thing Find found opens on its own page (To do, the list, the note, or History searched for it).
  */
 @Composable
 fun WaypointApp(
   todo: TodoModel,
   lists: ListsModel,
   notes: NotesModel,
+  waiting: WaitingModel,
+  history: HistoryModel,
+  find: FindModel,
   startPage: Page = Page.Home,
   startWithMore: Boolean = false,
   openList: String? = null,
@@ -116,8 +125,23 @@ fun WaypointApp(
           },
         )
       }
+    val waitingState by waiting.state.collectAsState()
+    val openFound: (FoundThing) -> Unit = { thing ->
+      when (val target = thing.target) {
+        is FoundTarget.TodoItem -> go(Page.Todo)
+        is FoundTarget.ListEntry -> links.openList(target.listId)
+        is FoundTarget.Note -> links.openNote(target.noteId)
+        is FoundTarget.HistoryEntry -> {
+          history.showFound(target.title)
+          go(Page.History)
+        }
+        // The iPhone has no Budget yet, so Find never turns up a purchase.
+        is FoundTarget.Purchase -> Unit
+      }
+    }
     val counts =
       buildMap {
+        if (waitingState.loaded && waitingState.waits.isNotEmpty()) put(Page.WaitingOn, waitingState.waits.size.toString())
         listsState.lists?.sumOf { it.openCount }?.takeIf { it > 0 }?.let { put(Page.Lists, "$it left") }
         if (notesState.loaded && notesState.rows.isNotEmpty()) put(Page.Notes, notesState.rows.size.toString())
       }
@@ -135,8 +159,12 @@ fun WaypointApp(
             todo,
             lists,
             notes,
+            waiting,
+            history,
+            find,
             topBar,
             links,
+            openFound,
             openListId = openListId,
             onOpenList = { id ->
               openListId = id
@@ -202,9 +230,8 @@ private fun BarSlot(shown: Boolean, bar: @Composable () -> Unit) {
 }
 
 /**
- * The screen for each page. Home, To do, Lists and Notes are the real ones; every other page is routed to its own
- * stand-in in pages/ComingPages.kt (WeekPage, BudgetPage, WaitingOnPage, BedtimePage, HistoryPage, FindPage,
- * SettingsPage), so bringing one over only changes its line here and sets it `live` in nav/Pages.kt.
+ * The screen for each page. Home, To do, Waiting on, Lists, Notes, History and Find are the real ones; every other
+ * page is routed to its own stand-in in pages/ComingPages.kt (WeekPage, BudgetPage, BedtimePage, SettingsPage), so bringing one over only changes its line here and sets it `live` in nav/Pages.kt.
  */
 @Composable
 private fun PageContent(
@@ -212,23 +239,27 @@ private fun PageContent(
   todo: TodoModel,
   lists: ListsModel,
   notes: NotesModel,
+  waiting: WaitingModel,
+  history: HistoryModel,
+  find: FindModel,
   topBar: PageBar,
   links: HomeLinks,
+  openFound: (FoundThing) -> Unit,
   openListId: Long?,
   onOpenList: (Long?) -> Unit,
   listAskedFor: String?,
 ) {
   when (page) {
     Page.Home -> HomeScreen(todo, lists, notes, topBar, links)
-    Page.Todo -> TodoScreen(todo, topBar)
+    Page.Todo -> TodoScreen(todo, topBar, waiting)
     Page.Week -> WeekPage(topBar)
     Page.Budget -> BudgetPage(topBar)
-    Page.WaitingOn -> WaitingOnPage(topBar)
+    Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)
     Page.Bedtime -> BedtimePage(topBar)
     Page.Lists -> ListsScreen(lists, topBar, openId = openListId, onOpen = onOpenList, openFirst = listAskedFor)
     Page.Notes -> NotesScreen(notes, topBar)
-    Page.History -> HistoryPage(topBar)
-    Page.Find -> FindPage(topBar)
+    Page.History -> HistoryScreen(history, topBar)
+    Page.Find -> FindScreen(find, topBar, openFound)
     Page.Settings -> SettingsPage(topBar)
   }
 }
