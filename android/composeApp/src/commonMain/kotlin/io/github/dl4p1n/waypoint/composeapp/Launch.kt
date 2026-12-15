@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp
 
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.lists.ListsDemo
 import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.notes.NoteStore
@@ -9,6 +10,7 @@ import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.todo.TodoDemo
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
+import io.github.dl4p1n.waypoint.week.WeekDemo
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.datetime.LocalDateTime
@@ -32,6 +34,8 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  * - `-waypointNotesDemo`: put in a few made-up folders and notes (NotesDemo), into whatever database is there.
  * - `-waypointNotes <place>`: on Notes, open a list of notes: `All`, `Unfiled`, or a folder's name.
  * - `-waypointNote <title>`: on Notes, open the note with that title to edit.
+ * - `-waypointWeekDemo`: put in a made-up calendar, regular schedule and Personal filter for this week (WeekDemo),
+ *   into whatever database is there, so Week has classes, a shift, markers and free time to show.
  */
 data class LaunchOptions(
   val demo: Boolean = false,
@@ -43,6 +47,7 @@ data class LaunchOptions(
   val notesDemo: Boolean = false,
   val notesPlace: String? = null,
   val note: String? = null,
+  val weekDemo: Boolean = false,
 ) {
   /** The page to open on: the one asked for, or Home. */
   val startPage: Page get() = page?.let(Page::named) ?: Page.Home
@@ -58,6 +63,7 @@ data class LaunchOptions(
     const val NOTES_DEMO = "-waypointNotesDemo"
     const val NOTES_PLACE = "-waypointNotes"
     const val NOTE = "-waypointNote"
+    const val WEEK_DEMO = "-waypointWeekDemo"
 
     fun read(arguments: List<String>): LaunchOptions =
       LaunchOptions(
@@ -70,6 +76,7 @@ data class LaunchOptions(
         notesDemo = NOTES_DEMO in arguments,
         notesPlace = arguments.valueOf(NOTES_PLACE),
         note = arguments.valueOf(NOTE),
+        weekDemo = WEEK_DEMO in arguments,
       )
 
     /** The argument after [name], when there is one and it isn't blank. */
@@ -93,4 +100,9 @@ suspend fun LaunchOptions.applyTo(store: NoteStore, model: NotesModel) {
   if (notesDemo) store.insertDemo(NotesDemo.demo(localNow().date))
   notesPlace?.let { model.openPlaceNamed(it) }
   note?.let { model.openNoteTitled(it) }
+}
+
+/** Puts in the made-up week a test launch asked for. */
+suspend fun LaunchOptions.applyTo(db: WaypointDatabase) {
+  if (weekDemo) WeekDemo.putIn(db, localNow().date, TimeZone.currentSystemDefault())
 }
