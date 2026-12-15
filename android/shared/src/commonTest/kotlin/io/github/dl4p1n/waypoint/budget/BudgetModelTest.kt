@@ -10,6 +10,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
@@ -104,7 +105,9 @@ class BudgetModelTest {
         try {
           block(BudgetStore(db, clock, TimeZone.of("America/Denver")), CoroutineScope(coroutineContext + job))
         } finally {
-          job.cancel()
+          // The model reads the page on Dispatchers.Default. Wait for a read under way to stop before the database
+          // closes: one that meets a closed database fails, and on the iPhone that uncaught failure ends the test run.
+          job.cancelAndJoin()
         }
       }
     } finally {
