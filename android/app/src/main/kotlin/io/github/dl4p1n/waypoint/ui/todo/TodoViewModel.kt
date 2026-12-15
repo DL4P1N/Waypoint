@@ -5,14 +5,14 @@ import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.core.CaptureResult
 import io.github.dl4p1n.waypoint.core.Doses
 import io.github.dl4p1n.waypoint.core.Feedback
-import io.github.dl4p1n.waypoint.core.Waiting
-import io.github.dl4p1n.waypoint.core.WaitingOn
+import io.github.dl4p1n.waypoint.waiting.Waiting
+import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.data.calendar.ScheduleReply
 import io.github.dl4p1n.waypoint.data.extras.DoseRepository
 import io.github.dl4p1n.waypoint.data.extras.FeedbackRepository
-import io.github.dl4p1n.waypoint.data.extras.WaitingRepository
+import io.github.dl4p1n.waypoint.waiting.WaitingStore
 import io.github.dl4p1n.waypoint.core.FilterSource
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemGroup
@@ -36,6 +36,7 @@ import io.github.dl4p1n.waypoint.data.Snapshot
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.datetime.toKotlinLocalDate
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -73,7 +74,7 @@ interface ListPrefs {
 data class FilterChoice(val filter: TodoFilter?, val label: String)
 
 /** Doses, Waiting on and This didn't help, for the rows and their menu. Left out where they aren't wanted, such as a test of the rows. */
-class TodoExtras(val doses: DoseRepository, val waiting: WaitingRepository, val feedback: FeedbackRepository)
+class TodoExtras(val doses: DoseRepository, val waiting: WaitingStore, val feedback: FeedbackRepository)
 
 data class TodoUiState(
   val groups: List<ItemGroup> = emptyList(),
@@ -265,7 +266,7 @@ class TodoViewModel(
     // typed, so it can always be found.
     fun passesWaiting(item: Item): Boolean {
       val wait = waits[item.id]
-      return if (waitingOnly) wait != null else wait == null || wait.isDue(today) || local.search.isNotBlank()
+      return if (waitingOnly) wait != null else wait == null || wait.isDue(today.toKotlinLocalDate()) || local.search.isNotBlank()
     }
     fun passes(item: Item) =
       TodoFilters.matches(filter, item, filters, standIns) && passesWaiting(item) && TodoFilters.matchesSearch(local.search, item, stepsOf[item.id].orEmpty())
@@ -457,13 +458,13 @@ class TodoViewModel(
   /** Waiting on someone... saved. Returns what's wrong, or null once it's saved. */
   suspend fun markWaiting(item: Item, who: String, followUp: LocalDate, email: String?): String? {
     val waiting = extras?.waiting ?: return null
-    val problem = waiting.mark(item.id, who, followUp, email)
+    val problem = waiting.mark(item.id, who, followUp.toKotlinLocalDate(), email)
     if (problem == null) say(UiMessage("Waiting on ${who.trim()}"))
     return problem
   }
 
   fun stillWaiting(item: Item, until: LocalDate?) =
-    viewModelScope.launch { extras?.waiting?.let { say(UiMessage(it.stillWaiting(item.id, until))) } }
+    viewModelScope.launch { extras?.waiting?.let { say(UiMessage(it.stillWaiting(item.id, until?.toKotlinLocalDate()))) } }
 
   fun stopWaiting(item: Item) =
     viewModelScope.launch { extras?.waiting?.stop(item.id)?.let { say(UiMessage(WaitingOn.stopped(it.who))) } }

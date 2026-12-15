@@ -5,13 +5,15 @@ import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ListEntry
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Lists
-import io.github.dl4p1n.waypoint.core.Waiting
+import io.github.dl4p1n.waypoint.waiting.Waiting
 import io.github.dl4p1n.waypoint.core.evening.BedtimePlan
 import io.github.dl4p1n.waypoint.core.evening.MorningCommitment
 import io.github.dl4p1n.waypoint.core.evening.WorkShift
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -66,9 +68,9 @@ class HomeSummaryTest {
 
   @Test
   fun up_next_leaves_out_waits_that_are_not_due_back() {
-    val waiting = Waiting(1, lab.title, "Made-up advisor", null, now.minusDays(2), today.plusDays(3))
+    val waiting = Waiting(1, lab.title, "Made-up advisor", null, now.minusDays(2).toKotlinLocalDateTime(), today.plusDays(3).toKotlinLocalDate())
     assertEquals(listOf(group), HomeSummary.upNext(listOf(lab, group), today, mapOf(1L to waiting)))
-    val due = waiting.copy(followUpOn = today)
+    val due = waiting.copy(followUpOn = today.toKotlinLocalDate())
     assertEquals(listOf(group, lab), HomeSummary.upNext(listOf(lab, group), today, mapOf(1L to due)))
   }
 
@@ -130,11 +132,11 @@ class HomeSummaryTest {
 
   @Test
   fun the_wait_shown_is_the_one_due_back_first() {
-    val soon = Waiting(1, "Made-up advisor reply", "Made-up advisor", null, now.minusDays(4), today.plusDays(1))
-    val later = Waiting(2, "Made-up landlord", "Made-up landlord", null, now.minusDays(1), today.plusDays(5))
+    val soon = Waiting(1, "Made-up advisor reply", "Made-up advisor", null, now.minusDays(4).toKotlinLocalDateTime(), today.plusDays(1).toKotlinLocalDate())
+    val later = Waiting(2, "Made-up landlord", "Made-up landlord", null, now.minusDays(1).toKotlinLocalDateTime(), today.plusDays(5).toKotlinLocalDate())
     assertEquals(soon, HomeSummary.firstWait(listOf(later, soon)))
     assertEquals("4 days", HomeSummary.waitedFor(soon, today))
     assertEquals("1 day", HomeSummary.waitedFor(later, today))
-    assertEquals("Today", HomeSummary.waitedFor(later.copy(since = now), today))
+    assertEquals("Today", HomeSummary.waitedFor(later.copy(since = now.toKotlinLocalDateTime()), today))
   }
 }
