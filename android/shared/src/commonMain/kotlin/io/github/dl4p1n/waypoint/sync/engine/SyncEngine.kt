@@ -99,6 +99,7 @@ class SyncEngine(
 
   /**
    * Paired: the identity has a device id and a key that opens here, and the database's change log is this phone's.
+   * A key that can't be read right now ([KeyUnavailable]) still counts as paired; the sync itself waits for it.
    * Restored (2.9): a key that can't be opened, a change log from another device id, or a database that has synced
    * with no identity file beside it.
    */
@@ -106,7 +107,13 @@ class SyncEngine(
     val device = identity.device
     val clock = data.clockDevice()
     if (device != null && identity.hasKey) {
-      if (identity.deviceKey() == null) return PairState.RESTORED
+      // A key that's there but locked right now (an iPhone before its first unlock) is still this phone's: not a restore.
+      val opens = try {
+        identity.deviceKey() != null
+      } catch (_: KeyUnavailable) {
+        true
+      }
+      if (!opens) return PairState.RESTORED
       if (clock != null && clock != device.take(8)) return PairState.RESTORED
       return PairState.PAIRED
     }
@@ -128,7 +135,8 @@ class SyncEngine(
     }
 
   private suspend fun syncPaired() {
-    val credentials = identity.credentials() ?: return
+    // A key that can't be read right now: skip this sync quietly, the next one tries again.
+    val credentials = credentialsNow() ?: return
     if (data.clockDevice() == null) data.turnOn(now())
     val members = identity.members ?: return
     val listeners = members.listeners.sortedBy { if (it.id == identity.peer) 0 else 1 }
@@ -242,7 +250,7 @@ class SyncEngine(
 
   private suspend fun askable(): Askable? {
     if (pairState() != PairState.PAIRED) return null
-    val credentials = identity.credentials() ?: return null
+    val credentials = credentialsNow() ?: return null
     val members = identity.members ?: return null
     return Askable(credentials, members, members.listeners.sortedBy { if (it.id == identity.peer) 0 else 1 })
   }
@@ -369,11 +377,19 @@ class SyncEngine(
     return PairOutcome.Paired(pc?.name ?: name ?: SyncWords.YOUR_PC)
   }
 
+  /** This phone's credentials, or null when there are none or the key can't be read right now ([KeyUnavailable]). */
+  private fun credentialsNow(): Credentials? =
+    try {
+      identity.credentials()
+    } catch (_: KeyUnavailable) {
+      null
+    }
+
   /** Stop syncing: tells the PC if it can be reached, then forgets the key and the member list. The data stays. */
   suspend fun stop() {
     lock.withLock {
       withContext(io) {
-        val credentials = identity.credentials()
+        val credentials = credentialsNow()
         val peer = identity.peer
         val member = peer?.let { identity.members?.find(it) }
         val endpoint = identity.lastGood

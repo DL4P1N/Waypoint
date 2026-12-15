@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.sync.engine
 
 import io.github.dl4p1n.waypoint.sync.Addresses
 import io.github.dl4p1n.waypoint.sync.NetworkReach
+import kotlin.concurrent.AtomicReference
 import kotlin.concurrent.Volatile
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointerVar
@@ -46,17 +47,19 @@ import platform.posix.sockaddr_in6
 @OptIn(ExperimentalForeignApi::class)
 class IosNetworkReach {
   @Volatile private var lan = false
-  @Volatile private var monitor: NSObject? = null
+  /** The running monitor. Swapped in with compareAndSet, so two first calls at once start only one. */
+  private val monitor = AtomicReference<NSObject?>(null)
 
   /** The reach now. The first call starts watching; until the first path comes in, home addresses count as reachable. */
   fun current(): NetworkReach {
-    if (monitor == null) start()
+    if (monitor.value == null) start()
     return NetworkReach(lan = lan, vpn = tailscaleUp())
   }
 
   private fun start() {
     val monitor = nw_path_monitor_create() ?: return
-    this.monitor = monitor
+    // Another call got there first: this one was never started, so it's simply dropped.
+    if (!this.monitor.compareAndSet(null, monitor)) return
     lan = true
     nw_path_monitor_set_update_handler(monitor) { path ->
       lan = nw_path_get_status(path) == nw_path_status_satisfied && (nw_path_uses_interface_type(path, nw_interface_type_wifi) || nw_path_uses_interface_type(path, nw_interface_type_wired))
@@ -67,8 +70,7 @@ class IosNetworkReach {
 
   /** Stops watching. A later [current] starts again with a new monitor, since a cancelled one can't be restarted. */
   fun stop() {
-    monitor?.let(::nw_path_monitor_cancel)
-    monitor = null
+    monitor.getAndSet(null)?.let(::nw_path_monitor_cancel)
   }
 
   /** Whether any interface that's up has a Tailscale address (100.64.0.0/10 or fd7a:115c:a1e0::/48). */

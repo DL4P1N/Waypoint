@@ -21,6 +21,7 @@ import io.github.dl4p1n.waypoint.ui.todo.UiMessage
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -68,11 +69,7 @@ class HomeSources(private val app: WaypointApp) {
 
   /** To do's rows: typed items and the calendar's, as To do lists them. */
   val items: Flow<List<Item>> = run {
-    val today = now().toLocalDate()
-    val calendar =
-      app.schedule.observeOccurrences(today.minusDays(30), today.plusDays(CalendarTodo.EXAM_DAYS + 1)).map { rows ->
-        CalendarTodo.rows(rows, now().toLocalDate(), ZoneId.systemDefault())
-      }
+    val calendar = CalendarTodo.rowsByDay(clock.map { it.toLocalDate() }, app.schedule::observeOccurrences, ZoneId.systemDefault())
     app.repository.observeList().combine(calendar) { typed, events -> typed + events }
   }
 
@@ -122,7 +119,7 @@ private data class Keep(val lists: List<ListOverview>, val notes: List<NoteRowDa
 class HomeViewModel(private val app: WaypointApp, sources: HomeSources = HomeSources(app)) : ViewModel() {
   private val bar = MutableStateFlow<UiMessage?>(null)
 
-  private val tasks = combine(sources.items, sources.waits, sources.clock.distinctUntilChanged { a, b -> a.withSecond(0) == b.withSecond(0) }) { items, waits, now ->
+  private val tasks = combine(sources.items, sources.waits, sources.clock.distinctUntilChanged { a, b -> a.truncatedTo(ChronoUnit.MINUTES) == b.truncatedTo(ChronoUnit.MINUTES) }) { items, waits, now ->
     Tasks(items, waits, now)
   }
 

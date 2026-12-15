@@ -4,8 +4,16 @@ import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.TodoFilters
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 
 /**
  * Calendar events as To do rows, as docs/general-calendar-plan.md 2.6 says, the same way the PC lists them. Each
@@ -26,6 +34,26 @@ object CalendarTodo {
 
   fun rows(occurrences: List<StoredOccurrence>, today: LocalDate, zone: ZoneId): List<Item> =
     occurrences.filter { !it.hidden && !it.shownAsItem && shows(it, today) }.map { toItem(it, zone) }
+
+  /** Today's date, checked every half minute, sent again only when the day turns. */
+  fun days(now: () -> LocalDateTime): Flow<LocalDate> =
+    flow {
+        while (true) {
+          emit(now().toLocalDate())
+          delay(30_000)
+        }
+      }
+      .distinctUntilChanged()
+
+  /**
+   * To do's calendar rows, following [days]: each new day reads its own window of [occurrences] and judges the rows
+   * against that day, so the rows turn over at midnight and not only at the next database write.
+   */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  fun rowsByDay(days: Flow<LocalDate>, occurrences: (LocalDate, LocalDate) -> Flow<List<StoredOccurrence>>, zone: ZoneId): Flow<List<Item>> =
+    days.distinctUntilChanged().flatMapLatest { day ->
+      occurrences(day.minusDays(30), day.plusDays(EXAM_DAYS + 1)).map { rows(it, day, zone) }
+    }
 
   fun shows(o: StoredOccurrence, today: LocalDate): Boolean {
     val days = ChronoUnit.DAYS.between(today, o.date)

@@ -14,9 +14,12 @@ import kotlinx.serialization.json.put
 class MemoryBox(private val install: Byte = 1) : KeyBox {
   var forgotten = false
 
+  /** Like an iPhone's Keychain before the first unlock: the key is there but can't be read. */
+  var locked = false
+
   override fun seal(plain: ByteArray) = byteArrayOf(install) + plain
 
-  override fun open(sealed: ByteArray) = if (!forgotten && sealed.firstOrNull() == install) sealed.copyOfRange(1, sealed.size) else null
+  override fun open(sealed: ByteArray) = if (locked) throw KeyUnavailable("locked") else if (!forgotten && sealed.firstOrNull() == install) sealed.copyOfRange(1, sealed.size) else null
 
   override fun forget() {
     forgotten = true
