@@ -2,8 +2,8 @@ package io.github.dl4p1n.waypoint.ui.history
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.dl4p1n.waypoint.core.HistoryFilter
-import io.github.dl4p1n.waypoint.core.HistoryRow
+import io.github.dl4p1n.waypoint.history.HistoryFilter
+import io.github.dl4p1n.waypoint.history.HistoryRow
 import io.github.dl4p1n.waypoint.core.Messages
 import io.github.dl4p1n.waypoint.data.HistoryRepository
 import io.github.dl4p1n.waypoint.ui.todo.UiMessage

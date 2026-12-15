@@ -28,7 +28,6 @@ import io.github.dl4p1n.waypoint.data.evening.EveningLocal
 import io.github.dl4p1n.waypoint.data.evening.EveningRepository
 import io.github.dl4p1n.waypoint.data.extras.DoseRepository
 import io.github.dl4p1n.waypoint.data.extras.FeedbackRepository
-import io.github.dl4p1n.waypoint.data.extras.WaitingRepository
 import io.github.dl4p1n.waypoint.data.session.SessionRepository
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
@@ -72,6 +71,8 @@ import io.github.dl4p1n.waypoint.data.calendar.UrlConnectionHttp
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
+import io.github.dl4p1n.waypoint.waiting.WaitingStore
+import kotlinx.datetime.toKotlinLocalDateTime
 
 /** Holds the one database and repository the app, its alarms and its notifications share. */
 class WaypointApp : Application() {
@@ -93,7 +94,7 @@ class WaypointApp : Application() {
   val doses: DoseRepository by lazy { DoseRepository(database, TodoRepository.systemNow, repository, alarms) }
 
   /** Waiting on someone, with its one follow-up nudge. */
-  val waiting: WaitingRepository by lazy { WaitingRepository(database, TodoRepository.systemNow, alarms) }
+  val waiting: WaitingStore by lazy { WaitingStore(database, { TodoRepository.systemNow.now().toKotlinLocalDateTime() }) { alarms.rearm() } }
 
   /** This didn't help, kept for Settings, Feedback. */
   val feedback: FeedbackRepository by lazy { FeedbackRepository(database, TodoRepository.systemNow) }

@@ -82,7 +82,7 @@ import io.github.dl4p1n.waypoint.core.SEARCH_HINT
 import io.github.dl4p1n.waypoint.core.TodoPageWords
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.ItemKind
-import io.github.dl4p1n.waypoint.core.WaitingOn
+import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.ui.common.DoneBox
 import io.github.dl4p1n.waypoint.ui.common.RowBar
 import io.github.dl4p1n.waypoint.ui.common.SquareButton

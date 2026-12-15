@@ -103,4 +103,16 @@ class PhoneNotificationsTest {
     // A short list is kept whole, with no note.
     assertEquals(todo.take(3).map { it.id }, NotificationSchedule.merge(todo.take(3), emptyList()).map { it.id })
   }
+
+  @Test
+  fun a_time_the_clocks_skip_fires_just_after_the_change_and_others_stay_put() {
+    val denver = kotlinx.datetime.TimeZone.of("America/Denver")
+    // Mar 14 2027: 2:00 AM jumps to 3:00 AM.
+    assertEquals(LocalDateTime(2027, 3, 14, 3, 30), PhoneTimes.firesAt(LocalDateTime(2027, 3, 14, 2, 30), denver))
+    assertEquals(LocalDateTime(2027, 3, 14, 3, 0), PhoneTimes.firesAt(LocalDateTime(2027, 3, 14, 2, 0), denver))
+    assertEquals(LocalDateTime(2027, 3, 14, 1, 59), PhoneTimes.firesAt(LocalDateTime(2027, 3, 14, 1, 59), denver))
+    // Nov 7 2027: 1:30 AM happens twice; it stays 1:30.
+    assertEquals(LocalDateTime(2027, 11, 7, 1, 30), PhoneTimes.firesAt(LocalDateTime(2027, 11, 7, 1, 30), denver))
+    assertEquals(LocalDateTime(2026, 12, 8, 9, 0), PhoneTimes.firesAt(LocalDateTime(2026, 12, 8, 9, 0), denver))
+  }
 }

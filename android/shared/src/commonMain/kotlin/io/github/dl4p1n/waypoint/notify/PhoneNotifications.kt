@@ -15,6 +15,7 @@ import io.github.dl4p1n.waypoint.todo.TodoWords
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 
 /*
  * The notifications a phone sets ahead with the system (the iPhone's UNUserNotificationCenter), rather than waking up
@@ -249,4 +250,13 @@ object NotificationSchedule {
     val at = if (after == null || after.isAfter(firstLeft.at)) firstLeft.at else after
     return kept + PhoneNotification(MORE_ID, at, MORE_TITLE, MORE_TEXT, PhoneKind.Notice)
   }
+}
+
+/** The wall time a notification is set for on the phone's calendar. */
+object PhoneTimes {
+  /**
+   * [at] as a wall time that happens in [zone]. One in the hour the clocks skip in spring (2:30 AM when 2:00 jumps to
+   * 3:00) would never match the calendar, so it moves on by the gap (3:30 AM); every other time stays as it is.
+   */
+  fun firesAt(at: LocalDateTime, zone: TimeZone): LocalDateTime = at.toInstant(zone).toLocalDateTime(zone)
 }

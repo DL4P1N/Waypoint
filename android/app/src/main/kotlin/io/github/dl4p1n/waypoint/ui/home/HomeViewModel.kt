@@ -7,7 +7,7 @@ import io.github.dl4p1n.waypoint.core.Doses
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Messages
-import io.github.dl4p1n.waypoint.core.Waiting
+import io.github.dl4p1n.waypoint.waiting.Waiting
 import io.github.dl4p1n.waypoint.core.budget.BudgetBook
 import io.github.dl4p1n.waypoint.core.budget.BudgetData
 import io.github.dl4p1n.waypoint.core.budget.BudgetLinks
