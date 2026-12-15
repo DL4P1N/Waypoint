@@ -1,0 +1,107 @@
+package io.github.dl4p1n.waypoint.sync.engine
+
+import io.github.dl4p1n.waypoint.data.sync.SyncGroup
+import io.github.dl4p1n.waypoint.data.sync.SyncJson
+import io.github.dl4p1n.waypoint.data.sync.SyncRecord
+import io.github.dl4p1n.waypoint.data.sync.SyncSchema
+
+/**
+ * Stamping every row at once, for turning sync on and for the restore rule (docs/sync-design.md 2.9). A restore of
+ * the phone's own backup (Settings, Backup) is the user's "put everything back as it was", as on the PC: every row
+ * the backup holds is stamped fresh, so it wins on every device, and what was here before but isn't in the backup is
+ * deleted everywhere.
+ */
+object SyncRestore {
+  /** What sync knew just before a restore: the clock, and every live record with its birth stamp. */
+  data class Before(val clock: RoomSyncStore.Clock, val live: Map<Pair<String, String>, String>)
+
+  suspend fun before(sql: SyncSql): Before? {
+    val clock = RoomSyncStore.clock(sql) ?: return null
+    val live = HashMap<Pair<String, String>, String>()
+    for (row in sql.rows("SELECT table_name, uid, born FROM sync_rows WHERE gone IS NULL")) live[row["table_name"] as String to row["uid"] as String] = row["born"] as String
+    return Before(clock, live)
+  }
+
+  /**
+   * After the backup's tables are in, inside the same transaction: the clock keeps this device's id, moves on past
+   * both clocks, and takes a new epoch; every restored row gets one fresh stamp; and records that were live before
+   * and aren't now are deleted. When sync was off before the restore, the backup's sync tables are emptied. The
+   * caller resets the peers' cursors once it's committed.
+   */
+  suspend fun after(sql: SyncSql, schema: SyncSchema, before: Before?, nowMs: Long) {
+    if (before == null) {
+      for (table in listOf("sync_clock", "sync_rows", "sync_fields", "sync_held")) sql.exec("DELETE FROM `$table`")
+      SyncTriggers.drop(sql)
+      return
+    }
+    val backup = RoomSyncStore.clock(sql)
+    val wall = maxOf(before.clock.wall, backup?.wall ?: 0L)
+    val seq = maxOf(before.clock.seq, backup?.seq ?: 0L)
+    sql.exec("DELETE FROM sync_clock")
+    sql.exec(
+      "INSERT INTO sync_clock (id, device, wall, counter, seq, applying, epoch) VALUES (1, ?, ?, ?, ?, 1, ?)",
+      before.clock.device,
+      wall,
+      if (wall == before.clock.wall) before.clock.counter else backup!!.counter,
+      seq,
+      RoomSyncStore.newEpoch(),
+    )
+    val stamp = RoomSyncStore.nextStamp(sql, nowMs)
+    val live = stampAll(sql, schema, stamp)
+    var next = RoomSyncStore.clock(sql)!!.seq
+    for ((key, born) in before.live) {
+      if (key in live) continue
+      sql.exec("INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)", key.first, key.second, born, stamp, stamp, ++next)
+      sql.exec("DELETE FROM sync_fields WHERE table_name = ? AND uid = ?", key.first, key.second)
+    }
+    sql.exec("UPDATE sync_clock SET seq = ?, applying = 0", next)
+    SyncTriggers.install(sql, schema)
+  }
+
+  /**
+   * Gives every row of every synced phone table, and every record held whole, the one [stamp] as its birth, keeps only
+   * held values in sync_fields (with that stamp), and marks deleted what sync_rows has live but no table holds. A
+   * canceled To do item is sent as deleted, with its History. Returns the live records.
+   */
+  suspend fun stampAll(sql: SyncSql, schema: SyncSchema, stamp: String): Set<Pair<String, String>> {
+    var seq = RoomSyncStore.clock(sql)!!.seq
+    val live = LinkedHashMap<Pair<String, String>, Boolean>()
+    for (target in SyncTriggers.targets(schema) { SyncTriggers.columnsOf(sql, it) }) {
+      val gone =
+        when (target.phoneTable) {
+          "items" -> "canceled = 1"
+          "item_history" -> "item_id IN (SELECT id FROM items WHERE canceled = 1)"
+          else -> "0"
+        }
+      sql.prepared("SELECT uid, $gone FROM `${target.phoneTable}` WHERE uid <> '' ORDER BY id") { c ->
+        while (c.step()) live[target.syncTable to c.getText(0)] = c.getLong(1) == 1L
+      }
+    }
+    val held = sql.rows("SELECT record FROM sync_held WHERE waiting_for IS NULL").map { SyncJson.parse(it["record"] as String) }
+    for (r in held) {
+      val fresh: SyncRecord = r.copy(born = stamp, groups = r.groups.mapValues { SyncGroup(stamp, null, it.value.value) })
+      sql.exec("UPDATE sync_held SET record = ? WHERE table_name = ? AND uid = ?", SyncJson.text(fresh), r.table, r.uid)
+      live[r.table to r.uid] = false
+    }
+    val known = sql.rows("SELECT table_name, uid FROM sync_rows WHERE gone IS NULL").map { it["table_name"] as String to it["uid"] as String }
+    for (key in known) {
+      if (key in live) continue
+      sql.exec("UPDATE sync_rows SET gone = ?, hlc = ?, seq = ?, via = NULL WHERE table_name = ? AND uid = ?", stamp, stamp, ++seq, key.first, key.second)
+    }
+    for ((key, gone) in live) {
+      sql.exec(
+        "INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)",
+        key.first,
+        key.second,
+        stamp,
+        stamp,
+        if (gone) stamp else null,
+        ++seq,
+      )
+    }
+    sql.exec("DELETE FROM sync_fields WHERE held IS NULL")
+    sql.exec("UPDATE sync_fields SET stamp = ?, base = NULL", stamp)
+    sql.exec("UPDATE sync_clock SET seq = ?", seq)
+    return live.keys
+  }
+}

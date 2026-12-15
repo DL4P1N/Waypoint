@@ -2,6 +2,9 @@ package io.github.dl4p1n.waypoint.composeapp
 
 import io.github.dl4p1n.waypoint.composeapp.find.FindModel
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
+import io.github.dl4p1n.waypoint.evening.BedtimeChoices
+import io.github.dl4p1n.waypoint.evening.EveningStore
+import io.github.dl4p1n.waypoint.evening.Work
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.StoredForms
@@ -24,9 +27,11 @@ import io.github.dl4p1n.waypoint.week.WeekDemo
 import io.github.dl4p1n.waypoint.budget.BudgetDemo
 import io.github.dl4p1n.waypoint.budget.BudgetStore
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.ExperimentalTime
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
 /** The phone's local time now, in whatever zone it's in. */
@@ -46,6 +51,10 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  * - `-waypointNotesDemo`: put in a few made-up folders and notes (NotesDemo), into whatever database is there.
  * - `-waypointNotes <place>`: on Notes, open a list of notes: `All`, `Unfiled`, or a folder's name.
  * - `-waypointNote <title>`: on Notes, open the note with that title to edit.
+ * - `-waypointBedtimeDemo`: put in made-up work hours and bedtime choices (BedtimeDemo) that put now in tonight's
+ *   wind-down when the clock allows, into whatever database is there.
+ * - `-waypointNotificationsReport`: after each time the notifications are set, write what was planned and set to
+ *   `notifications.txt` in the app's Documents folder (and the log), for CI to read.
  * - `-waypointMoreDemo`: put in a few made-up items for Waiting on and History (two waits, one due today, and three
  *   things finished today), into whatever database is there.
  * - `-waypointFind <words>`: on Find, type these words into the box.
@@ -65,6 +74,8 @@ data class LaunchOptions(
   val notesDemo: Boolean = false,
   val notesPlace: String? = null,
   val note: String? = null,
+  val bedtimeDemo: Boolean = false,
+  val notificationsReport: Boolean = false,
   val moreDemo: Boolean = false,
   val find: String? = null,
   val weekDemo: Boolean = false,
@@ -84,6 +95,8 @@ data class LaunchOptions(
     const val NOTES_DEMO = "-waypointNotesDemo"
     const val NOTES_PLACE = "-waypointNotes"
     const val NOTE = "-waypointNote"
+    const val BEDTIME_DEMO = "-waypointBedtimeDemo"
+    const val NOTIFICATIONS_REPORT = "-waypointNotificationsReport"
     const val MORE_DEMO = "-waypointMoreDemo"
     const val FIND = "-waypointFind"
     const val WEEK_DEMO = "-waypointWeekDemo"
@@ -100,6 +113,8 @@ data class LaunchOptions(
         notesDemo = NOTES_DEMO in arguments,
         notesPlace = arguments.valueOf(NOTES_PLACE),
         note = arguments.valueOf(NOTE),
+        bedtimeDemo = BEDTIME_DEMO in arguments,
+        notificationsReport = NOTIFICATIONS_REPORT in arguments,
         moreDemo = MORE_DEMO in arguments,
         find = arguments.valueOf(FIND),
         weekDemo = WEEK_DEMO in arguments,
@@ -127,6 +142,39 @@ suspend fun LaunchOptions.applyTo(store: NoteStore, model: NotesModel) {
   if (notesDemo) store.insertDemo(NotesDemo.demo(localNow().date))
   notesPlace?.let { model.openPlaceNamed(it) }
   note?.let { model.openNoteTitled(it) }
+}
+
+/** Puts in the made-up work hours and bedtime choices a test launch asked for. */
+suspend fun LaunchOptions.applyTo(evening: EveningStore) {
+  if (bedtimeDemo) BedtimeDemo.putIn(evening, localNow())
+}
+
+/**
+ * Made-up work hours and bedtime choices for a test launch's Bedtime screenshots: shifts from home every morning, two
+ * named wind-down steps and one extra routine step, and a latest bedtime half an hour from [now], so the wind-down (an
+ * hour and a half before bed) is on and tonight's list shows. In the morning that only works until 7 AM, with a short
+ * night before a late-morning shift; after that the page shows tomorrow night's plan instead.
+ */
+object BedtimeDemo {
+  @OptIn(ExperimentalTime::class)
+  suspend fun putIn(evening: EveningStore, now: LocalDateTime) {
+    val bed = now.toInstant(TimeZone.UTC).plus(30.minutes).toLocalDateTime(TimeZone.UTC).time
+    val afternoon = bed.hour >= 12
+    evening.setWorkFromHome(true)
+    evening.setWeekly(Work.WEEK, if (afternoon) LocalTime(11, 30) else LocalTime(11, 59), if (afternoon) LocalTime(15, 30) else LocalTime(15, 59))
+    evening.setChoices(
+      BedtimeChoices(
+        sleepHours = if (afternoon) 8.0 else 5.0,
+        readyMinutes = if (afternoon) 45 else 0,
+        latestBedtime = BedtimeChoices.formatTime(LocalTime(bed.hour, bed.minute)),
+        eveningStep = true,
+        windDownStep = true,
+        routineSteps = listOf("Lay out tomorrow's clothes"),
+        eveningStepName = "Stretch",
+        windDownStepName = "Read a little",
+      )
+    )
+  }
 }
 
 /**

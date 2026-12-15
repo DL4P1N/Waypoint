@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeModel
+import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeScreen
+import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeUi
+import io.github.dl4p1n.waypoint.composeapp.bedtime.TonightSection
 import io.github.dl4p1n.waypoint.composeapp.find.FindModel
 import io.github.dl4p1n.waypoint.composeapp.find.FindScreen
 import io.github.dl4p1n.waypoint.composeapp.history.HistoryModel
@@ -51,6 +56,8 @@ import io.github.dl4p1n.waypoint.composeapp.nav.MoreSheet
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
 import io.github.dl4p1n.waypoint.composeapp.nav.Tab
 import io.github.dl4p1n.waypoint.composeapp.notes.NotesScreen
+import io.github.dl4p1n.waypoint.composeapp.notify.NotificationPermission
+import io.github.dl4p1n.waypoint.composeapp.notify.NotificationsAsk
 import io.github.dl4p1n.waypoint.composeapp.pages.BedtimePage
 import io.github.dl4p1n.waypoint.composeapp.pages.SettingsPage
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
@@ -67,6 +74,9 @@ import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.lists.ListsModel
 import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.todo.TodoModel
+import io.github.dl4p1n.waypoint.todo.TodoWords
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.dl4p1n.waypoint.week.WeekModel
 
 /**
@@ -79,9 +89,11 @@ import io.github.dl4p1n.waypoint.week.WeekModel
  * [startPage] picks the page, [startWithMore] opens More's sheet, and [openList] opens that list on Lists (a test
  * launch's screenshots; see Launch.kt). [waiting], [history] and [find] are the Waiting on, History and Find pages'
  * models; a thing Find found opens on its own page (To do, the list, the note, or History searched for it). [week] is
- * Week's model and [prefs] where small choices are kept (Week's filter). [budget] is Budget's model: the bar's Budget
- * button gets its red dot while a payment app payment needs an answer, Home glances at it, and a purchase Find found
- * opens on Budget's Purchases. [statementPicker] is the phone's file picker for Budget's bank file import.
+ * Week's model and [prefs] where small choices are kept (Week's filter). [bedtime] is the Bedtime page's model, which
+ * also feeds Home's Tonight and More's Bedtime line; [permission] puts the notifications question at the top of To
+ * do; [pageRequests] opens a page from outside, such as a tapped notification. [budget] is Budget's model: the bar's
+ * Budget button gets its red dot while a payment app payment needs an answer, Home glances at it, and a purchase Find
+ * found opens on Budget's Purchases. [statementPicker] is the phone's file picker for Budget's bank file import.
  */
 @Composable
 fun WaypointApp(
@@ -97,6 +109,9 @@ fun WaypointApp(
   startPage: Page = Page.Home,
   startWithMore: Boolean = false,
   openList: String? = null,
+  bedtime: BedtimeModel? = null,
+  permission: NotificationPermission? = null,
+  pageRequests: Flow<Page>? = null,
   statementPicker: StatementPicker? = null,
 ) {
   WaypointTheme {
@@ -109,6 +124,7 @@ fun WaypointApp(
     val editor by notes.editor.collectAsState()
     val listsState by lists.state.collectAsState()
     val notesState by notes.state.collectAsState()
+    val bedtimeState by (bedtime?.state ?: remember { MutableStateFlow(BedtimeUi()) }).collectAsState()
 
     val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val detailOpen = (page == Page.Lists && openListId != null) || (page == Page.Notes && editor != null)
@@ -118,6 +134,7 @@ fun WaypointApp(
       moreOpen = false
       page = it
     }
+    if (pageRequests != null) LaunchedEffect(pageRequests) { pageRequests.collect { go(it) } }
     val links =
       remember(notes) {
         HomeLinks(
@@ -161,6 +178,7 @@ fun WaypointApp(
         if (waitingState.loaded && waitingState.waits.isNotEmpty()) put(Page.WaitingOn, waitingState.waits.size.toString())
         listsState.lists?.sumOf { it.openCount }?.takeIf { it > 0 }?.let { put(Page.Lists, "$it left") }
         if (notesState.loaded && notesState.rows.isNotEmpty()) put(Page.Notes, notesState.rows.size.toString())
+        bedtimeState.schoolNight?.let { put(Page.Bedtime, TodoWords.time(it.plan.bedtime.time)) }
       }
 
     Column(
@@ -169,8 +187,12 @@ fun WaypointApp(
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
       Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
-        val topBar: PageBar = { title, trailing -> PageTopBar(title, trailing) }
         Crossfade(targetState = page, modifier = Modifier.fillMaxSize(), animationSpec = Motion.calm(Motion.MEDIUM), label = "page") { shown ->
+          // To do has the notifications question under its top bar until it's answered, as on Android.
+          val topBar: PageBar = { title, trailing ->
+            PageTopBar(title, trailing)
+            if (shown == Page.Todo && permission != null) NotificationsAsk(permission)
+          }
           PageContent(
             shown,
             todo,
@@ -193,6 +215,8 @@ fun WaypointApp(
               listAskedFor = null
             },
             listAskedFor = listAskedFor,
+            bedtime = bedtime,
+            onBedtime = { go(Page.Bedtime) },
           )
         }
 
@@ -252,8 +276,8 @@ private fun BarSlot(shown: Boolean, bar: @Composable () -> Unit) {
 }
 
 /**
- * The screen for each page. Home, To do, Week, Budget, Waiting on, Lists, Notes, History and Find are the real ones;
- * every other page is routed to its own stand-in in pages/ComingPages.kt (BedtimePage, SettingsPage), so
+ * The screen for each page. Home, To do, Week, Budget, Waiting on, Bedtime, Lists, Notes, History and Find are the real
+ * ones; every other page is routed to its own stand-in in pages/ComingPages.kt (SettingsPage), so
  * bringing one over only changes its line here and sets it `live` in nav/Pages.kt.
  */
 @Composable
@@ -276,14 +300,16 @@ private fun PageContent(
   openListId: Long?,
   onOpenList: (Long?) -> Unit,
   listAskedFor: String?,
+  bedtime: BedtimeModel?,
+  onBedtime: () -> Unit,
 ) {
   when (page) {
-    Page.Home -> HomeScreen(todo, lists, notes, topBar, links, money)
+    Page.Home -> HomeScreen(todo, lists, notes, topBar, links, tonight = bedtime?.let { model -> { TonightSection(model, onBedtime) } }, money = money)
     Page.Todo -> TodoScreen(todo, topBar, waiting)
     Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo)
     Page.Budget -> BudgetScreen(budget, topBar, statementPicker)
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)
-    Page.Bedtime -> BedtimePage(topBar)
+    Page.Bedtime -> if (bedtime != null) BedtimeScreen(bedtime, topBar) else BedtimePage(topBar)
     Page.Lists -> ListsScreen(lists, topBar, openId = openListId, onOpen = onOpenList, openFirst = listAskedFor)
     Page.Notes -> NotesScreen(notes, topBar)
     Page.History -> HistoryScreen(history, topBar)

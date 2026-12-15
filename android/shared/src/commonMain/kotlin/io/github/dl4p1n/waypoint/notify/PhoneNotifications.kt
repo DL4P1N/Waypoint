@@ -1,0 +1,252 @@
+package io.github.dl4p1n.waypoint.notify
+
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.plan.ReminderPlan
+import io.github.dl4p1n.waypoint.core.time.isAfter
+import io.github.dl4p1n.waypoint.core.time.plusMinutes
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.ReminderEntity
+import io.github.dl4p1n.waypoint.data.StoredForms
+import io.github.dl4p1n.waypoint.evening.BedtimeSettings
+import io.github.dl4p1n.waypoint.evening.BedtimeTask
+import io.github.dl4p1n.waypoint.evening.NotificationKind
+import io.github.dl4p1n.waypoint.evening.PlannedNotification
+import io.github.dl4p1n.waypoint.todo.TodoWords
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+
+/*
+ * The notifications a phone sets ahead with the system (the iPhone's UNUserNotificationCenter), rather than waking up
+ * to check: To do's reminders and the evening's (EveningNotifications), merged soonest first and held to the system's
+ * limit. Pure; the clock is passed in. NotificationRefill hands the list to the phone.
+ */
+
+/** Which part of Waypoint a notification is from, for what its buttons and a tap on it do. */
+enum class PhoneKind {
+  /** A reminder on To do. */
+  Todo,
+
+  /** A bedtime stage, its snooze, the morning briefing or the Sunday summary. */
+  Evening,
+
+  /** Waypoint's own note, such as the one that says to open it when the list was cut short. */
+  Notice,
+}
+
+/**
+ * One notification to set: its lasting [id] (the same each time the list is made, so setting it again replaces it),
+ * its local wall time [at], the words, and its [category] of buttons. [extras] carry what a button needs (the item,
+ * the reminder, the night's morning, the step) and the page a tap opens.
+ */
+data class PhoneNotification(
+  val id: String,
+  val at: LocalDateTime,
+  val title: String,
+  val body: String,
+  val kind: PhoneKind,
+  val subtitle: String? = null,
+  val category: String? = null,
+  val extras: Map<String, String> = emptyMap(),
+)
+
+/** A button on a notification. */
+data class PhoneAction(val id: String, val title: String)
+
+/** A set of buttons the system keeps under one name, which a notification picks by [PhoneNotification.category]. */
+data class PhoneCategory(val id: String, val actions: List<PhoneAction>)
+
+/**
+ * The buttons, with the Android app's words: Done and Not now on a reminder (Got it on one that can't be finished),
+ * and on a bedtime stage "Done: <step>" for a wind-down step, Not now on the bedtime stage itself, and Skip tonight on
+ * every one. Save my spot is Android's only, as the iPhone has no sessions yet.
+ */
+object PhoneActions {
+  const val DONE = "Done"
+  const val NOT_NOW = "Not now"
+  const val GOT_IT = "Got it"
+  const val SKIP_TONIGHT = "Skip tonight"
+
+  /** A wind-down step's button, as the PC's: "Done: Stretch". */
+  fun doneLabel(step: String) = "Done: $step"
+
+  const val TODO_DONE = "todo.done"
+  const val TODO_NOT_NOW = "todo.notnow"
+  const val TODO_GOT_IT = "todo.gotit"
+  const val BEDTIME_DONE = "bedtime.done"
+  const val BEDTIME_NOT_NOW = "bedtime.notnow"
+  const val BEDTIME_SKIP = "bedtime.skip"
+
+  /** A reminder whose card finishes it: Done and Not now. */
+  const val TODO_FINISHES = "todo"
+
+  /** A reminder for an exam or an event: Got it and Not now. */
+  const val TODO_PLAIN = "todo-plain"
+
+  /** A bedtime stage: Skip tonight. */
+  const val BEDTIME = "bedtime"
+
+  /** The bedtime stage itself and its snooze: Not now and Skip tonight. */
+  const val BEDTIME_BED = "bedtime-bed"
+
+  /** A wind-down step's stage: Done: <step> and Skip tonight. */
+  fun bedtimeStep(task: BedtimeTask) = "bedtime-step-${task.name}"
+
+  /** The extras' keys. */
+  const val ITEM = "item"
+  const val REMINDER = "reminder"
+  const val MORNING = "morning"
+  const val STEP = "step"
+  const val PAGE = "page"
+
+  /** Every category, with the wind-down steps named as [settings] name them. */
+  fun categories(settings: BedtimeSettings): List<PhoneCategory> {
+    val skip = PhoneAction(BEDTIME_SKIP, SKIP_TONIGHT)
+    return listOf(
+      PhoneCategory(TODO_FINISHES, listOf(PhoneAction(TODO_DONE, DONE), PhoneAction(TODO_NOT_NOW, NOT_NOW))),
+      PhoneCategory(TODO_PLAIN, listOf(PhoneAction(TODO_GOT_IT, GOT_IT), PhoneAction(TODO_NOT_NOW, NOT_NOW))),
+      PhoneCategory(BEDTIME, listOf(skip)),
+      PhoneCategory(BEDTIME_BED, listOf(PhoneAction(BEDTIME_NOT_NOW, NOT_NOW), skip)),
+      PhoneCategory(bedtimeStep(BedtimeTask.EveningStep), listOf(PhoneAction(BEDTIME_DONE, doneLabel(settings.eveningStepLabel())), skip)),
+      PhoneCategory(bedtimeStep(BedtimeTask.WindDownStep), listOf(PhoneAction(BEDTIME_DONE, doneLabel(settings.windDownStepLabel())), skip)),
+    )
+  }
+}
+
+/**
+ * To do's reminders as notifications set ahead: each reminder row of an open item at its time, with the item's kind
+ * over its title, as Android's reminder card. On Android the reminder is settled when it goes off (one that keeps
+ * reminding comes back every so often until it's done); a phone that sets them ahead lays out those returns now,
+ * [REPEATS_AHEAD] of them within [REPEAT_HOURS] hours, and Done stops the rest.
+ */
+object TodoNotifications {
+  /** Not now's wait, as Android's ReminderPlan.NOT_NOW_MINUTES: 15 minutes, or the item's own repeat. */
+  const val NOT_NOW_MINUTES = 15
+
+  const val REPEATS_AHEAD = 6
+  const val REPEAT_HOURS = 24L
+
+  const val PAGE = "Todo"
+
+  fun id(reminderId: Long, repeat: Int = 0) = if (repeat == 0) "todo:$reminderId" else "todo:$reminderId:$repeat"
+
+  /** The item's kind, or null for one this phone doesn't know. */
+  fun kind(item: ItemEntity): ItemKind? = ItemKind.entries.firstOrNull { it.name == item.kind }
+
+  /** Whether the card's main button is Done (one that keeps reminding, or a Reminder, Task or Deadline), as Android's CardRules.cardFinishes. */
+  fun finishes(item: ItemEntity): Boolean =
+    item.repeatMinutes != null || kind(item).let { it == ItemKind.Reminder || it == ItemKind.Task || it == ItemKind.Deadline }
+
+  /** Not now waits for the item's own repeat when it keeps reminding, or 15 minutes. */
+  fun notNowMinutes(item: ItemEntity): Int = ReminderPlan.repeatMinutes(item.repeatMinutes) ?: NOT_NOW_MINUTES
+
+  /**
+   * The notifications for [reminders] (open items' rows, from ReminderDao.open) strictly after [now], soonest first.
+   * [items] holds their items by id; a row whose item isn't there is left out. A dose gets no buttons, since Took it is
+   * Android's only.
+   */
+  fun plan(reminders: List<ReminderEntity>, items: Map<Long, ItemEntity>, now: LocalDateTime): List<PhoneNotification> {
+    val out = ArrayList<PhoneNotification>()
+    val seen = HashSet<Pair<Long, LocalDateTime>>()
+    for (row in reminders) {
+      val item = items[row.itemId]?.takeIf { !it.done && !it.canceled } ?: continue
+      val at = runCatching { StoredForms.readMoment(row.remindAt) }.getOrNull() ?: continue
+      val repeat = ReminderPlan.repeatMinutes(item.repeatMinutes)?.takeIf { !row.cameBack && !item.dose }
+      for ((n, time) in times(at, repeat, now).withIndex()) {
+        if (!seen.add(item.id to time)) continue
+        out += notification(row, item, time, n)
+      }
+    }
+    return out.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
+  }
+
+  /** When a row goes off after [now]: its time, then every [repeat] minutes after while it keeps reminding. */
+  private fun times(at: LocalDateTime, repeat: Int?, now: LocalDateTime): List<LocalDateTime> {
+    if (repeat == null) return if (at.isAfter(now)) listOf(at) else emptyList()
+    val passed = minutesBetween(at, now)
+    // The first return after now: a row that went off a while ago keeps its rhythm from then.
+    var next = if (at.isAfter(now)) at else at.plusMinutes((passed / repeat + 1) * repeat)
+    val until = now.plusMinutes(REPEAT_HOURS * 60)
+    val out = ArrayList<LocalDateTime>()
+    while (out.size < REPEATS_AHEAD && (out.isEmpty() || !next.isAfter(until))) {
+      out += next
+      next = next.plusMinutes(repeat.toLong())
+    }
+    return out
+  }
+
+  private fun minutesBetween(from: LocalDateTime, to: LocalDateTime): Long = (to.toInstant(TimeZone.UTC) - from.toInstant(TimeZone.UTC)).inWholeMinutes
+
+  private fun notification(row: ReminderEntity, item: ItemEntity, at: LocalDateTime, repeat: Int): PhoneNotification {
+    val category =
+      when {
+        item.dose -> null
+        finishes(item) -> PhoneActions.TODO_FINISHES
+        else -> PhoneActions.TODO_PLAIN
+      }
+    val message = row.message?.trim()?.takeIf { it.isNotEmpty() && it != item.title }
+    return PhoneNotification(
+      id = id(row.id, repeat),
+      at = at,
+      title = item.title,
+      body = message ?: whenLine(item).orEmpty(),
+      kind = PhoneKind.Todo,
+      subtitle = kind(item)?.name ?: item.kind,
+      category = category,
+      extras = mapOf(PhoneActions.ITEM to item.id.toString(), PhoneActions.REMINDER to row.id.toString(), PhoneActions.PAGE to PAGE),
+    )
+  }
+
+  /** When the item is due, as a reminder says it: "Due Fri, Dec 18 at 3:00 PM", or null with no date. */
+  fun whenLine(item: ItemEntity): String? {
+    val date = runCatching { StoredForms.readDate(item.dueDate) }.getOrNull() ?: return null
+    val time = runCatching { StoredForms.readTime(item.dueTime) }.getOrNull()
+    return "Due ${TodoWords.day(date)}" + (time?.let { " at ${TodoWords.time(it)}" } ?: "")
+  }
+}
+
+/** The evening's planned notifications as the phone sets them, with their buttons. */
+object EveningPhoneNotifications {
+  const val STAGE_PAGE = "Bedtime"
+  const val SUMMARY_PAGE = "Home"
+
+  fun of(planned: PlannedNotification): PhoneNotification {
+    val stage = planned.kind == NotificationKind.Stage || planned.kind == NotificationKind.Snooze
+    val category =
+      when {
+        !stage -> null
+        planned.snoozes -> PhoneActions.BEDTIME_BED
+        planned.step != null && planned.task != null -> PhoneActions.bedtimeStep(planned.task)
+        else -> PhoneActions.BEDTIME
+      }
+    val extras = buildMap {
+      planned.morning?.let { put(PhoneActions.MORNING, it.toString()) }
+      planned.step?.let { put(PhoneActions.STEP, it) }
+      put(PhoneActions.PAGE, if (stage) STAGE_PAGE else SUMMARY_PAGE)
+    }
+    return PhoneNotification(planned.id, planned.at, planned.title, planned.body, PhoneKind.Evening, category = category, extras = extras)
+  }
+}
+
+/**
+ * The whole list to set: To do's and the evening's, soonest first, at most [MAX_PENDING] (the iPhone keeps no more
+ * than 64 per app). When that cuts later ones off, the last place goes to a gentle note to open Waypoint, just after
+ * the last one kept, so the list is set again before it runs out.
+ */
+object NotificationSchedule {
+  const val MAX_PENDING = 64
+  const val MORE_ID = "notice:more"
+  const val MORE_TITLE = "Waypoint"
+  const val MORE_TEXT = "Open Waypoint to keep reminders coming."
+
+  fun merge(todo: List<PhoneNotification>, evening: List<PhoneNotification>, cap: Int = MAX_PENDING): List<PhoneNotification> {
+    val all = (todo + evening).distinctBy { it.id }.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
+    if (cap <= 0) return emptyList()
+    if (all.size <= cap) return all
+    val kept = all.take(cap - 1)
+    val firstLeft = all[cap - 1]
+    val after = kept.lastOrNull()?.at?.plusMinutes(1)
+    val at = if (after == null || after.isAfter(firstLeft.at)) firstLeft.at else after
+    return kept + PhoneNotification(MORE_ID, at, MORE_TITLE, MORE_TEXT, PhoneKind.Notice)
+  }
+}

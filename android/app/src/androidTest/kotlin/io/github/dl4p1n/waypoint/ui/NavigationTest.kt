@@ -66,7 +66,7 @@ class NavigationTest {
     show()
 
     tab(Tab.Todo)
-    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Up next")
+    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("To do")
     compose.onNodeWithTag(NavTags.tab(Tab.Todo)).assertIsSelected()
 
     tab(Tab.Week)

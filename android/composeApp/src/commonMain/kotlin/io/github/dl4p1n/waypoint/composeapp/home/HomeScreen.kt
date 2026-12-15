@@ -93,12 +93,21 @@ private const val LIST_ROWS = 3
  * today's date), a greeting for the time of day, what's left today and what's overdue, the figures strip (left
  * today, the next thing at a time, and what's left this week when a category is weekly), Up next (the next few open
  * items, marked as on To do, with their done box), Money ([money]: safe to spend today and the payments to sort out,
- * each opening Budget), then Shopping (or the lists with something left) and the latest
+ * each opening Budget), Tonight ([tonight]: bedtime on a night before a morning class or shift), then Shopping (or the
+ * lists with something left) and the latest
  * note, each only when there's something to show. Every heading's link and every row opens its page. Checking an
  * item off here puts up To do's Undo bar at the bottom.
  */
 @Composable
-fun HomeScreen(todo: TodoModel, lists: ListsModel, notes: NotesModel, topBar: PageBar, links: HomeLinks, money: MoneyGlance = MoneyGlance()) {
+fun HomeScreen(
+  todo: TodoModel,
+  lists: ListsModel,
+  notes: NotesModel,
+  topBar: PageBar,
+  links: HomeLinks,
+  tonight: (@Composable () -> Unit)? = null,
+  money: MoneyGlance = MoneyGlance(),
+) {
   val state by todo.state.collectAsState()
   val listsState by lists.state.collectAsState()
   val notesState by notes.state.collectAsState()
@@ -132,6 +141,8 @@ fun HomeScreen(todo: TodoModel, lists: ListsModel, notes: NotesModel, topBar: Pa
       }
 
       moneyRows(money, links.budget)
+      // Tonight, as Android's Home has it after Up next and Money: shown only on a night with a morning to get up for.
+      if (tonight != null) item(key = "tonight") { Box(calmItem()) { tonight() } }
 
       val shopping = listsState.shopping?.takeIf { it.openCount > 0 }
       val ownLeft = listsState.own.filter { it.openCount > 0 }.take(LIST_ROWS)

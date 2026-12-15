@@ -153,7 +153,7 @@ class CalendarFiltersScreenTest {
   fun a_filter_picked_on_week_is_open_when_to_do_shows_again() {
     val viewModel = show()
     ready()
-    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Up next")
+    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("To do")
 
     prefs.filterId = TodoFilters.calendarFilterId(calendarId)
     compose.runOnIdle { viewModel.takeUpRememberedFilter() }
