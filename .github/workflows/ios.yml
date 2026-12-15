@@ -228,6 +228,43 @@ jobs:
           grep -q "Lab report for Chemistry" items.txt
           grep -q "$ADDED" items.txt
 
+      # --- Lists screenshots (start) ---
+      # Lists with a few made-up lists (ListsDemo, put into the database the To do launches above left), then one list
+      # opened. Launch arguments pick the page and the list, since nothing here can tap the screen.
+      - name: "Lists: take screenshots of the overview and an open list"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          shoot_lists() {
+            local name="$1"; shift
+            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            sleep 15
+            xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+            if ! grep -q "$BUNDLE_ID" running.txt; then
+              echo "::error::Waypoint isn't running after launching with: $*"
+              exit 1
+            fi
+            xcrun simctl io booted screenshot "screenshots/$name.png"
+            xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+            sleep 2
+          }
+
+          shoot_lists lists-1-overview -waypointListsDemo -waypointPage Lists
+          shoot_lists lists-2-open-list -waypointPage Lists -waypointList Packing
+          ls -l screenshots
+
+          # The made-up lists were written to the app's database, and a second launch read them back.
+          DB="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)/Documents/waypoint.db"
+          sqlite3 "$DB" "SELECT l.name, e.text, e.done FROM lists l LEFT JOIN list_entries e ON e.list_id = l.id ORDER BY l.id, e.id" | tee lists.txt
+          sqlite3 "$DB" "SELECT id, title, done FROM items WHERE kind = 'Shopping' ORDER BY id" | tee -a lists.txt
+          grep -q "Packing|Phone charger|1" lists.txt
+          grep -q "Oat milk" lists.txt
+          cp lists.txt screenshots/
+      # --- Lists screenshots (end) ---
+
       - name: Keep the app's log and any crash report
         if: always()
         working-directory: ${{ runner.temp }}
