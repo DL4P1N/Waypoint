@@ -44,7 +44,7 @@ fun MainViewController(): UIViewController {
   // The screens make room for the keyboard themselves (WindowInsets.safeDrawing includes it), so Compose isn't to
   // slide the whole view up as well.
   return ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) {
-    WaypointApp(todo, lists, notes, startWithPageList = launch.pages, startPage = launch.startPage, openList = launch.list)
+    WaypointApp(todo, lists, notes, startPage = launch.startPage, startWithMore = launch.more, openList = launch.list)
   }
 }
 

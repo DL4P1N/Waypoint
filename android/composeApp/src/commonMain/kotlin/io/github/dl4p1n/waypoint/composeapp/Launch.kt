@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import io.github.dl4p1n.waypoint.composeapp.nav.Page
 import io.github.dl4p1n.waypoint.lists.ListsDemo
 import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.notes.NoteStore
@@ -23,9 +24,10 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  * ordinary launch from the home screen has none of these, so it opens the saved database as it is.
  * - `-waypointDemo`: start from an empty database with a few made-up items (TodoDemo).
  * - `-waypointAdd <text>`: add a line as the capture box would, after any demo items.
- * - `-waypointPages`: open with the page list showing.
+ * - `-waypointMore`: open with More's sheet up over the page. `-waypointPages`, the old page list's, does the same.
  * - `-waypointListsDemo`: put in a few made-up lists (ListsDemo), into whatever database is there.
- * - `-waypointPage <page>`: open on that page, by its name or label ("Lists").
+ * - `-waypointPage <page>`: open on that page, by its name or label (`Home`, `Todo` or "To do", `Week`, `Budget`,
+ *   `WaitingOn`, `Bedtime`, `Lists`, `Notes`, `History`, `Find`, `Settings`). Without it the app opens on Home.
  * - `-waypointList <name>`: on Lists, open the list with that name.
  * - `-waypointNotesDemo`: put in a few made-up folders and notes (NotesDemo), into whatever database is there.
  * - `-waypointNotes <place>`: on Notes, open a list of notes: `All`, `Unfiled`, or a folder's name.
@@ -34,7 +36,7 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
 data class LaunchOptions(
   val demo: Boolean = false,
   val add: String? = null,
-  val pages: Boolean = false,
+  val more: Boolean = false,
   val listsDemo: Boolean = false,
   val page: String? = null,
   val list: String? = null,
@@ -42,12 +44,13 @@ data class LaunchOptions(
   val notesPlace: String? = null,
   val note: String? = null,
 ) {
-  /** The page to open on: the one asked for, or To do. */
-  val startPage: Page get() = page?.let { asked -> Page.entries.firstOrNull { it.name.equals(asked, true) || it.label.equals(asked, true) } } ?: Page.Todo
+  /** The page to open on: the one asked for, or Home. */
+  val startPage: Page get() = page?.let(Page::named) ?: Page.Home
 
   companion object {
     const val DEMO = "-waypointDemo"
     const val ADD = "-waypointAdd"
+    const val MORE = "-waypointMore"
     const val PAGES = "-waypointPages"
     const val LISTS_DEMO = "-waypointListsDemo"
     const val PAGE = "-waypointPage"
@@ -60,7 +63,7 @@ data class LaunchOptions(
       LaunchOptions(
         demo = DEMO in arguments,
         add = arguments.valueOf(ADD),
-        pages = PAGES in arguments,
+        more = MORE in arguments || PAGES in arguments,
         listsDemo = LISTS_DEMO in arguments,
         page = arguments.valueOf(PAGE),
         list = arguments.valueOf(LIST),

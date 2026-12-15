@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp.notes
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import io.github.dl4p1n.waypoint.composeapp.ui.BackTopBar
+import io.github.dl4p1n.waypoint.composeapp.ui.calmItem
+import io.github.dl4p1n.waypoint.composeapp.ui.push
+import io.github.dl4p1n.waypoint.composeapp.ui.swap
 import io.github.dl4p1n.waypoint.composeapp.ui.EmptyLine
 import io.github.dl4p1n.waypoint.composeapp.ui.GroupHeading
 import io.github.dl4p1n.waypoint.composeapp.ui.Input
@@ -69,7 +74,7 @@ import io.github.dl4p1n.waypoint.notes.ShownFolder
  * the folders as a tree and Unfiled in one panel), a place's notes newest first with a search over them, and a note
  * open to edit with the formatting toolbar above the keyboard. The
  * logic and which page shows are the shared NotesModel; the editor is the shared NoteDoc. The folder list has the
- * page list button at the top left, and the pages over it a back button.
+ * page's name at the top, and the pages over it a back button; each slides in over the one before.
  */
 @Composable
 fun NotesScreen(model: NotesModel, topBar: PageBar) {
@@ -87,10 +92,32 @@ fun NotesScreen(model: NotesModel, topBar: PageBar) {
   Box(Modifier.fillMaxSize().background(colors.background)) {
     val open = editor
     val shownPlace = place
-    when {
-      open != null -> NoteEditorPage(open, model, ui, shownPlace, bar)
-      shownPlace != null -> NoteListPage(model, ui, shownPlace, bar, onSheet = { sheet = it })
-      else -> PlacesPage(model, ui, bar, topBar, onSheet = { sheet = it })
+    val view =
+      when {
+        open != null -> NotesView.Editing(open, shownPlace)
+        shownPlace != null -> NotesView.InPlace(shownPlace)
+        else -> NotesView.Places
+      }
+    // A deeper page slides in from the right, and back slides it away; the same depth (one note for another) fades.
+    AnimatedContent(
+      targetState = view,
+      modifier = Modifier.fillMaxSize(),
+      transitionSpec = {
+        when {
+          targetState.depth > initialState.depth -> push(forward = true)
+          targetState.depth < initialState.depth -> push(forward = false)
+          else -> swap()
+        }
+      },
+      label = "notes",
+    ) { shown ->
+      Box(Modifier.fillMaxSize().background(colors.background)) {
+        when (shown) {
+          is NotesView.Editing -> NoteEditorPage(shown.editor, model, ui, shown.place, bar)
+          is NotesView.InPlace -> NoteListPage(model, ui, shown.place, bar, onSheet = { sheet = it })
+          NotesView.Places -> PlacesPage(model, ui, bar, topBar, onSheet = { sheet = it })
+        }
+      }
     }
 
     val close = {
@@ -212,6 +239,23 @@ fun NotesScreen(model: NotesModel, topBar: PageBar) {
   }
 }
 
+/** Which Notes page shows, and how deep it is: the folder list, a place's notes, or a note open to edit. */
+private sealed interface NotesView {
+  val depth: Int
+
+  data object Places : NotesView {
+    override val depth = 0
+  }
+
+  data class InPlace(val place: Place) : NotesView {
+    override val depth = 1
+  }
+
+  data class Editing(val editor: NoteEditorModel, val place: Place?) : NotesView {
+    override val depth = 2
+  }
+}
+
 /** The menus and forms over the folder list and a list of notes. */
 private sealed interface NotesSheet {
   data object Add : NotesSheet
@@ -267,27 +311,34 @@ private fun PlacesPage(model: NotesModel, ui: NotesState, bar: NotesBar?, topBar
           item(key = "none") { EmptyLine(NoteWords.NO_MATCHES) }
         } else {
           itemsIndexed(found, key = { _, row -> row.id }) { at, row ->
-            NoteRowItem(row, ui, last = at == found.lastIndex, onOpen = { model.openNote(row.id) }, onMore = { onSheet(NotesSheet.NoteMenu(row)) })
+            NoteRowItem(row, ui, last = at == found.lastIndex, onOpen = { model.openNote(row.id) }, onMore = { onSheet(NotesSheet.NoteMenu(row)) }, calmItem())
           }
         }
       } else {
         item(key = "heading") { GroupHeading("Folders") }
         item(key = "all") { PlaceRow(NoteWords.ALL_NOTES, ui.rows.size, last = false, onClick = { model.openPlace(Place.All) }) }
         items(ui.folders, key = { it.folder.id }) { shown ->
-          PlaceRow(shown.folder.name, ui.counts[shown.folder.id] ?: 0, last = false, depth = shown.depth, onClick = { model.openPlace(Place.Folder(shown.folder.id)) })
+          PlaceRow(
+            shown.folder.name,
+            ui.counts[shown.folder.id] ?: 0,
+            last = false,
+            depth = shown.depth,
+            onClick = { model.openPlace(Place.Folder(shown.folder.id)) },
+            modifier = calmItem(),
+          )
         }
         item(key = "unfiled") { PlaceRow(NoteWords.UNFILED, ui.counts[null] ?: 0, last = true, quiet = true, onClick = { model.openPlace(Place.Unfiled) }) }
       }
     }
-    bar?.let { NotesUndoBar(it, model) }
+    Appearing(bar) { NotesUndoBar(it, model) }
   }
 }
 
 /** One place in the Folders panel: its name, indented under the folder it's in, its count and ›. */
 @Composable
-private fun PlaceRow(name: String, count: Int, last: Boolean, onClick: () -> Unit, depth: Int = 0, quiet: Boolean = false) {
+private fun PlaceRow(name: String, count: Int, last: Boolean, onClick: () -> Unit, depth: Int = 0, quiet: Boolean = false, modifier: Modifier = Modifier) {
   val colors = WaypointTheme.colors
-  PanelRow(last = last, onClick = onClick, padding = PaddingValues(start = 14.dp + (depth * 20).dp, end = 14.dp, top = 10.dp, bottom = 10.dp)) {
+  PanelRow(last = last, modifier = modifier, onClick = onClick, padding = PaddingValues(start = 14.dp + (depth * 20).dp, end = 14.dp, top = 10.dp, bottom = 10.dp)) {
     TitleAndDetail(name, null, titleColor = if (quiet) colors.quiet else colors.text, maxLines = 1)
     RowEnd(count.toString(), opens = true)
   }
@@ -325,11 +376,11 @@ private fun NoteListPage(model: NotesModel, ui: NotesState, place: Place, bar: N
       } else {
         item(key = "heading") { GroupHeading(if (search.isNotBlank()) "Found" else "Newest first") }
         itemsIndexed(rows, key = { _, row -> row.id }) { at, row ->
-          NoteRowItem(row, ui, last = at == rows.lastIndex, onOpen = { model.openNote(row.id) }, onMore = { onSheet(NotesSheet.NoteMenu(row)) })
+          NoteRowItem(row, ui, last = at == rows.lastIndex, onOpen = { model.openNote(row.id) }, onMore = { onSheet(NotesSheet.NoteMenu(row)) }, calmItem())
         }
       }
     }
-    bar?.let { NotesUndoBar(it, model) }
+    Appearing(bar) { NotesUndoBar(it, model) }
   }
 }
 
@@ -347,10 +398,10 @@ private fun SearchBox(text: String, onChange: (String) -> Unit) {
 
 /** A note in its panel: the title over the rest of its line (its folder, its first line), the date and ›, and its ⋯. */
 @Composable
-private fun NoteRowItem(row: NoteRow, ui: NotesState, last: Boolean, onOpen: () -> Unit, onMore: () -> Unit) {
+private fun NoteRowItem(row: NoteRow, ui: NotesState, last: Boolean, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
   val date = remember(row, ui) { ui.rows.firstOrNull { it.id == row.id }?.let { data -> runCatching { StoredForms.readMoment(data.createdAt) }.getOrNull() }?.let(NoteRows::day) ?: "" }
   val detail = if (date.isEmpty()) row.line else row.line.removePrefix(date).removePrefix("  ·  ")
-  PanelRow(last = last, onClick = onOpen, onClickLabel = "Open", padding = PaddingValues(start = 14.dp, top = 10.dp, bottom = 10.dp)) {
+  PanelRow(last = last, modifier = modifier, onClick = onOpen, onClickLabel = "Open", padding = PaddingValues(start = 14.dp, top = 10.dp, bottom = 10.dp)) {
     TitleAndDetail(row.title, detail, maxLines = 1)
     RowEnd(date, opens = true)
     RowMore("More for ${row.title}", onMore)
@@ -405,7 +456,7 @@ private fun NoteEditorPage(editor: NoteEditorModel, model: NotesModel, ui: Notes
             }
           },
         )
-        bar?.let { NotesUndoBar(it, model) }
+        Appearing(bar) { NotesUndoBar(it, model) }
         NoteToolbar(state, onLink = { sheet = EditorSheet.Link }, onStyle = { sheet = EditorSheet.Style })
       }
     }

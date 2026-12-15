@@ -1,0 +1,239 @@
+package io.github.dl4p1n.waypoint.composeapp.home
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import io.github.dl4p1n.waypoint.composeapp.localNow
+import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.todo.detailLine
+import io.github.dl4p1n.waypoint.composeapp.todo.figures
+import io.github.dl4p1n.waypoint.composeapp.todo.markColor
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
+import io.github.dl4p1n.waypoint.composeapp.ui.BarNote
+import io.github.dl4p1n.waypoint.composeapp.ui.DoneBox
+import io.github.dl4p1n.waypoint.composeapp.ui.EmptyLine
+import io.github.dl4p1n.waypoint.composeapp.ui.Figures
+import io.github.dl4p1n.waypoint.composeapp.ui.GroupHeading
+import io.github.dl4p1n.waypoint.composeapp.ui.Motion
+import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
+import io.github.dl4p1n.waypoint.composeapp.ui.PageTitle
+import io.github.dl4p1n.waypoint.composeapp.ui.PanelRow
+import io.github.dl4p1n.waypoint.composeapp.ui.RowEnd
+import io.github.dl4p1n.waypoint.composeapp.ui.SubLine
+import io.github.dl4p1n.waypoint.composeapp.ui.TitleAndDetail
+import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
+import io.github.dl4p1n.waypoint.composeapp.ui.Words
+import io.github.dl4p1n.waypoint.composeapp.ui.calmItem
+import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
+import io.github.dl4p1n.waypoint.core.ListOverview
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.StoredForms
+import io.github.dl4p1n.waypoint.data.dueAt
+import io.github.dl4p1n.waypoint.data.dueOn
+import io.github.dl4p1n.waypoint.lists.ListsModel
+import io.github.dl4p1n.waypoint.notes.NoteRows
+import io.github.dl4p1n.waypoint.notes.NotesModel
+import io.github.dl4p1n.waypoint.notes.Place
+import io.github.dl4p1n.waypoint.todo.TodoModel
+import io.github.dl4p1n.waypoint.todo.TodoRows
+import io.github.dl4p1n.waypoint.todo.TodoState
+import io.github.dl4p1n.waypoint.todo.TodoWords
+import kotlinx.coroutines.delay
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
+
+/** Where Home's headings and rows go. The app's shell switches page (and opens the list or note) for each. */
+class HomeLinks(
+  val toDo: () -> Unit,
+  val lists: () -> Unit,
+  val openList: (Long) -> Unit,
+  val notes: () -> Unit,
+  val openNote: (Long) -> Unit,
+)
+
+/** How many of the next open items Home shows under Up next. */
+private const val UP_NEXT_ROWS = 3
+
+/** How many lists Home shows when Shopping has nothing on it. */
+private const val LIST_ROWS = 3
+
+/**
+ * Home, the page the app opens on: everything at a glance, from what the iPhone really has. The top bar ("Home" and
+ * today's date), a greeting for the time of day, what's left today and what's overdue, the figures strip (left
+ * today, the next thing at a time; no money figure, as the iPhone has no budget yet), Up next (the next few open
+ * items, marked as on To do, with their done box), then Shopping (or the lists with something left) and the latest
+ * note, each only when there's something to show. Every heading's link and every row opens its page. Checking an
+ * item off here puts up To do's Undo bar at the bottom.
+ */
+@Composable
+fun HomeScreen(todo: TodoModel, lists: ListsModel, notes: NotesModel, topBar: PageBar, links: HomeLinks) {
+  val state by todo.state.collectAsState()
+  val listsState by lists.state.collectAsState()
+  val notesState by notes.state.collectAsState()
+  val colors = WaypointTheme.colors
+  val now by produceState(localNow()) {
+    while (true) {
+      delay(30_000)
+      value = localNow()
+    }
+  }
+  val upNext = remember(state) { upNext(state) }
+  val latest = remember(notesState) { NoteRows.rows(notesState, Place.All, null).firstOrNull() }
+  val latestData = remember(notesState, latest) { latest?.let { row -> notesState.rows.firstOrNull { it.id == row.id } } }
+
+  Column(Modifier.fillMaxSize().background(colors.background)) {
+    topBar("Home") { if (state.topDate.isNotEmpty()) BarNote(state.topDate) }
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+      item(key = "greeting") { PageTitle(greeting(now.hour)) }
+      if (state.loaded) {
+        item(key = "sub") { SubLine(subLine(state), calmItem()) }
+        item(key = "figures") { Figures(figures(state, now), calmItem().padding(top = 14.dp)) }
+      }
+
+      item(key = "up-next") { Box(calmItem()) { GroupHeading("Up next") { HeadingLink("To do", links.toDo) } } }
+      if (state.loaded && upNext.isEmpty()) {
+        item(key = "up-next-empty") { EmptyLine("Nothing coming up. Add something on To do.", calmItem()) }
+      }
+      itemsIndexed(upNext, key = { _, item -> "item-${item.id}" }) { at, item ->
+        UpNextRow(item, state.today, last = at == upNext.lastIndex, onToggle = { todo.toggleDone(item) }, onOpen = links.toDo, modifier = calmItem())
+      }
+
+      val shopping = listsState.shopping?.takeIf { it.openCount > 0 }
+      val ownLeft = listsState.own.filter { it.openCount > 0 }.take(LIST_ROWS)
+      if (shopping != null) {
+        item(key = "shopping") { Box(calmItem()) { GroupHeading("Shopping") { HeadingLink("Lists", links.lists) } } }
+        item(key = "list-${shopping.id}") { ListLine(shopping, last = true, onOpen = { links.openList(shopping.id) }, modifier = calmItem()) }
+      } else if (ownLeft.isNotEmpty()) {
+        item(key = "lists") { Box(calmItem()) { GroupHeading("Lists") { HeadingLink("All", links.lists) } } }
+        itemsIndexed(ownLeft, key = { _, list -> "list-${list.id}" }) { at, list ->
+          ListLine(list, last = at == ownLeft.lastIndex, onOpen = { links.openList(list.id) }, modifier = calmItem())
+        }
+      }
+
+      if (latest != null) {
+        val date = latestData?.let { data -> runCatching { StoredForms.readMoment(data.createdAt) }.getOrNull() }?.let(NoteRows::day).orEmpty()
+        val detail = if (date.isEmpty()) latest.line else latest.line.removePrefix(date).removePrefix("  ·  ")
+        item(key = "note") { Box(calmItem()) { GroupHeading("Latest note") { HeadingLink("Notes", links.notes) } } }
+        item(key = "note-row") {
+          PanelRow(last = true, modifier = calmItem(), onClick = { links.openNote(latest.id) }, onClickLabel = "Open") {
+            TitleAndDetail(latest.title, detail, maxLines = 1)
+            RowEnd(date, opens = true)
+          }
+        }
+      }
+    }
+    Appearing(state.bar) { bar -> UndoBar(bar.text, showUndo = bar.undo != null, onUndo = todo::undo, onClose = todo::closeBar) }
+  }
+}
+
+/** "Good morning" until noon, "Good afternoon" until 5, then "Good evening"; small hours count as evening. */
+private fun greeting(hour: Int): String =
+  when (hour) {
+    in 5..11 -> "Good morning"
+    in 12..16 -> "Good afternoon"
+    else -> "Good evening"
+  }
+
+/** "2 left today  ·  nothing overdue", or "1 overdue". */
+private fun subLine(state: TodoState): String {
+  val today = state.today ?: return ""
+  val open = state.groups.flatMap { it.rows }.filter { !it.done }
+  val left = open.count { it.dueOn == today }
+  val overdue = open.count { item -> item.dueOn.let { it != null && it < today } }
+  val leftText = if (left == 0) "Nothing left today" else "$left left today"
+  return "$leftText  ·  ${if (overdue == 0) "nothing overdue" else "$overdue overdue"}"
+}
+
+/** The next few open items, in To do's order (overdue, today, then the days after). */
+private fun upNext(state: TodoState): List<ItemEntity> = state.groups.flatMap { it.rows }.filter { !it.done }.take(UP_NEXT_ROWS)
+
+/** When, on an Up next row: an overdue row's day, today's time, "Tomorrow", a weekday this week, or the date. */
+private fun whenText(item: ItemEntity, today: LocalDate?): String? {
+  val due = item.dueOn ?: return null
+  if (today == null) return null
+  val days = today.daysUntil(due)
+  return when {
+    days < 0 -> TodoWords.day(due)
+    days == 0 -> item.dueAt?.let(TodoWords::time)
+    days == 1 -> "Tomorrow"
+    days < 7 -> TodoWords.weekday(due).take(3)
+    else -> TodoWords.day(due)
+  }
+}
+
+/** A heading's link to its page ("To do ›"), quiet and underlined, a full 44 dp target. */
+@Composable
+private fun RowScope.HeadingLink(page: String, onClick: () -> Unit) {
+  Box(
+    Modifier.heightIn(min = 44.dp).focusOutline().clickable(onClickLabel = "Open $page", onClick = onClick).padding(start = 12.dp),
+    contentAlignment = Alignment.CenterEnd,
+  ) {
+    Words("$page ›", WaypointTheme.type.labelMedium.copy(textDecoration = TextDecoration.Underline), color = WaypointTheme.colors.secondaryText, maxLines = 1)
+  }
+}
+
+/** An Up next row, as To do draws it: the mark, the done box, the title and detail line, and when. A tap opens To do. */
+@Composable
+private fun UpNextRow(item: ItemEntity, today: LocalDate?, last: Boolean, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+  val colors = WaypointTheme.colors
+  val mark = markColor(item, today, colors)
+  // A dose's box stays greyed out, as on To do: Took it is Android-only.
+  val canTick = TodoRows.canFinishHere(item)
+  PanelRow(last = last, modifier = modifier.animateContentSize(Motion.calm(Motion.MEDIUM)), mark = mark, onClick = onOpen, onClickLabel = "Open To do", padding = PaddingValues(start = 4.dp, end = 14.dp)) {
+    Box(
+      Modifier.size(44.dp)
+        .focusOutline()
+        .toggleable(value = item.done, enabled = canTick, role = Role.Checkbox, onValueChange = { onToggle() })
+        .semantics {
+          contentDescription = item.title
+          stateDescription = if (item.done) "Done" else "Not done"
+        },
+      contentAlignment = Alignment.Center,
+    ) {
+      DoneBox(done = item.done, frame = if (canTick) colors.boxFrame else colors.rule)
+    }
+    TitleAndDetail(
+      item.title,
+      detailLine(item),
+      Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp),
+      titleStyle = WaypointTheme.type.bodyLarge.copy(fontWeight = if (mark != null) FontWeight.SemiBold else FontWeight.Normal),
+    )
+    RowEnd(whenText(item, today))
+  }
+}
+
+/** A list on Home: its name over the first few things left on it, how many are left, and ›. */
+@Composable
+private fun ListLine(list: ListOverview, last: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+  val preview = list.entries.filter { !it.done }.take(3).joinToString(", ") { it.text }
+  PanelRow(last = last, modifier = modifier, onClick = onOpen, onClickLabel = "Open") {
+    TitleAndDetail(list.name, preview, maxLines = 1)
+    RowEnd("${list.openCount} left", opens = true)
+  }
+}
