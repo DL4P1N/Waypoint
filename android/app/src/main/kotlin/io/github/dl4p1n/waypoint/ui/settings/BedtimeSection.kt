@@ -4,6 +4,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -74,7 +76,7 @@ object BedtimeWords {
  * the PC is kept as it is.
  */
 @Composable
-fun BedtimeSection() {
+fun BedtimeSection(titled: Boolean = true) {
   val app = WaypointApp.of(LocalContext.current)
   val data = app.eveningData
   val choices by remember(data) { data.observeChoices() }.collectAsStateWithLifecycle(null)
@@ -90,6 +92,7 @@ fun BedtimeSection() {
     settings = saved.applyTo(BedtimeSettings()),
     saved = saved,
     tonight = tonight,
+    titled = titled,
     save = { next ->
       data.setChoices(next).also {
         if (it == null) {
@@ -103,7 +106,7 @@ fun BedtimeSection() {
 
 /** [save] returns why the choices weren't saved, or null once they are. */
 @Composable
-fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, tonight: String, save: suspend (BedtimeChoices) -> String?) {
+fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, tonight: String, titled: Boolean = true, save: suspend (BedtimeChoices) -> String?) {
   val scope = rememberCoroutineScope()
   var sleep by remember { mutableStateOf(showHours(settings.sleepHours)) }
   var ready by remember { mutableStateOf(settings.readyMinutes.toString()) }
@@ -151,7 +154,7 @@ fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, toni
   }
 
   Column {
-    SettingsSectionTitle("Bedtime")
+    if (titled) SettingsSectionTitle("Bedtime") else Spacer(Modifier.height(14.dp))
     if (tonight.isNotEmpty()) Note(tonight, Modifier.padding(bottom = 4.dp).testTag(BedtimeTags.TONIGHT))
     Note(BedtimeWords.GENTLE, Modifier.padding(bottom = 4.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -18,7 +18,7 @@ object NextCommitmentTags {
 }
 
 /**
- * To do's "next" figure (gap #42): the next commitment's start time, with "next: CS 101" under it, and its day and
+ * Home's "next" figure (gap #42): the next commitment's start time, with "next: CS 101" under it, and its day and
  * Leave by when they apply. Null when there's nothing coming up. It moves on each minute.
  */
 @Composable

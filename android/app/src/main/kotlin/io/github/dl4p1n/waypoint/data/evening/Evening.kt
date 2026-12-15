@@ -53,6 +53,13 @@ class Evening(
   /** When the alarm should look again for the evening and the summaries. */
   suspend fun nextAt(): LocalDateTime? = plan().nextAt(repo.now())
 
+  /** The night ahead for Home and More: its plan, and when the first wind-down stage starts. */
+  suspend fun nightAhead(): io.github.dl4p1n.waypoint.core.home.NightAhead {
+    val schedule = repo.bedtimeSchedule()
+    val plan = schedule.plan(repo.now())
+    return io.github.dl4p1n.waypoint.core.home.NightAhead(plan, schedule.stages(plan).firstOrNull()?.second)
+  }
+
   /** Tonight's checklist, during the wind-down only. */
   suspend fun tonight(): BedtimeStatus? {
     val now = repo.now()

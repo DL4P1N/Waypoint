@@ -61,7 +61,6 @@ import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
 import io.github.dl4p1n.waypoint.ui.common.PageHeader
-import io.github.dl4p1n.waypoint.ui.common.PageListButton
 import io.github.dl4p1n.waypoint.ui.common.PageTags
 import io.github.dl4p1n.waypoint.ui.common.RowWords
 import io.github.dl4p1n.waypoint.ui.common.SectionHeading
@@ -145,7 +144,6 @@ fun ListsRoute(viewModel: ListsViewModel, onOpen: (Long) -> Unit) {
       TopBarRow(
         "Lists",
         Modifier.statusBarsPadding(),
-        button = { PageListButton() },
         end = { SquareButton(onClick = { naming = true }, icon = R.drawable.ic_add, description = Lists.NEW_LIST, modifier = Modifier.testTag(ListsTags.NEW_LIST)) },
       )
     },

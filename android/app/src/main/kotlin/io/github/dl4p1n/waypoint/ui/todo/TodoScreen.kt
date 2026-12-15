@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.todo
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,9 +82,6 @@ import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.WaitingOn
 import io.github.dl4p1n.waypoint.ui.common.DoneBox
-import io.github.dl4p1n.waypoint.ui.common.Figure
-import io.github.dl4p1n.waypoint.ui.common.Figures
-import io.github.dl4p1n.waypoint.ui.common.PageListButton
 import io.github.dl4p1n.waypoint.ui.common.RowBar
 import io.github.dl4p1n.waypoint.ui.common.SquareButton
 import io.github.dl4p1n.waypoint.ui.common.TopBarRow
@@ -98,6 +97,7 @@ import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.common.MarkBar
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
+import io.github.dl4p1n.waypoint.ui.common.Motion
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
 import io.github.dl4p1n.waypoint.ui.common.PageTags
 import io.github.dl4p1n.waypoint.ui.common.PageTitle
@@ -175,7 +175,6 @@ fun TodoRoute(
   topNote: @Composable () -> Unit = {},
   menu: (@Composable (Item) -> Unit)? = null,
   onAdd: (() -> Unit)? = null,
-  figures: @Composable () -> List<Figure> = { emptyList() },
   cards: (@Composable (setupCard: @Composable () -> Unit) -> Unit)? = null,
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -203,7 +202,7 @@ fun TodoRoute(
     selectionBar = { SelectionBar(state.selection.count, viewModel) },
     bottomBar = bottomBar,
     onAdd = onAdd,
-    figures = if (state.loaded) listOf(TodoFigures.leftToday(state)) + figures() else emptyList(),
+    subLine = if (state.loaded) TodoFigures.subLine(state) else null,
   )
   if (newFilter) NewFilterDialog(viewModel, onDismiss = { newFilter = false })
 }
@@ -220,7 +219,7 @@ fun TodoScreen(
   selectionBar: @Composable () -> Unit = {},
   bottomBar: @Composable () -> Unit = {},
   onAdd: (() -> Unit)? = null,
-  figures: List<Figure> = emptyList(),
+  subLine: String? = null,
 ) {
   val colors = WaypointTheme.colors
   Scaffold(
@@ -234,11 +233,11 @@ fun TodoScreen(
       LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(TodoTags.LIST), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "header") {
           TitleRow(state, onHideDone)
+          subLine?.let { SubLine(it) }
           if (state.quietWeek) QuietWeekLine()
-          Figures(figures, Modifier.padding(top = 14.dp, bottom = 6.dp))
           header()
         }
-        if (state.isEmpty) item(key = "empty") { EmptyLine(state.emptyText) }
+        if (state.isEmpty) item(key = "empty") { Box(Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = null, fadeOutSpec = Motion.rowFade)) { EmptyLine(state.emptyText) } }
         state.groups.forEach { group -> groupItems(group, state, rows) }
       }
       // The Undo bar sits over the capture box and stays until the next change or its ✕, with no timer.
@@ -256,13 +255,30 @@ fun TodoScreen(
   }
 }
 
-/** To do's own figures, from what's on the page. */
+/** To do's counts, from what's on the page. The figures strip itself is on Home. */
 object TodoFigures {
   const val LEFT_TODAY = "todo-left-today"
 
   /** How many open items are due today, under whatever filter or search is showing. */
-  fun leftToday(state: TodoUiState): Figure =
-    Figure(state.groups.sumOf { group -> group.rows.count { !it.item.done && it.item.dueDate == state.today } }.toString(), "left today", tag = LEFT_TODAY)
+  fun leftToday(state: TodoUiState): Int = state.groups.sumOf { group -> group.rows.count { !it.item.done && it.item.dueDate == state.today } }
+
+  /** How many open items are due from today through the next 6 days. */
+  fun thisWeek(state: TodoUiState): Int =
+    state.groups.sumOf { group -> group.rows.count { row -> val due = row.item.dueDate; !row.item.done && due != null && !due.isBefore(state.today) && due.isBefore(state.today.plusDays(7)) } }
+
+  /** The line under the title: "2 left today  ·  9 this week". */
+  fun subLine(state: TodoUiState): String = "${leftToday(state)} left today  ·  ${thisWeek(state)} this week"
+}
+
+/** The muted line under To do's title, saying what's left. */
+@Composable
+private fun SubLine(text: String) {
+  Text(
+    text,
+    style = MaterialTheme.typography.titleSmall,
+    color = WaypointTheme.colors.secondaryText,
+    modifier = Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 2.dp, bottom = 6.dp).testTag(TodoFigures.LEFT_TODAY),
+  )
 }
 
 /** The top of the page, as in the mockup: the square ☰, "To do", then today's date and + to add with details. */
@@ -272,7 +288,6 @@ private fun TodoTopBar(state: TodoUiState, onAdd: (() -> Unit)?) {
   TopBarRow(
     name = "To do",
     modifier = Modifier.statusBarsPadding(),
-    button = { if (LocalAppNav.current != null) PageListButton() },
     end = {
       if (state.loaded) {
         Text(TodoPageWords.topDate(state.today), style = MaterialTheme.typography.bodySmall, color = colors.secondaryText, modifier = Modifier.testTag(TodoTags.TOP_DATE))
@@ -513,7 +528,7 @@ private sealed interface PanelLine {
  * when it helps.
  */
 private fun LazyListScope.groupItems(group: ItemGroup, state: TodoUiState, rows: RowCallbacks) {
-  item(key = "group-${group.label}") { SectionHeading(group.label) }
+  item(key = "group-${group.label}") { SectionHeading(group.label, Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade)) }
   val lines = buildList {
     if (group.showsScheduledHeading) add(PanelLine.Sub(TodoPageWords.SCHEDULED, group.label))
     group.scheduled.forEach { addRow(it) }
@@ -523,6 +538,8 @@ private fun LazyListScope.groupItems(group: ItemGroup, state: TodoUiState, rows:
   lines.forEachIndexed { index, line ->
     val first = index == 0
     item(key = line.key) {
+      // Rows fade in and out and slide into place as they're done, added, moved or deleted.
+      Box(Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade)) {
       when (line) {
         is PanelLine.Sub -> SubHeading(line.label, Modifier.panelRow(first).padding(top = 6.dp, bottom = 2.dp).semantics { heading() })
         is PanelLine.Row -> ItemRowView(line.item, state, rows, step = line.step, first = first)
@@ -533,6 +550,7 @@ private fun LazyListScope.groupItems(group: ItemGroup, state: TodoUiState, rows:
             color = WaypointTheme.colors.secondaryText,
             modifier = Modifier.fillMaxWidth().panelRow(first).padding(start = StepIndent + 60.dp, top = 4.dp, bottom = 8.dp),
           )
+      }
       }
     }
   }
@@ -597,11 +615,12 @@ private fun ItemRowView(item: Item, state: TodoUiState, rows: RowCallbacks, step
   val textColor = if (item.done) colors.finished else colors.text
   val detailColor = if (item.done) colors.finished else colors.secondaryText
   val time = if (step) null else rowWhen(item, state.today)
+  val pickFill by animateColorAsState(if (selected) colors.accent.copy(alpha = 0.22f) else Color.Transparent, Motion.standard(Motion.SHORT), label = "pick")
   Row(
     Modifier.fillMaxWidth()
       .panelRow(first)
       .height(IntrinsicSize.Min)
-      .background(if (selected) colors.accent.copy(alpha = 0.22f) else Color.Transparent),
+      .background(pickFill),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (!step) {
@@ -633,6 +652,7 @@ private fun ItemRowView(item: Item, state: TodoUiState, rows: RowCallbacks, step
     }
     Column(
       Modifier.weight(1f)
+        .animateContentSize(Motion.resize)
         .heightIn(min = if (step) 44.dp else 52.dp)
         .combinedClickable(
           onClick = { rows.onTap(item) },

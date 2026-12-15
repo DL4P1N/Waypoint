@@ -42,39 +42,33 @@ interface AppNav {
   /** Closes the screen on top. */
   fun back()
 
-  /** Switches to another page, such as Route.History. Back from any page goes to To do. */
+  /** Switches to another page, such as Route.History. Back from any page goes to Home. */
   fun goTo(page: NavKey)
 
-  /** Opens the list of pages. */
-  fun openPageList()
+  /** Lifts More's sheet over the page, with the pages that aren't in the bottom bar. */
+  fun openMore()
 }
 
 /** The app's navigation, or null outside the shell (a test that shows one screen on its own). */
 val LocalAppNav = staticCompositionLocalOf<AppNav?> { null }
 
 object PageTags {
-  const val PAGE_LIST_BUTTON = "page-list-button"
   const val TITLE = "page-title"
 }
 
 /**
- * The top of every page: the square button for the page list (when there's a shell), the page's title in the Light
- * style, any [actions] at the end, and a 1 dp rule under it.
+ * The top of every page: the page's title in the Light style (after [navigationIcon], such as ← on a screen opened
+ * over a page), any [actions] at the end, and a 1 dp rule under it. The bottom bar moves between pages.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageTopBar(title: String, actions: @Composable RowScope.() -> Unit = {}, navigationIcon: (@Composable () -> Unit)? = null) {
   val colors = WaypointTheme.colors
-  val nav = LocalAppNav.current
   Column {
     TopAppBar(
       title = { PageTitle(title, Modifier.testTag(PageTags.TITLE)) },
       navigationIcon = {
-        when {
-          navigationIcon != null -> navigationIcon()
-          nav != null -> PageListButton(Modifier.padding(start = PageMargins.Start - 4.dp, end = 4.dp))
-          else -> Spacer(Modifier.width(4.dp))
-        }
+        if (navigationIcon != null) navigationIcon() else Spacer(Modifier.width(4.dp))
       },
       actions = actions,
       colors =
@@ -88,13 +82,6 @@ fun PageTopBar(title: String, actions: @Composable RowScope.() -> Unit = {}, nav
     )
     HorizontalDivider(color = colors.rule)
   }
-}
-
-/** The square ☰ button that opens the page list, as at the top left of every page. */
-@Composable
-fun PageListButton(modifier: Modifier = Modifier) {
-  val nav = LocalAppNav.current ?: return
-  SquareButton(onClick = nav::openPageList, icon = R.drawable.ic_menu, description = "Pages", modifier = modifier.testTag(PageTags.PAGE_LIST_BUTTON))
 }
 
 /** The square ← button that goes back a step. */
