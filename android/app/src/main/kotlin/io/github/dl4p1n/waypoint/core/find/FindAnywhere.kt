@@ -5,7 +5,8 @@ import io.github.dl4p1n.waypoint.core.HistoryRules
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ListOverview
-import io.github.dl4p1n.waypoint.core.TodoFilters
+import io.github.dl4p1n.waypoint.filters.TodoFilters
+import io.github.dl4p1n.waypoint.core.matchesSearch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime

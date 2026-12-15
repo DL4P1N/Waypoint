@@ -5,6 +5,9 @@ import kotlin.time.toJavaInstant
 import kotlinx.datetime.toKotlinLocalDate
 import kotlin.time.toKotlinInstant
 import kotlinx.datetime.toKotlinTimeZone
+import kotlinx.datetime.toKotlinLocalDateTime
+import kotlinx.datetime.toJavaLocalTime
+import kotlinx.datetime.toKotlinLocalTime
 import androidx.room.withTransaction
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.calendar.CalendarFetcher
@@ -12,34 +15,40 @@ import io.github.dl4p1n.waypoint.core.calendar.CalendarFollow
 import io.github.dl4p1n.waypoint.core.calendar.DateChange
 import io.github.dl4p1n.waypoint.core.calendar.FollowItemState
 import io.github.dl4p1n.waypoint.core.calendar.FollowedItem
-import io.github.dl4p1n.waypoint.core.StandIn
-import io.github.dl4p1n.waypoint.core.TodoFilters
-import io.github.dl4p1n.waypoint.core.calendar.CalendarInfo
 import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.core.calendar.CalendarLinks
-import io.github.dl4p1n.waypoint.core.calendar.CalendarMatching
 import io.github.dl4p1n.waypoint.core.calendar.CalendarReminder
 import io.github.dl4p1n.waypoint.core.calendar.CalendarReminders
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.HiddenSeries
-import io.github.dl4p1n.waypoint.core.calendar.MatchEvent
-import io.github.dl4p1n.waypoint.core.calendar.MatchItem
 import io.github.dl4p1n.waypoint.core.calendar.TypeRuleScope
 import io.github.dl4p1n.waypoint.core.calendar.UnsureRow
 import io.github.dl4p1n.waypoint.core.calendar.UnsureSeries
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTyping
-import io.github.dl4p1n.waypoint.core.calendar.Commitments
 import io.github.dl4p1n.waypoint.core.calendar.EventGuesser
 import io.github.dl4p1n.waypoint.core.calendar.FetchOutcome
 import io.github.dl4p1n.waypoint.core.calendar.FetchState
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
 import io.github.dl4p1n.waypoint.core.calendar.IcsParser
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleDraft
-import io.github.dl4p1n.waypoint.core.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleForm
-import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.calendar.WindowsZones
+import io.github.dl4p1n.waypoint.calendar.CalendarInfo
+import io.github.dl4p1n.waypoint.calendar.CalendarMatching
+import io.github.dl4p1n.waypoint.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.CorrectionReply
+import io.github.dl4p1n.waypoint.calendar.MatchEvent
+import io.github.dl4p1n.waypoint.calendar.MatchItem
+import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.calendar.toEntry
+import io.github.dl4p1n.waypoint.calendar.toInfo
+import io.github.dl4p1n.waypoint.calendar.toStored
+import io.github.dl4p1n.waypoint.filters.StandIn
+import io.github.dl4p1n.waypoint.filters.TodoFilters
+import io.github.dl4p1n.waypoint.week.WeekStore
+import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.data.Sync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.evening.ScheduleSource
@@ -135,8 +144,8 @@ class ScheduleRepository(
           type = entry.type.name,
           place = entry.place,
           days = RegularEntryEntity.days(entry.days),
-          startTime = Formats.storeTime(entry.start)!!,
-          endTime = Formats.storeTime(entry.end)!!,
+          startTime = Formats.storeTime(entry.start.toJavaLocalTime())!!,
+          endTime = Formats.storeTime(entry.end.toJavaLocalTime())!!,
           travelMinutes = entry.travelMinutes,
           leaveAlerts = entry.leaveAlerts,
           planNight = entry.planNight,
@@ -151,8 +160,8 @@ class ScheduleRepository(
           type = entry.type.name,
           place = entry.place,
           days = RegularEntryEntity.days(entry.days),
-          startTime = Formats.storeTime(entry.start)!!,
-          endTime = Formats.storeTime(entry.end)!!,
+          startTime = Formats.storeTime(entry.start.toJavaLocalTime())!!,
+          endTime = Formats.storeTime(entry.end.toJavaLocalTime())!!,
           travelMinutes = entry.travelMinutes,
           leaveAlerts = entry.leaveAlerts,
           planNight = entry.planNight,
@@ -404,10 +413,10 @@ class ScheduleRepository(
    * Everything the user has to be at, from [from] on: the regular schedule and the calendars' classes, shifts,
    * appointments and exams. Typed items aren't here; callers add those they need.
    */
-  fun observeCommitments(from: LocalDate): Flow<Commitments> =
-    combine(observeEntries(), db.calendars().observeActive(), observeOccurrences(from.minusDays(1), from.plusDays(IcsParser.WINDOW_DAYS_AFTER + 1))) { entries, calendars, occurrences ->
-      commitments(entries.map { it.second.copy(id = it.first.toString()) }, calendars.map { it.toInfo() }, occurrences)
-    }
+  fun observeCommitments(from: LocalDate): Flow<Commitments> = week.observeCommitments(from.toKotlinLocalDate())
+
+  /** The shared Week page's reads (the iPhone's too), for the commitments. */
+  private val week by lazy { WeekStore(db, this.rules, { nowLocal().toKotlinLocalDateTime() }, { zone().toKotlinTimeZone() }) }
 
   /** The same, read once, for alarms and background work. */
   suspend fun commitmentsNow(zone: ZoneId = zone()): Commitments = readCommitments(zone).first
@@ -424,101 +433,30 @@ class ScheduleRepository(
 
   fun commitments(entries: List<ScheduleEntry>, calendars: List<CalendarInfo>, occurrences: List<StoredOccurrence>, zone: ZoneId = zone()): Commitments {
     val byId = calendars.associateBy { it.id }
-    return Commitments(entries, occurrences.mapNotNull { it.toCommitment(zone, byId[it.calendarId]) }, zone, rules)
+    return Commitments(entries, occurrences.mapNotNull { it.toCommitment(byId[it.calendarId]) }, zone.toKotlinTimeZone(), rules)
   }
 
   // Corrections (docs/general-calendar-plan.md 3.4).
 
   private fun stem(title: String) = guesser.titleStem(title)
 
+  /** What is this? and Remind me before, the shared SeriesCorrections (the iPhone's too). */
+  private val corrections by lazy { SeriesCorrections(db, this.rules, { nowLocal().toKotlinLocalDateTime() }, { afterChange() }) }
+
+  private fun CorrectionReply?.toReply(): ScheduleReply =
+    if (this == null) ScheduleReply("", ok = false) else ScheduleReply(text, undo, also = also?.let { a -> AlsoAction(a.label) { a.run().toReply() } })
+
   /** What is this?: every occurrence of [occurrenceId]'s series is [type] from now on, or hidden when [type] is null. */
-  suspend fun correct(occurrenceId: Long, type: EventType?): ScheduleReply {
-    val o = db.calendars().occurrence(occurrenceId) ?: return ScheduleReply("", ok = false)
-    return correct(o.calendarId, o.eventUid, o.title, type)
-  }
+  suspend fun correct(occurrenceId: Long, type: EventType?): ScheduleReply = corrections.correct(occurrenceId, type).toReply()
 
   /** The same from Check these, for one series of a calendar. */
   suspend fun correctSeries(calendarId: Long, eventUid: String, type: EventType?): ScheduleReply {
     val o = db.calendars().occurrencesOf(calendarId).firstOrNull { it.eventUid == eventUid } ?: return ScheduleReply("", ok = false)
-    return correct(calendarId, eventUid, o.title, type)
-  }
-
-  private suspend fun correct(calendarId: Long, eventUid: String, title: String, type: EventType?): ScheduleReply {
-    val before = db.calendars().occurrencesOf(calendarId)
-    val undoRule = saveRule(calendarId, TypeRuleScope.Series, eventUid, type, title)
-    applyNow(calendarId)
-    afterChange()
-    val text = if (type == null) CalendarCorrections.hid(title) else CalendarCorrections.typed(title, type)
-    val undo: suspend () -> Unit = {
-      undoRule()
-      restore(before)
-      afterChange()
-    }
-    val like = CalendarCorrections.likeIt(before.map { it.toTyping() }, eventUid, ::stem)
-    val also = if (like > 0) AlsoAction(CalendarCorrections.alsoFor(like)) { alsoLikeIt(calendarId, stem(title), title, type, like) } else null
-    return ScheduleReply(text, undo, also = also)
-  }
-
-  /** Also for N like it: a title rule, so every series with the same title stem is [type] too, or hidden. */
-  private suspend fun alsoLikeIt(calendarId: Long, stem: String, title: String, type: EventType?, count: Int): ScheduleReply {
-    val before = db.calendars().occurrencesOf(calendarId)
-    val undoRule = saveRule(calendarId, TypeRuleScope.Title, stem, type, title)
-    applyNow(calendarId)
-    afterChange()
-    val text = if (type == null) CalendarCorrections.moreHid(count) else CalendarCorrections.moreTyped(count, type)
-    return ScheduleReply(text, undo = {
-      undoRule()
-      restore(before)
-      afterChange()
-    })
-  }
-
-  /**
-   * Saves a rule for [type], or one that hides when [type] is null, and gives what puts the rule back as it was. A
-   * rule that's there already is changed, so two devices' corrections of one series stay one rule.
-   */
-  private suspend fun saveRule(calendarId: Long, scope: TypeRuleScope, key: String, type: EventType?, title: String): suspend () -> Unit {
-    val dao = db.typeRules()
-    val name = TypeRuleEntity.scopeOf(scope)
-    val previous = dao.find(calendarId, name, key)
-    if (previous == null) {
-      val id =
-        dao.insert(
-          TypeRuleEntity(calendarId = calendarId, scope = name, key = key, type = type?.name, hidden = type == null, title = title, createdAt = moment())
-        )
-      return { dao.find(id)?.let { dao.update(it.copy(removedAt = moment(), changedAt = "")) } }
-    }
-    val wasLive = previous.removedAt == null
-    dao.update(
-      previous.copy(
-        type = type?.name ?: previous.type.takeIf { wasLive },
-        hidden = type == null,
-        remindBefore = previous.remindBefore.takeIf { wasLive },
-        title = title,
-        removedAt = null,
-        changedAt = "",
-      )
-    )
-    return { dao.find(previous.id)?.let { now -> dao.update(previous.copy(uid = now.uid, changedAt = "")) } }
-  }
-
-  /** Puts rows back as they were typed in [rows], for Undo. */
-  private suspend fun restore(rows: List<OccurrenceEntity>) {
-    val now = db.calendars().occurrencesOf(rows.firstOrNull()?.calendarId ?: return).associateBy { it.id }
-    val back = rows.mapNotNull { old -> now[old.id]?.let { current -> current.withTyping(old.toTyping()).takeIf { it != current } } }
-    if (back.isNotEmpty()) db.calendars().updateOccurrences(back)
+    return correct(o.id, type)
   }
 
   /** Applies a calendar's live rules to the occurrences it has, straight away, as the next read would. */
-  suspend fun applyNow(calendarId: Long) {
-    val live = db.typeRules().liveFor(calendarId).mapNotNull { it.toRule() }
-    db.withTransaction {
-      val rows = db.calendars().occurrencesOf(calendarId)
-      val typed = CalendarCorrections.apply(rows.map { it.toTyping() }, live, ::stem, rules.userRules)
-      val changed = rows.zip(typed).mapNotNull { (row, t) -> row.withTyping(t).takeIf { it != row } }
-      if (changed.isNotEmpty()) db.calendars().updateOccurrences(changed)
-    }
-  }
+  suspend fun applyNow(calendarId: Long) = corrections.applyNow(calendarId)
 
   /** Reads a calendar again from scratch, with what was read last forgotten, so its typing is worked out again. */
   suspend fun readAgain(calendarId: Long) {
@@ -564,7 +502,7 @@ class ScheduleRepository(
           val name = names[o.calendarId] ?: return@mapNotNull null
           val stored = o.toStored()
           val last = stored.days().last()
-          UnsureRow(o.calendarId, name, o.eventUid, o.title, last.toKotlinLocalDate(), stored.guess, o.confidence, stored.typeSource, o.hidden)
+          UnsureRow(o.calendarId, name, o.eventUid, o.title, last, stored.guess, o.confidence, stored.typeSource, o.hidden)
         },
         today.toKotlinLocalDate(),
         threshold,
@@ -641,11 +579,11 @@ class ScheduleRepository(
         }
       }
       val today = LocalDateTime.ofInstant(clock(), zone()).toLocalDate()
-      val from = today.minusDays(CalendarMatching.MATCH_DAYS_BACK).toString()
+      val from = today.minusDays(CalendarMatching.MATCH_DAYS_BACK.toLong()).toString()
       val items =
         dao.openItems(from).mapNotNull { row ->
           val kind = ItemKind.entries.firstOrNull { it.name == row.kind } ?: return@mapNotNull null
-          MatchItem(row.id, kind, row.title, LocalDate.parse(row.dueDate), Formats.readTime(row.dueTime))
+          MatchItem(row.id, kind, row.title, LocalDate.parse(row.dueDate).toKotlinLocalDate(), Formats.readTime(row.dueTime)?.toKotlinLocalTime())
         }
       if (items.isEmpty()) return@withLock
       val zone = zone()
@@ -653,7 +591,7 @@ class ScheduleRepository(
         dao.matchable(from).mapNotNull { o ->
           val type = EventType.entries.firstOrNull { it.name == o.type } ?: return@mapNotNull null
           val start = o.startAt?.let { Instant.parse(it).atZone(zone) }
-          MatchEvent(o.id, type, o.title, start?.toLocalDate() ?: LocalDate.parse(o.date), start?.toLocalTime())
+          MatchEvent(o.id, type, o.title, (start?.toLocalDate() ?: LocalDate.parse(o.date)).toKotlinLocalDate(), start?.toLocalTime()?.toKotlinLocalTime())
         }
       for ((eventId, itemId) in matching.match(items, events)) dao.setMatch(eventId, itemId)
     }
@@ -684,50 +622,13 @@ class ScheduleRepository(
   // Remind me before (plan 2.7).
 
   /** The series' own Remind me before, for the menu's No reminder. Null when it has none. */
-  suspend fun seriesRemindBefore(occurrenceId: Long): Int? {
-    val o = db.calendars().occurrence(occurrenceId) ?: return null
-    return db.typeRules().find(o.calendarId, TypeRuleEntity.SERIES, o.eventUid)?.takeIf { it.live }?.remindBefore
-  }
+  suspend fun seriesRemindBefore(occurrenceId: Long): Int? = corrections.seriesRemindBefore(occurrenceId)
 
   /**
    * Remind me before for every occurrence of [occurrenceId]'s series: [minutes] before (or the evening before with
-   * [CalendarCorrections.EVENING_BEFORE]), or no reminder with null. The series rule keeps its type and hidden; a rule
-   * left with nothing to do goes. Undo puts the rule back as it was.
+   * [CalendarCorrections.EVENING_BEFORE]), or no reminder with null. Undo puts the rule back as it was.
    */
-  suspend fun remindBefore(occurrenceId: Long, minutes: Int?): ScheduleReply {
-    val o = db.calendars().occurrence(occurrenceId) ?: return ScheduleReply("", ok = false)
-    val dao = db.typeRules()
-    val previous = dao.find(o.calendarId, TypeRuleEntity.SERIES, o.eventUid)
-    val undo: suspend () -> Unit
-    if (previous == null) {
-      if (minutes == null) return ScheduleReply(CalendarCorrections.notReminding(o.title))
-      val id =
-        dao.insert(TypeRuleEntity(calendarId = o.calendarId, scope = TypeRuleEntity.SERIES, key = o.eventUid, remindBefore = minutes, title = o.title, createdAt = moment()))
-      undo = { dao.find(id)?.let { dao.update(it.copy(removedAt = moment(), changedAt = "")) } }
-    } else {
-      val wasLive = previous.live
-      val type = previous.type.takeIf { wasLive }
-      val hidden = wasLive && previous.hidden
-      val idle = minutes == null && type == null && !hidden
-      dao.update(
-        previous.copy(
-          type = type,
-          hidden = hidden,
-          remindBefore = minutes,
-          title = previous.title ?: o.title,
-          removedAt = if (idle) (previous.removedAt ?: moment()) else null,
-          changedAt = "",
-        )
-      )
-      undo = { dao.find(previous.id)?.let { now -> dao.update(previous.copy(uid = now.uid, changedAt = "")) } }
-    }
-    afterChange()
-    val text = if (minutes == null) CalendarCorrections.notReminding(o.title) else CalendarCorrections.reminding(o.title, minutes)
-    return ScheduleReply(text, undo = {
-      undo()
-      afterChange()
-    })
-  }
+  suspend fun remindBefore(occurrenceId: Long, minutes: Int?): ScheduleReply = corrections.remindBefore(occurrenceId, minutes).toReply()
 
   companion object {
     /** How far ahead reminders for calendar events are worked out, as on the PC. */

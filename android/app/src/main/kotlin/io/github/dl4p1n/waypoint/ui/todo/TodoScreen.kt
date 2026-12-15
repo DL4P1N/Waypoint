@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.R
-import io.github.dl4p1n.waypoint.core.FilterSource
+import io.github.dl4p1n.waypoint.filters.FilterSource
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemGroup
 import io.github.dl4p1n.waypoint.core.ItemGroups
@@ -76,7 +76,9 @@ import io.github.dl4p1n.waypoint.core.ItemMarks
 import io.github.dl4p1n.waypoint.core.ItemRow
 import io.github.dl4p1n.waypoint.core.SetupCard
 import io.github.dl4p1n.waypoint.core.SetupLine
-import io.github.dl4p1n.waypoint.core.TodoFilters
+import io.github.dl4p1n.waypoint.filters.TodoFilters
+import io.github.dl4p1n.waypoint.core.NEW_FILTER
+import io.github.dl4p1n.waypoint.core.SEARCH_HINT
 import io.github.dl4p1n.waypoint.core.TodoPageWords
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.ItemKind

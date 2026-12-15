@@ -1,7 +1,7 @@
 package io.github.dl4p1n.waypoint.data.calendar
 
 import io.github.dl4p1n.waypoint.core.calendar.FetchState
-import java.time.DayOfWeek
+import kotlinx.datetime.DayOfWeek
 import java.time.Instant
 import kotlinx.datetime.LocalDate
 

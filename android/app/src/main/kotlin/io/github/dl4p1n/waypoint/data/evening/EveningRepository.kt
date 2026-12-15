@@ -4,8 +4,8 @@ import android.content.SharedPreferences
 import androidx.room.withTransaction
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.Item
-import io.github.dl4p1n.waypoint.core.calendar.Commitment
-import io.github.dl4p1n.waypoint.core.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.Commitment
+import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.evening.BedtimeChoices
 import io.github.dl4p1n.waypoint.core.evening.BedtimeLog
@@ -30,6 +30,8 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlin.time.toJavaInstant
+import kotlinx.datetime.toKotlinLocalDate
 
 /**
  * Where bedtime and the briefing learn what's on: the regular schedule and calendar, joined by main's Commitments.
@@ -193,7 +195,7 @@ class EveningRepository(
     val commute = commuteMinutes()
     return BedtimeSchedule(
       bedtimeSettings(),
-      firstOn = { day -> commitments?.firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it, zone) } },
+      firstOn = { day -> commitments?.firstOn(day.toKotlinLocalDate(), planNightOnly = true)?.let { MorningCommitment.of(it, zone) } },
       firstShift = { day -> Work.shiftsOn(day, weekly, dates, commute).firstOrNull() },
     )
   }
@@ -201,10 +203,10 @@ class EveningRepository(
   /** Today's classes, for the briefing's Class line. */
   suspend fun classesOn(date: LocalDate): List<BriefingClass> {
     val zone = zone()
-    return schedule.commitments(zone)?.on(date).orEmpty().filter { it.type == EventType.Class }.map(::briefingClass)
+    return schedule.commitments(zone)?.on(date.toKotlinLocalDate()).orEmpty().filter { it.type == EventType.Class }.map(::briefingClass)
   }
 
-  private fun briefingClass(c: Commitment) = BriefingClass(c.title, c.start.withZoneSameInstant(zone()).toLocalTime())
+  private fun briefingClass(c: Commitment) = BriefingClass(c.title, c.start.toJavaInstant().atZone(zone()).toLocalTime())
 
   /** Open items on To do, for the briefing and the Sunday summary. */
   suspend fun openItems(): List<Item> = dao.openItems(TODO_KINDS).map { it.toItem() }

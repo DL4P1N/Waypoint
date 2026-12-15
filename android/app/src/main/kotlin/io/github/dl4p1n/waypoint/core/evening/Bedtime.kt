@@ -1,10 +1,11 @@
 package io.github.dl4p1n.waypoint.core.evening
 
-import io.github.dl4p1n.waypoint.core.calendar.Commitment
+import io.github.dl4p1n.waypoint.calendar.Commitment
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.time.toJavaInstant
 
 /**
  * Sleep targets, in local time, as the PC's BedtimeSettings. The minutes on each stage count back from bedtime, and
@@ -68,7 +69,7 @@ data class MorningCommitment(val start: LocalDateTime, val title: String, val tr
   companion object {
     /** A commitment from main's Commitments, in [zone]. */
     fun of(commitment: Commitment, zone: ZoneId) =
-      MorningCommitment(commitment.start.withZoneSameInstant(zone).toLocalDateTime(), commitment.title, commitment.travelMinutes)
+      MorningCommitment(LocalDateTime.ofInstant(commitment.start.toJavaInstant(), zone), commitment.title, commitment.travelMinutes)
   }
 }
 

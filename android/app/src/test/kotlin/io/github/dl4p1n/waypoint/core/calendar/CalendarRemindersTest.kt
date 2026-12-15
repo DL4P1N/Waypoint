@@ -1,5 +1,9 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import kotlinx.datetime.toKotlinLocalDate
+import kotlin.time.toKotlinInstant
+import io.github.dl4p1n.waypoint.calendar.CalendarInfo
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -23,7 +27,8 @@ class CalendarRemindersTest {
   private fun event(type: EventType, title: String, hour: Int? = 10, id: Long = 1, source: TypeSource = TypeSource.Guess, confidence: Int = 90, hidden: Boolean = false, done: Boolean = false, matched: Long? = null) =
     StoredOccurrence(
       id = id, calendarId = 1, eventUid = "u$id", occurrence = "", title = title, group = null, allDay = hour == null,
-      start = hour?.let { at(day, it) }, end = hour?.let { at(day, it + 1) }, date = day, endDate = if (hour == null) day.plusDays(1) else null,
+      start = hour?.let { at(day, it).toKotlinInstant() }, end = hour?.let { at(day, it + 1).toKotlinInstant() }, date = day.toKotlinLocalDate(),
+      endDate = if (hour == null) day.plusDays(1).toKotlinLocalDate() else null,
       location = null, repeats = false, type = type, done = done, confidence = confidence, typeSource = source, hidden = hidden, matchedItemId = matched,
     )
 

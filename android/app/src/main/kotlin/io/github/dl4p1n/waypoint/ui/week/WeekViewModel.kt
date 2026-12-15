@@ -3,12 +3,14 @@ package io.github.dl4p1n.waypoint.ui.week
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.core.Item
-import io.github.dl4p1n.waypoint.core.TodoFilter
-import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
-import io.github.dl4p1n.waypoint.core.week.WeekLayout
-import io.github.dl4p1n.waypoint.core.week.WeekSources
-import io.github.dl4p1n.waypoint.core.week.WeekView
+import io.github.dl4p1n.waypoint.filters.TodoFilter
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.week.WeekLayout
+import io.github.dl4p1n.waypoint.week.WeekSources
+import io.github.dl4p1n.waypoint.week.WeekView
+import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.calendar.ScheduleRepository
+import io.github.dl4p1n.waypoint.data.of
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -25,10 +27,18 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
+import kotlinx.datetime.toKotlinTimeZone
 
 /**
  * The Week page: one Sunday-to-Saturday week of the regular schedule, calendar events and To do's dated items, with
- * Previous week, This week and Next week. The clock is passed in, and the page moves on each minute.
+ * Previous week, This week and Next week. The clock is passed in, and the page moves on each minute. The week itself
+ * is worked out by the shared WeekSources and WeekLayout (week/ in the shared module), on kotlinx-datetime.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WeekViewModel(
@@ -40,7 +50,7 @@ class WeekViewModel(
   private val filters: Flow<List<TodoFilter>> = flowOf(emptyList()),
   private val prefs: ListPrefs? = null,
 ) : ViewModel() {
-  private val start = MutableStateFlow(WeekLayout.startOf(now().toLocalDate()))
+  private val start = MutableStateFlow(WeekLayout.startOf(now().toLocalDate().toKotlinLocalDate()))
   private val picked = MutableStateFlow(prefs?.filterId)
 
   private val clock: Flow<LocalDateTime> = flow {
@@ -54,13 +64,13 @@ class WeekViewModel(
     start
       .flatMapLatest { week ->
         val parts =
-          combine(schedule.observeEntries(), schedule.observeCalendars(), schedule.observeOccurrences(week.minusDays(1), week.plusDays(7))) { entries, calendars, occurrences ->
+          combine(schedule.observeEntries(), schedule.observeCalendars(), schedule.observeOccurrences(week.toJavaLocalDate().minusDays(1), week.toJavaLocalDate().plusDays(7))) { entries, calendars, occurrences ->
             Triple(entries, calendars, occurrences)
           }
         combine(items, parts, clock, filters, picked) { list, (entries, calendars, occurrences), time, filterList, pickedId ->
           val commitments = schedule.commitments(entries.map { it.second.copy(id = it.first.toString()) }, calendars.map { it.info }, occurrences)
           val filter = filterList.firstOrNull { it.id == pickedId }
-          WeekSources.build(week, list, commitments, occurrences, time, zone(), filter = filter, filters = filterList)
+          WeekSources.build(week, list.map { ItemEntity.of(it) }, commitments, occurrences, time.toKotlinLocalDateTime(), zone().toKotlinTimeZone(), filter = filter, filters = filterList)
         }
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -71,16 +81,16 @@ class WeekViewModel(
     picked.value = filter?.id
   }
 
-  fun previous() = start.value.let { start.value = it.minusWeeks(1) }
+  fun previous() = start.value.let { start.value = it.minus(1, DateTimeUnit.WEEK) }
 
-  fun next() = start.value.let { start.value = it.plusWeeks(1) }
+  fun next() = start.value.let { start.value = it.plus(1, DateTimeUnit.WEEK) }
 
   fun thisWeek() {
-    start.value = WeekLayout.startOf(now().toLocalDate())
+    start.value = WeekLayout.startOf(now().toLocalDate().toKotlinLocalDate())
   }
 
   fun weekOf(date: LocalDate) {
-    start.value = WeekLayout.startOf(date)
+    start.value = WeekLayout.startOf(date.toKotlinLocalDate())
   }
 
   /** Done, or open again, for a calendar deadline, exam, appointment or event. */

@@ -3,9 +3,11 @@ package io.github.dl4p1n.waypoint.filters
 import io.github.dl4p1n.waypoint.core.CalendarGroup
 import io.github.dl4p1n.waypoint.core.StandInRow
 import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.TodoFilterEntity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The filter parts of the Android app's TodoFiltersTest, with the calendar filters and Week's rules, on both phones. */
@@ -101,5 +103,16 @@ class TodoFiltersTest {
     // A typed item goes by its own filter.
     assertTrue(TodoFilters.showsOnWeek(work, all, item(1, "Report", 2), null, null))
     assertTrue(TodoFilters.showsOnWeek(null, all, null, null, null))
+  }
+
+  /** Filters the PC makes with a source this phone doesn't know (Class, Group) are left out instead of stopping To do. */
+  @Test
+  fun knownSourcesReadAsFiltersAndThePcsClassAndGroupFiltersAreSkipped() {
+    fun row(source: String) = TodoFilterEntity(id = 4, name = "Made-up filter", source = source, position = 2)
+    assertEquals(FilterSource.Personal, row("Personal").toFilter()!!.source)
+    assertEquals(FilterSource.Custom, row("Custom").toFilter()!!.source)
+    assertNull(row("Class").toFilter())
+    assertNull(row("Group").toFilter())
+    assertNull(row("").toFilter())
   }
 }
