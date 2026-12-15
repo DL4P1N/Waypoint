@@ -32,6 +32,13 @@ kotlin {
       implementation(libs.cmp.runtime)
       implementation(libs.cmp.foundation)
       implementation(libs.cmp.ui)
+      implementation(libs.cmp.resources)
     }
   }
+}
+
+compose.resources {
+  // The generated Res class (Res.font.selawik_*): a fixed package, so imports don't depend on the Gradle group.
+  packageOfResClass = "io.github.dl4p1n.waypoint.composeapp.resources"
+  generateResClass = always
 }

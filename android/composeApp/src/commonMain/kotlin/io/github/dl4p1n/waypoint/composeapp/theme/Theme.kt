@@ -7,9 +7,17 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.Font
+import io.github.dl4p1n.waypoint.composeapp.resources.Res
+import io.github.dl4p1n.waypoint.composeapp.resources.selawik_bold
+import io.github.dl4p1n.waypoint.composeapp.resources.selawik_light
+import io.github.dl4p1n.waypoint.composeapp.resources.selawik_regular
+import io.github.dl4p1n.waypoint.composeapp.resources.selawik_semibold
+import io.github.dl4p1n.waypoint.composeapp.resources.selawik_semilight
 
 /**
  * The iPhone's colours: the Android app's WaypointPalette, value for value. Keep the two in step:
@@ -44,8 +52,10 @@ data class WaypointColors(
 )
 
 /**
- * The Android app's type sizes (its Typography, the PC's sizes made phone sized). The Android app bundles Selawik;
- * the iPhone uses its own system font for now, which has near enough the same widths.
+ * The Android app's type sizes (its Typography, the PC's sizes made phone sized). Every style is set in Selawik, as on
+ * Android and the PC; [WaypointType.inFont] puts the loaded family on them (the fonts are Compose Multiplatform
+ * resources, so loading one needs a composition). Selawik is bundled under the SIL Open Font License
+ * (composeResources/font/Selawik-OFL.txt).
  */
 @Immutable
 data class WaypointType(
@@ -69,7 +79,36 @@ data class WaypointType(
   val bodyLarge: TextStyle = style(16.sp, 22.sp),
   /** A row's detail line. */
   val bodyMedium: TextStyle = style(14.sp, 20.sp),
-)
+) {
+  /** These styles in [family]. */
+  fun inFont(family: FontFamily) =
+    copy(
+      pageTitle = pageTitle.copy(fontFamily = family),
+      headline = headline.copy(fontFamily = family),
+      figure = figure.copy(fontFamily = family),
+      titleLarge = titleLarge.copy(fontFamily = family),
+      titleSmall = titleSmall.copy(fontFamily = family),
+      subLine = subLine.copy(fontFamily = family),
+      labelMedium = labelMedium.copy(fontFamily = family),
+      labelLarge = labelLarge.copy(fontFamily = family),
+      bodyLarge = bodyLarge.copy(fontFamily = family),
+      bodyMedium = bodyMedium.copy(fontFamily = family),
+    )
+}
+
+/** Selawik's Semilight, between Light and Regular, as on Android. */
+private val SemiLight = FontWeight(350)
+
+/** Selawik, the same five weights as the Android app's Type.kt. */
+@Composable
+private fun selawik(): FontFamily =
+  FontFamily(
+    Font(Res.font.selawik_light, FontWeight.Light),
+    Font(Res.font.selawik_semilight, SemiLight),
+    Font(Res.font.selawik_regular, FontWeight.Normal),
+    Font(Res.font.selawik_semibold, FontWeight.SemiBold),
+    Font(Res.font.selawik_bold, FontWeight.Bold),
+  )
 
 private fun style(size: TextUnit, line: TextUnit, weight: FontWeight = FontWeight.Normal) =
   TextStyle(fontWeight = weight, fontSize = size, lineHeight = line, letterSpacing = 0.sp)
@@ -80,7 +119,7 @@ private val LocalWaypointType = staticCompositionLocalOf { WaypointType() }
 /** Dark only, like the PC and the Android app. */
 @Composable
 fun WaypointTheme(content: @Composable () -> Unit) {
-  CompositionLocalProvider(LocalWaypointColors provides WaypointColors(), LocalWaypointType provides WaypointType(), content = content)
+  CompositionLocalProvider(LocalWaypointColors provides WaypointColors(), LocalWaypointType provides WaypointType().inFont(selawik()), content = content)
 }
 
 /** `WaypointTheme.colors.urgent`, `WaypointTheme.type.bodyLarge`, as on Android. */
