@@ -152,10 +152,10 @@ fun HomeScreen(todo: TodoModel, lists: ListsModel, notes: NotesModel, topBar: Pa
   }
 }
 
-/** "Good morning" until noon, "Good afternoon" until 5, then "Good evening"; small hours count as evening. */
+/** "Good morning" from 4 AM until noon, "Good afternoon" until 5, then "Good evening"; small hours count as evening. */
 private fun greeting(hour: Int): String =
   when (hour) {
-    in 5..11 -> "Good morning"
+    in 4..11 -> "Good morning"
     in 12..16 -> "Good afternoon"
     else -> "Good evening"
   }

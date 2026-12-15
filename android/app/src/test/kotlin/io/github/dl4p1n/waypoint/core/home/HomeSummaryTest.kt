@@ -31,7 +31,8 @@ class HomeSummaryTest {
 
   @Test
   fun the_greeting_follows_the_time_of_day() {
-    assertEquals("Good morning", HomeSummary.greeting(LocalTime.of(5, 0)))
+    assertEquals("Good morning", HomeSummary.greeting(LocalTime.of(4, 0)))
+    assertEquals("Good evening", HomeSummary.greeting(LocalTime.of(3, 59)))
     assertEquals("Good morning", HomeSummary.greeting(LocalTime.of(11, 59)))
     assertEquals("Good afternoon", HomeSummary.greeting(LocalTime.of(12, 0)))
     assertEquals("Good afternoon", HomeSummary.greeting(LocalTime.of(16, 59)))

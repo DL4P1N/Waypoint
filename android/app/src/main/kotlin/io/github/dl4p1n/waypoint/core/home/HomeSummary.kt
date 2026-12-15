@@ -43,10 +43,10 @@ object HomeSummary {
   /** How far ahead Up next looks once today and anything overdue are in. */
   const val UP_NEXT_DAYS = 7L
 
-  /** "Good morning" from 5 AM, "Good afternoon" from noon, "Good evening" from 5 PM through the small hours. */
+  /** "Good morning" from 4 AM, "Good afternoon" from noon, "Good evening" from 5 PM through the small hours. */
   fun greeting(time: LocalTime): String =
     when (time.hour) {
-      in 5..11 -> "Good morning"
+      in 4..11 -> "Good morning"
       in 12..16 -> "Good afternoon"
       else -> "Good evening"
     }
