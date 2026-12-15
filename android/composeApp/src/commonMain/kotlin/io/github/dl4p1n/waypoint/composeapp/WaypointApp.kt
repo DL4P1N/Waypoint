@@ -49,15 +49,17 @@ import io.github.dl4p1n.waypoint.composeapp.pages.FindPage
 import io.github.dl4p1n.waypoint.composeapp.pages.HistoryPage
 import io.github.dl4p1n.waypoint.composeapp.pages.SettingsPage
 import io.github.dl4p1n.waypoint.composeapp.pages.WaitingOnPage
-import io.github.dl4p1n.waypoint.composeapp.pages.WeekPage
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
+import io.github.dl4p1n.waypoint.composeapp.week.WeekScreen
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTopBar
+import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.lists.ListsModel
 import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.todo.TodoModel
+import io.github.dl4p1n.waypoint.week.WeekModel
 
 /**
  * The iPhone app, in the approved B layout: the page showing, the bottom bar (Home, To do, Week, Budget, More) under
@@ -66,7 +68,7 @@ import io.github.dl4p1n.waypoint.todo.TodoModel
  * bar steps aside for it, and for the keyboard. The home indicator's room stays under the bar (or under the page when
  * the bar is away), and the keyboard's room under whatever is at the bottom.
  *
- * [startPage] picks the page, [startWithMore] opens More's sheet, and [openList] opens that list on Lists (a test
+ * [week] is Week's model and [prefs] where small choices are kept (Week's filter). [startPage] picks the page, [startWithMore] opens More's sheet, and [openList] opens that list on Lists (a test
  * launch's screenshots; see Launch.kt).
  */
 @Composable
@@ -74,6 +76,8 @@ fun WaypointApp(
   todo: TodoModel,
   lists: ListsModel,
   notes: NotesModel,
+  week: WeekModel,
+  prefs: KeyValues,
   startPage: Page = Page.Home,
   startWithMore: Boolean = false,
   openList: String? = null,
@@ -135,6 +139,8 @@ fun WaypointApp(
             todo,
             lists,
             notes,
+            week,
+            prefs,
             topBar,
             links,
             openListId = openListId,
@@ -202,8 +208,8 @@ private fun BarSlot(shown: Boolean, bar: @Composable () -> Unit) {
 }
 
 /**
- * The screen for each page. Home, To do, Lists and Notes are the real ones; every other page is routed to its own
- * stand-in in pages/ComingPages.kt (WeekPage, BudgetPage, WaitingOnPage, BedtimePage, HistoryPage, FindPage,
+ * The screen for each page. Home, To do, Week, Lists and Notes are the real ones; every other page is routed to its own
+ * stand-in in pages/ComingPages.kt (BudgetPage, WaitingOnPage, BedtimePage, HistoryPage, FindPage,
  * SettingsPage), so bringing one over only changes its line here and sets it `live` in nav/Pages.kt.
  */
 @Composable
@@ -212,6 +218,8 @@ private fun PageContent(
   todo: TodoModel,
   lists: ListsModel,
   notes: NotesModel,
+  week: WeekModel,
+  prefs: KeyValues,
   topBar: PageBar,
   links: HomeLinks,
   openListId: Long?,
@@ -221,7 +229,7 @@ private fun PageContent(
   when (page) {
     Page.Home -> HomeScreen(todo, lists, notes, topBar, links)
     Page.Todo -> TodoScreen(todo, topBar)
-    Page.Week -> WeekPage(topBar)
+    Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo)
     Page.Budget -> BudgetPage(topBar)
     Page.WaitingOn -> WaitingOnPage(topBar)
     Page.Bedtime -> BedtimePage(topBar)
