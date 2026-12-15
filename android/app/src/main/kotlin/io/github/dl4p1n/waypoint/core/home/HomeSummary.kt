@@ -101,13 +101,24 @@ object HomeSummary {
     ).joinToString("  ·  ")
 
   /**
-   * The next thing today that has a time and hasn't started, for the figures strip when there's no calendar
-   * commitment to show. Null when nothing else has a time today.
+   * The next thing today that has a time and hasn't started, for the figures strip's "next" when it's sooner than the
+   * calendar's next commitment. Null when nothing else has a time today.
    */
   fun nextTimed(items: List<Item>, now: LocalDateTime): Item? =
     items
       .filter { open(it) && it.dueDate == now.toLocalDate() && it.dueTime != null && !it.dueTime.isBefore(now.toLocalTime().withSecond(0).withNano(0)) }
       .minWithOrNull(compareBy<Item> { it.dueTime }.thenBy { it.id })
+
+  /**
+   * Whether the figures strip's "next" is the calendar's next commitment, starting at [commitmentAt], rather than
+   * [timed], the next timed thing today: whichever is sooner wins, and a tie goes to the commitment. False with no
+   * commitment.
+   */
+  fun commitmentIsSooner(commitmentAt: LocalDateTime?, timed: Item?): Boolean {
+    if (commitmentAt == null) return false
+    val timedAt = timed?.dueDate?.let { date -> timed.dueTime?.let(date::atTime) } ?: return true
+    return !commitmentAt.isAfter(timedAt)
+  }
 
   /** "1 payment to sort out", "3 payments to sort out". */
   fun paymentsLine(count: Int): String = if (count == 1) "1 payment to sort out" else "$count payments to sort out"

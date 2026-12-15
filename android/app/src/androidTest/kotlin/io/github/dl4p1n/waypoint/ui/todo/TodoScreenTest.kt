@@ -159,7 +159,7 @@ class TodoScreenTest {
 
     compose.onNodeWithText("Scheduled").assertExists()
     // The sub-heading inside the day's panel, not the top bar's page name.
-    compose.onNode(hasText("To do") and androidx.compose.ui.test.isHeading()).assertExists()
+    compose.onNode(hasText("To do") and androidx.compose.ui.test.isHeading() and !androidx.compose.ui.test.hasTestTag(io.github.dl4p1n.waypoint.ui.common.PageTags.TITLE)).assertExists()
     // The start time sits at the row's end; the detail line says the kind and when it ends.
     compose.onNodeWithText("Event  ·  until 3:00 PM").assertExists()
     compose.onNodeWithText("2:00 PM").assertExists()

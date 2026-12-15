@@ -13,11 +13,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -56,6 +56,7 @@ import io.github.dl4p1n.waypoint.core.ListEntry
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Lists
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
+import io.github.dl4p1n.waypoint.ui.common.Motion
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
 import io.github.dl4p1n.waypoint.ui.common.BackButton
 import io.github.dl4p1n.waypoint.ui.common.PageHeader
@@ -164,63 +165,83 @@ private fun Entries(list: ListOverview, viewModel: ListsViewModel, modifier: Mod
   val shown = order.shown(list.entries.map { it.id })
   val haptics = dragHaptics()
 
-  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-    PageHeader(list.name, sub = ListsWords.leftOf(list), titleModifier = Modifier.testTag(PageTags.TITLE))
+  // A LazyColumn keyed by entry, so rows fade in and out and slide to new places: a checked-off entry glides from
+  // Left down to Checked. The row being held follows the finger instead, with no placement animation of its own.
+  LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    item(key = "header", contentType = "header") {
+      PageHeader(list.name, sub = ListsWords.leftOf(list), titleModifier = Modifier.testTag(PageTags.TITLE))
+    }
     if (list.entries.isEmpty()) {
-      Text(
-        Lists.emptyText(list.name),
-        style = MaterialTheme.typography.bodyMedium,
-        color = colors.quiet,
-        modifier = Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 16.dp, bottom = 8.dp),
-      )
+      item(key = "empty", contentType = "empty") {
+        Text(
+          Lists.emptyText(list.name),
+          style = MaterialTheme.typography.bodyMedium,
+          color = colors.quiet,
+          modifier =
+            Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = null, fadeOutSpec = Motion.rowFade)
+              .padding(start = PageMargins.Start, end = PageMargins.End, top = 16.dp, bottom = 8.dp),
+        )
+      }
     }
     for ((at, id) in shown.withIndex()) {
       val entry = byId[id] ?: continue
       val first = at == 0 || byId[shown[at - 1]]?.done != entry.done
-      if (first) SectionHeading(if (entry.done) ListsWords.CHECKED else ListsWords.LEFT)
+      if (first) {
+        val done = entry.done
+        item(key = if (done) "heading-checked" else "heading-left", contentType = "heading") {
+          SectionHeading(
+            if (done) ListsWords.CHECKED else ListsWords.LEFT,
+            Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade),
+          )
+        }
+      }
       val canUp = at > 0 && byId[shown[at - 1]]?.done == entry.done
       val canDown = at < shown.lastIndex && byId[shown[at + 1]]?.done == entry.done
-      EntryRow(
-        entry,
-        first = first,
-        editing = editing == entry.id,
-        dragging = order.dragging == entry.id,
-        onDone = { viewModel.setDone(entry, it) },
-        onEdit = { editing = entry.id },
-        onEdited = { text ->
-          if (editing == entry.id) editing = null
-          viewModel.edit(entry, text)
-        },
-        modifier = if (list.isShopping) Modifier else Modifier.dragToReorder(order, entry.id, haptics),
-        menu = { close ->
-          if (!list.isShopping && canUp) {
+      item(key = entry.id, contentType = "entry") {
+        val held = order.dragging == entry.id
+        val calm = Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = if (held) null else Motion.rowPlace, fadeOutSpec = Motion.rowFade)
+        EntryRow(
+          entry,
+          first = first,
+          editing = editing == entry.id,
+          dragging = held,
+          onDone = { viewModel.setDone(entry, it) },
+          onEdit = { editing = entry.id },
+          onEdited = { text ->
+            if (editing == entry.id) editing = null
+            viewModel.edit(entry, text)
+          },
+          modifier = if (list.isShopping) calm else calm.dragToReorder(order, entry.id, haptics),
+          menu = { close ->
+            if (!list.isShopping && canUp) {
+              WaypointMenuItem(
+                Lists.MOVE_UP,
+                onClick = {
+                  close()
+                  viewModel.moveEntry(list, entry, -1)
+                },
+              )
+            }
+            if (!list.isShopping && canDown) {
+              WaypointMenuItem(
+                Lists.MOVE_DOWN,
+                onClick = {
+                  close()
+                  viewModel.moveEntry(list, entry, 1)
+                },
+              )
+            }
+            if (!list.isShopping && (canUp || canDown)) WaypointMenuDivider()
             WaypointMenuItem(
-              Lists.MOVE_UP,
+              Lists.DELETE,
               onClick = {
                 close()
-                viewModel.moveEntry(list, entry, -1)
+                viewModel.delete(entry)
               },
             )
-          }
-          if (!list.isShopping && canDown) {
-            WaypointMenuItem(
-              Lists.MOVE_DOWN,
-              onClick = {
-                close()
-                viewModel.moveEntry(list, entry, 1)
-              },
-            )
-          }
-          if (!list.isShopping && (canUp || canDown)) WaypointMenuDivider()
-          WaypointMenuItem(
-            Lists.DELETE,
-            onClick = {
-              close()
-              viewModel.delete(entry)
-            },
-          )
-        },
-      )
+          },
+        )
+      }
     }
   }
 }
