@@ -88,16 +88,24 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
           ui.update { if (it.month == month) it.copy(page = page, today = now.date, now = now, loaded = true) else it }
         }
     }
-    if (found != null) {
-      scope.launch {
-        store.place(found)?.let { place ->
-          ui.update { it.copy(section = BudgetSection.Purchases, month = place.month, expanded = setOf(place.category), loaded = false) }
-        }
-      }
-    }
+    if (found != null) showPurchase(found)
   }
 
   val state: StateFlow<BudgetState> = ui.asStateFlow()
+
+  /**
+   * A purchase Find anywhere opened, for a screen that keeps one model as long as the app runs (the iPhone's): Purchases
+   * in its month, with its category open and the search cleared. Nothing changes when it isn't counted any more.
+   */
+  fun showPurchase(found: Long): Job =
+    scope.launch {
+      store.place(found)?.let { place ->
+        ui.update {
+          val sameMonth = it.month == place.month
+          it.copy(section = BudgetSection.Purchases, month = place.month, expanded = setOf(place.category), search = "", loaded = it.loaded && sameMonth)
+        }
+      }
+    }
 
   fun select(section: BudgetSection) = ui.update { it.copy(section = section) }
 

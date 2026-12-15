@@ -39,6 +39,10 @@ import io.github.dl4p1n.waypoint.composeapp.find.FindModel
 import io.github.dl4p1n.waypoint.composeapp.find.FindScreen
 import io.github.dl4p1n.waypoint.composeapp.history.HistoryModel
 import io.github.dl4p1n.waypoint.composeapp.history.HistoryScreen
+import io.github.dl4p1n.waypoint.budget.BudgetModel
+import io.github.dl4p1n.waypoint.composeapp.budget.BudgetScreen
+import io.github.dl4p1n.waypoint.composeapp.budget.MoneyGlance
+import io.github.dl4p1n.waypoint.composeapp.budget.StatementPicker
 import io.github.dl4p1n.waypoint.composeapp.home.HomeLinks
 import io.github.dl4p1n.waypoint.composeapp.home.HomeScreen
 import io.github.dl4p1n.waypoint.composeapp.lists.ListsScreen
@@ -48,7 +52,6 @@ import io.github.dl4p1n.waypoint.composeapp.nav.Page
 import io.github.dl4p1n.waypoint.composeapp.nav.Tab
 import io.github.dl4p1n.waypoint.composeapp.notes.NotesScreen
 import io.github.dl4p1n.waypoint.composeapp.pages.BedtimePage
-import io.github.dl4p1n.waypoint.composeapp.pages.BudgetPage
 import io.github.dl4p1n.waypoint.composeapp.pages.SettingsPage
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
@@ -76,7 +79,9 @@ import io.github.dl4p1n.waypoint.week.WeekModel
  * [startPage] picks the page, [startWithMore] opens More's sheet, and [openList] opens that list on Lists (a test
  * launch's screenshots; see Launch.kt). [waiting], [history] and [find] are the Waiting on, History and Find pages'
  * models; a thing Find found opens on its own page (To do, the list, the note, or History searched for it). [week] is
- * Week's model and [prefs] where small choices are kept (Week's filter).
+ * Week's model and [prefs] where small choices are kept (Week's filter). [budget] is Budget's model: the bar's Budget
+ * button gets its red dot while a payment app payment needs an answer, Home glances at it, and a purchase Find found
+ * opens on Budget's Purchases. [statementPicker] is the phone's file picker for Budget's bank file import.
  */
 @Composable
 fun WaypointApp(
@@ -87,10 +92,12 @@ fun WaypointApp(
   history: HistoryModel,
   find: FindModel,
   week: WeekModel,
+  budget: BudgetModel,
   prefs: KeyValues,
   startPage: Page = Page.Home,
   startWithMore: Boolean = false,
   openList: String? = null,
+  statementPicker: StatementPicker? = null,
 ) {
   WaypointTheme {
     var page by remember { mutableStateOf(startPage) }
@@ -128,9 +135,12 @@ fun WaypointApp(
             notes.openNote(id)
             go(Page.Notes)
           },
+          budget = { go(Page.Budget) },
         )
       }
     val waitingState by waiting.state.collectAsState()
+    val budgetState by budget.state.collectAsState()
+    val money = remember(budgetState) { MoneyGlance.of(budgetState) }
     val openFound: (FoundThing) -> Unit = { thing ->
       when (val target = thing.target) {
         is FoundTarget.TodoItem -> go(Page.Todo)
@@ -140,8 +150,10 @@ fun WaypointApp(
           history.showFound(target.title)
           go(Page.History)
         }
-        // The iPhone has no Budget yet, so Find never turns up a purchase.
-        is FoundTarget.Purchase -> Unit
+        is FoundTarget.Purchase -> {
+          budget.showPurchase(target.id)
+          go(Page.Budget)
+        }
       }
     }
     val counts =
@@ -168,6 +180,9 @@ fun WaypointApp(
             history,
             find,
             week,
+            budget,
+            money,
+            statementPicker,
             prefs,
             topBar,
             links,
@@ -191,8 +206,8 @@ fun WaypointApp(
             val target = tab.page
             if (target == null) moreOpen = !moreOpen else go(target)
           },
-          // Nothing on the iPhone knows about payments yet; Budget sets this when it moves over.
-          budgetAlert = false,
+          // A payment from the payment app that still asks what it was.
+          budgetAlert = money.needsAnswer,
         )
       }
       // The home indicator's room, or the keyboard's while it's up.
@@ -237,8 +252,8 @@ private fun BarSlot(shown: Boolean, bar: @Composable () -> Unit) {
 }
 
 /**
- * The screen for each page. Home, To do, Week, Waiting on, Lists, Notes, History and Find are the real ones; every
- * other page is routed to its own stand-in in pages/ComingPages.kt (BudgetPage, BedtimePage, SettingsPage), so
+ * The screen for each page. Home, To do, Week, Budget, Waiting on, Lists, Notes, History and Find are the real ones;
+ * every other page is routed to its own stand-in in pages/ComingPages.kt (BedtimePage, SettingsPage), so
  * bringing one over only changes its line here and sets it `live` in nav/Pages.kt.
  */
 @Composable
@@ -251,6 +266,9 @@ private fun PageContent(
   history: HistoryModel,
   find: FindModel,
   week: WeekModel,
+  budget: BudgetModel,
+  money: MoneyGlance,
+  statementPicker: StatementPicker?,
   prefs: KeyValues,
   topBar: PageBar,
   links: HomeLinks,
@@ -260,10 +278,10 @@ private fun PageContent(
   listAskedFor: String?,
 ) {
   when (page) {
-    Page.Home -> HomeScreen(todo, lists, notes, topBar, links)
+    Page.Home -> HomeScreen(todo, lists, notes, topBar, links, money)
     Page.Todo -> TodoScreen(todo, topBar, waiting)
     Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo)
-    Page.Budget -> BudgetPage(topBar)
+    Page.Budget -> BudgetScreen(budget, topBar, statementPicker)
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)
     Page.Bedtime -> BedtimePage(topBar)
     Page.Lists -> ListsScreen(lists, topBar, openId = openListId, onOpen = onOpenList, openFirst = listAskedFor)

@@ -1,0 +1,71 @@
+package io.github.dl4p1n.waypoint.composeapp
+
+import io.github.dl4p1n.waypoint.budget.StatementFile
+import io.github.dl4p1n.waypoint.composeapp.budget.StatementPicker
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import platform.Foundation.NSData
+import platform.Foundation.NSURL
+import platform.Foundation.dataWithContentsOfURL
+import platform.UIKit.UIDocumentPickerDelegateProtocol
+import platform.UIKit.UIDocumentPickerViewController
+import platform.UIKit.UIViewController
+import platform.UniformTypeIdentifiers.UTTypeCommaSeparatedText
+import platform.UniformTypeIdentifiers.UTTypePlainText
+import platform.UniformTypeIdentifiers.UTTypeText
+import platform.darwin.NSObject
+import platform.posix.memcpy
+
+/**
+ * Budget's bank file import on the iPhone: the system's document picker (Files, iCloud Drive), as Android's own file
+ * picker. It opens copies of the CSV or text files picked, so no permission is asked for and only those files are
+ * read; each is read as the Android app reads one ([StatementFile.read]). [host] is the screen it opens over.
+ */
+class DocumentStatementPicker(private val host: () -> UIViewController?) : StatementPicker {
+  // UIKit keeps only a weak hold on its delegate, so the open picker's is kept here until it's done.
+  private var delegate: Delegate? = null
+
+  override fun pick(onPicked: (List<StatementFile>) -> Unit) {
+    val screen = host() ?: return
+    val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeCommaSeparatedText, UTTypePlainText, UTTypeText), asCopy = true)
+    picker.allowsMultipleSelection = true
+    val done =
+      Delegate { urls ->
+        delegate = null
+        if (urls.isNotEmpty()) onPicked(urls.map(::read))
+      }
+    delegate = done
+    picker.delegate = done
+    var top = screen
+    while (true) top = top.presentedViewController ?: break
+    top.presentViewController(picker, animated = true, completion = null)
+  }
+
+  private class Delegate(private val done: (List<NSURL>) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {
+    override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) = done(didPickDocumentsAtURLs.filterIsInstance<NSURL>())
+
+    override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) = done(emptyList())
+  }
+
+  private companion object {
+    fun read(url: NSURL): StatementFile {
+      val name = url.lastPathComponent ?: "That file"
+      val scoped = url.startAccessingSecurityScopedResource()
+      try {
+        val data = NSData.dataWithContentsOfURL(url) ?: return StatementFile.unreadable(name)
+        return StatementFile.read(name, data.toByteArray())
+      } finally {
+        if (scoped) url.stopAccessingSecurityScopedResource()
+      }
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    fun NSData.toByteArray(): ByteArray {
+      val size = length.toInt()
+      val bytes = ByteArray(size)
+      if (size > 0) bytes.usePinned { memcpy(it.addressOf(0), this.bytes, length) }
+      return bytes
+    }
+  }
+}

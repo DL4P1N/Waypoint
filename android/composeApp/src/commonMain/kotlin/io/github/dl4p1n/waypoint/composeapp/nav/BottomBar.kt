@@ -41,8 +41,8 @@ import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
  * The bar at the bottom of every page (option B): Home, To do, Week, Budget and More, each its icon over a small
  * label. The one showing is white, raised 5 dp, with a 2 dp white line under it across most of its width; the
  * others are quiet grey. [budgetAlert] puts a small round red dot at the banknote's top right, for a payment that
- * needs an answer; the iPhone has no budget yet, so nothing sets it. The home indicator's room is under it, kept by
- * the app's shell.
+ * needs an answer (Budget's payments to sort out, set by the app's shell). The home indicator's room is under it,
+ * kept by the app's shell.
  */
 @Composable
 fun BottomBar(active: Tab, onPick: (Tab) -> Unit, modifier: Modifier = Modifier, budgetAlert: Boolean = false) {

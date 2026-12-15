@@ -2,6 +2,9 @@ package io.github.dl4p1n.waypoint.composeapp
 
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
+import io.github.dl4p1n.waypoint.budget.BudgetModel
+import io.github.dl4p1n.waypoint.budget.BudgetStore
+import io.github.dl4p1n.waypoint.composeapp.budget.BankProfilesSource
 import io.github.dl4p1n.waypoint.composeapp.find.FindModel
 import io.github.dl4p1n.waypoint.composeapp.history.HistoryModel
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
@@ -34,7 +37,7 @@ import platform.UIKit.UIViewController
 /**
  * The iPhone app's root screen. Swift calls this as `MainViewControllerKt.MainViewController()`. It opens the shared
  * database in the app's Documents folder (waypoint.db, kept across launches), and keeps it and the pages' models (To
- * do, Week, Lists, Notes, Waiting on, History, Find) for as long as the app runs. Week reads the calendar rules shared with the PC
+ * do, Week, Lists, Notes, Waiting on, History, Find, Budget) for as long as the app runs. Week reads the calendar rules shared with the PC
  * (CalendarRulesFile, written from shared/calendar/runtime/rules.json at build time) and remembers its filter in
  * NSUserDefaults.
  */
@@ -63,8 +66,13 @@ fun MainViewController(): UIViewController {
   val waitingStore = WaitingStore(db, ::localNow)
   val waiting = WaitingModel(waitingStore, scope) { localNow().date }
   val history = HistoryModel(HistoryStore(db, store), scope)
-  // The iPhone has no Budget yet, so Find doesn't search purchases.
-  val find = FindModel(FindStore(db, listsStore), scope)
+  // Budget reads the bank profiles the PC sends through sync (none yet; see BankProfilesSource). Bank rows only come
+  // through sync too: the iPhone talks to no bank.
+  val budgetStore = BudgetStore(db, ::localNow, TimeZone.currentSystemDefault(), BankProfilesSource.profiles(db))
+  // Budget reads the database as it changes, so the made-up budget shows as soon as it's in.
+  if (launch.budgetDemo) scope.launch { launch.applyTo(budgetStore) }
+  val budget = BudgetModel(budgetStore, scope)
+  val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch), scope)
   // Find types its words once the made-up items are in, so it finds them.
   if (launch.moreDemo || launch.find != null) {
     scope.launch {
@@ -75,9 +83,11 @@ fun MainViewController(): UIViewController {
 
   // The screens make room for the keyboard themselves (WindowInsets.safeDrawing includes it), so Compose isn't to
   // slide the whole view up as well.
+  var screen: UIViewController? = null
+  val picker = DocumentStatementPicker { screen }
   return ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) {
-    WaypointApp(todo, lists, notes, waiting, history, find, week, prefs, startPage = launch.startPage, startWithMore = launch.more, openList = launch.list)
-  }
+    WaypointApp(todo, lists, notes, waiting, history, find, week, budget, prefs, startPage = launch.startPage, startWithMore = launch.more, openList = launch.list, statementPicker = picker)
+  }.also { screen = it }
 }
 
 /** A demo launch starts from nothing: the database file and SQLite's side files go. */

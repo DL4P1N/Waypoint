@@ -373,6 +373,89 @@ jobs:
           cp week.txt screenshots/
       # --- Week screenshots (end) ---
 
+      # --- Budget screenshots (start) ---
+      # Budget with a made-up budget (BudgetDemo, put into the database the launches above left; its banks and payment
+      # app are made up): Overview with safe to spend, what's left and a payment that asks what it was, which puts the
+      # red dot on the bar's Budget button; then Home with its Money section and More's sheet over Budget. The dot is
+      # looked for in the first screenshot (the urgent red inside the Budget button, in the bottom bar), and the budget
+      # rows are checked in the database.
+      - name: "Budget: take screenshots of the Overview and check the bar's dot"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          shoot_budget() {
+            local name="$1"; shift
+            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            sleep 15
+            xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+            if ! grep -q "$BUNDLE_ID" running.txt; then
+              echo "::error::Waypoint isn't running after launching with: $*"
+              exit 1
+            fi
+            xcrun simctl io booted screenshot "screenshots/$name.png"
+            xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+            sleep 2
+          }
+
+          shoot_budget budget-1-overview -waypointBudgetDemo -waypointPage Budget
+          shoot_budget budget-2-home-money -waypointPage Home
+          shoot_budget budget-3-more-over-budget -waypointPage Budget -waypointMore
+          ls -l screenshots
+
+          # The made-up budget was written to the app's database, and later launches read it back.
+          DB="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)/Documents/waypoint.db"
+          sqlite3 "$DB" "SELECT name, monthly_cents, period FROM budget_categories ORDER BY position" | tee budget.txt
+          sqlite3 "$DB" "SELECT name, kind, balance_cents FROM budget_accounts ORDER BY position" | tee -a budget.txt
+          sqlite3 "$DB" "SELECT title, amount_cents, category FROM expenses WHERE canceled = 0 ORDER BY id" | tee -a budget.txt
+          sqlite3 "$DB" "SELECT payer, cents, status FROM repayments ORDER BY id" | tee -a budget.txt
+          sqlite3 "$DB" "SELECT uid, value FROM preferences WHERE uid = 'pref:monthly_budget_cents'" | tee -a budget.txt
+          cp budget.txt screenshots/
+          grep -q "Groceries|40000|Month" budget.txt
+          grep -q "Eating out|26000|Week" budget.txt
+          grep -q "Northwind checking|Checking|124000" budget.txt
+          grep -q "Lucerne cushion|Cushion|85000" budget.txt
+          grep -q "Corner caf.*|2400|Eating out" budget.txt
+          # A payment to sort out: still pending, so the bar's Budget button has its dot.
+          grep -q "Jordan|1200|pending" budget.txt
+          grep -q "pref:monthly_budget_cents|90000" budget.txt
+
+          # The dot itself: the bar's urgent red (#FF7A70) in the Budget button, the fourth of five, in the bottom bar.
+          # sips turns the screenshot into an uncompressed BMP, so plain Python can read its pixels.
+          sips -s format bmp screenshots/budget-1-overview.png --out budget-overview.bmp > /dev/null
+          python3 - budget-overview.bmp <<'PY'
+          import struct, sys
+          data = open(sys.argv[1], "rb").read()
+          offset = struct.unpack_from("<I", data, 10)[0]
+          width, height = struct.unpack_from("<ii", data, 18)
+          bits = struct.unpack_from("<H", data, 28)[0]
+          if bits not in (24, 32):
+              sys.exit(f"Unexpected BMP depth: {bits} bits")
+          size = bits // 8
+          stride = (width * size + 3) // 4 * 4
+          rows = abs(height)
+
+          def pixel(x, y):
+              row = rows - 1 - y if height > 0 else y
+              at = offset + row * stride + x * size
+              b, g, r = data[at], data[at + 1], data[at + 2]
+              return r, g, b
+
+          # The bottom bar sits in the bottom 15% of the screen; the Budget button spans 60% to 80% of its width.
+          red = 0
+          for y in range(int(rows * 0.85), rows):
+              for x in range(int(width * 0.6), int(width * 0.8)):
+                  r, g, b = pixel(x, y)
+                  if r > 200 and 70 < g < 170 and 60 < b < 160 and r - g > 60:
+                      red += 1
+          print(f"{width}x{rows} screenshot: {red} red pixels in the Budget button")
+          if red < 20:
+              sys.exit("The bar's Budget button has no red dot, though a payment is waiting for an answer.")
+          PY
+      # --- Budget screenshots (end) ---
+
       # --- Waiting on, History and Find screenshots (start) ---
       # A few made-up waits and finished things (-waypointMoreDemo, into the database the launches above left), then
       # Waiting on, History, and Find with words typed that turn up To do, Notes and History rows.
