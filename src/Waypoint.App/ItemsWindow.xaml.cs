@@ -181,6 +181,7 @@ public partial class ItemsWindow : Window
         {
             ShowPage(Page.Notes);
             NotesPage.ShowNote(id);
+            _database.SetPreference(PageKey, _page.ToString());
         };
         HomePage.SaveSpotRequested += () => TodayPage.OpenSaveSpot();
         _budget = budget;
@@ -260,6 +261,9 @@ public partial class ItemsWindow : Window
 
     /// <summary>Opens on To do. If the window is already up, it stays on whatever page is in use.</summary>
     public void ShowList() => Open(Page.ToDo);
+
+    /// <summary>Opens on Home, as the tray does. If the window is already up, it stays on whatever page is in use.</summary>
+    public void ShowHome() => Open(Page.Home);
 
     /// <summary>Opens on Notes, for a recording dropped on Ask.</summary>
     public void ShowNotes()
@@ -693,7 +697,7 @@ public partial class ItemsWindow : Window
         }
     }
 
-    /// <summary>Ctrl+N adds the page's usual kind (a task, an expense, or a note), Ctrl+F is its search, Ctrl+K finds anywhere, and Ctrl+1 to Ctrl+6 pick a page.</summary>
+    /// <summary>Ctrl+N adds the page's usual kind (a task, an expense, or a note), Ctrl+F is its search (on Home, which has none, it finds anywhere), Ctrl+K finds anywhere, and Ctrl+1 to Ctrl+6 pick a page.</summary>
     private void OnShortcutKey(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers == ModifierKeys.Control && HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key))
@@ -772,9 +776,19 @@ public partial class ItemsWindow : Window
             {
                 column.FocusSearch();
             }
+            else if (FindSearchBox() is { } search)
+            {
+                search.Focus();
+            }
+            else if (_page == Page.Home)
+            {
+                // Home has no search of its own, so Ctrl+F finds anywhere, the same as Ctrl+K.
+                OpenFind();
+            }
             else
             {
-                FindSearchBox()?.Focus();
+                // Nothing to search here, so the key is left for whatever else wants it.
+                return false;
             }
         }
         else
