@@ -14,6 +14,10 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\waypoint.ico" LogicalName="waypoint.ico" />
+    <!-- Selawik, the open match for Segoe UI the phone app also uses (SIL Open Font License, Fonts\Selawik-OFL.txt).
+         Built into the app, so every PC shows the same Light titles and SemiBold labels. See docs/look.md. -->
+    <Resource Include="Fonts\*.ttf" />
+    <None Include="Fonts\Selawik-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

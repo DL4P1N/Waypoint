@@ -5,29 +5,37 @@
     <Application.Resources>
         <!-- Every color the app shows, solid and dark, so nothing behind a window or menu shows through. The same
              values are in Waypoint.Core's ThemePalette for the contrast tests and the tray menu, and ThemeBrushes sets
-             the ones a theme changes. -->
-        <SolidColorBrush x:Key="WindowBackground" Color="#121212" />
-        <SolidColorBrush x:Key="Surface" Color="#1E1E1E" />
-        <SolidColorBrush x:Key="SurfaceHover" Color="#2A2A2A" />
-        <SolidColorBrush x:Key="Rule" Color="#333333" />
+             the ones a theme changes. The look as a whole is in docs/look.md. -->
+        <SolidColorBrush x:Key="WindowBackground" Color="#000000" />
+        <SolidColorBrush x:Key="Surface" Color="#121212" />
+        <SolidColorBrush x:Key="SurfaceHover" Color="#1E1E1E" />
+        <SolidColorBrush x:Key="Rule" Color="#2A2A2A" />
+        <SolidColorBrush x:Key="InputBorder" Color="#444444" />
         <SolidColorBrush x:Key="PrimaryText" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="QuietText" Color="#9A9A9A" />
+        <SolidColorBrush x:Key="FocusOutline" Color="#FFFFFF" />
         <SolidColorBrush x:Key="SecondaryText" Color="#B8B8B8" />
         <SolidColorBrush x:Key="OnAccent" Color="#000000" />
         <SolidColorBrush x:Key="ScrollThumb" Color="#484848" />
         <SolidColorBrush x:Key="ScrollThumbHover" Color="#666666" />
         <SolidColorBrush x:Key="Accent" Color="#D0D0D0" />
         <SolidColorBrush x:Key="Urgent" Color="#FF7A70" />
-        <SolidColorBrush x:Key="Soon" Color="#FFC857" />
+        <SolidColorBrush x:Key="Soon" Color="#FFFFFF" />
         <SolidColorBrush x:Key="MoneyMark" Color="#6FD08C" />
-        <SolidColorBrush x:Key="QuietMark" Color="#8A8A8A" />
-        <SolidColorBrush x:Key="FinishedText" Color="#9E9E9E" />
-        <SolidColorBrush x:Key="FinishedDetail" Color="#9E9E9E" />
+        <SolidColorBrush x:Key="QuietMark" Color="#9A9A9A" />
+        <SolidColorBrush x:Key="FinishedText" Color="#9A9A9A" />
+        <SolidColorBrush x:Key="FinishedDetail" Color="#9A9A9A" />
 
+        <!-- Selawik, built into the app (Fonts\). Three weights: Light for titles and figures, SemiBold for marked row
+             titles and labels, Regular for the rest. -->
+        <FontFamily x:Key="AppFont">pack://application:,,,/Waypoint;component/Fonts/#Selawik</FontFamily>
+
+        <!-- A 2 px white outline just outside whatever has keyboard focus, the same in every theme. -->
         <Style x:Key="FocusRing">
             <Setter Property="Control.Template">
                 <Setter.Value>
                     <ControlTemplate>
-                        <Rectangle Stroke="{DynamicResource Accent}" StrokeThickness="2" SnapsToDevicePixels="True" />
+                        <Rectangle Margin="-2" Stroke="{DynamicResource FocusOutline}" StrokeThickness="2" SnapsToDevicePixels="True" />
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -35,7 +43,7 @@
 
         <!-- Every window's font, so corner cards and Ask Waypoint read the same as the main window. -->
         <Style x:Key="AppWindow" TargetType="Window">
-            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
         </Style>
 
         <Style x:Key="ColumnTitle" TargetType="TextBlock">
@@ -44,11 +52,53 @@
             <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
         </Style>
 
+        <!-- A page's own title, such as To do's "Up next": big and Light. -->
+        <Style x:Key="PageTitle" TargetType="TextBlock" BasedOn="{StaticResource ColumnTitle}">
+            <Setter Property="FontSize" Value="30" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level1" />
+        </Style>
+
         <!-- A heading over a group of rows, such as "Safe to spend today" or a day on To do. Sentence case, never capitals. -->
         <Style x:Key="SectionHeading" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="15" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
             <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+
+        <!-- A group of rows: a flat panel with a 1 px rule around it. Each row draws the rule above itself, and the
+             first one's sits on the panel's own, so the rows have dividers between them and none doubled. -->
+        <Style x:Key="GroupPanel" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Surface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <!-- The strip of figures at the top of a page, each in its own cell with a rule between them. -->
+        <Style x:Key="FigureStrip" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Rule}" />
+            <Setter Property="Padding" Value="1,1,0,1" />
+        </Style>
+
+        <Style x:Key="FigureNumber" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="30" />
+            <Setter Property="FontWeight" Value="Light" />
+            <Setter Property="LineHeight" Value="34" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+        </Style>
+
+        <Style x:Key="FigureLabel" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
+        </Style>
+
+        <!-- The least important words: hints, empty lists, counts. -->
+        <Style x:Key="QuietLine" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource QuietText}" />
         </Style>
 
         <Style TargetType="Button">
@@ -117,21 +167,23 @@
 
         <!-- A page-level action above the content, such as Budget's "Set a balance". Rows still act through right-click. -->
         <Style x:Key="PageAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Margin" Value="0,0,6,6" />
-            <Setter Property="Padding" Value="10,5" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryText}" />
         </Style>
 
         <Style x:Key="FieldBox" TargetType="TextBox">
             <Setter Property="FontSize" Value="14" />
-            <Setter Property="Padding" Value="10,8" />
+            <!-- About 44 px tall with one line, so it's an easy target. -->
+            <Setter Property="Padding" Value="10,11" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
             <Setter Property="Background" Value="{DynamicResource Surface}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource PrimaryText}" />
             <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -149,7 +201,7 @@
                                         Visibility="Collapsed">
                                     <TextBlock Margin="2,0,0,0"
                                                Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
-                                               Foreground="{DynamicResource SecondaryText}" />
+                                               Foreground="{DynamicResource QuietText}" />
                                 </Border>
                                 <ScrollViewer x:Name="PART_ContentHost"
                                               Focusable="False"
@@ -162,7 +214,7 @@
                                 <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource FocusOutline}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -191,7 +243,7 @@
             </Setter>
         </Style>
 
-        <!-- The note editor and the token box frame themselves like FieldBox: a rule, and the accent while typing,
+        <!-- The note editor and the token box frame themselves like FieldBox: the input border, and white while typing,
              instead of the system's blue hover and focus borders. -->
         <Style x:Key="RichFieldBox" TargetType="RichTextBox">
             <Setter Property="Template">
@@ -208,7 +260,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource FocusOutline}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -218,12 +270,13 @@
 
         <Style x:Key="PasswordFieldBox" TargetType="PasswordBox">
             <Setter Property="FontSize" Value="14" />
-            <Setter Property="Padding" Value="10,8" />
+            <!-- About 44 px tall with one line, so it's an easy target. -->
+            <Setter Property="Padding" Value="10,11" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
             <Setter Property="Background" Value="{DynamicResource Surface}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource PrimaryText}" />
             <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -236,7 +289,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource FocusOutline}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -466,6 +519,7 @@
 
         <Style TargetType="ContextMenu">
             <Setter Property="HasDropShadow" Value="False" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
             <Setter Property="Template">
@@ -486,6 +540,7 @@
         <!-- Hover tips match the menus, rather than Windows' light ones. -->
         <Style TargetType="ToolTip">
             <Setter Property="HasDropShadow" Value="False" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
             <Setter Property="Background" Value="{DynamicResource Surface}" />

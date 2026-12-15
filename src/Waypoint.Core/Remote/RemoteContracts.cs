@@ -12,5 +12,8 @@ public static class RemoteJson
     };
 }
 
-/// <summary>The money lines at the top of To do.</summary>
-public sealed record SpendSummary(long? SafeToSpend, string? Attention, string? SafeToSpendReason = null);
+/// <summary>
+/// The money lines at the top of To do. LeftThisWeek is what's left across the weekly categories, the same figure as
+/// Budget's, or null when no category is weekly.
+/// </summary>
+public sealed record SpendSummary(long? SafeToSpend, string? Attention, string? SafeToSpendReason = null, long? LeftThisWeek = null);

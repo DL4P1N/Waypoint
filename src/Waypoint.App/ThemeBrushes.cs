@@ -10,6 +10,9 @@ namespace Waypoint.App;
 /// </summary>
 internal static class ThemeBrushes
 {
+    /// <summary>Selawik, built into the app, the same as App.xaml's AppFont, for text made in code such as a note.</summary>
+    public const string AppFontSource = "pack://application:,,,/Waypoint;component/Fonts/#Selawik";
+
     public static void Apply(ResourceDictionary resources, ThemePalette palette)
     {
         resources["Accent"] = Brush(palette.Accent);
@@ -25,12 +28,18 @@ internal static class ThemeBrushes
     /// <summary>For rows, which are rebuilt on every refresh and so pick up a new theme then.</summary>
     public static Brush For(ItemMark mark) => (Brush)Application.Current.Resources[mark switch
     {
-        ItemMark.Urgent => "Urgent",
+        ItemMark.Urgent or ItemMark.Overdue => "Urgent",
         ItemMark.Soon => "Soon",
         ItemMark.School => "Accent",
         ItemMark.Money => "MoneyMark",
         _ => "QuietMark",
     }];
+
+    /// <summary>
+    /// A row's 3 px bar on To do: red for due today or late, white for an exam soon, and nothing on a plain row, so the
+    /// few that matter stand out (docs/look.md).
+    /// </summary>
+    public static Brush RowBar(ItemMark mark) => ItemMarks.StandsOut(mark) ? For(mark) : Brushes.Transparent;
 
     private static SolidColorBrush Brush(string color)
     {

@@ -243,8 +243,8 @@ public partial class WeekView : UserControl
         var top = Top(plan, gap.From);
         var height = Math.Max(0, Top(plan, gap.To) - top);
         // Free time is faint, so it reads as room around the real blocks rather than as one of them.
-        var shade = new Border { Opacity = 0.05, CornerRadius = new CornerRadius(3) };
-        shade.SetResourceReference(Border.BackgroundProperty, "MoneyMark");
+        var shade = new Border { Opacity = 0.06 };
+        shade.SetResourceReference(Border.BackgroundProperty, "PrimaryText");
 
         var cell = new Grid
         {
@@ -361,12 +361,11 @@ public partial class WeekView : UserControl
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(2, top + 1, 2, 0),
                 Padding = new Thickness(6, 2, 4, 2),
-                CornerRadius = new CornerRadius(3),
                 BorderThickness = new Thickness(3, 0, 0, 0),
                 BorderBrush = entry.Kind switch
                 {
                     WeekBlockKind.Class => Resource("Accent"),
-                    WeekBlockKind.Work => Resource("Soon"),
+                    WeekBlockKind.Work => Resource("SecondaryText"),
                     _ => entry.Item is { } item ? MarkOf(item, today) : Resource("QuietMark"),
                 },
                 Child = lines,
@@ -427,8 +426,12 @@ public partial class WeekView : UserControl
         return detail.Length > 0 ? $"{item.Title}\n{detail}" : item.Title;
     }
 
+    /// <summary>
+    /// A block's bar: red or white for the marked ones, as on To do, and the quiet grey for the rest (docs/look.md).
+    /// </summary>
     private static Brush MarkOf(StoredItem item, DateOnly today) =>
-        item.Done ? Resource("FinishedDetail") : ThemeBrushes.For(ItemMarks.For(item, today));
+        item.Done ? Resource("FinishedDetail")
+        : ItemMarks.For(item, today) is var mark && ItemMarks.StandsOut(mark) ? ThemeBrushes.For(mark) : Resource("QuietMark");
 
     private static Brush Resource(string key) => (Brush)Application.Current.Resources[key];
 

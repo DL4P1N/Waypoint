@@ -79,6 +79,13 @@ public partial class TodayView : UserControl
     /// <summary>The widest the rows get, margins included, so a big window doesn't spread a row across the screen.</summary>
     public const double RowsMaxWidth = 812;
 
+    /// <summary>The figures strip keeps to the rows' width, less the page's margins.</summary>
+    public const double FiguresMaxWidth = RowsMaxWidth - 52;
+
+    /// <summary>The To do items the figures last counted, so a new money figure can be shown without reading them again.</summary>
+    private IReadOnlyList<StoredItem> _figureItems = [];
+    private long? _leftThisWeek;
+
     private StudyOpportunity? _study;
 
     /// <summary>The study window when it's what the suggestion card shows.</summary>
@@ -449,9 +456,28 @@ public partial class TodayView : UserControl
         var line = SafeToSpendLine(money);
         SafeLine.Visibility = line is null ? Visibility.Collapsed : Visibility.Visible;
         SafeLine.Content = line;
+        if (_leftThisWeek != money.LeftThisWeek)
+        {
+            _leftThisWeek = money.LeftThisWeek;
+            ShowFigures(_figureItems);
+        }
 
         // What needs a look on Budget stays on Budget, so To do keeps to one money line.
         CalendarQuiet.Visibility = _database.CalendarWeekIsQuiet(today) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// The strip under "Up next": left today, what's next, money left this week and bedtime. Whole To do, whatever the
+    /// filter, and a figure with nothing behind it is left out.
+    /// </summary>
+    private void ShowFigures(IReadOnlyList<StoredItem> items)
+    {
+        _figureItems = items;
+        var now = DateTime.Now;
+        var figures = UpNextFigures.For(items, now, _leftThisWeek, Bedtime?.GetPlan(now).Bedtime);
+        FigureCells.ItemsSource = figures;
+        // The week needs the height for its hours, and Waiting on isn't about today.
+        Figures.Visibility = figures.Count > 0 && !ShowingWaiting && !_weekShown ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -500,6 +526,7 @@ public partial class TodayView : UserControl
             .Where(item => !hideFinished || !item.Done)
             .ToList();
         ShowFinishedCount(everything, filter, search, today);
+        ShowFigures(everything);
         var items = all
             .Where(item => item.ParentRef is not null
                 || (Shows(filter, item) && PassesWaiting(item, search, today) && ToDoFilters.MatchesSearch(search, item, Placement(item), ItemGroups.StepsOf(item, all))))
@@ -781,10 +808,16 @@ public partial class TodayView : UserControl
         /// <summary>What a screen reader says for the row's "⋯" button.</summary>
         public string MoreName => $"More for {item.Title}";
 
-        public Brush Mark => item.Done ? Resource("FinishedDetail") : ThemeBrushes.For(ItemMarks.For(item, DateOnly.FromDateTime(DateTime.Now)));
+        private ItemMark? Marked => !item.Done && ItemMarks.For(item, DateOnly.FromDateTime(DateTime.Now)) is var mark && ItemMarks.StandsOut(mark) ? mark : null;
 
-        /// <summary>What the bar's color means, shown on hover. Null shows no tip.</summary>
-        public string? MarkTip => item.Done ? null : ItemMarks.Describe(ItemMarks.For(item, DateOnly.FromDateTime(DateTime.Now)));
+        /// <summary>The 3 px bar: red for due today or late, white for an exam soon, and none on a plain or done row.</summary>
+        public Brush Mark => Marked is { } mark ? ThemeBrushes.RowBar(mark) : Brushes.Transparent;
+
+        /// <summary>A marked row's title is SemiBold, and every other row's Regular.</summary>
+        public FontWeight TitleWeight => Marked is null ? FontWeights.Normal : FontWeights.SemiBold;
+
+        /// <summary>What the bar means, shown on hover. Plain rows have no bar, and so no tip.</summary>
+        public string? MarkTip => Marked is { } mark ? ItemMarks.Describe(mark) : null;
 
         public string Details
         {

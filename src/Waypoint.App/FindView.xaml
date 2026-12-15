@@ -8,7 +8,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock VerticalAlignment="Center" Style="{StaticResource ColumnTitle}" Text="Find anywhere" />
+            <TextBlock VerticalAlignment="Center" Style="{StaticResource PageTitle}" Text="Find anywhere" />
             <Button x:Name="CloseButton"
                     Grid.Column="1"
                     VerticalAlignment="Center"

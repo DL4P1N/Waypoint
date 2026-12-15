@@ -171,7 +171,7 @@
         <DockPanel Grid.Column="1">
             <TextBlock DockPanel.Dock="Top"
                        Margin="28,22,24,4"
-                       Style="{StaticResource ColumnTitle}"
+                       Style="{StaticResource PageTitle}"
                        Text="Settings" />
             <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="28,0,24,28" MaxWidth="560" HorizontalAlignment="Left">
