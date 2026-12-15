@@ -35,7 +35,6 @@ import io.github.dl4p1n.waypoint.ui.session.Sessions
 import io.github.dl4p1n.waypoint.ui.setup.SetupNote
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
 import io.github.dl4p1n.waypoint.Route
 
 /** Asks To do for something when it's next shown: [waiting] picks the Waiting on entry. */
@@ -56,17 +55,13 @@ fun TodoPage() {
   val nav = LocalAppNav.current
   val todo =
     viewModel {
-      val today = app.repository.now().toLocalDate()
       TodoViewModel(
         app.repository,
         app.settings,
         app.messages,
         filterStore = FilterRepository(app.database, TodoRepository.systemNow),
         lists = app.lists,
-        calendarRows =
-          app.schedule.observeOccurrences(today.minusDays(30), today.plusDays(CalendarTodo.EXAM_DAYS + 1)).map { rows ->
-            CalendarTodo.rows(rows, app.repository.now().toLocalDate(), ZoneId.systemDefault())
-          },
+        calendarRows = CalendarTodo.rowsByDay(CalendarTodo.days(app.repository::now), app.schedule::observeOccurrences, ZoneId.systemDefault()),
         calendarDone = { id, done -> app.schedule.setDone(id, done) },
         extras = TodoExtras(app.doses, app.waiting, app.feedback),
         calendar = app.calendarHooks(),

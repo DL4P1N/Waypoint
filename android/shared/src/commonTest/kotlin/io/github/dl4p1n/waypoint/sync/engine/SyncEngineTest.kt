@@ -26,7 +26,8 @@ class SyncEngineTest {
   private val finders = Counter()
   private var found: Map<String, List<Endpoint>> = emptyMap()
   private val file = MemoryTextStorage()
-  private var identity = SyncIdentityFile(file, MemoryBox())
+  private val box = MemoryBox()
+  private var identity = SyncIdentityFile(file, box)
   private var paired = 0
   private var stopped = 0
   private var nowMs = Clock.System.now().toEpochMilliseconds()
@@ -94,6 +95,28 @@ class SyncEngineTest {
     // The identity file keeps the key only as the box sealed it.
     val key = identity.deviceKey()!!
     assertFalse(file.read()!!.contains(B64.encode(key)))
+  }
+
+  @Test
+  fun a_key_that_cant_be_read_yet_is_not_a_restore_and_the_sync_waits() = runBlocking<Unit> {
+    assertTrue(pair() is PairOutcome.Paired)
+    val syncedAt = identity.syncedAt
+    val opens = network.opens
+    box.locked = true
+    nowMs += 60_000
+    assertEquals(PairState.PAIRED, engine().pairState())
+    val status = engine().syncNow()
+    assertEquals(PairState.PAIRED, status.state)
+    assertNull(status.problem)
+    assertEquals(opens, network.opens)
+    assertEquals(syncedAt, identity.syncedAt)
+    assertFalse(engine().pcInUse(withinMs = 1_000))
+    assertEquals(opens, network.opens)
+    // Once the phone is unlocked, the next sync goes through.
+    box.locked = false
+    engine().syncNow()
+    assertTrue(network.opens > opens)
+    assertTrue(identity.syncedAt!! > syncedAt!!)
   }
 
   @Test

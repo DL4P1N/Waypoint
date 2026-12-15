@@ -32,6 +32,7 @@ import platform.Foundation.dataWithBytes
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
+import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessible
 import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -68,7 +69,10 @@ class KeychainBox(private val service: String = SERVICE) : KeyBox {
     return memScoped {
       val result = alloc<CFTypeRefVar>()
       val status = withQuery(base(account(handle)) + mapOf(kSecReturnData to kCFBooleanTrue, kSecMatchLimit to kSecMatchLimitOne)) { SecItemCopyMatching(it, result.ptr) }
-      if (status != errSecSuccess) return@memScoped null
+      // Only a missing item means the key is gone. Anything else (errSecInteractionNotAllowed before the first unlock,
+      // a busy Keychain) is "not now", so sync tries later instead of asking to pair again.
+      if (status == errSecItemNotFound) return@memScoped null
+      if (status != errSecSuccess) throw KeyUnavailable("The Keychain can't be read right now ($status)")
       (CFBridgingRelease(result.value) as? NSData)?.toByteArray()
     }
   }
