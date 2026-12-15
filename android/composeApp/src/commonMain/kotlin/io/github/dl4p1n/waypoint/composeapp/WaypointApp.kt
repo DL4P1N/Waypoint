@@ -35,23 +35,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.dl4p1n.waypoint.composeapp.notes.NotesScreen
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
 import io.github.dl4p1n.waypoint.composeapp.ui.MenuGlyph
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
 import io.github.dl4p1n.waypoint.composeapp.ui.Rule
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
+import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.todo.TodoModel
 
 /**
- * The app's pages, in the Android app's (and the PC's) order. Only To do is on the iPhone so far; the others show
+ * The app's pages, in the Android app's (and the PC's) order. To do and Notes are on the iPhone so far; the others show
  * "Coming soon" until their screen moves over. To add one: give it a screen in [PageContent] and set [live].
  */
 enum class Page(val label: String, val live: Boolean = false) {
   Todo("To do", live = true),
   Week("Week"),
   Lists("Lists"),
-  Notes("Notes"),
+  Notes("Notes", live = true),
   Budget("Budget"),
   History("History"),
   Settings("Settings"),
@@ -59,12 +61,13 @@ enum class Page(val label: String, val live: Boolean = false) {
 
 /**
  * The iPhone app: the page showing, with the page list in a side sheet opened from the button at the top left of
- * every page, as on Android. [startWithPageList] opens the list at launch (a test launch's screenshot).
+ * every page, as on Android. [startWithPageList] opens the list at launch, and [startPage] picks the page (a test
+ * launch's screenshot).
  */
 @Composable
-fun WaypointApp(todo: TodoModel, startWithPageList: Boolean = false) {
+fun WaypointApp(todo: TodoModel, notes: NotesModel, startWithPageList: Boolean = false, startPage: Page = Page.Todo) {
   WaypointTheme {
-    var page by remember { mutableStateOf(Page.Todo) }
+    var page by remember { mutableStateOf(startPage) }
     var listOpen by remember { mutableStateOf(startWithPageList) }
     val colors = WaypointTheme.colors
     val todoState by todo.state.collectAsState()
@@ -73,6 +76,7 @@ fun WaypointApp(todo: TodoModel, startWithPageList: Boolean = false) {
       val topBar: @Composable (String) -> Unit = { title -> TopBar(title, onPages = { listOpen = true }) }
       when (page) {
         Page.Todo -> TodoScreen(todo, topBar)
+        Page.Notes -> NotesScreen(notes, topBar)
         else -> ComingSoon(page, topBar)
       }
       if (listOpen) {
