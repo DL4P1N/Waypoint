@@ -20,12 +20,19 @@ import kotlinx.serialization.json.put
 interface KeyBox {
   fun seal(plain: ByteArray): ByteArray
 
-  /** The plain bytes, or null when they can't be opened here (another phone's key, a key that's gone, a damaged file). */
+  /**
+   * The plain bytes, or null when they can't be opened here (another phone's key, a key that's gone, a damaged file).
+   * Throws [KeyUnavailable] when the key is there but can't be read right now, such as an iPhone before its first
+   * unlock: that's not a restore, so sync waits and tries later.
+   */
   fun open(sealed: ByteArray): ByteArray?
 
   /** Forgets the key itself, after Stop syncing. */
   fun forget() {}
 }
+
+/** The device key is there but can't be read right now (the Keychain is locked or busy). Sync tries again later. */
+class KeyUnavailable(message: String) : Exception(message)
 
 /**
  * Where this phone stands with sync. [RESTORED] means the database has been paired before but this phone can't
@@ -57,7 +64,7 @@ class SyncIdentityFile(private val file: TextStorage, private val box: KeyBox) :
   /** Whether a device key is stored, readable or not. */
   val hasKey: Boolean get() = text("key") != null
 
-  /** The device key, or null when there is none or it can't be opened here. */
+  /** The device key, or null when there is none or it can't be opened here. Throws [KeyUnavailable] when it can't be read now. */
   fun deviceKey(): ByteArray? = lock.locked { text("key")?.let(B64::decode)?.let(box::open) }
 
   fun credentials(): Credentials? =

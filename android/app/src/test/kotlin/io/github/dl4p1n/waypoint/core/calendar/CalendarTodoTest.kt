@@ -7,6 +7,11 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,6 +28,22 @@ class CalendarTodoTest {
       end = start?.let { LocalDateTime.of(date, it).plusHours(1).atZone(zone).toInstant() },
       date = date, endDate = null, location = null, repeats = repeats, type = type, done = done,
     )
+
+  @Test
+  fun the_rows_turn_over_at_midnight_without_a_database_write() = runTest(UnconfinedTestDispatcher()) {
+    val days = MutableStateFlow(today)
+    val windows = ArrayList<Pair<LocalDate, LocalDate>>()
+    // Tomorrow's appointment and today's: both show today; once the day turns, only tomorrow's (now today's) is left.
+    val stored = listOf(stored(1, "Dentist", EventType.Appointment, today.plusDays(1)), stored(2, "Haircut", EventType.Appointment, today))
+    val seen = ArrayList<List<String>>()
+    val job = launch {
+      CalendarTodo.rowsByDay(days, { first, last -> windows += first to last; flowOf(stored) }, zone).collect { rows -> seen += rows.map { it.title } }
+    }
+    days.value = today.plusDays(1)
+    job.cancel()
+    assertEquals(listOf(listOf("Dentist", "Haircut"), listOf("Dentist")), seen)
+    assertEquals(listOf(today.minusDays(30) to today.plusDays(15), today.minusDays(29) to today.plusDays(16)), windows)
+  }
 
   @Test
   fun events_show_by_type_and_each_repeat_is_its_own_row() {
