@@ -139,6 +139,8 @@ public sealed class InstallScriptTests : IDisposable
             start.ArgumentList.Add(argument);
         }
 
+        // CI shells set PSModulePath for PowerShell 7, which stops Windows PowerShell finding its own modules (Get-FileHash).
+        start.Environment.Remove("PSModulePath");
         start.Environment.Remove("WAYPOINT_DATA_DIR");
         start.Environment.Remove("WAYPOINT_TRIAL");
         var error = new System.Text.StringBuilder();

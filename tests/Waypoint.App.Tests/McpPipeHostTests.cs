@@ -161,11 +161,13 @@ public sealed class McpPipeHostTests
 
     private async Task<McpPipeReply> SendLineAsync(string line, TimeSpan? connect = null)
     {
-        await using var pipe = new NamedPipeClientStream(".", _name, PipeDirection.InOut, McpPipeHost.Options);
+        await using var pipe = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous);
         using (var connecting = new CancellationTokenSource(connect ?? TimeSpan.FromSeconds(10)))
         {
             await pipe.ConnectAsync(connecting.Token);
         }
+
+        Assert.True(McpPipe.OwnedByThisUser(pipe));
 
         await pipe.WriteAsync(Encoding.UTF8.GetBytes(line + "\n"));
         await pipe.FlushAsync();

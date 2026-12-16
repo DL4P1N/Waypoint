@@ -78,17 +78,22 @@ public sealed class PipeRelay(string pipeName, string instanceName, string? appP
     }
 
     /// <summary>
-    /// The pipe once it's open, or null if it wasn't there in time. CurrentUserOnly: the app's end must belong to this
+    /// The pipe once it's open, or null if it wasn't there in time. The app's end must be owned by this
     /// Windows user too, so nothing else can pose as Waypoint. One that doesn't throws UnauthorizedAccessException.
     /// </summary>
     private async Task<NamedPipeClientStream?> ConnectAsync(TimeSpan wait, CancellationToken cancellationToken)
     {
-        var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         try
         {
             using var connecting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             connecting.CancelAfter(wait);
             await pipe.ConnectAsync(connecting.Token);
+            if (!McpPipe.OwnedByThisUser(pipe))
+            {
+                throw new UnauthorizedAccessException("The pipe isn't owned by the current user.");
+            }
+
             return pipe;
         }
         catch (Exception problem) when (problem is TimeoutException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
