@@ -57,7 +57,6 @@ import platform.BackgroundTasks.BGTask
 import platform.BackgroundTasks.BGTaskScheduler
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
-import platform.Foundation.NSLog
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSProcessInfo
@@ -285,7 +284,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     StartupSteps.step("setting the notifications (checkDue=$checkDue)")
     val report = runCatching { refill.refill(checkDue) }.onFailure { CrashLog.record("Setting the notifications failed", it) }.getOrNull() ?: return null
     StartupSteps.step("notifications set: ${report.describe()}")
-    NSLog("Waypoint notifications: %@", report.describe())
+    appLog("Waypoint notifications: ${report.describe()}")
     if (launch.notificationsReport) writeReport(report)
     return report
   }
@@ -318,7 +317,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
           UNNotificationDismissActionIdentifier -> refill.shown(id)
           else -> {
             val reply = refill.answer(action, id, extras)
-            NSLog("Waypoint notifications: %@ on %@: %@", action, id, reply ?: "nothing to do")
+            appLog("Waypoint notifications: $action on $id: ${reply ?: "nothing to do"}")
             bedtime.refresh()
           }
         }
@@ -376,7 +375,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
             throw e
           } catch (e: Throwable) {
             ok = false
-            NSLog("Waypoint background refresh: %@ failed: %@", name, e.toString())
+            appLog("Waypoint background refresh: $name failed: $e")
           }
         }
         finish(ok)

@@ -5,7 +5,6 @@ import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSDate
 import platform.Foundation.NSLock
-import platform.Foundation.NSLog
 import platform.Foundation.NSString
 import platform.Foundation.NSThread
 import platform.Foundation.NSUTF8StringEncoding
@@ -28,7 +27,7 @@ object StartupSteps {
 
   fun step(what: String) {
     val thread = if (NSThread.isMainThread) "main" else "background"
-    NSLog("%@", "Waypoint step: $what ($thread)")
+    appLog("Waypoint step: $what ($thread)")
     lock.lock()
     try {
       if (lines.size >= KEPT) return

@@ -9,7 +9,6 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineExceptionHandler
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
-import platform.Foundation.NSLog
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
@@ -54,7 +53,7 @@ object CrashLog {
     try {
       val text = "Waypoint: $what at ${NSDate()}\n${error.stackTraceToString()}\n"
       val pieces = text.chunked(PIECE)
-      pieces.forEachIndexed { at, piece -> NSLog("%@", "Waypoint crash (${at + 1}/${pieces.size}): $piece") }
+      pieces.forEachIndexed { at, piece -> appLog("Waypoint crash (${at + 1}/${pieces.size}): $piece") }
       append(text)
     } catch (_: Throwable) {
       // Nothing more can be done; the original failure goes on as it would have.
