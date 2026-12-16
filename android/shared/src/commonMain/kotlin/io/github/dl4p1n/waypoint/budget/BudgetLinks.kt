@@ -10,6 +10,12 @@ import kotlinx.datetime.TimeZone
 data class PurchasePlace(val month: LocalDate, val category: String)
 
 /**
+ * The budget as Home glances at it: safe to spend today while there's some left, why it says what it does, and the
+ * payments from the payment app that still ask what they were.
+ */
+data class BudgetGlance(val safeToSpend: Long?, val safeReason: String?, val payments: List<PaymentAppRepayment>)
+
+/**
  * The budget as other pages show it: To do's money line, and purchases in Find anywhere, worded as the PC's
  * TodayView.SafeToSpendLine and FindView.
  */
@@ -23,6 +29,12 @@ object BudgetLinks {
     val cents = book.safeToSpend(today)?.takeIf { it > 0 } ?: return null
     val reason = book.safeToSpendReason(today)?.let { ". $it" } ?: ""
     return "Safe to spend today: ${BudgetText.money(cents)}$reason"
+  }
+
+  /** Home's glance at the budget, read once from [data] as it is [today]. */
+  fun glance(data: BudgetData, today: LocalDate, zone: TimeZone = TimeZone.currentSystemDefault()): BudgetGlance {
+    val book = BudgetBook(data, zone, null)
+    return BudgetGlance(book.safeToSpend(today)?.takeIf { it > 0 }, book.safeToSpendReason(today), book.waitingRepayments())
   }
 
   /**

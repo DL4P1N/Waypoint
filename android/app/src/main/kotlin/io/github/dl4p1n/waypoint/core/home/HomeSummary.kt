@@ -6,7 +6,7 @@ import io.github.dl4p1n.waypoint.core.ItemGroups
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.waiting.Waiting
-import io.github.dl4p1n.waypoint.core.budget.BudgetText
+import io.github.dl4p1n.waypoint.budget.BudgetText
 import io.github.dl4p1n.waypoint.evening.BedtimePlan
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -92,7 +92,7 @@ object HomeSummary {
     val date = item.dueDate ?: return null
     if (date == today) return item.dueTime?.let { Formats.time(it) } ?: "Today"
     val days = ChronoUnit.DAYS.between(today, date)
-    return if (days in -6..6) Formats.weekday(date).take(3) else BudgetText.short(date)
+    return if (days in -6..6) Formats.weekday(date).take(3) else BudgetText.short(date.toKotlinLocalDate())
   }
 
   /** The line under an Up next row's title: "Deadline", "Event  ·  until 4:00 PM", "Exam  ·  Calculus". */

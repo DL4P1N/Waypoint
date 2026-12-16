@@ -8,7 +8,7 @@ import androidx.room.Update
 import io.github.dl4p1n.waypoint.data.evening.PreferenceEntity
 import kotlinx.coroutines.flow.Flow
 
-/** The budget tables' reads and writes. BudgetRepository is the only caller. */
+/** The budget tables' reads and writes. BudgetStore is the only caller. */
 @Dao
 interface BudgetDao {
   /** Moves whenever any budget table, or a synced setting, changes, so the page reads again. */
