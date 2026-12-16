@@ -218,7 +218,7 @@ private fun Note(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun RowScope.HeadingLink(page: String, onClick: () -> Unit) {
   Box(
-    Modifier.heightIn(min = 44.dp).focusOutline().clickable(onClickLabel = "Open $page", onClick = onClick).padding(start = 12.dp),
+    Modifier.heightIn(min = 44.dp).focusOutline().clickable(onClickLabel = "Open $page", role = Role.Button, onClick = onClick).padding(start = 12.dp),
     contentAlignment = Alignment.CenterEnd,
   ) {
     Words("$page ›", WaypointTheme.type.labelMedium.copy(textDecoration = TextDecoration.Underline), color = WaypointTheme.colors.secondaryText, maxLines = 1)

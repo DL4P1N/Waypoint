@@ -39,9 +39,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -112,13 +115,26 @@ fun Rule(modifier: Modifier = Modifier) {
  * [trailing] on the right. Use [PageTopBar] or [BackTopBar].
  */
 @Composable
-fun TopBar(lead: (@Composable () -> Unit)?, label: String, labelColor: Color, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
+fun TopBar(
+  lead: (@Composable () -> Unit)?,
+  label: String,
+  labelColor: Color,
+  modifier: Modifier = Modifier,
+  heading: Boolean = false,
+  trailing: @Composable RowScope.() -> Unit = {},
+) {
   Row(
     modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = PageMargins.Start, end = PageMargins.End, top = 6.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     lead?.invoke()
-    Words(label, WaypointTheme.type.titleSmall, Modifier.padding(start = if (lead != null) 10.dp else 0.dp, end = 8.dp).weight(1f), color = labelColor, maxLines = 1)
+    Words(
+      label,
+      WaypointTheme.type.titleSmall,
+      Modifier.padding(start = if (lead != null) 10.dp else 0.dp, end = 8.dp).weight(1f).then(if (heading) Modifier.semantics { heading() } else Modifier),
+      color = labelColor,
+      maxLines = 1,
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { trailing() }
   }
 }
@@ -126,7 +142,7 @@ fun TopBar(lead: (@Composable () -> Unit)?, label: String, labelColor: Color, mo
 /** A page's top bar: the page's name, and what goes on its right. The bottom bar gets around, so there's no ☰. */
 @Composable
 fun PageTopBar(title: String, trailing: @Composable RowScope.() -> Unit = {}) {
-  TopBar(lead = null, label = title, labelColor = WaypointTheme.colors.text, trailing = trailing)
+  TopBar(lead = null, label = title, labelColor = WaypointTheme.colors.text, heading = true, trailing = trailing)
 }
 
 /** A page opened over another: ← and, quiet, where it goes back to ("All lists"). */
@@ -223,7 +239,8 @@ fun PanelRow(
       if (last) drawRect(rule, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
       if (mark != null) drawRect(mark, topLeft = Offset(line, line), size = Size(3.dp.toPx(), size.height - line * if (last) 2 else 1))
     }
-  val tap = if (onClick != null) Modifier.focusOutline().clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier
+  // One VoiceOver button: the clickable reads the row's words (title, detail, when) together.
+  val tap = if (onClick != null) Modifier.focusOutline().clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick) else Modifier
   Row(
     Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End).then(modifier).then(lines).then(tap).heightIn(min = 48.dp).padding(padding),
     verticalAlignment = Alignment.CenterVertically,
@@ -253,7 +270,8 @@ fun RowScope.TitleAndDetail(
 fun RowEnd(text: String?, opens: Boolean = false, color: Color = WaypointTheme.colors.secondaryText) {
   Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
     if (!text.isNullOrEmpty()) Words(text, WaypointTheme.type.bodyMedium, color = color, align = TextAlign.End, maxLines = 1)
-    if (opens) Words("›", WaypointTheme.type.bodyLarge.copy(fontSize = 18.sp), Modifier.padding(start = 8.dp), color = WaypointTheme.colors.quiet)
+    // Decorative: the row's button already says it opens something.
+    if (opens) Words("›", WaypointTheme.type.bodyLarge.copy(fontSize = 18.sp), Modifier.padding(start = 8.dp).clearAndSetSemantics {}, color = WaypointTheme.colors.quiet)
   }
 }
 
@@ -275,10 +293,11 @@ fun Figures(cells: List<Figure>, modifier: Modifier = Modifier) {
         Modifier.weight(1f).fillMaxHeight().background(colors.surface).padding(horizontal = 12.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
       ) {
         Row(verticalAlignment = Alignment.Bottom) {
-          Words(cell.number, WaypointTheme.type.figure, maxLines = 1)
+          // No line limit: with larger text a long figure wraps rather than being cut off.
+          Words(cell.number, WaypointTheme.type.figure)
           cell.unit?.let { Words(it, WaypointTheme.type.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp), Modifier.padding(start = 3.dp, bottom = 3.dp), color = colors.secondaryText) }
         }
-        Words(cell.label, WaypointTheme.type.labelMedium, Modifier.padding(top = 2.dp), color = colors.secondaryText, maxLines = 2)
+        Words(cell.label, WaypointTheme.type.labelMedium, Modifier.padding(top = 2.dp), color = colors.secondaryText)
       }
     }
   }
@@ -316,21 +335,30 @@ fun RowMore(description: String, onClick: () -> Unit) {
   }
 }
 
-/** The usual button: transparent with a 1 dp white frame. [small] is 36 dp high with 13 sp words. */
+/**
+ * The usual button: transparent with a 1 dp white frame. [small] is drawn 36 dp high with 13 sp words, but its
+ * target is still 44 dp high (4 dp of empty target above and below the frame).
+ */
 @Composable
 fun OutlinedButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, small: Boolean = false, enabled: Boolean = true, description: String? = null) {
   val colors = WaypointTheme.colors
   Box(
     modifier
-      .heightIn(min = if (small) 36.dp else 44.dp)
+      .heightIn(min = 44.dp)
       .focusOutline()
-      .border(1.dp, if (enabled) colors.text else colors.rule)
       .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
       .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-      .padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 8.dp),
+      .padding(vertical = if (small) 4.dp else 0.dp),
     contentAlignment = Alignment.Center,
   ) {
-    Words(text, if (small) WaypointTheme.type.labelMedium else WaypointTheme.type.labelLarge, color = if (enabled) colors.text else colors.quiet, maxLines = 1)
+    Box(
+      Modifier.heightIn(min = if (small) 36.dp else 44.dp)
+        .border(1.dp, if (enabled) colors.text else colors.rule)
+        .padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 8.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Words(text, if (small) WaypointTheme.type.labelMedium else WaypointTheme.type.labelLarge, color = if (enabled) colors.text else colors.quiet, maxLines = 1)
+    }
   }
 }
 
@@ -480,7 +508,8 @@ fun UndoBar(text: String, showUndo: Boolean, onUndo: () -> Unit, onClose: () -> 
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Words(text, WaypointTheme.type.bodyMedium, Modifier.weight(1f).padding(vertical = 8.dp))
+    // Read out as soon as it shows, as the Android app's Undo bar is.
+    Words(text, WaypointTheme.type.bodyMedium, Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
     if (showUndo) OutlinedButton(undoLabel, onUndo, small = true)
     LinkButton("✕", onClose, description = "Close")
   }

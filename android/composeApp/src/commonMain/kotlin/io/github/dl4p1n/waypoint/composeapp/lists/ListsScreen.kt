@@ -36,12 +36,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.blockTaps
+import io.github.dl4p1n.waypoint.composeapp.ui.scrimCloses
 import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import io.github.dl4p1n.waypoint.composeapp.ui.BackTopBar
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
@@ -438,7 +441,7 @@ private fun EntryRow(
       Words(
         entry.text,
         WaypointTheme.type.bodyLarge,
-        Modifier.weight(1f).focusOutline().clickable(onClickLabel = "Change it", onClick = onEdit).padding(start = 8.dp, top = 12.dp, bottom = 12.dp),
+        Modifier.weight(1f).focusOutline().clickable(onClickLabel = "Change it", role = Role.Button, onClick = onEdit).padding(start = 8.dp, top = 12.dp, bottom = 12.dp),
         color = if (entry.done) colors.quiet else colors.text,
         strike = entry.done,
       )
@@ -492,12 +495,12 @@ private fun NameSheet(
     }
   }
   LaunchedEffect(Unit) { focus.requestFocus() }
-  Box(Modifier.fillMaxSize().background(colors.scrim).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.Center) {
     Column(
       Modifier.padding(horizontal = 24.dp).fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(20.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Words(heading, WaypointTheme.type.headline)
+      Words(heading, WaypointTheme.type.headline, Modifier.semantics { heading() })
       Words(label, WaypointTheme.type.labelMedium, color = colors.secondaryText)
       Input(
         name,
@@ -523,9 +526,9 @@ private fun NameSheet(
 @Composable
 private fun Sheet(title: String, onClose: () -> Unit, lines: @Composable () -> Unit) {
   val colors = WaypointTheme.colors
-  Box(Modifier.fillMaxSize().background(colors.scrim).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
+  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.BottomCenter) {
     Column(Modifier.fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(vertical = 8.dp)) {
-      Words(title, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp), color = colors.secondaryText)
+      Words(title, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp).semantics { heading() }, color = colors.secondaryText)
       lines()
       Spacer(Modifier.height(8.dp))
     }
@@ -534,4 +537,4 @@ private fun Sheet(title: String, onClose: () -> Unit, lines: @Composable () -> U
 
 /** Keeps a tap on a sheet from reaching the scrim behind it, which closes the sheet. */
 @Composable
-private fun Modifier.swallowTaps(): Modifier = clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+private fun Modifier.swallowTaps(): Modifier = blockTaps()

@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -182,6 +183,13 @@ fun SheetHeading(text: String, modifier: Modifier = Modifier) {
  * VoiceOver element, as a clickable would.
  */
 fun Modifier.blockTaps(): Modifier = pointerInput(Unit) { detectTapGestures {} }
+
+/**
+ * The scrim behind a sheet or form: a tap on it closes what's over it. VoiceOver reads it as a button named [label]
+ * ("Close"), so it's never an unnamed button the size of the screen.
+ */
+fun Modifier.scrimCloses(onClose: () -> Unit, label: String = "Close"): Modifier =
+  clickable(onClickLabel = label, role = Role.Button, onClick = onClose).semantics { contentDescription = label }
 
 @Composable
 private fun <T : Any> BoxScope.OverlayLayer(

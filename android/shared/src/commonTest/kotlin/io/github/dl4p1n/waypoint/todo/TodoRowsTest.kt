@@ -84,6 +84,21 @@ class TodoRowsTest {
   }
 
   @Test
+  fun rowsAreReadAsOneWithTheirBarSaid() {
+    assertEquals("Overdue", TodoRows.markMeaning(TodoMark.Overdue))
+    assertEquals("Due today", TodoRows.markMeaning(TodoMark.Urgent))
+    assertEquals("Exam in the next 3 days", TodoRows.markMeaning(TodoMark.Soon))
+    assertNull(TodoRows.markMeaning(TodoMark.School))
+    assertNull(TodoRows.markMeaning(TodoMark.Personal))
+    assertEquals(
+      "Study group, Event, 2:30 PM to 4:00 PM, Weekly, Due today",
+      TodoRows.spokenName("Study group", "Event  ·  2:30 PM to 4:00 PM  ·  Weekly", null, TodoMark.Urgent),
+    )
+    assertEquals("Essay, Mon, Dec 7, Overdue", TodoRows.spokenName("Essay", "", "Mon, Dec 7", TodoMark.Overdue))
+    assertEquals("Plain", TodoRows.spokenName("Plain", null, " ", TodoMark.Personal))
+  }
+
+  @Test
   fun aWaitNotDueYetStaysOffToDoUntilItsDay() {
     val groups = TodoRows.byDay(listOf(item(1, "Hear back about the made-up form", due = "2026-12-08"), item(2, "Plain", due = "2026-12-08"), item(3, "Alone", due = "2026-12-09")), today)
     fun wait(id: Long, day: LocalDate, replied: Boolean = false) =
