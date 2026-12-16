@@ -48,6 +48,14 @@ val generateTestSettings =
     outputDir.set(layout.buildDirectory.dir("generated/testSettings/kotlin"))
   }
 
+// The live interop test (LiveInteropTest, run by scripts/sync-interop.ps1) connects the way Android does: the app's own
+// TlsConnector, copied here so the JVM test compiles it as it is, not a stand-in.
+val androidTlsForTests =
+  tasks.register<Sync>("androidTlsForTests") {
+    from(rootDir.resolve("app/src/main/kotlin")) { include("io/github/dl4p1n/waypoint/sync/PinnedTls.kt") }
+    into(layout.buildDirectory.dir("generated/androidTls/kotlin"))
+  }
+
 kotlin {
   jvmToolchain(17)
 
@@ -80,6 +88,7 @@ kotlin {
       kotlin.srcDir(generateTestSettings)
       dependencies { implementation(libs.kotlin.test) }
     }
+    jvmTest { kotlin.srcDir(androidTlsForTests) }
   }
 }
 
@@ -112,5 +121,15 @@ providers.gradleProperty("iosSimulator").orNull?.let { simulator ->
 tasks.withType<Test>().configureEach {
   for (folder in listOf("sync", "shared/calendar", "shared/budget", "tests/vectors")) {
     inputs.dir(rootDir.resolve("../$folder").normalize()).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repo-$folder")
+  }
+}
+
+// -PsyncInteropHost=<path to SyncInteropHost.dll> runs LiveInteropTest against the PC's real listener in that host
+// (scripts/sync-interop.ps1 builds it). Without it the test does nothing, so the usual runs are unchanged.
+providers.gradleProperty("syncInteropHost").orNull?.let { host ->
+  tasks.named<Test>("jvmTest") {
+    systemProperty("waypoint.syncInteropHost", host)
+    // A live run checks the PC as it is now, so it never counts as up to date.
+    outputs.upToDateWhen { false }
   }
 }
