@@ -178,7 +178,8 @@ public sealed class ThemeTests : IDisposable
         Assert.Equal("#121212", ThemePalette.Surface);
         Assert.Equal("#1E1E1E", ThemePalette.SurfaceHover);
         Assert.Equal("#2A2A2A", ThemePalette.Rule);
-        Assert.Equal("#444444", ThemePalette.InputBorder);
+        Assert.Equal("#7A7A7A", ThemePalette.InputBorder);
+        Assert.True(ThemePalette.Contrast(ThemePalette.InputBorder, ThemePalette.Background) >= 3.0, "an unfocused field frame meets 3:1 against black");
         Assert.True(ThemePalette.Contrast(ThemePalette.InputBorder, ThemePalette.Surface) > ThemePalette.Contrast(ThemePalette.Rule, ThemePalette.Surface), "a field's frame stands out more than a rule");
     }
 
