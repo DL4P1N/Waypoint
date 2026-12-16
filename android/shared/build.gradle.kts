@@ -119,7 +119,7 @@ providers.gradleProperty("iosSimulator").orNull?.let { simulator ->
 
 // The vector files live at the repo root, outside android/, so a change to them reruns the tests.
 tasks.withType<Test>().configureEach {
-  for (folder in listOf("sync", "shared/calendar", "shared/budget", "tests/vectors")) {
+  for (folder in listOf("sync", "shared/calendar", "shared/budget", "shared/look", "tests/vectors")) {
     inputs.dir(rootDir.resolve("../$folder").normalize()).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repo-$folder")
   }
 }

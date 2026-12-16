@@ -1,6 +1,18 @@
 package io.github.dl4p1n.waypoint.ui.theme
 
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.dl4p1n.waypoint.look.Background
+import io.github.dl4p1n.waypoint.look.Backgrounds
+import io.github.dl4p1n.waypoint.ui.settings.LookStore
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -43,7 +55,7 @@ private fun waypointColorScheme(colors: WaypointColors) =
     surfaceContainer = colors.surface,
     surfaceContainerHigh = colors.surface,
     surfaceContainerHighest = colors.surfaceHover,
-    // The Undo bar is the surface with white words, as on the PC, not Material's light bar.
+    // The Undo bar is the surface with the page's words, as on the PC, not Material's inverted bar.
     inverseSurface = colors.surface,
     inverseOnSurface = colors.text,
     inversePrimary = colors.accent,
@@ -73,16 +85,46 @@ val WaypointShapes =
 val PressShape = RoundedCornerShape(4.dp)
 
 /**
- * Dark only, like the PC: there's no light theme and no wallpaper colours. [accent] is the PC's accent theme, picked
- * in Settings, Look; changing it recolours everything at once. Gray is the default.
+ * The look picked in Settings, Look: [background] sets every surface and words colour, and [accent] the accent and
+ * marks, in that background's own shade. Changing either recolours everything at once. Black and gray are the
+ * defaults. Every slot of Material's scheme is filled from the palette, so a light background needs no separate
+ * light scheme.
  */
 @Composable
-fun WaypointTheme(accent: AccentTheme = AccentTheme.Default, content: @Composable () -> Unit) {
-  val colors = remember(accent) { accent.colors() }
+fun WaypointTheme(
+  accent: AccentTheme = AccentTheme.Default,
+  background: Background = Backgrounds.Default,
+  content: @Composable () -> Unit,
+) {
+  val colors = remember(accent, background) { accent.colors(background) }
   val scheme = remember(colors) { waypointColorScheme(colors) }
   CompositionLocalProvider(LocalWaypointColors provides colors) {
     MaterialTheme(colorScheme = scheme, typography = Typography, shapes = WaypointShapes, content = content)
   }
+}
+
+/**
+ * The look saved in [look], kept live: picking another background or accent recolours this screen at once, and the
+ * activity's system bars and window follow the background (dark icons on Light and Sepia).
+ */
+@Composable
+fun WaypointTheme(look: LookStore, content: @Composable () -> Unit) {
+  val accent by look.accent.collectAsStateWithLifecycle()
+  val background by look.background.collectAsStateWithLifecycle()
+  val activity = LocalActivity.current as? ComponentActivity
+  LaunchedEffect(activity, background) { activity?.applyBackground(background) }
+  WaypointTheme(accent, background, content)
+}
+
+/**
+ * The system bars' icons and the window behind the app, for [background]: light icons on a dark page and dark ones on
+ * a light page, and the window the page's own colour so nothing flashes black before the first frame. Call it in
+ * onCreate before setContent with the saved background; [WaypointTheme] calls it again when the background changes.
+ */
+fun ComponentActivity.applyBackground(background: Background) {
+  val bars = if (background.dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+  enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+  window.setBackgroundDrawable(ColorDrawable(background.background.toInt()))
 }
 
 /** The theme's own tokens, beside Material's: `WaypointTheme.colors.urgent`, `.soon`, `.money` and so on. */

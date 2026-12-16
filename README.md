@@ -507,7 +507,7 @@ Earlier versions could run Waypoint on an always-on Linux server, with the PC as
 
 ## Phone apps
 
-Both phone apps keep everything on the phone in a local SQLite database, with no account and no AI. They have the same pages, a bottom bar (Home, To do, Week, Budget, and More), and the same black look. **More** opens a sheet with Waiting on, Bedtime, Lists, Notes, History, Settings, and Find. Both sync with the PC (see `docs/sync-design.md`). To pair, open **Pair a phone** on the PC and either scan its QR code or type its code on the phone. The phone then finds the PC on your Wi-Fi, and trusts only that PC's certificate. The code that's shared between them is in `android/shared`, and each phone app draws its own screens.
+Both phone apps keep everything on the phone in a local SQLite database, with no account and no AI. They have the same pages, a bottom bar (Home, To do, Week, Budget, and More), and the same look: five backgrounds (Black, Graphite, Midnight, Light and Sepia) and five accents, picked in Settings, Look. **More** opens a sheet with Waiting on, Bedtime, Lists, Notes, History, Settings, and Find. Both sync with the PC (see `docs/sync-design.md`). To pair, open **Pair a phone** on the PC and either scan its QR code or type its code on the phone. The phone then finds the PC on your Wi-Fi, and trusts only that PC's certificate. The code that's shared between them is in `android/shared`, and each phone app draws its own screens.
 
 ### Android
 
@@ -525,6 +525,12 @@ Home, To do, Week and Budget, from the emulator with the debug build's made-up d
 | Home | To do | Week | Budget |
 | --- | --- | --- | --- |
 | <img src="docs/images/android-home.png" width="200" alt="Home"> | <img src="docs/images/android-todo.png" width="200" alt="To do"> | <img src="docs/images/android-week.png" width="200" alt="Week"> | <img src="docs/images/android-budget.png" width="200" alt="Budget"> |
+
+Home on the Light and Sepia backgrounds, picked in Settings, Look (Black, Graphite and Midnight are the others):
+
+| Light | Sepia |
+| --- | --- |
+| <img src="docs/images/android-home-light.png" width="200" alt="Home on Light"> | <img src="docs/images/android-home-sepia.png" width="200" alt="Home on Sepia"> |
 
 Build it with Android Studio's JDK (the system Java may be too new):
 

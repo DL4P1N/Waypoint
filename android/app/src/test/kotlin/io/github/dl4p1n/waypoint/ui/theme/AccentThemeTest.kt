@@ -2,7 +2,9 @@ package io.github.dl4p1n.waypoint.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import io.github.dl4p1n.waypoint.look.Backgrounds
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** The accent themes are the PC's (ThemePalette.cs, Themes.All), with gray, the default, unchanged. */
@@ -44,6 +46,34 @@ class AccentThemeTest {
     assertEquals(WaypointPalette.Background, amber.background)
     assertEquals(WaypointPalette.Text, amber.text)
     assertEquals(WaypointPalette.OnAccent, amber.onAccent)
+  }
+
+  @Test
+  fun a_background_sets_every_surface_and_its_own_accent_shade() {
+    val sepia = AccentTheme.Teal.colors(Backgrounds.Sepia)
+    assertEquals("#F5EEDC", hex(sepia.background))
+    assertEquals("#EDE3CC", hex(sepia.surface))
+    assertEquals("#2B2118", hex(sepia.text))
+    assertEquals("#0F6B61", hex(sepia.accent))
+    assertEquals("#0F6B61", hex(sepia.school))
+    assertEquals("#FFFFFF", hex(sepia.onAccent))
+    assertEquals("#A8231B", hex(sepia.urgent))
+    assertEquals("#2B2118", hex(sepia.soon))
+    assertEquals("#8C7A62", hex(sepia.inputBorder))
+    assertFalse(sepia.dark)
+    val light = AccentTheme.Mono.colors(Backgrounds.Light)
+    assertEquals("#111111", hex(light.accent))
+    assertEquals("#111111", hex(light.urgent))
+    assertEquals("#4A4A4A", hex(light.money))
+  }
+
+  @Test
+  fun words_on_the_accent_stay_readable_on_every_background() {
+    for (page in Backgrounds.all) for (theme in AccentTheme.entries) {
+      val colors = theme.colors(page)
+      val ratio = contrast(colors.onAccent, colors.accent)
+      assert(ratio >= 4.5) { "${page.name} ${theme.key}: $ratio" }
+    }
   }
 
   @Test

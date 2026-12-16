@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +36,7 @@ import io.github.dl4p1n.waypoint.ui.feedback.FeedbackLine
 import io.github.dl4p1n.waypoint.ui.session.SessionActivity
 import io.github.dl4p1n.waypoint.ui.waiting.copyFollowUp
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.ui.theme.applyBackground
 import kotlinx.coroutines.launch
 
 /**
@@ -52,14 +52,14 @@ class ReminderCardActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    enableEdgeToEdge()
+    applyBackground(WaypointApp.of(this).look.background.value)
     card = CardIntents.read(intent)
     pressed = pressedIn(intent).takeIf { savedInstanceState == null }
     if (card == null) {
       finish()
       return
     }
-    setContent { WaypointTheme { card?.let { ReminderCardRoute(it, pressed, onClosed = ::finish) } } }
+    setContent { WaypointTheme(WaypointApp.of(this).look) { card?.let { ReminderCardRoute(it, pressed, onClosed = ::finish) } } }
   }
 
   override fun onNewIntent(intent: Intent) {

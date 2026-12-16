@@ -58,7 +58,7 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointColors
 import kotlinx.coroutines.flow.first
 
 /**
- * To do's Up next on the home screen, built with Jetpack Glance in the app's dark look and its accent. Each box
+ * To do's Up next on the home screen, built with Jetpack Glance in the app's look: its background and accent. Each box
  * finishes its item (or puts it back) the same way the box on To do does, so the change shows in the app and syncs
  * like any other. Tapping anywhere else opens To do, and + opens its capture box.
  */
@@ -69,7 +69,7 @@ class UpNextWidget : GlanceAppWidget() {
     val app = WaypointApp.of(context)
     val now = app.repository.now()
     val lines = WidgetRows.lines(app.repository.observeList().first(), now.toLocalDate(), app.settings.hideDone)
-    val colors = app.look.accent.value.colors()
+    val colors = app.look.accent.value.colors(app.look.background.value)
     provideContent { UpNext(lines, colors) }
   }
 

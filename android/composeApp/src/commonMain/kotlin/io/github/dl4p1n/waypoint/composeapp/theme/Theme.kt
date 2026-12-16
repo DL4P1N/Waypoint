@@ -1,6 +1,13 @@
 package io.github.dl4p1n.waypoint.composeapp.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import io.github.dl4p1n.waypoint.look.Accent
+import io.github.dl4p1n.waypoint.look.Backgrounds
+import io.github.dl4p1n.waypoint.look.Look
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -20,36 +27,70 @@ import io.github.dl4p1n.waypoint.composeapp.resources.selawik_semibold
 import io.github.dl4p1n.waypoint.composeapp.resources.selawik_semilight
 
 /**
- * The iPhone's colours: the Android app's WaypointPalette, value for value. Keep the two in step:
- * android/app/src/main/kotlin/io/github/dl4p1n/waypoint/ui/theme/WaypointColors.kt.
+ * The iPhone's colours, by what they mean: the Android app's WaypointColors, value for value, both made from the
+ * shared palette (android/shared, look/Look.kt, checked against shared/look/themes.json). The defaults are the black
+ * page with the gray accent; [of] gives any background and accent picked in Settings, Look.
  *
- * A black page with flat [surface] panels on it (lists, fields, sheets, menus, the Undo bar), split and framed by
- * 1 dp [rule] lines. Text is white, [secondaryText] for headings and detail lines, and [quiet] for the least
- * important words, done rows and the done box's frame. A row's 3 dp bar is [urgent] (due today or overdue) or
- * [soon] (white, an exam coming up); other rows have none. Fields have a 1 dp [inputBorder], and anything focused
+ * A [background] page with flat [surface] panels on it (lists, fields, sheets, menus, the Undo bar), split and framed
+ * by 1 dp [rule] lines. Words are [text], [secondaryText] for headings and detail lines, and [quiet] for the least
+ * important words, done rows and the done box's frame. A row's 3 dp bar is [urgent] (due today or overdue) or [soon]
+ * (the words colour, an exam coming up); other rows have none. Fields have a 1 dp [inputBorder], and anything focused
  * gets a 2 dp [focus] outline.
  */
 @Immutable
 data class WaypointColors(
-  val background: Color = Color(0xFF000000),
-  val surface: Color = Color(0xFF121212),
-  val surfaceHover: Color = Color(0xFF1E1E1E),
-  val rule: Color = Color(0xFF2A2A2A),
-  val inputBorder: Color = Color(0xFF7A7A7A),
-  val text: Color = Color(0xFFFFFFFF),
-  val secondaryText: Color = Color(0xFFB8B8B8),
-  val accent: Color = Color(0xFFD0D0D0),
-  val onAccent: Color = Color(0xFF000000),
-  val urgent: Color = Color(0xFFFF7A70),
-  val soon: Color = Color(0xFFFFFFFF),
-  val school: Color = Color(0xFFD0D0D0),
-  val money: Color = Color(0xFF6FD08C),
-  val quiet: Color = Color(0xFF9A9A9A),
-  val finished: Color = Color(0xFF9A9A9A),
-  val boxFrame: Color = Color(0xFF9A9A9A),
-  val focus: Color = Color(0xFFFFFFFF),
-  val scrim: Color = Color(0x99000000),
-)
+  val background: Color = Color(Black.background),
+  val surface: Color = Color(Black.surface),
+  val surfaceHover: Color = Color(Black.surfaceHover),
+  val rule: Color = Color(Black.rule),
+  val inputBorder: Color = Color(Black.inputBorder),
+  val text: Color = Color(Black.primaryText),
+  val secondaryText: Color = Color(Black.secondaryText),
+  val accent: Color = Color(Black.accent(Accent.Gray)),
+  val onAccent: Color = Color(Black.onAccent),
+  val urgent: Color = Color(Black.urgent),
+  val soon: Color = Color(Black.soon),
+  val school: Color = Color(Black.accent(Accent.Gray)),
+  val money: Color = Color(Black.money),
+  val quiet: Color = Color(Black.quietText),
+  val finished: Color = Color(Black.quietText),
+  val boxFrame: Color = Color(Black.quietText),
+  val focus: Color = Color(Black.focusOutline),
+  val scrim: Color = Color(Black.scrim),
+  /** A dark page, so the status bar gets light words. */
+  val dark: Boolean = Black.dark,
+) {
+  companion object {
+    /** Every colour of [look]: its background's surfaces and words, with its accent and marks. */
+    fun of(look: Look): WaypointColors {
+      val bg = look.background
+      val accent = Color(look.accentColor)
+      return WaypointColors(
+        background = Color(bg.background),
+        surface = Color(bg.surface),
+        surfaceHover = Color(bg.surfaceHover),
+        rule = Color(bg.rule),
+        inputBorder = Color(bg.inputBorder),
+        text = Color(bg.primaryText),
+        secondaryText = Color(bg.secondaryText),
+        accent = accent,
+        onAccent = Color(bg.onAccent),
+        urgent = Color(look.urgent),
+        soon = Color(look.soon),
+        school = accent,
+        money = Color(look.money),
+        quiet = Color(bg.quietText),
+        finished = Color(bg.quietText),
+        boxFrame = Color(bg.quietText),
+        focus = Color(bg.focusOutline),
+        scrim = Color(bg.scrim),
+        dark = bg.dark,
+      )
+    }
+  }
+}
+
+private val Black = Backgrounds.Black
 
 /**
  * The Android app's type sizes (its Typography, the PC's sizes made phone sized). Every style is set in Selawik, as on
@@ -116,10 +157,16 @@ private fun style(size: TextUnit, line: TextUnit, weight: FontWeight = FontWeigh
 private val LocalWaypointColors = staticCompositionLocalOf { WaypointColors() }
 private val LocalWaypointType = staticCompositionLocalOf { WaypointType() }
 
-/** Dark only, like the PC and the Android app. */
+/**
+ * The look picked in Settings, Look ([look]'s background and accent), or the black page with gray when there's none.
+ * Picking another recolours everything at once.
+ */
 @Composable
-fun WaypointTheme(content: @Composable () -> Unit) {
-  CompositionLocalProvider(LocalWaypointColors provides WaypointColors(), LocalWaypointType provides WaypointType().inFont(selawik()), content = content)
+fun WaypointTheme(look: LookChoice? = null, content: @Composable () -> Unit) {
+  val background by (look?.background ?: remember { MutableStateFlow(Backgrounds.Default) }).collectAsState()
+  val accent by (look?.accent ?: remember { MutableStateFlow(Accent.Default) }).collectAsState()
+  val colors = remember(background, accent) { WaypointColors.of(Look(background, accent)) }
+  CompositionLocalProvider(LocalWaypointColors provides colors, LocalWaypointType provides WaypointType().inFont(selawik()), content = content)
 }
 
 /** `WaypointTheme.colors.urgent`, `WaypointTheme.type.bodyLarge`, as on Android. */

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -48,6 +47,7 @@ import io.github.dl4p1n.waypoint.core.session.SpotForm
 import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.ui.theme.applyBackground
 import io.github.dl4p1n.waypoint.ui.todo.UiMessage
 import kotlinx.coroutines.launch
 
@@ -200,10 +200,10 @@ fun SaveSpotDialog(project: String?, save: suspend (SpotForm) -> String?, onDism
 class SaveSpotActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    enableEdgeToEdge()
+    applyBackground(WaypointApp.of(this).look.background.value)
     val app = WaypointApp.of(this)
     setContent {
-      WaypointTheme {
+      WaypointTheme(app.look) {
         Column(Modifier.fillMaxSize().background(WaypointTheme.colors.background).safeDrawingPadding().imePadding()) {
           var project by remember { mutableStateOf<String?>(null) }
           var ready by remember { mutableStateOf(false) }

@@ -123,7 +123,7 @@ fun WaypointApp(
   corrections: SeriesCorrections? = null,
   commitments: ((LocalDate) -> Flow<Commitments>)? = null,
 ) {
-  WaypointTheme {
+  WaypointTheme(settings.look) {
     var page by remember { mutableStateOf(startPage) }
     var moreOpen by remember { mutableStateOf(startWithMore) }
     var openListId by remember { mutableStateOf<Long?>(null) }
