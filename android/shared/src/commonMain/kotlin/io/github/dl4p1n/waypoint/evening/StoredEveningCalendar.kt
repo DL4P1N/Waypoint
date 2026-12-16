@@ -25,15 +25,21 @@ import kotlinx.datetime.toLocalDateTime
  */
 class StoredEveningCalendar(private val db: WaypointDatabase, private val courseCode: Regex = Regex(COURSE_CODE)) : EveningCalendar {
   override suspend fun firstMorning(day: LocalDate, zone: TimeZone): MorningCommitment? =
-    commitments(day, zone).firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it.start, it.title, it.travelMinutes, zone) }
+    commitments(day, day, zone).firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it.start, it.title, it.travelMinutes, zone) }
+
+  override suspend fun firstMornings(days: List<LocalDate>, zone: TimeZone): Map<LocalDate, MorningCommitment?> {
+    if (days.isEmpty()) return emptyMap()
+    val commitments = commitments(days.min(), days.max(), zone)
+    return days.associateWith { day -> commitments.firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it.start, it.title, it.travelMinutes, zone) } }
+  }
 
   override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
-    commitments(day, zone).on(day).filter { it.type == EventType.Class }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time) }
+    commitments(day, day, zone).on(day).filter { it.type == EventType.Class }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time) }
 
-  private suspend fun commitments(day: LocalDate, zone: TimeZone): Commitments {
+  private suspend fun commitments(first: LocalDate, last: LocalDate, zone: TimeZone): Commitments {
     val entries = db.regularSchedule().active().mapNotNull { it.toEntry() }
     val calendars = db.calendars().active().map { it.toInfo() }.associateBy { it.id }
-    val occurrences = db.calendars().occurrencesBetween(day.minusDays(1).toString(), day.plusDays(1).toString()).map { it.toStored() }
+    val occurrences = db.calendars().occurrencesBetween(first.minusDays(1).toString(), last.plusDays(1).toString()).map { it.toStored() }
     return Commitments(entries, occurrences.mapNotNull { it.toCommitment(calendars[it.calendarId]) }, zone, courseCode)
   }
 
