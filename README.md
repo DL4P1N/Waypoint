@@ -7,7 +7,8 @@ A personal daily assistant for Windows. It sits in the system tray, keeps everyt
 - **Shift work and sleep**, for anyone with set hours: work shifts, commute or work-from-home settings, and gentle bedtime reminders before early mornings
 - **Budget**: budgets, a pay calendar, paycheck estimates from hourly shifts, "can I afford this?", a wait list, card balances, and a savings goal
 - **Phone**: alerts, capture, and slash commands through a private Discord server
-- **Phone app**: an Android app that syncs straight with the PC over your Wi-Fi, with no server or account
+- **Home** first, in the pure-black look (see `docs/look.md`), with short calm animations that follow Windows' Animation effects
+- **Phone apps**: an Android app and an iPhone app, each with every page, that sync straight with the PC over your Wi-Fi, with no server or account
 
 ## Contents
 
@@ -20,7 +21,7 @@ A personal daily assistant for Windows. It sits in the system tray, keeps everyt
 - [Discord](#discord)
 - [Settings, data, and backups](#settings-data-and-backups)
 - [Server mode (retired)](#server-mode-retired)
-- [Android app](#android-app)
+- [Phone apps](#phone-apps)
 - [Project layout](#project-layout)
 
 ## Install
@@ -49,7 +50,7 @@ An update can't leave a half-copied install behind:
 
 To try the installer itself, give it a folder of its own with `-InstallRoot <folder>`: a new or empty one, or one it installed into before, since it won't use a folder with other things in it. It then leaves the shortcut and sign-in entry alone and starts that copy as a trial run (`WAYPOINT_TRIAL=1`) on its own data folder (`-DataDir`, or `data` inside that folder), so it never opens your data or meets the installed copy. `-RunKey <registry key>` keeps that trial's sign-in entry in a key of its own, for trying that part. `-PublishedFolder <folder>` installs an already-built folder instead of building, and `-StartCheckSeconds` changes how long a new version has to stay running.
 
-Left-click the tray icon, or choose **Open Waypoint**, to open the window. A fresh copy shows a **Getting set up** card on To do with four steps: add a first task, add work hours, say how you're paid, and connect Discord. Each line opens the right place and goes away once it's done. **Hide this** puts the card away for good.
+Left-click the tray icon, or choose **Open Waypoint**, to open the window on Home. A fresh copy shows a **Getting set up** card on To do with four steps: add a first task, add work hours, say how you're paid, and connect Discord. Each line opens the right place and goes away once it's done. **Hide this** puts the card away for good.
 
 ## Ask
 
@@ -167,12 +168,12 @@ A short briefing arrives each morning at 7:30, and a summary of the week ahead o
 
 ## Notes, lists, and Find anywhere
 
-The side menu has To do, Notes, Budget, History, and Settings. Your lists are on the Notes page, in its column below the folders. Each page has a column with search and a **+** button for adding things without Ask.
+The side list has Home (the page that opens first), To do, Notes, Budget, History, and Settings, each with a line icon, then Find. To do holds tasks only. Your lists are on the Notes page, in its column below the folders. Each page has a column with search and a **+** button for adding things without Ask.
 
 | Shortcut | Does |
 | --- | --- |
 | Ctrl+1 to Ctrl+6 | Switch page: Home, To do, Notes, Budget, History, Settings |
-| Ctrl+F | Search this page |
+| Ctrl+F | Search this page. On Home, which has no search of its own, it opens Find. |
 | Ctrl+N | Add the page's usual kind straight away: a task on To do (a waiting-on item while **Waiting on** is open), an expense on Budget, a note on Notes. **+** still lists every kind. |
 | Ctrl+K | Find anywhere (in a note, Ctrl+K is the link box) |
 | Ctrl+E | Show a note's Markdown text, or the formatted note again |
@@ -490,14 +491,19 @@ Data lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a d
 | `WAYPOINT_DATA_DIR` | Use a different data folder. A copy with its own folder runs beside the installed one. |
 | `WAYPOINT_TRIAL=1` | With its own data folder, a rehearsal: notes stay in that folder, the start-with-Windows entry is left alone, and no reminders, alerts, Discord, email, calendar, bank sync, or record offers start. Settings says "Trial run: alerts and connections are off." |
 | `WAYPOINT_TRIAL_ALERTS=1` | In a trial run, turns reminders and alerts back on, and nothing else |
+| `WAYPOINT_REDUCE_MOTION=1` | Turns off Waypoint's animations, as Windows' Animation effects being off does |
 
 ## Server mode (retired)
 
 Earlier versions could run Waypoint on an always-on Linux server, with the PC as a client of it. That has been retired: Waypoint keeps its data on the PC, and the phone syncs with the PC directly (see `docs/sync-design.md`). A PC whose `settings.json` still says `"mode": "Server"` starts on its own database and says once: "Server mode has been retired; Waypoint now keeps your data on this PC. Pair your phone from Settings to sync." The old `"server"` part of `settings.json` is otherwise ignored, and nothing in the data folder is deleted. Files left from server mode, such as `server.token`, `server-reads.json`, `server-queue.json` and `server-notes.json`, can be deleted by hand once anything still wanted from them has been copied out.
 
-## Android app
+## Phone apps
 
-`android/` holds a native Android app for To do and reminders that works entirely on the phone: no account, no server, no internet permission, and no AI. Everything is kept in a local SQLite database.
+Both phone apps keep everything on the phone in a local SQLite database, with no account and no AI. They have the same pages, a bottom bar (Home, To do, Week, Budget, and More), and the same black look. **More** opens a sheet with Waiting on, Bedtime, Lists, Notes, History, Settings, and Find. Both sync with the PC (see `docs/sync-design.md`). To pair, open **Pair a phone** on the PC and either scan its QR code or type its code on the phone. The phone then finds the PC on your Wi-Fi, and trusts only that PC's certificate. The code that's shared between them is in `android/shared`, and each phone app draws its own screens.
+
+### Android
+
+`android/app` is the native Android app. It runs on the shared Kotlin module `android/shared` for To do, lists, notes, Waiting on, History, Find, Week and filters, bedtime, Budget, and sync. What's Android-only stays in `android/app`: the screens, alarms and notifications, the Up next widget, the Quick Settings tile and share target, and backups. Its only network use is sync with the PC you paired and the calendar links you give it.
 
 - **To do**, grouped as on the PC: No date, Overdue, Today, Tomorrow, then weekdays and dates. The big checkbox finishes an item, and done items stay crossed out until Hide done hides them.
 - **Quick capture** at the bottom reads the day, time and repeat on the phone: "call mom at 4", "tomorrow 3pm", "11/14", "2026-11-14", "every monday", "daily at 8", "1st of each month", "in 20 minutes", and "keep reminding me".
@@ -513,6 +519,21 @@ JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew assembleDebug 
 JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew connectedDebugAndroidTest   # with a device or emulator running
 ```
 
+`android/CONTRIBUTING-android.md` says what lives where and how to run each set of tests.
+
+### iPhone
+
+`android/composeApp` and `android/iosApp` are the iPhone app. It has every page, local notifications for reminders, calendar events and bedtime (iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens), sync with the PC (found with Bonjour, with the PC's certificate pinned), and VoiceOver, larger text and Reduce Motion support. `docs/ios.md` has the details and the few things still missing.
+
+Apple's tools only run on a Mac, so GitHub Actions builds it, unsigned. To get it:
+
+1. On GitHub, open the repo's **Actions** tab and choose the **iOS** workflow.
+2. Open the newest run with a green tick, or start one with **Run workflow**.
+3. Under **Artifacts**, download **Waypoint-ipa** (a zip that holds `Waypoint.ipa`). **iphone-screenshots** has pictures of the pages from the simulator run.
+4. Install `Waypoint.ipa` on the iPhone with [SideStore](https://sidestore.io), which signs it with your own free Apple ID. `docs/ios.md` has the one-time setup from Windows.
+
+Free Apple IDs sign for 7 days, and SideStore refreshes the app before then. Artifacts are deleted after 30 days.
+
 ## Project layout
 
 | Path | What's there |
@@ -521,7 +542,7 @@ JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew connectedDebug
 | `src/Waypoint.App` | WPF tray app and windows |
 | `tests/Waypoint.Core.Tests` | Core library tests |
 | `tests/Waypoint.App.Tests` | In-process WPF tests, with no real input |
-| `android` | The Android app for To do and reminders, with its own tests |
+| `android` | The phone apps: `app` (Android), `shared` (code both phones use), `composeApp` and `iosApp` (iPhone), with their tests |
 | `assets/icon` | `waypoint.svg`, the one source for the PC and Android icons. `dotnet run --project tools/IconGen` makes them from it |
 | `tools/IconGen` | Draws the icon PNG and ICO files and writes the Android icon drawables from the SVG |
 

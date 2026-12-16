@@ -6,9 +6,30 @@ look: solid dark, square corners, thin 1 dp rules, white words, colour only for 
 Build and test from `android/`:
 
 ```
-./gradlew assembleDebug testDebugUnitTest      # build, and the JVM tests
+./gradlew assembleDebug testDebugUnitTest      # build, and the JVM tests (app and shared)
+./gradlew :shared:jvmTest                      # the shared module's tests on a plain JVM, with a bundled SQLite
 ./gradlew connectedDebugAndroidTest            # Room, migration and Compose tests on a device
 ```
+
+## Modules and what lives where
+
+| Module | What's in it |
+|---|---|
+| `shared/` | Kotlin Multiplatform (Android, iPhone, JVM), no Compose and no Android classes. The database (`data/`: entities, DAOs, `WaypointDatabase`, sync triggers), and the logic for To do, filters, Week and the calendar, Waiting on, History, Find, Lists, Notes, the evening and Bedtime, Home, Budget, notification plans and the sync engine (`sync/`) |
+| `app/` | The Android app: Jetpack Compose screens (`ui/`), navigation, alarms and notifications, the widget, the Quick Settings tile and share target, backups, the database's Android side (opening the file, migrations, repositories, mappers to java.time models), and Android's sync pieces (keystore, NSD, pinned TLS, WorkManager) |
+| `composeApp/` and `iosApp/` | The iPhone: Compose Multiplatform screens, and the SwiftUI shell Xcode builds. See `docs/ios.md` |
+
+Put new logic in `shared/` when both phones need it, and keep it free of java.time and Android classes. Put it in
+`app/` when it needs Android.
+
+Tests follow the same split:
+
+- `shared/src/commonTest` runs on the JVM (`:shared:jvmTest`), on Android's JVM host (it runs as part of
+  `testDebugUnitTest`) and on an iPhone simulator in CI. `androidHostTest`, `jvmTest` and `iosTest` hold what only
+  one of them can run. These tests read the same vector files the PC reads (`sync/`, `shared/`, `tests/vectors/`).
+- `app/src/test` holds JVM tests for the Android app's own logic. `app/src/testShared` holds helpers they share.
+- `app/src/androidTest` holds instrumented tests (Room, migrations, Compose) for a device or emulator.
+- The iPhone's tests run on GitHub Actions (`.github/workflows/ios.yml`), since Apple's tools need a Mac.
 
 ## Pages and navigation
 
@@ -144,7 +165,7 @@ new entity keeps to strings and numbers, and its mapper goes in the app. Every D
 
 ### Sync-ready rules (every table of the user's data)
 
-The app will sync with the PC later, as an option. Nothing syncs now, but every table is ready:
+The app syncs with the PC as an option, so every table is ready for it:
 
 1. **uid.** Each row has `uid TEXT NOT NULL`, a random UUID made when the row is made and never changed, with a
    unique index. Leave it `""` in Kotlin: the database makes one on insert and keeps it on every update. If you need
