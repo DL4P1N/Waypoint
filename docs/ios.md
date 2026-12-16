@@ -91,6 +91,14 @@ Bedtime is gentle, as on Android and the PC: it only ever sends notifications, o
 - **Buttons**, with Android's words: Done and Not now on a reminder (Got it and Not now on an exam's or event's; a dose gets none, as Took it is Android-only), and on a bedtime stage "Done: <step>" for a wind-down step, Not now on the bedtime stage itself, and Skip tonight on every one. Done is To do's Done (History, and a repeating item moves on); Not now brings the reminder back in 15 minutes, or after the item's own repeat. They run in the background, without opening the app. A tap opens the page it's about: To do for a reminder, Bedtime for a stage, Home for a summary. A notification that comes while the app is open shows as a banner.
 - **Not sent twice**: a bedtime stage or summary that went out (still in the phone's list, or past its time and no longer waiting) is marked sent on the phone, as Android's are, so opening the app doesn't send it again.
 
+## Accessibility on the iPhone
+
+- **VoiceOver** reads what the Android app's TalkBack reads, in the same words. Every button that's only a mark has a name (the bottom bar's pages, with "Budget, a payment to sort out" while the red dot shows; More's rows and Find; + , ⋯ and ←, named for what they do or where they go back to). Tick boxes, switches and choices say what they are and whether they're on. A row that opens something is one button that reads its title, detail and when together. Page titles, group headings and a sheet's or form's title are headings, so the rotor can jump between them. The Undo bar is read out when it shows. A tap on the dimmed area behind a sheet is a "Close" button.
+- **Red and white bars** aren't read on their own; a row's box says what its bar means with the rest of the row ("Essay, Mon, Dec 7, Overdue"; "Due today"; "Exam in the next 3 days").
+- **Larger text**: all text is in sp, so the phone's text size scales it. The figures strip and the bottom bar's labels wrap onto another line instead of being cut off.
+- **Touch targets** are 44 pt or more, small outlined buttons too (drawn 36 pt high in a 44 pt target). Text is never dimmer than the quiet grey (#9A9A9A on black).
+- **Not yet**: Week's grid cards and "+N" chips and a note's checklist boxes are smaller than 44 pt (as on Android), and dragging to reorder Lists has no VoiceOver action yet.
+
 ### How the code is split
 
 - `android/shared/` (`io.github.dl4p1n.waypoint.todo`) has To do's logic with no UI in it, on the shared database rows and kotlinx-datetime: `TodoRows` (order, day groups, detail line, marks, Hide done), `TodoStore` (add, Done, reopen, rename, delete and its undo, each one transaction, writing what the Android app's TodoRepository writes, History rows and reminders included), and `TodoModel` (the screen's state and actions, with the Undo bar). Its tests (`TodoRowsTest`, `TodoStoreTest`) run on the JVM and the iPhone simulator.

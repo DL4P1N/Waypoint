@@ -80,4 +80,19 @@ class TodoRowsTest {
     assertTrue(TodoRows.canFinishHere(item(7, "Repeats").copy(recurrence = "Week/1/")))
     assertFalse(TodoRows.canFinishHere(item(8, "Dose").copy(recurrence = "Day/1/", dose = true)))
   }
+
+  @Test
+  fun rowsAreReadAsOneWithTheirBarSaid() {
+    assertEquals("Overdue", TodoRows.markMeaning(TodoMark.Overdue))
+    assertEquals("Due today", TodoRows.markMeaning(TodoMark.Urgent))
+    assertEquals("Exam in the next 3 days", TodoRows.markMeaning(TodoMark.Soon))
+    assertNull(TodoRows.markMeaning(TodoMark.School))
+    assertNull(TodoRows.markMeaning(TodoMark.Personal))
+    assertEquals(
+      "Study group, Event, 2:30 PM to 4:00 PM, Weekly, Due today",
+      TodoRows.spokenName("Study group", "Event  ·  2:30 PM to 4:00 PM  ·  Weekly", null, TodoMark.Urgent),
+    )
+    assertEquals("Essay, Mon, Dec 7, Overdue", TodoRows.spokenName("Essay", "", "Mon, Dec 7", TodoMark.Overdue))
+    assertEquals("Plain", TodoRows.spokenName("Plain", null, " ", TodoMark.Personal))
+  }
 }

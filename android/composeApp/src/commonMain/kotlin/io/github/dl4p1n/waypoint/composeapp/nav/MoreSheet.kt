@@ -2,7 +2,6 @@ package io.github.dl4p1n.waypoint.composeapp.nav
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -29,6 +27,7 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.ui.NavIcon
 import io.github.dl4p1n.waypoint.composeapp.ui.Rule
 import io.github.dl4p1n.waypoint.composeapp.ui.WaypointIcons
+import io.github.dl4p1n.waypoint.composeapp.ui.blockTaps
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
 
@@ -48,8 +47,8 @@ fun MoreSheet(current: Page, counts: Map<Page, String>, onPick: (Page) -> Unit, 
     modifier
       .fillMaxWidth()
       .background(colors.background)
-      // A tap between rows stays in the sheet instead of closing it.
-      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
+      // A tap between rows stays in the sheet instead of closing it, without making the sheet one VoiceOver button.
+      .blockTaps(),
   ) {
     Rule()
     Row(Modifier.fillMaxWidth().padding(start = SheetMargin, end = SheetMargin - 11.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
