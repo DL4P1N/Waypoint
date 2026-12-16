@@ -204,14 +204,16 @@ jobs:
           # screenshot.
           shoot() {
             local name="$1"; shift
-            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
             sleep 15
             # Into a file first: grep -q stopping early would fail the pipe under pipefail.
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
               echo "::error::Waypoint isn't running after launching with: $*"
+              bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name" stopped
               exit 1
             fi
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name"
             xcrun simctl io booted screenshot "screenshots/$name.png"
             xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
             sleep 2
@@ -242,13 +244,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p screenshots
-          xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" -waypointPage Todo -waypointAdd "$DATED"
+          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointPage Todo -waypointAdd "$DATED"
           sleep 15
           xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
           if ! grep -q "$BUNDLE_ID" running.txt; then
             echo "::error::Waypoint isn't running after launching with: -waypointPage Todo -waypointAdd $DATED"
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" 2b-todo-dated stopped
             exit 1
           fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" 2b-todo-dated
           xcrun simctl io booted screenshot "screenshots/2b-todo-after-adding-a-dated-line.png"
           xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
 
@@ -277,13 +281,15 @@ jobs:
           mkdir -p screenshots
           shoot_lists() {
             local name="$1"; shift
-            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
               echo "::error::Waypoint isn't running after launching with: $*"
+              bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name" stopped
               exit 1
             fi
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name"
             xcrun simctl io booted screenshot "screenshots/$name.png"
             xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
             sleep 2
@@ -315,13 +321,15 @@ jobs:
           mkdir -p screenshots
           shoot_notes() {
             local name="$1"; shift
-            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
               echo "::error::Waypoint isn't running after launching with: $*"
+              bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name" stopped
               exit 1
             fi
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name"
             xcrun simctl io booted screenshot "screenshots/$name.png"
             xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
             sleep 2
@@ -353,13 +361,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p screenshots
-          xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" -waypointWeekDemo -waypointPage Week
+          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointWeekDemo -waypointPage Week
           sleep 15
           xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
           if ! grep -q "$BUNDLE_ID" running.txt; then
             echo "::error::Waypoint isn't running after launching with: -waypointWeekDemo -waypointPage Week"
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" week-1 stopped
             exit 1
           fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" week-1
           xcrun simctl io booted screenshot "screenshots/week-1-this-week.png"
           xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
           sleep 2
@@ -388,13 +398,15 @@ jobs:
           mkdir -p screenshots
           shoot_budget() {
             local name="$1"; shift
-            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
               echo "::error::Waypoint isn't running after launching with: $*"
+              bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name" stopped
               exit 1
             fi
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name"
             xcrun simctl io booted screenshot "screenshots/$name.png"
             xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
             sleep 2
@@ -468,13 +480,15 @@ jobs:
           mkdir -p screenshots
           shoot_more() {
             local name="$1"; shift
-            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
               echo "::error::Waypoint isn't running after launching with: $*"
+              bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name" stopped
               exit 1
             fi
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name"
             xcrun simctl io booted screenshot "screenshots/$name.png"
             xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
             sleep 2
@@ -513,13 +527,15 @@ jobs:
           xcrun simctl privacy "$SIMULATOR" grant notifications "$BUNDLE_ID" 2>&1 || echo "simctl couldn't allow notifications; the report still says what was planned."
           shoot_bedtime() {
             local name="$1"; shift
-            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
               echo "::error::Waypoint isn't running after launching with: $*"
+              bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name" stopped
               exit 1
             fi
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name"
             xcrun simctl io booted screenshot "screenshots/$name.png"
             xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
             sleep 2
@@ -576,13 +592,15 @@ jobs:
           mkdir -p screenshots
           shoot_settings() {
             local name="$1"; shift
-            xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" "$@"
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
               echo "::error::Waypoint isn't running after launching with: $*"
+              bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name" stopped
               exit 1
             fi
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name"
             xcrun simctl io booted screenshot "screenshots/$name.png"
             xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
             sleep 2
@@ -616,7 +634,14 @@ jobs:
         run: |
           mkdir -p screenshots
           xcrun simctl spawn "${SIMULATOR:-booted}" log show --last 10m --style compact --predicate 'process == "Waypoint"' > screenshots/app-log.txt 2>&1 || true
-          cp ~/Library/Logs/DiagnosticReports/Waypoint* screenshots/ 2>/dev/null || true
+          # Crash reports from this run (the simulator's apps write theirs on the Mac), and any failure the app wrote down.
+          find ~/Library/Logs/DiagnosticReports -name 'Waypoint*' -mmin -120 -exec cp {} screenshots/ \; 2>/dev/null || true
+          DATA="$(xcrun simctl get_app_container "${SIMULATOR:-booted}" io.github.dl4p1n.waypoint data 2>/dev/null || true)"
+          if [ -n "$DATA" ] && [ -s "$DATA/Documents/crash.txt" ]; then
+            cat "$DATA/Documents/crash.txt"
+            cp "$DATA/Documents/crash.txt" screenshots/crash.txt
+          fi
+          cp app-stderr.txt screenshots/ 2>/dev/null || true
           cp items.txt screenshots/ 2>/dev/null || true
 
       - name: Keep the screenshots
