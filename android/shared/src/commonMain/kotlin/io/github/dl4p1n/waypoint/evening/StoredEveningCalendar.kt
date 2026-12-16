@@ -36,7 +36,8 @@ class StoredEveningCalendar(private val db: WaypointDatabase, private val course
   override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
     commitments(day, day, zone).on(day).filter { it.type == EventType.Class }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time) }
 
-  private suspend fun commitments(first: LocalDate, last: LocalDate, zone: TimeZone): Commitments {
+  /** The regular schedule and the stored occurrences from [first] to [last], a day either side, joined. Time to leave reads it too. */
+  suspend fun commitments(first: LocalDate, last: LocalDate, zone: TimeZone): Commitments {
     val entries = db.regularSchedule().active().mapNotNull { it.toEntry() }
     val calendars = db.calendars().active().map { it.toInfo() }.associateBy { it.id }
     val occurrences = db.calendars().occurrencesBetween(first.minusDays(1).toString(), last.plusDays(1).toString()).map { it.toStored() }

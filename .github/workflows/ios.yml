@@ -654,6 +654,44 @@ jobs:
           fi
       # --- Settings screenshots (end) ---
 
+      # --- Time to leave screenshot (start) ---
+      # Home with a made-up class on the regular schedule that starts a little over an hour from now, 20 minutes away
+      # (-waypointLeaveDemo, into the database the launches above left), so Home's next figure says "leave by". The
+      # report must show both of its Time to leave notifications planned (leave=2), whether or not they're allowed.
+      - name: "Time to leave: take a screenshot of Home with Leave by and check its notifications were planned"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          touch launch-marker
+          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile -waypointLeaveDemo -waypointPage Home -waypointNotificationsReport
+          sleep 15
+          xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+          if ! grep -q "$BUNDLE_ID" running.txt; then
+            echo "::error::Waypoint isn't running after launching with: -waypointLeaveDemo -waypointPage Home"
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" leave-1 stopped
+            exit 1
+          fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" leave-1
+          xcrun simctl io booted screenshot "screenshots/leave-1-home-leave-by.png"
+          xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+          sleep 2
+
+          DATA="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)"
+          sqlite3 "$DATA/Documents/waypoint.db" "SELECT name, type, place, days, start_time, travel_minutes, leave_alerts FROM regular_schedule ORDER BY id" | tee leave.txt
+          grep -q "Made-up CS 101|Class|Room 100|" leave.txt
+          REPORT="$DATA/Documents/notifications.txt"
+          cat "$REPORT" | tee -a leave.txt
+          cp leave.txt screenshots/
+          LEAVE="$(head -n 1 "$REPORT" | sed -n 's/.* leave=\([0-9]*\).*/\1/p')"
+          if [ "$LEAVE" != "2" ]; then
+            echo "::error::Expected the made-up class's two Time to leave notifications to be planned, got leave=$LEAVE"
+            exit 1
+          fi
+      # --- Time to leave screenshot (end) ---
+
       # --- Backgrounds screenshots (start) ---
       # Home with the made-up items on the Light and Sepia backgrounds (-waypointBackground shows one for that launch
       # without saving it). Last, as -waypointDemo starts the database again.

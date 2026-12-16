@@ -16,10 +16,16 @@ import kotlinx.datetime.plus
 /**
  * The calendar's side of the notifications a phone sets ahead: every calendar event's reminder by its type, and the
  * Remind me before set for a series or a title on any device (synced calendar_type_rules rows), from yesterday to two
- * weeks ahead, as the Android app's ScheduleRepository.remindersNow reads them. This phone shows no Time to leave (the
- * user works from home), so an appointment keeps its 30 minutes before.
+ * weeks ahead, as the Android app's ScheduleRepository.remindersNow reads them. With [leaveAlerts], the phone sets Time
+ * to leave too ([LeavePhoneReminders]), so an appointment whose calendar has it on gets that instead of its 30 minutes
+ * before, as on Android; without, it keeps its 30 minutes before.
  */
-class CalendarPhoneReminders(private val db: WaypointDatabase, private val rules: GuessRules, private val zone: () -> TimeZone = TimeZone::currentSystemDefault) {
+class CalendarPhoneReminders(
+  private val db: WaypointDatabase,
+  private val rules: GuessRules,
+  private val leaveAlerts: Boolean = false,
+  private val zone: () -> TimeZone = TimeZone::currentSystemDefault,
+) {
   private val guesser = EventGuesser(rules)
 
   /** Every reminder in the window, past ones too. */
@@ -33,7 +39,7 @@ class CalendarPhoneReminders(private val db: WaypointDatabase, private val rules
       val minutes = chosen[o.calendarId]?.takeIf { it.isNotEmpty() }?.let { CalendarReminders.remindBefore(o.eventUid, o.title, it, guesser::titleStem) }
       if (minutes != null) o.copy(remindBefore = minutes) else o
     }
-    return CalendarReminders.planAll(withChoice, calendars, zone(), rules.threshold, leaveAlerts = false)
+    return CalendarReminders.planAll(withChoice, calendars, zone(), rules.threshold, leaveAlerts = leaveAlerts)
   }
 
   /** The notifications for those after [now]. */

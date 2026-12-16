@@ -17,6 +17,7 @@ import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.week.CalendarRulesFile
 import io.github.dl4p1n.waypoint.composeapp.week.WeekPicks
 import io.github.dl4p1n.waypoint.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.LeaveSettings
 import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
@@ -33,6 +34,7 @@ import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.notes.NoteStore
 import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.notify.CalendarPhoneReminders
+import io.github.dl4p1n.waypoint.notify.LeavePhoneReminders
 import io.github.dl4p1n.waypoint.notify.NotificationRefill
 import io.github.dl4p1n.waypoint.notify.PhoneActions
 import io.github.dl4p1n.waypoint.notify.PhoneReminders
@@ -94,7 +96,7 @@ import platform.darwin.dispatch_get_main_queue
  * before launch ends, even when a button wakes the app in the background), and the screen ([MainViewController]) uses
  * the same one.
  *
- * The notifications (To do's reminders and the evening's) are set again when the app opens or comes back (which also
+ * The notifications (To do's reminders, the evening's, the calendar's and Time to leave) are set again when the app opens or comes back (which also
  * sends what's due right now, as EveningStore.checkDue), after any change to what they're made from (the database's
  * tables, the snooze and Skip tonight), after a notification's button, and in a background refresh a few times a day,
  * which keeps a cut-short list coming. Bedtime is gentle: notifications only, nothing is locked.
@@ -164,13 +166,22 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       afterEveningChange = { requestRefill() },
       startPairing = launch.pair,
       look = LookChoice(prefs, shown = launch.background?.let(Backgrounds::find)),
+      leave = LeaveSettings(db),
     )
 
   private val center = IosNotificationCenter()
-  // Calendar events' reminders by type and Remind me before (set on any device, synced) go in with To do's and the
-  // evening's.
+  // Calendar events' reminders by type and Remind me before (set on any device, synced) and Time to leave for classes,
+  // exams and appointments with minutes to get there go in with To do's and the evening's, counted alike in the 64.
+  // With Time to leave set here, an appointment that has it gets that instead of its 30 minutes before, as on Android.
   private val refill =
-    NotificationRefill(center, PhoneReminders(db, ::localNow, todoStore), evening, prefs, calendar = CalendarPhoneReminders(db, calendarRules, TimeZone::currentSystemDefault))
+    NotificationRefill(
+      center,
+      PhoneReminders(db, ::localNow, todoStore),
+      evening,
+      prefs,
+      calendar = CalendarPhoneReminders(db, calendarRules, leaveAlerts = true, zone = TimeZone::currentSystemDefault),
+      leave = LeavePhoneReminders(db, TimeZone::currentSystemDefault),
+    )
   val permission = IosNotificationPermission(center, prefs, scope, answered = { requestRefill(checkDue = true) })
   private val delegate = NotificationDelegate(this)
 
@@ -275,6 +286,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     }
     if (launch.bedtimeDemo) launch.applyTo(evening)
     if (launch.workDemo) launch.applyWorkDemo(evening)
+    if (launch.leaveDemo) launch.applyLeaveDemo(db)
   }
 
   /** Sets the notifications again soon; [checkDue] also sends what's due right now. */
