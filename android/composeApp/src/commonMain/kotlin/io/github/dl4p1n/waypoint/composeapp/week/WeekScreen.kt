@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.dl4p1n.waypoint.calendar.AlsoLikeIt
 import io.github.dl4p1n.waypoint.calendar.CorrectionReply
 import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
@@ -146,8 +147,11 @@ private fun WeekEntry.pick() = Pick(WeekSources.describe(this), item, occurrence
 
 private fun StripEntry.pick() = Pick(WeekSources.describe(this), item, occurrence)
 
-/** The bar after Done on a calendar event; Done on a typed item uses To do's own bar, as on Android. */
-private data class OwnBar(val text: String, val undo: (() -> Unit)?, val id: Long)
+/**
+ * The bar after Done on a calendar event, or a correction; Done on a typed item uses To do's own bar, as on Android.
+ * [also] is a correction's "Also for N like it", the bar's second action.
+ */
+private data class OwnBar(val text: String, val undo: (() -> Unit)?, val id: Long, val also: AlsoLikeIt? = null)
 
 /**
  * Week on the iPhone, laid out as the Android app's Week: the top bar, the week's dates as the Light title, Previous
@@ -156,7 +160,8 @@ private data class OwnBar(val text: String, val undo: (() -> Unit)?, val id: Lon
  * a block opens its menu at the bottom: Mark done or Reopen for a typed item or a calendar deadline, exam, appointment
  * or event, and Open To do for a typed item. With [corrections], a calendar event's menu also has Android's What is
  * this? (its whole series is a type from now on, or hidden) and Remind me before (one reminder before every
- * occurrence of the series), each with Undo. Done says so in the Undo bar. A new week, or a new filter, slides or
+ * occurrence of the series), each with Undo, and What is this? with Also for N like it when other series share its
+ * title. Done says so in the Undo bar. A new week, or a new filter, slides or
  * fades in calmly, and a sideways swipe on the days turns the week. The logic is the shared WeekModel; typed items are
  * ticked through [todo], so Undo and repeats work as on To do.
  */
@@ -194,15 +199,22 @@ fun WeekScreen(model: WeekModel, todo: TodoModel, prefs: KeyValues, topBar: Page
       else OwnBar(TodoWords.markedDone(o.title), { model.toggleDone(StripEntry(o.date, o.title, occurrence = o.copy(done = true))) }, bars)
   }
 
-  // What is this? and Remind me before say what they did in Week's own bar, with Undo.
+  fun show(reply: CorrectionReply) {
+    todo.closeBar()
+    bars++
+    ownBar = OwnBar(reply.text, reply.undo?.let { undo -> { scope.launch { undo() } } }, bars, reply.also)
+  }
+
+  // What is this? and Remind me before say what they did in Week's own bar, with Undo, and What is this? with Also for
+  // N like it when other series share the title, as on Android. That says what it did in a bar of its own.
   fun correction(change: suspend SeriesCorrections.() -> CorrectionReply?) {
     val fixes = corrections ?: return
-    scope.launch {
-      val reply = fixes.change() ?: return@launch
-      todo.closeBar()
-      bars++
-      ownBar = OwnBar(reply.text, reply.undo?.let { undo -> { scope.launch { undo() } } }, bars)
-    }
+    scope.launch { fixes.change()?.let(::show) }
+  }
+
+  fun runAlso(also: AlsoLikeIt) {
+    ownBar = null
+    scope.launch { show(also.run()) }
   }
 
   fun options(pick: Pick): List<MenuOption> = buildList {
@@ -273,7 +285,7 @@ fun WeekScreen(model: WeekModel, todo: TodoModel, prefs: KeyValues, topBar: Page
         Spacer(Modifier.weight(1f))
       }
       val message =
-        ownBar?.let { UndoMessage(it.text, if (it.undo != null) "Undo" else null, id = it.id) }
+        ownBar?.let { UndoMessage(it.text, if (it.undo != null) "Undo" else null, second = it.also?.label, id = it.id) }
           ?: todoBar?.let { UndoMessage(it.text, if (it.undo != null) "Undo" else null, id = -it.hashCode().toLong()) }
       UndoBarHost(
         message,
@@ -287,6 +299,7 @@ fun WeekScreen(model: WeekModel, todo: TodoModel, prefs: KeyValues, topBar: Page
           }
         },
         onClose = { if (ownBar != null) ownBar = null else todo.closeBar() },
+        onSecond = { ownBar?.also?.let(::runAlso) },
       )
     }
 

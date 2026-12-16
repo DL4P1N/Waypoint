@@ -46,10 +46,11 @@ interface PhoneNotificationCenter {
 /** What one refill did, for the log and CI. */
 data class RefillReport(
   val access: NotificationAccess,
-  /** How many were planned: To do's, the evening's, and the note when the list was cut short. */
+  /** How many were planned: To do's, the evening's, the calendar's, and the note when the list was cut short. */
   val planned: Int,
   val todo: Int,
   val evening: Int,
+  val calendar: Int = 0,
   val cut: Boolean,
   /** How many were handed to the phone, and how many it holds afterwards. */
   val set: Int,
@@ -59,13 +60,13 @@ data class RefillReport(
   val problems: List<String> = emptyList(),
 ) {
   fun describe(): String =
-    "access=$access planned=$planned todo=$todo evening=$evening cut=$cut set=$set pending=$pending shownNow=$shownNow" +
+    "access=$access planned=$planned todo=$todo evening=$evening calendar=$calendar cut=$cut set=$set pending=$pending shownNow=$shownNow" +
       if (problems.isEmpty()) "" else " problems=${problems.distinct().joinToString("; ")}"
 }
 
 /**
- * Keeps the phone's notifications set ahead: To do's reminders and the evening's (bedtime stages, their snooze, the
- * morning briefing and the Sunday summary), merged soonest first and held to the phone's 64 ([NotificationSchedule]).
+ * Keeps the phone's notifications set ahead: To do's reminders, the evening's (bedtime stages, their snooze, the
+ * morning briefing and the Sunday summary) and calendar events' reminders ([CalendarPhoneReminders]), merged soonest first and held to the phone's 64 ([NotificationSchedule]).
  * Call [refill] when the app opens or comes back, after any change, and from the background refresh. Each refill:
  *
  * 1. Notes which evening notifications went out since last time (still in the phone's list, or set before and now
@@ -82,6 +83,7 @@ class NotificationRefill(
   private val evening: EveningStore,
   private val prefs: KeyValues,
   private val nights: Int = 3,
+  private val calendar: CalendarPhoneReminders? = null,
 ) {
   private val lock = Mutex()
 
@@ -111,7 +113,8 @@ class NotificationRefill(
 
       val todo = reminders.planned(now)
       val eveningList = evening.notifications(nights).map(EveningPhoneNotifications::of)
-      val list = NotificationSchedule.merge(todo, eveningList)
+      val calendarList = calendar?.planned(now).orEmpty()
+      val list = NotificationSchedule.merge(todo, eveningList, calendarList)
       var set = 0
       if (access == NotificationAccess.Allowed) {
         val keep = list.map { it.id }.toSet() + immediate.map { it.id } + going.map { it.first }
@@ -134,6 +137,7 @@ class NotificationRefill(
           planned = list.size,
           todo = list.count { it.kind == PhoneKind.Todo },
           evening = list.count { it.kind == PhoneKind.Evening },
+          calendar = list.count { it.kind == PhoneKind.Calendar },
           cut = list.any { it.id == NotificationSchedule.MORE_ID },
           set = set,
           pending = if (access == NotificationAccess.Allowed) center.pending().size else pending.size,
@@ -249,7 +253,18 @@ class NotificationRefill(
 
     /** The tables whose changes can change the list: To do's items and reminders, the evening's, and the schedule. */
     val TABLES =
-      arrayOf("items", "reminders", "work_hours", "work_dates", "bedtime_marks", "preferences", "calendars", "calendar_occurrences", "regular_schedule")
+      arrayOf(
+        "items",
+        "reminders",
+        "work_hours",
+        "work_dates",
+        "bedtime_marks",
+        "preferences",
+        "calendars",
+        "calendar_occurrences",
+        "calendar_type_rules",
+        "regular_schedule",
+      )
 
     /** Each change to [TABLES], for a phone to set the list again (debounced by the caller). */
     fun changes(db: WaypointDatabase): Flow<Set<String>> = db.invalidationTracker.createFlow(*TABLES, emitInitialState = false)
