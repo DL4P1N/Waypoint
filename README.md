@@ -508,7 +508,7 @@ Both phone apps keep everything on the phone in a local SQLite database, with no
 
 ### Android
 
-`android/app` is the native Android app. It runs on the shared Kotlin module `android/shared` for To do, lists, notes, Waiting on, History, Find, Week and the calendar, filters, the evening and bedtime, Budget, and sync. What's Android-only stays in `android/app`: the screens, alarms and notifications, the Up next widget, the Quick Settings tile and share target, and backups. Its only network use is sync with the PC you paired and the calendar links you give it.
+`android/app` is the native Android app. It runs on the shared Kotlin module `android/shared` for To do, lists, notes, Waiting on, History, Find, Week and the calendar, filters, the evening and bedtime, Budget, sync, Time to leave, the backup file format and the look. What's Android-only stays in `android/app`: the screens, alarms and notifications, the Up next widget, and the Quick Settings tile and share target. Its only network use is sync with the PC you paired and the calendar links you give it.
 
 - **Pages**: Home, To do, Week, Budget, and More (Waiting on, Bedtime, Lists, Notes, History, Settings, Find). The bullets below are about To do.
 - **To do**, grouped as on the PC: No date, Overdue, Today, Tomorrow, then weekdays and dates. The big checkbox finishes an item, and done items stay crossed out until Hide done hides them.
@@ -541,7 +541,7 @@ JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew connectedDebug
 
 ### iPhone
 
-`android/composeApp` and `android/iosApp` are the iPhone app. It has every page, local notifications for reminders, calendar events and bedtime (iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens), sync with the PC (found with Bonjour over IPv4, with the PC's certificate pinned), and VoiceOver, larger text and Reduce Motion support. The first time it looks for the PC, iOS asks about Local Network. Pair with your PC asks when it opens, and a sync waits for the answer. If Local Network is off for Waypoint, the app says where to turn it on. `docs/ios.md` has the details, the few things still missing, and the rules for iPhone code (for one: never pass a Kotlin string to `NSLog`, use `appLog`).
+`android/composeApp` and `android/iosApp` are the iPhone app. It has every page, local notifications for reminders, calendar events and bedtime (iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens), sync with the PC (found with Bonjour over IPv4, with the PC's certificate pinned), Time to leave for classes and appointments with travel time, an Up next widget for the home and lock screens, backups in the same file format as Android's (a backup moves between the two phones), the five backgrounds and accents (the pick syncs with the PC and the other phone), and VoiceOver, larger text and Reduce Motion support. With SideStore, choose Keep All when it asks about app extensions, or the widget is removed. The first time it looks for the PC, iOS asks about Local Network. Pair with your PC asks when it opens, and a sync waits for the answer. If Local Network is off for Waypoint, the app says where to turn it on. `docs/ios.md` has the details, the few things still missing, and the rules for iPhone code (for one: never pass a Kotlin string to `NSLog`, use `appLog`).
 
 Home, To do, Week and Budget, from the simulator run in CI, with made-up data:
 
