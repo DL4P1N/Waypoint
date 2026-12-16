@@ -1,0 +1,89 @@
+package io.github.dl4p1n.waypoint.todo
+
+import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.look.Accent
+import io.github.dl4p1n.waypoint.look.Backgrounds
+import io.github.dl4p1n.waypoint.look.Look
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.datetime.LocalDate
+
+/** The iPhone widget's snapshot: To do's open rows in order, their marks, the picked colours, and the JSON names. */
+class WidgetSnapshotTest {
+  // A Tuesday.
+  private val today = LocalDate(2026, 12, 8)
+
+  private fun item(id: Long, title: String, kind: ItemKind = ItemKind.Task, due: String? = null, time: String? = null, done: Boolean = false, body: String? = null) =
+    ItemEntity(id = id, kind = kind.name, title = title, dueDate = due, dueTime = time, done = done, doneAt = if (done) "2026-12-08T08:00:00" else null, body = body)
+
+  @Test
+  fun listsOpenRowsInToDoOrderWithTheirMarks() {
+    val items =
+      listOf(
+        item(1, "Water the made-up fern"),
+        item(2, "Lab report", ItemKind.Deadline, due = "2026-12-08"),
+        item(3, "Made-up lecture", ItemKind.Event, due = "2026-12-08", time = "09:00"),
+        item(4, "Return the library book", due = "2026-12-01"),
+        item(5, "Chemistry exam", ItemKind.Exam, due = "2026-12-10", time = "13:30"),
+        item(6, "Oat milk", ItemKind.Shopping),
+        item(7, "Finished thing", due = "2026-12-08", done = true),
+      )
+    val snapshot = WidgetSnapshot.of(items, today, Look())
+    assertEquals("2026-12-08", snapshot.today)
+    assertEquals(listOf("Return the library book", "Made-up lecture", "Lab report", "Chemistry exam", "Water the made-up fern"), snapshot.rows.map { it.title })
+    assertEquals(listOf("Overdue", "Today", "Today", "Thursday", "No date"), snapshot.rows.map { it.day })
+    assertEquals(listOf(WidgetSnapshot.MARK_OVERDUE, null, WidgetSnapshot.MARK_TODAY, WidgetSnapshot.MARK_SOON, null), snapshot.rows.map { it.mark })
+    assertEquals("9:00 AM", snapshot.rows[1].time)
+    assertEquals("1:30 PM", snapshot.rows[3].time)
+    assertNull(snapshot.rows[4].due)
+    assertEquals("2026-12-01", snapshot.rows[0].due)
+    assertEquals(0, snapshot.more)
+    assertEquals("Return the library book, Overdue", snapshot.rows[0].spoken)
+    assertEquals("Chemistry exam, Thursday, 1:30 PM, Exam in the next 3 days", snapshot.rows[3].spoken)
+  }
+
+  @Test
+  fun keepsAtMostFiveAndCountsTheRest() {
+    val items = (1L..8L).map { item(it, "Made-up task $it", due = "2026-12-09") }
+    val snapshot = WidgetSnapshot.of(items, today, Look())
+    assertEquals(WidgetSnapshot.MAX_ROWS, snapshot.rows.size)
+    assertEquals(3, snapshot.more)
+  }
+
+  @Test
+  fun emptyWhenNothingIsOpen() {
+    val snapshot = WidgetSnapshot.of(listOf(item(1, "Done", due = "2026-12-08", done = true)), today, Look())
+    assertTrue(snapshot.rows.isEmpty())
+    assertEquals(WidgetSnapshot.EMPTY, snapshot.empty)
+  }
+
+  @Test
+  fun colorsFollowThePickedLook() {
+    val black = WidgetColors.of(Look())
+    assertEquals("#000000", black.background)
+    assertEquals("#FFFFFF", black.text)
+    assertEquals("#FF7A70", black.urgent)
+    assertTrue(black.dark)
+    val sepia = WidgetColors.of(Look(Backgrounds.Sepia, Accent.Amber))
+    assertEquals("#F5EEDC", sepia.background)
+    assertEquals("#A8231B", sepia.urgent)
+    assertFalse(sepia.dark)
+    // Mono turns the red into the words colour, as on the page.
+    assertEquals("#111111", WidgetColors.of(Look(Backgrounds.Light, Accent.Mono)).urgent)
+  }
+
+  @Test
+  fun jsonHasTheNamesTheWidgetReadsAndNoNotes() {
+    val snapshot = WidgetSnapshot.of(listOf(item(1, "Made-up essay", ItemKind.Deadline, due = "2026-12-08", body = "private words")), today, Look())
+    val json = snapshot.toJson()
+    for (name in listOf("\"version\":1", "\"today\":\"2026-12-08\"", "\"title\":\"Up next\"", "\"background\":\"#000000\"", "\"mark\":\"today\"", "\"day\":\"Today\"", "\"more\":0")) {
+      assertTrue(json.contains(name), "$name in $json")
+    }
+    assertFalse(json.contains("private words"))
+    assertEquals(snapshot, WidgetSnapshot.fromJson(json))
+  }
+}

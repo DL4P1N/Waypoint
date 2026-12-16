@@ -1,0 +1,205 @@
+import Foundation
+import SwiftUI
+
+/// What the app writes for the widget: the shared module's WidgetSnapshot (todo/WidgetSnapshot.kt), name for name.
+/// Change the two together.
+struct UpNextSnapshot: Codable, Equatable {
+    static let supportedVersion = 1
+
+    var version: Int
+    /// The day the rows were worked out on, "2026-12-16".
+    var today: String
+    var title: String
+    var colors: SnapshotColors
+    var rows: [SnapshotRow]
+    /// How many more open rows To do has.
+    var more: Int
+    /// Shown when there are no rows.
+    var empty: String
+}
+
+/// The picked background's colours, as "#RRGGBB".
+struct SnapshotColors: Codable, Equatable {
+    var background: String
+    var text: String
+    var secondaryText: String
+    var rule: String
+    var urgent: String
+    var soon: String
+    var dark: Bool
+}
+
+struct SnapshotRow: Codable, Equatable, Hashable {
+    var title: String
+    /// "Overdue", "Today", "Tomorrow", "Thursday", "Tue, Dec 15", "No date".
+    var day: String
+    /// "3:00 PM", or nil.
+    var time: String?
+    /// "2026-12-16", or nil for no date.
+    var due: String?
+    /// "overdue", "today" (both the red bar), "soon" (the exam bar), or nil.
+    var mark: String?
+    /// What VoiceOver says.
+    var spoken: String
+}
+
+/// What the widget has to show.
+enum SnapshotLoad: Equatable {
+    case ready(UpNextSnapshot)
+    /// No app group this install can use, so the app can't hand the widget anything.
+    case noGroup
+    /// The group is there but the app hasn't written the rows yet.
+    case noSnapshot
+}
+
+enum SnapshotStore {
+    static func load() -> SnapshotLoad {
+        guard let folder = AppGroup.folder else { return .noGroup }
+        let url = folder.appendingPathComponent(AppGroup.snapshotFile)
+        guard let data = try? Data(contentsOf: url),
+              let snapshot = try? JSONDecoder().decode(UpNextSnapshot.self, from: data),
+              snapshot.version == UpNextSnapshot.supportedVersion
+        else { return .noSnapshot }
+        return .ready(snapshot)
+    }
+}
+
+/// A row as drawn on [date]: past midnight, a row from an earlier day's snapshot moves to Today or Overdue.
+struct ShownRow: Hashable {
+    var title: String
+    var when: String
+    var mark: String?
+    var spoken: String
+
+    static func of(_ row: SnapshotRow, in snapshot: UpNextSnapshot, on date: Date) -> ShownRow {
+        var day = row.day
+        var mark = row.mark
+        if let due = row.due.flatMap(SnapshotDays.parse),
+           let written = SnapshotDays.parse(snapshot.today) {
+            let shownDay = Calendar.current.startOfDay(for: date)
+            if shownDay != written {
+                let days = Calendar.current.dateComponents([.day], from: shownDay, to: due).day ?? 0
+                if days < 0 {
+                    day = "Overdue"
+                    mark = "overdue"
+                } else if days == 0 {
+                    day = "Today"
+                } else if days == 1 {
+                    day = "Tomorrow"
+                }
+            }
+        }
+        let when = [day == "No date" ? nil : day, row.time].compactMap { $0 }.joined(separator: " · ")
+        return ShownRow(title: row.title, when: when, mark: mark, spoken: row.spoken)
+    }
+}
+
+enum SnapshotDays {
+    private static let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    /// "2026-12-16" to the start of that day here.
+    static func parse(_ text: String) -> Date? {
+        formatter.date(from: text).map { Calendar.current.startOfDay(for: $0) }
+    }
+}
+
+/// The colours the widget draws with: the snapshot's, or Black's when there is none.
+struct WidgetPalette {
+    var background: Color
+    var text: Color
+    var secondary: Color
+    var rule: Color
+    var urgent: Color
+    var soon: Color
+    var dark: Bool
+
+    /// Waypoint's default background, Black (shared/look/themes.json).
+    static let black = WidgetPalette(
+        SnapshotColors(background: "#000000", text: "#FFFFFF", secondaryText: "#B8B8B8", rule: "#2A2A2A", urgent: "#FF7A70", soon: "#FFFFFF", dark: true)
+    )
+
+    init(_ colors: SnapshotColors) {
+        background = Color(hex: colors.background, fallback: .black)
+        text = Color(hex: colors.text, fallback: .white)
+        secondary = Color(hex: colors.secondaryText, fallback: .gray)
+        rule = Color(hex: colors.rule, fallback: .gray)
+        urgent = Color(hex: colors.urgent, fallback: .red)
+        soon = Color(hex: colors.soon, fallback: .white)
+        dark = colors.dark
+    }
+
+    static func of(_ load: SnapshotLoad) -> WidgetPalette {
+        if case let .ready(snapshot) = load {
+            return WidgetPalette(snapshot.colors)
+        }
+        return .black
+    }
+
+    /// The bar beside a row: red for overdue and due today, the soon colour for an exam soon, none for the rest.
+    func bar(for mark: String?) -> Color {
+        switch mark {
+        case "overdue", "today": return urgent
+        case "soon": return soon
+        default: return .clear
+        }
+    }
+}
+
+extension Color {
+    /// "#RRGGBB", or [fallback] for anything else.
+    init(hex: String, fallback: Color) {
+        var text = hex.trimmingCharacters(in: .whitespaces)
+        if text.hasPrefix("#") {
+            text.removeFirst()
+        }
+        guard text.count == 6, let value = UInt32(text, radix: 16) else {
+            self = fallback
+            return
+        }
+        self = Color(
+            .sRGB,
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255,
+            opacity: 1
+        )
+    }
+}
+
+extension UpNextSnapshot {
+    /// Made-up rows for the widget gallery and the render test.
+    static let sample = UpNextSnapshot(
+        version: supportedVersion,
+        today: "2026-12-08",
+        title: "Up next",
+        colors: SnapshotColors(background: "#000000", text: "#FFFFFF", secondaryText: "#B8B8B8", rule: "#2A2A2A", urgent: "#FF7A70", soon: "#FFFFFF", dark: true),
+        rows: [
+            SnapshotRow(title: "Return the library book", day: "Overdue", time: nil, due: "2026-12-01", mark: "overdue", spoken: "Return the library book, Overdue"),
+            SnapshotRow(title: "Made-up lecture", day: "Today", time: "9:00 AM", due: "2026-12-08", mark: nil, spoken: "Made-up lecture, Today, 9:00 AM"),
+            SnapshotRow(title: "Lab report for Chemistry", day: "Today", time: nil, due: "2026-12-08", mark: "today", spoken: "Lab report for Chemistry, Today, Due today"),
+            SnapshotRow(title: "Chemistry exam", day: "Thursday", time: "1:30 PM", due: "2026-12-10", mark: "soon", spoken: "Chemistry exam, Thursday, 1:30 PM, Exam in the next 3 days"),
+            SnapshotRow(title: "Water the made-up fern", day: "No date", time: nil, due: nil, mark: nil, spoken: "Water the made-up fern, No date"),
+        ],
+        more: 2,
+        empty: "Nothing up next."
+    )
+
+    /// The same rows on Sepia, Waypoint's warm light background.
+    static let sampleSepia: UpNextSnapshot = {
+        var snapshot = sample
+        snapshot.colors = SnapshotColors(background: "#F5EEDC", text: "#2B2118", secondaryText: "#54453A", rule: "#D8CBB0", urgent: "#A8231B", soon: "#2B2118", dark: false)
+        return snapshot
+    }()
+
+    /// The day the samples were made on, so their labels stay as written.
+    static var sampleDate: Date {
+        SnapshotDays.parse("2026-12-08") ?? Date()
+    }
+}
