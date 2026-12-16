@@ -1,0 +1,146 @@
+# Runs the tests on every push to main and every pull request: the PC's tests on Windows, the phone's tests on the JVM,
+# and the live sync interop test (the PC's real sync listener against the phone's real sync engine).
+# Nothing here needs a secret, an emulator, or the real database or app.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "assets/**"
+      - "LICENSE*"
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "assets/**"
+      - "LICENSE*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pc:
+    name: PC tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # Turns off the app's animations, so the UI tests don't wait on them.
+      WAYPOINT_REDUCE_MOTION: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      # The Whisper test, the screenshot test and the pending sync vectors skip themselves unless their
+      # WAYPOINT_* variables are set, and none is set here.
+      - name: Run the Core tests
+        run: dotnet test tests/Waypoint.Core.Tests --nologo --blame-hang-timeout 10m --results-directory "$env:RUNNER_TEMP/test-results"
+
+      - name: Run the App tests
+        run: dotnet test tests/Waypoint.App.Tests --nologo --blame-hang-timeout 10m --results-directory "$env:RUNNER_TEMP/test-results"
+
+      - name: Keep the test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pc-test-results
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: warn
+
+  android:
+    name: Phone tests (JVM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ci-gradle-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle.kts') }}
+          restore-keys: |
+            ci-gradle-${{ runner.os }}-
+
+      # The Android SDK is already on the runner, and Gradle finds it through ANDROID_HOME, so no local.properties is
+      # needed. No emulator: the instrumented tests stay local.
+      - name: Run the shared and app unit tests
+        # gradlew is not marked executable in git, so run it through bash.
+        run: bash ./gradlew :shared:jvmTest :app:testDebugUnitTest --stacktrace
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-test-reports
+          path: |
+            android/shared/build/reports/tests
+            android/shared/build/test-results
+            android/app/build/reports/tests
+            android/app/build/test-results
+          if-no-files-found: warn
+
+  sync-interop:
+    name: Live sync interop (PC listener, phone engine)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ci-gradle-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle.kts') }}
+          restore-keys: |
+            ci-gradle-${{ runner.os }}-
+
+      - name: Build the PC sync host
+        run: dotnet build tests/SyncInteropHost/SyncInteropHost.csproj -c Debug --nologo
+
+      # The same run as scripts/sync-interop.ps1: the phone's engine against the host, over real TLS on 127.0.0.1.
+      - name: Run the live interop test
+        working-directory: android
+        run: bash ./gradlew :shared:jvmTest --tests '*LiveInteropTest*' "-PsyncInteropHost=$GITHUB_WORKSPACE/tests/SyncInteropHost/bin/Debug/net10.0/SyncInteropHost.dll" --stacktrace
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sync-interop-test-reports
+          path: |
+            android/shared/build/reports/tests
+            android/shared/build/test-results
+          if-no-files-found: warn
