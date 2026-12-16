@@ -6,9 +6,9 @@ import io.github.dl4p1n.waypoint.core.ListEntry
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Lists
 import io.github.dl4p1n.waypoint.waiting.Waiting
-import io.github.dl4p1n.waypoint.core.evening.BedtimePlan
-import io.github.dl4p1n.waypoint.core.evening.MorningCommitment
-import io.github.dl4p1n.waypoint.core.evening.WorkShift
+import io.github.dl4p1n.waypoint.evening.BedtimePlan
+import io.github.dl4p1n.waypoint.evening.MorningCommitment
+import io.github.dl4p1n.waypoint.evening.WorkShift
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -108,15 +108,18 @@ class HomeSummaryTest {
 
   @Test
   fun tonight_names_what_the_morning_is_for() {
-    val bed = today.atTime(23, 30)
-    val classPlan = BedtimePlan(bed, bed.plusHours(8), MorningCommitment(today.plusDays(1).atTime(9, 0), "Made-up CS 101", 20), morning = today.plusDays(1))
+    // The plan is the shared code's, in kotlinx-datetime.
+    val day = today.toKotlinLocalDate()
+    val bed = kotlinx.datetime.LocalDateTime(day, kotlinx.datetime.LocalTime(23, 30))
+    val morning = kotlinx.datetime.LocalDate(2026, 12, 16)
+    val classPlan = BedtimePlan(bed, kotlinx.datetime.LocalDateTime(morning, kotlinx.datetime.LocalTime(7, 30)), MorningCommitment(kotlinx.datetime.LocalDateTime(morning, kotlinx.datetime.LocalTime(9, 0)), "Made-up CS 101", 20), morning = morning)
     assertEquals("bedtime  ·  Made-up CS 101 at 9:00 AM", HomeSummary.bedtimeLabel(classPlan))
-    val shiftPlan = classPlan.copy(first = null, shift = WorkShift(today.plusDays(1), LocalTime.of(7, 0), LocalTime.of(15, 0)))
+    val shiftPlan = classPlan.copy(first = null, shift = WorkShift(morning, kotlinx.datetime.LocalTime(7, 0), kotlinx.datetime.LocalTime(15, 0)))
     assertEquals("bedtime  ·  work at 7:00 AM", HomeSummary.bedtimeLabel(shiftPlan))
-    assertEquals("11:30 PM", HomeSummary.bedtimeEnd(NightAhead(classPlan, bed.minusMinutes(90))))
+    assertEquals("11:30 PM", HomeSummary.bedtimeEnd(NightAhead(classPlan, today.atTime(22, 0))))
     val free = classPlan.copy(first = null)
     assertNull(HomeSummary.bedtimeEnd(NightAhead(free, null)))
-    assertEquals("11:30" to "PM", HomeSummary.figureTime(bed.toLocalTime()))
+    assertEquals("11:30" to "PM", HomeSummary.figureTime(LocalTime.of(23, 30)))
   }
 
   @Test

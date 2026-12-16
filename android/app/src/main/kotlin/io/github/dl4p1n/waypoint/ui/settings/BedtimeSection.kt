@@ -29,19 +29,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.core.evening.BedtimeChoices
-import io.github.dl4p1n.waypoint.core.evening.BedtimeSettings
-import io.github.dl4p1n.waypoint.core.evening.Work
+import io.github.dl4p1n.waypoint.core.Formats
+import io.github.dl4p1n.waypoint.evening.BedtimeChoices
+import io.github.dl4p1n.waypoint.evening.BedtimeSettings
+import io.github.dl4p1n.waypoint.evening.Work
 import io.github.dl4p1n.waypoint.ui.common.CheckRow
 import io.github.dl4p1n.waypoint.ui.common.Note
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.common.SettingsSectionTitle
 import io.github.dl4p1n.waypoint.ui.common.TickBox
 import io.github.dl4p1n.waypoint.ui.common.WaypointField
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.toJavaLocalTime
 
 object BedtimeTags {
   const val TONIGHT = "bedtime-tonight"
@@ -78,12 +79,12 @@ object BedtimeWords {
 @Composable
 fun BedtimeSection(titled: Boolean = true) {
   val app = WaypointApp.of(LocalContext.current)
-  val data = app.eveningData
+  val data = app.evening
   val choices by remember(data) { data.observeChoices() }.collectAsStateWithLifecycle(null)
   var tonight by remember { mutableStateOf("") }
   LaunchedEffect(choices) {
     while (true) {
-      tonight = app.evening.describeTonight()
+      tonight = data.describeTonight()
       delay(60_000)
     }
   }
@@ -97,7 +98,7 @@ fun BedtimeSection(titled: Boolean = true) {
       data.setChoices(next).also {
         if (it == null) {
           app.alarms.rearm()
-          tonight = app.evening.describeTonight()
+          tonight = data.describeTonight()
         }
       }
     },
@@ -110,7 +111,7 @@ fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, toni
   val scope = rememberCoroutineScope()
   var sleep by remember { mutableStateOf(showHours(settings.sleepHours)) }
   var ready by remember { mutableStateOf(settings.readyMinutes.toString()) }
-  var latest by remember { mutableStateOf(settings.latestBedtime?.let(clock::format).orEmpty()) }
+  var latest by remember { mutableStateOf(settings.latestBedtime?.let(::clock).orEmpty()) }
   var eveningName by remember { mutableStateOf(settings.eveningStepLabel()) }
   var windDownName by remember { mutableStateOf(settings.windDownStepLabel()) }
   var steps by remember { mutableStateOf(settings.routineSteps.orEmpty().joinToString("\n")) }
@@ -251,14 +252,14 @@ private fun StepRow(on: Boolean, onTick: (Boolean) -> Unit, name: String, onName
   }
 }
 
-private val clock = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+private fun clock(time: LocalTime): String = Formats.time(time.toJavaLocalTime())
 
 /** The typed boxes as the saved settings fill them: sleep, getting ready, latest bedtime, the two names, the extra steps. */
 private fun boxes(settings: BedtimeSettings): List<String> =
   listOf(
     showHours(settings.sleepHours),
     settings.readyMinutes.toString(),
-    settings.latestBedtime?.let(clock::format).orEmpty(),
+    settings.latestBedtime?.let(::clock).orEmpty(),
     settings.eveningStepLabel(),
     settings.windDownStepLabel(),
     settings.routineSteps.orEmpty().joinToString("\n"),

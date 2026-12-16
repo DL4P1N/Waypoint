@@ -1,110 +1,71 @@
 package io.github.dl4p1n.waypoint.data.evening
 
-import io.github.dl4p1n.waypoint.core.evening.BedtimeRoutine
-import io.github.dl4p1n.waypoint.core.evening.BedtimeStatus
-import io.github.dl4p1n.waypoint.core.evening.Briefing
-import io.github.dl4p1n.waypoint.core.evening.EveningNotice
-import io.github.dl4p1n.waypoint.core.evening.EveningPlan
-import io.github.dl4p1n.waypoint.core.evening.EveningReply
-import java.time.LocalDate
-import java.time.LocalDateTime
+import android.content.SharedPreferences
+import io.github.dl4p1n.waypoint.calendar.Commitments
+import io.github.dl4p1n.waypoint.core.calendar.EventType
+import io.github.dl4p1n.waypoint.core.home.NightAhead
+import io.github.dl4p1n.waypoint.core.prefs.SharedPreferencesKeyValues
+import io.github.dl4p1n.waypoint.evening.BriefingClass
+import io.github.dl4p1n.waypoint.evening.EveningCalendar
+import io.github.dl4p1n.waypoint.evening.EveningLocal
+import io.github.dl4p1n.waypoint.evening.EveningStore
+import io.github.dl4p1n.waypoint.evening.MorningCommitment
+import java.time.ZoneId
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toJavaLocalDateTime
+import kotlinx.datetime.toJavaZoneId
+import kotlinx.datetime.toLocalDateTime
 
-/** Where the evening's notifications go. The app's is EveningNotifier; tests keep a list. */
-interface EveningNotices {
-  /** A bedtime stage. [quiet] when the paired PC is in use and shows its own, so the phone doesn't buzz too. */
-  fun stage(stage: EveningNotice.Stage, quiet: Boolean)
-
-  fun summary(summary: EveningNotice.Summary)
-}
+/*
+ * The Android pieces around the shared evening (io.github.dl4p1n.waypoint.evening's EveningStore): the regular schedule
+ * and calendars as ScheduleRepository joins them, this phone's own evening values in SharedPreferences, and Home's
+ * night ahead. Posting, the alarm and "PC in use, post quietly" are EveningNotifier's and WaypointApp's.
+ */
 
 /**
- * Bedtime, the morning briefing and the Sunday summary, put together: the alarm's check, the Tonight card, and its
- * buttons, each the same as the PC's (BedtimeRoutine.Mark, Snooze and Dismiss). Bedtime is gentle: notifications
- * only, nothing locked, and every night can be skipped.
- *
- * On a paired phone, a bedtime stage first asks the PC the hand-off's way ([pcInUse]). The PC shows its own stages
- * from the same synced settings, so when it's in use the phone posts its stage quietly instead of buzzing too.
+ * Where bedtime and the briefing learn what's on: the regular schedule and calendar, joined by main's Commitments.
+ * Return null when there's nothing to go on.
  */
-class Evening(
-  private val repo: EveningRepository,
-  private val notices: EveningNotices,
-  private val lastSpotSaved: suspend () -> LocalDateTime? = { null },
-  private val working: suspend () -> String? = { null },
-  private val paired: suspend () -> Boolean = { false },
-  private val pcInUse: suspend () -> Boolean = { false },
-) {
-  private suspend fun plan() = EveningPlan(repo.bedtimeSchedule(), repo.local, repo.local)
+fun interface ScheduleSource {
+  suspend fun commitments(zone: ZoneId): Commitments?
+}
 
-  /** Sends what's due now: a bedtime stage, the morning briefing, the Sunday summary. */
-  suspend fun checkDue() {
-    val now = repo.now()
-    val plan = plan()
-    val items = repo.openItems()
-    val classes = repo.classesOn(now.toLocalDate())
-    val due = plan.due(now, lastSpotSaved(), working(), briefing = { Briefing.build(now, items, classes) }, week = { Briefing.buildWeek(now, items) })
-    for (notice in due) {
-      when (notice) {
-        is EveningNotice.Stage -> notices.stage(notice, quiet = runCatching { paired() && pcInUse() }.getOrDefault(false))
-        is EveningNotice.Summary -> notices.summary(notice)
-      }
+/** [EveningCalendar] from the app's [ScheduleSource] (ScheduleRepository), read in the shared code's zone. */
+class ScheduleEveningCalendar(private val schedule: ScheduleSource) : EveningCalendar {
+  override suspend fun firstMorning(day: LocalDate, zone: TimeZone): MorningCommitment? =
+    schedule.commitments(zone.toJavaZoneId())?.firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it.start, it.title, it.travelMinutes, zone) }
+
+  override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
+    schedule.commitments(zone.toJavaZoneId())?.on(day).orEmpty().filter { it.type == EventType.Class }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time) }
+}
+
+/** This phone's evening values, as they've always been kept on Android. */
+object EveningPrefs {
+  /** The SharedPreferences file, as before the evening was shared. */
+  const val FILE = "evening"
+
+  /** Where the Android app kept the stages it sent, as a string set, before the shared [EveningLocal.SENT] text. */
+  const val OLD_SENT = "bedtime_sent"
+
+  /**
+   * [EveningLocal] on [prefs]. Stages sent under the old string set are taken in once and the set removed, so none
+   * is sent again and nothing else changes: the snooze, the summaries' switches and when they last went keep their keys.
+   */
+  fun local(prefs: SharedPreferences): EveningLocal {
+    val local = EveningLocal(SharedPreferencesKeyValues(prefs))
+    val old = runCatching { prefs.getStringSet(OLD_SENT, null) }.getOrNull()
+    if (old != null) {
+      local.adoptSent(old)
+      prefs.edit().remove(OLD_SENT).apply()
     }
+    return local
   }
+}
 
-  /** When the alarm should look again for the evening and the summaries. */
-  suspend fun nextAt(): LocalDateTime? = plan().nextAt(repo.now())
-
-  /** The night ahead for Home and More: its plan, and when the first wind-down stage starts. */
-  suspend fun nightAhead(): io.github.dl4p1n.waypoint.core.home.NightAhead {
-    val schedule = repo.bedtimeSchedule()
-    val plan = schedule.plan(repo.now())
-    return io.github.dl4p1n.waypoint.core.home.NightAhead(plan, schedule.stages(plan).firstOrNull()?.second)
-  }
-
-  /** Tonight's checklist, during the wind-down only. */
-  suspend fun tonight(): BedtimeStatus? {
-    val now = repo.now()
-    val schedule = repo.bedtimeSchedule()
-    val morning = schedule.plan(now).morning
-    return BedtimeRoutine.status(schedule, now, repo.marks(morning), lastSpotSaved())
-  }
-
-  /** Settings' line about tonight. */
-  suspend fun describeTonight(): String {
-    val now = repo.now()
-    val schedule = repo.bedtimeSchedule()
-    val plan = schedule.plan(now)
-    return BedtimeRoutine.describeTonight(plan, BedtimeRoutine.status(schedule, now, repo.marks(plan.morning), lastSpotSaved()))
-  }
-
-  /** Checks a step off tonight's list or unchecks it, and says what's left, as the PC's Mark. */
-  suspend fun markStep(step: String, done: Boolean, morning: LocalDate? = null): EveningReply {
-    val now = repo.now()
-    val schedule = repo.bedtimeSchedule()
-    val plan = schedule.plan(now)
-    if (!plan.isSchoolNight) return EveningReply(BedtimeRoutine.NOTHING_TONIGHT, true)
-    val steps = BedtimeRoutine.steps(schedule.settings)
-    val match = BedtimeRoutine.match(steps, step) ?: return BedtimeRoutine.whichOne(steps)
-    repo.setMark(morning ?: plan.morning, match, done)
-    val left = BedtimeRoutine.status(schedule, now, repo.marks(plan.morning), lastSpotSaved())?.steps?.filter { !it.done }?.map { it.label }.orEmpty()
-    return BedtimeRoutine.marked(match, done, left)
-  }
-
-  /** Not now: the bedtime reminder comes back in a little while, once. */
-  suspend fun snooze(): EveningReply {
-    val now = repo.now()
-    val schedule = repo.bedtimeSchedule()
-    if (!schedule.plan(now).isSchoolNight) return EveningReply(BedtimeRoutine.NOTHING_TONIGHT, true)
-    val minutes = schedule.settings.snoozeMinutes
-    repo.local.snoozedUntil = now.plusMinutes(minutes.toLong())
-    return BedtimeRoutine.snoozed(minutes)
-  }
-
-  /** Skip tonight: no more bedtime reminders tonight. The next night starts as usual. */
-  suspend fun skip(morning: LocalDate? = null): EveningReply {
-    val now = repo.now()
-    val plan = repo.bedtimeSchedule().plan(now)
-    if (!plan.isSchoolNight) return EveningReply(BedtimeRoutine.NOTHING_TONIGHT, true)
-    repo.local.skipNight(morning ?: plan.morning)
-    return EveningReply(BedtimeRoutine.SKIPPED)
-  }
+/** The night ahead for Home and More: its plan, and when the first wind-down stage starts. */
+suspend fun EveningStore.nightAhead(): NightAhead {
+  val schedule = bedtimeSchedule()
+  val plan = schedule.plan(now())
+  return NightAhead(plan, schedule.stages(plan).firstOrNull()?.second?.toJavaLocalDateTime())
 }
