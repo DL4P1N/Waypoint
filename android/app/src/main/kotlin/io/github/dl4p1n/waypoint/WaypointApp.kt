@@ -61,6 +61,7 @@ import io.github.dl4p1n.waypoint.sync.engine.PairState
 import io.github.dl4p1n.waypoint.sync.engine.SyncData
 import io.github.dl4p1n.waypoint.sync.engine.SyncEngine
 import io.github.dl4p1n.waypoint.sync.engine.SyncIdentityFile
+import io.github.dl4p1n.waypoint.sync.engine.SyncOnChange
 import io.github.dl4p1n.waypoint.sync.SyncWork
 import io.github.dl4p1n.waypoint.sync.TlsConnector
 import java.time.Instant
@@ -166,6 +167,8 @@ class WaypointApp : Application() {
         override suspend fun turnOn(now: kotlin.time.Instant) = syncStore.turnOn(now)
 
         override suspend fun clockDevice(): String? = syncStore.clockDevice()
+
+        override suspend fun localChangeSeq(): Long = syncStore.localChangeSeq()
       }
     SyncEngine(
       identity = syncIdentity,
@@ -253,15 +256,19 @@ class WaypointApp : Application() {
     return true
   }
 
+  /** A change here syncs soon; one seen in a sync's quiet is checked again after it (shared with the iPhone). */
+  private val syncOnChange: SyncOnChange by lazy { SyncOnChange(scope, sync, syncSoon = { SyncWork.soon(this) }) }
+
   /**
    * Once paired, a change to the user's data syncs 5 seconds later (the triggers write sync_rows for every change).
-   * Changes a sync itself merged in don't start another one.
+   * Changes a sync itself merged in don't start another one; a change made during a sync or just after it is sent
+   * once that sync's quiet is over ([SyncOnChange]).
    */
   fun watchForChanges() {
     database.invalidationTracker.addObserver(
       object : InvalidationTracker.Observer(arrayOf("sync_rows")) {
         override fun onInvalidated(tables: Set<String>) {
-          if (sync.status.value.state == PairState.PAIRED && !sync.quiet()) SyncWork.soon(this@WaypointApp)
+          if (sync.status.value.state == PairState.PAIRED) syncOnChange.changed()
         }
       }
     )

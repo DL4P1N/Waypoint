@@ -7,6 +7,7 @@ import io.github.dl4p1n.waypoint.sync.NetworkReach
 import io.github.dl4p1n.waypoint.sync.PairCrypto
 import io.github.dl4p1n.waypoint.sync.PairInvite
 import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlin.time.TimeSource
@@ -51,6 +52,12 @@ interface SyncData {
 
   /** The 8 hex device part the database's clock row has, or null while the change log is off. */
   suspend fun clockDevice(): String?
+
+  /**
+   * The newest change made on this phone ([RoomSyncStore.localChangeSeq]), or null where it isn't kept. What a merge
+   * wrote carries the peer's via and doesn't move it.
+   */
+  suspend fun localChangeSeq(): Long? = null
 }
 
 /**
@@ -129,7 +136,12 @@ class SyncEngine(
       busy(true)
       var stopped = false
       try {
-        stopped = withContext(io) { syncPaired() }
+        stopped =
+          withContext(io) {
+            // Every change here up to this one is in the feed this sync reads.
+            val before = changeSeqNow()
+            syncPaired().also { if (before != null && before > sentThrough) sentThrough = before }
+          }
       } finally {
         busy(false)
       }
@@ -416,6 +428,24 @@ class SyncEngine(
       onStopped()
     }
   }
+
+  /** The newest change here that the last sync could have sent ([SyncData.localChangeSeq]). */
+  @Volatile private var sentThrough = 0L
+
+  private suspend fun changeSeqNow(): Long? =
+    try {
+      data.localChangeSeq()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
+
+  /**
+   * Whether a change made here is newer than what the last sync could send. What a merge wrote never counts, so the
+   * rows a sync merged in can't start sync after sync ([SyncOnChange]).
+   */
+  suspend fun changesUnsent(): Boolean = withContext(io) { changeSeqNow()?.let { it > sentThrough } ?: false }
 
   @Volatile private var quietUntil: TimeSource.Monotonic.ValueTimeMark? = null
 

@@ -23,6 +23,7 @@ class SyncEngineTest {
   private val listener = FakeListener(FakeListener.fingerprintOf("desk")).also(network::add)
   private val store = MemoryStore()
   private var clockDevice: String? = null
+  private var changeSeq = 0L
   private val finders = Counter()
   private var found: Map<String, List<Endpoint>> = emptyMap()
   private val file = MemoryTextStorage()
@@ -52,6 +53,8 @@ class SyncEngineTest {
           }
 
           override suspend fun clockDevice() = clockDevice
+
+          override suspend fun localChangeSeq() = changeSeq
         },
       connector = network.connector,
       finder = {
@@ -99,6 +102,18 @@ class SyncEngineTest {
     // The identity file keeps the key only as the box sealed it.
     val key = identity.deviceKey()!!
     assertFalse(file.read()!!.contains(B64.encode(key)))
+  }
+
+  @Test
+  fun a_sync_covers_the_changes_made_before_it_and_not_after() = runBlocking<Unit> {
+    assertTrue(pair() is PairOutcome.Paired)
+    val engine = engine()
+    changeSeq = 5
+    assertTrue(engine.changesUnsent(), "A change made since pairing hasn't been sent")
+    engine.syncNow()
+    assertFalse(engine.changesUnsent(), "The sync read every change up to its start")
+    changeSeq = 6
+    assertTrue(engine.changesUnsent(), "A change made after it is still to send")
   }
 
   @Test
