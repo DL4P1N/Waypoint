@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.sync
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import io.github.dl4p1n.waypoint.sync.engine.KeyBox
 import java.nio.ByteBuffer
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -12,7 +13,8 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Seals the device key with AES-256-GCM under a key made inside the Android Keystore (docs/sync-design.md 1.5). The
  * Keystore key can't be exported, isn't in any backup, and is lost with the app's data, so the sealed key only opens
- * on this phone, in this install.
+ * on this phone, in this install. Android's [KeyBox] for the shared sync engine; the alias never changes, so a phone
+ * paired before keeps opening its key.
  */
 class KeystoreBox(private val alias: String = ALIAS) : KeyBox {
   private val keyStore: KeyStore get() = KeyStore.getInstance(STORE).apply { load(null) }
