@@ -2,7 +2,8 @@ package io.github.dl4p1n.waypoint.core.calendar
 
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
-import io.github.dl4p1n.waypoint.core.TodoFilters
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.filters.TodoFilters
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -14,6 +15,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlin.time.toJavaInstant
+import kotlinx.datetime.toJavaLocalDate
 
 /**
  * Calendar events as To do rows, as docs/general-calendar-plan.md 2.6 says, the same way the PC lists them. Each
@@ -56,19 +59,19 @@ object CalendarTodo {
     }
 
   fun shows(o: StoredOccurrence, today: LocalDate): Boolean {
-    val days = ChronoUnit.DAYS.between(today, o.date)
+    val days = ChronoUnit.DAYS.between(today, o.date.toJavaLocalDate())
     return when (o.type) {
       EventType.Deadline -> days >= 0 || !o.done
       EventType.Exam -> days in 0..EXAM_DAYS
-      EventType.Appointment, EventType.Event -> days in 0..1 || (o.allDay && o.days().any { it == today || it == today.plusDays(1) })
+      EventType.Appointment, EventType.Event -> days in 0..1 || (o.allDay && o.days().any { it.toJavaLocalDate() == today || it.toJavaLocalDate() == today.plusDays(1) })
       EventType.Class, EventType.Shift -> false
     }
   }
 
   fun toItem(o: StoredOccurrence, zone: ZoneId): Item {
-    val start = o.start?.atZone(zone)
-    val end = o.end?.atZone(zone)
-    val date = if (o.allDay) o.date else start!!.toLocalDate()
+    val start = o.start?.toJavaInstant()?.atZone(zone)
+    val end = o.end?.toJavaInstant()?.atZone(zone)
+    val date = if (o.allDay) o.date.toJavaLocalDate() else start!!.toLocalDate()
     return Item(
       id = -o.id,
       kind = when (o.type) {

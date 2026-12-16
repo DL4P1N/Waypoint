@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.data
 
+import kotlinx.datetime.toKotlinLocalDate
+import kotlin.time.toJavaInstant
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.core.calendar.CalendarFetcher
@@ -190,17 +192,17 @@ class ScheduleRepositoryTest {
     repo.addLink("https://calendar.example.com/made-up.ics")
     val commitments = repo.commitmentsNow()
     // Thursday Dec 10: CS 101 at 9, the dentist at 3 PM.
-    assertEquals(listOf("CS 101", "Dentist"), commitments.on(LocalDate.of(2026, 12, 10)).map { it.title })
-    assertNull(commitments.on(LocalDate.of(2026, 12, 11)).firstOrNull())
+    assertEquals(listOf("CS 101", "Dentist"), commitments.on(LocalDate.of(2026, 12, 10).toKotlinLocalDate()).map { it.title })
+    assertNull(commitments.on(LocalDate.of(2026, 12, 11).toKotlinLocalDate()).firstOrNull())
   }
 
   @Test
   fun bedtime_reads_nothing_until_there_is_a_schedule_then_the_first_class_of_a_morning() = runBlocking {
     assertNull(repo.commitments(zone))
     repo.saveEntry(ScheduleDraft("CS 101", EventType.Class, setOf(DayOfWeek.THURSDAY), LocalTime.of(9, 0), LocalTime.of(10, 15), "ABC 100", "20"))
-    val first = repo.commitments(zone)!!.firstOn(LocalDate.of(2026, 12, 10), planNightOnly = true)!!
+    val first = repo.commitments(zone)!!.firstOn(LocalDate.of(2026, 12, 10).toKotlinLocalDate(), planNightOnly = true)!!
     assertEquals("CS 101", first.title)
-    assertEquals(LocalTime.of(9, 0), first.start.withZoneSameInstant(zone).toLocalTime())
+    assertEquals(LocalTime.of(9, 0), first.start.toJavaInstant().atZone(zone).toLocalTime())
   }
 
   private fun itemDate(id: Long) = runBlocking { db.items().find(id)!!.dueDate }

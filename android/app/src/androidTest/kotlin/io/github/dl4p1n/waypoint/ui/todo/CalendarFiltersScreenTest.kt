@@ -1,5 +1,11 @@
 package io.github.dl4p1n.waypoint.ui.todo
 
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.of
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
+import kotlinx.datetime.toKotlinTimeZone
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -16,7 +22,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.SetupCard
-import io.github.dl4p1n.waypoint.core.TodoFilters
+import io.github.dl4p1n.waypoint.filters.TodoFilters
+import io.github.dl4p1n.waypoint.core.REMOVE_FILTER
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.data.FilterRepository
@@ -25,7 +32,7 @@ import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.calendar.CalendarEntity
 import io.github.dl4p1n.waypoint.data.calendar.OccurrenceEntity
-import io.github.dl4p1n.waypoint.data.calendar.toStored
+import io.github.dl4p1n.waypoint.calendar.toStored
 import io.github.dl4p1n.waypoint.data.inMemory
 import io.github.dl4p1n.waypoint.ui.common.PageTags
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
@@ -91,7 +98,7 @@ class CalendarFiltersScreenTest {
 
   private fun show(): TodoViewModel {
     val rows = runBlocking { db.calendars().occurrencesOf(calendarId) }.map { it.toStored() }
-    val calendarRows = flowOf(CalendarTodo.rows(rows.filter { !it.date.isBefore(today) }, today, ZoneId.systemDefault()))
+    val calendarRows = flowOf(CalendarTodo.rows(rows.filter { !it.date.toJavaLocalDate().isBefore(today) }, today, ZoneId.systemDefault()))
     val viewModel = TodoViewModel(repo, prefs, MessageBus(), filters, calendarRows = calendarRows)
     compose.setContent { WaypointTheme { TodoRoute(viewModel, onOpen = {}) } }
     return viewModel
@@ -173,18 +180,18 @@ class CalendarFiltersScreenTest {
   @Test
   fun week_with_the_calendar_picked_shows_only_its_events() {
     val zone = ZoneId.systemDefault()
-    val sunday = io.github.dl4p1n.waypoint.core.week.WeekLayout.startOf(today)
+    val sunday = io.github.dl4p1n.waypoint.week.WeekLayout.startOf(today.toKotlinLocalDate())
     val now = today.atTime(8, 0)
     val list = runBlocking { filters.ensurePersonal(); filters.observe().first() }
     val school = list.first { it.name == "Made-up school" }
     val occurrences = runBlocking { db.calendars().occurrencesOf(calendarId) }.map { it.toStored() }
     val items = listOf(Item(9, ItemKind.Reminder, "Made-up call", today.plusDays(1), java.time.LocalTime.of(16, 30)))
-    val commitments = io.github.dl4p1n.waypoint.core.calendar.Commitments(emptyList(), emptyList(), zone, io.github.dl4p1n.waypoint.core.calendar.SharedCalendarFiles.rules(compose.activity.assets))
-    var picked: io.github.dl4p1n.waypoint.core.TodoFilter? = school
+    val commitments = io.github.dl4p1n.waypoint.calendar.Commitments(emptyList(), emptyList(), zone.toKotlinTimeZone(), io.github.dl4p1n.waypoint.core.calendar.SharedCalendarFiles.rules(compose.activity.assets))
+    var picked: io.github.dl4p1n.waypoint.filters.TodoFilter? = school
     compose.setContent {
       WaypointTheme {
         io.github.dl4p1n.waypoint.ui.week.WeekContent(
-          io.github.dl4p1n.waypoint.core.week.WeekSources.build(sunday, items, commitments, occurrences, now, zone, filter = school, filters = list),
+          io.github.dl4p1n.waypoint.week.WeekSources.build(sunday, items.map { ItemEntity.of(it) }, commitments, occurrences, now.toKotlinLocalDateTime(), zone.toKotlinTimeZone(), filter = school, filters = list),
           now,
           onPickFilter = { picked = it },
         )

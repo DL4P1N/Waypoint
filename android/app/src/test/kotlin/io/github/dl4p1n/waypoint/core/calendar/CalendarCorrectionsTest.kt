@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import io.github.dl4p1n.waypoint.calendar.CalendarInfo
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import kotlinx.datetime.toKotlinLocalDate
 import kotlin.time.toKotlinInstant
 import java.time.Instant
@@ -120,14 +122,14 @@ class CalendarCorrectionsTest {
     val base =
       StoredOccurrence(
         id = 5, calendarId = 1, eventUid = "u5", occurrence = "", title = "Dentist", group = null, allDay = false,
-        start = Instant.parse("2026-12-10T20:00:00Z"), end = Instant.parse("2026-12-10T21:00:00Z"), date = today, endDate = null,
+        start = kotlin.time.Instant.parse("2026-12-10T20:00:00Z"), end = kotlin.time.Instant.parse("2026-12-10T21:00:00Z"), date = today.toKotlinLocalDate(), endDate = null,
         location = null, repeats = false, type = EventType.Appointment,
       )
     val info = CalendarInfo(1, "c1", "Family", "example.com", travelMinutes = 15, leaveAlerts = true)
     assertEquals(1, CalendarTodo.rows(listOf(base), today, zone).size)
     assertEquals(0, CalendarTodo.rows(listOf(base.copy(hidden = true)), today, zone).size)
     assertEquals(0, CalendarTodo.rows(listOf(base.copy(matchedItemId = 3)), today, zone).size)
-    assertTrue(base.toCommitment(zone, info)!!.leaveAlerts)
-    assertNull(base.copy(hidden = true).toCommitment(zone, info))
+    assertTrue(base.toCommitment(info)!!.leaveAlerts)
+    assertNull(base.copy(hidden = true).toCommitment(info))
   }
 }

@@ -29,11 +29,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.core.evening.EveningReply
-import io.github.dl4p1n.waypoint.core.evening.WeeklyHours
-import io.github.dl4p1n.waypoint.core.evening.Work
-import io.github.dl4p1n.waypoint.core.evening.WorkDate
-import io.github.dl4p1n.waypoint.core.evening.WorkShift
+import io.github.dl4p1n.waypoint.evening.EveningReply
+import io.github.dl4p1n.waypoint.evening.WeeklyHours
+import io.github.dl4p1n.waypoint.evening.Work
+import io.github.dl4p1n.waypoint.evening.WorkDate
+import io.github.dl4p1n.waypoint.evening.WorkShift
 import io.github.dl4p1n.waypoint.ui.common.CheckRow
 import io.github.dl4p1n.waypoint.ui.common.ChoiceChip
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
@@ -44,10 +44,12 @@ import io.github.dl4p1n.waypoint.ui.common.SettingsSectionTitle
 import io.github.dl4p1n.waypoint.ui.common.UndoBar
 import io.github.dl4p1n.waypoint.ui.common.WaypointField
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.LocalTime
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDate
 
 object WorkTags {
   const val WEEKLY_START = "work-weekly-start"
@@ -69,7 +71,7 @@ object WorkTags {
   fun day(day: DayOfWeek) = "work-day-${day.name.lowercase()}"
 }
 
-/** What the Work section can do. The app's goes to the EveningRepository; tests give their own. */
+/** What the Work section can do. The app's goes to the shared EveningStore; tests give their own. */
 interface WorkActions {
   suspend fun setWeekly(days: List<DayOfWeek>, start: LocalTime, end: LocalTime): EveningReply
 
@@ -97,8 +99,8 @@ interface WorkActions {
 @Composable
 fun WorkSection() {
   val app = WaypointApp.of(LocalContext.current)
-  val data = app.eveningData
-  val today = data.now().toLocalDate()
+  val data = app.evening
+  val today = data.now().date
   val weekly by remember(data) { data.observeWeekly() }.collectAsStateWithLifecycle(emptyList())
   val dates by remember(data, today) { data.observeDates(today) }.collectAsStateWithLifecycle(emptyList())
   val commute by remember(data) { data.observePreference(Work.COMMUTE_KEY) }.collectAsStateWithLifecycle(null)
@@ -307,10 +309,10 @@ fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote:
   if (picking) {
     PickDayDialog(
       title = "Work",
-      initial = shiftDate,
-      today = today,
+      initial = shiftDate.toJavaLocalDate(),
+      today = today.toJavaLocalDate(),
       onPicked = { date, _ ->
-        shiftDate = date
+        shiftDate = date.toKotlinLocalDate()
         picking = false
       },
       onDismiss = { picking = false },

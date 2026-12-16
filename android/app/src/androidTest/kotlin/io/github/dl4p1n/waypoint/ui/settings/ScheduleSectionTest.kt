@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalTime
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,11 +19,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.dl4p1n.waypoint.core.calendar.CalendarInfo
+import io.github.dl4p1n.waypoint.calendar.CalendarInfo
 import io.github.dl4p1n.waypoint.core.calendar.CalendarLinks
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleDraft
-import io.github.dl4p1n.waypoint.core.calendar.ScheduleEntry
+import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleForm
 import io.github.dl4p1n.waypoint.data.calendar.CalendarRow
 import io.github.dl4p1n.waypoint.data.calendar.ScheduleReply
@@ -39,7 +41,16 @@ import org.junit.runner.RunWith
 class ScheduleSectionTest {
   @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-  private val lecture = ScheduleEntry("3", "CS 101", EventType.Class, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), LocalTime.of(9, 0), LocalTime.of(10, 15), place = "ABC 100", travelMinutes = 20)
+  private val lecture = ScheduleEntry(
+      "3",
+      "CS 101",
+      EventType.Class,
+      setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY).map { it.toKotlinDayOfWeek() }.toSet(),
+      LocalTime.of(9, 0).toKotlinLocalTime(),
+      LocalTime.of(10, 15).toKotlinLocalTime(),
+      place = "ABC 100",
+      travelMinutes = 20,
+    )
 
   @Test
   fun calendar_links_ask_first_then_take_a_link() {
