@@ -318,8 +318,9 @@ again later merges cleanly.
   `wait_hours`, and in phase 3 `monthly_budget_cents`, the `savings_goal_*` keys and `bank_profiles` (the PC's
   bank-profiles.json, sent one way, see 1.9), and `bank_transfers` (what bank sync on the PC saw leave checking, as
   JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`, where negative cents is money back from
-  savings; only the PC writes it, and the phone's transfer check, savings and cushion read it). Each key is a whole value, newest wins.
-- **Device preferences** (never sync): `theme`, the reminder card sound, the notes folder roots, every `discord_*`
+  savings; only the PC writes it, and the phone's transfer check, savings and cushion read it), and `theme` and
+  `theme_background` (the accent and background picked in Settings, Look on any device). Each key is a whole value, newest wins.
+- **Device preferences** (never sync): the reminder card sound, the notes folder roots, every `discord_*`
   key, `pc_last_mode`, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the Discord token, the alert email
   sign-in, Teller tokens and certificate, the sync device key and TLS key, and pairing codes.

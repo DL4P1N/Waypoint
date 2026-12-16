@@ -26,6 +26,7 @@ import io.github.dl4p1n.waypoint.data.waypointDatabaseBuilder
 import io.github.dl4p1n.waypoint.evening.EveningLocal
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.StoredEveningCalendar
+import io.github.dl4p1n.waypoint.evening.StoreSyncedPrefs
 import io.github.dl4p1n.waypoint.find.FindStore
 import io.github.dl4p1n.waypoint.history.HistoryStore
 import io.github.dl4p1n.waypoint.lists.ListsModel
@@ -163,7 +164,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       version = IosSync.appVersion(),
       afterEveningChange = { requestRefill() },
       startPairing = launch.pair,
-      look = LookChoice(prefs, shown = launch.background?.let(Backgrounds::find)),
+      look = LookChoice(prefs, shown = launch.background?.let(Backgrounds::find), synced = StoreSyncedPrefs { evening }, scope = scope),
     )
 
   private val center = IosNotificationCenter()

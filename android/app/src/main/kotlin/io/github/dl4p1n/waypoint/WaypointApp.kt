@@ -23,9 +23,11 @@ import io.github.dl4p1n.waypoint.data.budget.BankProfilesSource
 import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.data.cards.CardRepository
 import io.github.dl4p1n.waypoint.alarms.EveningNotifier
+import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.data.evening.EveningPrefs
 import io.github.dl4p1n.waypoint.data.evening.ScheduleEveningCalendar
 import io.github.dl4p1n.waypoint.evening.EveningStore
+import io.github.dl4p1n.waypoint.evening.StoreSyncedPrefs
 import io.github.dl4p1n.waypoint.data.extras.DoseRepository
 import io.github.dl4p1n.waypoint.data.extras.FeedbackRepository
 import io.github.dl4p1n.waypoint.data.session.SessionRepository
@@ -122,8 +124,11 @@ class WaypointApp : Application() {
 
   val settings: Settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
 
-  /** The accent theme, which the whole app follows as soon as it changes. */
-  val look: LookStore by lazy { LookStore(getSharedPreferences("settings", MODE_PRIVATE)) }
+  /**
+   * The background and accent, which the whole app follows as soon as they change: picked here, or arriving from the
+   * PC or the iPhone through the synced preferences.
+   */
+  val look: LookStore by lazy { LookStore(KeyValues(this, "settings"), StoreSyncedPrefs { evening }, scope) }
 
   /** Back up now, Restore, and the daily copies kept on the phone. */
   val backups: Backups by lazy {
