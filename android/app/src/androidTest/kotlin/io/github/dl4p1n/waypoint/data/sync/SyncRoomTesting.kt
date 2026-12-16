@@ -3,6 +3,8 @@ package io.github.dl4p1n.waypoint.data.sync
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.inMemory
+import io.github.dl4p1n.waypoint.sync.engine.SyncTriggers
+import io.github.dl4p1n.waypoint.sync.engine.exec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -12,7 +14,7 @@ import kotlinx.serialization.json.jsonObject
 
 /** Shared pieces for the sync tests on the device: the schema, the vectors, and a database with sync on. */
 object SyncRoomTesting {
-  val schema: SyncSchema by lazy { RoomSyncStore.schema(InstrumentationRegistry.getInstrumentation().targetContext) }
+  val schema: SyncSchema by lazy { loadSyncSchema(InstrumentationRegistry.getInstrumentation().targetContext) }
 
   /** A vector file from sync/vectors, packed into the test APK's assets. */
   fun vectors(path: String): JsonObject =
@@ -24,9 +26,10 @@ object SyncRoomTesting {
 
   /** Turns sync on as pairing would, with the clock at [wall] and the change log's triggers. */
   fun turnOn(db: WaypointDatabase, device8: String, wall: Long, counter: Int = 0, triggers: Boolean = true) {
-    val sql = db.openHelper.writableDatabase
-    sql.execSQL("INSERT INTO sync_clock (id, device, wall, counter, seq, applying, epoch) VALUES (1, ?, ?, ?, 0, 0, 'QEFCQ0RFRkdISUpLTE1OTw')", arrayOf<Any?>(device8, wall, counter))
-    if (triggers) SyncTriggers.install(sql, schema)
+    db.openHelper.writableDatabase.withSyncSql { sql ->
+      sql.exec("INSERT INTO sync_clock (id, device, wall, counter, seq, applying, epoch) VALUES (1, ?, ?, ?, 0, 0, 'QEFCQ0RFRkdISUpLTE1OTw')", device8, wall, counter)
+      if (triggers) SyncTriggers.install(sql, schema)
+    }
   }
 
   /**

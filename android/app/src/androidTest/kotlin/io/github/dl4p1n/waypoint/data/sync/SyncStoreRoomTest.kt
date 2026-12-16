@@ -3,8 +3,12 @@ package io.github.dl4p1n.waypoint.data.sync
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.dl4p1n.waypoint.backup.DatabaseCopy
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
-import java.time.Instant
-import java.time.ZoneOffset
+import io.github.dl4p1n.waypoint.sync.engine.MemoryPrivateRows
+import io.github.dl4p1n.waypoint.sync.engine.MemorySyncIdentity
+import io.github.dl4p1n.waypoint.sync.engine.MergeSummary
+import io.github.dl4p1n.waypoint.sync.engine.RoomSyncStore
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -34,7 +38,7 @@ class SyncStoreRoomTest {
   fun open() {
     db = SyncRoomTesting.memory()
     sql = db.openHelper.writableDatabase
-    store = RoomSyncStore(db, SyncRoomTesting.schema, identity, zone = { ZoneOffset.UTC }) { summaries += it }
+    store = RoomSyncStore(db, SyncRoomTesting.schema, identity, zone = { TimeZone.UTC }) { summaries += it }
   }
 
   @After fun close() = db.close()
@@ -111,9 +115,9 @@ class SyncStoreRoomTest {
       item("7a000000-0000-4000-8000-000000000022", "Made after the backup")
       val epoch = store.epoch()
       val bornBefore = one("SELECT born FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000021'")!!
-      DatabaseCopy.replace(db, backup.openHelper.writableDatabase, SyncRoomTesting.schema, now.toEpochMilli() + 60_000)
+      DatabaseCopy.replace(db, backup.openHelper.writableDatabase, SyncRoomTesting.schema, now.toEpochMilliseconds() + 60_000)
       assertNotEquals("A restore makes a new epoch, so peers read the feed again", epoch, store.epoch())
-      assertEquals("It keeps this phone's id", "77d0e1aa", RoomSyncStore.clock(sql)!!.device)
+      assertEquals("It keeps this phone's id", "77d0e1aa", sql.withSyncSql { RoomSyncStore.clock(it) }!!.device)
       val born = one("SELECT born FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000021'")!!
       assertTrue("What the backup holds is stamped again, so it wins everywhere", born > bornBefore)
       assertNull(one("SELECT gone FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000021'"))
@@ -128,7 +132,7 @@ class SyncStoreRoomTest {
   @Test
   fun the_pcs_bank_profiles_stay_out_of_the_database() = runTest {
     val kept = MemoryPrivateRows()
-    val privateStore = RoomSyncStore(db, SyncRoomTesting.schema, identity, zone = { ZoneOffset.UTC }, privateRows = kept)
+    val privateStore = RoomSyncStore(db, SyncRoomTesting.schema, identity, zone = { TimeZone.UTC }, privateRows = kept)
     privateStore.turnOn(now)
     val text = """{ "checking": { "name": "Northwind Bank checking" }, "brokerage": { "name": "Fabrikam" } }"""
     val stamp = "1796745960000-0000-3f2a9c1b"

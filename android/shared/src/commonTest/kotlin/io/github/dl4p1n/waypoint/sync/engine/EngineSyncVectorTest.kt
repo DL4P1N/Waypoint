@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 /**
  * The sync vectors for the shared engine (docs/sync-design.md 7): every case in sync/vectors/wire (the codec, rows to
  * records and back) and sync/vectors/session (framing, and the phone's side of each session), on the JVM, the Android
- * host and the iPhone simulator. The app's SyncVectorTest runs the same sets on Android's own copy.
+ * host and the iPhone simulator. Both phones run this one engine, so these are the phone's only run of these sets.
  */
 class EngineSyncVectorTest {
   private fun runSet(set: String, run: (SyncVectorCase) -> Unit) {

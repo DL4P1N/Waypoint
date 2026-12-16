@@ -19,9 +19,10 @@ import io.github.dl4p1n.waypoint.data.inMemory
 import io.github.dl4p1n.waypoint.sync.MemoryBox
 import io.github.dl4p1n.waypoint.sync.MemoryStore
 import io.github.dl4p1n.waypoint.sync.NetworkReach
-import io.github.dl4p1n.waypoint.sync.SyncData
-import io.github.dl4p1n.waypoint.sync.SyncEngine
-import io.github.dl4p1n.waypoint.sync.SyncIdentityFile
+import io.github.dl4p1n.waypoint.sync.engine.SyncData
+import io.github.dl4p1n.waypoint.sync.engine.SyncEngine
+import io.github.dl4p1n.waypoint.sync.engine.SyncIdentityFile
+import io.github.dl4p1n.waypoint.sync.engine.fileTextStorage
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -86,12 +87,12 @@ class HandOffNoticeTest {
   private fun unpairedLink(): HandOffLink {
     val engine =
       SyncEngine(
-        identity = SyncIdentityFile(File(dir, "sync-identity.json"), MemoryBox()),
+        identity = SyncIdentityFile(fileTextStorage(File(dir, "sync-identity.json").path), MemoryBox()),
         data =
           object : SyncData {
             override val store = MemoryStore()
 
-            override suspend fun turnOn(now: Instant) = Unit
+            override suspend fun turnOn(now: kotlin.time.Instant) = Unit
 
             override suspend fun clockDevice(): String? = null
           },
@@ -101,18 +102,18 @@ class HandOffNoticeTest {
         },
         finder = { error("An unpaired phone never looks for the PC") },
         reach = { NetworkReach(lan = true, vpn = false) },
-        now = { Instant.now() },
+        now = { kotlin.time.Clock.System.now() },
         phoneName = { "Test phone" },
         app = "1.0",
       )
     return object : HandOffLink {
-      override suspend fun paired() = engine.pairState() == io.github.dl4p1n.waypoint.sync.PairState.PAIRED
+      override suspend fun paired() = engine.pairState() == io.github.dl4p1n.waypoint.sync.engine.PairState.PAIRED
 
       override suspend fun record(itemId: Long) = error("An unpaired phone reads no record")
 
-      override suspend fun ring(reminders: List<io.github.dl4p1n.waypoint.sync.SyncMessages.Ringing>) = engine.ring(reminders)
+      override suspend fun ring(reminders: List<io.github.dl4p1n.waypoint.sync.engine.SyncMessages.Ringing>) = engine.ring(reminders)
 
-      override suspend fun check(pc: String, reminders: List<io.github.dl4p1n.waypoint.sync.RingReminder>) = engine.check(pc, reminders)
+      override suspend fun check(pc: String, reminders: List<io.github.dl4p1n.waypoint.sync.engine.RingReminder>) = engine.check(pc, reminders)
     }
   }
 

@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import io.github.dl4p1n.waypoint.sync.engine.Finder
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.util.concurrent.Executors
@@ -15,7 +16,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Finds Waypoint listeners with the phone's own mDNS (docs/sync-design.md 2.2): discoverServices for
+ * Android's [Finder] for the shared sync engine: finds Waypoint listeners with the phone's own mDNS (docs/sync-design.md 2.2): discoverServices for
  * _waypoint-sync._tcp, each one resolved (registerServiceInfoCallback on API 34 and up, resolveService below) and
  * kept only when its TXT value matches. No permission or multicast lock is needed on API 26 to 36. The manager is only
  * asked for inside [find], which only runs while paired or pairing.
@@ -108,7 +109,7 @@ class NsdFinder(private val context: Context) : Finder {
     }
 
   companion object {
-    const val TYPE = "_waypoint-sync._tcp"
+    const val TYPE = Finder.SERVICE_TYPE
     private const val RESOLVE_MS = 1_500L
 
     /** Whether the phone is on Wi-Fi or Ethernet (home addresses), and whether a VPN such as Tailscale is up. */

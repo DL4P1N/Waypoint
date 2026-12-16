@@ -32,8 +32,8 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.sync.PairStep
-import io.github.dl4p1n.waypoint.sync.SyncWords
+import io.github.dl4p1n.waypoint.sync.engine.PairStep
+import io.github.dl4p1n.waypoint.sync.engine.SyncWords
 import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav

@@ -3,6 +3,11 @@ package io.github.dl4p1n.waypoint.sync
 import io.github.dl4p1n.waypoint.data.sync.SyncCursor
 import io.github.dl4p1n.waypoint.data.sync.SyncJson
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
+import io.github.dl4p1n.waypoint.sync.engine.Member
+import io.github.dl4p1n.waypoint.sync.engine.Members
+import io.github.dl4p1n.waypoint.sync.engine.MessageChannel
+import io.github.dl4p1n.waypoint.sync.engine.RingReminder
+import io.github.dl4p1n.waypoint.sync.engine.SyncMessages
 import java.io.Closeable
 import java.io.InputStream
 import java.net.InetAddress
@@ -17,11 +22,15 @@ import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -105,11 +114,15 @@ class FakeListener(keystore: InputStream, password: String = "made-up-test-only"
     }
   }
 
-  private fun serve(socket: SSLSocket) {
+  private fun serve(socket: SSLSocket) = runBlocking {
     socket.soTimeout = 10_000
     socket.startHandshake()
     handshakes.incrementAndGet()
     val channel = SocketChannel(socket)
+    serve(channel)
+  }
+
+  private suspend fun serve(channel: MessageChannel) {
     var who: String? = null
     var peerEpoch = ""
     val staged = ArrayList<SyncRecord>()
@@ -202,14 +215,14 @@ class FakeListener(keystore: InputStream, password: String = "made-up-test-only"
     }
   }
 
-  private fun refuse(channel: MessageChannel, reason: String, extra: JsonObject.() -> JsonObject = { this }) {
+  private suspend fun refuse(channel: MessageChannel, reason: String, extra: JsonObject.() -> JsonObject = { this }) {
     channel.send(buildJsonObject {
       put("type", "refused")
       put("reason", reason)
     }.extra())
   }
 
-  private fun pair(channel: MessageChannel, m: JsonObject): Boolean {
+  private suspend fun pair(channel: MessageChannel, m: JsonObject): Boolean {
     val code = pairing
     val id = B64.decode(m.text("pairing") ?: "")
     if (code == null || id == null || !PairCrypto.same(id, code.id) || code.used) return refuse(channel, "used").let { false }
@@ -234,12 +247,13 @@ class FakeListener(keystore: InputStream, password: String = "made-up-test-only"
     return true
   }
 
-  private fun hello(channel: MessageChannel, m: JsonObject): String? {
+  private suspend fun hello(channel: MessageChannel, m: JsonObject): String? {
     val device = m.text("device")!!
     val member = members.find(device)
     val key = B64.decode(m.text("key") ?: "") ?: ByteArray(0)
     if (member != null && member.removed) return refuse(channel, "removed").let { null }
-    if (member?.verifier == null || !PairCrypto.same(B64.decode(member.verifier)!!, PairCrypto.verifier(key))) return refuse(channel, "unknown").let { null }
+    val verifier = member?.verifier
+    if (verifier == null || !PairCrypto.same(B64.decode(verifier)!!, PairCrypto.verifier(key))) return refuse(channel, "unknown").let { null }
     if (m.long("protocol") != 1L) return refuse(channel, "update") { JsonObject(this + ("protocol" to JsonPrimitive(1))) }.let { null }
     val now = nowMs()
     if (abs(m.long("clock")!! - now) > 24L * 3600 * 1000) return refuse(channel, "clocks") { JsonObject(this + ("clock" to JsonPrimitive(now))) }.let { null }
@@ -273,3 +287,10 @@ class FakeListener(keystore: InputStream, password: String = "made-up-test-only"
     fun plain(port: Int): Socket = Socket("127.0.0.1", port)
   }
 }
+
+/** Reading a message's values, for the tests' listener. */
+fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.longOrNull
+
+fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.intOrNull
