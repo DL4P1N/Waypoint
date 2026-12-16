@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
 import platform.UIKit.UIViewController
@@ -12,6 +14,7 @@ import platform.UIKit.UIViewController
 @Suppress("unused")
 fun startWaypoint() {
   WaypointPhone.get()
+  StartupSteps.step("started; waiting for the screen")
 }
 
 /**
@@ -23,12 +26,18 @@ fun startWaypoint() {
 @Suppress("FunctionName", "unused")
 fun MainViewController(): UIViewController {
   val phone = WaypointPhone.get()
+  StartupSteps.step("making the screen")
   val launch = phone.launch
   var screen: UIViewController? = null
   val picker = DocumentStatementPicker { screen }
   // The screens make room for the keyboard themselves (WindowInsets.safeDrawing includes it), so Compose isn't to
   // slide the whole view up as well.
   return ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) {
+    LaunchedEffect(Unit) {
+      StartupSteps.step("first composition done")
+      withFrameNanos {}
+      StartupSteps.step("first frame")
+    }
     WaypointApp(
       phone.todo,
       phone.lists,

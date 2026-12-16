@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp.sync
 
 import io.github.dl4p1n.waypoint.composeapp.CrashLog
+import io.github.dl4p1n.waypoint.composeapp.StartupSteps
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import io.github.dl4p1n.waypoint.sync.engine.BonjourFinder
@@ -124,8 +125,12 @@ class IosSync(
   /** One sync, when the phone is paired and its files can be read. Returns whether it was paired. */
   suspend fun syncIfPaired(): Boolean =
     withContext(Dispatchers.Default) {
-      if (!ready()) return@withContext false
-      if (engine.refresh().state != PairState.PAIRED) return@withContext false
+      StartupSteps.step("sync: looking at the files")
+      if (!ready()) return@withContext false.also { StartupSteps.step("sync: files not readable yet") }
+      StartupSteps.step("sync: reading the pairing")
+      val state = engine.refresh().state
+      StartupSteps.step("sync: $state")
+      if (state != PairState.PAIRED) return@withContext false
       engine.syncNow()
       true
     }
@@ -216,15 +221,19 @@ class IosSync(
 internal suspend fun <T> withBackgroundTime(block: suspend () -> T): T {
   val app = UIApplication.sharedApplication
   var task = UIBackgroundTaskInvalid
+  StartupSteps.step("sync: asking for background time")
   task =
     app.beginBackgroundTaskWithName("Waypoint sync") {
+      StartupSteps.step("sync: background time ran out")
       if (task != UIBackgroundTaskInvalid) app.endBackgroundTask(task)
       task = UIBackgroundTaskInvalid
     }
+  StartupSteps.step("sync: background time $task")
   try {
     return block()
   } finally {
     if (task != UIBackgroundTaskInvalid) app.endBackgroundTask(task)
     task = UIBackgroundTaskInvalid
+    StartupSteps.step("sync: background time ended")
   }
 }
