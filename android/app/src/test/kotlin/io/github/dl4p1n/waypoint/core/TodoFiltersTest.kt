@@ -1,11 +1,15 @@
 package io.github.dl4p1n.waypoint.core
 
+import io.github.dl4p1n.waypoint.filters.FilterSource
+import io.github.dl4p1n.waypoint.filters.TodoFilter
+import io.github.dl4p1n.waypoint.filters.TodoFilters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** To do's own filter work on Android's Item rows; which filter holds what is tested with the shared TodoFilters. */
 class TodoFiltersTest {
   private val personal = TodoFilter(1, "Personal", FilterSource.Personal, 0)
   private val work = TodoFilter(2, "Work", FilterSource.Custom, 1)
@@ -13,33 +17,6 @@ class TodoFiltersTest {
   private val filters = listOf(home, work, personal)
 
   private fun item(id: Long, title: String, filterId: Long? = null, done: Boolean = false) = Item(id, ItemKind.Task, title, filterId = filterId, done = done)
-
-  @Test
-  fun personal_comes_first_then_the_users_own_in_order() {
-    assertEquals(listOf("Personal", "Work", "Home"), TodoFilters.ordered(filters).map { it.name })
-  }
-
-  @Test
-  fun all_lets_everything_through() {
-    assertTrue(TodoFilters.matches(null, item(1, "a", 2), filters))
-  }
-
-  @Test
-  fun personal_holds_what_is_not_filed_and_a_filter_holds_its_own() {
-    val loose = item(1, "loose")
-    val filed = item(2, "filed", 2)
-    assertTrue(TodoFilters.matches(personal, loose, filters))
-    assertFalse(TodoFilters.matches(personal, filed, filters))
-    assertTrue(TodoFilters.matches(work, filed, filters))
-    assertFalse(TodoFilters.matches(home, filed, filters))
-  }
-
-  @Test
-  fun items_of_a_removed_filter_show_under_personal() {
-    val orphan = item(1, "orphan", 9)
-    assertTrue(TodoFilters.matches(personal, orphan, filters))
-    assertEquals(personal, TodoFilters.placeOf(orphan, filters))
-  }
 
   @Test
   fun search_needs_every_word_in_the_title_or_a_step_in_any_order() {

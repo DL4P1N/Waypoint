@@ -34,7 +34,7 @@ object SummariesWords {
 @Composable
 fun SummariesSection() {
   val app = WaypointApp.of(LocalContext.current)
-  val local = app.eveningData.local
+  val local = app.evening.local
   var morning by remember { mutableStateOf(local.briefingOn) }
   var sunday by remember { mutableStateOf(local.weekOn) }
   SummariesSectionContent(

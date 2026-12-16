@@ -1,8 +1,8 @@
 package io.github.dl4p1n.waypoint.core.budget
 
-import io.github.dl4p1n.waypoint.core.find.FoundPage
-import io.github.dl4p1n.waypoint.core.find.FoundTarget
-import io.github.dl4p1n.waypoint.core.find.FoundThing
+import io.github.dl4p1n.waypoint.find.FoundPage
+import io.github.dl4p1n.waypoint.find.FoundTarget
+import io.github.dl4p1n.waypoint.find.FoundThing
 import java.time.LocalDate
 import java.time.ZoneId
 

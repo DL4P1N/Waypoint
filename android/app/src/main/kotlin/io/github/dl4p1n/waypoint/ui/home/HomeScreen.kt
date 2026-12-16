@@ -52,7 +52,7 @@ import io.github.dl4p1n.waypoint.core.ItemMark
 import io.github.dl4p1n.waypoint.core.ItemMarks
 import io.github.dl4p1n.waypoint.core.Lists
 import io.github.dl4p1n.waypoint.core.TodoPageWords
-import io.github.dl4p1n.waypoint.core.WaitingOn
+import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.core.budget.BudgetText
 import io.github.dl4p1n.waypoint.core.home.HomeSummary
 import io.github.dl4p1n.waypoint.core.notes.NoteListing
@@ -79,6 +79,7 @@ import io.github.dl4p1n.waypoint.ui.todo.UiMessage
 import io.github.dl4p1n.waypoint.ui.todo.showWaitingOn
 import io.github.dl4p1n.waypoint.ui.week.rememberNextCommitmentFigure
 import java.time.LocalDateTime
+import kotlinx.datetime.toJavaLocalTime
 
 object HomeTags {
   const val LIST = "home-list"
@@ -328,7 +329,7 @@ private fun LazyListScope.tonight(state: HomeUi, nav: AppNav?, card: @Composable
   item(key = "tonight") {
     Column(Modifier.calm(this).testTag(HomeTags.TONIGHT)) {
       HomeHeading(HomeSummary.TONIGHT, "Bedtime") { nav?.goTo(Route.Bedtime) }
-      val (bed, bedUnit) = HomeSummary.figureTime(plan.bedtime.toLocalTime())
+      val (bed, bedUnit) = HomeSummary.figureTime(plan.bedtime.time.toJavaLocalTime())
       Figures(
         listOfNotNull(
           Figure(bed, HomeSummary.bedtimeLabel(plan), unit = bedUnit),

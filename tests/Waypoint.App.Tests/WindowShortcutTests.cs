@@ -45,6 +45,21 @@ public sealed class WindowShortcutTests
     });
 
     [Fact]
+    public void Ctrl_F_on_Home_which_has_no_search_finds_anywhere() => Ui.Run(ui =>
+    {
+        var window = Shown(ui);
+        var find = UiTest.Named<FindView>(window, "FindPage");
+        Assert.True(CtrlKey(window, Key.D1));
+        ui.Pump();
+        Assert.Equal(Visibility.Visible, UiTest.Named<HomeView>(window, "HomePage").Visibility);
+
+        Assert.True(CtrlKey(window, Key.F));
+        ui.Pump();
+        Assert.Equal(Visibility.Visible, find.Visibility);
+        window.Close();
+    });
+
+    [Fact]
     public void Picking_the_page_find_anywhere_covers_goes_back_to_it_by_click_or_Ctrl_number() => Ui.Run(ui =>
     {
         var window = Shown(ui);

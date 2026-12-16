@@ -49,6 +49,7 @@ public partial class HomeView : UserControl
     private BedtimeStatus? _tonight;
     private int _columns;
     private HashSet<string>? _shownKeys;
+    private DateOnly? _shownDay;
     private long? _latestNote;
 
     /// <summary>Tonight's steps as last saved, so a box filled in from the list isn't saved again.</summary>
@@ -61,6 +62,9 @@ public partial class HomeView : UserControl
     }
 
     internal PageWork Work { get; set; } = PageWork.Local;
+
+    /// <summary>The time Home reads the day by. The tests set it to step past midnight.</summary>
+    internal Func<DateTime> Clock { get; set; } = () => DateTime.Now;
 
     /// <summary>Tonight's bedtime schedule, for the Tonight panel and the bedtime figure.</summary>
     public BedtimeSchedule? Bedtime { get; set; }
@@ -92,16 +96,21 @@ public partial class HomeView : UserControl
     }
 
     /// <summary>Reads everything again. Only called while Home is on screen.</summary>
-    public void Refresh(BedtimeStatus? tonight)
+    public void Refresh(BedtimeStatus? tonight) => Refresh(tonight, force: false);
+
+    /// <summary>With <paramref name="force"/>, Up next's rows are made again even if nothing in them changed.</summary>
+    private void Refresh(BedtimeStatus? tonight, bool force)
     {
         if (_toDo is null)
         {
             return;
         }
 
-        var now = DateTime.Now;
+        var now = Clock();
         var today = DateOnly.FromDateTime(now);
-        var items = _toDo.GetOpenItems().Where(ItemGroups.IsToDo).ToList();
+
+        // A wait whose follow-up day hasn't come stays off To do, so it stays off Home's lines and figures too.
+        var items = _toDo.WithoutQuietWaiting(_toDo.GetOpenItems().Where(ItemGroups.IsToDo), today);
         var money = _toDo.GetSpendSummary(today);
         Greeting.Text = HomeSummary.Greeting(now);
         DayLine.Text = HomeSummary.DayLine(items, now, money.SafeToSpend);
@@ -111,7 +120,7 @@ public partial class HomeView : UserControl
         FigureCells.ItemsSource = figures;
         Figures.Visibility = figures.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        ShowUpNext(items, now);
+        ShowUpNext(items, now, force);
         ShowWaiting(today);
         ShowTonight(tonight, plan);
         ShowMoney(money, today);
@@ -119,13 +128,17 @@ public partial class HomeView : UserControl
         ShowNote(today);
     }
 
-    private void ShowUpNext(IReadOnlyList<StoredItem> items, DateTime now)
+    private void ShowUpNext(IReadOnlyList<StoredItem> items, DateTime now, bool force)
     {
         var today = DateOnly.FromDateTime(now);
         var next = HomeSummary.UpNext(items, now);
         var keys = next.Select(ItemRef.Format).ToHashSet(StringComparer.Ordinal);
         var shown = UpNextRows.ItemsSource as IReadOnlyList<UpNextRow>;
-        if (shown is not null && shown.Select(row => row.Key).SequenceEqual(next.Select(ItemRef.Format)) && shown.Select(row => row.Item).SequenceEqual(next))
+
+        // The rows' words and marks depend on the day, so after midnight they're made again even if the items are
+        // the same: Tomorrow becomes Today, and a day past due becomes overdue.
+        if (!force && _shownDay == today && shown is not null
+            && shown.Select(row => row.Key).SequenceEqual(next.Select(ItemRef.Format)) && shown.Select(row => row.Item).SequenceEqual(next))
         {
             return;
         }
@@ -134,6 +147,7 @@ public partial class HomeView : UserControl
         var before = _shownKeys;
         UpNextRows.ItemsSource = next.Select(item => new UpNextRow(item, today, before is not null && !before.Contains(ItemRef.Format(item)))).ToList();
         _shownKeys = keys;
+        _shownDay = today;
         UpNextEmpty.Visibility = next.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -277,7 +291,15 @@ public partial class HomeView : UserControl
         Third3.Width = columns > 2 ? star : none;
     }
 
-    /// <summary>Done from Home: the row folds away, and the bar offers Undo, as on To do.</summary>
+    /// <summary>
+    /// Done from Home: the row folds away, and the bar offers Undo, as on To do. A dose is marked taken instead, once
+    /// for its day and with no Undo, the same as its Took it on To do.
+    /// </summary>
+    /// <remarks>
+    /// The box isn't bound to anything, so however it ends, the rows are made again afterwards: a check that changed
+    /// nothing, such as a dose already taken, never leaves a box checked or a row folded away. The window only hears
+    /// of the change once the fold is done, as its refresh would otherwise replace the row before it could fold.
+    /// </remarks>
     private async void OnUpNextChecked(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: UpNextRow row } box)
@@ -286,22 +308,47 @@ public partial class HomeView : UserControl
         }
 
         var item = row.Item;
-        await Work.Run(() => _toDo.SetDone(item, true));
-        Bar.Show($"Done: {item.Title}", async () =>
-        {
-            await Work.Run(() => _toDo.SetDone(item with { Done = true }, false));
-            Refresh(_tonight);
-            Changed?.Invoke();
-        }, about: item);
-        Changed?.Invoke();
         var shown = FindRow(box);
-        if (shown is null)
+        var gone = true;
+        try
         {
-            Refresh(_tonight);
+            if (item.Dose)
+            {
+                var reply = await Work.Run(() => _toDo.TakeDose(item, Clock()));
+                gone = reply.Recorded;
+                Reply(reply.Text);
+            }
+            else
+            {
+                await Work.Run(() => _toDo.SetDone(item, true));
+                Bar.Show($"Done: {item.Title}", async () =>
+                {
+                    await Work.Run(() => _toDo.SetDone(item with { Done = true }, false));
+                    Settle();
+                }, about: item);
+            }
+        }
+        catch
+        {
+            // Nothing was saved, so the box goes back to how it was.
+            Refresh(_tonight, force: true);
+            throw;
+        }
+
+        if (!gone || shown is not { IsVisible: true })
+        {
+            Settle();
             return;
         }
 
-        Motion.Fold(shown, () => Refresh(_tonight));
+        Motion.Fold(shown, Settle);
+    }
+
+    /// <summary>After a check or its Undo: Up next is made again from what's saved, then the window catches up.</summary>
+    private void Settle()
+    {
+        Refresh(_tonight, force: true);
+        Changed?.Invoke();
     }
 
     private static FrameworkElement? FindRow(DependencyObject from)

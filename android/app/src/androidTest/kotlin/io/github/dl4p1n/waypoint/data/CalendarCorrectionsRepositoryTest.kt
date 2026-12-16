@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.data
 
+import kotlinx.datetime.toKotlinLocalDate
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.core.calendar.CalendarFetcher
@@ -8,12 +9,12 @@ import io.github.dl4p1n.waypoint.core.calendar.CalendarReminders
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.HttpAnswer
 import io.github.dl4p1n.waypoint.core.calendar.SharedCalendarFiles
-import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.calendar.TypeSource
 import io.github.dl4p1n.waypoint.data.calendar.MemoryLinkStore
 import io.github.dl4p1n.waypoint.data.calendar.ScheduleRepository
-import io.github.dl4p1n.waypoint.data.calendar.toInfo
-import io.github.dl4p1n.waypoint.data.calendar.toStored
+import io.github.dl4p1n.waypoint.calendar.toInfo
+import io.github.dl4p1n.waypoint.calendar.toStored
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -133,7 +134,7 @@ class CalendarCorrectionsRepositoryTest {
     repo.readAgain(calendarId())
     assertTrue(shown().none { it.eventUid == "trash" })
     assertTrue(all().getValue("trash").hidden)
-    assertTrue(repo.commitmentsNow().on(LocalDate.of(2026, 12, 10)).none { it.title == "Trash pickup" })
+    assertTrue(repo.commitmentsNow().on(LocalDate.of(2026, 12, 10).toKotlinLocalDate()).none { it.title == "Trash pickup" })
 
     val hidden = repo.observeHidden().first().single()
     assertEquals("Trash pickup · Made-up family", hidden.line)
@@ -285,7 +286,7 @@ class CalendarCorrectionsRepositoryTest {
     assertTrue(seen.isNotEmpty())
     assertTrue(seen.all { it.calendarId == first.id })
     assertTrue(repo.remindersNow(zone).all { it.occurrenceId in firstIds })
-    assertEquals(1, repo.commitmentsNow(zone).on(LocalDate.of(2026, 12, 14)).count { it.title == "MADE 101 Midterm exam" })
+    assertEquals(1, repo.commitmentsNow(zone).on(LocalDate.of(2026, 12, 14).toKotlinLocalDate()).count { it.title == "MADE 101 Midterm exam" })
     sql("UPDATE calendar_occurrences SET type_source = 'guess', confidence = 10 WHERE event_uid = 'trash'")
     sql("UPDATE calendar_occurrences SET type_source = 'guess', confidence = 95 WHERE event_uid <> 'trash'")
     assertEquals(listOf(first.id), repo.observeUnsure().first().map { it.calendarId })

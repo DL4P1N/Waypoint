@@ -67,6 +67,21 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun the_local_change_number_moves_for_changes_here_and_not_for_what_a_merge_wrote() = SyncDbTesting.withDatabase { db ->
+    val store = store(db)
+    db.item("7a000000-0000-4000-8000-000000000031", "Made up thing here")
+    store.turnOn(now)
+    val start = store.localChangeSeq()
+    assertTrue(start > 0)
+    store.stage(pc, listOf(madeUpItem("7a000000-0000-4000-8000-000000000032", "Made up thing from the PC", "1796745960000-0000-3f2a9c1b")))
+    assertNull(store.mergeStaged(pc, SyncCursor("pc-epoch", 1), now).refused)
+    assertEquals("1", db.one("SELECT count(*) FROM items WHERE uid = '7a000000-0000-4000-8000-000000000032'"))
+    assertEquals(start, store.localChangeSeq(), "What sync merged in isn't a change to send")
+    db.exec("UPDATE items SET title = 'Made up thing here, changed' WHERE uid = '7a000000-0000-4000-8000-000000000031'")
+    assertTrue(store.localChangeSeq() > start, "An edit here is")
+  }
+
+  @Test
   fun a_merged_schedule_rewrites_the_reminders_and_keeps_a_card_that_came_back() = SyncDbTesting.withDatabase { db ->
     val store = store(db)
     val uid = "7a000000-0000-4000-8000-000000000010"

@@ -1,7 +1,13 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
+import io.github.dl4p1n.waypoint.calendar.Commitments
 import kotlinx.datetime.toKotlinLocalDate
 import kotlin.time.toKotlinInstant
+import kotlinx.datetime.toJavaDayOfWeek
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalTime
+import kotlinx.datetime.toKotlinTimeZone
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.WEDNESDAY
@@ -34,7 +40,7 @@ class ScheduleLogicTest {
     val entry = ScheduleForm.toEntry(good, "7")
     assertEquals("CS 101", entry.name)
     assertEquals("ABC 100", entry.place)
-    assertEquals(listOf(MONDAY, WEDNESDAY), entry.days.toList())
+    assertEquals(listOf(MONDAY, WEDNESDAY), entry.days.map { it.toJavaDayOfWeek() })
     assertEquals(20, entry.travelMinutes)
     assertEquals("CS 101  Mon, Wed  9:00 AM to 10:15 AM  ABC 100", ScheduleForm.label(entry))
   }
@@ -104,9 +110,18 @@ class ScheduleLogicTest {
   // Time to leave.
 
   private val lecture =
-    ScheduleEntry("1", "CS 101", EventType.Class, setOf(MONDAY, WEDNESDAY, FRIDAY), LocalTime.of(9, 0), LocalTime.of(10, 15), place = "ABC 100", travelMinutes = 20)
+    ScheduleEntry(
+      "1",
+      "CS 101",
+      EventType.Class,
+      setOf(MONDAY, WEDNESDAY, FRIDAY).map { it.toKotlinDayOfWeek() }.toSet(),
+      LocalTime.of(9, 0).toKotlinLocalTime(),
+      LocalTime.of(10, 15).toKotlinLocalTime(),
+      place = "ABC 100",
+      travelMinutes = 20,
+    )
 
-  private fun commitments(vararg entries: ScheduleEntry) = Commitments(entries.toList(), emptyList(), zone, SharedFiles.rules)
+  private fun commitments(vararg entries: ScheduleEntry) = Commitments(entries.toList(), emptyList(), zone.toKotlinTimeZone(), SharedFiles.rules)
 
   @Test
   fun the_heads_up_comes_15_minutes_before_leaving_then_time_to_leave() {
@@ -114,28 +129,28 @@ class ScheduleLogicTest {
     val upcoming = LeaveAlerts.upcoming(c, monday)
     // Leave by 8:40, heads-up at 8:25.
     assertEquals(at(monday, 8, 25), LeaveAlerts.nextAt(upcoming, at(monday, 7), emptySet()))
-    assertTrue(LeaveAlerts.due(upcoming, at(monday, 8, 24), emptySet()).isEmpty())
+    assertTrue(LeaveAlerts.due(upcoming, at(monday, 8, 24), emptySet(), zone = zone).isEmpty())
 
-    val warning = LeaveAlerts.due(upcoming, at(monday, 8, 25), emptySet()).single()
+    val warning = LeaveAlerts.due(upcoming, at(monday, 8, 25), emptySet(), zone = zone).single()
     assertEquals(LeaveStage.Warning, warning.stage)
     assertEquals("CS 101 coming up", warning.title)
     assertEquals("Leave by 8:40 AM. ABC 100", warning.text)
 
     val sent = setOf(warning.key)
-    assertTrue(LeaveAlerts.due(upcoming, at(monday, 8, 30), sent).isEmpty())
+    assertTrue(LeaveAlerts.due(upcoming, at(monday, 8, 30), sent, zone = zone).isEmpty())
     assertEquals(at(monday, 8, 40), LeaveAlerts.nextAt(upcoming, at(monday, 8, 30), sent))
-    val leave = LeaveAlerts.due(upcoming, at(monday, 8, 40), sent).single()
+    val leave = LeaveAlerts.due(upcoming, at(monday, 8, 40), sent, zone = zone).single()
     assertEquals("Time to leave", leave.title)
     assertEquals("CS 101, ABC 100", leave.text)
-    assertTrue(LeaveAlerts.due(upcoming, at(monday, 9, 0), sent + leave.key).isEmpty())
+    assertTrue(LeaveAlerts.due(upcoming, at(monday, 9, 0), sent + leave.key, zone = zone).isEmpty())
   }
 
   @Test
   fun a_missed_heads_up_is_skipped_once_it_is_time_to_leave() {
     val upcoming = LeaveAlerts.upcoming(commitments(lecture), monday)
-    val due = LeaveAlerts.due(upcoming, at(monday, 8, 45), emptySet())
+    val due = LeaveAlerts.due(upcoming, at(monday, 8, 45), emptySet(), zone = zone)
     assertEquals(listOf(LeaveStage.LeaveNow), due.map { it.stage })
-    assertTrue(LeaveAlerts.due(upcoming, at(monday, 9, 5), emptySet()).isEmpty())
+    assertTrue(LeaveAlerts.due(upcoming, at(monday, 9, 5), emptySet(), zone = zone).isEmpty())
   }
 
   @Test
@@ -145,44 +160,44 @@ class ScheduleLogicTest {
     val off = lecture.copy(id = "4", name = "Lab", leaveAlerts = false)
     val upcoming = LeaveAlerts.upcoming(commitments(shift, home, off), monday)
     assertNull(LeaveAlerts.nextAt(upcoming, at(monday, 6), emptySet()))
-    assertTrue(LeaveAlerts.due(upcoming, at(monday, 8, 50), emptySet()).isEmpty())
+    assertTrue(LeaveAlerts.due(upcoming, at(monday, 8, 50), emptySet(), zone = zone).isEmpty())
   }
 
   @Test
   fun a_heads_up_waits_while_something_else_is_going_on() {
     val upcoming = LeaveAlerts.upcoming(commitments(lecture), monday)
-    assertTrue(LeaveAlerts.due(upcoming, at(monday, 8, 30), emptySet(), busy = true).isEmpty())
-    assertEquals(1, LeaveAlerts.due(upcoming, at(monday, 8, 40), emptySet(), busy = true).size)
+    assertTrue(LeaveAlerts.due(upcoming, at(monday, 8, 30), emptySet(), busy = true, zone = zone).isEmpty())
+    assertEquals(1, LeaveAlerts.due(upcoming, at(monday, 8, 40), emptySet(), busy = true, zone = zone).size)
   }
 
   // The top bar.
 
   @Test
   fun the_top_bar_names_the_next_commitment_and_when_to_leave() {
-    val next = commitments(lecture).next(at(monday, 7))!!
-    assertEquals("Next: CS 101, today 9:00 AM", NextCommitmentWords.title(next, LocalDateTime.of(monday, LocalTime.of(7, 0))))
-    assertEquals("ABC 100  ·  Leave by 8:40 AM", NextCommitmentWords.detail(next))
+    val next = commitments(lecture).next(at(monday, 7).toKotlinInstant())!!
+    assertEquals("Next: CS 101, today 9:00 AM", NextCommitmentWords.title(next, LocalDateTime.of(monday, LocalTime.of(7, 0)), zone))
+    assertEquals("ABC 100  ·  Leave by 8:40 AM", NextCommitmentWords.detail(next, zone))
 
-    val later = commitments(lecture).next(at(monday, 11))!!
-    assertEquals("Next: CS 101, Wednesday 9:00 AM", NextCommitmentWords.title(later, LocalDateTime.of(monday, LocalTime.of(11, 0))))
+    val later = commitments(lecture).next(at(monday, 11).toKotlinInstant())!!
+    assertEquals("Next: CS 101, Wednesday 9:00 AM", NextCommitmentWords.title(later, LocalDateTime.of(monday, LocalTime.of(11, 0)), zone))
     assertEquals("tomorrow", NextCommitmentWords.day(monday.plusDays(1), monday))
     assertEquals("Mon, Dec 14", NextCommitmentWords.day(monday.plusDays(7), monday))
   }
 
   @Test
   fun to_dos_next_figure_has_the_time_then_the_title_day_and_leave_by() {
-    val next = commitments(lecture).next(at(monday, 7))!!
-    assertEquals("9:00 AM", NextCommitmentWords.figureTime(next))
-    assertEquals("next: CS 101  ·  leave by 8:40 AM", NextCommitmentWords.figureLabel(next, LocalDateTime.of(monday, LocalTime.of(7, 0))))
+    val next = commitments(lecture).next(at(monday, 7).toKotlinInstant())!!
+    assertEquals("9:00 AM", NextCommitmentWords.figureTime(next, zone))
+    assertEquals("next: CS 101  ·  leave by 8:40 AM", NextCommitmentWords.figureLabel(next, LocalDateTime.of(monday, LocalTime.of(7, 0)), zone))
 
-    val later = commitments(lecture).next(at(monday, 11))!!
-    assertEquals("next: CS 101, Wednesday  ·  leave by 8:40 AM", NextCommitmentWords.figureLabel(later, LocalDateTime.of(monday, LocalTime.of(11, 0))))
+    val later = commitments(lecture).next(at(monday, 11).toKotlinInstant())!!
+    assertEquals("next: CS 101, Wednesday  ·  leave by 8:40 AM", NextCommitmentWords.figureLabel(later, LocalDateTime.of(monday, LocalTime.of(11, 0)), zone))
   }
 
   @Test
   fun a_shift_shows_without_leave_by() {
     val shift = lecture.copy(type = EventType.Shift, name = "Front desk", place = null)
-    val next = commitments(shift).next(at(monday, 7))!!
-    assertNull(NextCommitmentWords.detail(next))
+    val next = commitments(shift).next(at(monday, 7).toKotlinInstant())!!
+    assertNull(NextCommitmentWords.detail(next, zone))
   }
 }

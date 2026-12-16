@@ -12,21 +12,28 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
-import io.github.dl4p1n.waypoint.core.calendar.CalendarInfo
-import io.github.dl4p1n.waypoint.core.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.CalendarInfo
+import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
-import io.github.dl4p1n.waypoint.core.calendar.ScheduleEntry
+import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.core.calendar.SharedCalendarFiles
-import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
-import io.github.dl4p1n.waypoint.core.week.WeekSources
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.week.WeekSources
 import io.github.dl4p1n.waypoint.ui.common.Figures
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.of
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.time.toKotlinInstant
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
+import kotlinx.datetime.toKotlinTimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -48,13 +55,19 @@ class WeekScreenTest {
   private fun stored(id: Long, title: String, type: EventType, date: LocalDate, start: LocalTime?, hours: Long = 1, endDate: LocalDate? = null) =
     StoredOccurrence(
       id = id, calendarId = 1, eventUid = "u$id", occurrence = "", title = title, group = null, allDay = start == null,
-      start = start?.let { LocalDateTime.of(date, it).atZone(zone).toInstant() },
-      end = start?.let { LocalDateTime.of(date, it).plusHours(hours).atZone(zone).toInstant() },
-      date = date, endDate = endDate, location = null, repeats = false, type = type,
+      start = start?.let { LocalDateTime.of(date, it).atZone(zone).toInstant().toKotlinInstant() },
+      end = start?.let { LocalDateTime.of(date, it).plusHours(hours).atZone(zone).toInstant().toKotlinInstant() },
+      date = date.toKotlinLocalDate(), endDate = endDate?.toKotlinLocalDate(), location = null, repeats = false, type = type,
     )
 
+  private fun kdays(vararg days: DayOfWeek) = days.map { it.toKotlinDayOfWeek() }.toSet()
+
+  /** The shared WeekSources.build, from this test's java.time values and Item rows. */
+  private fun build(start: LocalDate, items: List<Item>, commitments: Commitments, occurrences: List<StoredOccurrence>, now: LocalDateTime, zone: ZoneId) =
+    WeekSources.build(start.toKotlinLocalDate(), items.map { ItemEntity.of(it) }, commitments, occurrences, now.toKotlinLocalDateTime(), zone.toKotlinTimeZone())
+
   private fun view(start: LocalDate = sunday) = run {
-    val lecture = ScheduleEntry("4", "CS 101", EventType.Class, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), LocalTime.of(9, 0), LocalTime.of(10, 15), place = "ABC 100")
+    val lecture = ScheduleEntry("4", "CS 101", EventType.Class, kdays(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), kotlinx.datetime.LocalTime(9, 0), kotlinx.datetime.LocalTime(10, 15), place = "ABC 100")
     val occurrences =
       listOf(
         stored(1, "Opening", EventType.Shift, sunday.plusDays(6), LocalTime.of(10, 0), 6),
@@ -62,9 +75,9 @@ class WeekScreenTest {
         stored(3, "Lunch with Sam", EventType.Event, sunday.plusDays(4), LocalTime.of(12, 0)),
       )
     val calendar = CalendarInfo(1, "c", "Family", "calendar.example.com", usually = EventType.Shift)
-    val commitments = Commitments(listOf(lecture), occurrences.mapNotNull { it.toCommitment(zone, calendar) }, zone, rules)
+    val commitments = Commitments(listOf(lecture), occurrences.mapNotNull { it.toCommitment(calendar) }, zone.toKotlinTimeZone(), rules)
     val items = listOf(Item(9, ItemKind.Task, "Someday"), Item(10, ItemKind.Reminder, "Call the made-up office", now.toLocalDate(), LocalTime.of(16, 30)))
-    WeekSources.build(start, items, commitments, occurrences, now, zone)
+    build(start, items, commitments, occurrences, now, zone)
   }
 
   @Test
@@ -115,8 +128,8 @@ class WeekScreenTest {
 
   @Test
   fun the_next_figure_names_the_next_commitment() {
-    val lecture = ScheduleEntry("4", "CS 101", EventType.Class, setOf(DayOfWeek.WEDNESDAY), LocalTime.of(9, 0), LocalTime.of(10, 15), place = "ABC 100", travelMinutes = 20)
-    val next = Commitments(listOf(lecture), emptyList(), zone, rules).next(now.atZone(zone).toInstant())!!
+    val lecture = ScheduleEntry("4", "CS 101", EventType.Class, kdays(DayOfWeek.WEDNESDAY), kotlinx.datetime.LocalTime(9, 0), kotlinx.datetime.LocalTime(10, 15), place = "ABC 100", travelMinutes = 20)
+    val next = Commitments(listOf(lecture), emptyList(), zone.toKotlinTimeZone(), rules).next(now.atZone(zone).toInstant().toKotlinInstant())!!
     compose.setContent { WaypointTheme { Figures(listOf(nextCommitmentFigure(next, now))) } }
     compose.onNodeWithText("9:00 AM").assertExists()
     compose.onNodeWithText("next: CS 101  ·  leave by 8:40 AM").assertExists()
@@ -125,14 +138,14 @@ class WeekScreenTest {
   @Test
   fun overlapping_blocks_on_a_phone_leave_one_readable_and_put_the_rest_behind_more() {
     val wednesday = sunday.plusDays(3)
-    val lecture = ScheduleEntry("4", "CS 101", EventType.Class, setOf(DayOfWeek.WEDNESDAY), LocalTime.of(14, 0), LocalTime.of(15, 0), place = "ABC 100")
+    val lecture = ScheduleEntry("4", "CS 101", EventType.Class, kdays(DayOfWeek.WEDNESDAY), kotlinx.datetime.LocalTime(14, 0), kotlinx.datetime.LocalTime(15, 0), place = "ABC 100")
     val occurrences = listOf(stored(5, "Study group", EventType.Event, wednesday, LocalTime.of(14, 30)))
-    val commitments = Commitments(listOf(lecture), occurrences.mapNotNull { it.toCommitment(zone, CalendarInfo(1, "c", "Family", "calendar.example.com")) }, zone, rules)
+    val commitments = Commitments(listOf(lecture), occurrences.mapNotNull { it.toCommitment(CalendarInfo(1, "c", "Family", "calendar.example.com")) }, zone.toKotlinTimeZone(), rules)
     val items = listOf(Item(11, ItemKind.Reminder, "Call the made-up office", wednesday, LocalTime.of(14, 15)))
     var done: Pair<Long, Boolean>? = null
     compose.setContent {
       WaypointTheme {
-        WeekContent(WeekSources.build(sunday, items, commitments, occurrences, now, zone), now, actions = WeekActions(setDone = { o, d -> done = o.id to d }))
+        WeekContent(build(sunday, items, commitments, occurrences, now, zone), now, actions = WeekActions(setDone = { o, d -> done = o.id to d }))
       }
     }
     // A phone's day column holds one block; the other two wait behind +2, soonest first.
@@ -164,8 +177,8 @@ class WeekScreenTest {
     val opening = stored(1, "Opening", EventType.Shift, sunday.plusDays(6), LocalTime.of(10, 0), 6)
     val occurrences = listOf(lunch.copy(matchedItemId = 10), opening.copy(hidden = true))
     val calendar = CalendarInfo(1, "c", "Family", "calendar.example.com", usually = EventType.Shift)
-    val commitments = Commitments(emptyList(), occurrences.mapNotNull { it.toCommitment(zone, calendar) }, zone, rules)
-    val week = WeekSources.build(sunday, emptyList(), commitments, occurrences, now, zone)
+    val commitments = Commitments(emptyList(), occurrences.mapNotNull { it.toCommitment(calendar) }, zone.toKotlinTimeZone(), rules)
+    val week = build(sunday, emptyList(), commitments, occurrences, now, zone)
     compose.setContent { WaypointTheme { WeekContent(week, now) } }
     compose.onNodeWithTag(WeekTags.block("Lunch with Sam")).assertDoesNotExist()
     compose.onNodeWithTag(WeekTags.block("Opening")).assertDoesNotExist()

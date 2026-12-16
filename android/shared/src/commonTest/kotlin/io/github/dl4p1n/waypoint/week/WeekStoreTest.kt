@@ -17,9 +17,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
@@ -141,7 +142,8 @@ class WeekStoreTest {
       val done = withTimeout(5_000) { model.state.first { it.view?.plan?.days?.get(3)?.blocks?.singleOrNull()?.entry?.done == true } }
       assertTrue(done.view!!.plan.days[3].blocks.single().entry.done)
     } finally {
-      scope.cancel()
+      // Wait for work under way to stop before the database closes (see BudgetModelTest).
+      scope.coroutineContext.job.cancelAndJoin()
     }
   }
 

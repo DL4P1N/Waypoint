@@ -71,7 +71,10 @@ import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingOnScreen
 import io.github.dl4p1n.waypoint.find.FoundTarget
 import io.github.dl4p1n.waypoint.find.FoundThing
+import io.github.dl4p1n.waypoint.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
+import kotlinx.datetime.LocalDate
 import io.github.dl4p1n.waypoint.lists.ListsModel
 import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.todo.TodoModel
@@ -117,6 +120,8 @@ fun WaypointApp(
   permission: NotificationPermission? = null,
   pageRequests: Flow<Page>? = null,
   statementPicker: StatementPicker? = null,
+  corrections: SeriesCorrections? = null,
+  commitments: ((LocalDate) -> Flow<Commitments>)? = null,
 ) {
   WaypointTheme {
     var page by remember { mutableStateOf(startPage) }
@@ -223,6 +228,8 @@ fun WaypointApp(
             openPage = go,
             bedtime = bedtime,
             onBedtime = { go(Page.Bedtime) },
+            corrections = corrections,
+            commitments = commitments,
           )
         }
 
@@ -310,11 +317,24 @@ private fun PageContent(
   openPage: (Page) -> Unit,
   bedtime: BedtimeModel?,
   onBedtime: () -> Unit,
+  corrections: SeriesCorrections?,
+  commitments: ((LocalDate) -> Flow<Commitments>)?,
 ) {
   when (page) {
-    Page.Home -> HomeScreen(todo, lists, notes, topBar, links, tonight = bedtime?.let { model -> { TonightSection(model, onBedtime) } }, money = money)
+    Page.Home ->
+      HomeScreen(
+        todo,
+        lists,
+        notes,
+        topBar,
+        links,
+        tonight = bedtime?.let { model -> { TonightSection(model, onBedtime) } },
+        money = money,
+        waiting = waiting,
+        commitments = commitments,
+      )
     Page.Todo -> TodoScreen(todo, topBar, waiting)
-    Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo)
+    Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo, corrections = corrections)
     Page.Budget -> BudgetScreen(budget, topBar, statementPicker)
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)
     Page.Bedtime -> if (bedtime != null) BedtimeScreen(bedtime, topBar) else BedtimePage(topBar)

@@ -106,7 +106,9 @@ public static class Motion
             return;
         }
 
-        var scale = new ScaleTransform(0.98, 0.98);
+        // The transform's own scale is 1: the tween starts from a touch smaller and lets go at the end, so whatever it
+        // holds afterwards is what's left showing. A base of 0.98 would leave the window slightly shrunk and blurry.
+        var scale = new ScaleTransform();
         content.RenderTransformOrigin = new Point(0.5, 0.5);
         content.RenderTransform = scale;
         content.BeginAnimation(UIElement.OpacityProperty, Tween(0, 1, Medium));

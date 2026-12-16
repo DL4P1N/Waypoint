@@ -2,6 +2,8 @@ package io.github.dl4p1n.waypoint.core
 
 import io.github.dl4p1n.waypoint.core.cards.CardButton
 import io.github.dl4p1n.waypoint.core.cards.CardRules
+import io.github.dl4p1n.waypoint.waiting.Waiting
+import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -74,63 +76,19 @@ class DosesTest {
   }
 }
 
+/** Waiting on's card and row menu, the app's CardRules and RowActions. Its rules are tested in the shared waiting.WaitingOnTest. */
 class WaitingOnTest {
   private val today = LocalDate.of(2026, 12, 9)
   private val wait =
-    Waiting(7, "Ask about the made up extension", "Prof. Ash", "the made up extension", LocalDateTime.of(2026, 12, 7, 10, 5), LocalDate.of(2026, 12, 11), "ash@example.edu")
-
-  @Test
-  fun the_usual_check_back_is_a_few_days_and_never_a_weekend() {
-    assertEquals(LocalDate.of(2026, 12, 14), WaitingOn.defaultFollowUp(LocalDate.of(2026, 12, 10)))
-    assertEquals(LocalDate.of(2026, 12, 14), WaitingOn.defaultFollowUp(LocalDate.of(2026, 12, 11)))
-    // Wednesday's few days land on Saturday, so it's Monday.
-    assertEquals(LocalDate.of(2026, 12, 14), WaitingOn.defaultFollowUp(today))
-    assertEquals(WaitingOn.defaultFollowUp(today), WaitingOn.followUpOr(today, today))
-    assertEquals(today.plusDays(7), WaitingOn.followUpOr(today.plusDays(7), today))
-  }
-
-  @Test
-  fun the_draft_is_polite_and_only_text() {
-    assertEquals(
-      "Hi Prof. Ash,\n\nI wanted to follow up on my message from Monday, December 7 about the made up extension. When you have a moment, could you let me know where things stand?\n\nThank you,",
-      WaitingOn.draft(wait),
+    Waiting(
+      7,
+      "Ask about the made up extension",
+      "Prof. Ash",
+      "the made up extension",
+      kotlinx.datetime.LocalDateTime(2026, 12, 7, 10, 5),
+      kotlinx.datetime.LocalDate(2026, 12, 11),
+      "ash@example.edu",
     )
-    assertEquals("Hello,", WaitingOn.greeting("HR"))
-    assertEquals("Hello,", WaitingOn.greeting("my professor"))
-    assertEquals("Following up: the made up extension", WaitingOn.subject(wait))
-    assertEquals("Copied a follow-up for Prof. Ash. Nothing was sent.", WaitingOn.copied("Prof. Ash"))
-  }
-
-  @Test
-  fun the_nudge_and_row_say_the_pcs_words() {
-    assertEquals(
-      "Follow up with Prof. Ash? Say \"still waiting\" to check again in a few days, or \"draft follow up\" for a short note.",
-      WaitingOn.nudgeMessage(wait),
-    )
-    assertEquals("Waiting on Prof. Ash until Fri, Dec 11", WaitingOn.detail(wait))
-    assertEquals("Prof. Ash wrote back", WaitingOn.detail(wait.copy(repliedAt = LocalDateTime.of(2026, 12, 9, 9, 0))))
-    assertEquals("Still waiting on Prof. Ash. I'll check in Friday.", WaitingOn.stillWaiting("Prof. Ash", LocalDate.of(2026, 12, 11), today))
-    assertEquals("Waiting on  ·  2", WaitingOn.filterLabel(2))
-    assertEquals("Waiting on", WaitingOn.filterLabel(0))
-  }
-
-  @Test
-  fun a_wait_is_quiet_until_its_day() {
-    assertFalse(wait.isDue(today))
-    assertTrue(wait.isDue(LocalDate.of(2026, 12, 11)))
-    assertTrue(wait.copy(repliedAt = LocalDateTime.of(2026, 12, 9, 9, 0)).isDue(today))
-  }
-
-  @Test
-  fun short_replies_and_the_form_read_as_on_the_pc() {
-    assertEquals(WaitingWord.StillWaiting, WaitingOn.parseWord("Still waiting"))
-    assertEquals(WaitingWord.Draft, WaitingOn.parseWord("draft follow-up"))
-    assertNull(WaitingOn.parseWord("still waiting for the bus"))
-    assertEquals("Say who you're waiting on.", WaitingOn.problem(" ", null))
-    assertEquals("That email doesn't look right. Leave it empty if you're not sure.", WaitingOn.problem("Prof. Ash", "ash"))
-    assertNull(WaitingOn.problem("Prof. Ash", ""))
-    assertEquals("In a few days, Mon, Dec 14", WaitingOn.choices(today).first().first)
-  }
 
   @Test
   fun a_nudges_card_offers_follow_up_still_waiting_and_done() {

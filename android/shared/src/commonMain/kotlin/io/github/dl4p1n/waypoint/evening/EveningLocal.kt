@@ -28,6 +28,17 @@ class EveningLocal(private val prefs: KeyValues) : BedtimeLog, SummaryLog {
     prefs.putString(SENT, kept.sorted().joinToString("\n"))
   }
 
+  /**
+   * Takes in stages sent before this phone kept them here: the Android app's earlier "bedtime_sent" string set, read
+   * once when it opens, so a stage already sent isn't sent again. Lines that aren't "<morning>|<task>" are dropped;
+   * old nights drop off at the next [markSent], as always.
+   */
+  fun adoptSent(old: Collection<String>) {
+    val lines = old.filter { line -> runCatching { LocalDate.parse(line.substringBefore('|')); BedtimeTask.valueOf(line.substringAfter('|')) }.isSuccess }
+    if (lines.isEmpty()) return
+    prefs.putString(SENT, (sent() + lines).sorted().joinToString("\n"))
+  }
+
   /** Ends tonight's stages, as the PC's Dismiss. The next night starts as usual. */
   fun skipNight(morning: LocalDate) {
     for (task in BedtimeTask.entries) markSent(morning, task)

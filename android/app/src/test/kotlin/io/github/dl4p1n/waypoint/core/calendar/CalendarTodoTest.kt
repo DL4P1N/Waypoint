@@ -1,9 +1,11 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
-import io.github.dl4p1n.waypoint.core.week.WeekSources
 import java.time.LocalDate
+import kotlin.time.toKotlinInstant
+import kotlinx.datetime.toKotlinLocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -16,7 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Calendar events on To do (plan 2.6) and the Week page's gathering. Made-up data; Dec 9 2026 is a Wednesday. */
+/** Calendar events on To do (plan 2.6); the Week page's gathering is tested with the shared WeekSources. Made-up data; Dec 9 2026 is a Wednesday. */
 class CalendarTodoTest {
   private val zone = ZoneId.of("America/Chicago")
   private val today = LocalDate.of(2026, 12, 9)
@@ -24,9 +26,9 @@ class CalendarTodoTest {
   private fun stored(id: Long, title: String, type: EventType, date: LocalDate, start: LocalTime? = LocalTime.of(10, 0), repeats: Boolean = false, done: Boolean = false) =
     StoredOccurrence(
       id = id, calendarId = 1, eventUid = "u$id", occurrence = "", title = title, group = null, allDay = start == null,
-      start = start?.let { LocalDateTime.of(date, it).atZone(zone).toInstant() },
-      end = start?.let { LocalDateTime.of(date, it).plusHours(1).atZone(zone).toInstant() },
-      date = date, endDate = null, location = null, repeats = repeats, type = type, done = done,
+      start = start?.let { LocalDateTime.of(date, it).atZone(zone).toInstant().toKotlinInstant() },
+      end = start?.let { LocalDateTime.of(date, it).plusHours(1).atZone(zone).toInstant().toKotlinInstant() },
+      date = date.toKotlinLocalDate(), endDate = null, location = null, repeats = repeats, type = type, done = done,
     )
 
   @Test
@@ -77,50 +79,5 @@ class CalendarTodoTest {
     assertEquals(null, rows[5].dueTime)
     assertEquals(10L, CalendarTodo.occurrenceId(rows[4]))
     assertEquals(6L, CalendarTodo.occurrenceId(rows[3]))
-  }
-
-  @Test
-  fun the_week_gathers_schedule_calendar_and_typed_items() {
-    val sunday = LocalDate.of(2026, 12, 6)
-    val entry = ScheduleEntry("1", "CS 101", EventType.Class, setOf(java.time.DayOfWeek.MONDAY), LocalTime.of(9, 0), LocalTime.of(10, 15))
-    val occurrences = listOf(stored(5, "Dentist", EventType.Appointment, today.plusDays(1)), stored(6, "Trip", EventType.Event, today.plusDays(2), start = null))
-    val calendar = CalendarInfo(1, "c", "Family", "calendar.example.com")
-    val commitments = Commitments(listOf(entry), occurrences.mapNotNull { it.toCommitment(zone, calendar) }, zone, SharedFiles.rules)
-    val items =
-      listOf(
-        Item(1, ItemKind.Reminder, "Call the made-up office", today, LocalTime.of(16, 30)),
-        Item(2, ItemKind.Task, "Made-up chore", today),
-        Item(3, ItemKind.Task, "Someday"),
-        Item(4, ItemKind.Task, "Next month", today.plusDays(30)),
-      )
-    val view = WeekSources.build(sunday, items, commitments, occurrences, LocalDateTime.of(today, LocalTime.NOON), zone)
-
-    assertEquals("Dec 6 to 12", view.label)
-    assertTrue(view.isThisWeek)
-    assertEquals(1, view.undated)
-    val blocks = view.plan.days.flatMap { day -> day.blocks.map { day.date to it.entry.title } }
-    assertTrue(blocks.contains(sunday.plusDays(1) to "CS 101"))
-    assertTrue(blocks.contains(today to "Call the made-up office"))
-    assertTrue(blocks.contains(today.plusDays(1) to "Dentist"))
-    val strip = view.plan.days.flatMap { day -> day.strip.map { day.date to it.title } }
-    assertEquals(listOf(today to "Made-up chore", today.plusDays(2) to "Trip"), strip)
-    assertEquals("1 item with no date is in the list.", WeekSources.undatedLine(1))
-    assertEquals("4 items with no date are in the list.", WeekSources.undatedLine(4))
-  }
-
-  @Test
-  fun on_week_a_typed_item_standing_in_for_an_event_follows_its_calendar_filter_not_personal() {
-    val sunday = LocalDate.of(2026, 12, 6)
-    val school = io.github.dl4p1n.waypoint.core.TodoFilters.calendarFilters(listOf(io.github.dl4p1n.waypoint.core.FilterCalendar(1, "Made-up school", 0)), emptyList())
-    val personal = io.github.dl4p1n.waypoint.core.TodoFilter(9, "Personal", io.github.dl4p1n.waypoint.core.FilterSource.Personal)
-    val filters = school + personal
-    val paper = Item(1, ItemKind.Task, "Made-up paper", today)
-    val occurrences = listOf(stored(5, "Made-up paper", EventType.Deadline, today, start = null).copy(matchedItemId = 1))
-    val commitments = Commitments(emptyList(), emptyList(), zone, SharedFiles.rules)
-    fun strip(filter: io.github.dl4p1n.waypoint.core.TodoFilter) =
-      WeekSources.build(sunday, listOf(paper), commitments, occurrences, LocalDateTime.of(today, LocalTime.NOON), zone, filter = filter, filters = filters)
-        .plan.days.flatMap { day -> day.strip.map { it.title } }
-    assertEquals(listOf("Made-up paper"), strip(school.first()))
-    assertEquals(emptyList<String>(), strip(personal))
   }
 }

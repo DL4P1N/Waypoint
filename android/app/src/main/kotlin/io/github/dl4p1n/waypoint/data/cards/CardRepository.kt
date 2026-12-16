@@ -4,10 +4,11 @@ import androidx.room.withTransaction
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.DoseAnswer
 import io.github.dl4p1n.waypoint.core.Item
-import io.github.dl4p1n.waypoint.core.Waiting
-import io.github.dl4p1n.waypoint.core.WaitingOn
 import io.github.dl4p1n.waypoint.data.extras.DoseRepository
-import io.github.dl4p1n.waypoint.data.extras.WaitingRepository
+import io.github.dl4p1n.waypoint.waiting.Waiting
+import io.github.dl4p1n.waypoint.waiting.WaitingOn
+import io.github.dl4p1n.waypoint.waiting.WaitingStore
+import kotlinx.datetime.toKotlinLocalDateTime
 import io.github.dl4p1n.waypoint.core.cards.AfterThis
 import io.github.dl4p1n.waypoint.core.cards.CardButton
 import io.github.dl4p1n.waypoint.core.cards.CardPlan
@@ -63,7 +64,7 @@ class CardRepository(
   /** Took it, Not now and Skip on a dose's card. */
   private val doses: DoseRepository = DoseRepository(db, clock, todo),
   /** Follow up and Still waiting on a waiting-on nudge. */
-  private val waits: WaitingRepository = WaitingRepository(db, clock),
+  private val waits: WaitingStore = WaitingStore(db, { clock.now().toKotlinLocalDateTime() }),
 ) {
   private val cards = db.cards()
   private val reminders = db.reminders()

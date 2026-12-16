@@ -1,11 +1,18 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.core.Formats
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.datetime.toJavaDayOfWeek
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinDayOfWeek
+import kotlinx.datetime.toJavaLocalTime
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalTime
 
 /** What the regular schedule form holds while it's being typed. [travel] is the box's text. */
 data class ScheduleDraft(
@@ -26,15 +33,15 @@ data class ScheduleDraft(
       ScheduleDraft(
         name = entry.name,
         type = entry.type,
-        days = entry.days,
-        start = entry.start,
-        end = entry.end,
+        days = entry.days.map { it.toJavaDayOfWeek() }.toSet(),
+        start = entry.start.toJavaLocalTime(),
+        end = entry.end.toJavaLocalTime(),
         place = entry.place.orEmpty(),
         travel = if (entry.travelMinutes == 0) "" else entry.travelMinutes.toString(),
         leaveAlerts = entry.leaveAlerts,
         planNight = entry.planNight,
-        startsOn = entry.startsOn,
-        endsOn = entry.endsOn,
+        startsOn = entry.startsOn?.toJavaLocalDate(),
+        endsOn = entry.endsOn?.toJavaLocalDate(),
       )
   }
 }
@@ -119,15 +126,15 @@ object ScheduleForm {
       id = id,
       name = draft.name.trim(),
       type = draft.type,
-      days = draft.days.sorted().toSet(),
-      start = draft.start!!,
-      end = draft.end!!,
+      days = draft.days.sorted().map { it.toKotlinDayOfWeek() }.toSet(),
+      start = draft.start!!.toKotlinLocalTime(),
+      end = draft.end!!.toKotlinLocalTime(),
       place = draft.place.trim().ifEmpty { null },
       travelMinutes = travel(draft.travel) ?: 0,
       leaveAlerts = offersLeave(draft.type) && draft.leaveAlerts,
       planNight = draft.planNight,
-      startsOn = draft.startsOn,
-      endsOn = draft.endsOn,
+      startsOn = draft.startsOn?.toKotlinLocalDate(),
+      endsOn = draft.endsOn?.toKotlinLocalDate(),
     )
 
   /** After a save: how many entries Waypoint now uses. */
@@ -144,8 +151,8 @@ object ScheduleForm {
   fun label(entry: ScheduleEntry): String =
     listOfNotNull(
         entry.name,
-        entry.days.sorted().joinToString(", ") { dayShort(it) },
-        "${Formats.time(entry.start)} to ${Formats.time(entry.end)}",
+        entry.days.sorted().joinToString(", ") { dayShort(it.toJavaDayOfWeek()) },
+        "${Formats.time(entry.start.toJavaLocalTime())} to ${Formats.time(entry.end.toJavaLocalTime())}",
         entry.place,
       )
       .joinToString("  ")
@@ -154,8 +161,8 @@ object ScheduleForm {
   fun detail(entry: ScheduleEntry): String =
     listOfNotNull(
         typeName(entry.type),
-        entry.startsOn?.let { "from ${Formats.day(it)}" },
-        entry.endsOn?.let { "until ${Formats.day(it)}" },
+        entry.startsOn?.let { "from ${Formats.day(it.toJavaLocalDate())}" },
+        entry.endsOn?.let { "until ${Formats.day(it.toJavaLocalDate())}" },
         if (entry.leaveAlerts && entry.travelMinutes > 0) "leave ${entry.travelMinutes} minutes early" else null,
       )
       .joinToString("  ·  ")

@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.core
 
+import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -82,7 +83,7 @@ object RowActions {
       add(RowAction.StopReminders)
       // "Waiting on someone..." is one more way to change it. A wait's own follow-up lines get a part of their own.
       if (waiting && item.parentItemId == null) addAll(listOf(RowAction.CopyDraft, RowAction.StillWaiting, RowAction.NotWaiting))
-      else if (WaitingOn.canWait(item)) add(RowAction.WaitOn)
+      else if (WaitingOn.canWait(item.kind, item.done, item.canceled, item.parentItemId != null)) add(RowAction.WaitOn)
       addAll(fullText)
       add(RowAction.Copy)
       if (feedback) add(RowAction.DidntHelp)

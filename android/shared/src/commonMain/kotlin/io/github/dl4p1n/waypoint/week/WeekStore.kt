@@ -8,6 +8,7 @@ import io.github.dl4p1n.waypoint.calendar.toEntry
 import io.github.dl4p1n.waypoint.calendar.toInfo
 import io.github.dl4p1n.waypoint.calendar.toStored
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
+import io.github.dl4p1n.waypoint.core.calendar.IcsParser
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
@@ -79,6 +80,19 @@ class WeekStore(
     val byId = calendars.associateBy { it.id }
     return Commitments(entries, occurrences.mapNotNull { it.toCommitment(byId[it.calendarId]) }, zone(), courseCode)
   }
+
+  /**
+   * Everything the user has to be at from [from] on, as the Android app's ScheduleRepository.observeCommitments reads it
+   * for Home's next figure: the regular schedule and the stored occurrences from the day before [from] to as far as a
+   * calendar is read ahead.
+   */
+  fun observeCommitments(from: LocalDate): Flow<Commitments> =
+    combine(observeEntries(), observeCalendars(), observeOccurrences(from.minus(1, DateTimeUnit.DAY), from.plus((IcsParser.WINDOW_DAYS_AFTER + 1).toInt(), DateTimeUnit.DAY))) {
+      entries,
+      calendars,
+      occurrences ->
+      commitments(entries, calendars, occurrences)
+    }
 
   /**
    * The week from [start] (a Sunday), worked out again whenever a row changes or [times] gives a new time, under the
