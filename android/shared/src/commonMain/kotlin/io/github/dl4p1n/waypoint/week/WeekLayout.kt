@@ -306,7 +306,29 @@ object WeekLayout {
     return ChipPlacement(chip, anchor, false, trimmed)
   }
 
-  /** What a "+N" chip says to a screen reader: "2 more at 2:15 PM: Call the office, Lab report". */
+  /**
+   * Breaks [text] into at most [maxLines] lines, only ever at spaces. [fits] says whether a string fits the width on
+   * one line. A word that doesn't fit stays whole on its own line (to be ellipsized); the last line holds whatever is
+   * left, also to be ellipsized if it doesn't fit.
+   */
+  fun wrapAtSpaces(text: String, maxLines: Int, fits: (String) -> Boolean): List<String> {
+    val words = text.split(' ', '\n', '\t').filter { it.isNotEmpty() }
+    if (words.isEmpty() || maxLines < 1) return emptyList()
+    val lines = mutableListOf<String>()
+    var i = 0
+    while (i < words.size && lines.size < maxLines) {
+      if (lines.size == maxLines - 1) {
+        lines += words.drop(i).joinToString(" ")
+        break
+      }
+      var line = words[i++]
+      while (i < words.size && fits("$line ${words[i]}")) line += " ${words[i++]}"
+      lines += line
+    }
+    return lines
+  }
+
+  /** What a "+N" chip says to a screen reader:"2 more at 2:15 PM: Call the office, Lab report". */
   fun moreDescription(chip: MoreChip): String =
     "${chip.entries.size} more at ${clock(LocalTime(chip.from / 60 % 24, chip.from % 60))}: ${chip.entries.joinToString(", ") { it.title }}"
 

@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -544,13 +545,30 @@ private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDat
         Box(Modifier.width(3.dp).fillMaxHeight().background(mark))
         Column(Modifier.padding(start = 2.dp, end = 2.dp, top = 1.dp, bottom = maxOf(1.dp, reserveBottom))) {
           val room = height - reserveBottom
-          Words(entry.title, small().copy(fontWeight = FontWeight.SemiBold), color = textColor, strike = done, maxLines = if (room >= 40.dp) 3 else 1)
+          BlockTitle(entry.title, small().copy(fontWeight = FontWeight.SemiBold), textColor, done, if (room >= 40.dp) 3 else 1)
           if (room >= 28.dp) {
             val detail = listOfNotNull(WeekLayout.clock(entry.start), entry.detail).joinToString("  ·  ")
             Words(detail, small(), color = colors.secondaryText, maxLines = 2)
           }
         }
       }
+    }
+  }
+}
+
+/** A block's title, wrapped only at spaces: a word too wide for the block stays whole on its line, ellipsized. */
+@Composable
+private fun BlockTitle(text: String, style: TextStyle, color: Color, strike: Boolean, maxLines: Int) {
+  BoxWithConstraints {
+    val measurer = rememberTextMeasurer()
+    val available = constraints.maxWidth
+    // Very narrow blocks keep one ellipsized line; otherwise words wrap at spaces only.
+    val limit = if (maxWidth < 36.dp) 1 else maxLines
+    val lines = remember(text, limit, available, style) {
+      WeekLayout.wrapAtSpaces(text, limit) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= available }
+    }
+    Column {
+      lines.forEach { Words(it, style, color = color, strike = strike, maxLines = 1) }
     }
   }
 }

@@ -214,6 +214,16 @@ class WeekLayoutTest {
   }
 
   @Test
+  fun titlesWrapOnlyAtSpaces() {
+    val fits = { s: String -> s.length <= 5 }
+    assertEquals(listOf("CHEM 110"), WeekLayout.wrapAtSpaces("CHEM 110", 1, fits))
+    assertEquals(listOf("CHEM", "110"), WeekLayout.wrapAtSpaces("CHEM 110", 2, fits))
+    assertEquals(listOf("a b", "Lecture", "hall now"), WeekLayout.wrapAtSpaces("a b Lecture hall now", 3, fits))
+    assertEquals(listOf("Extraordinary"), WeekLayout.wrapAtSpaces("Extraordinary", 3, fits))
+    assertEquals(emptyList(), WeekLayout.wrapAtSpaces("  ", 3, fits))
+  }
+
+  @Test
   fun aMoreChipSitsBelowATallBlockAndInARightSlotBesideAShortOne() {
     val day = LocalDate(2026, 12, 9)
     fun fitted(vararg entries: WeekEntry) = WeekLayout.fit(day, WeekLayout.place(entries.toList(), 30), maxColumns = 1)
