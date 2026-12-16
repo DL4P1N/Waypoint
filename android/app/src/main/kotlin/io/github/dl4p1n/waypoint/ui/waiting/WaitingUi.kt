@@ -38,14 +38,16 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import io.github.dl4p1n.waypoint.core.Waiting
-import io.github.dl4p1n.waypoint.core.WaitingOn
+import io.github.dl4p1n.waypoint.waiting.Waiting
+import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.ChoiceChip
 import io.github.dl4p1n.waypoint.ui.common.WaypointField
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.time.LocalDate
 import kotlinx.coroutines.launch
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDate
 
 object WaitingTags {
   const val FORM = "waiting-form"
@@ -67,7 +69,7 @@ data class WaitingForm(val who: String, val followUp: LocalDate, val email: Stri
 fun WaitingDialog(title: String, today: LocalDate, save: suspend (WaitingForm) -> String?, onDismiss: () -> Unit) {
   val colors = WaypointTheme.colors
   val scope = rememberCoroutineScope()
-  val choices = remember(today) { WaitingOn.choices(today) }
+  val choices = remember(today) { WaitingOn.choices(today.toKotlinLocalDate()) }
   var who by remember { mutableStateOf("") }
   var email by remember { mutableStateOf("") }
   var picked by remember { mutableIntStateOf(0) }
@@ -78,7 +80,7 @@ fun WaitingDialog(title: String, today: LocalDate, save: suspend (WaitingForm) -
     if (problem == null && !saving) {
       saving = true
       scope.launch {
-        val said = save(WaitingForm(who.trim(), choices[picked].second, email.trim().ifEmpty { null }))
+        val said = save(WaitingForm(who.trim(), choices[picked].second.toJavaLocalDate(), email.trim().ifEmpty { null }))
         saving = false
         if (said == null) onDismiss() else problem = said
       }

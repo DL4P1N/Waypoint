@@ -2,6 +2,8 @@ package io.github.dl4p1n.waypoint.todo
 
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.waiting.Waiting
+import kotlinx.datetime.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -94,5 +96,19 @@ class TodoRowsTest {
     )
     assertEquals("Essay, Mon, Dec 7, Overdue", TodoRows.spokenName("Essay", "", "Mon, Dec 7", TodoMark.Overdue))
     assertEquals("Plain", TodoRows.spokenName("Plain", null, " ", TodoMark.Personal))
+  }
+
+  @Test
+  fun aWaitNotDueYetStaysOffToDoUntilItsDay() {
+    val groups = TodoRows.byDay(listOf(item(1, "Hear back about the made-up form", due = "2026-12-08"), item(2, "Plain", due = "2026-12-08"), item(3, "Alone", due = "2026-12-09")), today)
+    fun wait(id: Long, day: LocalDate, replied: Boolean = false) =
+      Waiting(id, "x", "Ms. Example", null, LocalDateTime(2026, 12, 1, 9, 0), day, repliedAt = if (replied) LocalDateTime(2026, 12, 7, 9, 0) else null)
+    val later = LocalDate(2026, 12, 11)
+    val shown = TodoRows.withoutQuietWaits(groups, mapOf(1L to wait(1, later), 3L to wait(3, later)), today)
+    // Tomorrow had only the quiet wait, so its heading goes too.
+    assertEquals(listOf("Today" to listOf("Plain")), shown.map { it.label to it.rows.map(ItemEntity::title) })
+    // Its day came, or they wrote back: it shows again.
+    assertEquals(groups, TodoRows.withoutQuietWaits(groups, mapOf(1L to wait(1, today), 3L to wait(3, later, replied = true)), today))
+    assertEquals(groups, TodoRows.withoutQuietWaits(groups, emptyMap(), today))
   }
 }

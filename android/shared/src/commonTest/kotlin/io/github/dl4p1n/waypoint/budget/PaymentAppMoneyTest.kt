@@ -440,7 +440,7 @@ class PaymentAppMoneyTest {
 
 private const val ANSWER = "made-up-answer"
 
-/** Payment app writes applied to rows in memory, the way BudgetRepository stores them. */
+/** Payment app writes applied to rows in memory, the way BudgetStore stores them. */
 object PaymentAppWrites {
   fun apply(data: BudgetData, writes: List<BudgetWrite>): BudgetData {
     val repayments = data.repayments.toMutableList()

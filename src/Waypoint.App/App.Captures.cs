@@ -81,8 +81,12 @@ public partial class App
         }
     }
 
-    private void ShowToast(string title, string text) =>
+    /// <summary>A tray balloon. Clicking it opens Home, or To do when it's <paramref name="aboutToDo"/>.</summary>
+    private void ShowToast(string title, string text, bool aboutToDo = false)
+    {
+        _balloonAboutToDo = aboutToDo;
         _tray?.ShowBalloonTip(10000, title, text.Length > MaxBalloonTextLength ? text[..MaxBalloonTextLength] : text, Forms.ToolTipIcon.None);
+    }
 
     /// <summary>Files are only ever read, one at a time in the background. A bank export goes to the import.</summary>
     private void OnFilesDropped(string[] paths)

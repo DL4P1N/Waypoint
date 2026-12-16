@@ -36,7 +36,7 @@ import io.github.dl4p1n.waypoint.composeapp.localNow
 import io.github.dl4p1n.waypoint.composeapp.ui.Figure
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.detailLine
-import io.github.dl4p1n.waypoint.composeapp.todo.figures
+import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.todo.markColor
 import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import io.github.dl4p1n.waypoint.composeapp.ui.BarNote
@@ -55,9 +55,11 @@ import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.calmItem
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
+import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.StoredForms
+import io.github.dl4p1n.waypoint.home.HomeGlance
 import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.lists.ListsModel
@@ -66,11 +68,15 @@ import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.notes.Place
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoRows
-import io.github.dl4p1n.waypoint.todo.TodoState
 import io.github.dl4p1n.waypoint.todo.TodoWords
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.toInstant
 
 /** Where Home's headings and rows go. The app's shell switches page (and opens the list or note) for each. */
 class HomeLinks(
@@ -82,21 +88,22 @@ class HomeLinks(
   val budget: () -> Unit = {},
 )
 
-/** How many of the next open items Home shows under Up next. */
-private const val UP_NEXT_ROWS = 3
-
 /** How many lists Home shows when Shopping has nothing on it. */
 private const val LIST_ROWS = 3
 
 /**
  * Home, the page the app opens on: everything at a glance, from what the iPhone really has. The top bar ("Home" and
  * today's date), a greeting for the time of day, what's left today and what's overdue, the figures strip (left
- * today, the next thing at a time, and what's left this week when a category is weekly), Up next (the next few open
- * items, marked as on To do, with their done box), Money ([money]: safe to spend today and the payments to sort out,
+ * today, the next thing: the calendar's next commitment or the next timed item today, whichever is sooner, and what's
+ * left this week when a category is weekly), Up next (overdue, today and the next 7 days, at most 3, leaving out waits
+ * not due back yet, as on Android's Home; marked as on To do, with their done box), Money ([money]: safe to spend today and the payments to sort out,
  * each opening Budget), Tonight ([tonight]: bedtime on a night before a morning class or shift), then Shopping (or the
  * lists with something left) and the latest
  * note, each only when there's something to show. Every heading's link and every row opens its page. Checking an
  * item off here puts up To do's Undo bar at the bottom.
+ *
+ * The day is the phone clock's, read each half minute, so Up next and the counts move on at midnight on their own.
+ * [waiting] gives the waits Up next leaves out, and [commitments] the calendar and regular schedule from a day on.
  */
 @Composable
 fun HomeScreen(
@@ -107,6 +114,8 @@ fun HomeScreen(
   links: HomeLinks,
   tonight: (@Composable () -> Unit)? = null,
   money: MoneyGlance = MoneyGlance(),
+  waiting: WaitingModel? = null,
+  commitments: ((LocalDate) -> Flow<Commitments>)? = null,
 ) {
   val state by todo.state.collectAsState()
   val listsState by lists.state.collectAsState()
@@ -118,7 +127,13 @@ fun HomeScreen(
       value = localNow()
     }
   }
-  val upNext = remember(state) { upNext(state) }
+  val waits = waiting?.state?.collectAsState()?.value?.byItem.orEmpty()
+  val today = now.date
+  val zone = remember { TimeZone.currentSystemDefault() }
+  val calendarFlow = remember(commitments, today) { commitments?.invoke(today) ?: flowOf(null) }
+  val calendar by calendarFlow.collectAsState(null)
+  val items = remember(state) { state.groups.flatMap { it.rows } }
+  val upNext = remember(items, today, waits) { HomeGlance.upNext(items, today, waits) }
   val latest = remember(notesState) { NoteRows.rows(notesState, Place.All, null).firstOrNull() }
   val latestData = remember(notesState, latest) { latest?.let { row -> notesState.rows.firstOrNull { it.id == row.id } } }
 
@@ -127,8 +142,8 @@ fun HomeScreen(
     LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
       item(key = "greeting") { PageTitle(greeting(now.hour)) }
       if (state.loaded) {
-        item(key = "sub") { SubLine(subLine(state, money.payments.size), calmItem()) }
-        val cells = figures(state, now) + listOfNotNull(money.leftThisWeek?.let { Figure(MoneyGlance.dollars(it), MoneyGlance.LEFT_THIS_WEEK) })
+        item(key = "sub") { SubLine(HomeGlance.subLine(HomeGlance.leftToday(items, today), HomeGlance.overdue(items, today), money.payments.size), calmItem()) }
+        val cells = figures(items, now, calendar, zone) + listOfNotNull(money.leftThisWeek?.let { Figure(MoneyGlance.dollars(it), MoneyGlance.LEFT_THIS_WEEK) })
         item(key = "figures") { Figures(cells, calmItem().padding(top = 14.dp)) }
       }
 
@@ -137,7 +152,7 @@ fun HomeScreen(
         item(key = "up-next-empty") { EmptyLine("Nothing coming up. Add something on To do.", calmItem()) }
       }
       itemsIndexed(upNext, key = { _, item -> "item-${item.id}" }) { at, item ->
-        UpNextRow(item, state.today, last = at == upNext.lastIndex, onToggle = { todo.toggleDone(item) }, onOpen = links.toDo, modifier = calmItem())
+        UpNextRow(item, today, last = at == upNext.lastIndex, onToggle = { todo.toggleDone(item) }, onOpen = links.toDo, modifier = calmItem())
       }
 
       moneyRows(money, links.budget)
@@ -180,15 +195,15 @@ private fun greeting(hour: Int): String =
     else -> "Good evening"
   }
 
-/** "2 left today  ·  nothing overdue", or "1 overdue", and "1 payment to sort out" when Budget has one. */
-private fun subLine(state: TodoState, payments: Int): String {
-  val today = state.today ?: return ""
-  val open = state.groups.flatMap { it.rows }.filter { !it.done }
-  val left = open.count { it.dueOn == today }
-  val overdue = open.count { item -> item.dueOn.let { it != null && it < today } }
-  val leftText = if (left == 0) "Nothing left today" else "$left left today"
-  val line = "$leftText  ·  ${if (overdue == 0) "nothing overdue" else "$overdue overdue"}"
-  return if (payments > 0) "$line  ·  ${MoneyGlance.paymentsLine(payments)}" else line
+/**
+ * The figures strip: how many open items are due today, and what's next (the calendar's next commitment or the next
+ * timed item today, whichever is sooner; a dash when there's neither).
+ */
+private fun figures(items: List<ItemEntity>, now: LocalDateTime, calendar: Commitments?, zone: TimeZone): List<Figure> {
+  val left = Figure(HomeGlance.leftToday(items, now.date).toString(), HomeGlance.LEFT_TODAY)
+  val next = HomeGlance.next(calendar?.next(now.toInstant(zone)), items, now, zone) ?: return listOf(left, Figure("–", "nothing else at a time today"))
+  val (clock, half) = next.time.split(' ').let { it[0] to it.getOrNull(1) }
+  return listOf(left, Figure(clock, next.label, unit = half))
 }
 
 /**
@@ -215,9 +230,6 @@ private fun LazyListScope.moneyRows(money: MoneyGlance, onOpen: () -> Unit) {
     }
   }
 }
-
-/** The next few open items, in To do's order (overdue, today, then the days after). */
-private fun upNext(state: TodoState): List<ItemEntity> = state.groups.flatMap { it.rows }.filter { !it.done }.take(UP_NEXT_ROWS)
 
 /** When, on an Up next row: an overdue row's day, today's time, "Tomorrow", a weekday this week, or the date. */
 private fun whenText(item: ItemEntity, today: LocalDate?): String? {

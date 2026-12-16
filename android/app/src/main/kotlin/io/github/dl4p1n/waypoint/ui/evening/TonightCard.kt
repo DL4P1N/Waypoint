@@ -22,9 +22,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.alarms.EveningNotifier
 import io.github.dl4p1n.waypoint.core.cards.CardLabels
-import io.github.dl4p1n.waypoint.core.evening.BedtimeRoutine
-import io.github.dl4p1n.waypoint.core.evening.BedtimeStatus
-import io.github.dl4p1n.waypoint.core.evening.EveningReply
+import io.github.dl4p1n.waypoint.evening.BedtimeRoutine
+import io.github.dl4p1n.waypoint.evening.BedtimeStatus
+import io.github.dl4p1n.waypoint.evening.EveningReply
 import io.github.dl4p1n.waypoint.ui.common.CheckRow
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.session.SaveSpotActivity

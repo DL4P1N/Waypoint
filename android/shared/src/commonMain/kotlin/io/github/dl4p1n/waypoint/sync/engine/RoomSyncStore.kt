@@ -61,6 +61,14 @@ class RoomSyncStore(
   suspend fun clockDevice(): String? = io { clock(it)?.device }
 
   /**
+   * The change number of the newest change made on this phone (sync_rows with no via), or 0 when there is none. What a
+   * merge wrote came from a peer and has its via, so it doesn't move this: after a sync, a higher number than before it
+   * means a change here that sync may not have sent yet.
+   */
+  suspend fun localChangeSeq(): Long =
+    io { sql -> sql.prepared("SELECT COALESCE(MAX(seq), 0) FROM sync_rows WHERE via IS NULL") { c -> if (c.step()) c.getLong(0) else 0L } }
+
+  /**
    * Turns the change log on, the first time this phone pairs: the clock row, a sync_rows entry for every row (all
    * born with one stamp), and the triggers. A database that already has a clock from another device id (restored
    * from a backup, or copied in) keeps its stamps, takes this device's id and a new epoch, and every peer reads its

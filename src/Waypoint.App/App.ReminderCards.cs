@@ -50,7 +50,7 @@ public partial class App
                 reminder,
                 CardLabels.TookIt,
                 TransitionAssist.FollowUpMinutes,
-                () => ShowToast(reminder.Item.Title, Answer(DoseAnswer.Took)),
+                () => ShowToast(reminder.Item.Title, Answer(DoseAnswer.Took), aboutToDo: true),
                 () => Answer(DoseAnswer.NotNow),
                 dose: new ReminderDose(!reminder.IsFollowUp, () => Answer(DoseAnswer.Skip)))
             {
@@ -83,7 +83,7 @@ public partial class App
                 },
                 () =>
                 {
-                    ShowToast("Still waiting", _database.StillWaiting(waitingOn.ItemId, null, DateTime.Now).Text);
+                    ShowToast("Still waiting", _database.StillWaiting(waitingOn.ItemId, null, DateTime.Now).Text, aboutToDo: true);
                     RefreshStatus();
                 });
         var transition = waiting is null && TransitionAssist.Applies(reminder)

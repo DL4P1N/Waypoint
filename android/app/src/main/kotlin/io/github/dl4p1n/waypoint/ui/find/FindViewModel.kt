@@ -2,9 +2,9 @@ package io.github.dl4p1n.waypoint.ui.find
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.dl4p1n.waypoint.core.find.FindAnywhere
-import io.github.dl4p1n.waypoint.core.find.FindData
-import io.github.dl4p1n.waypoint.core.find.FoundThing
+import io.github.dl4p1n.waypoint.find.FindAnywhere
+import io.github.dl4p1n.waypoint.find.FindData
+import io.github.dl4p1n.waypoint.find.FoundThing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview

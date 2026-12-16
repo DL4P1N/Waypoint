@@ -43,7 +43,9 @@ in the same kind of panel.
 
 ## Home
 
-Home is the page that opens first, and the first in the PC's side list. It has a Light greeting, one line on the day
+Home is the page that opens first, and the first in the PC's side list. The PC's tray opens on it too (a click on the
+icon, Open Waypoint, and a balloon, unless the balloon is about something on To do, such as a dose or a wait). Home has
+no search of its own, so Ctrl+F there finds anywhere, the same as Ctrl+K. It has a Light greeting, one line on the day
 ("2 left today · nothing overdue · $57.37 safe to spend today"), the strip of figures (`FigureStrip`), then short panels,
 each a heading with a link to its own page and a `GroupPanel` under it: Up next and Waiting on, Tonight and the latest
 note, Money and Shopping. On the PC they sit in three columns in a normal window, and two or one in a narrow one. The
@@ -54,8 +56,9 @@ figures are:
 - money **left this week**, across the weekly budget categories
 - **bedtime** tonight
 
-A figure or panel with nothing behind it, such as money with no budget, is left out rather than guessed. During the
-wind-down, Tonight holds tonight's steps and the bedtime buttons. The words come from `HomeSummary` in Waypoint.Core.
+Home counts and lists the same things To do shows, so a wait whose follow-up day hasn't come is left out of the day's
+line, the figures and Up next. A figure or panel with nothing behind it, such as money with no budget, is left out
+rather than guessed. During the wind-down, Tonight holds tonight's steps and the bedtime buttons. The words come from `HomeSummary` in Waypoint.Core.
 
 ## To do
 

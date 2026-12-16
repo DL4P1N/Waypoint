@@ -32,9 +32,8 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 
 /**
- * The Budget page's data on the shared database, for a phone that uses the shared code (the iPhone so far): everything
- * it reads as one [BudgetData], read again whenever a budget table, a synced setting or the work hours change, and its
- * changes. It writes exactly what the Android app's BudgetRepository writes: each change reads the data, asks
+ * The Budget page's data on the shared database, for both phones: everything it reads as one [BudgetData], read again
+ * whenever a budget table, a synced setting or the work hours change, and its changes. Each change reads the data, asks
  * [BudgetOps] what to write, and writes it in one transaction as plain Room writes, so the sync triggers log them and
  * fill in uid and changed_at. Bank rows come only through sync (the PC talks to the bank, docs/sync-design.md 1.9).
  *

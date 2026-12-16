@@ -61,9 +61,9 @@ import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.core.HistoryFilter
-import io.github.dl4p1n.waypoint.core.HistoryRow
-import io.github.dl4p1n.waypoint.core.HistoryRules
+import io.github.dl4p1n.waypoint.history.HistoryFilter
+import io.github.dl4p1n.waypoint.history.HistoryRow
+import io.github.dl4p1n.waypoint.history.HistoryRules
 import io.github.dl4p1n.waypoint.core.Messages
 import io.github.dl4p1n.waypoint.data.HistoryRepository
 import io.github.dl4p1n.waypoint.ui.common.ChoiceChip

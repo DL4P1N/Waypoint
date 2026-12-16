@@ -247,6 +247,12 @@ class EveningStore(
     return plan(schedule).due(now, lastSpotSaved(), working(), briefing = { Briefing.build(now, items, classes) }, week = { Briefing.buildWeek(now, items) })
   }
 
+  /**
+   * What's due now, marked as sent and posted to [notices], for a phone that wakes up to check. A bedtime stage goes
+   * quietly when [pcShowsStages] says the paired PC is in use and shows its own ([EveningNotices.post]).
+   */
+  suspend fun checkDue(notices: EveningNotices, pcShowsStages: suspend () -> Boolean = { false }) = EveningNotices.post(checkDue(), notices, pcShowsStages)
+
   /** When to look again for the evening and the summaries. */
   suspend fun nextAt(): LocalDateTime? = plan(bedtimeSchedule()).nextAt(clock())
 

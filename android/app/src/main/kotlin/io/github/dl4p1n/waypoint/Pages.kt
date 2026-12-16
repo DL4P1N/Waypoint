@@ -3,7 +3,7 @@ package io.github.dl4p1n.waypoint
 import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
-import io.github.dl4p1n.waypoint.core.find.FindAnywhere
+import io.github.dl4p1n.waypoint.find.FindAnywhere
 import io.github.dl4p1n.waypoint.ui.budget.BudgetScreen
 import io.github.dl4p1n.waypoint.ui.budget.budgetEntries
 import io.github.dl4p1n.waypoint.ui.find.FindScreen

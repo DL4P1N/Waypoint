@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
 import io.github.dl4p1n.waypoint.composeapp.settings.ScanProblem
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.resume
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -35,11 +36,10 @@ import platform.AVFoundation.authorizationStatusForMediaType
 import platform.AVFoundation.requestAccessForMediaType
 import platform.CoreGraphics.CGRectMake
 import platform.UIKit.UIView
-import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
-import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_get_main_queue
+import platform.darwin.dispatch_queue_create
 
 /**
  * Pair with your PC's camera: AVFoundation's QR reader in a UIKit view, inside the Compose page (no library; VisionKit's
@@ -84,6 +84,10 @@ fun QrScannerView(onRead: (String) -> Unit, onCannot: (ScanProblem) -> Unit, mod
 @OptIn(ExperimentalForeignApi::class)
 private class QrCamera(private val onRead: (String) -> Unit) {
   private val session = AVCaptureSession()
+  /** Start and stop run here, one at a time and in order, so a stop never runs before its start has finished. */
+  private val cameraQueue = dispatch_queue_create("waypoint.qr-camera", null)
+  /** Set (on the main thread) once the camera should be off; the start checks it again after startRunning returns. */
+  @Volatile private var stopped = false
   private var done = false
   private val delegate = QrDelegate { text ->
     if (!done) {
@@ -107,12 +111,21 @@ private class QrCamera(private val onRead: (String) -> Unit) {
       // Only once the output is on the session does it know it can read QR codes.
       output.metadataObjectTypes = listOf(AVMetadataObjectTypeQRCode)
       // startRunning blocks while the camera starts, so not on the main thread.
-      dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u)) { session.startRunning() }
+      dispatch_async(cameraQueue) {
+        if (!stopped) {
+          session.startRunning()
+          // stop() may have come while the camera was starting: don't leave it on.
+          if (stopped && session.running) session.stopRunning()
+        }
+      }
     }
   }
 
+  /** Turns the camera off once; later calls (the read, onRelease, onDispose) do nothing. Main thread. */
   fun stop() {
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u)) { if (session.running) session.stopRunning() }
+    if (stopped) return
+    stopped = true
+    dispatch_async(cameraQueue) { if (session.running) session.stopRunning() }
   }
 }
 

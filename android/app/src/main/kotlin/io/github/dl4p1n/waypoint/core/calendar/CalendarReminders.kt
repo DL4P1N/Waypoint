@@ -1,10 +1,14 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
+import io.github.dl4p1n.waypoint.calendar.CalendarInfo
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.Formats
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.time.toJavaInstant
+import kotlinx.datetime.toJavaLocalDate
 
 /**
  * One reminder for a calendar event. [key] is the same on every check, so each is shown once; [group] is the event's,
@@ -56,9 +60,10 @@ object CalendarReminders {
   /** Every reminder of one occurrence, past ones too, soonest first. Each is before the event starts. */
   fun plan(o: StoredOccurrence, calendar: CalendarInfo?, zone: ZoneId, threshold: Int): List<CalendarReminder> {
     if (!reminds(o, calendar, threshold)) return emptyList()
-    val start = o.start?.atZone(zone)
-    val due = start ?: o.date.atStartOfDay(zone)
-    val eveningAt = o.date.minusDays(1).atTime(EVENING_BEFORE).atZone(zone).toInstant()
+    val start = o.start?.toJavaInstant()?.atZone(zone)
+    val date = o.date.toJavaLocalDate()
+    val due = start ?: date.atStartOfDay(zone)
+    val eveningAt = date.minusDays(1).atTime(EVENING_BEFORE).atZone(zone).toInstant()
     val time = start?.let { Formats.time(it.toLocalTime()) }
     val ref = "${StoredOccurrence.REF_PREFIX}${o.id}@${due.toInstant()}"
     fun r(n: Int, at: Instant, text: String, gotIt: Boolean) = CalendarReminder(o.id, "$ref/$n", at, due.toInstant(), o.title, text, gotIt)

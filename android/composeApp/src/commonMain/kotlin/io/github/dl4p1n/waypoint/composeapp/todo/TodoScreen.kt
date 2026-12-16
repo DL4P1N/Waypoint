@@ -107,11 +107,11 @@ import kotlinx.datetime.LocalTime
  *
  * With [waiting], the ⋯ also has Android's Waiting on lines: Waiting on someone... for an open task or deadline, and
  * for one that's waiting, Copy follow-up draft, Still waiting and Not waiting anymore; a waiting row says who it's
- * waiting on and until when.
+ * waiting on and until when, and one not due back yet stays off the list until its day, as on Android.
  */
 @Composable
 fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null) {
-  val state by model.state.collectAsState()
+  val all by model.state.collectAsState()
   val waitState = waiting?.state?.collectAsState()?.value
   val waits = waitState?.byItem.orEmpty()
   var menuFor by remember { mutableStateOf<ItemEntity?>(null) }
@@ -121,7 +121,7 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null)
   val copy = waiting?.let { rememberCopyFollowUp(it) }
   // One bar at a time: the newest news, To do's or Waiting on's, closes the other.
   LaunchedEffect(waitState?.bar) { if (waitState?.bar != null) model.closeBar() }
-  LaunchedEffect(state.bar) { if (state.bar != null) waiting?.closeBar() }
+  LaunchedEffect(all.bar) { if (all.bar != null) waiting?.closeBar() }
   val colors = WaypointTheme.colors
   val now by produceState(localNow()) {
     while (true) {
@@ -129,6 +129,8 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null)
       value = localNow()
     }
   }
+  // As on Android's To do, a row waiting on someone stays off until its follow-up day; Waiting on lists them all.
+  val state = remember(all, waits, now.date) { all.copy(groups = TodoRows.withoutQuietWaits(all.groups, waits, now.date)) }
 
   Box(Modifier.fillMaxSize().background(colors.background)) {
     Column(Modifier.fillMaxSize()) {
