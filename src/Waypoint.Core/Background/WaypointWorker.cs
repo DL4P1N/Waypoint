@@ -264,7 +264,9 @@ public sealed partial class WaypointWorker
         {
             if (_alertRound.IsCompleted)
             {
-                _alertRound = Task.Run(() => Guarded(CheckAlerts));
+                // Its own thread, not the pool's: a round blocks on the database and the backup, and a pool busy with
+                // other blocked work is slow to add a thread, which can leave a round waiting a long time to start.
+                _alertRound = Task.Factory.StartNew(() => Guarded(CheckAlerts), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             }
 
             return _alertRound;
