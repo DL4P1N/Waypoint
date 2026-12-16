@@ -62,6 +62,8 @@ data class PhoneNotification(
   val subtitle: String? = null,
   val category: String? = null,
   val extras: Map<String, String> = emptyMap(),
+  /** Which ones group together in the phone's list: where they're from ("todo", "bedtime"), or one commitment's Time to leave. */
+  val thread: String = id.substringBefore(':'),
 )
 
 /** A button on a notification. */
@@ -264,8 +266,41 @@ object CalendarPhoneNotifications {
  */
 object LeavePhoneNotifications {
   const val PAGE = "Week"
+  private const val PREFIX = "leave:"
+  // The ends of LeaveMoment.key, by LeaveStage's names.
+  private const val WARNING = "/Warning"
+  private const val LEAVE_NOW = "/LeaveNow"
 
-  fun id(moment: LeaveMoment) = "leave:${moment.key}"
+  fun id(moment: LeaveMoment) = "$PREFIX${moment.key}"
+
+  /** One commitment's heads-up and Time to leave share a thread, so they group as Android's share a notification. */
+  fun thread(id: String): String = id.substringBeforeLast('/')
+
+  fun isHeadsUp(id: String) = id.startsWith(PREFIX) && id.endsWith(WARNING)
+
+  fun isLeaveNow(id: String) = id.startsWith(PREFIX) && id.endsWith(LEAVE_NOW)
+
+  /** The heads-up that goes with a Time to leave id. */
+  fun headsUpFor(leaveNowId: String): String = leaveNowId.removeSuffix(LEAVE_NOW) + WARNING
+
+  private fun leaveNowFor(headsUpId: String): String = headsUpId.removeSuffix(WARNING) + LEAVE_NOW
+
+  /** When the commitment starts, read from the end of the id (a calendar ref can hold '@' and '/'). */
+  private fun startOf(id: String): Instant? = runCatching { Instant.parse(id.substringBeforeLast('/').substringAfterLast('@')) }.getOrNull()
+
+  /**
+   * Which [delivered] heads-ups to take out of the phone's list at [now], as Android's Time to leave replaces its
+   * heads-up: one whose Time to leave is in the list too, whose Time to leave was set for [now] or before ([setAt],
+   * what the last refill set and when), or whose commitment has started (read in [zone]).
+   */
+  fun headsUpsToClear(delivered: Collection<String>, setAt: Map<String, LocalDateTime>, now: LocalDateTime, zone: TimeZone): List<String> {
+    val shown = delivered.toSet()
+    val instant = now.toInstant(zone)
+    return delivered.filter(::isHeadsUp).distinct().filter { id ->
+      val leaveNow = leaveNowFor(id)
+      leaveNow in shown || setAt[leaveNow]?.let { it <= now } == true || startOf(id)?.let { it <= instant } == true
+    }
+  }
 
   /** Those strictly after [now] (in [zone]) whose commitment hasn't started, soonest first. */
   fun plan(commitments: List<Commitment>, now: LocalDateTime, zone: TimeZone, busy: (Instant) -> Boolean = { false }): List<PhoneNotification> {
@@ -282,6 +317,7 @@ object LeavePhoneNotifications {
           body = TimeToLeave.text(m, zone),
           kind = PhoneKind.Leave,
           extras = mapOf(PhoneActions.PAGE to PAGE),
+          thread = thread(id(m)),
         )
       }
       .sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })

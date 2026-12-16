@@ -208,6 +208,10 @@ class NotificationRefillTest {
       ids.forEach { pending.remove(it) }
     }
 
+    override suspend fun removeDelivered(ids: List<String>) {
+      delivered.removeAll(ids.toSet())
+    }
+
     /** What's come due goes out: off the waiting list, into the phone's list. */
     fun tick() {
       val due = pending.values.filter { it.at <= clock() }.map { it.id }

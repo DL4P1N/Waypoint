@@ -41,6 +41,9 @@ interface PhoneNotificationCenter {
   suspend fun add(notification: PhoneNotification, now: Boolean = false): String?
 
   suspend fun remove(ids: List<String>)
+
+  /** Takes these out of the phone's list, where they stay after going out. */
+  suspend fun removeDelivered(ids: List<String>)
 }
 
 /** What one refill did, for the log and CI. */
@@ -98,8 +101,14 @@ class NotificationRefill(
       val now = evening.now()
       val access = center.access()
       val pending = center.pending()
+      val delivered = center.delivered()
+      val setBefore = remembered().toMap()
       // Set before, past their time and still waiting: going out right now, so left alone.
-      val going = settleDelivered(center.delivered(), pending, now)
+      val going = settleDelivered(delivered, pending, now)
+      // A heads-up whose Time to leave has come goes from the phone's list, as Android's is replaced.
+      if (access == NotificationAccess.Allowed && leave != null) {
+        LeavePhoneNotifications.headsUpsToClear(delivered, setBefore, now, leave.zone()).takeIf { it.isNotEmpty() }?.let { center.removeDelivered(it) }
+      }
 
       val problems = ArrayList<String>()
       var shownNow = 0
@@ -152,8 +161,15 @@ class NotificationRefill(
       report
     }
 
-  /** A notification went out while the app was open, or was tapped: an evening one isn't sent again. */
-  suspend fun shown(id: String) = lock.withLock { settle(id, evening.now()) }
+  /**
+   * A notification went out while the app was open, or was tapped: an evening one isn't sent again, and Time to leave
+   * takes its heads-up out of the phone's list straight away.
+   */
+  suspend fun shown(id: String) =
+    lock.withLock {
+      settle(id, evening.now())
+      if (LeavePhoneNotifications.isLeaveNow(id)) center.removeDelivered(listOf(LeavePhoneNotifications.headsUpFor(id)))
+    }
 
   /**
    * A notification's button ([PhoneActions]): Done or Not now on a reminder, Done: <step>, Not now or Skip tonight on a

@@ -15,7 +15,7 @@ import kotlinx.datetime.plus
  * time it wakes; a phone that sets them ahead looks further, and the 64's cut keeps the soonest. Work shifts never get
  * one, since the user works from home.
  */
-class LeavePhoneReminders(db: WaypointDatabase, private val zone: () -> TimeZone = TimeZone::currentSystemDefault) {
+class LeavePhoneReminders(db: WaypointDatabase, val zone: () -> TimeZone = TimeZone::currentSystemDefault) {
   private val calendar = StoredEveningCalendar(db)
 
   /** The notifications after [now]. */

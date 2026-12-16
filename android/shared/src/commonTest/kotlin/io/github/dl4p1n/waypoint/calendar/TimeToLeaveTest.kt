@@ -136,4 +136,26 @@ class TimeToLeaveTest {
     assertEquals(31, merged.count { it.kind == PhoneKind.Leave })
     assertTrue(merged.dropLast(1).all { it.at >= start })
   }
+
+  @Test
+  fun a_heads_up_is_cleared_once_its_time_to_leave_has_come() {
+    // A calendar ref can hold '@' and '/'; the start is read from the end of the id.
+    val start = at(monday, 9).toString()
+    val warning = "leave:calendar:abc@example.com/2026-12-07@$start/Warning"
+    val leaveNow = "leave:calendar:abc@example.com/2026-12-07@$start/LeaveNow"
+    assertEquals(warning, LeavePhoneNotifications.headsUpFor(leaveNow))
+    assertEquals(LeavePhoneNotifications.thread(warning), LeavePhoneNotifications.thread(leaveNow))
+    val other = "leave:1@${at(monday, 14)}/Warning"
+    val before = LocalDateTime(monday, LocalTime(8, 30))
+    val setAt = mapOf(leaveNow to LocalDateTime(monday, LocalTime(8, 40)))
+
+    // Before the leave time: the heads-up stays, and nothing but heads-ups is ever cleared.
+    assertTrue(LeavePhoneNotifications.headsUpsToClear(listOf(warning, other, "todo:4"), setAt, before, zone).isEmpty())
+    // Time to leave is in the list too.
+    assertEquals(listOf(warning), LeavePhoneNotifications.headsUpsToClear(listOf(warning, leaveNow, other), emptyMap(), before, zone))
+    // Time to leave went out and was swiped away: its set time has passed.
+    assertEquals(listOf(warning), LeavePhoneNotifications.headsUpsToClear(listOf(warning, other), setAt, LocalDateTime(monday, LocalTime(8, 40)), zone))
+    // Nothing remembered, but the class has started.
+    assertEquals(listOf(warning), LeavePhoneNotifications.headsUpsToClear(listOf(warning, other), emptyMap(), LocalDateTime(monday, LocalTime(9, 0)), zone))
+  }
 }

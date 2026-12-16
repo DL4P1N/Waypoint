@@ -112,6 +112,41 @@ class LeavePhoneRemindersTest {
   }
 
   @Test
+  fun time_to_leave_takes_its_heads_up_out_of_the_list() = withDb { db ->
+    fill(db)
+    val prefs = MemoryKeyValues()
+    val evening = EveningStore(db, { now }, EveningLocal(prefs), { TimeZone.UTC })
+    evening.setWeekOn(false)
+    val center = NotificationRefillTest.FakeCenter { now }
+    center.access = NotificationAccess.Allowed
+    val refill = NotificationRefill(center, PhoneReminders(db, { now }), evening, prefs, leave = LeavePhoneReminders(db) { TimeZone.UTC })
+    refill.refill()
+    val headsUp = center.pending.values.first { it.title == "CS 101 coming up" }
+    val leave = center.pending.values.first { it.title == "Time to leave" }
+    assertEquals(headsUp.thread, leave.thread)
+    assertTrue(headsUp.thread.startsWith("leave:"))
+
+    // The heads-up went out at 1:25 and stays in the list until Time to leave.
+    now = LocalDateTime(2026, 12, 7, 13, 30)
+    refill.refill()
+    assertTrue(headsUp.id in center.delivered)
+
+    // Time to leave went out at 1:40: the next refill takes the heads-up away and leaves Time to leave.
+    now = LocalDateTime(2026, 12, 7, 13, 41)
+    refill.refill()
+    assertFalse(headsUp.id in center.delivered)
+    assertTrue(leave.id in center.delivered)
+
+    // Wednesday's, with the app open as Time to leave comes: it goes at once.
+    val wednesday = center.pending.values.filter { it.at.date == LocalDate(2026, 12, 9) }
+    now = LocalDateTime(2026, 12, 9, 13, 40)
+    center.tick()
+    assertTrue(wednesday.all { it.id in center.delivered })
+    refill.shown(wednesday.single { it.title == "Time to leave" }.id)
+    assertEquals(listOf(wednesday.single { it.title == "Time to leave" }.id), center.delivered.filter { it.startsWith("leave:1@") && "2026-12-09" in it })
+  }
+
+  @Test
   fun the_demo_class_starts_on_a_quarter_hour_an_hour_or_more_ahead() {
     assertEquals(LocalDateTime(2026, 12, 7, 13, 15), LeaveDemo.start(LocalDateTime(2026, 12, 7, 12, 1)))
     assertEquals(LocalDateTime(2026, 12, 7, 13, 0), LeaveDemo.start(LocalDateTime(2026, 12, 7, 12, 0)))
