@@ -73,7 +73,8 @@ class SyncEngine(
   private val finder: () -> Finder,
   private val reach: () -> NetworkReach,
   private val now: () -> Instant,
-  private val phoneName: () -> String,
+  /** What the PC lists this phone as. Suspends, so a phone that must read it on its main thread can. */
+  private val phoneName: suspend () -> String,
   private val app: String,
   /** The app schedules background syncs once paired, and stops them when sync stops. */
   private val onPaired: () -> Unit = {},
@@ -157,7 +158,10 @@ class SyncEngine(
     val members = identity.members ?: return false
     val listeners = members.listeners.sortedBy { if (it.id == identity.peer) 0 else 1 }
     var reachedAny = false
+    val tries = Tries()
     for (listener in listeners) {
+      // Local Network is off: every other address would wait and fail the same way.
+      if (tries.denied) break
       val pins = listener.pins.mapNotNull(B64::decode)
       if (pins.isEmpty()) continue
       val last = identity.lastGood.takeIf { listener.id == identity.peer }
@@ -165,24 +169,24 @@ class SyncEngine(
       var found: List<Endpoint>? = null
       val tried = HashSet<Endpoint>()
       // Last good first, then mDNS (only asked when the last one didn't answer), then the listed addresses.
-      while (true) {
+      while (!tries.denied) {
         val candidates = Addresses.order(last, found.orEmpty(), listener.endpoints, net).filter { it !in tried }
         val next = candidates.firstOrNull()
         if (next == null) {
           if (found == null && net.lan) {
-            found = attempt { finder().find("g", identity.group?.let(B64::decode)?.let(PairCrypto::groupHash) ?: "", findMs) }.orEmpty()
+            found = tries.attempt { finder().find("g", identity.group?.let(B64::decode)?.let(PairCrypto::groupHash) ?: "", findMs) }.orEmpty()
             continue
           }
           break
         }
         tried += next
-        val channel = attempt { connector.open(next, pins) {} } ?: continue
+        val channel = tries.attempt { connector.open(next, pins) {} } ?: continue
         reachedAny = true
         val result = channel.use { client.sync(it, credentials, listener.id, members.version) }
         return handle(result, listener, next)
       }
     }
-    if (!reachedAny) identity.setProblem("not_near")
+    if (!reachedAny) identity.setProblem(if (tries.denied) "local_network" else "not_near")
     return false
   }
 
@@ -322,27 +326,21 @@ class SyncEngine(
       val listed = invite.addresses.map { Endpoint(it, invite.port) }
       // Pairing tries every address in the code; the reach only sets the order.
       val ordered = Addresses.order(null, emptyList(), listed, net) + listed
-      var wrongPin = false
+      val tries = Tries()
       for (endpoint in ordered.distinct()) {
-        val channel =
-          try {
-            connector.open(endpoint, listOf(invite.fingerprint)) {}
-          } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-            throw e
-          } catch (e: Exception) {
-            if (isPinFailure(e)) wrongPin = true
-            continue
-          }
+        // Local Network is off: the other addresses would only wait and fail the same way.
+        if (tries.denied) break
+        val channel = tries.attempt { connector.open(endpoint, listOf(invite.fingerprint)) {} } ?: continue
         return@withContext channel.use { finishPairing(it, invite.key, invite.id, invite.group, invite.fingerprint, endpoint, invite.name) }
       }
-      if (!wrongPin) {
+      if (!tries.wrongPin && !tries.denied) {
         // The addresses in the code didn't answer: mDNS may know where the PC is now.
-        for (endpoint in attempt { finder().find("g", PairCrypto.groupHash(invite.group), findMs) }.orEmpty()) {
-          val channel = attempt { connector.open(endpoint, listOf(invite.fingerprint)) {} } ?: continue
+        for (endpoint in tries.attempt { finder().find("g", PairCrypto.groupHash(invite.group), findMs) }.orEmpty()) {
+          val channel = tries.attempt { connector.open(endpoint, listOf(invite.fingerprint)) {} } ?: continue
           return@withContext channel.use { finishPairing(it, invite.key, invite.id, invite.group, invite.fingerprint, endpoint, invite.name) }
         }
       }
-      PairOutcome.Problem(if (wrongPin) SyncWords.WRONG_PC else SyncWords.UNREACHABLE)
+      PairOutcome.Problem(tries.problem())
     }
 
   /**
@@ -363,15 +361,18 @@ class SyncEngine(
   private suspend fun pairWithTyped(code: ByteArray): PairOutcome =
     withContext(io) {
       val typed = PairCrypto.typed(code)
-      val found = attempt { finder().find("t", typed.find, findMs) }.orEmpty()
+      val tries = Tries()
+      val found = tries.attempt { finder().find("t", typed.find, findMs) }.orEmpty()
       for (endpoint in found) {
+        if (tries.denied) break
         var seen: ByteArray? = null
-        attempt { connector.open(endpoint, emptyList()) { seen = it }.close() }
+        // The first connection is refused on purpose (nothing is pinned yet), so it isn't a wrong PC.
+        tries.attempt(countPin = false) { connector.open(endpoint, emptyList()) { seen = it }.close() }
         val pin = seen ?: continue
-        val channel = attempt { connector.open(endpoint, listOf(pin)) {} } ?: continue
+        val channel = tries.attempt(countPin = false) { connector.open(endpoint, listOf(pin)) {} } ?: continue
         return@withContext channel.use { finishPairing(it, typed.key, typed.id, ByteArray(0), pin, endpoint, null) }
       }
-      PairOutcome.Problem(SyncWords.UNREACHABLE)
+      PairOutcome.Problem(if (tries.denied) SyncWords.LOCAL_NETWORK_OFF else SyncWords.UNREACHABLE)
     }
 
   private suspend fun finishPairing(channel: MessageChannel, key: ByteArray, id: ByteArray, group: ByteArray, pin: ByteArray, endpoint: Endpoint, name: String?): PairOutcome {
@@ -398,6 +399,29 @@ class SyncEngine(
       if (stopped) onStopped() else if (state == PairState.PAIRED) onPaired()
     }
     return PairOutcome.Paired(pc?.name ?: name ?: SyncWords.YOUR_PC)
+  }
+
+  /**
+   * What the failed connections and looks of one pairing or sync said, so a wrong PC or Local Network being off can be
+   * told apart from a PC that just didn't answer.
+   */
+  private class Tries {
+    var wrongPin = false
+    var denied = false
+
+    /** [block]'s result, or null for any failure but cancellation, noting a wrong pin ([countPin]) or Local Network off. */
+    inline fun <T> attempt(countPin: Boolean = true, block: () -> T): T? =
+      try {
+        block()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        if (countPin && isPinFailure(e)) wrongPin = true
+        if (isLocalNetworkDenied(e)) denied = true
+        null
+      }
+
+    fun problem(): String = pairProblem(wrongPin, denied)
   }
 
   /** This phone's credentials, or null when there are none or the key can't be read right now ([KeyUnavailable]). */
@@ -458,6 +482,14 @@ class SyncEngine(
   }
 
   companion object {
+    /** The words for a pairing that reached no PC: a wrong certificate, Local Network off on the iPhone, or no answer. */
+    fun pairProblem(wrongPin: Boolean, localNetworkDenied: Boolean): String =
+      when {
+        wrongPin -> SyncWords.WRONG_PC
+        localNetworkDenied -> SyncWords.LOCAL_NETWORK_OFF
+        else -> SyncWords.UNREACHABLE
+      }
+
     /** The whole hand-off ask, connecting included (docs/sync-design.md 3). */
     const val ASK_MS = 3_000L
 

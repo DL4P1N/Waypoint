@@ -102,7 +102,8 @@ class IosSync(
       finder = { BonjourFinder() },
       reach = { reach.current() },
       now = { Clock.System.now() },
-      phoneName = { UIDevice.currentDevice.name },
+      // UIKit is only read on the main thread.
+      phoneName = { withContext(Dispatchers.Main) { UIDevice.currentDevice.name } },
       app = appVersion(),
       onPaired = pairingChanged,
       onStopped = {
@@ -111,6 +112,18 @@ class IosSync(
       },
     )
   }
+
+  /**
+   * A short Bonjour look when Pair with your PC opens, so iOS asks about Local Network now, before the person scans,
+   * rather than while the first connection waits. Asked once per launch; iOS itself only ever asks once.
+   */
+  fun askForLocalNetwork() {
+    if (askedForLocalNetwork) return
+    askedForLocalNetwork = true
+    scope.launch(Dispatchers.Default) { BonjourFinder().askForLocalNetwork() }
+  }
+
+  private var askedForLocalNetwork = false
 
   /** The pairing screens' steps, run in the app's scope so pairing finishes even if the screen is left. */
   val pairFlow: PairFlow by lazy { PairFlow(engine::pair, engine::pairTyped, scope) { Clock.System.now().epochSeconds } }

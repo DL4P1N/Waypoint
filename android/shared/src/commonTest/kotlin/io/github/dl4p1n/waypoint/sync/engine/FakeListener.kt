@@ -37,8 +37,14 @@ class FakeNetwork {
 
   fun add(listener: FakeListener) = lock.locked { listeners += listener }
 
+  /** The iPhone with Local Network off for Waypoint: every connection is refused by the phone itself. */
+  var localNetworkOff = false
+    get() = lock.locked { field }
+    set(value) = lock.locked { field = value }
+
   val connector = Connector { endpoint, pins, seen ->
     lock.locked { opened++ }
+    if (localNetworkOff) throw LocalNetworkDenied()
     val listener = lock.locked { listeners.firstOrNull { it.endpoint == endpoint && !it.closed } } ?: throw ConnectionError("Nothing answers at $endpoint")
     listener.connections.increment()
     // Something takes the connection and never finishes the handshake.
