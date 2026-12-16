@@ -41,16 +41,20 @@ interface PhoneNotificationCenter {
   suspend fun add(notification: PhoneNotification, now: Boolean = false): String?
 
   suspend fun remove(ids: List<String>)
+
+  /** Takes these out of the phone's list, where they stay after going out. */
+  suspend fun removeDelivered(ids: List<String>)
 }
 
 /** What one refill did, for the log and CI. */
 data class RefillReport(
   val access: NotificationAccess,
-  /** How many were planned: To do's, the evening's, the calendar's, and the note when the list was cut short. */
+  /** How many were planned: To do's, the evening's, the calendar's, Time to leave, and the note when the list was cut short. */
   val planned: Int,
   val todo: Int,
   val evening: Int,
   val calendar: Int = 0,
+  val leave: Int = 0,
   val cut: Boolean,
   /** How many were handed to the phone, and how many it holds afterwards. */
   val set: Int,
@@ -60,13 +64,13 @@ data class RefillReport(
   val problems: List<String> = emptyList(),
 ) {
   fun describe(): String =
-    "access=$access planned=$planned todo=$todo evening=$evening calendar=$calendar cut=$cut set=$set pending=$pending shownNow=$shownNow" +
+    "access=$access planned=$planned todo=$todo evening=$evening calendar=$calendar leave=$leave cut=$cut set=$set pending=$pending shownNow=$shownNow" +
       if (problems.isEmpty()) "" else " problems=${problems.distinct().joinToString("; ")}"
 }
 
 /**
  * Keeps the phone's notifications set ahead: To do's reminders, the evening's (bedtime stages, their snooze, the
- * morning briefing and the Sunday summary) and calendar events' reminders ([CalendarPhoneReminders]), merged soonest first and held to the phone's 64 ([NotificationSchedule]).
+ * morning briefing and the Sunday summary) and calendar events' reminders ([CalendarPhoneReminders]) and Time to leave ([LeavePhoneReminders]), merged soonest first and held to the phone's 64 ([NotificationSchedule]).
  * Call [refill] when the app opens or comes back, after any change, and from the background refresh. Each refill:
  *
  * 1. Notes which evening notifications went out since last time (still in the phone's list, or set before and now
@@ -84,6 +88,7 @@ class NotificationRefill(
   private val prefs: KeyValues,
   private val nights: Int = 3,
   private val calendar: CalendarPhoneReminders? = null,
+  private val leave: LeavePhoneReminders? = null,
 ) {
   private val lock = Mutex()
 
@@ -96,8 +101,14 @@ class NotificationRefill(
       val now = evening.now()
       val access = center.access()
       val pending = center.pending()
+      val delivered = center.delivered()
+      val setBefore = remembered().toMap()
       // Set before, past their time and still waiting: going out right now, so left alone.
-      val going = settleDelivered(center.delivered(), pending, now)
+      val going = settleDelivered(delivered, pending, now)
+      // A heads-up whose Time to leave has come goes from the phone's list, as Android's is replaced.
+      if (access == NotificationAccess.Allowed && leave != null) {
+        LeavePhoneNotifications.headsUpsToClear(delivered, setBefore, now, leave.zone()).takeIf { it.isNotEmpty() }?.let { center.removeDelivered(it) }
+      }
 
       val problems = ArrayList<String>()
       var shownNow = 0
@@ -114,7 +125,8 @@ class NotificationRefill(
       val todo = reminders.planned(now)
       val eveningList = evening.notifications(nights).map(EveningPhoneNotifications::of)
       val calendarList = calendar?.planned(now).orEmpty()
-      val list = NotificationSchedule.merge(todo, eveningList, calendarList)
+      val leaveList = leave?.planned(now).orEmpty()
+      val list = NotificationSchedule.merge(todo, eveningList, calendarList, leaveList)
       var set = 0
       if (access == NotificationAccess.Allowed) {
         val keep = list.map { it.id }.toSet() + immediate.map { it.id } + going.map { it.first }
@@ -138,6 +150,7 @@ class NotificationRefill(
           todo = list.count { it.kind == PhoneKind.Todo },
           evening = list.count { it.kind == PhoneKind.Evening },
           calendar = list.count { it.kind == PhoneKind.Calendar },
+          leave = list.count { it.kind == PhoneKind.Leave },
           cut = list.any { it.id == NotificationSchedule.MORE_ID },
           set = set,
           pending = if (access == NotificationAccess.Allowed) center.pending().size else pending.size,
@@ -148,8 +161,15 @@ class NotificationRefill(
       report
     }
 
-  /** A notification went out while the app was open, or was tapped: an evening one isn't sent again. */
-  suspend fun shown(id: String) = lock.withLock { settle(id, evening.now()) }
+  /**
+   * A notification went out while the app was open, or was tapped: an evening one isn't sent again, and Time to leave
+   * takes its heads-up out of the phone's list straight away.
+   */
+  suspend fun shown(id: String) =
+    lock.withLock {
+      settle(id, evening.now())
+      if (LeavePhoneNotifications.isLeaveNow(id)) center.removeDelivered(listOf(LeavePhoneNotifications.headsUpFor(id)))
+    }
 
   /**
    * A notification's button ([PhoneActions]): Done or Not now on a reminder, Done: <step>, Not now or Skip tonight on a

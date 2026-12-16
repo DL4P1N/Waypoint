@@ -94,8 +94,9 @@ class IosNotificationCenter : PhoneNotificationCenter {
     notification.subtitle?.let { content.setSubtitle(it) }
     content.setSound(UNNotificationSound.defaultSound())
     notification.category?.let { content.setCategoryIdentifier(it) }
-    // Grouped in the phone's list by where they're from: reminders, bedtime, the summaries.
-    content.setThreadIdentifier(notification.id.substringBefore(':'))
+    // Grouped in the phone's list by where they're from (reminders, bedtime, the summaries), and one commitment's Time
+    // to leave with its heads-up.
+    content.setThreadIdentifier(notification.thread)
     content.setUserInfo(userInfo(notification))
     val trigger = if (now) null else UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(components(notification.at), repeats = false)
     val request = UNNotificationRequest.requestWithIdentifier(notification.id, content, trigger)
@@ -104,6 +105,10 @@ class IosNotificationCenter : PhoneNotificationCenter {
 
   override suspend fun remove(ids: List<String>) {
     center.removePendingNotificationRequestsWithIdentifiers(ids)
+  }
+
+  override suspend fun removeDelivered(ids: List<String>) {
+    center.removeDeliveredNotificationsWithIdentifiers(ids)
   }
 
   companion object {

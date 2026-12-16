@@ -2,14 +2,16 @@ package io.github.dl4p1n.waypoint.core.calendar
 
 import io.github.dl4p1n.waypoint.calendar.Commitment
 import io.github.dl4p1n.waypoint.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.LeaveMoment
+import io.github.dl4p1n.waypoint.calendar.TimeToLeave
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.home.HomeGlance
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import kotlin.time.toJavaInstant
+import kotlin.time.toKotlinInstant
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinLocalDateTime
@@ -23,17 +25,13 @@ import kotlinx.datetime.toKotlinTimeZone
 /** When [this] instant is in [zone]. */
 private fun kotlin.time.Instant.local(zone: ZoneId): LocalDateTime = LocalDateTime.ofInstant(toJavaInstant(), zone)
 
-enum class LeaveStage {
-  /** "{Title} coming up", 15 minutes before it's time to leave. */
-  Warning,
-
-  /** "Time to leave". */
-  LeaveNow,
-}
+/** The shared stage (calendar/TimeToLeave.kt), under its Android name. */
+typealias LeaveStage = io.github.dl4p1n.waypoint.calendar.LeaveStage
 
 /** One Time to leave alert to show. [key] is the same for the same alert on every check, so it's shown once. */
 data class LeaveAlert(val commitment: Commitment, val stage: LeaveStage, val at: Instant, val zone: ZoneId = ZoneId.systemDefault()) {
-  val key: String get() = "${commitment.ref}@${commitment.start.toJavaInstant()}/${stage.name}"
+  /** The shared alert's key, which [LeaveAlerts.due] checks against what was sent. */
+  val key: String get() = LeaveMoment(commitment, stage, at.toKotlinInstant()).key
 
   val title: String get() = if (stage == LeaveStage.Warning) LeaveAlerts.warningTitle(commitment) else LeaveAlerts.LEAVE_TITLE
 
@@ -41,33 +39,28 @@ data class LeaveAlert(val commitment: Commitment, val stage: LeaveStage, val at:
 }
 
 /**
- * Time to leave, as the PC's ClassAlertTracker for any commitment with leave alerts on (docs/general-calendar-plan.md
- * 2.7): a heads-up 15 minutes before it's time to leave, then "Time to leave". Each is shown once. A work shift never
- * gets one: the user works from home. Nothing is shown once the commitment has started.
+ * Time to leave on java.time, for the alarm that checks as the phone wakes: the shared [TimeToLeave] (the iPhone sets
+ * the same alerts ahead), which has the rules. A heads-up 15 minutes before it's time to leave, then "Time to leave";
+ * a work shift never gets one, since the user works from home.
  */
 object LeaveAlerts {
-  const val WARNING_MINUTES = 15L
-  const val LEAVE_TITLE = "Time to leave"
+  const val WARNING_MINUTES = TimeToLeave.WARNING_MINUTES.toLong()
+  const val LEAVE_TITLE = TimeToLeave.LEAVE_TITLE
 
-  fun warningTitle(c: Commitment) = "${c.title} coming up"
+  fun warningTitle(c: Commitment) = TimeToLeave.warningTitle(c)
 
   /** "Leave by 12:45 PM. ABC 100" */
-  fun warningText(c: Commitment, zone: ZoneId = ZoneId.systemDefault()): String {
-    val leave = c.leaveBy?.let { "Leave by ${Formats.time(it.local(zone).toLocalTime())}." } ?: ""
-    return listOf(leave, c.place?.trim().orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
-  }
+  fun warningText(c: Commitment, zone: ZoneId = ZoneId.systemDefault()): String = TimeToLeave.warningText(c, zone.toKotlinTimeZone())
 
   /** "CS 101, ABC 100" */
-  fun leaveText(c: Commitment): String = listOf(c.title, c.place?.trim().orEmpty()).filter { it.isNotEmpty() }.joinToString(", ")
+  fun leaveText(c: Commitment): String = TimeToLeave.leaveText(c)
 
-  fun eligible(c: Commitment) = c.leaveBy != null && c.type != EventType.Shift
+  fun eligible(c: Commitment) = TimeToLeave.eligible(c)
+
+  private fun LeaveMoment.alert(zone: ZoneId) = LeaveAlert(commitment, stage, at.toJavaInstant(), zone)
 
   /** Every stage of each eligible commitment, with when it's due. */
-  fun stages(commitments: List<Commitment>, zone: ZoneId = ZoneId.systemDefault()): List<LeaveAlert> =
-    commitments.filter(::eligible).flatMap { c ->
-      val leave = c.leaveBy!!.toJavaInstant()
-      listOf(LeaveAlert(c, LeaveStage.Warning, leave.minus(WARNING_MINUTES, ChronoUnit.MINUTES), zone), LeaveAlert(c, LeaveStage.LeaveNow, leave, zone))
-    }
+  fun stages(commitments: List<Commitment>, zone: ZoneId = ZoneId.systemDefault()): List<LeaveAlert> = TimeToLeave.stages(commitments).map { it.alert(zone) }
 
   /**
    * What to show now: for each commitment that hasn't started, its latest stage that's due and not yet [sent]. A
@@ -75,19 +68,13 @@ object LeaveAlerts {
    * going on, as on the PC.
    */
   fun due(commitments: List<Commitment>, now: Instant, sent: Set<String>, busy: Boolean = false, zone: ZoneId = ZoneId.systemDefault()): List<LeaveAlert> =
-    stages(commitments, zone)
-      .filter { it.commitment.start.toJavaInstant().isAfter(now) && !it.at.isAfter(now) }
-      .groupBy { it.commitment.ref to it.commitment.start }
-      .mapNotNull { (_, alerts) -> alerts.maxByOrNull { it.stage.ordinal } }
-      .filter { it.key !in sent && !(busy && it.stage == LeaveStage.Warning) }
-      .filterNot { alert -> alert.stage == LeaveStage.Warning && sent.contains(alert.key.replace("/Warning", "/LeaveNow")) }
+    TimeToLeave.due(commitments, now.toKotlinInstant(), sent, busy).map { it.alert(zone) }
 
   /** When the next alert after [now] is due, for the alarm. */
-  fun nextAt(commitments: List<Commitment>, now: Instant, sent: Set<String>): Instant? =
-    stages(commitments).filter { it.at.isAfter(now) && it.key !in sent && it.commitment.start.toJavaInstant().isAfter(now) }.minOfOrNull { it.at }
+  fun nextAt(commitments: List<Commitment>, now: Instant, sent: Set<String>): Instant? = TimeToLeave.nextAt(commitments, now.toKotlinInstant(), sent)?.toJavaInstant()
 
   /** Today's and tomorrow's commitments, which are all an alert can be for. */
-  fun upcoming(commitments: Commitments, today: LocalDate): List<Commitment> = commitments.on(today.toKotlinLocalDate()) + commitments.on(today.plusDays(1).toKotlinLocalDate())
+  fun upcoming(commitments: Commitments, today: LocalDate): List<Commitment> = TimeToLeave.upcoming(commitments, today.toKotlinLocalDate())
 }
 
 /** The top bar's next commitment (gap #42, plan 5): "Next: CS 101, today 1:00 PM" over "ABC 100  ·  Leave by 12:45 PM". */
@@ -99,7 +86,7 @@ object NextCommitmentWords {
 
   /** The place, and Leave by only with leave alerts on. Null when there's neither. */
   fun detail(c: Commitment, zone: ZoneId = ZoneId.systemDefault()): String? {
-    val leave = if (LeaveAlerts.eligible(c) && c.leaveAlerts) c.leaveBy?.let { "Leave by ${Formats.time(it.local(zone).toLocalTime())}" } else null
+    val leave = if (LeaveAlerts.eligible(c) && c.leaveAlerts) TimeToLeave.leaveBy(c, zone.toKotlinTimeZone()) else null
     return listOfNotNull(c.place?.trim()?.takeIf { it.isNotEmpty() }, leave).joinToString("  ·  ").ifEmpty { null }
   }
 

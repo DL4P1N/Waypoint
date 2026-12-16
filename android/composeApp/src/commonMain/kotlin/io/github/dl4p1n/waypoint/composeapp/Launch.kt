@@ -26,6 +26,7 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.DayOfWeek
 import io.github.dl4p1n.waypoint.week.WeekDemo
+import io.github.dl4p1n.waypoint.calendar.LeaveDemo
 import io.github.dl4p1n.waypoint.budget.BudgetDemo
 import io.github.dl4p1n.waypoint.budget.BudgetStore
 import kotlin.time.Clock
@@ -64,6 +65,8 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  *   into whatever database is there, so Week has classes, a shift, markers and free time to show.
  * - `-waypointPair`: open Settings' Pair with your PC (on Settings, unless `-waypointPage` asks for another page).
  * - `-waypointWorkDemo`: put in made-up work hours, a shift and an hourly rate for Settings' Work hours.
+ * - `-waypointLeaveDemo`: put a made-up class with 20 minutes to get there on the regular schedule, starting a little
+ *   over an hour from now (LeaveDemo), so Home shows its "leave by" and both Time to leave notifications are set.
  * - `-waypointBudgetDemo`: put in a made-up budget (BudgetDemo: categories, accounts at made-up banks, purchases, a
  *   pay schedule, a bill, a goal, a waiting purchase, and one payment app payment that asks what it was, so Budget
  *   shows safe to spend and the bar its dot), into whatever database is there.
@@ -91,6 +94,7 @@ data class LaunchOptions(
   val weekDemo: Boolean = false,
   val pair: Boolean = false,
   val workDemo: Boolean = false,
+  val leaveDemo: Boolean = false,
   val budgetDemo: Boolean = false,
   val noSync: Boolean = false,
   val startupFile: Boolean = false,
@@ -117,6 +121,7 @@ data class LaunchOptions(
     const val WEEK_DEMO = "-waypointWeekDemo"
     const val PAIR = "-waypointPair"
     const val WORK_DEMO = "-waypointWorkDemo"
+    const val LEAVE_DEMO = "-waypointLeaveDemo"
     const val BUDGET_DEMO = "-waypointBudgetDemo"
     const val NO_SYNC = "-waypointNoSync"
     const val STARTUP_FILE = "-waypointStartupFile"
@@ -140,6 +145,7 @@ data class LaunchOptions(
         weekDemo = WEEK_DEMO in arguments,
         pair = PAIR in arguments,
         workDemo = WORK_DEMO in arguments,
+        leaveDemo = LEAVE_DEMO in arguments,
         budgetDemo = BUDGET_DEMO in arguments,
         noSync = NO_SYNC in arguments,
         startupFile = STARTUP_FILE in arguments,
@@ -251,6 +257,11 @@ suspend fun LaunchOptions.applyWorkDemo(evening: EveningStore) {
   evening.setWeekly(listOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY), LocalTime(9, 0), LocalTime(13, 0))
   evening.addShift(localNow().date.plus(2, DateTimeUnit.DAY), LocalTime(17, 0), LocalTime(21, 0))
   evening.setHourlyRate(1_800)
+}
+
+/** Puts in the made-up class with a way to get there that a test launch asked for. */
+suspend fun LaunchOptions.applyLeaveDemo(db: WaypointDatabase) {
+  if (leaveDemo) LeaveDemo.putIn(db, localNow())
 }
 
 /** Puts in the made-up budget a test launch asked for. */

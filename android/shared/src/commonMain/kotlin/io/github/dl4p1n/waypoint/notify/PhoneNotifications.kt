@@ -2,6 +2,10 @@ package io.github.dl4p1n.waypoint.notify
 
 import io.github.dl4p1n.waypoint.calendar.CalendarReminder
 import io.github.dl4p1n.waypoint.calendar.CalendarReminders
+import io.github.dl4p1n.waypoint.calendar.Commitment
+import io.github.dl4p1n.waypoint.calendar.LeaveMoment
+import io.github.dl4p1n.waypoint.calendar.LeaveStage
+import io.github.dl4p1n.waypoint.calendar.TimeToLeave
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.plan.ReminderPlan
 import io.github.dl4p1n.waypoint.core.time.isAfter
@@ -14,6 +18,7 @@ import io.github.dl4p1n.waypoint.evening.BedtimeTask
 import io.github.dl4p1n.waypoint.evening.NotificationKind
 import io.github.dl4p1n.waypoint.evening.PlannedNotification
 import io.github.dl4p1n.waypoint.todo.TodoWords
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -36,6 +41,9 @@ enum class PhoneKind {
   /** A calendar event's reminder by its type, or its Remind me before. */
   Calendar,
 
+  /** Time to leave for a class, exam or appointment, or its heads-up 15 minutes before. */
+  Leave,
+
   /** Waypoint's own note, such as the one that says to open it when the list was cut short. */
   Notice,
 }
@@ -54,6 +62,8 @@ data class PhoneNotification(
   val subtitle: String? = null,
   val category: String? = null,
   val extras: Map<String, String> = emptyMap(),
+  /** Which ones group together in the phone's list: where they're from ("todo", "bedtime"), or one commitment's Time to leave. */
+  val thread: String = id.substringBefore(':'),
 )
 
 /** A button on a notification. */
@@ -247,6 +257,73 @@ object CalendarPhoneNotifications {
   }
 }
 
+/**
+ * Time to leave as notifications set ahead ([TimeToLeave]), with Android's words: "CS 101 coming up" over "Leave by
+ * 8:40 AM. ABC 100" 15 minutes before it's time to leave, then "Time to leave" over "CS 101, ABC 100". Each id is the
+ * alert's key, the same on every refill. A work shift never gets one, and a commitment needs minutes to get there.
+ * [busy] says whether something else is going on at a time: a heads-up then is left out, as Android holds it back.
+ * A tap opens Week.
+ */
+object LeavePhoneNotifications {
+  const val PAGE = "Week"
+  private const val PREFIX = "leave:"
+  // The ends of LeaveMoment.key, by LeaveStage's names.
+  private const val WARNING = "/Warning"
+  private const val LEAVE_NOW = "/LeaveNow"
+
+  fun id(moment: LeaveMoment) = "$PREFIX${moment.key}"
+
+  /** One commitment's heads-up and Time to leave share a thread, so they group as Android's share a notification. */
+  fun thread(id: String): String = id.substringBeforeLast('/')
+
+  fun isHeadsUp(id: String) = id.startsWith(PREFIX) && id.endsWith(WARNING)
+
+  fun isLeaveNow(id: String) = id.startsWith(PREFIX) && id.endsWith(LEAVE_NOW)
+
+  /** The heads-up that goes with a Time to leave id. */
+  fun headsUpFor(leaveNowId: String): String = leaveNowId.removeSuffix(LEAVE_NOW) + WARNING
+
+  private fun leaveNowFor(headsUpId: String): String = headsUpId.removeSuffix(WARNING) + LEAVE_NOW
+
+  /** When the commitment starts, read from the end of the id (a calendar ref can hold '@' and '/'). */
+  private fun startOf(id: String): Instant? = runCatching { Instant.parse(id.substringBeforeLast('/').substringAfterLast('@')) }.getOrNull()
+
+  /**
+   * Which [delivered] heads-ups to take out of the phone's list at [now], as Android's Time to leave replaces its
+   * heads-up: one whose Time to leave is in the list too, whose Time to leave was set for [now] or before ([setAt],
+   * what the last refill set and when), or whose commitment has started (read in [zone]).
+   */
+  fun headsUpsToClear(delivered: Collection<String>, setAt: Map<String, LocalDateTime>, now: LocalDateTime, zone: TimeZone): List<String> {
+    val shown = delivered.toSet()
+    val instant = now.toInstant(zone)
+    return delivered.filter(::isHeadsUp).distinct().filter { id ->
+      val leaveNow = leaveNowFor(id)
+      leaveNow in shown || setAt[leaveNow]?.let { it <= now } == true || startOf(id)?.let { it <= instant } == true
+    }
+  }
+
+  /** Those strictly after [now] (in [zone]) whose commitment hasn't started, soonest first. */
+  fun plan(commitments: List<Commitment>, now: LocalDateTime, zone: TimeZone, busy: (Instant) -> Boolean = { false }): List<PhoneNotification> {
+    val instant = now.toInstant(zone)
+    return TimeToLeave.stages(commitments)
+      .filter { it.at > instant && it.commitment.start > instant }
+      .filterNot { it.stage == LeaveStage.Warning && busy(it.at) }
+      .distinctBy { it.key }
+      .map { m ->
+        PhoneNotification(
+          id = id(m),
+          at = m.at.toLocalDateTime(zone),
+          title = TimeToLeave.title(m),
+          body = TimeToLeave.text(m, zone),
+          kind = PhoneKind.Leave,
+          extras = mapOf(PhoneActions.PAGE to PAGE),
+          thread = thread(id(m)),
+        )
+      }
+      .sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
+  }
+}
+
 /** The evening's planned notifications as the phone sets them, with their buttons. */
 object EveningPhoneNotifications {
   const val STAGE_PAGE = "Bedtime"
@@ -271,7 +348,7 @@ object EveningPhoneNotifications {
 }
 
 /**
- * The whole list to set: To do's, the evening's and the calendar's, soonest first, at most [MAX_PENDING] (the iPhone keeps no more
+ * The whole list to set: To do's, the evening's, the calendar's and Time to leave, soonest first, each counted alike, at most [MAX_PENDING] (the iPhone keeps no more
  * than 64 per app). When that cuts later ones off, the last place goes to a gentle note to open Waypoint, just after
  * the last one kept, so the list is set again before it runs out.
  */
@@ -281,8 +358,14 @@ object NotificationSchedule {
   const val MORE_TITLE = "Waypoint"
   const val MORE_TEXT = "Open Waypoint to keep reminders coming."
 
-  fun merge(todo: List<PhoneNotification>, evening: List<PhoneNotification>, calendar: List<PhoneNotification> = emptyList(), cap: Int = MAX_PENDING): List<PhoneNotification> {
-    val all = (todo + evening + calendar).distinctBy { it.id }.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
+  fun merge(
+    todo: List<PhoneNotification>,
+    evening: List<PhoneNotification>,
+    calendar: List<PhoneNotification> = emptyList(),
+    leave: List<PhoneNotification> = emptyList(),
+    cap: Int = MAX_PENDING,
+  ): List<PhoneNotification> {
+    val all = (todo + evening + calendar + leave).distinctBy { it.id }.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
     if (cap <= 0) return emptyList()
     if (all.size <= cap) return all
     val kept = all.take(cap - 1)
