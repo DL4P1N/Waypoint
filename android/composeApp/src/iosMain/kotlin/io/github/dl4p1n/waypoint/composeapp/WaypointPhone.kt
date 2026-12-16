@@ -20,6 +20,7 @@ import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.week.CalendarRulesFile
 import io.github.dl4p1n.waypoint.composeapp.week.WeekPicks
 import io.github.dl4p1n.waypoint.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.LeaveSettings
 import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
@@ -37,12 +38,15 @@ import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.notes.NoteStore
 import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.notify.CalendarPhoneReminders
+import io.github.dl4p1n.waypoint.notify.LeavePhoneReminders
 import io.github.dl4p1n.waypoint.notify.NotificationRefill
 import io.github.dl4p1n.waypoint.notify.PhoneActions
 import io.github.dl4p1n.waypoint.notify.PhoneReminders
 import io.github.dl4p1n.waypoint.notify.RefillReport
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
+import io.github.dl4p1n.waypoint.todo.WidgetSnapshot
+import io.github.dl4p1n.waypoint.look.Look
 import io.github.dl4p1n.waypoint.waiting.WaitingStore
 import io.github.dl4p1n.waypoint.week.WeekModel
 import io.github.dl4p1n.waypoint.week.WeekStore
@@ -53,6 +57,9 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -99,7 +106,7 @@ import platform.darwin.dispatch_get_main_queue
  * before launch ends, even when a button wakes the app in the background), and the screen ([MainViewController]) uses
  * the same one.
  *
- * The notifications (To do's reminders and the evening's) are set again when the app opens or comes back (which also
+ * The notifications (To do's reminders, the evening's, the calendar's and Time to leave) are set again when the app opens or comes back (which also
  * sends what's due right now, as EveningStore.checkDue), after any change to what they're made from (the database's
  * tables, the snooze and Skip tonight), after a notification's button, and in a background refresh a few times a day,
  * which keeps a cut-short list coming. Bedtime is gentle: notifications only, nothing is locked.
@@ -185,14 +192,23 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       afterEveningChange = { requestRefill() },
       startPairing = launch.pair,
       look = LookChoice(prefs, shown = launch.background?.let(Backgrounds::find), synced = StoreSyncedPrefs { evening }, scope = scope),
+      leave = LeaveSettings(db),
       backup = BackupAccess(backups, scope, export = backupFiles::export, pick = backupFiles::pick),
     )
 
   private val center = IosNotificationCenter()
-  // Calendar events' reminders by type and Remind me before (set on any device, synced) go in with To do's and the
-  // evening's.
+  // Calendar events' reminders by type and Remind me before (set on any device, synced) and Time to leave for classes,
+  // exams and appointments with minutes to get there go in with To do's and the evening's, counted alike in the 64.
+  // With Time to leave set here, an appointment that has it gets that instead of its 30 minutes before, as on Android.
   private val refill =
-    NotificationRefill(center, PhoneReminders(db, ::localNow, todoStore), evening, prefs, calendar = CalendarPhoneReminders(db, calendarRules, TimeZone::currentSystemDefault))
+    NotificationRefill(
+      center,
+      PhoneReminders(db, ::localNow, todoStore),
+      evening,
+      prefs,
+      calendar = CalendarPhoneReminders(db, calendarRules, leaveAlerts = true, zone = TimeZone::currentSystemDefault),
+      leave = LeavePhoneReminders(db, TimeZone::currentSystemDefault),
+    )
   val permission = IosNotificationPermission(center, prefs, scope, answered = { requestRefill(checkDue = true) })
   private val delegate = NotificationDelegate(this)
 
@@ -223,6 +239,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       StartupSteps.step("notification access checked: ask=${permission.shouldAsk.value}")
       requestRefill(checkDue = true)
       scope.launch { NotificationRefill.changes(db).collect { requestRefill() } }
+      scope.launch { step("the widget's rows") { watchWidget() } }
       for (ignored in refills) {
         // Many changes in a row (a sync, a demo) set the list once.
         delay(REFILL_PAUSE_MILLIS)
@@ -299,6 +316,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     }
     if (launch.bedtimeDemo) launch.applyTo(evening)
     if (launch.workDemo) launch.applyWorkDemo(evening)
+    if (launch.leaveDemo) launch.applyLeaveDemo(db)
   }
 
   /** Sets the notifications again soon; [checkDue] also sends what's due right now. */
@@ -307,7 +325,22 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     refills.trySend(Unit)
   }
 
+  /** Bumped after each refill (on opening, coming back, a sync, the background refresh), so the widget's day moves on. */
+  private val widgetTicks = MutableStateFlow(0)
+
+  /**
+   * The Up next widget's rows ([WidgetSnapshot]), worked out again whenever the items or the picked look change, and
+   * after each refill; [WidgetBridge] writes them for the widget when they differ.
+   */
+  private suspend fun watchWidget() {
+    val look = settings.look
+    val looks: Flow<Look> = if (look == null) flowOf(Look()) else combine(look.background, look.accent) { background, accent -> Look(background, accent) }
+    combine(todoStore.observe(), looks, widgetTicks) { rows, picked, _ -> WidgetSnapshot.of(rows, localNow().date, picked) }
+      .collect { WidgetBridge.publish(it) }
+  }
+
   private suspend fun runRefill(checkDue: Boolean): RefillReport? {
+    widgetTicks.value++
     StartupSteps.step("setting the notifications (checkDue=$checkDue)")
     val report = runCatching { refill.refill(checkDue) }.onFailure { CrashLog.record("Setting the notifications failed", it) }.getOrNull() ?: return null
     StartupSteps.step("notifications set: ${report.describe()}")

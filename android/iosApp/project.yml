@@ -16,6 +16,8 @@ targets:
     platform: iOS
     sources:
       - path: iosApp
+      # The app group lookup the widget uses too (AppGroup.swift).
+      - path: Shared
     # The notifications set ahead and the background refresh that keeps them coming (WaypointPhone.kt), and PC sync's
     # TLS, Bonjour and Keychain and its pairing camera, and Budget's statement picker's file types. The Kotlin framework is static, so the app links the system
     # frameworks it calls.
@@ -26,12 +28,20 @@ targets:
       - sdk: Security.framework
       - sdk: AVFoundation.framework
       - sdk: UniformTypeIdentifiers.framework
+      # WidgetCenter, to have the Up next widget redraw after the app writes its rows.
+      - sdk: WidgetKit.framework
+      # The Up next widget, in the app's PlugIns folder.
+      - target: WaypointWidget
+        embed: true
     settings:
       base:
         PRODUCT_NAME: Waypoint
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dl4p1n.waypoint
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: NO
+        # The app group the widget reads the rows from. CI builds without signing, then signs ad hoc with this file so
+        # SideStore sees the group and registers it (see ios.yml).
+        CODE_SIGN_ENTITLEMENTS: Waypoint.entitlements
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         # The Gradle step below runs outside Xcode's script sandbox.
@@ -55,6 +65,62 @@ targets:
           cd "$SRCROOT/.."
           # gradlew is not marked executable in git, so run it through bash.
           bash ./gradlew :composeApp:embedAndSignAppleFrameworkForXcode
+  # The Up next home-screen and lock-screen widget (WidgetKit). It reads the rows the app writes into the shared app
+  # group folder; Swift and SwiftUI only, no Kotlin.
+  WaypointWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WaypointWidget
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Shared
+      # Selawik, the app's typeface, for the widget's words.
+      - path: ../composeApp/src/commonMain/composeResources/font/selawik_regular.ttf
+        buildPhase: resources
+      - path: ../composeApp/src/commonMain/composeResources/font/selawik_semibold.ttf
+        buildPhase: resources
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_NAME: WaypointWidget
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dl4p1n.waypoint.WaypointWidget
+        INFOPLIST_FILE: WaypointWidget/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: WaypointWidget/WaypointWidget.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  # Draws the widget to PNGs from made-up rows on the simulator (CI's screenshots) and reads the app's JSON. A logic
+  # test with no host app: it compiles the widget's files itself, all but its @main.
+  WaypointWidgetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WaypointWidgetTests
+      - path: WaypointWidget
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+          - "WaypointWidgetBundle.swift"
+      - path: Shared
+      - path: ../composeApp/src/commonMain/composeResources/font/selawik_regular.ttf
+        buildPhase: resources
+      - path: ../composeApp/src/commonMain/composeResources/font/selawik_semibold.ttf
+        buildPhase: resources
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dl4p1n.waypoint.WaypointWidgetTests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
 schemes:
   Waypoint:
     build:
@@ -64,3 +130,11 @@ schemes:
       config: Debug
     archive:
       config: Release
+  WaypointWidgetTests:
+    build:
+      targets:
+        WaypointWidgetTests: [test]
+    test:
+      config: Debug
+      targets:
+        - WaypointWidgetTests

@@ -1,0 +1,73 @@
+package io.github.dl4p1n.waypoint.composeapp
+
+import io.github.dl4p1n.waypoint.todo.WidgetSnapshot
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSString
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.create
+import platform.Foundation.writeToFile
+
+/**
+ * Hands the Up next widget its rows: the app writes [WidgetSnapshot] as up-next.json in the app group's folder, which
+ * the widget extension can read too, then asks WidgetKit to draw again. WidgetKit is Swift-only, so the Swift app
+ * connects this once at launch ([connectWidget]) with the app group it can use and a reload to call.
+ *
+ * With no app group (an install whose signing didn't register one), nothing is written and the widget says "Open
+ * Waypoint". The app works the same either way. All on the main thread.
+ */
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+internal object WidgetBridge {
+  private var group: String? = null
+  private var reload: (() -> Unit)? = null
+  private var latest: String? = null
+  private var written: String? = null
+  private var said = false
+
+  fun connect(group: String?, reload: () -> Unit) {
+    this.group = group?.takeIf { it.isNotBlank() }
+    this.reload = reload
+    StartupSteps.step("widget connected: ${if (this.group == null) "no app group" else "app group ${this.group}"}")
+    write()
+  }
+
+  /** The widget's rows changed (or may have): written and redrawn when they differ from the last ones. */
+  fun publish(snapshot: WidgetSnapshot) {
+    latest = snapshot.toJson()
+    write()
+  }
+
+  private fun write() {
+    val json = latest ?: return
+    val group = group ?: return
+    if (json == written) return
+    val folder = NSFileManager.defaultManager.containerURLForSecurityApplicationGroupIdentifier(group)?.path
+    if (folder == null) {
+      if (!said) appLog("Waypoint widget: the app group $group has no folder, so the widget can't be given its rows")
+      said = true
+      return
+    }
+    val ok = NSString.create(string = json).writeToFile("$folder/${WidgetSnapshot.FILE_NAME}", atomically = true, encoding = NSUTF8StringEncoding, error = null)
+    if (!ok) {
+      appLog("Waypoint widget: writing ${WidgetSnapshot.FILE_NAME} failed")
+      return
+    }
+    written = json
+    try {
+      reload?.invoke()
+    } catch (e: Throwable) {
+      CrashLog.record("Reloading the widget failed", e)
+    }
+  }
+}
+
+/**
+ * Connects the Up next widget. Swift calls this as `WidgetBridgeKt.connectWidget(appGroup:reload:)` once at launch,
+ * after `startWaypoint()`, with the app group it resolved (or nil) and a closure that calls
+ * `WidgetCenter.shared.reloadAllTimelines()`.
+ */
+@Suppress("unused")
+fun connectWidget(appGroup: String?, reload: () -> Unit) {
+  WidgetBridge.connect(appGroup, reload)
+}

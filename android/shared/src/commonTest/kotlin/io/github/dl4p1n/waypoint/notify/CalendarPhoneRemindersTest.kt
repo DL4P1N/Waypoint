@@ -33,7 +33,7 @@ class CalendarPhoneRemindersTest {
     )
 
   private suspend fun fill(db: WaypointDatabase): Long {
-    // Time to leave on, with minutes to get there: the iPhone shows none, so the appointment keeps its 30 minutes.
+    // Time to leave on, with minutes to get there: without leaveAlerts the appointment keeps its 30 minutes before.
     val calendar =
       db.calendars().insert(CalendarEntity(name = "Made-up", host = "calendar.example.com", travelMinutes = 20, leaveAlerts = true, addedAt = "2026-11-01T09:00:00"))
     db.calendars().insertOccurrences(

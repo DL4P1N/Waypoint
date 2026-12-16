@@ -66,7 +66,8 @@ object SettingsWords {
 /**
  * Settings on the iPhone: Android's sections that have a place here, in Android's order. Look (the background and
  * accent, as on Android), Work hours (the shared
- * EveningStore, used by bedtime and pay straight away), a link to Bedtime's own settings, the morning and Sunday
+ * EveningStore, used by bedtime and pay straight away), Time to leave (minutes to get there for each calendar and
+ * regular class, Android's per-calendar options), a link to Bedtime's own settings, the morning and Sunday
  * summaries (this phone's switches), Sync with your PC, Backup (Android's file, so a backup moves between the phones),
  * and About. Android's card sound, Schedule, Feedback and its calendar links aren't here: iOS plays notification
  * sounds itself, calendars come from the PC through sync, and the iPhone has no This didn't help. Pair with your PC
@@ -97,6 +98,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
         PageTitle(SettingsWords.TITLE)
         deps.look?.let { LookSection(it) }
         WorkSection(evening, deps.afterEveningChange, shiftDate, onPickDate = { pickingDate = true })
+        deps.leave?.let { LeaveSection(it) }
         BedtimeLink { openPage(Page.Bedtime) }
         SummariesSection(evening, deps.afterEveningChange)
         SyncSection(deps.sync, onPair = onPair, onAskStop = { stopFor = it })
