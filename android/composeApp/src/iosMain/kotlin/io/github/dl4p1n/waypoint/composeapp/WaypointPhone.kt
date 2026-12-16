@@ -42,6 +42,8 @@ import io.github.dl4p1n.waypoint.notify.PhoneReminders
 import io.github.dl4p1n.waypoint.notify.RefillReport
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
+import io.github.dl4p1n.waypoint.todo.WidgetSnapshot
+import io.github.dl4p1n.waypoint.look.Look
 import io.github.dl4p1n.waypoint.waiting.WaitingStore
 import io.github.dl4p1n.waypoint.week.WeekModel
 import io.github.dl4p1n.waypoint.week.WeekStore
@@ -52,6 +54,9 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -211,6 +216,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       StartupSteps.step("notification access checked: ask=${permission.shouldAsk.value}")
       requestRefill(checkDue = true)
       scope.launch { NotificationRefill.changes(db).collect { requestRefill() } }
+      scope.launch { step("the widget's rows") { watchWidget() } }
       for (ignored in refills) {
         // Many changes in a row (a sync, a demo) set the list once.
         delay(REFILL_PAUSE_MILLIS)
@@ -296,7 +302,22 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     refills.trySend(Unit)
   }
 
+  /** Bumped after each refill (on opening, coming back, a sync, the background refresh), so the widget's day moves on. */
+  private val widgetTicks = MutableStateFlow(0)
+
+  /**
+   * The Up next widget's rows ([WidgetSnapshot]), worked out again whenever the items or the picked look change, and
+   * after each refill; [WidgetBridge] writes them for the widget when they differ.
+   */
+  private suspend fun watchWidget() {
+    val look = settings.look
+    val looks: Flow<Look> = if (look == null) flowOf(Look()) else combine(look.background, look.accent) { background, accent -> Look(background, accent) }
+    combine(todoStore.observe(), looks, widgetTicks) { rows, picked, _ -> WidgetSnapshot.of(rows, localNow().date, picked) }
+      .collect { WidgetBridge.publish(it) }
+  }
+
   private suspend fun runRefill(checkDue: Boolean): RefillReport? {
+    widgetTicks.value++
     StartupSteps.step("setting the notifications (checkDue=$checkDue)")
     val report = runCatching { refill.refill(checkDue) }.onFailure { CrashLog.record("Setting the notifications failed", it) }.getOrNull() ?: return null
     StartupSteps.step("notifications set: ${report.describe()}")

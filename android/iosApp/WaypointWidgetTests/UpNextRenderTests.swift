@@ -1,0 +1,76 @@
+import SwiftUI
+import WidgetKit
+import XCTest
+
+/// The widget's face drawn to PNGs from made-up rows, for CI's screenshots, and the app's JSON read back. CI sets
+/// TEST_RUNNER_WIDGET_RENDER_DIR, which reaches the test as WIDGET_RENDER_DIR; without it the PNGs go to a temporary
+/// folder.
+final class UpNextRenderTests: XCTestCase {
+    /// The app's JSON as the shared WidgetSnapshot writes it (WidgetSnapshotTest checks the same names).
+    private let appJson = """
+    {"version":1,"today":"2026-12-08","title":"Up next","colors":{"background":"#F5EEDC","text":"#2B2118","secondaryText":"#54453A","rule":"#D8CBB0","urgent":"#A8231B","soon":"#2B2118","dark":false},"rows":[{"title":"Made-up essay","day":"Today","time":null,"due":"2026-12-08","mark":"today","spoken":"Made-up essay, Today, Due today"},{"title":"Made-up lecture","day":"Tomorrow","time":"9:00 AM","due":"2026-12-09","mark":null,"spoken":"Made-up lecture, Tomorrow, 9:00 AM"}],"more":0,"empty":"Nothing up next."}
+    """
+
+    func testReadsTheAppsJson() throws {
+        let snapshot = try JSONDecoder().decode(UpNextSnapshot.self, from: Data(appJson.utf8))
+        XCTAssertEqual(snapshot.version, UpNextSnapshot.supportedVersion)
+        XCTAssertEqual(snapshot.rows.count, 2)
+        XCTAssertEqual(snapshot.rows[0].mark, "today")
+        XCTAssertNil(snapshot.rows[0].time)
+        XCTAssertEqual(snapshot.colors.background, "#F5EEDC")
+    }
+
+    func testTodayTurnsOverdueAfterMidnight() throws {
+        let snapshot = try JSONDecoder().decode(UpNextSnapshot.self, from: Data(appJson.utf8))
+        let nextDay = try XCTUnwrap(SnapshotDays.parse("2026-12-09"))
+        let essay = ShownRow.of(snapshot.rows[0], in: snapshot, on: nextDay)
+        XCTAssertEqual(essay.when, "Overdue")
+        XCTAssertEqual(essay.mark, "overdue")
+        let lecture = ShownRow.of(snapshot.rows[1], in: snapshot, on: nextDay)
+        XCTAssertEqual(lecture.when, "Today · 9:00 AM")
+        let sameDay = ShownRow.of(snapshot.rows[1], in: snapshot, on: UpNextSnapshot.sampleDate)
+        XCTAssertEqual(sameDay.when, "Tomorrow · 9:00 AM")
+    }
+
+    @MainActor
+    func testRendersTheWidget() throws {
+        let folder: URL
+        if let path = ProcessInfo.processInfo.environment["WIDGET_RENDER_DIR"], !path.isEmpty {
+            folder = URL(fileURLWithPath: path, isDirectory: true)
+        } else {
+            folder = FileManager.default.temporaryDirectory.appendingPathComponent("widget-renders", isDirectory: true)
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let sizes: [(String, WidgetFamily, CGSize)] = [
+            ("small", .systemSmall, CGSize(width: 170, height: 170)),
+            ("medium", .systemMedium, CGSize(width: 364, height: 170)),
+            ("lock", .accessoryRectangular, CGSize(width: 172, height: 76)),
+        ]
+        let looks: [(String, SnapshotLoad)] = [
+            ("black", .ready(.sample)),
+            ("sepia", .ready(.sampleSepia)),
+            ("no-group", .noGroup),
+        ]
+        var written = 0
+        for (lookName, load) in looks {
+            for (sizeName, family, size) in sizes {
+                let palette = WidgetPalette.of(load)
+                let view = UpNextView(load: load, date: UpNextSnapshot.sampleDate, family: family)
+                    .padding(family == .accessoryRectangular ? 0 : 16)
+                    .frame(width: size.width, height: size.height)
+                    .background(family == .accessoryRectangular ? Color.black : palette.background)
+                    .environment(\.colorScheme, palette.dark ? .dark : .light)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 3
+                let image = try XCTUnwrap(renderer.uiImage, "\(lookName) \(sizeName) didn't render")
+                let data = try XCTUnwrap(image.pngData())
+                let file = folder.appendingPathComponent("widget-\(sizeName)-\(lookName).png")
+                try data.write(to: file)
+                written += 1
+                print("Wrote \(file.path)")
+            }
+        }
+        XCTAssertEqual(written, sizes.count * looks.count)
+    }
+}

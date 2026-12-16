@@ -144,17 +144,49 @@ jobs:
             CODE_SIGN_ENTITLEMENTS="" \
             build
 
+      # The Up next widget must be inside the app, or SideStore has nothing to install for it.
+      - name: Check the widget is in the app
+        working-directory: ${{ runner.temp }}
+        run: |
+          APPEX="DerivedData/Build/Products/Release-iphoneos/Waypoint.app/PlugIns/WaypointWidget.appex"
+          if [ ! -f "$APPEX/WaypointWidget" ]; then
+            echo "::error::Waypoint.app/PlugIns/WaypointWidget.appex is missing or has no executable"
+            ls -la "DerivedData/Build/Products/Release-iphoneos/Waypoint.app" "DerivedData/Build/Products/Release-iphoneos/Waypoint.app/PlugIns" || true
+            exit 1
+          fi
+          plutil -p "$APPEX/Info.plist" | tee widget-info.txt
+          grep -q "com.apple.widgetkit-extension" widget-info.txt
+          grep -q '"CFBundleIdentifier" => "io.github.dl4p1n.waypoint.WaypointWidget"' widget-info.txt
+          ls -l "$APPEX"
+
+      # Nothing is really signed: an ad hoc signature only carries the entitlements (the app group) inside the
+      # binaries, which is where SideStore reads them from to register the group with the phone owner's Apple ID.
+      # SideStore signs again with their own certificate. The widget first, then the app around it.
       - name: Package Waypoint.ipa
         working-directory: ${{ runner.temp }}
         run: |
+          set -euo pipefail
           APP="DerivedData/Build/Products/Release-iphoneos/Waypoint.app"
           test -d "$APP"
           rm -rf Payload Waypoint.ipa
           mkdir Payload
           cp -R "$APP" Payload/
+          IOS="$GITHUB_WORKSPACE/android/iosApp"
+          codesign --force --sign - --timestamp=none --entitlements "$IOS/WaypointWidget/WaypointWidget.entitlements" Payload/Waypoint.app/PlugIns/WaypointWidget.appex
+          codesign --force --sign - --timestamp=none --entitlements "$IOS/Waypoint.entitlements" Payload/Waypoint.app
+          for BUNDLE in Payload/Waypoint.app/PlugIns/WaypointWidget.appex Payload/Waypoint.app; do
+            echo "Entitlements of $BUNDLE:"
+            codesign -d --entitlements :- "$BUNDLE" 2>/dev/null | tee entitlements.txt
+            grep -q "group.io.github.dl4p1n.waypoint" entitlements.txt
+          done
           /usr/bin/zip -qry Waypoint.ipa Payload
           ls -l Waypoint.ipa
-          unzip -l Waypoint.ipa | head -20
+          unzip -l Waypoint.ipa > ipa-contents.txt
+          head -20 ipa-contents.txt
+          if ! grep -q "Payload/Waypoint.app/PlugIns/WaypointWidget.appex/WaypointWidget$" ipa-contents.txt; then
+            echo "::error::Waypoint.ipa has no PlugIns/WaypointWidget.appex"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
@@ -723,6 +755,29 @@ jobs:
           shoot_background home-sepia -waypointDemo -waypointBackground sepia
           ls -l screenshots
       # --- Backgrounds screenshots (end) ---
+
+      # --- Widget render (start) ---
+      # The Up next widget drawn from made-up rows (small, medium and the lock screen's, on Black, Sepia and with no app
+      # group) by a logic test on the simulator, into the screenshots. TEST_RUNNER_ variables reach the test without
+      # the prefix.
+      - name: "Widget: draw Up next to PNGs"
+        working-directory: android/iosApp
+        run: |
+          set -o pipefail
+          OUT="$RUNNER_TEMP/screenshots/widget"
+          mkdir -p "$OUT"
+          TEST_RUNNER_WIDGET_RENDER_DIR="$OUT" xcodebuild \
+            -project Waypoint.xcodeproj \
+            -scheme WaypointWidgetTests \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "id=$SIMULATOR" \
+            -derivedDataPath "$RUNNER_TEMP/WidgetTestsDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            test
+          ls -l "$OUT"
+          test "$(ls "$OUT"/*.png | wc -l)" -ge 9
+      # --- Widget render (end) ---
 
       - name: Keep the app's log and any crash report
         if: always()
