@@ -5,8 +5,9 @@ import io.github.dl4p1n.waypoint.data.sync.SyncGroup
 import io.github.dl4p1n.waypoint.data.sync.SyncMergeResult
 import io.github.dl4p1n.waypoint.data.sync.SyncPage
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
-import io.github.dl4p1n.waypoint.data.sync.SyncStore
-import java.time.Instant
+import io.github.dl4p1n.waypoint.sync.engine.SyncStore
+import io.github.dl4p1n.waypoint.sync.engine.KeyBox
+import kotlin.time.Instant
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put

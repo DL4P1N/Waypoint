@@ -13,8 +13,8 @@ import io.github.dl4p1n.waypoint.alarms.ReminderNotifier
 import io.github.dl4p1n.waypoint.data.FiredReminder
 import io.github.dl4p1n.waypoint.data.open
 import io.github.dl4p1n.waypoint.data.toItem
-import io.github.dl4p1n.waypoint.sync.RingReminder
-import io.github.dl4p1n.waypoint.sync.SyncMessages
+import io.github.dl4p1n.waypoint.sync.engine.RingReminder
+import io.github.dl4p1n.waypoint.sync.engine.SyncMessages
 import io.github.dl4p1n.waypoint.backup.Backups
 import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
@@ -44,7 +44,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import io.github.dl4p1n.waypoint.data.sync.PrivateSyncRows
-import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
+import io.github.dl4p1n.waypoint.data.sync.loadSyncSchema
+import io.github.dl4p1n.waypoint.sync.engine.RoomSyncStore
+import io.github.dl4p1n.waypoint.sync.engine.fileTextStorage
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import java.io.File
 import kotlinx.coroutines.launch
@@ -54,11 +56,11 @@ import android.provider.Settings as SystemSettings
 import androidx.room.InvalidationTracker
 import io.github.dl4p1n.waypoint.sync.KeystoreBox
 import io.github.dl4p1n.waypoint.sync.NsdFinder
-import io.github.dl4p1n.waypoint.sync.PairFlow
-import io.github.dl4p1n.waypoint.sync.PairState
-import io.github.dl4p1n.waypoint.sync.SyncData
-import io.github.dl4p1n.waypoint.sync.SyncEngine
-import io.github.dl4p1n.waypoint.sync.SyncIdentityFile
+import io.github.dl4p1n.waypoint.sync.engine.PairFlow
+import io.github.dl4p1n.waypoint.sync.engine.PairState
+import io.github.dl4p1n.waypoint.sync.engine.SyncData
+import io.github.dl4p1n.waypoint.sync.engine.SyncEngine
+import io.github.dl4p1n.waypoint.sync.engine.SyncIdentityFile
 import io.github.dl4p1n.waypoint.sync.SyncWork
 import io.github.dl4p1n.waypoint.sync.TlsConnector
 import java.time.Instant
@@ -128,13 +130,13 @@ class WaypointApp : Application() {
   }
 
   /** sync/schema.json, the contract shared with the PC. */
-  val syncSchema: SyncSchema by lazy { RoomSyncStore.schema(this) }
+  val syncSchema: SyncSchema by lazy { loadSyncSchema(this) }
 
   /**
    * This phone's sync identity, in the no-backup folder, with its device key sealed by a Keystore key. Unpaired until
    * the phone pairs with a PC.
    */
-  val syncIdentity: SyncIdentityFile by lazy { SyncIdentityFile(File(noBackupFilesDir, "sync-identity.json"), KeystoreBox()) }
+  val syncIdentity: SyncIdentityFile by lazy { SyncIdentityFile(fileTextStorage(File(noBackupFilesDir, "sync-identity.json").path), KeystoreBox()) }
 
   /** Synced values kept out of the database and out of backups: the PC's bank profiles. */
   val syncPrivate: PrivateSyncRows by lazy { PrivateSyncRows.open(this) }
@@ -144,7 +146,7 @@ class WaypointApp : Application() {
 
   /** The phone's side of PC sync. After a merge, alarms follow the merged reminders and finished items' notices go. */
   val syncStore: RoomSyncStore by lazy {
-    RoomSyncStore(database, syncSchema, syncIdentity, privateRows = syncPrivate) { summary ->
+    RoomSyncStore(database, syncSchema, syncIdentity, log = { android.util.Log.w("WaypointSync", it) }, privateRows = syncPrivate) { summary ->
       // Corrections and calendar options from the PC apply straight away, and their calendars are read again.
       runCatching { schedule.afterSync(summary.written) }
       alarms.rearm()
@@ -161,7 +163,7 @@ class WaypointApp : Application() {
       object : SyncData {
         override val store get() = syncStore
 
-        override suspend fun turnOn(now: Instant) = syncStore.turnOn(now)
+        override suspend fun turnOn(now: kotlin.time.Instant) = syncStore.turnOn(now)
 
         override suspend fun clockDevice(): String? = syncStore.clockDevice()
       }
@@ -171,11 +173,13 @@ class WaypointApp : Application() {
       connector = TlsConnector(),
       finder = { NsdFinder(this) },
       reach = { NsdFinder.reach(this) },
-      now = { Instant.now() },
+      now = { kotlin.time.Clock.System.now() },
       phoneName = { SystemSettings.Global.getString(contentResolver, SystemSettings.Global.DEVICE_NAME) ?: android.os.Build.MODEL },
       app = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0",
       onPaired = { SyncWork.schedule(this) },
       onStopped = { SyncWork.cancel(this) },
+      // Records skipped because they can't be read, by table and uid only: never a value, key or code.
+      log = { android.util.Log.w("WaypointSync", it) },
     )
   }
 

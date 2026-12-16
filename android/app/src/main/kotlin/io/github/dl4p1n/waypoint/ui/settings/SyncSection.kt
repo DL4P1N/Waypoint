@@ -22,10 +22,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.sync.PairState
-import io.github.dl4p1n.waypoint.sync.SyncProblems
-import io.github.dl4p1n.waypoint.sync.SyncStatus
-import io.github.dl4p1n.waypoint.sync.SyncWords
+import io.github.dl4p1n.waypoint.sync.engine.PairState
+import io.github.dl4p1n.waypoint.sync.engine.SyncProblems
+import io.github.dl4p1n.waypoint.sync.engine.SyncStatus
+import io.github.dl4p1n.waypoint.sync.engine.SyncWords
 import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
 import io.github.dl4p1n.waypoint.ui.common.Note
@@ -129,7 +129,7 @@ fun pairedLine(status: SyncStatus, pc: String, zone: ZoneId): String {
   status.problem?.let { return SyncProblems.words(it, pc) }
   val at = status.syncedAt ?: return SyncWords.paired(pc)
   val time = LocalTime.ofInstant(Instant.ofEpochMilli(at), zone)
-  return SyncWords.synced(pc, time)
+  return SyncWords.synced(pc, kotlinx.datetime.LocalTime(time.hour, time.minute))
 }
 
 @Composable

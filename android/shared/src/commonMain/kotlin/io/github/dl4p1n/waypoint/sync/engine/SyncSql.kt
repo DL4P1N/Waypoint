@@ -85,12 +85,13 @@ internal fun rowOf(s: SQLiteStatement): Map<String, Any?> {
 
 /**
  * The SQLite result code a failed statement gave (19 for a constraint, 20 for a datatype mismatch), from the
- * exception androidx.sqlite throws, or null when [e] isn't one. Extended codes come back as their primary code.
+ * exception androidx.sqlite throws (on Android, the platform's SQLException), or null when [e] isn't one. Extended codes come back as their primary code.
  */
 fun sqliteCode(e: Throwable): Int? {
   if (e !is SQLiteException) return null
   val message = e.message.orEmpty()
-  Regex("""[Ee]rror [Cc]ode:? (\d+)""").find(message)?.groupValues?.get(1)?.toIntOrNull()?.let { return it and 0xff }
+  // The bundled driver says "Error code: 19", Android's own SQLite "(code 2067 SQLITE_CONSTRAINT_UNIQUE)".
+  Regex("""[Ee]rror [Cc]ode:? (\d+)|\(code (\d+)""").find(message)?.groupValues?.drop(1)?.firstNotNullOfOrNull { it.toIntOrNull() }?.let { return it and 0xff }
   return when {
     "constraint" in message.lowercase() -> 19
     "mismatch" in message.lowercase() -> 20

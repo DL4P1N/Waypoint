@@ -2,8 +2,16 @@ package io.github.dl4p1n.waypoint.data.sync
 
 import io.github.dl4p1n.waypoint.data.sync.SyncRoomTesting.list
 import io.github.dl4p1n.waypoint.data.sync.SyncRoomTesting.text
-import java.time.Instant
-import java.time.ZoneOffset
+import io.github.dl4p1n.waypoint.sync.engine.MemorySyncIdentity
+import io.github.dl4p1n.waypoint.sync.engine.PhoneCodec
+import io.github.dl4p1n.waypoint.sync.engine.RoomSyncStore
+import io.github.dl4p1n.waypoint.sync.engine.SqlitePhoneDb
+import io.github.dl4p1n.waypoint.sync.engine.SyncIdentity
+import io.github.dl4p1n.waypoint.sync.engine.SyncSql
+import io.github.dl4p1n.waypoint.sync.engine.exec
+import io.github.dl4p1n.waypoint.sync.engine.text as sqlText
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -43,24 +51,24 @@ class SyncMergeRoomTest(private val file: String, private val index: Int, privat
           override fun kindOf(device8: String) = devices[device8]
         }
       val schema = SyncRoomTesting.schema
-      val sql = db.openHelper.writableDatabase
-      val codec = PhoneCodec(schema, ZoneOffset.UTC, RoomPhoneDb(sql), device.take(8))
+      fun codec(sql: SyncSql) = PhoneCodec(schema, TimeZone.UTC, SqlitePhoneDb(sql), device.take(8))
       val merger = SyncMerger(schema, SyncApp.PHONE, identity::kindOf)
       val local = list(case, "local").map { phoneGroups(SyncJson.record(it)) to text(it, "via") }
       val byKey = local.associate { (r, _) -> "${r.table}/${r.uid}" to r }
-      db.runInTransaction {
-        sql.execSQL("UPDATE sync_clock SET applying = 1")
+      val store = RoomSyncStore(db, schema, identity, zone = { TimeZone.UTC })
+      store.transaction { sql ->
+        val codec = codec(sql)
+        sql.exec("UPDATE sync_clock SET applying = 1")
         repeat(2) { for ((r, via) in local.sortedBy { schema.order(it.first.table) }) codec.write(r, 0, via, r.gone == null && merger.shows(r) { byKey[it] }) }
         for (h in list(case, "local_held")) text(h, "waiting_for")?.let { codec.writeWaiting(SyncJson.record(h.getValue("record").jsonObject), it) }
-        sql.execSQL("UPDATE sync_clock SET applying = 0")
+        sql.exec("UPDATE sync_clock SET applying = 0")
       }
-      val store = RoomSyncStore(db, schema, identity, zone = { ZoneOffset.UTC })
       store.stage(peer, case.getValue("incoming").jsonArray.map { phoneGroups(SyncJson.record(it.jsonObject)) })
-      val result = store.mergeStaged(peer, SyncCursor("e", 1), Instant.ofEpochMilli(case.getValue("now").jsonPrimitive.long))
+      val result = store.mergeStaged(peer, SyncCursor("e", 1), Instant.fromEpochMilliseconds(case.getValue("now").jsonPrimitive.long))
       assertEquals("$name: refused", null, result.refused)
 
       val expect = case.getValue("expect").jsonObject
-      val (known, held) = db.runInTransaction<Pair<Map<String, KnownRecord>, Map<String, HeldRecord>>> { codec.readAll() }
+      val (known, held) = store.transaction { sql -> codec(sql).readAll() }
       val want = list(expect, "records").map { phoneGroups(SyncJson.record(it)) to text(it, "via") }
       val wantKeys = want.map { (r, _) -> "${r.table}/${r.uid}" }.toSet()
       assertEquals("$name: which records", wantKeys.sorted(), known.keys.sorted())
@@ -77,10 +85,10 @@ class SyncMergeRoomTest(private val file: String, private val index: Int, privat
         assertEquals("$name: held", wantHeld, held.keys.sorted())
         assertEquals("$name: written", expect.getValue("written").jsonArray.map { it.jsonPrimitive.content }.sorted(), result.written.sorted())
       }
-      val after = RoomSyncStore.clock(sql)!!
+      val after = store.transaction { sql -> RoomSyncStore.clock(sql) }!!
       val wantClock = expect.getValue("clock").jsonObject
       assertEquals("$name: clock", wantClock.getValue("wall").jsonPrimitive.long to wantClock.getValue("counter").jsonPrimitive.int, after.wall to after.counter)
-      assertEquals("$name: nothing logged while applying", 0, (sql.query("SELECT applying FROM sync_clock").use { it.moveToFirst(); it.getInt(0) }))
+      assertEquals("$name: nothing logged while applying", 0, store.transaction { sql -> sql.sqlText("SELECT applying FROM sync_clock") }!!.toInt())
     } finally {
       db.close()
     }

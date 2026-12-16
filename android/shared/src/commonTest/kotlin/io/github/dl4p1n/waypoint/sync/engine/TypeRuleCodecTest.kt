@@ -1,13 +1,13 @@
-package io.github.dl4p1n.waypoint.sync
+package io.github.dl4p1n.waypoint.sync.engine
 
-import io.github.dl4p1n.waypoint.data.sync.PhoneCodec
 import io.github.dl4p1n.waypoint.data.sync.SyncGroup
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlinx.coroutines.runBlocking
 
 /**
  * calendar_type_rules on the phone, as sync/schema.json maps it: the calendar by its uid into calendar_id, the other
@@ -22,9 +22,9 @@ class TypeRuleCodecTest {
     SyncGroup(born, null, JsonObject(values.associate { (k, v) -> k to (when (v) { null -> JsonNull; is Number -> JsonPrimitive(v); is Boolean -> JsonPrimitive(v); else -> JsonPrimitive(v.toString()) }) }))
 
   @Test
-  fun a_rule_lands_in_its_table_with_the_calendar_resolved_and_reads_back_the_same() {
+  fun a_rule_lands_in_its_table_with_the_calendar_resolved_and_reads_back_the_same() = runBlocking<Unit> {
     val db = MemoryPhoneDb()
-    val calendarId = db.insert("calendars", mapOf("name" to "Made-up family", "added_at" to "2026-12-09T09:00:00", "uid" to calendarUid, "changed_at" to "x"))
+    val calendarId = db.insertNow("calendars", mapOf("name" to "Made-up family", "added_at" to "2026-12-09T09:00:00", "uid" to calendarUid, "changed_at" to "x"))
     val record =
       SyncRecord(
         "calendar_type_rules",

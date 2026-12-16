@@ -3,8 +3,10 @@ package io.github.dl4p1n.waypoint.data
 import android.content.Context
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
-import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
-import io.github.dl4p1n.waypoint.data.sync.SyncTriggers
+import io.github.dl4p1n.waypoint.data.sync.loadSyncSchema
+import io.github.dl4p1n.waypoint.data.sync.withSyncSql
+import io.github.dl4p1n.waypoint.sync.engine.RoomSyncStore
+import io.github.dl4p1n.waypoint.sync.engine.SyncTriggers
 
 /*
  * Opening the database on Android. The database itself (WaypointDatabase, its entities and DAOs) is shared code, so
@@ -24,7 +26,7 @@ private fun RoomDatabase.Builder<WaypointDatabase>.setUp(context: Context): Room
       override fun onOpen(db: SupportSQLiteDatabase) {
         Sync.installTriggers(db)
         // The change log's triggers, made fresh from sync/schema.json, only once the phone has paired.
-        if (RoomSyncStore.clock(db) != null) SyncTriggers.install(db, RoomSyncStore.schema(context))
+        db.withSyncSql { sql -> if (RoomSyncStore.clock(sql) != null) SyncTriggers.install(sql, loadSyncSchema(context)) }
       }
     }
   )

@@ -19,24 +19,26 @@ import io.github.dl4p1n.waypoint.data.sync.SyncGroup
 import io.github.dl4p1n.waypoint.data.sync.SyncMergeResult
 import io.github.dl4p1n.waypoint.data.sync.SyncPage
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
-import io.github.dl4p1n.waypoint.data.sync.SyncStore
-import io.github.dl4p1n.waypoint.sync.Answer
+import io.github.dl4p1n.waypoint.sync.engine.SyncStore
+import io.github.dl4p1n.waypoint.sync.engine.Answer
 import io.github.dl4p1n.waypoint.sync.B64
 import io.github.dl4p1n.waypoint.sync.Endpoint
-import io.github.dl4p1n.waypoint.sync.KeyBox
-import io.github.dl4p1n.waypoint.sync.Member
-import io.github.dl4p1n.waypoint.sync.Members
+import io.github.dl4p1n.waypoint.sync.engine.KeyBox
+import io.github.dl4p1n.waypoint.sync.engine.Member
+import io.github.dl4p1n.waypoint.sync.engine.Members
 import io.github.dl4p1n.waypoint.sync.NetworkReach
 import io.github.dl4p1n.waypoint.sync.PairCrypto
-import io.github.dl4p1n.waypoint.sync.PairState
-import io.github.dl4p1n.waypoint.sync.RingReminder
-import io.github.dl4p1n.waypoint.sync.SyncData
-import io.github.dl4p1n.waypoint.sync.SyncEngine
-import io.github.dl4p1n.waypoint.sync.SyncIdentityFile
-import io.github.dl4p1n.waypoint.sync.SyncMessages
+import io.github.dl4p1n.waypoint.sync.engine.PairState
+import io.github.dl4p1n.waypoint.sync.engine.RingReminder
+import io.github.dl4p1n.waypoint.sync.engine.SyncData
+import io.github.dl4p1n.waypoint.sync.engine.SyncEngine
+import io.github.dl4p1n.waypoint.sync.engine.SyncIdentityFile
+import io.github.dl4p1n.waypoint.sync.engine.SyncMessages
 import io.github.dl4p1n.waypoint.sync.TlsConnector
 import java.io.File
-import java.time.Instant
+import io.github.dl4p1n.waypoint.sync.engine.fileTextStorage
+import kotlin.time.Clock
+import kotlin.time.Instant
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +93,7 @@ class HandOffProbeReceiver : BroadcastReceiver() {
   private suspend fun ask(context: Context, pin: String, port: Int): String {
     val dir = File(context.cacheDir, "handoff-probe").apply { mkdirs() }
     val host = Endpoint("10.0.2.2", port)
-    val identity = SyncIdentityFile(File(dir, "sync-identity.json"), PlainBox)
+    val identity = SyncIdentityFile(fileTextStorage(File(dir, "sync-identity.json").path), PlainBox)
     val members = Members(4, PC, listOf(Member(PC, "Desk PC", "pc", null, listOf(pin), listOf(host.address), host.port, false)))
     identity.savePairing(PHONE, PairCrypto.unhex(PHONE_KEY_HEX), B64.encode(PairCrypto.unhex("101112131415161718191a1b1c1d1e1f")), PC, members, host)
     val engine =
@@ -108,7 +110,7 @@ class HandOffProbeReceiver : BroadcastReceiver() {
         connector = TlsConnector(),
         finder = { error("The hand-off never looks for the PC by mDNS") },
         reach = { NetworkReach(lan = true, vpn = false) },
-        now = { Instant.now() },
+        now = { Clock.System.now() },
         phoneName = { "Test phone" },
         app = "1.0",
       )

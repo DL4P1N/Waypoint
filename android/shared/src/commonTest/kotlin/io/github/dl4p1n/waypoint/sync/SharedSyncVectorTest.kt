@@ -8,8 +8,8 @@ import kotlin.test.assertTrue
 /**
  * The sync vectors for the shared code (docs/sync-design.md 7): the hybrid clock, the merge rules, pairing's crypto
  * and the pairing QR and typed code: every case in sync/vectors/hlc, merge, crypto.json and qr.json. All are built, so
- * they always run; -PsyncVectors makes no difference here. The app's SyncVectorTest runs the wire and session sets on
- * the phone's own database and network code.
+ * they always run; -PsyncVectors makes no difference here. EngineSyncVectorTest runs the wire and session sets on the
+ * shared sync engine.
  */
 class SharedSyncVectorTest {
   private fun runSet(set: String, run: (SyncVectorCase) -> Unit) {

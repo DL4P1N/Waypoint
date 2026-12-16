@@ -66,9 +66,6 @@ android {
   testOptions {
     // The logic tests run on the JVM and never touch Android classes, so a stray call fails loudly.
     unitTests.isReturnDefaultValues = false
-    // Pending sync vectors run with -PsyncVectors=all, or a list such as hlc,wire,merge (see SyncVectorTest).
-    val syncVectors = providers.gradleProperty("syncVectors").getOrElse("")
-    unitTests.all { it.systemProperty("waypoint.syncVectors", syncVectors) }
   }
 }
 

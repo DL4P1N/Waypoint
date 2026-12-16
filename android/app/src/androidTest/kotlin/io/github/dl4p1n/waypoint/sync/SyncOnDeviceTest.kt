@@ -11,12 +11,21 @@ import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
-import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
+import io.github.dl4p1n.waypoint.sync.engine.Connector
+import io.github.dl4p1n.waypoint.sync.engine.PairOutcome
+import io.github.dl4p1n.waypoint.sync.engine.PairState
+import io.github.dl4p1n.waypoint.sync.engine.RoomSyncStore
+import io.github.dl4p1n.waypoint.sync.engine.SyncData
+import io.github.dl4p1n.waypoint.sync.engine.SyncEngine
+import io.github.dl4p1n.waypoint.sync.engine.SyncIdentityFile
 import io.github.dl4p1n.waypoint.data.sync.SyncRoomTesting
 import io.github.dl4p1n.waypoint.ui.settings.SyncSectionContent
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.io.File
-import java.time.Instant
+import io.github.dl4p1n.waypoint.sync.engine.fileTextStorage
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -54,8 +63,8 @@ class SyncOnDeviceTest {
   fun setUp() {
     dir = File(context.cacheDir, "sync-test-" + UUID.randomUUID()).apply { mkdirs() }
     db = SyncRoomTesting.memory()
-    identity = SyncIdentityFile(File(dir, "sync-identity.json"), KeystoreBox(alias))
-    store = RoomSyncStore(db, SyncRoomTesting.schema, identity, zone = { ZoneOffset.UTC })
+    identity = SyncIdentityFile(fileTextStorage(File(dir, "sync-identity.json").path), KeystoreBox(alias))
+    store = RoomSyncStore(db, SyncRoomTesting.schema, identity, zone = { TimeZone.UTC })
     listener = FakeListener(testAssets.open("fake-listener.p12"))
   }
 
@@ -79,7 +88,7 @@ class SyncOnDeviceTest {
 
           override suspend fun clockDevice() = this@SyncOnDeviceTest.store.clockDevice()
         },
-      connector = { endpoint, pins, seen ->
+      connector = Connector { endpoint, pins, seen ->
         opened.incrementAndGet()
         tls.open(endpoint, pins, seen)
       },
@@ -88,7 +97,7 @@ class SyncOnDeviceTest {
         NsdFinder(context)
       },
       reach = { reach },
-      now = { Instant.now() },
+      now = { Clock.System.now() },
       phoneName = { "Test phone" },
       app = "1.0",
       findMs = 1_000,
@@ -141,7 +150,7 @@ class SyncOnDeviceTest {
     runBlocking { engine().pair(listener.invite(PairCrypto.random(8), PairCrypto.random(32))) }
     // The Keystore key is gone, as it is after a restore onto this or another phone. The file and database are back.
     KeystoreBox(alias).forget()
-    val restored = SyncIdentityFile(File(dir, "sync-identity.json"), KeystoreBox(alias))
+    val restored = SyncIdentityFile(fileTextStorage(File(dir, "sync-identity.json").path), KeystoreBox(alias))
     val engine = engine(restored)
     val status = runBlocking { engine.refresh() }
     assertEquals(PairState.RESTORED, status.state)

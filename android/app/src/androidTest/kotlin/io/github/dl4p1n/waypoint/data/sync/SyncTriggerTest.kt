@@ -3,6 +3,7 @@ package io.github.dl4p1n.waypoint.data.sync
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.dl4p1n.waypoint.data.Sync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.sync.engine.SyncTriggers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -32,7 +33,7 @@ class SyncTriggerTest {
 
   @After fun close() = db.close()
 
-  private fun targets() = SyncTriggers.targets(schema) { SyncTriggers.columnsOf(sql, it) }.associateBy { it.phoneTable }
+  private fun targets() = sql.withSyncSql { q -> SyncTriggers.targets(schema) { SyncTriggers.columnsOf(q, it) } }.associateBy { it.phoneTable }
 
   @Test
   fun every_synced_table_has_its_triggers() {

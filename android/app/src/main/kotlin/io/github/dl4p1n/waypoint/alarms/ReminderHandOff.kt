@@ -5,9 +5,9 @@ import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.StoredReminder
 import io.github.dl4p1n.waypoint.data.FiredReminder
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
-import io.github.dl4p1n.waypoint.sync.Answer
-import io.github.dl4p1n.waypoint.sync.RingReminder
-import io.github.dl4p1n.waypoint.sync.SyncMessages
+import io.github.dl4p1n.waypoint.sync.engine.Answer
+import io.github.dl4p1n.waypoint.sync.engine.RingReminder
+import io.github.dl4p1n.waypoint.sync.engine.SyncMessages
 import java.io.File
 import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException

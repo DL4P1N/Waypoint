@@ -7,8 +7,9 @@ import android.database.sqlite.SQLiteException
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.dl4p1n.waypoint.data.Sync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
-import io.github.dl4p1n.waypoint.data.sync.SyncRestore
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
+import io.github.dl4p1n.waypoint.data.sync.withSyncSql
+import io.github.dl4p1n.waypoint.sync.engine.SyncRestore
 import java.io.File
 import java.time.Instant
 
@@ -139,14 +140,14 @@ object DatabaseCopy {
   fun replace(live: WaypointDatabase, backup: SupportSQLiteDatabase, syncSchema: SyncSchema? = null, nowMs: Long = System.currentTimeMillis()) {
     live.runInTransaction(Runnable {
       val target = live.openHelper.writableDatabase
-      val syncBefore = SyncRestore.before(target)
+      val syncBefore = target.withSyncSql { SyncRestore.before(it) }
       val backupTables = tables(backup)
       for (table in restoredTables(tables(target))) {
         target.execSQL("DELETE FROM `$table`")
         if (table in backupTables) copyRows(backup, target, table)
       }
       // docs/sync-design.md 2.9: what the backup holds wins on every device, and what it doesn't have is deleted.
-      if (syncSchema != null) SyncRestore.after(target, syncSchema, syncBefore, nowMs)
+      if (syncSchema != null) target.withSyncSql { SyncRestore.after(it, syncSchema, syncBefore, nowMs) }
     })
   }
 

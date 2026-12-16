@@ -22,9 +22,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import io.github.dl4p1n.waypoint.MainActivity
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.sync.PairState
-import io.github.dl4p1n.waypoint.sync.PairStep
-import io.github.dl4p1n.waypoint.sync.SyncStatus
+import io.github.dl4p1n.waypoint.sync.engine.PairState
+import io.github.dl4p1n.waypoint.sync.engine.PairStep
+import io.github.dl4p1n.waypoint.sync.engine.SyncStatus
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.time.ZoneOffset
 import org.junit.After
