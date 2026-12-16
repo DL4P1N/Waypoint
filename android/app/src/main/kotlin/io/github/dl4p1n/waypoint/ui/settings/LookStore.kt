@@ -23,7 +23,7 @@ class LookStore(private val prefs: SharedPreferences) {
     chosen.value = theme
   }
 
-  private val page = MutableStateFlow(Backgrounds.find(prefs.getString(BACKGROUND_KEY, null)))
+  private val page = MutableStateFlow(savedBackground(prefs))
 
   val background: StateFlow<Background> = page.asStateFlow()
 
@@ -42,9 +42,12 @@ class LookStore(private val prefs: SharedPreferences) {
     sound.value = on
   }
 
-  private companion object {
-    const val KEY = "theme"
-    const val BACKGROUND_KEY = "look_background"
-    const val SOUND_KEY = "reminder_card_sound"
+  companion object {
+    /** The saved background, read straight from [prefs] (one cached read, no database), black when nothing is saved. */
+    fun savedBackground(prefs: SharedPreferences): Background = Backgrounds.find(prefs.getString(BACKGROUND_KEY, null))
+
+    private const val KEY = "theme"
+    private const val BACKGROUND_KEY = "look_background"
+    private const val SOUND_KEY = "reminder_card_sound"
   }
 }
