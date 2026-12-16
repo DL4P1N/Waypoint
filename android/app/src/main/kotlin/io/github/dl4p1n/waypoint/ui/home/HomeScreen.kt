@@ -53,7 +53,7 @@ import io.github.dl4p1n.waypoint.core.ItemMarks
 import io.github.dl4p1n.waypoint.core.Lists
 import io.github.dl4p1n.waypoint.core.TodoPageWords
 import io.github.dl4p1n.waypoint.core.WaitingOn
-import io.github.dl4p1n.waypoint.core.budget.BudgetText
+import io.github.dl4p1n.waypoint.budget.BudgetText
 import io.github.dl4p1n.waypoint.core.home.HomeSummary
 import io.github.dl4p1n.waypoint.core.notes.NoteListing
 import io.github.dl4p1n.waypoint.ui.common.AppNav
@@ -78,6 +78,7 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.ui.todo.UiMessage
 import io.github.dl4p1n.waypoint.ui.todo.showWaitingOn
 import io.github.dl4p1n.waypoint.ui.week.rememberNextCommitmentFigure
+import kotlinx.datetime.toKotlinLocalDate
 
 object HomeTags {
   const val LIST = "home-list"
@@ -369,7 +370,7 @@ private fun LazyListScope.latestNote(state: HomeUi, nav: AppNav?) {
   val note = state.latestNote ?: return
   item(key = "note") { HomeHeading(HomeSummary.LATEST_NOTE, "Notes") { nav?.goTo(Route.Notes) } }
   item(key = "note-row") {
-    val date = Formats.readMoment(note.createdAt)?.toLocalDate()?.let(BudgetText::short)
+    val date = Formats.readMoment(note.createdAt)?.toLocalDate()?.let { BudgetText.short(it.toKotlinLocalDate()) }
     GlanceRow(
       note.title.ifBlank { NoteListing.UNTITLED },
       first = true,

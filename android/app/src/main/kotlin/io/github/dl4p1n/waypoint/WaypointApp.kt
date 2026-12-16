@@ -19,7 +19,7 @@ import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.budget.BankProfilesSource
-import io.github.dl4p1n.waypoint.data.budget.BudgetRepository
+import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.data.cards.CardRepository
 import io.github.dl4p1n.waypoint.alarms.EveningNotifier
 import io.github.dl4p1n.waypoint.data.evening.Evening
@@ -33,6 +33,7 @@ import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
 import io.github.dl4p1n.waypoint.ui.settings.LookStore
 import java.time.LocalDateTime
+import kotlinx.datetime.toKotlinLocalDateTime
 import io.github.dl4p1n.waypoint.ui.todo.ListPrefs
 import io.github.dl4p1n.waypoint.ui.todo.CalendarHooks
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
@@ -105,7 +106,7 @@ class WaypointApp : Application() {
   }
 
   /** The Budget page's data and changes. To do's money line and Find anywhere read it too. */
-  val budget: BudgetRepository by lazy { BudgetRepository(database, TodoRepository.systemNow, profiles = bankProfiles.profiles) }
+  val budget: BudgetStore by lazy { BudgetStore(database, { TodoRepository.systemNow.now().toKotlinLocalDateTime() }, profiles = bankProfiles.profiles) }
 
   /** The Lists page's data: Shopping and the user's own lists. Other pages can read observeSummaries() from it. */
   val lists: ListsRepository by lazy { ListsRepository(database, repository, TodoRepository.systemNow) }

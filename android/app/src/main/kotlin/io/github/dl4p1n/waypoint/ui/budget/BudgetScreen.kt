@@ -55,12 +55,12 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.core.budget.BudgetCategory
-import io.github.dl4p1n.waypoint.core.budget.BudgetOps
-import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
-import io.github.dl4p1n.waypoint.core.budget.MerchantName
-import io.github.dl4p1n.waypoint.core.budget.SpendingRow
-import io.github.dl4p1n.waypoint.core.budget.WaitItem
+import io.github.dl4p1n.waypoint.budget.BudgetCategory
+import io.github.dl4p1n.waypoint.budget.BudgetOps
+import io.github.dl4p1n.waypoint.budget.BudgetPeriod
+import io.github.dl4p1n.waypoint.budget.MerchantName
+import io.github.dl4p1n.waypoint.budget.SpendingRow
+import io.github.dl4p1n.waypoint.budget.WaitItem
 import io.github.dl4p1n.waypoint.ui.common.ChoiceChip
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
@@ -353,7 +353,7 @@ fun FillBar(fill: Double, color: androidx.compose.ui.graphics.Color, modifier: M
 fun Modifier.menuOnHold(onClick: (() -> Unit)?, onHold: () -> Unit, clickLabel: String? = null): Modifier =
   combinedClickable(onClickLabel = clickLabel, role = Role.Button, onLongClickLabel = "More", onLongClick = onHold, onClick = onClick ?: onHold)
 
-internal fun LazyListScope.reportSections(sections: List<io.github.dl4p1n.waypoint.core.budget.ReportSection>, underTitle: String? = null, prefix: String) {
+internal fun LazyListScope.reportSections(sections: List<io.github.dl4p1n.waypoint.budget.ReportSection>, underTitle: String? = null, prefix: String) {
   sections.filter { it.rows.isNotEmpty() }.forEachIndexed { index, section ->
     val heading = io.github.dl4p1n.waypoint.core.budget.Headings.sentence(section.title)
     if (heading.isNotEmpty() && !heading.equals(underTitle, ignoreCase = true)) item(key = "$prefix-heading-$index") { Heading(heading) }

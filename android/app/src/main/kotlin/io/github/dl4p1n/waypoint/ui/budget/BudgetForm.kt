@@ -37,8 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import io.github.dl4p1n.waypoint.core.budget.BudgetOps
-import io.github.dl4p1n.waypoint.core.budget.OpReply
+import io.github.dl4p1n.waypoint.budget.BudgetOps
+import io.github.dl4p1n.waypoint.budget.OpReply
 import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.ChoiceChip
 import io.github.dl4p1n.waypoint.ui.common.Note
@@ -46,9 +46,13 @@ import io.github.dl4p1n.waypoint.ui.common.PickDateDialog
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.common.WaypointField
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
-import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.coroutines.launch
 
 /** One pick in a form's row of choices. */
@@ -213,13 +217,13 @@ fun BudgetFormDialog(spec: FormSpec, today: LocalDate, onDone: (OpReply?) -> Uni
               FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (field.quick) {
                   SecondaryButton("Today", { dates[field.key] = today }, quiet = true)
-                  SecondaryButton("Yesterday", { dates[field.key] = today.minusDays(1) }, quiet = true)
+                  SecondaryButton("Yesterday", { dates[field.key] = today.minus(1, DateTimeUnit.DAY) }, quiet = true)
                 }
                 SecondaryButton(
-                  (dates[field.key] ?: field.initial).format(dateLabel),
+                  (dates[field.key] ?: field.initial).toJavaLocalDate().format(dateLabel),
                   { picking = field },
                   quiet = true,
-                  modifier = Modifier.semantics { contentDescription = "${field.label}, ${(dates[field.key] ?: field.initial).format(dateLabel)}" }.testTag(BudgetFormTags.field(field.key)),
+                  modifier = Modifier.semantics { contentDescription = "${field.label}, ${(dates[field.key] ?: field.initial).toJavaLocalDate().format(dateLabel)}" }.testTag(BudgetFormTags.field(field.key)),
                 )
               }
             }
@@ -232,7 +236,7 @@ fun BudgetFormDialog(spec: FormSpec, today: LocalDate, onDone: (OpReply?) -> Uni
   }
 
   picking?.let { box ->
-    PickDateDialog(dates[box.key] ?: box.initial, onPicked = { dates[box.key] = it }, onDismiss = { picking = null })
+    PickDateDialog((dates[box.key] ?: box.initial).toJavaLocalDate(), onPicked = { dates[box.key] = it.toKotlinLocalDate() }, onDismiss = { picking = null })
   }
 }
 

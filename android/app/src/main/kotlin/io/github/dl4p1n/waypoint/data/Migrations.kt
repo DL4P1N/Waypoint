@@ -224,7 +224,7 @@ object Migrations {
   /** Version 12: the budget's tables (sync phase 3). Self-contained, so the merge can renumber it. */
   val BUDGET =
     object : Migration(11, 12) {
-      override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.budget.BudgetTables.create(db)
+      override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.budget.BudgetTables.create(db::execSQL)
     }
 
   /**
@@ -256,7 +256,7 @@ object Migrations {
    */
   val PAYMENT_APP_MONEY =
     object : Migration(13, 14) {
-      override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.data.budget.PaymentAppTables.create(db)
+      override fun migrate(db: SupportSQLiteDatabase) = io.github.dl4p1n.waypoint.budget.PaymentAppTables.create(db::execSQL)
     }
 
   /**

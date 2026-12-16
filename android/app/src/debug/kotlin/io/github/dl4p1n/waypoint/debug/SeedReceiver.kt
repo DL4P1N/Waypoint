@@ -25,7 +25,7 @@ import io.github.dl4p1n.waypoint.data.budget.NetWorthSnapshotEntity
 import io.github.dl4p1n.waypoint.data.budget.OtherIncomeEntity
 import io.github.dl4p1n.waypoint.data.budget.RepaymentEntity
 import io.github.dl4p1n.waypoint.data.budget.RepaymentShareEntity
-import io.github.dl4p1n.waypoint.core.budget.PaymentAppAnswers
+import io.github.dl4p1n.waypoint.budget.PaymentAppAnswers
 import io.github.dl4p1n.waypoint.data.budget.ScheduleEntity
 import io.github.dl4p1n.waypoint.data.budget.WaitEntity
 import io.github.dl4p1n.waypoint.data.evening.PreferenceEntity

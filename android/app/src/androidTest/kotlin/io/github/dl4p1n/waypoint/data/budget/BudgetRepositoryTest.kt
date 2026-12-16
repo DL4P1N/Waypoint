@@ -2,8 +2,8 @@ package io.github.dl4p1n.waypoint.data.budget
 
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.dl4p1n.waypoint.core.budget.AccountKind
-import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
+import io.github.dl4p1n.waypoint.budget.AccountKind
+import io.github.dl4p1n.waypoint.budget.BudgetPeriod
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.inMemory

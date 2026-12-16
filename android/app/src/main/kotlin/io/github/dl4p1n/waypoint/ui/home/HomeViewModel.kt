@@ -8,9 +8,8 @@ import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Messages
 import io.github.dl4p1n.waypoint.core.Waiting
-import io.github.dl4p1n.waypoint.core.budget.BudgetBook
-import io.github.dl4p1n.waypoint.core.budget.BudgetData
-import io.github.dl4p1n.waypoint.core.budget.BudgetLinks
+import io.github.dl4p1n.waypoint.budget.BudgetData
+import io.github.dl4p1n.waypoint.budget.BudgetLinks
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.core.home.HomeSummary
 import io.github.dl4p1n.waypoint.core.home.NightAhead
@@ -36,17 +35,18 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
 
 /** Budget as Home and the bottom bar glance at it. */
 data class MoneyGlance(val safeToSpend: Long? = null, val safeReason: String? = null, val leftThisWeek: Long? = null, val payments: List<PaymentToSort> = emptyList()) {
   companion object {
-    fun of(data: BudgetData, today: LocalDate, zone: ZoneId): MoneyGlance {
-      val book = BudgetBook(data, zone, null)
+    fun of(data: BudgetData, today: kotlinx.datetime.LocalDate, zone: TimeZone): MoneyGlance {
+      val glance = BudgetLinks.glance(data, today, zone)
       return MoneyGlance(
-        safeToSpend = book.safeToSpend(today)?.takeIf { it > 0 },
-        safeReason = book.safeToSpendReason(today),
+        safeToSpend = glance.safeToSpend,
+        safeReason = glance.safeReason,
         leftThisWeek = BudgetLinks.leftThisWeek(data, today, zone),
-        payments = book.waitingRepayments().map { PaymentToSort(it.leftCents, it.payer) },
+        payments = glance.payments.map { PaymentToSort(it.leftCents, it.payer) },
       )
     }
   }
@@ -76,7 +76,7 @@ class HomeSources(private val app: WaypointApp) {
   val waits: Flow<Map<Long, Waiting>> = app.waiting.observe()
 
   val money: Flow<MoneyGlance> =
-    app.budget.observe().map { MoneyGlance.of(it, app.budget.now().toLocalDate(), app.budget.zone) }.flowOn(Dispatchers.Default)
+    app.budget.observe().map { MoneyGlance.of(it, app.budget.now().date, app.budget.zone) }.flowOn(Dispatchers.Default)
 
   val lists: Flow<List<ListOverview>> = app.lists.observeOverview()
 

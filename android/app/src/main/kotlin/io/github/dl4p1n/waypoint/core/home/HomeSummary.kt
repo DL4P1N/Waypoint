@@ -6,12 +6,13 @@ import io.github.dl4p1n.waypoint.core.ItemGroups
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Waiting
-import io.github.dl4p1n.waypoint.core.budget.BudgetText
+import io.github.dl4p1n.waypoint.budget.BudgetText
 import io.github.dl4p1n.waypoint.core.evening.BedtimePlan
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
+import kotlinx.datetime.toKotlinLocalDate
 
 /** One payment app payment that still asks what it was: how much, and who sent it. */
 data class PaymentToSort(val cents: Long, val payer: String)
@@ -89,7 +90,7 @@ object HomeSummary {
     val date = item.dueDate ?: return null
     if (date == today) return item.dueTime?.let { Formats.time(it) } ?: "Today"
     val days = ChronoUnit.DAYS.between(today, date)
-    return if (days in -6..6) Formats.weekday(date).take(3) else BudgetText.short(date)
+    return if (days in -6..6) Formats.weekday(date).take(3) else BudgetText.short(date.toKotlinLocalDate())
   }
 
   /** The line under an Up next row's title: "Deadline", "Event  ·  until 4:00 PM", "Exam  ·  Calculus". */

@@ -1,6 +1,6 @@
 package io.github.dl4p1n.waypoint.data.budget
 
-import io.github.dl4p1n.waypoint.core.budget.BankProfiles
+import io.github.dl4p1n.waypoint.budget.BankProfiles
 import io.github.dl4p1n.waypoint.data.sync.PrivateSyncRows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

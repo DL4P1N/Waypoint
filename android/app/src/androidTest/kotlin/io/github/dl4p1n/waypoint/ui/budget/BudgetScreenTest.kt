@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
+import io.github.dl4p1n.waypoint.budget.BudgetPeriod
 import io.github.dl4p1n.waypoint.core.find.FoundPage
 import io.github.dl4p1n.waypoint.core.find.FoundTarget
 import io.github.dl4p1n.waypoint.core.find.FoundThing
