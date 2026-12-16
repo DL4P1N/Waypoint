@@ -15,7 +15,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
+import io.github.dl4p1n.waypoint.core.Lists
 
 /**
  * The Android app's DragOrder (ui/lists there), line for line. Hold a row and drag it to put the rows in a new
@@ -83,6 +87,19 @@ internal class DragOrder<K>(private val onDrop: (List<K>) -> Unit, private val c
     }
   }
 
+  /**
+   * Moves a row one place ([by] -1 up, 1 down) with no drag, for a screen reader's Move up and Move down. The same
+   * order goes to onDrop as a drag would send; false when the row can't go that way or is being held.
+   */
+  internal fun move(key: K, by: Int): Boolean {
+    if (dragging != null) return false
+    val current = dropped ?: latest
+    val next = Lists.moved(current, current.indexOf(key), by) { a, b -> canSwap(a, b) } ?: return false
+    dropped = next
+    onDrop(next)
+    return true
+  }
+
   internal fun end() {
     if (dragging == null) return
     val original = dropped ?: latest
@@ -107,6 +124,13 @@ internal fun <K> Modifier.dragToReorder(order: DragOrder<K>, key: K, haptics: ((
   this.onSizeChanged { order.measured(key, it.height) }
     .zIndex(if (order.dragging == key) 1f else 0f)
     .graphicsLayer { translationY = if (order.dragging == key) order.offset else 0f }
+    .semantics {
+      customActions =
+        listOf(
+          CustomAccessibilityAction(Lists.MOVE_UP) { order.move(key, -1) },
+          CustomAccessibilityAction(Lists.MOVE_DOWN) { order.move(key, 1) },
+        )
+    }
     .pointerInput(key) {
       detectDragGesturesAfterLongPress(
         onDragStart = {

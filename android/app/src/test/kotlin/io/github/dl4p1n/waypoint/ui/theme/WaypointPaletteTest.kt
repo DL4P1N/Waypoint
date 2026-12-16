@@ -28,7 +28,7 @@ class WaypointPaletteTest {
         WaypointPalette.Urgent to "#FF7A70",
         WaypointPalette.Soon to "#FFFFFF",
         WaypointPalette.Money to "#6FD08C",
-        WaypointPalette.InputBorder to "#444444",
+        WaypointPalette.InputBorder to "#7A7A7A",
       )
     expected.forEach { (color, value) -> assertEquals(value, hex(color)) }
   }
@@ -39,6 +39,11 @@ class WaypointPaletteTest {
     val words = listOf(WaypointPalette.Text, WaypointPalette.SecondaryText, WaypointPalette.Finished, WaypointPalette.Quiet, WaypointPalette.Accent)
     for (back in backgrounds) for (word in words) assertTrue("${hex(word)} on ${hex(back)}", contrast(word, back) >= 4.5)
     assertTrue(contrast(WaypointPalette.OnAccent, WaypointPalette.Accent) >= 4.5)
+  }
+
+  @Test
+  fun field_border_has_at_least_3_to_1_contrast_on_black() {
+    assertTrue(contrast(WaypointPalette.InputBorder, WaypointPalette.Background) >= 3.0)
   }
 
   private fun contrast(a: Color, b: Color): Double {

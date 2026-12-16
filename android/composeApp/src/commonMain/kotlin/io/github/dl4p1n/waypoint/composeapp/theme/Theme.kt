@@ -35,7 +35,7 @@ data class WaypointColors(
   val surface: Color = Color(0xFF121212),
   val surfaceHover: Color = Color(0xFF1E1E1E),
   val rule: Color = Color(0xFF2A2A2A),
-  val inputBorder: Color = Color(0xFF444444),
+  val inputBorder: Color = Color(0xFF7A7A7A),
   val text: Color = Color(0xFFFFFFFF),
   val secondaryText: Color = Color(0xFFB8B8B8),
   val accent: Color = Color(0xFFD0D0D0),

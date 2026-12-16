@@ -316,13 +316,13 @@ private fun StripCard(entry: StripEntry, today: LocalDate, actions: WeekActions)
   WithMenu(entry.item?.toItem(), entry.occurrence, null, actions) { open ->
     Row(
       Modifier.fillMaxWidth()
-        .heightIn(min = 24.dp)
+        .heightIn(min = 48.dp)
         .border(1.dp, colors.rule)
         .clickable(role = Role.Button, onClick = open)
         .semantics(mergeDescendants = true) { contentDescription = WeekSources.describe(entry) }
         .testTag(WeekTags.strip(entry.title))
     ) {
-      Box(Modifier.width(3.dp).heightIn(min = 24.dp).background(mark))
+      Box(Modifier.width(3.dp).heightIn(min = 48.dp).background(mark))
       Column(Modifier.padding(horizontal = 3.dp, vertical = 2.dp)) {
         Text(
           entry.title,
