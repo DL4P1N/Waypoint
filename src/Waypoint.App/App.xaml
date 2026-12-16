@@ -4,9 +4,10 @@
              xmlns:local="clr-namespace:Waypoint.App"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <!-- Every color the app shows, solid and dark, so nothing behind a window or menu shows through. The same
-             values are in Waypoint.Core's ThemePalette for the contrast tests and the tray menu, and ThemeBrushes sets
-             the ones a theme changes. The look as a whole is in docs/look.md. -->
+        <!-- Every color the app shows, solid, so nothing behind a window or menu shows through. These are the black
+             background's, what shows before the saved look is read. ThemeBrushes swaps every one for the picked
+             background and accent (Waypoint.Core's Themes, the same values as shared/look/themes.json), so use them
+             as a DynamicResource. The look as a whole is in docs/look.md. -->
         <SolidColorBrush x:Key="WindowBackground" Color="#000000" />
         <SolidColorBrush x:Key="Surface" Color="#121212" />
         <SolidColorBrush x:Key="SurfaceHover" Color="#1E1E1E" />
@@ -31,7 +32,7 @@
              titles and labels, Regular for the rest. -->
         <FontFamily x:Key="AppFont">pack://application:,,,/Waypoint;component/Fonts/#Selawik</FontFamily>
 
-        <!-- A 2 px white outline just outside whatever has keyboard focus, the same in every theme. -->
+        <!-- A 2 px outline just outside whatever has keyboard focus, in the background's focus color. -->
         <Style x:Key="FocusRing">
             <Setter Property="Control.Template">
                 <Setter.Value>
@@ -749,7 +750,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ProgressBar">
                         <Grid>
-                            <Border x:Name="PART_Track" Background="{StaticResource Rule}" />
+                            <Border x:Name="PART_Track" Background="{DynamicResource Rule}" />
                             <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" />
                         </Grid>
                     </ControlTemplate>
@@ -817,7 +818,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Expander">
-                        <Border BorderBrush="{StaticResource Rule}" BorderThickness="0,0,0,1">
+                        <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
                             <StackPanel>
                                 <ToggleButton Style="{StaticResource SectionToggle}"
                                               IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"

@@ -37,7 +37,7 @@
                      TextWrapping="Wrap"
                      VerticalScrollBarVisibility="Auto"
                      Background="Transparent"
-                     Foreground="{StaticResource PrimaryText}"
+                     Foreground="{DynamicResource PrimaryText}"
                      CaretBrush="{DynamicResource Accent}"
                      SelectionBrush="{DynamicResource Accent}"
                      TextChanged="OnInputChanged"

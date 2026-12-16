@@ -1,11 +1,39 @@
 # Look
 
-How Waypoint looks on the PC: a black page, flat panels with a thin rule, white text, and grey for everything
-secondary. Red marks only what's due or late. The values live in `src/Waypoint.Core/Theme/ThemePalette.cs`, and
+How Waypoint looks on the PC: a solid page, flat panels with a thin rule, the page's text colour for what matters, and
+a quieter one for everything secondary. Red marks only what's due or late. Black is the default page. The values live
+in `src/Waypoint.Core/Theme/ThemePalette.cs` (the same as `shared/look/themes.json`, which the phones read too), and
 `src/Waypoint.App/App.xaml` turns them into brushes and shared styles. Pages use those resources rather than their own
 colours, so a change here reaches every page.
 
+## Backgrounds and accents
+
+The look has two parts, both picked under Settings, Look, or typed to Ask ("use the light theme", "sepia", "amber"):
+
+- **Background:** Black (the default), Graphite, Midnight, Light or Sepia. It sets every surface and text colour
+  below, and Windows' own title bar and frame are drawn dark only on the three dark ones. It's kept in the
+  `theme_background` preference.
+- **Accent:** gray (the default), blue, amber, teal or mono. Each background has its own shade of each accent, so it
+  reads on that page. It's kept in the `theme` preference, as it always was, so a saved accent stays the same on Black.
+  Mono keeps every mark in the page's text colour, with money in the page's gray.
+
+A change shows at once in every window, menu and corner card, with no restart.
+
+| Background | Page | Surface | Text | Secondary | Urgent | Gray accent |
+|---|---|---|---|---|---|---|
+| Black | `#000000` | `#121212` | `#FFFFFF` | `#B8B8B8` | `#FF7A70` | `#D0D0D0` |
+| Graphite | `#1C1C1E` | `#2A2A2D` | `#F2F2F2` | `#C2C2C7` | `#FF8A80` | `#D0D0D0` |
+| Midnight | `#0B1220` | `#152033` | `#EAF0FA` | `#B4C0D4` | `#FF8A80` | `#C8D0DC` |
+| Light | `#FFFFFF` | `#F2F2F2` | `#111111` | `#4A4A4A` | `#C62828` | `#555555` |
+| Sepia | `#F5EEDC` | `#EDE3CC` | `#2B2118` | `#54453A` | `#A8231B` | `#5A4E42` |
+
+`shared/look/themes.json` has every value, and the tests hold each background to its contrast rules: text and the red
+at 4.5:1 or better on the page, a panel and a hovered row; accents, field frames, the soon bar and money at 3:1 on the
+page and a panel; and the text on an accent fill at 4.5:1.
+
 ## Colours
+
+Black's values, the default. Every background has the same set, under the same names.
 
 | Name | Value | Used for |
 |---|---|---|
@@ -20,8 +48,8 @@ colours, so a change here reaches every page.
 | Accent | `#D0D0D0` | The one filled button, hover fills, checked boxes, the picked page |
 | Urgent | `#FF7A70` | Due today, late, or a problem such as a blocked firewall |
 
-The accent follows the theme (gray, blue, amber, teal, mono). Everything else is the same in every theme.
-Black text sits on the accent fill.
+The accent follows the theme (gray, blue, amber, teal, mono) and the background. The text on an accent fill is
+`OnAccent`: black on the dark backgrounds, white on Light and Sepia.
 
 Money's green (`MoneyMark`) is still used for Budget's own bars. Yellow is no longer used anywhere.
 
@@ -30,7 +58,7 @@ Money's green (`MoneyMark`) is still used for Budget's own bars. Yellow is no lo
 Only two kinds of row are marked. Each gets a 3 px bar on its left and a SemiBold title:
 
 - **Red bar:** work due today, and anything still open past its date.
-- **White bar:** an exam in the next three days.
+- **Soon bar:** an exam in the next three days, in the page's text colour (white on Black).
 
 Every other row has no bar and a Regular title. A done row is quiet grey and struck through, with no bar. Hovering a
 bar says what it means. `ItemMarks.StandsOut` decides which rows are marked, and the week's blocks use the same rule.
@@ -73,7 +101,7 @@ readable width.
 
 The PC keeps its side list: Home, To do, Notes, Budget, History and Settings, then Find. Each has a line icon (the
 phones' drawings: 1.5 px strokes with square ends on a 24 px square, `Icon*` in App.xaml) in the text colour. The
-picked page is white and SemiBold on a Surface fill, with a 3 px accent bar that slides from page to page. Budget gets
+picked page is in the text colour and SemiBold on a Surface fill, with a 3 px accent bar that slides from page to page. Budget gets
 a small round red (`Urgent`) dot just after its name while a payment waits for an answer.
 
 ## Phones
@@ -96,11 +124,11 @@ No capitals for headings, and no italics for emphasis.
 ## Shapes and controls
 
 - Square corners everywhere. No shadows or gradients.
-- Buttons are outlined in 1 px white by default. At most one filled accent button per screen, the one Enter presses,
+- Buttons are outlined in 1 px of the page's text colour by default. At most one filled accent button per screen, the one Enter presses,
   such as Add.
 - Boxes to type in are Surface with a 1 px InputBorder frame, about 44 px tall.
 - Targets are 44 px where there's room. Page actions are 36 px.
-- Whatever has keyboard focus gets a 2 px white outline, in every theme.
+- Whatever has keyboard focus gets a 2 px outline in the background's `FocusOutline` (white on the dark ones).
 
 ## Motion
 

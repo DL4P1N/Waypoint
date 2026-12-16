@@ -223,10 +223,13 @@ public sealed class RowActionTests : IDisposable
     [Fact]
     public void Finished_text_is_grayer_than_secondary_text_but_still_readable()
     {
-        foreach (var color in new[] { ThemePalette.FinishedText, ThemePalette.FinishedDetail })
+        foreach (var palette in Themes.Backgrounds.Select(page => Themes.For(page, "gray")))
         {
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.Background) >= 3, color);
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.Background) < ThemePalette.Contrast(Themes.Default.SecondaryText, ThemePalette.Background), color);
+            foreach (var color in new[] { palette.FinishedText, palette.FinishedDetail })
+            {
+                Assert.True(ThemePalette.Contrast(color, palette.Background) >= 3, color);
+                Assert.True(ThemePalette.Contrast(color, palette.Background) < ThemePalette.Contrast(palette.SecondaryText, palette.Background), color);
+            }
         }
     }
 }

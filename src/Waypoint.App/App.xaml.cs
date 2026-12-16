@@ -507,13 +507,22 @@ public partial class App : System.Windows.Application
         {
             _palette = palette;
             ThemeBrushes.Apply(Resources, palette);
+            WindowStyling.Restyle(palette.Page.Dark);
 
             // The tray menu is Windows Forms, so it can't use the brushes and gets new colors instead.
             if (_tray?.ContextMenuStrip is { } menu)
             {
-                menu.Renderer = new Forms.ToolStripProfessionalRenderer(new TrayMenuColors(palette));
+                PaintTrayMenu(menu, palette);
             }
         }
+    }
+
+    private static void PaintTrayMenu(Forms.ContextMenuStrip menu, ThemePalette palette)
+    {
+        var colors = new TrayMenuColors(palette);
+        menu.Renderer = new Forms.ToolStripProfessionalRenderer(colors);
+        menu.BackColor = colors.Background;
+        menu.ForeColor = colors.Text;
     }
 
     private void RefreshStatus()

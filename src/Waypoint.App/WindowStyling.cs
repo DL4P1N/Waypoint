@@ -7,11 +7,14 @@ using System.Windows.Media;
 namespace Waypoint.App;
 
 /// <summary>
-/// Turns off Windows 11's rounded corners and its own border, and uses a dark title bar. Every window and menu is
-/// solid: nothing behind it shows through.
+/// Turns off Windows 11's rounded corners and its own border, and uses a dark title bar on a dark background. Every
+/// window and menu is solid: nothing behind it shows through.
 /// </summary>
 public static class WindowStyling
 {
+    /// <summary>Whether the picked background is dark, so Windows draws its own frame and title bar dark to match.</summary>
+    public static bool Dark { get; private set; } = true;
+
     private const int UseImmersiveDarkMode = 20;
     private const int WindowCornerPreference = 33;
     private const int BorderColor = 34;
@@ -44,10 +47,33 @@ public static class WindowStyling
 
     public static void Apply(IntPtr handle)
     {
-        var enabled = 1;
+        var enabled = Dark ? 1 : 0;
         var corners = DoNotRound;
         DwmSetWindowAttribute(handle, UseImmersiveDarkMode, ref enabled, sizeof(int));
         DwmSetWindowAttribute(handle, WindowCornerPreference, ref corners, sizeof(int));
+    }
+
+    /// <summary>
+    /// Follows a new background in every open window: Windows' dark mode only on a dark one, and the fill shown before
+    /// WPF draws in the new page color.
+    /// </summary>
+    public static void Restyle(bool dark)
+    {
+        Dark = dark;
+        if (Application.Current is not { } app)
+        {
+            return;
+        }
+
+        foreach (Window window in app.Windows)
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            if (handle != IntPtr.Zero)
+            {
+                Apply(handle);
+                Solid(window, handle);
+            }
+        }
     }
 
     /// <summary>
