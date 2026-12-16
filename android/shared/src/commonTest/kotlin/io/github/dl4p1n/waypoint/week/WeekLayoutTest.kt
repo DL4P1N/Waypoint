@@ -103,6 +103,13 @@ class WeekLayoutTest {
   }
 
   @Test
+  fun aHalfHourStartFloorsToItsHourAndAHalfHourEndCeils() {
+    val now = LocalDateTime(sunday, LocalTime(12, 0))
+    val plan = WeekLayout.build(sunday, listOf(entry(sunday, "07:30", "08:30", "Early"), entry(sunday.days(1), "21:30", "22:30", "Late")), emptyList(), emptyList(), now)
+    assertEquals(7 to 23, plan.firstHour to plan.lastHour)
+  }
+
+  @Test
   fun theHoursWidenToFitEarlyAndLateBlocks() {
     val now = LocalDateTime(sunday, LocalTime(12, 0))
     val plan = WeekLayout.build(sunday, listOf(entry(sunday, "06:30", "07:30", "Run"), entry(sunday.days(1), "22:00", "23:15", "Late")), emptyList(), emptyList(), now)
