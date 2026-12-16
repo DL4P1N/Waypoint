@@ -219,6 +219,22 @@ jobs:
             sleep 2
           }
 
+          # A look first with PC sync left off (-waypointNoSync), to compare with the launch below, which has it on. It
+          # only reports; whether the step passes is up to the launches after it.
+          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointDemo -waypointNoSync
+          sleep 15
+          xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+          if grep -q "$BUNDLE_ID" running.txt; then
+            echo "::notice::With sync left off (-waypointNoSync), Waypoint was still running after 15 seconds."
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" 0-home-no-sync
+            xcrun simctl io booted screenshot "screenshots/0-home-no-sync.png" || true
+          else
+            echo "::warning::With sync left off (-waypointNoSync), Waypoint stopped too."
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" 0-home-no-sync stopped
+          fi
+          xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+          sleep 2
+
           shoot 1-home -waypointDemo
           shoot 1b-todo -waypointPage Todo
           shoot 2-todo-after-adding -waypointPage Todo -waypointAdd "$ADDED"
@@ -641,6 +657,7 @@ jobs:
             cat "$DATA/Documents/crash.txt"
             cp "$DATA/Documents/crash.txt" screenshots/crash.txt
           fi
+          if [ -n "$DATA" ]; then cp "$DATA/Documents/startup.txt" screenshots/startup-last-launch.txt 2>/dev/null || true; fi
           cp app-stderr.txt screenshots/ 2>/dev/null || true
           cp items.txt screenshots/ 2>/dev/null || true
 

@@ -5,9 +5,10 @@
 #
 # Always: Documents/crash.txt (CrashLog in composeApp's iosMain: the Kotlin stack trace of an exception nothing caught,
 # or of one the app caught and carried on from), printed, kept as screenshots/crash-<name>.txt and cleared for the
-# next launch. With "stopped" (the app isn't running any more), also the app's stderr (Kotlin/Native's "Uncaught Kotlin
-# exception"), the newest crash report (.ips) and the end of the app's log. Run from the folder that holds
-# screenshots/, with SIMULATOR and BUNDLE_ID set. Never fails: the caller decides what fails the step.
+# next launch. With "stopped" (the app isn't running any more), also how far it got (Documents/startup.txt, from
+# StartupSteps), the app's stderr (Kotlin/Native's "Uncaught Kotlin exception"), any crash report (.ips), the end of
+# the app's log, and what RunningBoard, SpringBoard and the rest of the system said about it ending. Run from the
+# folder that holds screenshots/, with SIMULATOR and BUNDLE_ID set. Never fails: the caller decides what fails the step.
 set -uo pipefail
 
 name="${1:-launch}"
@@ -26,6 +27,15 @@ if [ -n "$data" ] && [ -s "$crash" ]; then
 fi
 
 if [ -n "$stopped" ]; then
+  steps="$data/Documents/startup.txt"
+  if [ -n "$data" ] && [ -s "$steps" ]; then
+    echo "::group::How far Waypoint got (startup.txt, $name): the last line is the last step"
+    cat "$steps"
+    echo "::endgroup::"
+    echo "::error::Waypoint's last step before it stopped ($name): $(tail -n 1 "$steps")"
+    cp "$steps" "screenshots/startup-$name.txt"
+  fi
+
   if [ -s app-stderr.txt ]; then
     echo "::group::Waypoint's stderr ($name)"
     tail -n 300 app-stderr.txt
@@ -33,19 +43,38 @@ if [ -n "$stopped" ]; then
     cp app-stderr.txt "screenshots/stderr-$name.txt"
   fi
 
-  report="$(ls -t "$HOME"/Library/Logs/DiagnosticReports/Waypoint* 2>/dev/null | head -n 1 || true)"
-  if [ -n "$report" ]; then
-    echo "::group::Newest crash report: $report"
+  # A crash report can take a few seconds to be written. The simulator's apps usually write theirs on the Mac, but look
+  # in the simulator's own folders too.
+  sleep 10
+  shared="$(xcrun simctl getenv "$SIMULATOR" SIMULATOR_SHARED_RESOURCES_DIRECTORY 2>/dev/null || true)"
+  device="$HOME/Library/Developer/CoreSimulator/Devices/$SIMULATOR/data"
+  places=("$HOME/Library/Logs/DiagnosticReports" "$device/Library/Logs")
+  if [ -n "$shared" ]; then places+=("$shared/Library/Logs"); fi
+  found=0
+  while IFS= read -r report; do
+    [ -n "$report" ] || continue
+    found=1
+    echo "::group::Crash report: $report"
     head -c 40000 "$report"
     echo
     echo "::endgroup::"
     cp "$report" screenshots/ 2>/dev/null || true
-  else
-    echo "No Waypoint crash report in ~/Library/Logs/DiagnosticReports."
+  done < <(find "${places[@]}" -type f -iname '*waypoint*' -mmin -20 2>/dev/null || true)
+  if [ "$found" = 0 ]; then
+    echo "No Waypoint crash report in DiagnosticReports or the simulator's logs. Files there from the last 20 minutes:"
+    find "${places[@]}" -type f -mmin -20 2>/dev/null | head -n 40 || true
   fi
 
-  echo "::group::The end of Waypoint's log ($name)"
-  xcrun simctl spawn "$SIMULATOR" log show --last 2m --style compact --predicate 'process == "Waypoint"' 2>&1 | tail -n 150 || true
+  echo "::group::The end of Waypoint's own log ($name)"
+  xcrun simctl spawn "$SIMULATOR" log show --last 3m --style compact --predicate 'process == "Waypoint"' 2>&1 | tail -n 150 || true
+  echo "::endgroup::"
+
+  # Why it ended, as the system saw it: RunningBoard, SpringBoard and anything that names the app.
+  xcrun simctl spawn "$SIMULATOR" log show --last 3m --style compact \
+    --predicate 'process == "runningboardd" OR process == "SpringBoard" OR process == "backboardd" OR subsystem == "com.apple.runningboard" OR eventMessage CONTAINS[c] "waypoint"' \
+    > "screenshots/system-log-$name.txt" 2>&1 || true
+  echo "::group::System log about Waypoint ending ($name; all of it is system-log-$name.txt in the artifact)"
+  grep -iE 'waypoint|terminat|exit|kill|jetsam|watchdog|crash|signal|assertion|invalidat' "screenshots/system-log-$name.txt" | tail -n 250 || true
   echo "::endgroup::"
 fi
 exit 0

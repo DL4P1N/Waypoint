@@ -67,6 +67,8 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  * - `-waypointBudgetDemo`: put in a made-up budget (BudgetDemo: categories, accounts at made-up banks, purchases, a
  *   pay schedule, a bill, a goal, a waiting purchase, and one payment app payment that asks what it was, so Budget
  *   shows safe to spend and the bar its dot), into whatever database is there.
+ * - `-waypointNoSync`: no PC sync at all while the app runs (no sync on launch, on coming back or after changes, and
+ *   none in the background refresh), for a launch that checks whether sync is what goes wrong.
  */
 data class LaunchOptions(
   val demo: Boolean = false,
@@ -86,6 +88,7 @@ data class LaunchOptions(
   val pair: Boolean = false,
   val workDemo: Boolean = false,
   val budgetDemo: Boolean = false,
+  val noSync: Boolean = false,
 ) {
   /** The page to open on: the one asked for, Settings for pairing, or Home. */
   val startPage: Page get() = page?.let(Page::named) ?: if (pair) Page.Settings else Page.Home
@@ -109,6 +112,7 @@ data class LaunchOptions(
     const val PAIR = "-waypointPair"
     const val WORK_DEMO = "-waypointWorkDemo"
     const val BUDGET_DEMO = "-waypointBudgetDemo"
+    const val NO_SYNC = "-waypointNoSync"
 
     fun read(arguments: List<String>): LaunchOptions =
       LaunchOptions(
@@ -129,6 +133,7 @@ data class LaunchOptions(
         pair = PAIR in arguments,
         workDemo = WORK_DEMO in arguments,
         budgetDemo = BUDGET_DEMO in arguments,
+        noSync = NO_SYNC in arguments,
       )
 
     /** The argument after [name], when there is one and it isn't blank. */

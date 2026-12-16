@@ -67,6 +67,12 @@ import platform.Foundation.create
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.writeToFile
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UIKit.UIApplicationDidFinishLaunchingNotification
+import platform.UIKit.UIApplicationDidReceiveMemoryWarningNotification
+import platform.UIKit.UIApplicationWillEnterForegroundNotification
+import platform.UIKit.UIApplicationWillResignActiveNotification
+import platform.UIKit.UIApplicationWillTerminateNotification
 import platform.UserNotifications.UNNotification
 import platform.UserNotifications.UNNotificationDefaultActionIdentifier
 import platform.UserNotifications.UNNotificationDismissActionIdentifier
@@ -100,8 +106,14 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   val scope = MainScope() + CrashLog.handler
 
   init {
-    if (launch.demo) deleteDatabase(place)
+    StartupSteps.step("putting the app together: $launch")
+    if (launch.demo) {
+      StartupSteps.step("deleting the database for a demo launch")
+      deleteDatabase(place)
+    }
+    StartupSteps.step("opening the database")
     db = waypointDatabaseBuilder(place).build()
+    StartupSteps.step("database made")
   }
 
   /** Small choices kept on the phone (NSUserDefaults): Week's filter, the evening's sent stages and switches. */
@@ -169,16 +181,20 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   private var activeObserver: Any? = null
 
   private fun begin() {
+    StartupSteps.step("models made; setting the notification delegate")
     UNUserNotificationCenter.currentNotificationCenter().delegate = delegate
-    addRefreshJob("sync") { sync.syncIfPaired() }
+    if (!launch.noSync) addRefreshJob("sync") { sync.syncIfPaired() }
+    StartupSteps.step("registering the background refresh")
     registerBackgroundRefresh()
+    watchAppState()
     scope.launch {
       // A test launch's made-up rows go in first, so the first notifications are set from them.
       step("the test launch's rows") { seedTestLaunch() }
       // Syncs with the PC on launch, on coming back to the front, and after changes, once paired.
-      step("sync") { sync.start() }
+      if (launch.noSync) StartupSteps.step("sync left off (${LaunchOptions.NO_SYNC})") else step("sync") { sync.start() }
       bedtime.refresh()
       step("notification access") { permission.check() }
+      StartupSteps.step("notification access checked: ask=${permission.shouldAsk.value}")
       requestRefill(checkDue = true)
       scope.launch { NotificationRefill.changes(db).collect { requestRefill() } }
       for (ignored in refills) {
@@ -207,10 +223,33 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       }
   }
 
+  /**
+   * The app's comings and goings, for [StartupSteps]: a launch the system ends shows whether the app was sent to the
+   * back, warned about memory or told it was ending first.
+   */
+  private fun watchAppState() {
+    val center = NSNotificationCenter.defaultCenter
+    for ((name, what) in listOf(
+      UIApplicationDidFinishLaunchingNotification to "launch finished",
+      UIApplicationDidBecomeActiveNotification to "app active",
+      UIApplicationWillResignActiveNotification to "app no longer active",
+      UIApplicationDidEnterBackgroundNotification to "app in the back",
+      UIApplicationWillEnterForegroundNotification to "app coming to the front",
+      UIApplicationDidReceiveMemoryWarningNotification to "memory warning",
+      UIApplicationWillTerminateNotification to "app ending",
+    )) {
+      appStateObservers += center.addObserverForName(name, `object` = null, queue = NSOperationQueue.mainQueue) { _ -> StartupSteps.step(what) }
+    }
+  }
+
+  private val appStateObservers = ArrayList<Any>()
+
   /** One part of starting up; one that fails is written down and the rest still starts. */
   private suspend fun step(what: String, block: suspend () -> Unit) {
+    StartupSteps.step("starting $what")
     try {
       block()
+      StartupSteps.step("started $what")
     } catch (e: CancellationException) {
       throw e
     } catch (e: Throwable) {
@@ -243,7 +282,9 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   }
 
   private suspend fun runRefill(checkDue: Boolean): RefillReport? {
+    StartupSteps.step("setting the notifications (checkDue=$checkDue)")
     val report = runCatching { refill.refill(checkDue) }.onFailure { CrashLog.record("Setting the notifications failed", it) }.getOrNull() ?: return null
+    StartupSteps.step("notifications set: ${report.describe()}")
     NSLog("Waypoint notifications: %@", report.describe())
     if (launch.notificationsReport) writeReport(report)
     return report
@@ -353,7 +394,9 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     // Every 15 minutes at most while paired with the PC, as Android syncs; otherwise a few times a day is plenty.
     request.setEarliestBeginDate(NSDate.dateWithTimeIntervalSinceNow(if (sync.pairedNow()) SYNC_EVERY_SECONDS else REFRESH_EVERY_SECONDS))
     // Refused on the simulator, and when Background App Refresh is off; the list is still set whenever the app opens.
-    BGTaskScheduler.sharedScheduler.submitTaskRequest(request, error = null)
+    StartupSteps.step("asking for the background refresh")
+    val asked = BGTaskScheduler.sharedScheduler.submitTaskRequest(request, error = null)
+    StartupSteps.step("background refresh asked for: ${if (asked) "accepted" else "refused"}")
   }
 
   companion object {
@@ -371,6 +414,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       made?.let { return it }
       // First, so even a failure while the app is put together is written down.
       CrashLog.install()
+      StartupSteps.step("starting")
       return WaypointPhone(LaunchOptions.read(NSProcessInfo.processInfo.arguments.map { it.toString() })).also {
         made = it
         it.begin()
