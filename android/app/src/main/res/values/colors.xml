@@ -2,4 +2,8 @@
 <resources>
     <!-- Only the window behind the app before it draws. Every colour on screen comes from the shared palette (android/shared, look/Look.kt). -->
     <color name="window_background">#FF000000</color>
+    <color name="window_graphite">#FF1C1C1E</color>
+    <color name="window_midnight">#FF0B1220</color>
+    <color name="window_light">#FFFFFFFF</color>
+    <color name="window_sepia">#FFF5EEDC</color>
 </resources>

@@ -125,6 +125,7 @@ fun ComponentActivity.applyBackground(background: Background) {
   val bars = if (background.dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
   enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
   window.setBackgroundDrawable(ColorDrawable(background.background.toInt()))
+  StartingWindow.apply(this, background)
 }
 
 /** The theme's own tokens, beside Material's: `WaypointTheme.colors.urgent`, `.soon`, `.money` and so on. */
