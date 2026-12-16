@@ -18,8 +18,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.zIndex
 
 /**
- * Hold a row and drag it to put the rows in a new order, as the PC's lists are dragged. The rows sit in a plain
- * Column, drawn in the order [shown] gives; while one is held that's [keys], and on letting go the new order goes
+ * Hold a row and drag it to put the rows in a new order, as the PC's lists are dragged. The rows sit in a
+ * Column or LazyColumn, drawn in the order [shown] gives; while one is held that's [keys], and on letting go the new order goes
  * to onDrop. A row only
  * passes rows [canSwap] allows, such as an open entry past other open ones.
  */
