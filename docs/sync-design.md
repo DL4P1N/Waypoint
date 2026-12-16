@@ -623,7 +623,10 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
   lost is just sent again. There are no once-keys for data. `ring` and `check` are questions, so asking twice is harmless.
 - **When sessions run.**
   - Phone: when the app opens, 5 seconds after a change, every 15 minutes via WorkManager while paired, and when Wi-Fi
-    comes back with changes waiting (a one-time WorkManager job with a network constraint).
+    comes back with changes waiting (a one-time WorkManager job with a network constraint). A change seen while a
+    sync runs or in the 3 seconds after it is checked again once that quiet is over, and syncs only if a change made
+    here (a `sync_rows` row with no `via`) is newer than what the last sync could send, so what a merge wrote never
+    starts another sync (`SyncOnChange`, shared by Android and the iPhone).
   - PC: it only answers. It never starts a session.
 - **The first sync** after pairing is a union. Each side sends everything, and rows with different uids are all kept.
   The same task typed on both devices before pairing shows twice, and Delete fixes that.
