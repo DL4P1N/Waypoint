@@ -7,6 +7,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Waypoint.App.Tests/Waypoint.App.Tests.csproj" />
     <Project Path="tests/Waypoint.Core.Tests/Waypoint.Core.Tests.csproj" />
+    <Project Path="tests/SyncInteropHost/SyncInteropHost.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/IconGen/IconGen.csproj" />

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The PC's real sync listener in a small console process, for the phone engine's live interop test
+    (android/shared/src/jvmTest/.../LiveInteropTest.kt, run by scripts/sync-interop.ps1). Not a test project itself.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Waypoint.Core\Waypoint.Core.csproj" />
+  </ItemGroup>
+
+</Project>
