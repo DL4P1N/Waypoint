@@ -204,7 +204,8 @@ jobs:
           # screenshot.
           shoot() {
             local name="$1"; shift
-            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
+            touch launch-marker
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile "$@"
             sleep 15
             # Into a file first: grep -q stopping early would fail the pipe under pipefail.
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
@@ -221,7 +222,8 @@ jobs:
 
           # A look first with PC sync left off (-waypointNoSync), to compare with the launch below, which has it on. It
           # only reports; whether the step passes is up to the launches after it.
-          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointDemo -waypointNoSync
+          touch launch-marker
+          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile -waypointDemo -waypointNoSync
           sleep 15
           xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
           if grep -q "$BUNDLE_ID" running.txt; then
@@ -260,7 +262,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p screenshots
-          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointPage Todo -waypointAdd "$DATED"
+          touch launch-marker
+          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile -waypointPage Todo -waypointAdd "$DATED"
           sleep 15
           xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
           if ! grep -q "$BUNDLE_ID" running.txt; then
@@ -297,7 +300,8 @@ jobs:
           mkdir -p screenshots
           shoot_lists() {
             local name="$1"; shift
-            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
+            touch launch-marker
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
@@ -337,7 +341,8 @@ jobs:
           mkdir -p screenshots
           shoot_notes() {
             local name="$1"; shift
-            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
+            touch launch-marker
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
@@ -377,7 +382,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p screenshots
-          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointWeekDemo -waypointPage Week
+          touch launch-marker
+          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile -waypointWeekDemo -waypointPage Week
           sleep 15
           xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
           if ! grep -q "$BUNDLE_ID" running.txt; then
@@ -414,7 +420,8 @@ jobs:
           mkdir -p screenshots
           shoot_budget() {
             local name="$1"; shift
-            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
+            touch launch-marker
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
@@ -496,7 +503,8 @@ jobs:
           mkdir -p screenshots
           shoot_more() {
             local name="$1"; shift
-            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
+            touch launch-marker
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
@@ -543,7 +551,8 @@ jobs:
           xcrun simctl privacy "$SIMULATOR" grant notifications "$BUNDLE_ID" 2>&1 || echo "simctl couldn't allow notifications; the report still says what was planned."
           shoot_bedtime() {
             local name="$1"; shift
-            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
+            touch launch-marker
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then
@@ -608,7 +617,8 @@ jobs:
           mkdir -p screenshots
           shoot_settings() {
             local name="$1"; shift
-            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" "$@"
+            touch launch-marker
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile "$@"
             sleep 15
             xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
             if ! grep -q "$BUNDLE_ID" running.txt; then

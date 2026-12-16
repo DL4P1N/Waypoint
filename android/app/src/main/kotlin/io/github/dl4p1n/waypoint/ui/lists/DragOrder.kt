@@ -44,7 +44,7 @@ class DragOrder<K>(private val onDrop: (List<K>) -> Unit, private val canSwap: (
   private var latest: List<K> = emptyList()
 
   /** An order dropped and not yet saved, kept on show so the rows don't jump back for a moment. */
-  private var dropped: List<K>? = null
+  private var dropped by mutableStateOf<List<K>?>(null)
 
   /** The order to show: the data's [fresh] order, unless a row is held or a drop is still being saved. */
   fun shown(fresh: List<K>): List<K> {
@@ -52,7 +52,7 @@ class DragOrder<K>(private val onDrop: (List<K>) -> Unit, private val canSwap: (
     if (dragging != null) return keys
     val waiting = dropped
     if (waiting != null && waiting != fresh && waiting.toSet() == fresh.toSet()) return waiting
-    dropped = null
+    if (waiting != null) dropped = null
     return fresh
   }
 
@@ -100,6 +100,13 @@ class DragOrder<K>(private val onDrop: (List<K>) -> Unit, private val canSwap: (
     return true
   }
 
+  /** Whether Move up ([by] -1) or Move down (1) has anywhere to go for [key]; it redraws as the order changes. */
+  internal fun canMove(key: K, by: Int): Boolean {
+    if (dragging != null) return false
+    val current = dropped ?: latest
+    return Lists.moved(current, current.indexOf(key), by) { a, b -> canSwap(a, b) } != null
+  }
+
   internal fun end() {
     if (dragging == null) return
     val original = dropped ?: latest
@@ -126,10 +133,10 @@ fun <K> Modifier.dragToReorder(order: DragOrder<K>, key: K, haptics: (() -> Unit
     .graphicsLayer { translationY = if (order.dragging == key) order.offset else 0f }
     .semantics {
       customActions =
-        listOf(
-          CustomAccessibilityAction(Lists.MOVE_UP) { order.move(key, -1) },
-          CustomAccessibilityAction(Lists.MOVE_DOWN) { order.move(key, 1) },
-        )
+        buildList {
+          if (order.canMove(key, -1)) add(CustomAccessibilityAction(Lists.MOVE_UP) { order.move(key, -1) })
+          if (order.canMove(key, 1)) add(CustomAccessibilityAction(Lists.MOVE_DOWN) { order.move(key, 1) })
+        }
     }
     .pointerInput(key) {
       detectDragGesturesAfterLongPress(
