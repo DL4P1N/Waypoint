@@ -41,7 +41,7 @@ import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleDraft
-import io.github.dl4p1n.waypoint.core.calendar.ScheduleEntry
+import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleForm
 import io.github.dl4p1n.waypoint.data.calendar.ScheduleReply
 import io.github.dl4p1n.waypoint.ui.common.PageMargins

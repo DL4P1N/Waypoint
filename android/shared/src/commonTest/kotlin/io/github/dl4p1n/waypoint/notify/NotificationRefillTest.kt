@@ -85,6 +85,8 @@ class NotificationRefillTest {
     assertEquals(1, refill.refill().shownNow)
     assertEquals("bedtime:$morning:Routine", center.shown.single().id)
     assertEquals(PhoneActions.BEDTIME, center.shown.single().category)
+    // Its buttons were there before it went out.
+    assertTrue(PhoneActions.BEDTIME in center.categoriesWhenShown.single())
     assertEquals(0, refill.refill().shownNow)
   }
 
@@ -170,6 +172,8 @@ class NotificationRefillTest {
     val delivered = ArrayList<String>()
     val shown = ArrayList<PhoneNotification>()
     var categories: List<PhoneCategory> = emptyList()
+    /** The category ids set when each one shown at once went out. */
+    val categoriesWhenShown = ArrayList<Set<String>>()
 
     override suspend fun access() = access
 
@@ -190,6 +194,7 @@ class NotificationRefillTest {
     override suspend fun add(notification: PhoneNotification, now: Boolean): String? {
       if (access != NotificationAccess.Allowed) return "Notifications are not allowed for this application"
       if (now) {
+        categoriesWhenShown += categories.map { it.id }.toSet()
         shown += notification
         delivered += notification.id
       } else {

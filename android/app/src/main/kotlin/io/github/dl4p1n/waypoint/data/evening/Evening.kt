@@ -1,7 +1,7 @@
 package io.github.dl4p1n.waypoint.data.evening
 
 import android.content.SharedPreferences
-import io.github.dl4p1n.waypoint.core.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.home.NightAhead
 import io.github.dl4p1n.waypoint.core.prefs.SharedPreferencesKeyValues
@@ -13,11 +13,9 @@ import io.github.dl4p1n.waypoint.evening.MorningCommitment
 import java.time.ZoneId
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.datetime.toJavaZoneId
-import kotlinx.datetime.toKotlinLocalDateTime
-import kotlinx.datetime.toKotlinLocalTime
+import kotlinx.datetime.toLocalDateTime
 
 /*
  * The Android pieces around the shared evening (io.github.dl4p1n.waypoint.evening's EveningStore): the regular schedule
@@ -33,20 +31,13 @@ fun interface ScheduleSource {
   suspend fun commitments(zone: ZoneId): Commitments?
 }
 
-/** [EveningCalendar] from the app's [ScheduleSource], read in the shared code's zone and handed over as kotlinx-datetime. */
+/** [EveningCalendar] from the app's [ScheduleSource] (ScheduleRepository), read in the shared code's zone. */
 class ScheduleEveningCalendar(private val schedule: ScheduleSource) : EveningCalendar {
-  override suspend fun firstMorning(day: LocalDate, zone: TimeZone): MorningCommitment? {
-    val javaZone = zone.toJavaZoneId()
-    val first = schedule.commitments(javaZone)?.firstOn(day.toJavaLocalDate(), planNightOnly = true) ?: return null
-    return MorningCommitment(first.start.withZoneSameInstant(javaZone).toLocalDateTime().toKotlinLocalDateTime(), first.title, first.travelMinutes)
-  }
+  override suspend fun firstMorning(day: LocalDate, zone: TimeZone): MorningCommitment? =
+    schedule.commitments(zone.toJavaZoneId())?.firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it.start, it.title, it.travelMinutes, zone) }
 
-  override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> {
-    val javaZone = zone.toJavaZoneId()
-    return schedule.commitments(javaZone)?.on(day.toJavaLocalDate()).orEmpty().filter { it.type == EventType.Class }.map {
-      BriefingClass(it.title, it.start.withZoneSameInstant(javaZone).toLocalTime().toKotlinLocalTime())
-    }
-  }
+  override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
+    schedule.commitments(zone.toJavaZoneId())?.on(day).orEmpty().filter { it.type == EventType.Class }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time) }
 }
 
 /** This phone's evening values, as they've always been kept on Android. */

@@ -52,8 +52,13 @@ import io.github.dl4p1n.waypoint.core.RescheduleChoice
 import io.github.dl4p1n.waypoint.core.RowAction
 import io.github.dl4p1n.waypoint.core.RowActionGroup
 import io.github.dl4p1n.waypoint.core.RowActions
-import io.github.dl4p1n.waypoint.core.TodoFilter
-import io.github.dl4p1n.waypoint.core.TodoFilters
+import io.github.dl4p1n.waypoint.filters.TodoFilter
+import io.github.dl4p1n.waypoint.filters.TodoFilters
+import io.github.dl4p1n.waypoint.core.NEW_FILTER
+import io.github.dl4p1n.waypoint.core.NAME_HINT
+import io.github.dl4p1n.waypoint.core.ADD
+import io.github.dl4p1n.waypoint.core.REMOVE_FILTER
+import io.github.dl4p1n.waypoint.core.moveChoices
 import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PickDayDialog
