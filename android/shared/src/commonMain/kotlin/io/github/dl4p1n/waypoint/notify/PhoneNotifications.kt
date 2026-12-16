@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.notify
 
+import io.github.dl4p1n.waypoint.calendar.CalendarReminder
+import io.github.dl4p1n.waypoint.calendar.CalendarReminders
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.plan.ReminderPlan
 import io.github.dl4p1n.waypoint.core.time.isAfter
@@ -19,7 +21,7 @@ import kotlinx.datetime.toLocalDateTime
 
 /*
  * The notifications a phone sets ahead with the system (the iPhone's UNUserNotificationCenter), rather than waking up
- * to check: To do's reminders and the evening's (EveningNotifications), merged soonest first and held to the system's
+ * to check: To do's reminders, the evening's (EveningNotifications) and calendar events' reminders, merged soonest first and held to the system's
  * limit. Pure; the clock is passed in. NotificationRefill hands the list to the phone.
  */
 
@@ -30,6 +32,9 @@ enum class PhoneKind {
 
   /** A bedtime stage, its snooze, the morning briefing or the Sunday summary. */
   Evening,
+
+  /** A calendar event's reminder by its type, or its Remind me before. */
+  Calendar,
 
   /** Waypoint's own note, such as the one that says to open it when the list was cut short. */
   Notice,
@@ -77,12 +82,16 @@ object PhoneActions {
   const val BEDTIME_DONE = "bedtime.done"
   const val BEDTIME_NOT_NOW = "bedtime.notnow"
   const val BEDTIME_SKIP = "bedtime.skip"
+  const val CALENDAR_GOT_IT = "calendar.gotit"
 
   /** A reminder whose card finishes it: Done and Not now. */
   const val TODO_FINISHES = "todo"
 
   /** A reminder for an exam or an event: Got it and Not now. */
   const val TODO_PLAIN = "todo-plain"
+
+  /** A calendar event's reminder for an exam, an appointment or one the user asked for: Got it. */
+  const val CALENDAR = "calendar"
 
   /** A bedtime stage: Skip tonight. */
   const val BEDTIME = "bedtime"
@@ -106,6 +115,7 @@ object PhoneActions {
     return listOf(
       PhoneCategory(TODO_FINISHES, listOf(PhoneAction(TODO_DONE, DONE), PhoneAction(TODO_NOT_NOW, NOT_NOW))),
       PhoneCategory(TODO_PLAIN, listOf(PhoneAction(TODO_GOT_IT, GOT_IT), PhoneAction(TODO_NOT_NOW, NOT_NOW))),
+      PhoneCategory(CALENDAR, listOf(PhoneAction(CALENDAR_GOT_IT, GOT_IT))),
       PhoneCategory(BEDTIME, listOf(skip)),
       PhoneCategory(BEDTIME_BED, listOf(PhoneAction(BEDTIME_NOT_NOW, NOT_NOW), skip)),
       PhoneCategory(bedtimeStep(BedtimeTask.EveningStep), listOf(PhoneAction(BEDTIME_DONE, doneLabel(settings.eveningStepLabel())), skip)),
@@ -206,6 +216,37 @@ object TodoNotifications {
   }
 }
 
+/**
+ * Calendar events' reminders ([CalendarReminders]) as notifications set ahead, with Android's words: the event's title
+ * over what's coming ("Starts at 2:00 PM"), and Got it where Android has it. Each keeps its reminder's key as its id, so
+ * it's the same on every refill. A tap opens Week.
+ */
+object CalendarPhoneNotifications {
+  const val PAGE = "Week"
+
+  fun id(reminder: CalendarReminder) = "remind:${reminder.key}"
+
+  /** Those strictly after [now] (in [zone]) and before their event starts, soonest first. */
+  fun plan(reminders: List<CalendarReminder>, now: LocalDateTime, zone: TimeZone): List<PhoneNotification> {
+    val instant = now.toInstant(zone)
+    return reminders
+      .filter { it.at > instant && it.at < it.until }
+      .distinctBy { it.key }
+      .map { r ->
+        PhoneNotification(
+          id = id(r),
+          at = r.at.toLocalDateTime(zone),
+          title = r.title,
+          body = r.text,
+          kind = PhoneKind.Calendar,
+          category = if (r.gotIt) PhoneActions.CALENDAR else null,
+          extras = mapOf(PhoneActions.PAGE to PAGE),
+        )
+      }
+      .sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
+  }
+}
+
 /** The evening's planned notifications as the phone sets them, with their buttons. */
 object EveningPhoneNotifications {
   const val STAGE_PAGE = "Bedtime"
@@ -230,7 +271,7 @@ object EveningPhoneNotifications {
 }
 
 /**
- * The whole list to set: To do's and the evening's, soonest first, at most [MAX_PENDING] (the iPhone keeps no more
+ * The whole list to set: To do's, the evening's and the calendar's, soonest first, at most [MAX_PENDING] (the iPhone keeps no more
  * than 64 per app). When that cuts later ones off, the last place goes to a gentle note to open Waypoint, just after
  * the last one kept, so the list is set again before it runs out.
  */
@@ -240,8 +281,8 @@ object NotificationSchedule {
   const val MORE_TITLE = "Waypoint"
   const val MORE_TEXT = "Open Waypoint to keep reminders coming."
 
-  fun merge(todo: List<PhoneNotification>, evening: List<PhoneNotification>, cap: Int = MAX_PENDING): List<PhoneNotification> {
-    val all = (todo + evening).distinctBy { it.id }.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
+  fun merge(todo: List<PhoneNotification>, evening: List<PhoneNotification>, calendar: List<PhoneNotification> = emptyList(), cap: Int = MAX_PENDING): List<PhoneNotification> {
+    val all = (todo + evening + calendar).distinctBy { it.id }.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
     if (cap <= 0) return emptyList()
     if (all.size <= cap) return all
     val kept = all.take(cap - 1)

@@ -30,6 +30,7 @@ import io.github.dl4p1n.waypoint.lists.ListsModel
 import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.notes.NoteStore
 import io.github.dl4p1n.waypoint.notes.NotesModel
+import io.github.dl4p1n.waypoint.notify.CalendarPhoneReminders
 import io.github.dl4p1n.waypoint.notify.NotificationRefill
 import io.github.dl4p1n.waypoint.notify.PhoneActions
 import io.github.dl4p1n.waypoint.notify.PhoneReminders
@@ -152,7 +153,10 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     )
 
   private val center = IosNotificationCenter()
-  private val refill = NotificationRefill(center, PhoneReminders(db, ::localNow, todoStore), evening, prefs)
+  // Calendar events' reminders by type and Remind me before (set on any device, synced) go in with To do's and the
+  // evening's.
+  private val refill =
+    NotificationRefill(center, PhoneReminders(db, ::localNow, todoStore), evening, prefs, calendar = CalendarPhoneReminders(db, calendarRules, TimeZone::currentSystemDefault))
   val permission = IosNotificationPermission(center, prefs, scope, answered = { requestRefill(checkDue = true) })
   private val delegate = NotificationDelegate(this)
 
