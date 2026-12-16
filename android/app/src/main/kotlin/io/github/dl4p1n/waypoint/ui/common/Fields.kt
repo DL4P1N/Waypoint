@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 
 /**
- * The style guide's input: square, the surface fill, a 1 dp #444 frame that turns white while typing, and the hint
+ * The style guide's input: square, the surface fill, a 1 dp #7A7A7A frame that turns white while typing, and the hint
  * inside the box in quiet text rather than a floating label.
  */
 @Composable

@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 
 /*
- * Form fields, the style guide's input as [Input] (Parts.kt) draws it: square, the surface, a 1 dp #444 frame, 2 dp
+ * Form fields, the style guide's input as [Input] (Parts.kt) draws it: square, the surface, a 1 dp #7A7A7A frame, 2 dp
  * white while typing and red with a problem, 44 dp high, the hint inside in quiet words. A [Field] adds what a form
  * needs around it: a label over it and the problem under it, read out by VoiceOver.
  */

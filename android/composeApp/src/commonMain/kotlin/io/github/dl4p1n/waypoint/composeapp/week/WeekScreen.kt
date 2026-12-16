@@ -431,7 +431,7 @@ private fun StripCard(entry: StripEntry, today: LocalDate, onPick: (Pick) -> Uni
   Row(
     Modifier.fillMaxWidth()
       .height(IntrinsicSize.Min)
-      .heightIn(min = 24.dp)
+      .heightIn(min = 48.dp)
       .border(1.dp, colors.rule)
       .clickable(role = Role.Button) { onPick(entry.pick()) }
       .semantics(mergeDescendants = true) { contentDescription = WeekSources.describe(entry) }

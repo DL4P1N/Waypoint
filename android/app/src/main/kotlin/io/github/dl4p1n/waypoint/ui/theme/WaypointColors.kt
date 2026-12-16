@@ -20,7 +20,7 @@ object WaypointPalette {
   /** Thin 1 dp lines: panel borders, dividers, quiet borders and disabled borders. */
   val Rule = Color(0xFF2A2A2A)
   /** The 1 dp frame of a text field. */
-  val InputBorder = Color(0xFF444444)
+  val InputBorder = Color(0xFF7A7A7A)
   val Text = Color(0xFFFFFFFF)
   /** Details, headings, hints and link buttons. */
   val SecondaryText = Color(0xFFB8B8B8)
