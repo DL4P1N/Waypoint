@@ -1,4 +1,7 @@
+using System.IO.Pipes;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -13,6 +16,23 @@ namespace Waypoint.Core.Mcp;
 /// </summary>
 public static class McpPipe
 {
+    /// <summary>
+    /// True if this Windows user (their own SID) owns the app's end of the pipe, which the app sets explicitly. Used
+    /// in place of PipeOptions.CurrentUserOnly on the exe's end: that compares the owner with the token's default
+    /// owner, which is the Administrators group when elevated, so an elevated app's pipe (owned by the user) was
+    /// refused. This is as strict: only a pipe owned by this very user is trusted.
+    /// </summary>
+    public static bool OwnedByThisUser(NamedPipeClientStream pipe)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        var me = WindowsIdentity.GetCurrent().User;
+        return me is not null && pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner && owner == me;
+    }
+
     /// <summary>Raised when either end changes the protocol, so an old exe left running is told to restart.</summary>
     public const int Version = 1;
 
