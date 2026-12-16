@@ -21,6 +21,14 @@ class SyncOnChangeTest {
   private fun CoroutineScope.watch(unsent: suspend () -> Boolean = { this@SyncOnChangeTest.unsent }) =
     SyncOnChange(this, { quiet }, unsent, { soon++ }, { waiting }, checkMs = 10)
 
+  /** Waits for [count] syncs, up to 2 s: a busy test machine (an iPhone simulator on CI) can take longer than one check. */
+  private suspend fun awaitSoon(count: Int) {
+    repeat(200) {
+      if (soon >= count) return
+      delay(10)
+    }
+  }
+
   @Test
   fun a_change_outside_the_quiet_syncs_soon() = runBlocking<Unit> {
     watch().changed()
@@ -37,7 +45,7 @@ class SyncOnChangeTest {
     delay(50)
     assertEquals(0, soon, "Nothing starts while the sync is still quiet")
     quiet = false
-    delay(80)
+    awaitSoon(1)
     assertEquals(1, soon)
   }
 
@@ -98,7 +106,7 @@ class SyncOnChangeTest {
       db.exec("UPDATE items SET title = 'Made up thing here, changed' WHERE uid = '7a000000-0000-4000-8000-000000000041'")
       watch.changed()
       quiet = false
-      delay(80)
+      awaitSoon(1)
       assertEquals(1, soon, "An edit made in the quiet is sent after it")
     }
   }
