@@ -1,0 +1,238 @@
+package io.github.dl4p1n.waypoint.backup
+
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
+import io.github.dl4p1n.waypoint.data.DatabasePlace
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.waypointDatabaseBuilder
+import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting
+import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.exec
+import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.one
+import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.write
+import io.github.dl4p1n.waypoint.sync.engine.VectorSchema
+import io.github.dl4p1n.waypoint.sync.engine.rows
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.TimeZone
+
+/**
+ * The iPhone's backups (PhoneBackups and BackupSql) on SQLite bundled with the app, as the iPhone opens it: a round
+ * trip, what's turned down, what's never in a file, sync's restore rule, and a file shaped as Android writes one.
+ * Every row is made up.
+ */
+class PhoneBackupsTest {
+  private val home = Files.createTempDirectory("waypoint-backup-test").toFile()
+  private val driver = BundledSQLiteDriver()
+  private var clock = Instant.parse("2026-12-08T14:05:09Z")
+  private val opened = ArrayList<WaypointDatabase>()
+
+  @AfterTest
+  fun cleanUp() {
+    opened.forEach { it.close() }
+    home.deleteRecursively()
+  }
+
+  private fun database(name: String): WaypointDatabase =
+    waypointDatabaseBuilder(DatabasePlace(File(home, name).apply { mkdirs() }.path)).build().also { opened += it }
+
+  private fun backups(db: WaypointDatabase, madeBy: String = "ios", syncOn: Boolean = false) =
+    PhoneBackups(
+      db = db,
+      folder = File(home, "copies").path,
+      workFolder = File(home, "work").path,
+      disk = FileBackupDisk(),
+      open = { driver.open(it) },
+      prefs = MemoryKeyValues(),
+      madeBy = madeBy,
+      appVersion = "0.1",
+      now = { clock },
+      zone = { TimeZone.UTC },
+      syncSchema = { if (syncOn) VectorSchema.schema else null },
+    )
+
+  private suspend fun WaypointDatabase.seed() {
+    exec("INSERT INTO items (kind, title, done, canceled, uid, changed_at) VALUES ('Task', 'Made up errand', 0, 0, '7b000000-0000-4000-8000-000000000001', '2026-12-01T10:00:00Z')")
+    exec("INSERT INTO items (kind, title, done, canceled, due_date, uid, changed_at) VALUES ('Reminder', 'Made up call', 0, 0, '2026-12-09', '7b000000-0000-4000-8000-000000000002', '2026-12-01T10:00:00Z')")
+    exec("INSERT INTO notes (title, body, created_at, uid, changed_at) VALUES ('Made up note', 'Line one', '2026-12-01T10:00:00', '7b000000-0000-4000-8000-000000000003', '2026-12-01T10:00:00Z')")
+    exec("INSERT INTO preferences (value, uid, changed_at) VALUES ('21.00', 'pref:hourly_rate', '2026-12-01T10:00:00Z')")
+    exec("INSERT INTO preferences (value, uid, changed_at) VALUES ('made-up-setup', 'pref:teller_setup', '2026-12-01T10:00:00Z')")
+  }
+
+  private suspend fun WaypointDatabase.dump(): List<String> =
+    write { sql ->
+      listOf("items", "notes", "preferences").flatMap { table ->
+        sql.rows("SELECT * FROM `$table` ORDER BY id").map { row -> "$table " + row.entries.joinToString { "${it.key}=${it.value}" } }
+      }
+    }
+
+  private fun fileRows(path: String, query: String): List<String> =
+    driver.open(path).let { c ->
+      try {
+        c.prepare(query).use { s -> buildList { while (s.step()) add(s.getText(0)) } }
+      } finally {
+        c.close()
+      }
+    }
+
+  @Test
+  fun a_backup_restores_to_the_same_rows() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val expected = db.dump().filterNot { "pref:teller_setup" in it }
+    val backups = backups(db)
+    val file = backups.backUp()
+    assertEquals("waypoint-2026-12-08-140509.db", File(file).name)
+    assertEquals(listOf("waypoint-backup", "1", "ios", WaypointDatabase.VERSION.toString(), "2026-12-08T14:05:09Z"), fileRows(file, "SELECT value FROM backup_info WHERE key IN ('format', 'format_version', 'made_by', 'schema_version', 'made_at') ORDER BY CASE key WHEN 'format' THEN 0 WHEN 'format_version' THEN 1 WHEN 'made_by' THEN 2 WHEN 'schema_version' THEN 3 ELSE 4 END"))
+    assertEquals(listOf(WaypointDatabase.VERSION.toString()), fileRows(file, "PRAGMA user_version"))
+    assertEquals(listOf("delete"), fileRows(file, "PRAGMA journal_mode"), "A plain journal, so any SQLite tool reads it")
+
+    // Things change after the backup.
+    db.exec("DELETE FROM items WHERE uid = '7b000000-0000-4000-8000-000000000001'")
+    db.exec("UPDATE notes SET body = 'Changed later'")
+    db.exec("INSERT INTO items (kind, title, done, canceled) VALUES ('Task', 'Made up later', 0, 0)")
+    clock += 60.seconds
+
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals("Tuesday, Dec 8 at 2:05 PM", choice.chosen.fromWhen)
+    assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+    assertEquals(expected, db.dump(), "Every row is back, with its id, uid and changed_at")
+    assertTrue(db.one("SELECT count(*) FROM tombstones WHERE table_name = 'items'")!!.toInt() >= 1, "The row that went leaves a tombstone")
+    assertEquals(listOf("waypoint-2026-12-08-140609-before-restore.db"), backups.copies.value.map { it.name }, "How things were is kept as a copy")
+    backups.discardOutgoing(file)
+    assertTrue(!File(file).exists())
+  }
+
+  @Test
+  fun a_copy_on_the_phone_switches_back() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val backups = backups(db)
+    assertTrue(backups.backUpIfDue())
+    assertTrue(!backups.backUpIfDue(), "Once a day")
+    db.exec("DELETE FROM notes")
+    val copy = backups.copies.value.single()
+    val choice = backups.prepare(copy)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+    assertEquals("Made up note", db.one("SELECT title FROM notes"))
+    assertEquals(2, backups.copies.value.size, "The copy restored stays, beside the one from before the restore")
+  }
+
+  @Test
+  fun a_file_from_a_newer_app_is_turned_down() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val backups = backups(db)
+    val file = backups.backUp()
+    driver.open(file).let { it.execSQL("PRAGMA user_version = ${WaypointDatabase.VERSION + 1}"); it.close() }
+    assertEquals(BackupChoice.Problem(BackupWords.NEWER), backups.prepare(file))
+
+    val again = backups.backUp()
+    driver.open(again).let { it.execSQL("UPDATE backup_info SET value = '2' WHERE key = 'format_version'"); it.close() }
+    assertEquals(BackupChoice.Problem(BackupWords.NEWER), backups.prepare(again))
+    assertEquals("Made up errand", db.one("SELECT title FROM items ORDER BY id LIMIT 1"), "Nothing changed")
+  }
+
+  @Test
+  fun an_older_file_is_turned_down_on_the_iphone_which_has_no_migrations() {
+    val ours = setOf("room_master_table", "items", "item_history")
+    assertEquals(BackupVerdict.Problem(BackupWords.OLDER), BackupFormat.checkTables(ours, emptyMap(), WaypointDatabase.VERSION - 1, oldest = WaypointDatabase.VERSION))
+    assertEquals(BackupVerdict.Ok(WaypointDatabase.VERSION - 1, null), BackupFormat.checkTables(ours, emptyMap(), WaypointDatabase.VERSION - 1), "Android migrates it")
+  }
+
+  @Test
+  fun a_damaged_or_foreign_file_is_turned_down() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val backups = backups(db)
+    val garbage = File(home, "garbage.db").apply { writeBytes(ByteArray(4096) { (it * 31 + 7).toByte() }) }
+    assertEquals(BackupChoice.Problem(BackupWords.NOT_A_BACKUP), backups.prepare(garbage.path))
+    assertEquals(BackupChoice.Problem(BackupWords.NOT_A_BACKUP), backups.prepare(File(home, "not-there.db").path))
+
+    val file = File(backups.backUp())
+    val cut = File(home, "cut.db").apply { writeBytes(file.readBytes().copyOf(file.length().toInt() / 3)) }
+    val verdict = backups.prepare(cut.path)
+    assertTrue(verdict == BackupChoice.Problem(BackupWords.DAMAGED) || verdict == BackupChoice.Problem(BackupWords.NOT_A_BACKUP), "A file cut short: $verdict")
+
+    val other = File(home, "other.db").path
+    driver.open(other).let { it.execSQL("CREATE TABLE contacts (id INTEGER)"); it.close() }
+    assertEquals(BackupChoice.Problem(BackupWords.NOT_A_BACKUP), backups.prepare(other))
+    val pc = File(home, "pc.db").path
+    driver.open(pc).let { c -> listOf("captures", "items", "item_history").forEach { c.execSQL("CREATE TABLE $it (id INTEGER)") }; c.close() }
+    assertEquals(BackupChoice.Problem(BackupWords.FROM_THE_PC), backups.prepare(pc))
+    assertEquals("2", db.one("SELECT count(*) FROM items"), "Nothing changed")
+  }
+
+  @Test
+  fun preferences_that_never_leave_a_device_are_never_in_a_backup_nor_restored() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val backups = backups(db)
+    val file = backups.backUp()
+    assertEquals(listOf("pref:hourly_rate"), fileRows(file, "SELECT uid FROM preferences ORDER BY uid"))
+    // A file that has one anyway (made by hand, say) doesn't bring it in.
+    driver.open(file).let { c -> for (uid in BackupFormat.NEVER_KEPT_UIDS) c.execSQL("INSERT INTO preferences (value, uid, changed_at) VALUES ('made-up', '$uid', '')"); c.close() }
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+    assertEquals(listOf("pref:hourly_rate"), db.write { it.rows("SELECT uid FROM preferences ORDER BY uid").map { r -> r["uid"] as String } })
+  }
+
+  @Test
+  fun a_restore_keeps_this_phones_sync_identity_and_starts_a_new_epoch() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    SyncDbTesting.turnOn(db, "77d0e1aa", wall = clock.toEpochMilliseconds())
+    val backups = backups(db, syncOn = true)
+    val file = backups.backUp()
+    db.exec("INSERT INTO items (kind, title, done, canceled, uid) VALUES ('Task', 'Made up after', 0, 0, '7b000000-0000-4000-8000-000000000009')")
+    val epoch = db.one("SELECT epoch FROM sync_clock")
+    clock += 60.seconds
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+    assertEquals("77d0e1aa", db.one("SELECT device FROM sync_clock"), "Still this phone, so the pairing holds")
+    assertNotEquals(epoch, db.one("SELECT epoch FROM sync_clock"), "A new epoch, so the PC reads the feed again")
+    assertNull(db.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000001'"))
+    assertTrue(db.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000009'") != null, "What the backup doesn't hold is deleted everywhere")
+    assertEquals("0", db.one("SELECT count(*) FROM sync_rows WHERE uid = 'pref:teller_setup'"))
+  }
+
+  @Test
+  fun a_file_shaped_as_android_writes_one_restores_here() = runBlocking<Unit> {
+    // Android's DatabaseCopy: the same tables, Room's record, user_version, backup_info with made_by android, and no
+    // triggers. The other phone's database is the same shared WaypointDatabase.
+    val android = database("android")
+    android.seed()
+    android.exec("INSERT INTO reminder_cards (item_id, shown_at, startable, held) VALUES (2, '2026-12-08T09:00:00', 1, 0)")
+    val file = backups(android, madeBy = "android").backUp()
+    assertEquals(listOf("android"), fileRows(file, "SELECT value FROM backup_info WHERE key = 'made_by'"))
+    assertEquals(emptyList<String>(), fileRows(file, "SELECT name FROM sqlite_master WHERE type = 'trigger'"))
+    val expected = android.dump().filterNot { "pref:teller_setup" in it }
+
+    val iphone = database("iphone")
+    iphone.exec("INSERT INTO items (kind, title, done, canceled) VALUES ('Task', 'Only on the iPhone', 0, 0)")
+    val backups = backups(iphone)
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+    assertEquals(expected, iphone.dump())
+    assertEquals("2", iphone.one("SELECT item_id FROM reminder_cards"), "The phone-only tables come too")
+
+    // An older Android file with no backup_info, only Room's record, is still read as a phone backup.
+    driver.open(file).let { it.execSQL("DROP TABLE backup_info"); it.close() }
+    assertIs<BackupChoice.Ready>(backups.prepare(file).also { if (it is BackupChoice.Ready) backups.discard(it.chosen) })
+  }
+}

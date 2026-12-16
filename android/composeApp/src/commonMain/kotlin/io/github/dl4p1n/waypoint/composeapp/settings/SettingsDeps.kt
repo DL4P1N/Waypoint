@@ -36,7 +36,7 @@ class SyncAccess(
 
 /**
  * Everything the Settings page reads and changes: the [look] (background and accent), sync, the evening's work hours
- * and summaries (the shared [EveningStore], on the same database), and the app's [version]. [afterEveningChange] runs after work hours or a
+ * and summaries (the shared [EveningStore], on the same database), Backup ([backup], none where it can't be offered), and the app's [version]. [afterEveningChange] runs after work hours or a
  * summary switch change, so the notifications planned from them can be made again. [startPairing] opens Pair with
  * your PC the first time Settings shows (a test launch's screenshot).
  */
@@ -47,6 +47,7 @@ class SettingsDeps(
   val afterEveningChange: suspend () -> Unit = {},
   startPairing: Boolean = false,
   val look: LookChoice? = null,
+  val backup: BackupAccess? = null,
 ) {
   private var pairAskedFor = startPairing
 

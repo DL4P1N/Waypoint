@@ -74,6 +74,18 @@ class IosSync(
   /** sync/schema.json, the contract shared with the PC, as composeApp packs it (SyncSchemaFile). */
   private val schema: SyncSchema by lazy { SyncSchema.parse(SyncSchemaFile.SCHEMA_JSON) }
 
+  /** sync/schema.json, for a restore from a backup, which applies sync's restore rule as Android's does. */
+  fun schemaForRestore(): SyncSchema = schema
+
+  /**
+   * After a restore from a backup, as on Android: the pairing and this phone's sync id stay (neither is in a backup),
+   * and the PC's place in this phone's changes starts over, since the restore made a new epoch. Unpaired, or before
+   * the first unlock, there's nothing to reset.
+   */
+  fun afterRestore() {
+    if (identityFile.exists && ready()) identity.resetCursors()
+  }
+
   private val identity: SyncIdentityFile by lazy { SyncIdentityFile(identityFile, KeychainBox()) }
 
   /** Synced rows kept out of the database and out of backups: the PC's bank profiles, for Budget to read. */

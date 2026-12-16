@@ -33,6 +33,8 @@ fun MainViewController(): UIViewController {
   val launch = phone.launch
   var screen: UIViewController? = null
   val picker = DocumentStatementPicker { screen }
+  // Settings' Backup opens its pickers over this screen too.
+  phone.pickerHost = { screen }
   // The screens make room for the keyboard themselves (WindowInsets.safeDrawing includes it), so Compose isn't to
   // slide the whole view up as well.
   return ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) {

@@ -1,8 +1,14 @@
 # The phone's backup file
 
 Settings, Backup on the phone writes one file. "Back up now" saves it where you pick, with Android's own file
-picker. The daily copies are the same file, kept in the app's own storage. The app never sends a backup anywhere by
-itself.
+picker or the iPhone's document picker (Files). The daily copies are the same file, kept in the app's own storage. The
+app never sends a backup anywhere by itself.
+
+Android and the iPhone write and read the same file, so a backup made on one phone restores on the other. Both use the
+shared `WaypointDatabase`; the format's rules and words are shared code (`shared/.../backup/BackupFormat.kt`), Android
+reads and writes the file with its own SQLite (`DatabaseCopy`), and the iPhone with SQLite bundled with the app
+(`BackupSql`, `PhoneBackups`). The iPhone has no migrations, so it restores files at its own schema version only and
+says so for an older one; Android brings older files up to date.
 
 ## Why a copy of the database, not JSON
 
@@ -35,7 +41,7 @@ Triggers are not copied. The app puts its own sync triggers in place each time i
 |---|---|---|
 | `format` | `waypoint-backup` | Says the file is a Waypoint backup |
 | `format_version` | `1` | This document's version. Raise it only if a reader would misread the file without knowing |
-| `made_by` | `android` | Which app made it |
+| `made_by` | `android` | Which app made it: `android` or `ios` |
 | `app_version` | `1.0` | The app's version name |
 | `schema_version` | `2` | The same as `user_version` |
 | `made_at` | `2026-12-08T14:05:09.120Z` | When it was made, in UTC (ISO 8601) |
@@ -52,6 +58,14 @@ Every table listed in `Sync.TABLES` follows the sync rules in `CONTRIBUTING-andr
 - `tombstones(table_name, uid, deleted_at)` lists rows that were deleted, so an import can pass the deletes on.
 
 New tables added to the app later go into the file by themselves, since every table is copied.
+
+### What's never in the file
+
+- The sync pairing: the identity file and its key (Android's Keystore, the iPhone's Keychain) live outside the
+  database.
+- The PC's bank profiles (sync's private rows) and Android's calendar links, also kept outside it.
+- The preferences that never leave a device (`sync/schema.json` `never_keys`: `teller_setup`, `pay_proposal`,
+  `bank_profiles_copied`). A copy leaves those rows out, and a restore drops any a file has.
 
 ## Names
 
@@ -84,7 +98,10 @@ Uninstalling the app removes them, so "Back up now" is the way to keep one somew
    `Sync.LOCAL_ONLY`'s reminder cards and "after this"), as the PC puts its whole file back. Only Room's
    `room_master_table` stays as it is. The rows that went leave tombstones, as any delete does, so a later sync knows
    they're gone. If anything fails, nothing changes.
-6. The alarms are set again for the restored reminders.
+6. Sync's restore rule (docs/sync-design.md 2.9): the phone keeps its own sync id and pairing, takes a new epoch, and
+   every restored row is stamped fresh so it wins on every device; what was here but isn't in the backup is deleted
+   everywhere. The PC's place in the phone's changes starts over. No new pairing is needed.
+7. The alarms (Android) or notifications (iPhone) are set again for the restored reminders.
 
 Settings, such as the accent theme, are kept in Android's preferences and aren't in the file yet.
 

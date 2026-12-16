@@ -5,7 +5,6 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import androidx.sqlite.db.SupportSQLiteDatabase
-import io.github.dl4p1n.waypoint.data.Sync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import io.github.dl4p1n.waypoint.data.sync.withSyncSql
@@ -29,9 +28,9 @@ sealed interface BackupCheck {
  * firing, and it works on every Android version the app runs on (VACUUM INTO needs Android 11).
  */
 object DatabaseCopy {
-  const val FORMAT = "waypoint-backup"
-  const val FORMAT_VERSION = 1
-  const val INFO_TABLE = "backup_info"
+  const val FORMAT = BackupFormat.FORMAT
+  const val FORMAT_VERSION = BackupFormat.FORMAT_VERSION
+  const val INFO_TABLE = BackupFormat.INFO_TABLE
 
   /**
    * The tables a restore replaces, in order: the tombstones, then every table that syncs, then the ones kept on the
@@ -39,16 +38,7 @@ object DatabaseCopy {
    * own record of the schema stays as it is. This is every table the app has, as on the PC, where a restore puts the
    * whole file back.
    */
-  fun restoredTables(tables: Collection<String>): List<String> {
-    // Sync's bookkeeping goes first: with sync_clock empty, the sync triggers log nothing while the rows go back.
-    val bookkeeping = Sync.BOOKKEEPING.filter { it in tables }
-    val synced = Sync.TABLES.filter { it in tables }
-    val phoneOnly = tables.filter { it != TOMBSTONES && it != ROOM_MASTER && it !in Sync.TABLES && it !in Sync.BOOKKEEPING }.sorted()
-    return bookkeeping + listOfNotNull(TOMBSTONES.takeIf { it in tables }) + synced + phoneOnly
-  }
-
-  private const val TOMBSTONES = "tombstones"
-  private const val ROOM_MASTER = "room_master_table"
+  fun restoredTables(tables: Collection<String>): List<String> = BackupFormat.restoredTables(tables)
 
   /**
    * Writes a copy of [live] to [target]. It's written to a partial file first and renamed at the end, so a copy cut
@@ -70,6 +60,8 @@ object DatabaseCopy {
               eachRow(source.query("SELECT * FROM `$table`")) { copy.insertOrThrow("`$table`", null, it) }
             }
             for ((_, sql) in schema.filter { it.first == "index" }) copy.execSQL(sql)
+            // Preferences that never leave this device (sync's never_keys) stay out of the file.
+            if (schema.any { it.first == "table" && tableName(it.second) == "preferences" }) copy.execSQL(BackupFormat.DROP_NEVER_KEPT_SQL)
           })
           copy.execSQL("CREATE TABLE `$INFO_TABLE` (`key` TEXT PRIMARY KEY NOT NULL, `value` TEXT NOT NULL)")
           val info =
@@ -120,16 +112,11 @@ object DatabaseCopy {
     }
 
   /** The rules [check] applies, apart from reading the file. */
-  internal fun checkTables(tables: Set<String>, info: Map<String, String>, version: Int): BackupCheck {
-    // The PC's database has its captures table; the phone's never has.
-    if ("captures" in tables) return BackupCheck.Problem(BackupWords.FROM_THE_PC)
-    val ours = info["format"] == FORMAT || "room_master_table" in tables
-    if (!ours || "items" !in tables || "item_history" !in tables || version < 1) return BackupCheck.Problem(BackupWords.NOT_A_BACKUP)
-    val formatVersion = info["format_version"]?.toIntOrNull() ?: FORMAT_VERSION
-    if (version > WaypointDatabase.VERSION || formatVersion > FORMAT_VERSION) return BackupCheck.Problem(BackupWords.NEWER)
-    val madeAt = info["made_at"]?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    return BackupCheck.Ok(version, madeAt)
-  }
+  internal fun checkTables(tables: Set<String>, info: Map<String, String>, version: Int): BackupCheck =
+    when (val verdict = BackupFormat.checkTables(tables, info, version)) {
+      is BackupVerdict.Ok -> BackupCheck.Ok(verdict.schemaVersion, verdict.madeAt?.let { runCatching { Instant.parse(it) }.getOrNull() })
+      is BackupVerdict.Problem -> BackupCheck.Problem(verdict.message)
+    }
 
   /**
    * Replaces the data in [live] with the rows of [backup], which must already be at the app's own schema version, in
@@ -146,6 +133,8 @@ object DatabaseCopy {
         target.execSQL("DELETE FROM `$table`")
         if (table in backupTables) copyRows(backup, target, table)
       }
+      // Preferences that never leave a device (sync's never_keys) never come in with a backup.
+      if ("preferences" in backupTables) target.execSQL(BackupFormat.DROP_NEVER_KEPT_SQL)
       // docs/sync-design.md 2.9: what the backup holds wins on every device, and what it doesn't have is deleted.
       if (syncSchema != null) target.withSyncSql { SyncRestore.after(it, syncSchema, syncBefore, nowMs) }
     })
@@ -174,9 +163,7 @@ object DatabaseCopy {
       .use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
 
   /** The table's name from its CREATE TABLE line, as Room writes it: CREATE TABLE `items` (...) or CREATE TABLE IF NOT EXISTS `items`. */
-  internal fun tableName(createSql: String): String =
-    Regex("""CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`"\[]?([^`"\]\s(]+)""", RegexOption.IGNORE_CASE).find(createSql)?.groupValues?.get(1)
-      ?: error("Can't read a table name")
+  internal fun tableName(createSql: String): String = BackupFormat.tableName(createSql)
 
   private fun columns(db: SupportSQLiteDatabase, table: String): Set<String> =
     db.query("PRAGMA table_info(`$table`)").use { c -> buildSet { while (c.moveToNext()) add(c.getString(c.getColumnIndexOrThrow("name"))) } }

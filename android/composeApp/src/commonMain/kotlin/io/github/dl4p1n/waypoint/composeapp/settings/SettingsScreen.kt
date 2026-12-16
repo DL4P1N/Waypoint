@@ -67,10 +67,10 @@ object SettingsWords {
  * Settings on the iPhone: Android's sections that have a place here, in Android's order. Look (the background and
  * accent, as on Android), Work hours (the shared
  * EveningStore, used by bedtime and pay straight away), a link to Bedtime's own settings, the morning and Sunday
- * summaries (this phone's switches), Sync with your PC, and About. Android's card sound, Schedule, Feedback and Backup
- * and its calendar links aren't here: iOS plays notification sounds itself, calendars come from the PC
- * through sync, and the iPhone has neither This didn't help nor its own backups yet. Pair with your PC slides in over
- * the page and back out on ←.
+ * summaries (this phone's switches), Sync with your PC, Backup (Android's file, so a backup moves between the phones),
+ * and About. Android's card sound, Schedule, Feedback and its calendar links aren't here: iOS plays notification
+ * sounds itself, calendars come from the PC through sync, and the iPhone has no This didn't help. Pair with your PC
+ * slides in over the page and back out on ←.
  */
 @Composable
 fun SettingsScreen(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -> Unit) {
@@ -88,6 +88,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
   var pickingDate by remember { mutableStateOf(false) }
   var stopFor by remember { mutableStateOf<String?>(null) }
   var license by remember { mutableStateOf(false) }
+  val backup = remember(deps.backup) { deps.backup?.let(::BackupState) }
 
   Box(Modifier.fillMaxSize().background(WaypointTheme.colors.background)) {
     Column(Modifier.fillMaxSize()) {
@@ -99,6 +100,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
         BedtimeLink { openPage(Page.Bedtime) }
         SummariesSection(evening, deps.afterEveningChange)
         SyncSection(deps.sync, onPair = onPair, onAskStop = { stopFor = it })
+        if (backup != null) BackupSection(backup, deps.backup!!.backups)
         AboutSection(deps.version, onLicense = { license = true })
       }
     }
@@ -124,6 +126,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
       )
     }
     LicenseDialog(license, onClose = { license = false })
+    if (backup != null) RestoreDialog(backup)
   }
 }
 

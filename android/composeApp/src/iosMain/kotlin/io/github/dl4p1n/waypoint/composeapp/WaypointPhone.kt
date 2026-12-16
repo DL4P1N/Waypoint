@@ -5,6 +5,9 @@ import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeModel
 import io.github.dl4p1n.waypoint.composeapp.budget.BankProfilesSource
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
+import io.github.dl4p1n.waypoint.backup.PhoneBackups
+import io.github.dl4p1n.waypoint.backup.iosPhoneBackups
+import io.github.dl4p1n.waypoint.composeapp.settings.BackupAccess
 import io.github.dl4p1n.waypoint.composeapp.settings.SettingsDeps
 import io.github.dl4p1n.waypoint.composeapp.theme.LookChoice
 import io.github.dl4p1n.waypoint.look.Backgrounds
@@ -75,6 +78,7 @@ import platform.UIKit.UIApplicationDidReceiveMemoryWarningNotification
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIApplicationWillResignActiveNotification
 import platform.UIKit.UIApplicationWillTerminateNotification
+import platform.UIKit.UIViewController
 import platform.UserNotifications.UNNotification
 import platform.UserNotifications.UNNotificationDefaultActionIdentifier
 import platform.UserNotifications.UNNotificationDismissActionIdentifier
@@ -156,6 +160,22 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
    */
   val sync = IosSync(db, scope, afterSync = { requestRefill() }, pairingChanged = { scope.launch { scheduleBackgroundRefresh() } })
 
+  /** The screen the document pickers open over, set once it's made (MainViewController). */
+  var pickerHost: () -> UIViewController? = { null }
+
+  /**
+   * Back up now, Restore a backup and the daily copies, in Android's file, so a backup moves between the phones (see
+   * PhoneBackups). A restore keeps the pairing, as on Android: sync's cursors start over, and the notifications are
+   * set again from the restored rows. The pages read the database as it changes, so they show the restored rows.
+   */
+  val backups: PhoneBackups =
+    iosPhoneBackups(db, prefs, IosSync.appVersion(), syncSchema = { sync.schemaForRestore() }) {
+      runCatching { sync.afterRestore() }.onFailure { CrashLog.record("Resetting sync after a restore failed", it) }
+      requestRefill()
+    }
+
+  private val backupFiles = DocumentBackupFiles { pickerHost() }
+
   /** What the Settings page reads and changes: sync, with the camera for pairing, work hours and the summaries. */
   val settings =
     SettingsDeps(
@@ -165,6 +185,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       afterEveningChange = { requestRefill() },
       startPairing = launch.pair,
       look = LookChoice(prefs, shown = launch.background?.let(Backgrounds::find), synced = StoreSyncedPrefs { evening }, scope = scope),
+      backup = BackupAccess(backups, scope, export = backupFiles::export, pick = backupFiles::pick),
     )
 
   private val center = IosNotificationCenter()
@@ -193,6 +214,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     scope.launch {
       // A test launch's made-up rows go in first, so the first notifications are set from them.
       step("the test launch's rows") { seedTestLaunch() }
+      // The day's copy on the phone, as on Android, once a day while it's on. A demo launch keeps none.
+      if (!launch.demo) step("the daily backup") { backups.backUpIfDue() }
       // Syncs with the PC on launch, on coming back to the front, and after changes, once paired.
       if (launch.noSync) StartupSteps.step("sync left off (${LaunchOptions.NO_SYNC})") else step("sync") { sync.start() }
       bedtime.refresh()
