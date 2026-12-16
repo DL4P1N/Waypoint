@@ -235,6 +235,9 @@ suspend fun LaunchOptions.applyTo(db: WaypointDatabase) {
 /** Puts in the made-up work hours a test launch asked for: mornings three days a week, one evening shift, $18.00 an hour. */
 suspend fun LaunchOptions.applyWorkDemo(evening: EveningStore) {
   if (!workDemo) return
+  // The Bedtime launch before this one leaves clock-derived hours (11:59 AM) on every day in the shared database;
+  // round ones for the other days keep the Settings screenshot the same whatever time it was taken.
+  evening.setWeekly(Work.WEEK, LocalTime(11, 0), LocalTime(15, 0))
   evening.setWeekly(listOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY), LocalTime(9, 0), LocalTime(13, 0))
   evening.addShift(localNow().date.plus(2, DateTimeUnit.DAY), LocalTime(17, 0), LocalTime(21, 0))
   evening.setHourlyRate(1_800)
