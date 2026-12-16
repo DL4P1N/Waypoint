@@ -10,6 +10,14 @@ A personal daily assistant for Windows. It sits in the system tray, keeps everyt
 - **Home** first, in the pure-black look (see `docs/look.md`), with short calm animations that follow Windows' Animation effects
 - **Phone apps**: an Android app and an iPhone app, each with every page, that sync straight with the PC over your Wi-Fi, with no server or account
 
+Home, To do, the week view and Budget on the PC, with made-up data:
+
+| Home | To do |
+| --- | --- |
+| <img src="docs/images/pc-home.png" width="400" alt="Home on the PC"> | <img src="docs/images/pc-todo.png" width="400" alt="To do on the PC"> |
+| **Week view** | **Budget** |
+| <img src="docs/images/pc-week.png" width="400" alt="Week view on the PC"> | <img src="docs/images/pc-budget.png" width="400" alt="Budget on the PC"> |
+
 ## Contents
 
 - [Install](#install)
@@ -511,6 +519,12 @@ Both phone apps keep everything on the phone in a local SQLite database, with no
 - **Add and edit** with Task, Deadline, Reminder, Event and Exam, a repeat, "Remind me", and "keep reminding me until done".
 - **Item actions**: Done, Reschedule, Rename, Stop reminders, Copy and Delete, each with Undo.
 - **Reminders** are real notifications with Done and Not now. They're set with exact alarms when allowed, come back after a restart or a time zone change, and a missed one still goes out.
+
+Home, To do, Week and Budget, from the emulator with the debug build's made-up data:
+
+| Home | To do | Week | Budget |
+| --- | --- | --- | --- |
+| <img src="docs/images/android-home.png" width="200" alt="Home"> | <img src="docs/images/android-todo.png" width="200" alt="To do"> | <img src="docs/images/android-week.png" width="200" alt="Week"> | <img src="docs/images/android-budget.png" width="200" alt="Budget"> |
 
 Build it with Android Studio's JDK (the system Java may be too new):
 
