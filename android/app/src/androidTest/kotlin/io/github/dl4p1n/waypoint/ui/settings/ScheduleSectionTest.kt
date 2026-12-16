@@ -11,7 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -140,15 +143,18 @@ class ScheduleSectionTest {
         )
       }
     }
+    // The name field opens the keyboard, and imePadding then animates the form on the real clock, which the test
+    // clock doesn't wait for. Clicks by position can land on the old layout in a busy run, so these use the
+    // semantics click, and the results are waited for rather than read straight away.
     compose.onNodeWithTag(ScheduleFormTags.NAME).performTextInput("Soccer practice")
-    compose.onNodeWithTag(ScheduleFormTags.type(EventType.Event)).performClick()
-    compose.onNodeWithTag(ScheduleFormTags.SAVE).performScrollTo().performClick()
-    compose.onNodeWithTag(ScheduleFormTags.PROBLEM).performScrollTo().assertExists()
+    compose.onNodeWithTag(ScheduleFormTags.type(EventType.Event)).performSemanticsAction(SemanticsActions.OnClick)
+    compose.onNodeWithTag(ScheduleFormTags.SAVE).performSemanticsAction(SemanticsActions.OnClick)
+    compose.waitUntil(10_000) { compose.onAllNodesWithTag(ScheduleFormTags.PROBLEM).fetchSemanticsNodes().isNotEmpty() }
     assertNull(done)
 
-    compose.onNodeWithTag(ScheduleFormTags.day(DayOfWeek.TUESDAY)).performScrollTo().performClick()
-    compose.onNodeWithTag(ScheduleFormTags.SAVE).performScrollTo().performClick()
-    compose.waitForIdle()
+    compose.onNodeWithTag(ScheduleFormTags.day(DayOfWeek.TUESDAY)).performSemanticsAction(SemanticsActions.OnClick)
+    compose.onNodeWithTag(ScheduleFormTags.SAVE).performSemanticsAction(SemanticsActions.OnClick)
+    compose.waitUntil(10_000) { done != null }
     assertEquals("Saved. Waypoint uses it straight away.", done)
     assertEquals(EventType.Event, saved.last().type)
     assertEquals(setOf(DayOfWeek.TUESDAY), saved.last().days)
