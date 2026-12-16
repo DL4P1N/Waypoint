@@ -9,4 +9,25 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+    <!-- One per non-black background, for the starting window (SplashScreen.setSplashScreenTheme, Android 13+). -->
+    <style name="Theme.Waypoint.Graphite" parent="Theme.Waypoint">
+        <item name="android:windowBackground">@color/window_graphite</item>
+        <item name="android:colorBackground">@color/window_graphite</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Waypoint.Midnight" parent="Theme.Waypoint">
+        <item name="android:windowBackground">@color/window_midnight</item>
+        <item name="android:colorBackground">@color/window_midnight</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.Waypoint.Light" parent="Theme.Waypoint">
+        <item name="android:windowBackground">@color/window_light</item>
+        <item name="android:colorBackground">@color/window_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Theme.Waypoint.Sepia" parent="Theme.Waypoint">
+        <item name="android:windowBackground">@color/window_sepia</item>
+        <item name="android:colorBackground">@color/window_sepia</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>

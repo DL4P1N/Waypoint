@@ -12,4 +12,37 @@
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/window_background</item>
     </style>
+    <!-- One per non-black background, for the starting window (SplashScreen.setSplashScreenTheme, Android 13+). -->
+    <style name="Theme.Waypoint.Graphite" parent="Theme.Waypoint">
+        <item name="android:windowBackground">@color/window_graphite</item>
+        <item name="android:colorBackground">@color/window_graphite</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/window_graphite</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/window_graphite</item>
+    </style>
+    <style name="Theme.Waypoint.Midnight" parent="Theme.Waypoint">
+        <item name="android:windowBackground">@color/window_midnight</item>
+        <item name="android:colorBackground">@color/window_midnight</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/window_midnight</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/window_midnight</item>
+    </style>
+    <style name="Theme.Waypoint.Light" parent="Theme.Waypoint">
+        <item name="android:windowBackground">@color/window_light</item>
+        <item name="android:colorBackground">@color/window_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowSplashScreenBackground">@color/window_light</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/window_light</item>
+    </style>
+    <style name="Theme.Waypoint.Sepia" parent="Theme.Waypoint">
+        <item name="android:windowBackground">@color/window_sepia</item>
+        <item name="android:colorBackground">@color/window_sepia</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowSplashScreenBackground">@color/window_sepia</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/window_sepia</item>
+    </style>
 </resources>
