@@ -39,6 +39,7 @@ object SyncWords {
   const val UPDATE_PHONE = "Update Waypoint on this phone so they can sync again."
   const val NOT_A_CODE = "That isn't a Waypoint pairing code. On your PC, choose Pair a phone and scan the code it shows."
   const val RESTORED = "This phone was restored from a backup, so pair it with your PC again."
+  const val LOCAL_NETWORK_OFF = "Waypoint can't reach your PC. Turn on Local Network for Waypoint in iPhone Settings, then try again."
   const val NOT_NEAR = "Not near your PC. Changes wait here and sync when you're back on its Wi-Fi."
 
   fun synced(pc: String, at: LocalTime) = "Synced with $pc at ${time(at)}."
@@ -79,6 +80,8 @@ object SyncProblems {
       "malformed" -> SyncWords.NOT_A_CODE
       "restored" -> SyncWords.RESTORED
       "not_near" -> SyncWords.NOT_NEAR
+      // Only the iPhone says this (Local Network permission); Android never finds itself refused that way.
+      "local_network" -> SyncWords.LOCAL_NETWORK_OFF
       else -> SyncWords.UNREACHABLE
     }
 }

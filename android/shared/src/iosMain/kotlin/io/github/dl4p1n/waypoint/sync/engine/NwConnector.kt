@@ -4,6 +4,7 @@ import io.github.dl4p1n.waypoint.sync.Endpoint
 import io.github.dl4p1n.waypoint.sync.PairCrypto
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -32,9 +33,6 @@ import platform.Network.nw_connection_send
 import platform.Network.nw_connection_set_queue
 import platform.Network.nw_connection_set_state_changed_handler
 import platform.Network.nw_connection_start
-import platform.Network.nw_connection_state_cancelled
-import platform.Network.nw_connection_state_failed
-import platform.Network.nw_connection_state_ready
 import platform.Network.nw_connection_state_waiting
 import platform.Network.nw_connection_t
 import platform.Network.nw_endpoint_create_host
@@ -77,10 +75,17 @@ class NwConnector(private val connectMs: Long = 1_500, private val handshakeMs: 
           sec_protocol_options_set_verify_block(
             security,
             { _, trust, complete ->
-              val fingerprint = leafFingerprint(trust)
-              if (fingerprint != null) seen(fingerprint)
-              val pinned = fingerprint != null && pins.any { PairCrypto.same(it, fingerprint) }
-              if (!pinned) pinRefused.store(true)
+              // Nothing may escape into the C block: anything that goes wrong refuses the certificate.
+              val pinned =
+                try {
+                  val fingerprint = leafFingerprint(trust)
+                  val pinned = fingerprint != null && pins.any { PairCrypto.same(it, fingerprint) }
+                  if (!pinned) pinRefused.store(true)
+                  if (fingerprint != null) seen(fingerprint)
+                  pinned
+                } catch (_: Throwable) {
+                  false
+                }
               complete?.invoke(pinned)
             },
             queue,
@@ -88,19 +93,22 @@ class NwConnector(private val connectMs: Long = 1_500, private val handshakeMs: 
         },
         { tcp -> nw_tcp_options_set_connection_timeout(tcp, ((connectMs + 999) / 1000).toUInt()) },
       )
+    // Why it last said it was waiting: Local Network, when it never came up, says how to fix it.
+    val lastWait = AtomicReference<WaitWhy?>(null)
     val connection = nw_connection_create(nw_endpoint_create_host(endpoint.address, endpoint.port.toString()), parameters) ?: throw ConnectionError("No connection could be made")
     nw_connection_set_queue(connection, queue)
     try {
       withTimeout((connectMs + handshakeMs).milliseconds) {
         suspendCancellableCoroutine<Unit> { ready ->
-          nw_connection_set_state_changed_handler(connection) { state, _ ->
+          nw_connection_set_state_changed_handler(connection) { state, error ->
             if (!ready.isActive) return@nw_connection_set_state_changed_handler
-            when (state) {
-              nw_connection_state_ready -> ready.resume(Unit)
-              // Waiting means no route right now (off the network): as good as unreachable for a phone that moves on.
-              nw_connection_state_failed, nw_connection_state_waiting, nw_connection_state_cancelled ->
-                ready.resumeWithException(if (pinRefused.load()) PinMismatch() else ConnectionError("Couldn't connect"))
-              else -> Unit
+            val why = waitWhy(error)
+            if (state == nw_connection_state_waiting) lastWait.store(why)
+            // Waiting is often iOS asking about Local Network: it carries on by itself once allowed, so keep waiting.
+            when (ConnectWait.step(linkState(state), why, pinRefused.load())) {
+              ConnectStep.READY -> ready.resume(Unit)
+              ConnectStep.FAIL -> ready.resumeWithException(ConnectWait.failure(pinRefused.load(), lastWait.load(), "Couldn't connect"))
+              ConnectStep.WAIT -> Unit
             }
           }
           ready.invokeOnCancellation { nw_connection_cancel(connection) }
@@ -109,7 +117,7 @@ class NwConnector(private val connectMs: Long = 1_500, private val handshakeMs: 
       }
     } catch (e: TimeoutCancellationException) {
       nw_connection_cancel(connection)
-      throw if (pinRefused.load()) PinMismatch() else ConnectionError("Timed out connecting", e)
+      throw ConnectWait.failure(pinRefused.load(), lastWait.load(), "Timed out connecting")
     } catch (e: Throwable) {
       nw_connection_cancel(connection)
       throw e

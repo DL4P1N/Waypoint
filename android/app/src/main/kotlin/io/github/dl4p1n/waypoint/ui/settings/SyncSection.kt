@@ -96,7 +96,7 @@ fun SyncSectionContent(
         StatusLine(pairedLine(status, pc, zone))
         status.clockNote?.let { Note(SyncWords.clocksApart(pc, it), Modifier.testTag(SyncTags.CLOCK_NOTE)) }
         // Only when sync couldn't reach the PC, and never while unpaired.
-        if (status.problem == "not_near") NearbyNote(nearby, onAllowNearby, onOpenNearbySettings)
+        if (status.problem == "not_near" || status.problem == "local_network") NearbyNote(nearby, onAllowNearby, onOpenNearbySettings)
         SecondaryButton(SyncWords.stop(pc), onClick = { confirming = true }, modifier = Modifier.padding(top = 12.dp).testTag(SyncTags.STOP))
       }
     }
@@ -126,7 +126,8 @@ fun SyncSectionContent(
 
 /** The line for a paired phone: what went wrong last, or when it last synced. */
 fun pairedLine(status: SyncStatus, pc: String, zone: ZoneId): String {
-  status.problem?.let { return SyncProblems.words(it, pc) }
+  // Local Network is the iPhone's permission; Android's own (Nearby devices) is the note under Not near your PC.
+  status.problem?.let { return SyncProblems.words(if (it == "local_network") "not_near" else it, pc) }
   val at = status.syncedAt ?: return SyncWords.paired(pc)
   val time = LocalTime.ofInstant(Instant.ofEpochMilli(at), zone)
   return SyncWords.synced(pc, kotlinx.datetime.LocalTime(time.hour, time.minute))

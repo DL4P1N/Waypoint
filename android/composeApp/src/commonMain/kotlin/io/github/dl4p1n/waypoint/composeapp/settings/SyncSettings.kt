@@ -128,6 +128,8 @@ internal fun PairScreen(sync: SyncAccess, onClose: () -> Unit) {
   var scanning by remember { mutableStateOf(false) }
   var cameraNote by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(flow) {
+    // iOS asks about Local Network now, while the person reads the steps, not mid-pairing.
+    sync.askForLocalNetwork()
     flow.open()
     if (flow.step.value is PairStep.Start) flow.typeInstead()
   }

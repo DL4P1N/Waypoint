@@ -156,7 +156,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   /** What the Settings page reads and changes: sync, with the camera for pairing, work hours and the summaries. */
   val settings =
     SettingsDeps(
-      sync = SyncAccess(engine = { sync.engine }, pairFlow = { sync.pairFlow }, scope = scope, scanner = { onRead, onCannot, modifier -> QrScannerView(onRead, onCannot, modifier) }),
+      sync = SyncAccess(engine = { sync.engine }, pairFlow = { sync.pairFlow }, scope = scope, scanner = { onRead, onCannot, modifier -> QrScannerView(onRead, onCannot, modifier) }, askForLocalNetwork = sync::askForLocalNetwork),
       evening = evening,
       version = IosSync.appVersion(),
       afterEveningChange = { requestRefill() },

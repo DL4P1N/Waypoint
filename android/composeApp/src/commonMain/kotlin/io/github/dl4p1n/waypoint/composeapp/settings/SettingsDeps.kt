@@ -23,12 +23,14 @@ typealias QrScanner = @Composable (onRead: (String) -> Unit, onCannot: (ScanProb
  * What Settings needs from PC sync. The engine and the pairing steps are made the first time they're asked for, so a
  * launch that never opens Settings or syncs never reads the sync files. [scope] lasts as long as the app, so Sync now
  * and Stop syncing finish even if the page is left. [scanner] is the camera, or null where there's none to offer.
+ * [askForLocalNetwork] runs when Pair with your PC opens, so the iPhone asks about Local Network before any connection.
  */
 class SyncAccess(
   val engine: () -> SyncEngine,
   val pairFlow: () -> PairFlow,
   val scope: CoroutineScope,
   val scanner: QrScanner?,
+  val askForLocalNetwork: () -> Unit = {},
 )
 
 /**

@@ -59,7 +59,7 @@ class SyncEngineTest {
       connector = network.connector,
       finder = {
         finders.increment()
-        Finder { key, value, _ -> found["$key=$value"].orEmpty() }
+        Finder { key, value, _ -> if (network.localNetworkOff) throw LocalNetworkDenied() else found["$key=$value"].orEmpty() }
       },
       reach = { reach },
       now = { Instant.fromEpochMilliseconds(nowMs) },
@@ -166,6 +166,45 @@ class SyncEngineTest {
     val code = invite()
     listener.close()
     assertEquals(PairOutcome.Problem(SyncWords.UNREACHABLE), engine().pair(code))
+  }
+
+  @Test
+  fun local_network_off_says_how_to_turn_it_on_and_stops_trying() = runBlocking<Unit> {
+    val real = invite()
+    val code = PairInvite(1, real.group, real.device, real.name, real.fingerprint, real.key, real.id, listOf("192.0.2.30", listener.endpoint.address), real.port, real.expires)
+    network.localNetworkOff = true
+    assertEquals(PairOutcome.Problem(SyncWords.LOCAL_NETWORK_OFF), engine().pair(code))
+    // One refusal is enough: the other address and mDNS would only fail the same way.
+    assertEquals(1, network.opens)
+    assertEquals(0, finders.get())
+    assertEquals(PairState.UNPAIRED, engine().pairState())
+  }
+
+  @Test
+  fun a_typed_code_with_local_network_off_says_so() = runBlocking<Unit> {
+    network.localNetworkOff = true
+    assertEquals(PairOutcome.Problem(SyncWords.LOCAL_NETWORK_OFF), engine().pairTyped(TypedCode.parse("1WF2-TF2B-B9MQ-H1WP")!!))
+    assertEquals(0, network.opens)
+  }
+
+  @Test
+  fun a_paired_phone_with_local_network_off_says_so_not_just_not_near() = runBlocking<Unit> {
+    pair()
+    network.localNetworkOff = true
+    val status = engine().syncNow()
+    assertEquals(PairState.PAIRED, status.state)
+    assertEquals("local_network", status.problem)
+    assertEquals(SyncWords.LOCAL_NETWORK_OFF, SyncProblems.words("local_network", "Desk PC"))
+    // Allowed again: the next sync goes through and the problem clears.
+    network.localNetworkOff = false
+    assertNull(engine().syncNow().problem)
+  }
+
+  @Test
+  fun a_pairing_that_reached_no_pc_says_why() {
+    assertEquals(SyncWords.WRONG_PC, SyncEngine.pairProblem(wrongPin = true, localNetworkDenied = true))
+    assertEquals(SyncWords.LOCAL_NETWORK_OFF, SyncEngine.pairProblem(wrongPin = false, localNetworkDenied = true))
+    assertEquals(SyncWords.UNREACHABLE, SyncEngine.pairProblem(wrongPin = false, localNetworkDenied = false))
   }
 
   @Test
