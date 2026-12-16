@@ -169,7 +169,7 @@ class ScheduleRepositoryTest {
     assertEquals("Saved. Waypoint uses it straight away.", repo.saveEntry(draft).text)
     assertEquals("Give it a name, like CS 101 or Soccer practice.", repo.saveEntry(draft.copy(name = "")).text)
     val (id, entry) = repo.observeEntries().first().single()
-    assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), entry.days)
+    assertEquals(setOf("MONDAY", "WEDNESDAY"), entry.days.map { it.name }.toSet())
     assertEquals(20, entry.travelMinutes)
 
     repo.saveEntry(draft.copy(place = "ABC 200"), id)
