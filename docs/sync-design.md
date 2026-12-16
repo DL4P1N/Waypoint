@@ -1,7 +1,8 @@
 # Sync between the PC and the phone
 
-Status: design only, nothing built yet. Written 2026-12-08 against `main` at 0ae73d2 and the Android foundation
-merged after it (`android/CONTRIBUTING-android.md`, `data/Sync.kt`).
+Status: built. The PC, the Android app and the iPhone app all sync this way. Written 2026-12-08 as a design, against
+`main` at 0ae73d2 and the Android foundation merged after it (`android/CONTRIBUTING-android.md`, `data/Sync.kt`). The
+phones' sync engine lives in the shared module (`android/shared/.../sync/`), and both phones use it.
 
 ## Decisions at a glance
 
@@ -13,7 +14,7 @@ merged after it (`android/CONTRIBUTING-android.md`, `data/Sync.kt`).
 - **Crypto:** TLS 1.2 or 1.3 with the PC's self-signed certificate pinned by the SHA-256 fingerprint in the QR code.
   The QR also carries a one-time pairing key that the phone proves it holds (HMAC-SHA256). Pairing gives the phone its
   own device key, which it uses to log in afterwards. Only platform crypto on both sides.
-- **Discovery:** mDNS (`_waypoint-sync._tcp`, Windows `DnsServiceRegister`, Android `NsdManager`), with the last
+- **Discovery:** mDNS (`_waypoint-sync._tcp`, Windows `DnsServiceRegister`, Android `NsdManager`, iPhone Bonjour), with the last
   address that worked and the QR's addresses as fallbacks.
 - **Changes:** every synced row has a `uid`. Each device keeps a change log in the database, filled by triggers, with
   a local sequence number for cursors and a hybrid logical clock (HLC) stamp for conflicts.

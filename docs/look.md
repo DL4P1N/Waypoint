@@ -27,7 +27,7 @@ Money's green (`MoneyMark`) is still used for Budget's own bars. Yellow is no lo
 
 ## Marked rows
 
-Only three kinds of row are marked. Each gets a 3 px bar on its left and a SemiBold title:
+Only two kinds of row are marked. Each gets a 3 px bar on its left and a SemiBold title:
 
 - **Red bar:** work due today, and anything still open past its date.
 - **White bar:** an exam in the next three days.
@@ -75,6 +75,13 @@ The PC keeps its side list: Home, To do, Notes, Budget, History and Settings, th
 phones' drawings: 1.5 px strokes with square ends on a 24 px square, `Icon*` in App.xaml) in the text colour. The
 picked page is white and SemiBold on a Surface fill, with a 3 px accent bar that slides from page to page. Budget gets
 a small round red (`Urgent`) dot just after its name while a payment waits for an answer.
+
+## Phones
+
+Both phones wear the same look. Instead of a side list they have a bottom bar with Home, To do, Week, Budget and More,
+using the same line icons. The page showing is white and raised a little, with a short line under it. More lifts a
+sheet with Waiting on, Bedtime, Lists, Notes, History, Settings and Find. Budget's red dot works as on the PC. Android
+reads its colours from `ui/theme/WaypointColors.kt`, and the iPhone from its `theme/` in `android/composeApp`.
 
 ## Type
 
