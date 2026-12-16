@@ -24,7 +24,7 @@ public sealed record ThemePalette(string Name, string Accent, string Urgent, str
     public const string Rule = "#2A2A2A";
 
     /// <summary>The 1 px frame of a box to type in, a step lighter than a rule so it reads as a place to type.</summary>
-    public const string InputBorder = "#444444";
+    public const string InputBorder = "#7A7A7A";
 
     public const string PrimaryText = "#FFFFFF";
 

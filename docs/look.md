@@ -13,7 +13,7 @@ colours, so a change here reaches every page.
 | Surface | `#121212` | Panels: groups of rows, fields, menus, tooltips, cards, figures, the picked row |
 | SurfaceHover | `#1E1E1E` | A row, choice or menu line under the mouse |
 | Rule | `#2A2A2A` | Panel borders, dividers between rows, empty tracks (1 px) |
-| InputBorder | `#444444` | The frame of a box to type in (1 px) |
+| InputBorder | `#7A7A7A` | The frame of a box to type in (1 px); 4.9:1 on black, past the 3:1 WCAG asks of a control edge |
 | PrimaryText | `#FFFFFF` | Main text, figures, button outlines, the focus outline |
 | SecondaryText | `#B8B8B8` | Labels, sub-lines, group headings |
 | QuietText | `#9A9A9A` | The least important words: hints, empty lists, done rows |

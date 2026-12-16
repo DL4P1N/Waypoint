@@ -11,7 +11,7 @@
         <SolidColorBrush x:Key="Surface" Color="#121212" />
         <SolidColorBrush x:Key="SurfaceHover" Color="#1E1E1E" />
         <SolidColorBrush x:Key="Rule" Color="#2A2A2A" />
-        <SolidColorBrush x:Key="InputBorder" Color="#444444" />
+        <SolidColorBrush x:Key="InputBorder" Color="#7A7A7A" />
         <SolidColorBrush x:Key="PrimaryText" Color="#FFFFFF" />
         <SolidColorBrush x:Key="QuietText" Color="#9A9A9A" />
         <SolidColorBrush x:Key="FocusOutline" Color="#FFFFFF" />
