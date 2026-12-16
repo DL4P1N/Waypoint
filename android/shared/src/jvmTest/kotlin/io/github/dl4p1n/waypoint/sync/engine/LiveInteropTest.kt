@@ -179,6 +179,9 @@ class LiveInteropTest {
     assertTrue(phone.titles().containsAll(listOf("Made up PC errand", "Made up PC library book")), "Phone has ${phone.titles()}")
     val phonePrefs = phone.prefs()
     assertEquals("11.25", phonePrefs["hourly_rate"])
+    // The look picked on the PC, under its own keys.
+    assertEquals("sepia", phonePrefs["theme_background"])
+    assertEquals("amber", phonePrefs["theme"])
     for (key in NEVER_KEYS) assertEquals("made-up-phone-$key", phonePrefs[key], "The PC's $key reached the phone")
     assertFalse(phonePrefs.values.any { it.startsWith("made-up-pc-") }, "A PC-only value reached the phone: $phonePrefs")
 
@@ -194,6 +197,8 @@ class LiveInteropTest {
     // A local edit, a new PC row and a never_key change, then a plain sync.
     phone.db.exec("UPDATE items SET title = 'Made up phone errand, edited' WHERE uid = ?", PHONE_ITEM)
     phone.db.exec("UPDATE preferences SET value = 'made-up-phone-teller_setup-changed' WHERE uid = 'pref:teller_setup'")
+    // An accent picked on the phone, newer than the PC's.
+    phone.db.exec("UPDATE preferences SET value = 'teal' WHERE uid = 'pref:theme'")
     assertEquals(true, pc.ask("item Made up PC late errand")["ok"]?.jsonPrimitive?.content?.toBoolean())
     val synced = phone.engine.syncNow()
     assertNull(synced.problem, "The second sync said ${synced.problem}")
@@ -201,6 +206,8 @@ class LiveInteropTest {
     assertTrue("Made up phone errand, edited" in dump.titles, "PC has ${dump.titles}")
     assertFalse("Made up phone errand" in dump.titles, "The edit made a second row on the PC: ${dump.titles}")
     assertEquals("made-up-pc-teller_setup", dump.prefs["teller_setup"])
+    assertEquals("teal", dump.prefs["theme"], "The phone's accent didn't reach the PC")
+    assertEquals("sepia", dump.prefs["theme_background"])
     assertTrue("Made up PC late errand" in phone.titles(), "Phone has ${phone.titles()}")
 
     // A second phone pairs with the typed code, and gets the first phone's edit through the PC.
@@ -214,6 +221,7 @@ class LiveInteropTest {
     assertTrue("Made up phone errand, edited" in relayed && "Made up PC late errand" in relayed, "Second phone has $relayed")
     val secondPrefs = second.prefs()
     assertEquals("36", secondPrefs["wait_hours"])
+    assertEquals("teal", secondPrefs["theme"])
     for (key in NEVER_KEYS) assertNull(secondPrefs[key], "$key reached the second phone")
   }
 

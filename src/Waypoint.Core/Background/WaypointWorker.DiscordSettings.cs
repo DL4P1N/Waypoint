@@ -44,7 +44,7 @@ public sealed partial class WaypointWorker
         {
             new("Work hours", Shorten(work, 1024), false),
             new("Bedtime", Shorten(DiscordText.Escape(tonight.Length > 0 ? $"{sleep}\n{tonight}" : sleep), 1024), false),
-            new("Theme", $"{_database.GetTheme().Name} on {_database.GetBackground().Label}. Change it on the PC, since it's kept there.", false),
+            new("Theme", $"{_database.GetTheme().Name} on {_database.GetBackground().Label}. Change it in Settings, Look on the PC or a phone.", false),
         };
 
         // Only how each connection is doing. Tokens, links, and sign-ins are never shown, and neither is an error's

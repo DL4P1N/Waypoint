@@ -397,6 +397,98 @@
         }
       },
       "why": "The PC keys a preference by name and the phone by its uid, pref:<key>. bedtime_choices is the PC's BedtimeChoices JSON as text, the same on both. A commute of 0 is I work from home."
+    },
+    {
+      "name": "the look, picked on any device",
+      "records": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796781780000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796781780000-0000-77d0e1aa",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:theme_background",
+          "born": "1796781840000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796781840000-0000-3f2a9c1b",
+              "v": {
+                "value": "sepia"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "key": "theme",
+              "value": "teal"
+            },
+            {
+              "key": "theme_background",
+              "value": "sepia"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:theme": {
+            "born": "1796781780000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          },
+          "preferences/pref:theme_background": {
+            "born": "1796781840000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "id": 1,
+              "value": "teal",
+              "uid": "pref:theme",
+              "changed_at": "2026-12-09T02:03:00.000Z"
+            },
+            {
+              "id": 2,
+              "value": "sepia",
+              "uid": "pref:theme_background",
+              "changed_at": "2026-12-09T02:04:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:theme": {
+            "born": "1796781780000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          },
+          "preferences/pref:theme_background": {
+            "born": "1796781840000-0000-3f2a9c1b",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "theme is the accent and theme_background the background, under the PC's own keys and names, so a pick on the phone and one on the PC are the same record."
     }
   ]
 }
