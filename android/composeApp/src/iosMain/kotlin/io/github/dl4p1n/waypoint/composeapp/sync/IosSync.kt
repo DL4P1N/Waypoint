@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp.sync
 
+import io.github.dl4p1n.waypoint.composeapp.CrashLog
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import io.github.dl4p1n.waypoint.sync.engine.BonjourFinder
@@ -17,6 +18,7 @@ import io.github.dl4p1n.waypoint.sync.engine.SyncIdentityFile
 import io.github.dl4p1n.waypoint.sync.engine.fileTextStorage
 import io.github.dl4p1n.waypoint.sync.engine.iosSyncFolder
 import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -128,6 +130,20 @@ class IosSync(
       true
     }
 
+  /**
+   * [syncIfPaired] with iOS's extra seconds should the app go to the back meanwhile. A sync that fails is written down
+   * ([CrashLog]) and tried again at the next chance; it never ends the app. Returns whether it was paired.
+   */
+  private suspend fun syncInForeground(): Boolean =
+    try {
+      withBackgroundTime { syncIfPaired() }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      CrashLog.record("Sync failed", e)
+      false
+    }
+
   /** The newest change here that the last sync could have sent ([RoomSyncStore.localChangeSeq]). */
   @Volatile private var sentThrough = 0L
 
@@ -145,24 +161,30 @@ class IosSync(
     if (watching) return
     watching = true
     // Paired: the background refresh is asked for sooner from now on.
-    scope.launch { if (withBackgroundTime { syncIfPaired() }) pairingChanged() }
+    scope.launch { if (syncInForeground()) pairingChanged() }
     val center = NSNotificationCenter.defaultCenter
     observers +=
       center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, NSOperationQueue.mainQueue) { _ ->
-        scope.launch { withBackgroundTime { syncIfPaired() } }
+        scope.launch { syncInForeground() }
       }
     observers +=
       center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ ->
         if (soon?.isActive == true) {
           soon?.cancel()
-          scope.launch { withBackgroundTime { syncIfPaired() } }
+          scope.launch { syncInForeground() }
         }
       }
     // The triggers write sync_rows for every change to synced data, so that's the one table to watch.
     scope.launch {
       db.invalidationTracker.createFlow("sync_rows", emitInitialState = false).collect {
-        if (ready() && engine.status.value.state == PairState.PAIRED) {
-          if (!engine.quiet()) syncSoon() else recheckAfterQuiet()
+        try {
+          if (ready() && engine.status.value.state == PairState.PAIRED) {
+            if (!engine.quiet()) syncSoon() else recheckAfterQuiet()
+          }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Throwable) {
+          CrashLog.record("Sync couldn't look at a change", e)
         }
       }
     }
@@ -192,7 +214,7 @@ class IosSync(
     soon =
       scope.launch {
         delay(SOON_MS)
-        withBackgroundTime { syncIfPaired() }
+        syncInForeground()
       }
   }
 

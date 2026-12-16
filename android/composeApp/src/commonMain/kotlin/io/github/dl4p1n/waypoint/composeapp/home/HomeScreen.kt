@@ -249,7 +249,7 @@ private fun whenText(item: ItemEntity, today: LocalDate?): String? {
 @Composable
 private fun RowScope.HeadingLink(page: String, onClick: () -> Unit) {
   Box(
-    Modifier.heightIn(min = 44.dp).focusOutline().clickable(onClickLabel = "Open $page", onClick = onClick).padding(start = 12.dp),
+    Modifier.heightIn(min = 44.dp).focusOutline().clickable(onClickLabel = "Open $page", role = Role.Button, onClick = onClick).padding(start = 12.dp),
     contentAlignment = Alignment.CenterEnd,
   ) {
     Words("$page ›", WaypointTheme.type.labelMedium.copy(textDecoration = TextDecoration.Underline), color = WaypointTheme.colors.secondaryText, maxLines = 1)
@@ -269,7 +269,8 @@ private fun UpNextRow(item: ItemEntity, today: LocalDate?, last: Boolean, onTogg
         .focusOutline()
         .toggleable(value = item.done, enabled = canTick, role = Role.Checkbox, onValueChange = { onToggle() })
         .semantics {
-          contentDescription = item.title
+          // The whole row, and what its bar means ("Overdue", "Due today"), since the bar is only seen.
+          contentDescription = TodoRows.spokenName(item.title, detailLine(item), whenText(item, today), today?.let { TodoRows.mark(item, it) })
           stateDescription = if (item.done) "Done" else "Not done"
         },
       contentAlignment = Alignment.Center,

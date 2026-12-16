@@ -78,6 +78,7 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.ui.todo.UiMessage
 import io.github.dl4p1n.waypoint.ui.todo.showWaitingOn
 import io.github.dl4p1n.waypoint.ui.week.rememberNextCommitmentFigure
+import java.time.LocalDateTime
 import kotlinx.datetime.toJavaLocalTime
 import kotlinx.datetime.toKotlinLocalDate
 
@@ -113,7 +114,8 @@ fun HomeScreen() {
   HomeContent(
     state,
     nav,
-    nextFigure = next,
+    nextFigure = next?.figure,
+    nextAt = next?.at,
     onFinish = home::finish,
     onUndo = home::undo,
     onCloseBar = home::closeBar,
@@ -131,6 +133,7 @@ fun HomeContent(
   state: HomeUi,
   nav: AppNav?,
   nextFigure: Figure? = null,
+  nextAt: LocalDateTime? = null,
   onFinish: (Item) -> Unit = {},
   onUndo: (UiMessage) -> Unit = {},
   onCloseBar: () -> Unit = {},
@@ -148,7 +151,7 @@ fun HomeContent(
       if (!state.loaded) return@LazyColumn
       item(key = "greeting") {
         PageHeader(state.greeting, sub = state.subLine, titleModifier = Modifier.testTag(PageTags.TITLE))
-        Figures(figures(state, nextFigure), Modifier.padding(top = 14.dp))
+        Figures(figures(state, nextFigure, nextAt), Modifier.padding(top = 14.dp))
       }
       upNext(state, nav, onFinish)
       money(state, nav)
@@ -169,11 +172,14 @@ fun HomeContent(
   }
 }
 
-/** Left today, what's next (the calendar's next commitment, or the next timed thing today) and what's left this week. */
-private fun figures(state: HomeUi, next: Figure?): List<Figure> =
+/**
+ * Left today, what's next (the calendar's next commitment or the next timed thing today, whichever is sooner) and
+ * what's left this week. A commitment figure with no [nextAt] (a test) still wins.
+ */
+private fun figures(state: HomeUi, next: Figure?, nextAt: LocalDateTime?): List<Figure> =
   listOfNotNull(
     Figure(state.leftToday.toString(), HomeSummary.LEFT_TODAY, tag = HomeTags.LEFT_TODAY),
-    next?.copy(tag = HomeTags.NEXT)
+    next?.takeIf { nextAt == null || HomeSummary.commitmentIsSooner(nextAt, state.nextTimed) }?.copy(tag = HomeTags.NEXT)
       ?: state.nextTimed?.let { item ->
         val (number, unit) = HomeSummary.figureTime(item.dueTime!!)
         Figure(number, "next: ${item.title}", unit = unit, tag = HomeTags.NEXT)

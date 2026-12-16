@@ -15,6 +15,8 @@ import java.time.LocalTime
 import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinLocalDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -95,6 +97,18 @@ class HomeSummaryTest {
     assertEquals(group, HomeSummary.nextTimed(listOf(lab, group, midterm), now))
     assertEquals(lab, HomeSummary.nextTimed(listOf(lab, group), today.atTime(15, 0)))
     assertNull(HomeSummary.nextTimed(listOf(midterm), now))
+  }
+
+  @Test
+  fun next_is_whichever_is_sooner_the_commitment_or_the_timed_thing() {
+    val timed = HomeSummary.nextTimed(listOf(lab, group, midterm), now)!!
+    val timedAt = timed.dueDate!!.atTime(timed.dueTime!!)
+    assertTrue(HomeSummary.commitmentIsSooner(timedAt.minusMinutes(30), timed))
+    assertFalse(HomeSummary.commitmentIsSooner(timedAt.plusMinutes(30), timed))
+    assertFalse(HomeSummary.commitmentIsSooner(today.plusDays(1).atTime(9, 0), timed))
+    assertTrue(HomeSummary.commitmentIsSooner(timedAt, timed))
+    assertTrue(HomeSummary.commitmentIsSooner(today.plusDays(1).atTime(9, 0), null))
+    assertFalse(HomeSummary.commitmentIsSooner(null, timed))
   }
 
   @Test

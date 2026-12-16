@@ -175,4 +175,29 @@ object TodoRows {
    * than closed by mistake.
    */
   fun canFinishHere(item: ItemEntity): Boolean = item.done || !item.dose
+
+  /**
+   * What a row's bar means, said instead of shown: "Overdue", "Due today" or "Exam in the next 3 days" (the Android
+   * app's ItemMarks words). Null for a mark with no bar.
+   */
+  fun markMeaning(mark: TodoMark): String? =
+    when (mark) {
+      TodoMark.Overdue -> "Overdue"
+      TodoMark.Urgent -> "Due today"
+      TodoMark.Soon -> "Exam in the next 3 days"
+      else -> null
+    }
+
+  /**
+   * What VoiceOver says for a row, as one: its [title], its [detail] line (its dots read as commas), [whenText], and
+   * what its bar means ([mark], when it has one). "Essay, Deadline, Mon, Dec 7, Overdue".
+   */
+  fun spokenName(title: String, detail: String?, whenText: String?, mark: TodoMark?): String =
+    listOfNotNull(
+        title,
+        detail?.replace("  ·  ", ", ")?.ifBlank { null },
+        whenText?.ifBlank { null },
+        mark?.let(::markMeaning),
+      )
+      .joinToString(", ")
 }

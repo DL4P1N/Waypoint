@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -42,6 +43,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.blockTaps
+import io.github.dl4p1n.waypoint.composeapp.ui.scrimCloses
 import io.github.dl4p1n.waypoint.composeapp.ui.FlatButton
 import io.github.dl4p1n.waypoint.composeapp.ui.Input
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
@@ -60,7 +63,7 @@ import io.github.dl4p1n.waypoint.notes.PlaceChoice
 
 /** Keeps a tap on a sheet from reaching the scrim behind it, which closes the sheet. */
 @Composable
-internal fun Modifier.swallowTaps(): Modifier = clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+internal fun Modifier.swallowTaps(): Modifier = blockTaps()
 
 /** One line of a menu: its words and what it does. */
 internal class MenuChoice(val text: String, val onClick: () -> Unit)
@@ -69,9 +72,9 @@ internal class MenuChoice(val text: String, val onClick: () -> Unit)
 @Composable
 internal fun MenuSheet(heading: String, choices: List<MenuChoice>, onClose: () -> Unit) {
   val colors = WaypointTheme.colors
-  Box(Modifier.fillMaxSize().background(colors.scrim).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
+  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.BottomCenter) {
     Column(Modifier.fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(vertical = 8.dp)) {
-      Words(heading, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp), color = colors.secondaryText)
+      Words(heading, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp).semantics { heading() }, color = colors.secondaryText)
       choices.forEach { MenuLine(it.text, it.onClick) }
       MenuLine("Cancel", onClose)
       Spacer(Modifier.height(8.dp))
@@ -83,12 +86,12 @@ internal fun MenuSheet(heading: String, choices: List<MenuChoice>, onClose: () -
 @Composable
 private fun FormSheet(heading: String, onClose: () -> Unit, content: @Composable () -> Unit) {
   val colors = WaypointTheme.colors
-  Box(Modifier.fillMaxSize().background(colors.scrim).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.Center) {
     Column(
       Modifier.padding(horizontal = 24.dp).fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(20.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      Words(heading, WaypointTheme.type.headline)
+      Words(heading, WaypointTheme.type.headline, Modifier.semantics { heading() })
       content()
     }
   }

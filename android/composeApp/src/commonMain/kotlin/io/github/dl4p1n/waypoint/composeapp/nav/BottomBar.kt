@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,7 +68,8 @@ private fun RowScope.BarItem(tab: Tab, active: Boolean, alert: Boolean, onClick:
       .heightIn(min = 54.dp)
       .focusOutline()
       .selectable(selected = active, role = Role.Tab, onClick = onClick)
-      .semantics { contentDescription = if (alert) "${tab.label}, needs an answer" else tab.label },
+      // The red dot is said, not only shown.
+      .semantics { contentDescription = if (alert) "${tab.label}, a payment to sort out" else tab.label },
     contentAlignment = Alignment.Center,
   ) {
     Column(
@@ -79,7 +81,8 @@ private fun RowScope.BarItem(tab: Tab, active: Boolean, alert: Boolean, onClick:
         NavIcon(tab.icon, ink)
         if (alert) Box(Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-1).dp).size(8.dp).clip(CircleShape).background(colors.urgent))
       }
-      Words(tab.label, label, color = ink, maxLines = 1)
+      // Two lines at most, so a large text size wraps the label instead of cutting it off.
+      Words(tab.label, label, color = ink, align = TextAlign.Center, maxLines = 2)
     }
     // The line under the page showing grows from the middle.
     Box(

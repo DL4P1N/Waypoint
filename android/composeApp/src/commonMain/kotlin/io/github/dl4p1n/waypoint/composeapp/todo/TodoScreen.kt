@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
@@ -44,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.localNow
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointColors
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.blockTaps
+import io.github.dl4p1n.waypoint.composeapp.ui.scrimCloses
 import io.github.dl4p1n.waypoint.composeapp.ui.BarNote
 import io.github.dl4p1n.waypoint.composeapp.ui.CaptureBar
 import io.github.dl4p1n.waypoint.composeapp.ui.DoneBox
@@ -296,13 +299,17 @@ private fun ItemRow(
   val colors = WaypointTheme.colors
   val canTick = TodoRows.canFinishHere(item)
   val mark = markColor(item, today, colors)
+  // As on Android, the wait comes after the rest: "Waiting on Prof. Quill until Thu, Nov 12".
+  val detail = listOfNotNull(detailLine(item).ifEmpty { null }, WaitingOn.detail(wait)).joinToString("  ·  ")
+  // The box says the whole row, the bar's meaning too ("Overdue", "Due today"), since the bar is only seen.
+  val spoken = TodoRows.spokenName(item.title, detail, whenText(item, overdue), today?.let { TodoRows.mark(item, it) })
   PanelRow(last = last, modifier = modifier, mark = mark, padding = PaddingValues(start = 4.dp, end = 0.dp)) {
     Box(
       Modifier.size(44.dp)
         .focusOutline()
         .toggleable(value = item.done, enabled = canTick, role = Role.Checkbox, onValueChange = { onToggle(item) })
         .semantics {
-          contentDescription = item.title
+          contentDescription = spoken
           stateDescription = if (item.done) "Done" else "Not done"
         },
       contentAlignment = Alignment.Center,
@@ -311,8 +318,7 @@ private fun ItemRow(
     }
     TitleAndDetail(
       item.title,
-      // As on Android, the wait comes after the rest: "Waiting on Prof. Quill until Thu, Nov 12".
-      listOfNotNull(detailLine(item).ifEmpty { null }, WaitingOn.detail(wait)).joinToString("  ·  "),
+      detail,
       Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp),
       titleStyle = WaypointTheme.type.bodyLarge.copy(fontWeight = if (mark != null) FontWeight.SemiBold else FontWeight.Normal),
       titleColor = if (item.done) colors.finished else colors.text,
@@ -336,9 +342,9 @@ private fun RowMenu(
   onClose: () -> Unit,
 ) {
   val colors = WaypointTheme.colors
-  Box(Modifier.fillMaxSize().background(colors.scrim).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
+  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.BottomCenter) {
     Column(Modifier.fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(vertical = 8.dp)) {
-      Words(item.title, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp), color = colors.secondaryText)
+      Words(item.title, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp).semantics { heading() }, color = colors.secondaryText)
       MenuLine("Rename", onRename)
       waits?.invoke(onClose)
       Rule(Modifier.padding(vertical = 4.dp))
@@ -356,12 +362,12 @@ private fun RenameSheet(item: ItemEntity, onSave: (String) -> Unit, onClose: () 
   var field by remember(item.id) { mutableStateOf(TextFieldValue(item.title, TextRange(item.title.length))) }
   val focus = remember { FocusRequester() }
   LaunchedEffect(item.id) { focus.requestFocus() }
-  Box(Modifier.fillMaxSize().background(colors.scrim).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.Center) {
     Column(
       Modifier.padding(horizontal = 24.dp).fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(20.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      Words("Rename", WaypointTheme.type.headline)
+      Words("Rename", WaypointTheme.type.headline, Modifier.semantics { heading() })
       Input(field, { field = it }, Modifier.fillMaxWidth().focusRequester(focus), description = "Title", onAction = { onSave(field.text) })
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         FlatButton("Cancel", onClose)
@@ -400,4 +406,4 @@ private fun WaitLines(
 
 /** Keeps a tap on a sheet from reaching the scrim behind it, which closes the sheet. */
 @Composable
-private fun Modifier.swallowTaps(): Modifier = clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+private fun Modifier.swallowTaps(): Modifier = blockTaps()
