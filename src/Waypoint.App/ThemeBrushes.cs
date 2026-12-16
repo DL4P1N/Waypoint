@@ -5,8 +5,8 @@ using Waypoint.Core.Theme;
 namespace Waypoint.App;
 
 /// <summary>
-/// Swaps the color resources a theme changes. Anything using them as a DynamicResource follows along. The solid
-/// background, surfaces and rules are the same in every theme, so they stay as App.xaml sets them.
+/// Swaps every color resource for the picked background and accent. Anything using them as a DynamicResource follows
+/// along at once, and rows built in code pick them up on the refresh that follows.
 /// </summary>
 internal static class ThemeBrushes
 {
@@ -15,14 +15,25 @@ internal static class ThemeBrushes
 
     public static void Apply(ResourceDictionary resources, ThemePalette palette)
     {
+        resources["WindowBackground"] = Brush(palette.Background);
+        resources["Surface"] = Brush(palette.Surface);
+        resources["SurfaceHover"] = Brush(palette.SurfaceHover);
+        resources["Rule"] = Brush(palette.Rule);
+        resources["InputBorder"] = Brush(palette.InputBorder);
+        resources["PrimaryText"] = Brush(palette.PrimaryText);
+        resources["QuietText"] = Brush(palette.QuietText);
+        resources["FocusOutline"] = Brush(palette.FocusOutline);
+        resources["OnAccent"] = Brush(palette.OnAccent);
+        resources["ScrollThumb"] = Brush(palette.ScrollThumb);
+        resources["ScrollThumbHover"] = Brush(palette.ScrollThumbHover);
         resources["Accent"] = Brush(palette.Accent);
         resources["Urgent"] = Brush(palette.Urgent);
         resources["Soon"] = Brush(palette.Soon);
         resources["MoneyMark"] = Brush(palette.Money);
         resources["QuietMark"] = Brush(palette.QuietMark);
         resources["SecondaryText"] = Brush(palette.SecondaryText);
-        resources["FinishedText"] = Brush(ThemePalette.FinishedText);
-        resources["FinishedDetail"] = Brush(ThemePalette.FinishedDetail);
+        resources["FinishedText"] = Brush(palette.FinishedText);
+        resources["FinishedDetail"] = Brush(palette.FinishedDetail);
     }
 
     /// <summary>For rows, which are rebuilt on every refresh and so pick up a new theme then.</summary>
@@ -36,7 +47,7 @@ internal static class ThemeBrushes
     }];
 
     /// <summary>
-    /// A row's 3 px bar on To do: red for due today or late, white for an exam soon, and nothing on a plain row, so the
+    /// A row's 3 px bar on To do: red for due today or late, the page's text color for an exam soon, and nothing on a plain row, so the
     /// few that matter stand out (docs/look.md).
     /// </summary>
     public static Brush RowBar(ItemMark mark) => ItemMarks.StandsOut(mark) ? For(mark) : Brushes.Transparent;

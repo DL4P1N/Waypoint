@@ -8,7 +8,7 @@
         WindowStyle="None"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource WindowBackground}"
+        Background="{DynamicResource WindowBackground}"
         BorderBrush="{DynamicResource Rule}"
         BorderThickness="1"
         Style="{StaticResource AppWindow}">

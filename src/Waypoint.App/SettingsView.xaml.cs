@@ -696,8 +696,12 @@ public partial class SettingsView : UserControl
     private void ShowTheme()
     {
         var current = _database.GetTheme();
-        var swatches = Themes.All.Select(theme => new Swatch(theme.Name, theme.Accent)).ToList();
+        var pages = Themes.Backgrounds.Select(page => new Swatch(page.Label, page.Background)).ToList();
+        // Each accent as it looks on the picked background, since each background has its own shade of it.
+        var swatches = Themes.On(current.Page).Select(theme => new Swatch(theme.Name, theme.Accent)).ToList();
         _loading = true;
+        Backgrounds.ItemsSource = pages;
+        Backgrounds.SelectedItem = pages.FirstOrDefault(swatch => swatch.Name == current.Page.Label);
         Swatches.ItemsSource = swatches;
         Swatches.SelectedItem = swatches.FirstOrDefault(swatch => swatch.Name == current.Name);
         CardSoundOn.IsChecked = CornerCards.SoundOn(_database.GetPreference(CornerCards.SoundPreference));
@@ -724,6 +728,19 @@ public partial class SettingsView : UserControl
         }
 
         _database.SetTheme(swatch.Name);
+        _changed();
+    }
+
+    /// <summary>The same call as typing "use the light theme".</summary>
+    private void OnBackgroundPicked(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || Backgrounds.SelectedItem is not Swatch swatch)
+        {
+            return;
+        }
+
+        _database.SetTheme(swatch.Name);
+        ShowTheme();
         _changed();
     }
 

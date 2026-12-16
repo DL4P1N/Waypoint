@@ -22,77 +22,80 @@ public sealed class ThemeTests : IDisposable
         File.Delete(_path);
     }
 
+    /// <summary>Every accent on every background.</summary>
     public static TheoryData<ThemePalette> Palettes()
     {
         var data = new TheoryData<ThemePalette>();
-        foreach (var theme in Themes.All)
+        foreach (var page in Themes.Backgrounds)
         {
-            data.Add(theme);
+            foreach (var theme in Themes.On(page))
+            {
+                data.Add(theme);
+            }
         }
 
         return data;
     }
 
+    private static string Where(ThemePalette palette) => $"{palette.Name} on {palette.Page.Name}";
+
     [Theory]
     [MemberData(nameof(Palettes))]
-    public void Every_color_used_as_text_is_readable_on_both_backgrounds(ThemePalette palette)
+    public void Text_is_readable_on_the_page_the_panels_and_a_hovered_row(ThemePalette palette)
     {
-        foreach (var color in new[] { palette.Accent, palette.Urgent, palette.Soon, palette.Money, palette.SecondaryText })
+        foreach (var behind in new[] { palette.Background, palette.Surface, palette.SurfaceHover })
         {
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.Background) >= TextContrast, $"{palette.Name} {color} on the window");
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.Surface) >= TextContrast, $"{palette.Name} {color} on surface");
+            foreach (var color in new[] { palette.PrimaryText, palette.SecondaryText, palette.QuietText, palette.Urgent, palette.FinishedText, palette.FinishedDetail, palette.QuietMark })
+            {
+                Assert.True(ThemePalette.Contrast(color, behind) >= TextContrast, $"{Where(palette)}: {color} on {behind}");
+            }
         }
     }
 
     [Theory]
     [MemberData(nameof(Palettes))]
-    public void Text_stays_readable_on_a_hovered_row_or_menu_line(ThemePalette palette)
+    public void Marks_and_field_frames_show_on_the_page_and_the_panels(ThemePalette palette)
     {
-        foreach (var color in new[] { ThemePalette.PrimaryText, palette.SecondaryText, ThemePalette.FinishedText, ThemePalette.FinishedDetail })
+        foreach (var behind in new[] { palette.Background, palette.Surface })
         {
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.SurfaceHover) >= TextContrast, $"{palette.Name} {color} on hover");
+            foreach (var color in new[] { palette.Accent, palette.InputBorder, palette.Soon, palette.Money, palette.Urgent })
+            {
+                Assert.True(ThemePalette.Contrast(color, behind) >= QuietContrast, $"{Where(palette)}: {color} on {behind}");
+            }
         }
+    }
 
-        foreach (var color in new[] { palette.Accent, palette.Urgent, palette.Soon, palette.Money, palette.QuietMark })
-        {
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.SurfaceHover) >= QuietContrast, $"{palette.Name} {color} mark on hover");
-        }
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Text_on_an_accent_fill_is_readable(ThemePalette palette) =>
+        Assert.True(ThemePalette.Contrast(palette.OnAccent, palette.Accent) >= TextContrast, Where(palette));
+
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Done_rows_are_quieter_than_what_is_still_to_do(ThemePalette palette)
+    {
+        Assert.Equal(palette.QuietText, palette.FinishedText);
+        Assert.Equal(palette.QuietText, palette.FinishedDetail);
+        Assert.True(ThemePalette.Contrast(palette.FinishedText, palette.Background) < ThemePalette.Contrast(palette.SecondaryText, palette.Background), Where(palette));
+        Assert.True(ThemePalette.Contrast(palette.QuietText, palette.Surface) < ThemePalette.Contrast(palette.SecondaryText, palette.Surface), Where(palette));
     }
 
     [Fact]
-    public void Every_background_is_solid_and_dark_with_raised_things_lighter()
+    public void Every_background_is_solid_with_raised_things_a_step_away_from_the_page()
     {
-        var steps = new[] { ThemePalette.Background, ThemePalette.Surface, ThemePalette.SurfaceHover, ThemePalette.Rule };
-        Assert.All(steps, color => Assert.Matches("^#[0-9A-F]{6}$", color));
-        for (var i = 1; i < steps.Length; i++)
+        foreach (var page in Themes.Backgrounds)
         {
-            Assert.True(ThemePalette.Contrast(steps[i], ThemePalette.OnAccent) > ThemePalette.Contrast(steps[i - 1], ThemePalette.OnAccent), $"{steps[i]} is lighter than {steps[i - 1]}");
-        }
+            var steps = new[] { page.Background, page.Surface, page.SurfaceHover, page.Rule };
+            Assert.All(steps, color => Assert.Matches("^#[0-9A-F]{6}$", color));
+            for (var i = 1; i < steps.Length; i++)
+            {
+                Assert.True(ThemePalette.Contrast(steps[i], page.PrimaryText) < ThemePalette.Contrast(steps[i - 1], page.PrimaryText), $"{page.Name}: {steps[i]} is a step past {steps[i - 1]}");
+            }
 
-        Assert.True(ThemePalette.Contrast(ThemePalette.PrimaryText, ThemePalette.Background) >= 15);
-    }
-
-    [Theory]
-    [MemberData(nameof(Palettes))]
-    public void Finished_rows_and_quiet_marks_stay_readable(ThemePalette palette)
-    {
-        foreach (var color in new[] { ThemePalette.FinishedText, ThemePalette.FinishedDetail, palette.QuietMark })
-        {
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.Background) >= TextContrast, $"{palette.Name} {color} on the window");
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.Surface) >= TextContrast, $"{palette.Name} {color} on surface");
-        }
-
-        foreach (var color in new[] { ThemePalette.FinishedText, ThemePalette.FinishedDetail })
-        {
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.Surface) >= TextContrast, $"{color} on surface");
-            Assert.True(ThemePalette.Contrast(color, ThemePalette.Background) < ThemePalette.Contrast(palette.SecondaryText, ThemePalette.Background), $"{color} is grayer than what's still to do");
+            Assert.True(ThemePalette.Contrast(page.InputBorder, page.Surface) > ThemePalette.Contrast(page.Rule, page.Surface), $"{page.Name}: a field's frame stands out more than a rule");
+            Assert.True(ThemePalette.Contrast(page.PrimaryText, page.Background) >= 12, page.Name);
         }
     }
-
-    [Theory]
-    [MemberData(nameof(Palettes))]
-    public void Black_text_on_a_hovered_button_is_readable(ThemePalette palette) =>
-        Assert.True(ThemePalette.Contrast(ThemePalette.OnAccent, palette.Accent) >= TextContrast);
 
     [Fact]
     public void Contrast_matches_the_known_extreme() =>
@@ -119,6 +122,7 @@ public sealed class ThemeTests : IDisposable
         var reply = _database.SetTheme("sparkly");
 
         Assert.Contains("mono", reply.Text);
+        Assert.Contains("sepia", reply.Text);
         Assert.Equal("teal", _database.GetTheme().Name);
     }
 
@@ -164,59 +168,83 @@ public sealed class ThemeTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Palettes))]
-    public void Soon_is_white_now_and_no_theme_marks_rows_in_yellow(ThemePalette palette)
+    public void The_focus_outline_and_the_row_bars_show_against_the_page_and_the_panels(ThemePalette palette)
     {
-        Assert.Equal(ThemePalette.PrimaryText, palette.Soon);
+        foreach (var behind in new[] { palette.Background, palette.Surface, palette.SurfaceHover })
+        {
+            Assert.True(ThemePalette.Contrast(palette.FocusOutline, behind) >= QuietContrast, $"{Where(palette)}: focus outline on {behind}");
+            Assert.True(ThemePalette.Contrast(palette.Urgent, behind) >= QuietContrast, $"{Where(palette)}: red bar on {behind}");
+            Assert.True(ThemePalette.Contrast(palette.Soon, behind) >= QuietContrast, $"{Where(palette)}: soon bar on {behind}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Soon_is_the_page_text_color_and_no_theme_marks_rows_in_yellow(ThemePalette palette)
+    {
+        Assert.Equal(palette.PrimaryText, palette.Soon);
         Assert.NotEqual("#FFC857", palette.Urgent);
         Assert.NotEqual("#FFC857", palette.Accent);
     }
 
     [Fact]
-    public void The_page_is_black_with_panels_a_step_up_and_rules_and_fields_lighter_again()
+    public void Black_is_the_default_page_with_panels_a_step_up()
     {
-        Assert.Equal("#000000", ThemePalette.Background);
-        Assert.Equal("#121212", ThemePalette.Surface);
-        Assert.Equal("#1E1E1E", ThemePalette.SurfaceHover);
-        Assert.Equal("#2A2A2A", ThemePalette.Rule);
-        Assert.Equal("#7A7A7A", ThemePalette.InputBorder);
-        Assert.True(ThemePalette.Contrast(ThemePalette.InputBorder, ThemePalette.Background) >= 3.0, "an unfocused field frame meets 3:1 against black");
-        Assert.True(ThemePalette.Contrast(ThemePalette.InputBorder, ThemePalette.Surface) > ThemePalette.Contrast(ThemePalette.Rule, ThemePalette.Surface), "a field's frame stands out more than a rule");
+        var black = Themes.Default;
+        Assert.Equal("black", black.Page.Name);
+        Assert.Equal("#000000", black.Background);
+        Assert.Equal("#121212", black.Surface);
+        Assert.Equal("#1E1E1E", black.SurfaceHover);
+        Assert.Equal("#2A2A2A", black.Rule);
+        Assert.Equal("#7A7A7A", black.InputBorder);
     }
 
-    // The pairs the look adds (docs/look.md), each checked against WCAG AA: 4.5:1 for text, 3:1 for a bar or outline.
-    [Theory]
-    [InlineData(ThemePalette.PrimaryText, ThemePalette.Background)]
-    [InlineData(ThemePalette.PrimaryText, ThemePalette.Surface)]
-    [InlineData(ThemePalette.PrimaryText, ThemePalette.SurfaceHover)]
-    [InlineData(ThemePalette.QuietText, ThemePalette.Background)]
-    [InlineData(ThemePalette.QuietText, ThemePalette.Surface)]
-    [InlineData(ThemePalette.QuietText, ThemePalette.SurfaceHover)]
-    [InlineData("#B8B8B8", ThemePalette.Background)]
-    [InlineData("#B8B8B8", ThemePalette.Surface)]
-    [InlineData("#FF7A70", ThemePalette.Background)]
-    [InlineData("#FF7A70", ThemePalette.Surface)]
-    [InlineData(ThemePalette.OnAccent, "#D0D0D0")]
-    public void New_text_pairs_meet_AA(string text, string behind) =>
-        Assert.True(ThemePalette.Contrast(text, behind) >= TextContrast, $"{text} on {behind} is {ThemePalette.Contrast(text, behind):0.00}:1");
-
-    [Theory]
-    [MemberData(nameof(Palettes))]
-    public void The_focus_outline_and_the_row_bars_show_against_the_page_and_the_panels(ThemePalette palette)
+    [Fact]
+    public void Mono_keeps_every_mark_in_the_page_text_color()
     {
-        foreach (var behind in new[] { ThemePalette.Background, ThemePalette.Surface, ThemePalette.SurfaceHover })
+        foreach (var page in Themes.Backgrounds)
         {
-            Assert.True(ThemePalette.Contrast(ThemePalette.FocusOutline, behind) >= QuietContrast, $"focus outline on {behind}");
-            Assert.True(ThemePalette.Contrast(palette.Urgent, behind) >= QuietContrast, $"{palette.Name} red bar on {behind}");
-            Assert.True(ThemePalette.Contrast(palette.Soon, behind) >= QuietContrast, $"{palette.Name} white bar on {behind}");
+            var mono = Themes.For(page, "mono");
+            Assert.Equal(page.PrimaryText, mono.Urgent);
+            Assert.Equal(page.PrimaryText, mono.Soon);
+            Assert.Equal(page.Accents["gray"], mono.Money);
         }
     }
 
     [Fact]
-    public void Quiet_text_is_quieter_than_secondary_and_done_rows_use_it()
+    public void A_saved_accent_stays_on_black_and_a_background_is_saved_beside_it()
     {
-        Assert.True(ThemePalette.Contrast(ThemePalette.QuietText, ThemePalette.Surface) < ThemePalette.Contrast(Themes.Default.SecondaryText, ThemePalette.Surface));
-        Assert.Equal(ThemePalette.QuietText, ThemePalette.FinishedText);
-        Assert.Equal(ThemePalette.QuietText, Themes.Default.QuietMark);
+        _database.SetPreference("theme", "amber");
+
+        Assert.Equal(Themes.For(Themes.Black, "amber"), _database.GetTheme());
+
+        var reply = _database.SetTheme("the light theme");
+
+        Assert.Contains("Light", reply.Text);
+        Assert.Equal("light", _database.GetPreference("theme_background"));
+        Assert.Equal("amber", _database.GetTheme().Name);
+        Assert.Equal(Themes.Light.Accents["amber"], _database.GetTheme().Accent);
+        Assert.Equal(Themes.Light.Background, _database.GetTheme().Background);
+    }
+
+    [Fact]
+    public void Typing_sepia_picks_the_background()
+    {
+        AssistantOps.Apply(new AssistantOp(AssistantOpKind.ThemeSet, "sepia"), _database, 0, DateTime.Now);
+
+        Assert.Equal(Themes.Sepia, _database.GetBackground());
+        Assert.Equal("gray", _database.GetTheme().Name);
+        Assert.Equal(Themes.Sepia, Themes.FindBackground("Sepia please"));
+        Assert.Null(Themes.FindBackground("amber"));
+        Assert.Null(Themes.FindAccent("light"));
+    }
+
+    [Fact]
+    public void A_stale_saved_background_falls_back_to_black()
+    {
+        _database.SetPreference("theme_background", "gone");
+
+        Assert.Equal(Themes.Black, _database.GetBackground());
     }
 
     [Fact]

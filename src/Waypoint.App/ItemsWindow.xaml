@@ -11,7 +11,7 @@
         WindowStyle="None"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBackground}"
-        BorderBrush="{StaticResource Rule}"
+        BorderBrush="{DynamicResource Rule}"
         BorderThickness="1"
         Style="{StaticResource AppWindow}"
         Closing="OnClosing"
@@ -145,14 +145,14 @@
         <Border x:Name="TopBar"
                 DockPanel.Dock="Top"
                 Height="64"
-                BorderBrush="{StaticResource Rule}"
+                BorderBrush="{DynamicResource Rule}"
                 BorderThickness="0,0,0,1">
             <Grid>
                 <StackPanel Margin="28,0,0,0" VerticalAlignment="Center">
                     <TextBlock x:Name="TodayLabel"
                                FontSize="18"
                                FontWeight="SemiBold"
-                               Foreground="{StaticResource PrimaryText}" />
+                               Foreground="{DynamicResource PrimaryText}" />
                 </StackPanel>
                 <StackPanel x:Name="NextClassPanel"
                             Margin="0,0,64,0"
@@ -163,7 +163,7 @@
                                HorizontalAlignment="Right"
                                FontSize="14"
                                FontWeight="SemiBold"
-                               Foreground="{StaticResource PrimaryText}" />
+                               Foreground="{DynamicResource PrimaryText}" />
                     <TextBlock x:Name="NextClassDetails"
                                HorizontalAlignment="Right"
                                FontSize="12"
@@ -183,7 +183,7 @@
                                    VerticalAlignment="Center"
                                    FontSize="14"
                                    FontWeight="SemiBold"
-                                   Foreground="{StaticResource PrimaryText}"
+                                   Foreground="{DynamicResource PrimaryText}"
                                    Text="Recording 0:00" />
                         <ProgressBar x:Name="RecordingLevel"
                                      Width="56"
@@ -229,7 +229,7 @@
         <Border x:Name="StatusBar" local:Motion.FadeOnShow="True"
                 DockPanel.Dock="Top"
                 Padding="28,8"
-                Background="{StaticResource Surface}"
+                Background="{DynamicResource Surface}"
                 Visibility="Collapsed">
             <!-- One line, so a long message doesn't push every page down. The whole of it is in the tip. -->
             <DockPanel>
@@ -308,7 +308,7 @@
 
             <Border x:Name="AskColumn"
                     Grid.Column="2"
-                    BorderBrush="{StaticResource Rule}"
+                    BorderBrush="{DynamicResource Rule}"
                     BorderThickness="1,0,0,0"
                     Background="Transparent"
                     AllowDrop="True"
@@ -334,7 +334,7 @@
                             DockPanel.Dock="Top"
                             Margin="24,0,24,14"
                             Padding="14,11"
-                            Background="{StaticResource Surface}"
+                            Background="{DynamicResource Surface}"
                             BorderBrush="{DynamicResource Rule}"
                             BorderThickness="1"
                             Visibility="Collapsed">
@@ -343,7 +343,7 @@
                                        FontSize="13"
                                        LineHeight="19"
                                        TextWrapping="Wrap"
-                                       Foreground="{StaticResource PrimaryText}" />
+                                       Foreground="{DynamicResource PrimaryText}" />
                             <WrapPanel>
                                 <Button Margin="0,8,6,0" Padding="10,5" Content="Use these" Tag="use these" Click="OnSessionWordClicked" />
                                 <Button Margin="0,8,6,0" Padding="10,5" Content="{x:Static capture:CardLabels.Skip}" Tag="not these" Click="OnSessionWordClicked" />
@@ -355,7 +355,7 @@
                             DockPanel.Dock="Top"
                             Margin="24,0,24,14"
                             Padding="14,11"
-                            Background="{StaticResource Surface}"
+                            Background="{DynamicResource Surface}"
                             BorderBrush="{DynamicResource Rule}"
                             BorderThickness="1"
                             Visibility="Collapsed">
@@ -368,7 +368,7 @@
                                        Margin="0,3,0,6"
                                        FontSize="15"
                                        TextWrapping="Wrap"
-                                       Foreground="{StaticResource PrimaryText}" />
+                                       Foreground="{DynamicResource PrimaryText}" />
                             <WrapPanel>
                                 <Button Margin="0,4,6,0" Padding="10,5" Content="{x:Static capture:CardLabels.DidIt}" Tag="did it" Click="OnSessionWordClicked" />
                                 <Button Margin="0,4,6,0" Padding="10,5" Content="{x:Static capture:CardLabels.Smaller}" Tag="smaller" ToolTip="Asks Claude for a smaller step. If that takes too long, a ready one is used." Click="OnSessionWordClicked" />
@@ -386,7 +386,7 @@
                             DockPanel.Dock="Top"
                             Margin="24,0,24,14"
                             Padding="14,11"
-                            Background="{StaticResource Surface}"
+                            Background="{DynamicResource Surface}"
                             BorderBrush="{DynamicResource Rule}"
                             BorderThickness="1"
                             Visibility="Collapsed">
@@ -394,7 +394,7 @@
                             <TextBlock x:Name="AfterThisLine"
                                        FontSize="14"
                                        TextWrapping="Wrap"
-                                       Foreground="{StaticResource PrimaryText}" />
+                                       Foreground="{DynamicResource PrimaryText}" />
                             <WrapPanel>
                                 <Button Margin="0,8,6,0" Padding="10,5" Content="Start" ToolTip="Start on this, one tiny action at a time" Click="OnAfterThisStartClicked" />
                                 <Button Margin="0,8,6,0" Padding="10,5" Content="{x:Static capture:CardLabels.NotNow}" ToolTip="It stays on your list, and this won't come back on its own" Click="OnAfterThisNotNowClicked" />
@@ -409,7 +409,7 @@
                             BorderThickness="1">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="{StaticResource Surface}" />
+                                <Setter Property="Background" Value="{DynamicResource Surface}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
                                 <Style.Triggers>
                                     <Trigger Property="IsKeyboardFocusWithin" Value="True">
@@ -435,7 +435,7 @@
                                      TextWrapping="Wrap"
                                      VerticalScrollBarVisibility="Auto"
                                      Background="Transparent"
-                                     Foreground="{StaticResource PrimaryText}"
+                                     Foreground="{DynamicResource PrimaryText}"
                                      CaretBrush="{DynamicResource PrimaryText}"
                                      SelectionBrush="{DynamicResource Accent}"
                                      TextChanged="OnInputChanged"
@@ -462,7 +462,7 @@
                             DockPanel.Dock="Bottom"
                             Margin="24,8,24,0"
                             Padding="12,8,4,8"
-                            Background="{StaticResource Surface}"
+                            Background="{DynamicResource Surface}"
                             AutomationProperties.Name="Sorting status"
                             Visibility="Collapsed">
                         <DockPanel>
@@ -563,7 +563,7 @@
                  takes the button's text color, so it still shows over the hover fill. -->
             <Border x:Name="AskStrip"
                     Grid.Column="2"
-                    BorderBrush="{StaticResource Rule}"
+                    BorderBrush="{DynamicResource Rule}"
                     BorderThickness="1,0,0,0"
                     Visibility="Collapsed">
                 <Button x:Name="AskShow"

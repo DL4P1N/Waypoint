@@ -179,9 +179,24 @@
                         <!-- Look -->
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Look" />
                         <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Changes here are saved as soon as you make them." />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Background" />
+                        <ListBox x:Name="Backgrounds"
+                                 Style="{StaticResource ChoiceList}"
+                                 AutomationProperties.Name="Background"
+                                 SelectionChanged="OnBackgroundPicked">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="2,2">
+                                        <Border Width="18" Height="18" Margin="0,0,8,0" Background="{Binding Fill}" BorderBrush="{DynamicResource InputBorder}" BorderThickness="1" />
+                                        <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Accent" />
                         <ListBox x:Name="Swatches"
                                  Style="{StaticResource ChoiceList}"
-                                 AutomationProperties.Name="Theme"
+                                 AutomationProperties.Name="Accent"
                                  SelectionChanged="OnThemePicked">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>

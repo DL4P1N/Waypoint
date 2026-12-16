@@ -122,12 +122,8 @@ public partial class App
         var startWithWindows = new Forms.ToolStripMenuItem("Start with Windows") { Checked = StartupSetting.IsEnabled, CheckOnClick = true };
         startWithWindows.Click += (_, _) => StartupSetting.Set(startWithWindows.Checked);
 
-        var menu = new Forms.ContextMenuStrip
-        {
-            Renderer = new Forms.ToolStripProfessionalRenderer(new TrayMenuColors(_palette ?? Themes.Default)),
-            BackColor = TrayMenuColors.Background,
-            ForeColor = TrayMenuColors.Text,
-        };
+        var menu = new Forms.ContextMenuStrip();
+        PaintTrayMenu(menu, _palette ?? Themes.Default);
         menu.HandleCreated += (_, _) => WindowStyling.Apply(menu.Handle);
         _askItem = new Forms.ToolStripMenuItem("Ask Waypoint...", null, (_, _) => _captureWindow.ShowForCapture());
         menu.Items.Add(_askItem);

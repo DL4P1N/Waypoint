@@ -22,8 +22,8 @@ public sealed class SharedStylesTests
 
         // At least 3:1, as a control's outline needs to be, on the window and on a panel.
         var border = ((System.Windows.Media.SolidColorBrush)frame.BorderBrush).Color.ToString()[3..];
-        Assert.True(Waypoint.Core.Theme.ThemePalette.Contrast($"#{border}", Waypoint.Core.Theme.ThemePalette.Background) >= 3);
-        Assert.True(Waypoint.Core.Theme.ThemePalette.Contrast($"#{border}", Waypoint.Core.Theme.ThemePalette.Surface) >= 3);
+        Assert.True(Waypoint.Core.Theme.ThemePalette.Contrast($"#{border}", Waypoint.Core.Theme.Themes.Default.Background) >= 3);
+        Assert.True(Waypoint.Core.Theme.ThemePalette.Contrast($"#{border}", Waypoint.Core.Theme.Themes.Default.Surface) >= 3);
     });
 
     [Fact]
@@ -86,20 +86,30 @@ public sealed class SharedStylesTests
         Assert.Equal(System.Windows.Automation.AutomationHeadingLevel.Level2, System.Windows.Automation.AutomationProperties.GetHeadingLevel(heading));
     });
 
+    // What App.xaml sets before the saved look is read: the black background's colors.
+    public static TheoryData<string, string> AppColors()
+    {
+        var black = Waypoint.Core.Theme.Themes.Default;
+        return new TheoryData<string, string>
+        {
+            { "WindowBackground", black.Background },
+            { "Surface", black.Surface },
+            { "SurfaceHover", black.SurfaceHover },
+            { "Rule", black.Rule },
+            { "InputBorder", black.InputBorder },
+            { "QuietText", black.QuietText },
+            { "FocusOutline", black.FocusOutline },
+            { "PrimaryText", black.PrimaryText },
+            { "OnAccent", black.OnAccent },
+            { "ScrollThumb", black.ScrollThumb },
+            { "ScrollThumbHover", black.ScrollThumbHover },
+            { "FinishedText", black.FinishedText },
+            { "FinishedDetail", black.FinishedDetail },
+        };
+    }
+
     [Theory]
-    [InlineData("WindowBackground", Waypoint.Core.Theme.ThemePalette.Background)]
-    [InlineData("Surface", Waypoint.Core.Theme.ThemePalette.Surface)]
-    [InlineData("SurfaceHover", Waypoint.Core.Theme.ThemePalette.SurfaceHover)]
-    [InlineData("Rule", Waypoint.Core.Theme.ThemePalette.Rule)]
-    [InlineData("InputBorder", Waypoint.Core.Theme.ThemePalette.InputBorder)]
-    [InlineData("QuietText", Waypoint.Core.Theme.ThemePalette.QuietText)]
-    [InlineData("FocusOutline", Waypoint.Core.Theme.ThemePalette.FocusOutline)]
-    [InlineData("PrimaryText", Waypoint.Core.Theme.ThemePalette.PrimaryText)]
-    [InlineData("OnAccent", Waypoint.Core.Theme.ThemePalette.OnAccent)]
-    [InlineData("ScrollThumb", Waypoint.Core.Theme.ThemePalette.ScrollThumb)]
-    [InlineData("ScrollThumbHover", Waypoint.Core.Theme.ThemePalette.ScrollThumbHover)]
-    [InlineData("FinishedText", Waypoint.Core.Theme.ThemePalette.FinishedText)]
-    [InlineData("FinishedDetail", Waypoint.Core.Theme.ThemePalette.FinishedDetail)]
+    [MemberData(nameof(AppColors))]
     public void The_app_colors_are_solid_and_match_the_palette_the_contrast_tests_check(string key, string hex) => Ui.Run(ui =>
     {
         var color = ((System.Windows.Media.SolidColorBrush)Application.Current.Resources[key]).Color;

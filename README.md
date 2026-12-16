@@ -7,16 +7,18 @@ A personal daily assistant for Windows. It sits in the system tray, keeps everyt
 - **Shift work and sleep**, for anyone with set hours: work shifts, commute or work-from-home settings, and gentle bedtime reminders before early mornings
 - **Budget**: budgets, a pay calendar, paycheck estimates from hourly shifts, "can I afford this?", a wait list, card balances, and a savings goal
 - **Phone**: alerts, capture, and slash commands through a private Discord server
-- **Home** first, in the pure-black look (see `docs/look.md`), with short calm animations that follow Windows' Animation effects
+- **Home** first, in the pure-black look or one of four other backgrounds (Graphite, Midnight, Light, Sepia; see `docs/look.md`), with short calm animations that follow Windows' Animation effects
 - **Phone apps**: an Android app and an iPhone app, each with every page, that sync straight with the PC over your Wi-Fi, with no server or account
 
-Home, To do, the week view and Budget on the PC, with made-up data:
+Home, To do, the week view and Budget on the PC, then Home on the Light and Sepia backgrounds, with made-up data:
 
 | Home | To do |
 | --- | --- |
 | <img src="docs/images/pc-home.png" width="400" alt="Home on the PC"> | <img src="docs/images/pc-todo.png" width="400" alt="To do on the PC"> |
 | **Week view** | **Budget** |
 | <img src="docs/images/pc-week.png" width="400" alt="Week view on the PC"> | <img src="docs/images/pc-budget.png" width="400" alt="Budget on the PC"> |
+| **Home on the Light background** | **Home on the Sepia background** |
+| <img src="docs/images/pc-home-light.png" width="400" alt="Home on the PC with the Light background"> | <img src="docs/images/pc-home-sepia.png" width="400" alt="Home on the PC with the Sepia background"> |
 
 ## Contents
 

@@ -12,7 +12,7 @@
         ShowInTaskbar="False"
         ShowActivated="False"
         Topmost="True"
-        Background="{StaticResource WindowBackground}"
+        Background="{DynamicResource WindowBackground}"
         BorderBrush="{DynamicResource Accent}"
         BorderThickness="1">
     <StackPanel Margin="20,16">
@@ -22,7 +22,7 @@
                    FontSize="18"
                    FontWeight="Light"
                    TextWrapping="Wrap"
-                   Foreground="{StaticResource PrimaryText}" />
+                   Foreground="{DynamicResource PrimaryText}" />
         <TextBlock x:Name="Details" FontSize="12" Foreground="{DynamicResource SecondaryText}" />
         <!-- Every PC card keeps one order: the main action first, then the one that comes back, then Skip (it doesn't). -->
         <WrapPanel x:Name="Buttons" Margin="0,12,0,0">

@@ -5,15 +5,15 @@ using Waypoint.Core.Theme;
 namespace Waypoint.App;
 
 /// <summary>
-/// The tray menu in the same solid colors as the app's own menus, with the theme's accent marking the item under
+/// The tray menu in the same solid colors, from the picked background, as the app's own menus, with the theme's accent marking the item under
 /// the mouse the way they do.
 /// </summary>
 public sealed class TrayMenuColors(ThemePalette palette) : ProfessionalColorTable
 {
-    public static readonly Color Background = ColorTranslator.FromHtml(ThemePalette.Surface);
-    public static readonly Color Text = ColorTranslator.FromHtml(ThemePalette.PrimaryText);
-    private static readonly Color Hover = ColorTranslator.FromHtml(ThemePalette.SurfaceHover);
-    private static readonly Color Line = ColorTranslator.FromHtml(ThemePalette.Rule);
+    public Color Background { get; } = ColorTranslator.FromHtml(palette.Surface);
+    public Color Text { get; } = ColorTranslator.FromHtml(palette.PrimaryText);
+    private Color Hover { get; } = ColorTranslator.FromHtml(palette.SurfaceHover);
+    private Color Line { get; } = ColorTranslator.FromHtml(palette.Rule);
 
     private readonly Color _accent = ColorTranslator.FromHtml(palette.Accent);
 

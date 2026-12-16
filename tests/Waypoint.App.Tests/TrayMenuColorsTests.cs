@@ -24,8 +24,8 @@ public sealed class TrayMenuColorsTests
         var palette = Themes.Default;
         var colors = new TrayMenuColors(palette);
 
-        Assert.Equal(ColorTranslator.FromHtml(ThemePalette.Surface).ToArgb(), colors.ToolStripDropDownBackground.ToArgb());
-        Assert.Equal(ColorTranslator.FromHtml(ThemePalette.SurfaceHover).ToArgb(), colors.MenuItemSelected.ToArgb());
+        Assert.Equal(ColorTranslator.FromHtml(palette.Surface).ToArgb(), colors.ToolStripDropDownBackground.ToArgb());
+        Assert.Equal(ColorTranslator.FromHtml(palette.SurfaceHover).ToArgb(), colors.MenuItemSelected.ToArgb());
         Assert.Equal(ColorTranslator.FromHtml(palette.Accent).ToArgb(), colors.MenuItemBorder.ToArgb());
     }
 }
