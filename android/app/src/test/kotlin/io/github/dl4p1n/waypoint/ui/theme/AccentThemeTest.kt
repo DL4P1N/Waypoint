@@ -29,7 +29,7 @@ class AccentThemeTest {
     }
     assertEquals("#FFFFFF", hex(AccentTheme.Mono.urgent))
     assertEquals("#FFFFFF", hex(AccentTheme.Mono.soon))
-    assertEquals("#C8C8C8", hex(AccentTheme.Mono.money))
+    assertEquals("#D0D0D0", hex(AccentTheme.Mono.money))
   }
 
   @Test
@@ -64,7 +64,7 @@ class AccentThemeTest {
     val light = AccentTheme.Mono.colors(Backgrounds.Light)
     assertEquals("#111111", hex(light.accent))
     assertEquals("#111111", hex(light.urgent))
-    assertEquals("#4A4A4A", hex(light.money))
+    assertEquals("#555555", hex(light.money))
   }
 
   @Test

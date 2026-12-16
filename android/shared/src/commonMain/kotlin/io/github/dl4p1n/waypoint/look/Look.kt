@@ -68,9 +68,9 @@ class Look(val background: Background = Backgrounds.Default, val accent: Accent 
 
   val soon: Long get() = background.soon
 
-  /** Mono greys the money mark: the PC's light grey on black, the page's detail colour on the others. */
+  /** Mono greys the money mark with the page's gray accent, as the PC does. */
   val money: Long
-    get() = if (accent != Accent.Mono) background.money else if (background === Backgrounds.Black) 0xFFC8C8C8 else background.secondaryText
+    get() = if (accent != Accent.Mono) background.money else background.accent(Accent.Gray)
 }
 
 object Backgrounds {
