@@ -7,10 +7,6 @@ using Waypoint.Core.Schedule;
 namespace Waypoint.Core;
 
 /// <summary>Personal settings, stored beside the database so they stay out of the code.</summary>
-/// <param name="Server">
-/// The "server" part left from when the PC could run in server mode. It's read only to notice that server mode was
-/// chosen (see <see cref="RetiredServerMode"/>), and is otherwise ignored.
-/// </param>
 public sealed record WaypointSettings(
     string? CalendarFeedUrl = null,
     ClassSchedule? Schedule = null,
@@ -19,8 +15,7 @@ public sealed record WaypointSettings(
     TimeOnly? WeeklyResetTime = null,
     DiscordSettings? Discord = null,
     OutlookSettings? Outlook = null,
-    int? WorkCommuteMinutes = null,
-    JsonElement? Server = null)
+    int? WorkCommuteMinutes = null)
 {
     private static readonly JsonSerializerOptions Options = new()
     {

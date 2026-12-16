@@ -119,10 +119,6 @@ public partial class App : System.Windows.Application
         Waypoint.Core.Budget.BankProfiles.Load(dataDirectory);
         _database = new WaypointDatabase(Path.Combine(dataDirectory, "waypoint.db"));
         var settings = WaypointSettings.Load(Path.Combine(dataDirectory, "settings.json"));
-        // Server mode has been retired. A PC still set to it runs on its own database like any other and says so once.
-        // One that last ran in server mode starts Discord from now, so captures the server already took aren't taken
-        // again from this PC's old place.
-        var serverModeRetired = RetiredServerMode.Started(_database, RetiredServerMode.WasOn(settings.Server), DateTimeOffset.Now);
 
         // Once, before the notes are read: typed headings and lists that were saved as text get their marks back. A
         // problem is only logged, so Waypoint still opens.
@@ -349,12 +345,6 @@ public partial class App : System.Windows.Application
         _tray = CreateTray();
         RegisterAskKey();
         RefreshStatus();
-        if (serverModeRetired)
-        {
-            ShowToast(RetiredServerMode.NoticeTitle, RetiredServerMode.Notice);
-            _itemsWindow.ShowReply(RetiredServerMode.Notice);
-        }
-
         var showListThread = new Thread(() =>
         {
             while (_showList.WaitOne())

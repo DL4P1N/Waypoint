@@ -30,7 +30,6 @@ Home, To do, the week view and Budget on the PC, then Home on the Light and Sepi
 - [Budget](#budget)
 - [Discord](#discord)
 - [Settings, data, and backups](#settings-data-and-backups)
-- [Server mode (retired)](#server-mode-retired)
 - [Phone apps](#phone-apps)
 - [Project layout](#project-layout)
 
@@ -502,10 +501,6 @@ Data lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a d
 | `WAYPOINT_TRIAL=1` | With its own data folder, a rehearsal: notes stay in that folder, the start-with-Windows entry is left alone, and no reminders, alerts, Discord, email, calendar, bank sync, or record offers start. Settings says "Trial run: alerts and connections are off." |
 | `WAYPOINT_TRIAL_ALERTS=1` | In a trial run, turns reminders and alerts back on, and nothing else |
 | `WAYPOINT_REDUCE_MOTION=1` | Turns off Waypoint's animations, as Windows' Animation effects being off does |
-
-## Server mode (retired)
-
-Earlier versions could run Waypoint on an always-on Linux server, with the PC as a client of it. That has been retired: Waypoint keeps its data on the PC, and the phone syncs with the PC directly (see `docs/sync-design.md`). A PC whose `settings.json` still says `"mode": "Server"` starts on its own database and says once: "Server mode has been retired; Waypoint now keeps your data on this PC. Pair your phone from Settings to sync." The old `"server"` part of `settings.json` is otherwise ignored, and nothing in the data folder is deleted. Files left from server mode, such as `server.token`, `server-reads.json`, `server-queue.json` and `server-notes.json`, can be deleted by hand once anything still wanted from them has been copied out.
 
 ## Phone apps
 
