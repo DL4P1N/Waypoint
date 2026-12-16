@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import platform.BackgroundTasks.BGAppRefreshTaskRequest
@@ -76,6 +77,7 @@ import platform.UserNotifications.UNNotificationResponse
 import platform.UserNotifications.UNUserNotificationCenter
 import platform.UserNotifications.UNUserNotificationCenterDelegateProtocol
 import platform.darwin.NSObject
+import platform.darwin.dispatch_get_main_queue
 
 /**
  * The iPhone app while it runs, with or without its screen: the shared database in the app's Documents folder
@@ -93,7 +95,8 @@ import platform.darwin.NSObject
 class WaypointPhone private constructor(val launch: LaunchOptions) {
   private val place = DatabasePlace()
   val db: WaypointDatabase
-  val scope = MainScope()
+  /** The app's work. What fails in it is written down ([CrashLog]) and the rest goes on. */
+  val scope = MainScope() + CrashLog.handler
 
   init {
     if (launch.demo) deleteDatabase(place)
@@ -167,24 +170,11 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     registerBackgroundRefresh()
     scope.launch {
       // A test launch's made-up rows go in first, so the first notifications are set from them.
-      if (launch.demo || launch.add != null) launch.applyTo(todoStore, todo)
-      if (launch.listsDemo) launch.applyTo(listsStore)
-      if (launch.notesDemo || launch.notesPlace != null || launch.note != null) launch.applyTo(noteStore, notes)
-      // Week reads the database as it changes, so the made-up week shows as soon as it's in.
-      if (launch.weekDemo) launch.applyTo(db)
-      // Budget reads the database as it changes, so the made-up budget shows as soon as it's in.
-      if (launch.budgetDemo) launch.applyTo(budgetStore)
-      // Find types its words once the made-up items are in, so it finds them.
-      if (launch.moreDemo || launch.find != null) {
-        launch.applyTo(db, todoStore, waitingStore)
-        launch.applyTo(find)
-      }
-      if (launch.bedtimeDemo) launch.applyTo(evening)
-      if (launch.workDemo) launch.applyWorkDemo(evening)
+      step("the test launch's rows") { seedTestLaunch() }
       // Syncs with the PC on launch, on coming back to the front, and after changes, once paired.
-      sync.start()
+      step("sync") { sync.start() }
       bedtime.refresh()
-      permission.check()
+      step("notification access") { permission.check() }
       requestRefill(checkDue = true)
       scope.launch { NotificationRefill.changes(db).collect { requestRefill() } }
       for (ignored in refills) {
@@ -197,15 +187,49 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     }
     activeObserver =
       NSNotificationCenter.defaultCenter.addObserverForName(UIApplicationDidBecomeActiveNotification, `object` = null, queue = NSOperationQueue.mainQueue) { _ ->
-        scope.launch {
-          permission.check()
-          bedtime.refresh()
+        // An exception in a block the system calls would end the app at once, so nothing gets out of this one.
+        try {
+          scope.launch {
+            permission.check()
+            bedtime.refresh()
+          }
+          // Back after midnight: Budget and Home's money read the new day now, not at the next minute's look.
+          budget.checkDay()
+          requestRefill(checkDue = true)
+          scheduleBackgroundRefresh()
+        } catch (e: Throwable) {
+          CrashLog.record("Coming back to the front failed", e)
         }
-        // Back after midnight: Budget and Home's money read the new day now, not at the next minute's look.
-        budget.checkDay()
-        requestRefill(checkDue = true)
-        scheduleBackgroundRefresh()
       }
+  }
+
+  /** One part of starting up; one that fails is written down and the rest still starts. */
+  private suspend fun step(what: String, block: suspend () -> Unit) {
+    try {
+      block()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      CrashLog.record("Starting $what failed", e)
+    }
+  }
+
+  /** A test launch's made-up rows and picks (see [LaunchOptions]). */
+  private suspend fun seedTestLaunch() {
+    if (launch.demo || launch.add != null) launch.applyTo(todoStore, todo)
+    if (launch.listsDemo) launch.applyTo(listsStore)
+    if (launch.notesDemo || launch.notesPlace != null || launch.note != null) launch.applyTo(noteStore, notes)
+    // Week reads the database as it changes, so the made-up week shows as soon as it's in.
+    if (launch.weekDemo) launch.applyTo(db)
+    // Budget reads the database as it changes, so the made-up budget shows as soon as it's in.
+    if (launch.budgetDemo) launch.applyTo(budgetStore)
+    // Find types its words once the made-up items are in, so it finds them.
+    if (launch.moreDemo || launch.find != null) {
+      launch.applyTo(db, todoStore, waitingStore)
+      launch.applyTo(find)
+    }
+    if (launch.bedtimeDemo) launch.applyTo(evening)
+    if (launch.workDemo) launch.applyWorkDemo(evening)
   }
 
   /** Sets the notifications again soon; [checkDue] also sends what's due right now. */
@@ -215,7 +239,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   }
 
   private suspend fun runRefill(checkDue: Boolean): RefillReport? {
-    val report = runCatching { refill.refill(checkDue) }.onFailure { NSLog("Waypoint notifications: refill failed: %@", it.toString()) }.getOrNull() ?: return null
+    val report = runCatching { refill.refill(checkDue) }.onFailure { CrashLog.record("Setting the notifications failed", it) }.getOrNull() ?: return null
     NSLog("Waypoint notifications: %@", report.describe())
     if (launch.notificationsReport) writeReport(report)
     return report
@@ -254,7 +278,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
           }
         }
       } catch (e: Throwable) {
-        NSLog("Waypoint notifications: %@ failed: %@", action, e.toString())
+        CrashLog.record("The notification's $action failed", e)
       } finally {
         done()
       }
@@ -276,7 +300,15 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   }
 
   private fun registerBackgroundRefresh() {
-    BGTaskScheduler.sharedScheduler.registerForTaskWithIdentifier(REFRESH_TASK, usingQueue = null) { task -> task?.let(::runBackgroundRefresh) }
+    // On the main queue, as the app's other work, so the task below is finished exactly once.
+    BGTaskScheduler.sharedScheduler.registerForTaskWithIdentifier(REFRESH_TASK, usingQueue = dispatch_get_main_queue()) { task ->
+      try {
+        task?.let(::runBackgroundRefresh)
+      } catch (e: Throwable) {
+        CrashLog.record("The background refresh failed to start", e)
+        task?.setTaskCompletedWithSuccess(false)
+      }
+    }
     scheduleBackgroundRefresh()
   }
 
@@ -331,11 +363,15 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     private var made: WaypointPhone? = null
 
     /** The app, made the first time it's asked for. */
-    fun get(): WaypointPhone =
-      made ?: WaypointPhone(LaunchOptions.read(NSProcessInfo.processInfo.arguments.map { it.toString() })).also {
+    fun get(): WaypointPhone {
+      made?.let { return it }
+      // First, so even a failure while the app is put together is written down.
+      CrashLog.install()
+      return WaypointPhone(LaunchOptions.read(NSProcessInfo.processInfo.arguments.map { it.toString() })).also {
         made = it
         it.begin()
       }
+    }
   }
 }
 

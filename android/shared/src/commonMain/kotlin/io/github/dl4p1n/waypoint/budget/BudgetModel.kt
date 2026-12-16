@@ -97,11 +97,13 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
     scope.launch {
       combine(store.observe(), ui.map { it.month }.distinctUntilChanged(), today) { data, month, _ ->
           val now = store.now()
-          Triple(BudgetPage.read(data, month, now.date, store.zone, now), now, month)
+          // A row the page can't read (one synced in with a period or kind this phone doesn't know, say) leaves the
+          // last page up instead of ending the app: the next change reads it again.
+          Triple(runCatching { BudgetPage.read(data, month, now.date, store.zone, now) }.getOrNull(), now, month)
         }
         .flowOn(Dispatchers.Default)
         .collect { (page, now, month) ->
-          ui.update { if (it.month == month) it.copy(page = page, today = now.date, now = now, loaded = true) else it }
+          ui.update { if (it.month == month) it.copy(page = page ?: it.page, today = now.date, now = now, loaded = true) else it }
         }
     }
     if (found != null) showPurchase(found)

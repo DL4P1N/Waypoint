@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.budget
 
+import io.github.dl4p1n.waypoint.data.budget.BudgetCategoryEntity
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.databaseTestPlace
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
 import kotlin.test.Test
@@ -96,11 +98,22 @@ class BudgetModelTest {
     }
   }
 
-  private fun withModel(clock: () -> LocalDateTime = { now }, block: suspend (BudgetStore, CoroutineScope) -> Unit) {
+  @Test
+  fun a_row_the_page_cannot_read_leaves_the_page_up_instead_of_failing() =
+    // As if synced in from a newer PC: a period this phone doesn't know.
+    withModel(seed = { it.budget().insertCategory(BudgetCategoryEntity(name = "Made up", monthlyCents = 1000, period = "Fortnight")) }) { store, scope ->
+    val model = BudgetModel(store, scope)
+    val state = model.state.first { it.loaded }
+    assertEquals(BudgetPage.EMPTY, state.page)
+    assertEquals(LocalDate(2026, 12, 1), state.month)
+  }
+
+  private fun withModel(clock: () -> LocalDateTime = { now }, seed: suspend (WaypointDatabase) -> Unit = {}, block: suspend (BudgetStore, CoroutineScope) -> Unit) {
     val place = databaseTestPlace() ?: return
     val db = inMemoryWaypointDatabaseBuilder(place).build()
     try {
       runBlocking {
+        seed(db)
         val job = Job()
         try {
           block(BudgetStore(db, clock, TimeZone.of("America/Denver")), CoroutineScope(coroutineContext + job))
