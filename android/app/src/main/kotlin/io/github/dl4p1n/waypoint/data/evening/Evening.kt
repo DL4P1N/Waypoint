@@ -36,6 +36,11 @@ class ScheduleEveningCalendar(private val schedule: ScheduleSource) : EveningCal
   override suspend fun firstMorning(day: LocalDate, zone: TimeZone): MorningCommitment? =
     schedule.commitments(zone.toJavaZoneId())?.firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it.start, it.title, it.travelMinutes, zone) }
 
+  override suspend fun firstMornings(days: List<LocalDate>, zone: TimeZone): Map<LocalDate, MorningCommitment?> {
+    val commitments = schedule.commitments(zone.toJavaZoneId())
+    return days.associateWith { day -> commitments?.firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it.start, it.title, it.travelMinutes, zone) } }
+  }
+
   override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
     schedule.commitments(zone.toJavaZoneId())?.on(day).orEmpty().filter { it.type == EventType.Class }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time) }
 }

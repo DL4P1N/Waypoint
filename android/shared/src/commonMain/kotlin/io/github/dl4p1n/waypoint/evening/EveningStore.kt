@@ -30,6 +30,12 @@ interface EveningCalendar {
 
   suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> = emptyList()
 
+  /**
+   * [firstMorning] for each of [days], for one build of the bedtime schedule. An implementation that has to read the
+   * schedule to answer should read it once here, not once a day; the default asks day by day.
+   */
+  suspend fun firstMornings(days: List<LocalDate>, zone: TimeZone): Map<LocalDate, MorningCommitment?> = days.associateWith { firstMorning(it, zone) }
+
   companion object {
     val NONE: EveningCalendar = object : EveningCalendar {}
   }
@@ -210,11 +216,7 @@ class EveningStore(
   suspend fun bedtimeSchedule(days: Int = 3): BedtimeSchedule {
     val zone = zone()
     val today = clock().date
-    val firsts = HashMap<LocalDate, MorningCommitment?>()
-    for (offset in -1..days.coerceAtLeast(2)) {
-      val day = if (offset < 0) today.minusDays(1) else today.plusDays(offset.toLong())
-      firsts[day] = calendar.firstMorning(day, zone)
-    }
+    val firsts = calendar.firstMornings((-1..days.coerceAtLeast(2)).map { offset -> if (offset < 0) today.minusDays(1) else today.plusDays(offset.toLong()) }, zone)
     val weekly = weekly()
     val dates = dates()
     val commute = commuteMinutes()

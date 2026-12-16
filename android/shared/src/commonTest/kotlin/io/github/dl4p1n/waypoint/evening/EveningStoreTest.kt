@@ -130,6 +130,33 @@ class EveningStoreTest {
     assertEquals("Class: CS 101 at 9:30 AM", briefing.body)
   }
 
+  @Test
+  fun one_bedtime_schedule_reads_the_calendar_once() {
+    val calendar =
+      object : EveningCalendar {
+        var reads = 0
+        var perDay = 0
+
+        override suspend fun firstMorning(day: LocalDate, zone: TimeZone): MorningCommitment? {
+          perDay++
+          return null
+        }
+
+        // Stands in for one read of the whole schedule (commitments()) per build.
+        override suspend fun firstMornings(days: List<LocalDate>, zone: TimeZone): Map<LocalDate, MorningCommitment?> {
+          reads++
+          return days.associateWith { null }
+        }
+      }
+    withStore(calendar) { _, store ->
+      store.bedtimeSchedule()
+      assertEquals(1, calendar.reads)
+      store.bedtimeSchedule()
+      assertEquals(2, calendar.reads)
+      assertEquals(0, calendar.perDay)
+    }
+  }
+
   private fun withStore(calendar: EveningCalendar = EveningCalendar.NONE, block: suspend (WaypointDatabase, EveningStore) -> Unit) {
     val place = databaseTestPlace() ?: return
     val db = inMemoryWaypointDatabaseBuilder(place).build()
