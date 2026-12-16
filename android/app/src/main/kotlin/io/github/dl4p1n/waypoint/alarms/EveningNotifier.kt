@@ -12,11 +12,11 @@ import io.github.dl4p1n.waypoint.MainActivity
 import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.core.cards.CardLabels
-import io.github.dl4p1n.waypoint.core.evening.EveningNotice
-import io.github.dl4p1n.waypoint.data.evening.EveningNotices
+import io.github.dl4p1n.waypoint.evening.EveningNotice
+import io.github.dl4p1n.waypoint.evening.EveningNotices
 import io.github.dl4p1n.waypoint.ui.session.SaveSpotActivity
-import java.time.LocalDate
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 
 /**
  * Bedtime stages and the two summaries as notifications. Bedtime is gentle: an ordinary notification on its own

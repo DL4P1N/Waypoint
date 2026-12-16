@@ -36,7 +36,11 @@ class SyncEngineTest {
     listener.nowMs = { nowMs }
   }
 
-  private fun engine(reach: NetworkReach = NetworkReach(lan = true, vpn = false)) =
+  private fun engine(
+    reach: NetworkReach = NetworkReach(lan = true, vpn = false),
+    onPaired: () -> Unit = { paired++ },
+    onStopped: () -> Unit = { stopped++ },
+  ) =
     SyncEngine(
       identity = identity,
       data =
@@ -58,8 +62,8 @@ class SyncEngineTest {
       now = { Instant.fromEpochMilliseconds(nowMs) },
       phoneName = { "Test phone" },
       app = "1.0",
-      onPaired = { paired++ },
-      onStopped = { stopped++ },
+      onPaired = onPaired,
+      onStopped = onStopped,
       findMs = 100,
     )
 
@@ -245,6 +249,28 @@ class SyncEngineTest {
     // The change log stays on, and that doesn't read as a restore.
     assertNotNull(clockDevice)
     assertTrue(identity.exists)
+  }
+
+  @Test
+  fun the_app_hears_of_pairing_and_stopping_once_the_status_says_so() = runBlocking<Unit> {
+    // The app schedules its background syncs from the status, so it must already read paired (or unpaired) then.
+    val heard = ArrayList<String>()
+    lateinit var phone: SyncEngine
+    phone = engine(onPaired = { heard += "paired ${phone.status.value.state}" }, onStopped = { heard += "stopped ${phone.status.value.state}" })
+    assertTrue(phone.pair(invite()) is PairOutcome.Paired)
+    phone.stop()
+    assertEquals(listOf("paired PAIRED", "stopped UNPAIRED"), heard)
+  }
+
+  @Test
+  fun a_removed_phone_tells_the_app_once_the_status_says_unpaired() = runBlocking<Unit> {
+    pair()
+    listener.members = listener.members.copy(devices = listener.members.devices.map { if (it.kind == "phone") it.copy(removed = true) else it })
+    val heard = ArrayList<PairState>()
+    lateinit var phone: SyncEngine
+    phone = engine(onStopped = { heard += phone.status.value.state })
+    phone.syncNow()
+    assertEquals(listOf(PairState.UNPAIRED), heard)
   }
 
   @Test

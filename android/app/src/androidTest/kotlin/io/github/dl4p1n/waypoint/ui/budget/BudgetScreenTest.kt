@@ -12,16 +12,17 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
-import io.github.dl4p1n.waypoint.core.find.FoundPage
-import io.github.dl4p1n.waypoint.core.find.FoundTarget
-import io.github.dl4p1n.waypoint.core.find.FoundThing
+import io.github.dl4p1n.waypoint.budget.BudgetPeriod
+import io.github.dl4p1n.waypoint.find.FoundPage
+import io.github.dl4p1n.waypoint.find.FoundTarget
+import io.github.dl4p1n.waypoint.find.FoundThing
 import io.github.dl4p1n.waypoint.data.FindRepository
 import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
-import io.github.dl4p1n.waypoint.data.budget.BudgetRepository
+import io.github.dl4p1n.waypoint.budget.BudgetSection
+import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.data.evening.PreferenceEntity
 import io.github.dl4p1n.waypoint.data.inMemory
 import io.github.dl4p1n.waypoint.ui.common.PageTags
@@ -31,7 +32,9 @@ import io.github.dl4p1n.waypoint.ui.find.FindTags
 import io.github.dl4p1n.waypoint.ui.find.FindViewModel
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.time.LocalDate
-import java.time.ZoneOffset
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,19 +51,19 @@ class BudgetScreenTest {
 
   private val today = LocalDate.of(2026, 11, 2)
   private lateinit var db: WaypointDatabase
-  private lateinit var repo: BudgetRepository
+  private lateinit var repo: BudgetStore
   private var market = 0L
   private var lastMonth = 0L
 
   @Before
   fun open() {
     db = WaypointDatabase.inMemory(ApplicationProvider.getApplicationContext())
-    repo = BudgetRepository(db, Now { today.atTime(10, 0) }, ZoneOffset.UTC)
+    repo = BudgetStore(db, { today.atTime(10, 0).toKotlinLocalDateTime() }, TimeZone.UTC)
     runBlocking {
       repo.change { addCategory("Groceries", 32000, BudgetPeriod.Month) }
       repo.change { addCategory("Fun", 8000, BudgetPeriod.Month) }
-      market = repo.change { addExpense("Made up market", 4312, "Groceries", today) }!!.itemId!!
-      lastMonth = repo.change { addExpense("Made up cinema", 1400, "Fun", LocalDate.of(2026, 10, 20)) }!!.itemId!!
+      market = repo.change { addExpense("Made up market", 4312, "Groceries", today.toKotlinLocalDate()) }!!.itemId!!
+      lastMonth = repo.change { addExpense("Made up cinema", 1400, "Fun", LocalDate.of(2026, 10, 20).toKotlinLocalDate()) }!!.itemId!!
       repo.change { addWait("Made up headphones", 7900, "48", "") }
       db.evening().insertPreference(PreferenceEntity(value = "90000", uid = PreferenceEntity.uidFor("monthly_budget_cents")))
     }

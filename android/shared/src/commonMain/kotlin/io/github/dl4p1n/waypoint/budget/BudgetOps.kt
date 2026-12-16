@@ -14,7 +14,7 @@ import kotlinx.datetime.TimeZone
 data class OpReply(val text: String, val isAnswer: Boolean = false, val itemId: Long? = null)
 
 /**
- * One write a change makes, in the PC's terms. BudgetRepository turns each into a plain Room write, so the sync
+ * One write a change makes, in the PC's terms. BudgetStore turns each into a plain Room write, so the sync
  * triggers log it. Names are matched the way the PC's SQL matches them.
  */
 sealed interface BudgetWrite {

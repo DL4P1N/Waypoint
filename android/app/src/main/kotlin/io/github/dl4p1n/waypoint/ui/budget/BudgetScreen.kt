@@ -55,12 +55,12 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.core.budget.BudgetCategory
-import io.github.dl4p1n.waypoint.core.budget.BudgetOps
-import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
-import io.github.dl4p1n.waypoint.core.budget.MerchantName
-import io.github.dl4p1n.waypoint.core.budget.SpendingRow
-import io.github.dl4p1n.waypoint.core.budget.WaitItem
+import io.github.dl4p1n.waypoint.budget.BudgetCategory
+import io.github.dl4p1n.waypoint.budget.BudgetOps
+import io.github.dl4p1n.waypoint.budget.BudgetPeriod
+import io.github.dl4p1n.waypoint.budget.MerchantName
+import io.github.dl4p1n.waypoint.budget.SpendingRow
+import io.github.dl4p1n.waypoint.budget.WaitItem
 import io.github.dl4p1n.waypoint.ui.common.ChoiceChip
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
@@ -73,6 +73,8 @@ import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuDivider
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuItem
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.budget.BudgetSection
+import io.github.dl4p1n.waypoint.budget.BudgetState
 import kotlinx.serialization.Serializable
 
 /** Test tags, so UI tests find the Budget page's parts the way TalkBack does. */
@@ -276,7 +278,7 @@ fun Modifier.margins(): Modifier = padding(start = PageMargins.Start, end = Page
 
 /** The PC's left column, as one row of choices to swipe along. */
 @Composable
-private fun SectionPicker(state: BudgetUiState, onPick: (BudgetSection) -> Unit) {
+private fun SectionPicker(state: BudgetState, onPick: (BudgetSection) -> Unit) {
   Row(
     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -296,9 +298,9 @@ private fun SectionPicker(state: BudgetUiState, onPick: (BudgetSection) -> Unit)
 }
 
 @Composable
-private fun MonthSwitcher(state: BudgetUiState, viewModel: BudgetViewModel) {
+private fun MonthSwitcher(state: BudgetState, viewModel: BudgetViewModel) {
   val colors = WaypointTheme.colors
-  val canGoOn = state.month < state.today.withDayOfMonth(1)
+  val canGoOn = state.canGoForward
   Row(Modifier.margins().fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onClick = viewModel::previousMonth, colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text), modifier = Modifier.semantics { contentDescription = "Previous month" }) {
       Chevron(180f, colors.text, Modifier.size(18.dp))
@@ -353,7 +355,7 @@ fun FillBar(fill: Double, color: androidx.compose.ui.graphics.Color, modifier: M
 fun Modifier.menuOnHold(onClick: (() -> Unit)?, onHold: () -> Unit, clickLabel: String? = null): Modifier =
   combinedClickable(onClickLabel = clickLabel, role = Role.Button, onLongClickLabel = "More", onLongClick = onHold, onClick = onClick ?: onHold)
 
-internal fun LazyListScope.reportSections(sections: List<io.github.dl4p1n.waypoint.core.budget.ReportSection>, underTitle: String? = null, prefix: String) {
+internal fun LazyListScope.reportSections(sections: List<io.github.dl4p1n.waypoint.budget.ReportSection>, underTitle: String? = null, prefix: String) {
   sections.filter { it.rows.isNotEmpty() }.forEachIndexed { index, section ->
     val heading = io.github.dl4p1n.waypoint.core.budget.Headings.sentence(section.title)
     if (heading.isNotEmpty() && !heading.equals(underTitle, ignoreCase = true)) item(key = "$prefix-heading-$index") { Heading(heading) }

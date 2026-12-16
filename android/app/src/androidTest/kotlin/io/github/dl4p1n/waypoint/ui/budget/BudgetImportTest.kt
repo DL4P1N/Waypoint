@@ -1,5 +1,11 @@
 package io.github.dl4p1n.waypoint.ui.budget
 
+import io.github.dl4p1n.waypoint.budget.BudgetStore
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -15,16 +21,12 @@ import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.dl4p1n.waypoint.core.budget.BudgetPeriod
-import io.github.dl4p1n.waypoint.data.Now
+import io.github.dl4p1n.waypoint.budget.BudgetPeriod
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
-import io.github.dl4p1n.waypoint.data.budget.BudgetRepository
 import io.github.dl4p1n.waypoint.data.inMemory
 import io.github.dl4p1n.waypoint.ui.common.PageTags
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.io.File
-import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -41,16 +43,16 @@ import org.junit.runner.RunWith
 class BudgetImportTest {
   @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-  private val today = LocalDate.of(2026, 11, 2)
+  private val today = LocalDate(2026, 11, 2)
   private val context get() = ApplicationProvider.getApplicationContext<android.content.Context>()
   private lateinit var db: WaypointDatabase
-  private lateinit var repo: BudgetRepository
+  private lateinit var repo: BudgetStore
   private val files = mutableListOf<File>()
 
   @Before
   fun open() {
     db = WaypointDatabase.inMemory(context)
-    repo = BudgetRepository(db, Now { today.atTime(10, 0) }, ZoneOffset.UTC)
+    repo = BudgetStore(db, { today.atTime(10, 0) }, TimeZone.UTC)
     runBlocking {
       repo.change { addCategory("Groceries", 32000, BudgetPeriod.Month) }
       repo.change { addCategory("Fun", 8000, BudgetPeriod.Month) }

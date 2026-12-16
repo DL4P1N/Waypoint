@@ -47,6 +47,8 @@ fun MainViewController(): UIViewController {
       pageRequests = phone.pages,
       settings = phone.settings,
       statementPicker = picker,
+      corrections = phone.corrections,
+      commitments = phone::commitmentsFrom,
     )
   }.also { screen = it }
 }

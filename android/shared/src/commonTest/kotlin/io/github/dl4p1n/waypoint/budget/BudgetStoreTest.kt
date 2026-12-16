@@ -22,7 +22,7 @@ import kotlinx.datetime.TimeZone
 
 /**
  * The Budget page's shared reads and writes on the database as the iPhone opens it, on the iPhone simulator and the
- * JVM: what BudgetOps says to write lands in the budget tables as the Android app's BudgetRepository leaves it. All
+ * JVM: what BudgetOps says to write lands in the budget tables as both phones leave it. All
  * the data is made up.
  */
 class BudgetStoreTest {

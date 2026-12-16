@@ -113,8 +113,11 @@ object TodoFilters {
   }
 
   /** The filter a typed item is in. One filed under a filter that's since been removed shows under Personal. */
-  fun placeOf(item: ItemEntity, filters: List<TodoFilter>): TodoFilter? {
-    val own = item.filterId?.let { id -> filters.firstOrNull { it.id == id && it.source == FilterSource.Custom } }
+  fun placeOf(item: ItemEntity, filters: List<TodoFilter>): TodoFilter? = placeOf(item.filterId, filters)
+
+  /** The filter a typed item filed under [filterId] is in. */
+  fun placeOf(filterId: Long?, filters: List<TodoFilter>): TodoFilter? {
+    val own = filterId?.let { id -> filters.firstOrNull { it.id == id && it.source == FilterSource.Custom } }
     return own ?: filters.firstOrNull { it.source == FilterSource.Personal }
   }
 
@@ -124,15 +127,25 @@ object TodoFilters {
    * holds typed items not in a group, a calendar or one of the user's own. A typed row has no course of its own, so
    * its course is its stand-in's group.
    */
-  fun matches(filter: TodoFilter?, item: ItemEntity, filters: List<TodoFilter>, standIns: Map<Long, StandIn> = emptyMap()): Boolean {
+  fun matches(filter: TodoFilter?, item: ItemEntity, filters: List<TodoFilter>, standIns: Map<Long, StandIn> = emptyMap()): Boolean =
+    matches(filter, item.id, item.filterId, null, null, filters, standIns)
+
+  /**
+   * The same for any To do row, typed or not. A calendar event's row has its calendar in [calendarId] and its course in
+   * [course], and is under its calendar rather than Personal; a typed item that stands in for one ([standIns], by item
+   * [id]) is under that calendar too, with the event's group when it has no course of its own. Personal holds typed
+   * items not in a group, a calendar or one of the user's own ([filterId]).
+   */
+  fun matches(filter: TodoFilter?, id: Long, filterId: Long?, calendarId: Long?, course: String?, filters: List<TodoFilter>, standIns: Map<Long, StandIn> = emptyMap()): Boolean {
     if (filter == null) return true
-    val standIn = standIns[item.id]
-    val course = standIn?.group?.takeIf { it.isNotBlank() }?.let(::shortCourse)
+    val standIn = if (calendarId == null) standIns[id] else null
+    val short = (course?.takeIf { it.isNotBlank() } ?: standIn?.group?.takeIf { it.isNotBlank() })?.let(::shortCourse)
     return when (filter.source) {
-      FilterSource.Calendar -> (standIn != null && standIn.calendarId == filter.calendarId) || (course != null && course in filter.groups)
-      FilterSource.Group -> course != null && course == filter.group
-      FilterSource.Personal -> standIn == null && course == null && customOf(item, filters) == null
-      FilterSource.Custom -> customOf(item, filters) == filter.id
+      FilterSource.Calendar ->
+        (calendarId != null && calendarId == filter.calendarId) || (standIn != null && standIn.calendarId == filter.calendarId) || (short != null && short in filter.groups)
+      FilterSource.Group -> short != null && short == filter.group
+      FilterSource.Personal -> calendarId == null && standIn == null && short == null && customOf(filterId, filters) == null
+      FilterSource.Custom -> calendarId == null && customOf(filterId, filters) == filter.id
     }
   }
 
@@ -140,7 +153,7 @@ object TodoFilters {
   fun standIns(rows: List<StandInRow>): Map<Long, StandIn> =
     rows.sortedWith(compareBy<StandInRow> { it.position }.thenBy { it.calendarId }).groupBy { it.itemId }.mapValues { (_, found) -> found.first().let { StandIn(it.calendarId, it.group) } }
 
-  private fun customOf(item: ItemEntity, filters: List<TodoFilter>): Long? = item.filterId?.takeIf { id -> filters.any { it.id == id && it.source == FilterSource.Custom } }
+  private fun customOf(filterId: Long?, filters: List<TodoFilter>): Long? = filterId?.takeIf { id -> filters.any { it.id == id && it.source == FilterSource.Custom } }
 
   /**
    * Whether a Week block or strip entry shows under [filter]. A calendar event has its calendar in [calendarId] and its

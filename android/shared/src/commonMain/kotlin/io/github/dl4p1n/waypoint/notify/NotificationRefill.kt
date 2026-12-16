@@ -101,6 +101,8 @@ class NotificationRefill(
       var shownNow = 0
       val immediate = if (checkDue) evening.checkDue().map { notice(it, now) } else emptyList()
       if (access == NotificationAccess.Allowed) {
+        // The buttons first, so what's shown straight away has them too.
+        center.setCategories(PhoneActions.categories(evening.bedtimeSettings()))
         for (n in immediate) {
           val problem = center.add(n, now = true)
           if (problem == null) shownNow++ else problems += problem
@@ -112,7 +114,6 @@ class NotificationRefill(
       val list = NotificationSchedule.merge(todo, eveningList)
       var set = 0
       if (access == NotificationAccess.Allowed) {
-        center.setCategories(PhoneActions.categories(evening.bedtimeSettings()))
         val keep = list.map { it.id }.toSet() + immediate.map { it.id } + going.map { it.first }
         pending.filter { it !in keep }.takeIf { it.isNotEmpty() }?.let { center.remove(it) }
         val setNow = ArrayList<Pair<String, LocalDateTime>>()

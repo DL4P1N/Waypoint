@@ -33,7 +33,7 @@ import io.github.dl4p1n.waypoint.core.calendar.CalendarLinks
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.HiddenSeries
 import io.github.dl4p1n.waypoint.core.calendar.UnsureSeries
-import io.github.dl4p1n.waypoint.core.calendar.ScheduleEntry
+import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleForm
 import io.github.dl4p1n.waypoint.data.calendar.CalendarRow
 import io.github.dl4p1n.waypoint.data.calendar.ScheduleReply

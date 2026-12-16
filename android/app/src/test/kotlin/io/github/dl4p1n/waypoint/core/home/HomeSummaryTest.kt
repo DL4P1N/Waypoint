@@ -5,13 +5,15 @@ import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ListEntry
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Lists
-import io.github.dl4p1n.waypoint.core.Waiting
-import io.github.dl4p1n.waypoint.core.evening.BedtimePlan
-import io.github.dl4p1n.waypoint.core.evening.MorningCommitment
-import io.github.dl4p1n.waypoint.core.evening.WorkShift
+import io.github.dl4p1n.waypoint.waiting.Waiting
+import io.github.dl4p1n.waypoint.evening.BedtimePlan
+import io.github.dl4p1n.waypoint.evening.MorningCommitment
+import io.github.dl4p1n.waypoint.evening.WorkShift
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -66,9 +68,9 @@ class HomeSummaryTest {
 
   @Test
   fun up_next_leaves_out_waits_that_are_not_due_back() {
-    val waiting = Waiting(1, lab.title, "Made-up advisor", null, now.minusDays(2), today.plusDays(3))
+    val waiting = Waiting(1, lab.title, "Made-up advisor", null, now.minusDays(2).toKotlinLocalDateTime(), today.plusDays(3).toKotlinLocalDate())
     assertEquals(listOf(group), HomeSummary.upNext(listOf(lab, group), today, mapOf(1L to waiting)))
-    val due = waiting.copy(followUpOn = today)
+    val due = waiting.copy(followUpOn = today.toKotlinLocalDate())
     assertEquals(listOf(group, lab), HomeSummary.upNext(listOf(lab, group), today, mapOf(1L to due)))
   }
 
@@ -106,15 +108,18 @@ class HomeSummaryTest {
 
   @Test
   fun tonight_names_what_the_morning_is_for() {
-    val bed = today.atTime(23, 30)
-    val classPlan = BedtimePlan(bed, bed.plusHours(8), MorningCommitment(today.plusDays(1).atTime(9, 0), "Made-up CS 101", 20), morning = today.plusDays(1))
+    // The plan is the shared code's, in kotlinx-datetime.
+    val day = today.toKotlinLocalDate()
+    val bed = kotlinx.datetime.LocalDateTime(day, kotlinx.datetime.LocalTime(23, 30))
+    val morning = kotlinx.datetime.LocalDate(2026, 12, 16)
+    val classPlan = BedtimePlan(bed, kotlinx.datetime.LocalDateTime(morning, kotlinx.datetime.LocalTime(7, 30)), MorningCommitment(kotlinx.datetime.LocalDateTime(morning, kotlinx.datetime.LocalTime(9, 0)), "Made-up CS 101", 20), morning = morning)
     assertEquals("bedtime  ·  Made-up CS 101 at 9:00 AM", HomeSummary.bedtimeLabel(classPlan))
-    val shiftPlan = classPlan.copy(first = null, shift = WorkShift(today.plusDays(1), LocalTime.of(7, 0), LocalTime.of(15, 0)))
+    val shiftPlan = classPlan.copy(first = null, shift = WorkShift(morning, kotlinx.datetime.LocalTime(7, 0), kotlinx.datetime.LocalTime(15, 0)))
     assertEquals("bedtime  ·  work at 7:00 AM", HomeSummary.bedtimeLabel(shiftPlan))
-    assertEquals("11:30 PM", HomeSummary.bedtimeEnd(NightAhead(classPlan, bed.minusMinutes(90))))
+    assertEquals("11:30 PM", HomeSummary.bedtimeEnd(NightAhead(classPlan, today.atTime(22, 0))))
     val free = classPlan.copy(first = null)
     assertNull(HomeSummary.bedtimeEnd(NightAhead(free, null)))
-    assertEquals("11:30" to "PM", HomeSummary.figureTime(bed.toLocalTime()))
+    assertEquals("11:30" to "PM", HomeSummary.figureTime(LocalTime.of(23, 30)))
   }
 
   @Test
@@ -130,11 +135,11 @@ class HomeSummaryTest {
 
   @Test
   fun the_wait_shown_is_the_one_due_back_first() {
-    val soon = Waiting(1, "Made-up advisor reply", "Made-up advisor", null, now.minusDays(4), today.plusDays(1))
-    val later = Waiting(2, "Made-up landlord", "Made-up landlord", null, now.minusDays(1), today.plusDays(5))
+    val soon = Waiting(1, "Made-up advisor reply", "Made-up advisor", null, now.minusDays(4).toKotlinLocalDateTime(), today.plusDays(1).toKotlinLocalDate())
+    val later = Waiting(2, "Made-up landlord", "Made-up landlord", null, now.minusDays(1).toKotlinLocalDateTime(), today.plusDays(5).toKotlinLocalDate())
     assertEquals(soon, HomeSummary.firstWait(listOf(later, soon)))
     assertEquals("4 days", HomeSummary.waitedFor(soon, today))
     assertEquals("1 day", HomeSummary.waitedFor(later, today))
-    assertEquals("Today", HomeSummary.waitedFor(later.copy(since = now), today))
+    assertEquals("Today", HomeSummary.waitedFor(later.copy(since = now.toKotlinLocalDateTime()), today))
   }
 }
