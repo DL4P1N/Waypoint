@@ -40,9 +40,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.dl4p1n.waypoint.Edit
 import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.core.find.FindAnywhere
-import io.github.dl4p1n.waypoint.core.find.FoundTarget
-import io.github.dl4p1n.waypoint.core.find.FoundThing
+import io.github.dl4p1n.waypoint.find.FindAnywhere
+import io.github.dl4p1n.waypoint.find.FoundTarget
+import io.github.dl4p1n.waypoint.find.FoundThing
 import io.github.dl4p1n.waypoint.data.FindRepository
 import io.github.dl4p1n.waypoint.ui.budget.BudgetPurchase
 import io.github.dl4p1n.waypoint.ui.common.AppNav

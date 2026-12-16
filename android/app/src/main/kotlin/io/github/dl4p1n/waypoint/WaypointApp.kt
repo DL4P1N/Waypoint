@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint
 
+import kotlin.time.toKotlinInstant
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
@@ -22,12 +23,11 @@ import io.github.dl4p1n.waypoint.data.budget.BankProfilesSource
 import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.data.cards.CardRepository
 import io.github.dl4p1n.waypoint.alarms.EveningNotifier
-import io.github.dl4p1n.waypoint.data.evening.Evening
-import io.github.dl4p1n.waypoint.data.evening.EveningLocal
-import io.github.dl4p1n.waypoint.data.evening.EveningRepository
+import io.github.dl4p1n.waypoint.data.evening.EveningPrefs
+import io.github.dl4p1n.waypoint.data.evening.ScheduleEveningCalendar
+import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.data.extras.DoseRepository
 import io.github.dl4p1n.waypoint.data.extras.FeedbackRepository
-import io.github.dl4p1n.waypoint.data.extras.WaitingRepository
 import io.github.dl4p1n.waypoint.data.session.SessionRepository
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
@@ -48,6 +48,8 @@ import io.github.dl4p1n.waypoint.data.sync.RoomSyncStore
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import java.io.File
 import kotlinx.coroutines.launch
+import kotlinx.datetime.toJavaLocalDateTime
+import kotlinx.datetime.toKotlinLocalDateTime
 import android.provider.Settings as SystemSettings
 import androidx.room.InvalidationTracker
 import io.github.dl4p1n.waypoint.sync.KeystoreBox
@@ -72,6 +74,8 @@ import io.github.dl4p1n.waypoint.data.calendar.UrlConnectionHttp
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
+import io.github.dl4p1n.waypoint.waiting.WaitingStore
+import kotlinx.datetime.toKotlinLocalDateTime
 
 /** Holds the one database and repository the app, its alarms and its notifications share. */
 class WaypointApp : Application() {
@@ -93,7 +97,7 @@ class WaypointApp : Application() {
   val doses: DoseRepository by lazy { DoseRepository(database, TodoRepository.systemNow, repository, alarms) }
 
   /** Waiting on someone, with its one follow-up nudge. */
-  val waiting: WaitingRepository by lazy { WaitingRepository(database, TodoRepository.systemNow, alarms) }
+  val waiting: WaitingStore by lazy { WaitingStore(database, { TodoRepository.systemNow.now().toKotlinLocalDateTime() }) { alarms.rearm() } }
 
   /** This didn't help, kept for Settings, Feedback. */
   val feedback: FeedbackRepository by lazy { FeedbackRepository(database, TodoRepository.systemNow) }
@@ -207,24 +211,26 @@ class WaypointApp : Application() {
     })
   }
 
-  /** Work hours, bedtime and the summaries' data. Bedtime reads the regular schedule and calendars from [schedule]. */
-  val eveningData: EveningRepository by lazy {
-    EveningRepository(database, TodoRepository.systemNow, EveningLocal(getSharedPreferences("evening", MODE_PRIVATE)), schedule = schedule)
+  /**
+   * Work hours, bedtime, the morning briefing and the Sunday summary: the shared EveningStore on the app's database.
+   * Bedtime reads the regular schedule and calendars from [schedule]; what this phone sent stays in its "evening"
+   * SharedPreferences, as before.
+   */
+  val evening: EveningStore by lazy {
+    EveningStore(
+      database,
+      clock = { TodoRepository.systemNow.now().toKotlinLocalDateTime() },
+      local = EveningPrefs.local(getSharedPreferences(EveningPrefs.FILE, MODE_PRIVATE)),
+      calendar = ScheduleEveningCalendar(schedule),
+      lastSpotSaved = { sessions.lastSpotSaved()?.toKotlinLocalDateTime() },
+      working = { sessions.activeTaskTitle() },
+    )
   }
 
   val eveningNotifier: EveningNotifier by lazy { EveningNotifier(this) }
 
-  /** Bedtime, the morning briefing and the Sunday summary. A paired phone asks the PC before a bedtime stage buzzes. */
-  val evening: Evening by lazy {
-    Evening(
-      eveningData,
-      eveningNotifier,
-      lastSpotSaved = { sessions.lastSpotSaved() },
-      working = { sessions.activeTaskTitle() },
-      paired = { sync.pairState() == PairState.PAIRED },
-      pcInUse = { sync.pcInUse() },
-    )
-  }
+  /** Posts the evening's due notices. A paired phone asks the PC before a bedtime stage buzzes: while it's in use, it shows its own. */
+  suspend fun checkEvening() = evening.checkDue(eveningNotifier) { sync.pairState() == PairState.PAIRED && sync.pcInUse() }
 
   /** A waypoint://pair link the phone's camera app opened, waiting for the pairing screen to take it. */
   val pairLink = MutableStateFlow<String?>(null)
@@ -371,7 +377,7 @@ class WaypointApp : Application() {
     val now = Instant.now()
     val commitments = schedule.commitmentsNow()
     val sent = leaveSent.getStringSet(SENT, emptySet()).orEmpty()
-    val due = LeaveAlerts.due(LeaveAlerts.upcoming(commitments, LocalDate.now()), now, sent, busy = commitments.isBusy(now))
+    val due = LeaveAlerts.due(LeaveAlerts.upcoming(commitments, LocalDate.now()), now, sent, busy = commitments.isBusy(now.toKotlinInstant()))
     due.forEach { notifier.leaveAlert(it.key, it.title, it.text) }
     if (due.isNotEmpty()) {
       // Keys name a start time, so only the last day's are worth keeping.
@@ -411,14 +417,14 @@ class WaypointApp : Application() {
     sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
     runCatching { leaveAlerts() }
     runCatching { calendarReminders() }
-    runCatching { evening.checkDue() }
+    runCatching { checkEvening() }
     alarms.rearm()
     backups.backUpIfDue()
   }
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
   private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), runCatching { evening.nextAt() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull()).minOrNull()
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull()).minOrNull()
 
   /** Which of these reminders' items wait on someone, so their cards offer Follow up and Still waiting. */
   private suspend fun waitingAmong(fired: List<FiredReminder>): Set<Long> =

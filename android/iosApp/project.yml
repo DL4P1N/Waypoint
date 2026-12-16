@@ -17,7 +17,7 @@ targets:
     sources:
       - path: iosApp
     # The notifications set ahead and the background refresh that keeps them coming (WaypointPhone.kt), and PC sync's
-    # TLS, Bonjour and Keychain and its pairing camera. The Kotlin framework is static, so the app links the system
+    # TLS, Bonjour and Keychain and its pairing camera, and Budget's statement picker's file types. The Kotlin framework is static, so the app links the system
     # frameworks it calls.
     dependencies:
       - sdk: UserNotifications.framework
@@ -25,6 +25,7 @@ targets:
       - sdk: Network.framework
       - sdk: Security.framework
       - sdk: AVFoundation.framework
+      - sdk: UniformTypeIdentifiers.framework
     settings:
       base:
         PRODUCT_NAME: Waypoint

@@ -53,6 +53,20 @@ class EveningLocalTest {
   }
 
   @Test
+  fun stages_sent_before_are_taken_in_and_kept_with_new_ones() {
+    local.markSent(morning, BedtimeTask.Bed)
+    local.adoptSent(setOf("2026-12-08|HeadsUp", "2026-12-07|Bed", "not a stage", "2026-12-08|Nap"))
+    assertTrue(local.wasSent(morning, BedtimeTask.HeadsUp))
+    assertTrue(local.wasSent(morning, BedtimeTask.Bed))
+    assertTrue(local.wasSent(LocalDate(2026, 12, 7), BedtimeTask.Bed))
+    assertEquals("2026-12-07|Bed\n2026-12-08|Bed\n2026-12-08|HeadsUp", prefs.getString(EveningLocal.SENT))
+    // Nothing to take in changes nothing.
+    local.adoptSent(emptySet())
+    local.adoptSent(setOf("junk"))
+    assertEquals("2026-12-07|Bed\n2026-12-08|Bed\n2026-12-08|HeadsUp", prefs.getString(EveningLocal.SENT))
+  }
+
+  @Test
   fun unreadable_values_count_as_nothing() {
     prefs.putString(EveningLocal.SNOOZE, "soon")
     prefs.putString(EveningLocal.LAST_BRIEFING, "yesterday")

@@ -3,13 +3,17 @@ package io.github.dl4p1n.waypoint.budget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,18 +72,30 @@ data class BudgetState(
 
 /**
  * The Budget page's screen logic with no UI in it, the Android app's BudgetViewModel: its section and month, the
- * search over purchases, and its changes. The page is read again whenever the budget changes, here or by sync.
- * [found] is a purchase Find anywhere opened, shown in its month with its category open. Work runs in [scope], which
- * the screen's owner keeps for as long as the screen lives.
+ * search over purchases, and its changes. The page is read again whenever the budget changes, here or by sync, and
+ * when the day turns (looked at every [dayCheckMs], and at once on [checkDay]); a page on the month that just ended
+ * moves on to the new one. [found] is a purchase Find anywhere opened, shown in its month with its category open.
+ * Work runs in [scope], which the screen's owner keeps for as long as the screen lives.
  */
-class BudgetModel(private val store: BudgetStore, private val scope: CoroutineScope, found: Long? = null) {
+class BudgetModel(private val store: BudgetStore, private val scope: CoroutineScope, found: Long? = null, private val dayCheckMs: Long = DAY_CHECK_MS) {
   private val ui: MutableStateFlow<BudgetState>
+  private val dayChecks = MutableStateFlow(0)
 
   init {
     val at = store.now()
     ui = MutableStateFlow(BudgetState(month = at.date.withDayOfMonth(1), today = at.date, now = at))
+    // The day the page is read for: set only after the month has moved on, so no page is read for the old month on the new day.
+    val today = MutableStateFlow(at.date)
     scope.launch {
-      combine(store.observe(), ui.map { it.month }.distinctUntilChanged()) { data, month ->
+      days().collect { day ->
+        val old = today.value
+        // Still on the month the old day was in: the page follows the day into its month.
+        if (day != old) ui.update { if (it.month == old.withDayOfMonth(1)) it.copy(month = day.withDayOfMonth(1)) else it }
+        today.value = day
+      }
+    }
+    scope.launch {
+      combine(store.observe(), ui.map { it.month }.distinctUntilChanged(), today) { data, month, _ ->
           val now = store.now()
           Triple(BudgetPage.read(data, month, now.date, store.zone, now), now, month)
         }
@@ -92,6 +108,25 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
   }
 
   val state: StateFlow<BudgetState> = ui.asStateFlow()
+
+  /** The clock's day, now and after each tick or [checkDay], once per day. */
+  private fun days(): Flow<LocalDate> =
+    merge(
+        flow {
+          while (true) {
+            emit(Unit)
+            delay(dayCheckMs)
+          }
+        },
+        dayChecks.map {},
+      )
+      .map { store.now().date }
+      .distinctUntilChanged()
+
+  /** Looks at the clock's day now, such as when the app comes back to the front after a night away. */
+  fun checkDay() {
+    dayChecks.update { it + 1 }
+  }
 
   /**
    * A purchase Find anywhere opened, for a screen that keeps one model as long as the app runs (the iPhone's): Purchases
@@ -193,4 +228,9 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
   fun lookForPatterns(): Job = scope.launch { ui.update { it.copy(patterns = store.ask { spendingPatterns() }) } }
 
   private fun show(text: String?) = ui.update { it.copy(bar = if (text.isNullOrBlank()) null else BudgetBar(text)) }
+
+  companion object {
+    /** How often the day is looked at while the page is kept. */
+    const val DAY_CHECK_MS = 60_000L
+  }
 }

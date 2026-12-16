@@ -41,7 +41,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.core.Doses
 import io.github.dl4p1n.waypoint.core.Item
-import io.github.dl4p1n.waypoint.core.WaitingOn
+import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.ui.feedback.FeedbackNoteDialog
 import io.github.dl4p1n.waypoint.ui.waiting.WaitingDialog
 import io.github.dl4p1n.waypoint.ui.waiting.copyFollowUp
@@ -52,8 +52,13 @@ import io.github.dl4p1n.waypoint.core.RescheduleChoice
 import io.github.dl4p1n.waypoint.core.RowAction
 import io.github.dl4p1n.waypoint.core.RowActionGroup
 import io.github.dl4p1n.waypoint.core.RowActions
-import io.github.dl4p1n.waypoint.core.TodoFilter
-import io.github.dl4p1n.waypoint.core.TodoFilters
+import io.github.dl4p1n.waypoint.filters.TodoFilter
+import io.github.dl4p1n.waypoint.filters.TodoFilters
+import io.github.dl4p1n.waypoint.core.NEW_FILTER
+import io.github.dl4p1n.waypoint.core.NAME_HINT
+import io.github.dl4p1n.waypoint.core.ADD
+import io.github.dl4p1n.waypoint.core.REMOVE_FILTER
+import io.github.dl4p1n.waypoint.core.moveChoices
 import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PickDayDialog
@@ -62,6 +67,8 @@ import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuDivider
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import kotlinx.coroutines.launch
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDate
 
 /** Which list a menu is showing: its own lines, or one of its submenus. */
 private enum class MenuPage { Main, Reschedule, Filters, StillWaiting }
@@ -210,7 +217,7 @@ fun ItemMenu(
     OpenDialog.WaitUntil ->
       PickDayDialog(
         title = waiting?.title ?: item.title,
-        initial = WaitingOn.defaultFollowUp(today),
+        initial = WaitingOn.defaultFollowUp(today.toKotlinLocalDate()).toJavaLocalDate(),
         today = today,
         asksForTime = false,
         confirm = WaitingOn.WAIT_UNTIL_THEN,

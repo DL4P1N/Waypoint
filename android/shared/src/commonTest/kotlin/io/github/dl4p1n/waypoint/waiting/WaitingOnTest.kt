@@ -99,4 +99,14 @@ class WaitingOnTest {
     assertFalse(WaitingOn.canWait(task.copy(canceled = true)))
     assertFalse(WaitingOn.canWait(task.copy(parentItemId = 3)))
   }
+
+  @Test
+  fun can_wait_reads_the_same_from_plain_fields() {
+    assertTrue(WaitingOn.canWait(ItemKind.Task, done = false, canceled = false, isStep = false))
+    assertTrue(WaitingOn.canWait(ItemKind.Deadline, done = false, canceled = false, isStep = false))
+    assertFalse(WaitingOn.canWait(ItemKind.Event, done = false, canceled = false, isStep = false))
+    assertFalse(WaitingOn.canWait(ItemKind.Task, done = true, canceled = false, isStep = false))
+    assertFalse(WaitingOn.canWait(ItemKind.Task, done = false, canceled = true, isStep = false))
+    assertFalse(WaitingOn.canWait(ItemKind.Task, done = false, canceled = false, isStep = true))
+  }
 }

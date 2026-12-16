@@ -20,6 +20,25 @@ namespace Waypoint.App;
 /// <summary>The tray icon and its menu, and the recording item on it.</summary>
 public partial class App
 {
+    /// <summary>Whether the balloon showing now is about something on To do, so clicking it opens there.</summary>
+    private bool _balloonAboutToDo;
+
+    /// <summary>
+    /// The tray's way into the window: Home, the page that opens first, unless what was clicked is about something on
+    /// To do, such as a dose's or a wait's balloon. If the window is already up, it stays on the page in use.
+    /// </summary>
+    internal static void OpenFromTray(ItemsWindow window, bool aboutToDo)
+    {
+        if (aboutToDo)
+        {
+            window.ShowList();
+        }
+        else
+        {
+            window.ShowHome();
+        }
+    }
+
     private void ShowRecordingState()
     {
         if (_recordItem is not null)
@@ -112,7 +131,7 @@ public partial class App
         menu.HandleCreated += (_, _) => WindowStyling.Apply(menu.Handle);
         _askItem = new Forms.ToolStripMenuItem("Ask Waypoint...", null, (_, _) => _captureWindow.ShowForCapture());
         menu.Items.Add(_askItem);
-        menu.Items.Add("Open Waypoint", null, (_, _) => _itemsWindow.ShowList());
+        menu.Items.Add("Open Waypoint", null, (_, _) => OpenFromTray(_itemsWindow, aboutToDo: false));
         menu.Items.Add(NextStepQuestion, null, (_, _) => OnCaptureSubmitted(NextStepQuestion));
         // The same form as To do's Save my spot, so it works without sorting. Opened once the menu has closed, like Pair.
         menu.Items.Add("Save my spot...", null, (_, _) => Dispatcher.BeginInvoke(_itemsWindow.OpenSaveSpot));
@@ -152,14 +171,14 @@ public partial class App
         {
             if (!_restoring)
             {
-                _itemsWindow.ShowList();
+                OpenFromTray(_itemsWindow, _balloonAboutToDo);
             }
         };
         tray.MouseClick += (_, args) =>
         {
             if (args.Button == Forms.MouseButtons.Left && !_restoring)
             {
-                _itemsWindow.ShowList();
+                OpenFromTray(_itemsWindow, aboutToDo: false);
             }
         };
         return tray;

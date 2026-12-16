@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.core
 
+import io.github.dl4p1n.waypoint.filters.TodoFilter
+import io.github.dl4p1n.waypoint.filters.FilterSource
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test

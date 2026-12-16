@@ -73,6 +73,8 @@ import io.github.dl4p1n.waypoint.ui.common.WaypointMenu
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuDivider
 import io.github.dl4p1n.waypoint.ui.common.WaypointMenuItem
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.budget.BudgetSection
+import io.github.dl4p1n.waypoint.budget.BudgetState
 import kotlinx.serialization.Serializable
 
 /** Test tags, so UI tests find the Budget page's parts the way TalkBack does. */
@@ -276,7 +278,7 @@ fun Modifier.margins(): Modifier = padding(start = PageMargins.Start, end = Page
 
 /** The PC's left column, as one row of choices to swipe along. */
 @Composable
-private fun SectionPicker(state: BudgetUiState, onPick: (BudgetSection) -> Unit) {
+private fun SectionPicker(state: BudgetState, onPick: (BudgetSection) -> Unit) {
   Row(
     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -296,9 +298,9 @@ private fun SectionPicker(state: BudgetUiState, onPick: (BudgetSection) -> Unit)
 }
 
 @Composable
-private fun MonthSwitcher(state: BudgetUiState, viewModel: BudgetViewModel) {
+private fun MonthSwitcher(state: BudgetState, viewModel: BudgetViewModel) {
   val colors = WaypointTheme.colors
-  val canGoOn = state.month < state.today.withDayOfMonth(1)
+  val canGoOn = state.canGoForward
   Row(Modifier.margins().fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onClick = viewModel::previousMonth, colors = IconButtonDefaults.iconButtonColors(contentColor = colors.text), modifier = Modifier.semantics { contentDescription = "Previous month" }) {
       Chevron(180f, colors.text, Modifier.size(18.dp))

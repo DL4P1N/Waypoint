@@ -61,16 +61,16 @@ import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemMark
 import io.github.dl4p1n.waypoint.core.ItemMarks
 import io.github.dl4p1n.waypoint.core.calendar.EventType
-import io.github.dl4p1n.waypoint.core.calendar.StoredOccurrence
-import io.github.dl4p1n.waypoint.core.week.FreeGap
-import io.github.dl4p1n.waypoint.core.week.ChipPlacement
-import io.github.dl4p1n.waypoint.core.week.MoreChip
-import io.github.dl4p1n.waypoint.core.week.PlacedBlock
-import io.github.dl4p1n.waypoint.core.week.StripEntry
-import io.github.dl4p1n.waypoint.core.week.WeekBlockKind
-import io.github.dl4p1n.waypoint.core.week.WeekLayout
-import io.github.dl4p1n.waypoint.core.week.WeekSources
-import io.github.dl4p1n.waypoint.core.week.WeekView
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.week.FreeGap
+import io.github.dl4p1n.waypoint.week.ChipPlacement
+import io.github.dl4p1n.waypoint.week.MoreChip
+import io.github.dl4p1n.waypoint.week.PlacedBlock
+import io.github.dl4p1n.waypoint.week.StripEntry
+import io.github.dl4p1n.waypoint.week.WeekBlockKind
+import io.github.dl4p1n.waypoint.week.WeekLayout
+import io.github.dl4p1n.waypoint.week.WeekSources
+import io.github.dl4p1n.waypoint.week.WeekView
 import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
@@ -83,8 +83,8 @@ import io.github.dl4p1n.waypoint.ui.common.WaypointMenuItem
 import io.github.dl4p1n.waypoint.ui.settings.ScheduleEntryKey
 import io.github.dl4p1n.waypoint.ui.theme.WaypointColors
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
-import io.github.dl4p1n.waypoint.core.TodoFilter
-import io.github.dl4p1n.waypoint.core.TodoFilters
+import io.github.dl4p1n.waypoint.filters.TodoFilter
+import io.github.dl4p1n.waypoint.filters.TodoFilters
 import io.github.dl4p1n.waypoint.ui.todo.Choice
 import io.github.dl4p1n.waypoint.ui.todo.ItemMenu
 import io.github.dl4p1n.waypoint.ui.todo.MenuLine
@@ -97,6 +97,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
+import io.github.dl4p1n.waypoint.data.toItem
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDate
 
 object WeekTags {
   const val LABEL = "week-label"
@@ -108,6 +111,8 @@ object WeekTags {
 
   fun day(date: LocalDate) = "week-day-$date"
 
+  fun day(date: kotlinx.datetime.LocalDate) = "week-day-$date"
+
   /** A filter's choice: "week-filter-all", or "week-filter-" and its id. */
   fun filter(filter: TodoFilter?) = "week-filter-${filter?.id ?: "all"}"
 
@@ -117,8 +122,12 @@ object WeekTags {
 
   fun free(date: LocalDate) = "week-free-$date"
 
+  fun free(date: kotlinx.datetime.LocalDate) = "week-free-$date"
+
   /** A day's "+N" chip for blocks that didn't fit side by side. */
   fun more(date: LocalDate) = "week-more-$date"
+
+  fun more(date: kotlinx.datetime.LocalDate) = "week-more-$date"
 
   /** One of the entries in a "+N" chip's list. */
   fun moreEntry(title: String) = "week-more-entry-$title"
@@ -273,7 +282,7 @@ private fun DayHeaders(view: WeekView, today: LocalDate) {
   Row(Modifier.fillMaxWidth().padding(end = 4.dp)) {
     Spacer(Modifier.width(TIME_COLUMN))
     view.plan.days.forEach { day ->
-      val isToday = day.date == today
+      val isToday = day.date == today.toKotlinLocalDate()
       Text(
         WeekLayout.dayHeader(day.date),
         style = MaterialTheme.typography.labelMedium,
@@ -303,8 +312,8 @@ private fun Strips(view: WeekView, today: LocalDate, actions: WeekActions) {
 @Composable
 private fun StripCard(entry: StripEntry, today: LocalDate, actions: WeekActions) {
   val colors = WaypointTheme.colors
-  val mark = markOf(entry.item, entry.occurrence, entry.type, today, colors)
-  WithMenu(entry.item, entry.occurrence, null, actions) { open ->
+  val mark = markOf(entry.item?.toItem(), entry.occurrence, entry.type, today, colors)
+  WithMenu(entry.item?.toItem(), entry.occurrence, null, actions) { open ->
     Row(
       Modifier.fillMaxWidth()
         .heightIn(min = 24.dp)
@@ -345,7 +354,7 @@ private fun Grid(view: WeekView, now: LocalDateTime, actions: WeekActions) {
   Row(Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 4.dp).testTag(WeekTags.GRID)) {
     Column(Modifier.width(TIME_COLUMN)) {
       for (hour in plan.firstHour until plan.lastHour) {
-        Text(WeekLayout.clock(LocalTime.of(hour % 24, 0)), style = small(), color = colors.secondaryText, maxLines = 1, modifier = Modifier.height(HOUR_HEIGHT).padding(start = 4.dp))
+        Text(WeekLayout.clock(kotlinx.datetime.LocalTime(hour % 24, 0)), style = small(), color = colors.secondaryText, maxLines = 1, modifier = Modifier.height(HOUR_HEIGHT).padding(start = 4.dp))
       }
     }
     plan.days.forEach { day ->
@@ -365,7 +374,7 @@ private fun Grid(view: WeekView, now: LocalDateTime, actions: WeekActions) {
           Block(block, plan.firstHour, width, today, actions, trimRight = trim, reserveBottom = reserve)
         }
         chips.forEach { placement -> More(placement, plan.firstHour, width, actions) }
-        if (day.date == today) {
+        if (day.date == today.toKotlinLocalDate()) {
           val minutes = now.hour * 60 + now.minute - plan.firstHour * 60
           if (minutes in 0..hours * 60) Box(Modifier.offset(y = HOUR_HEIGHT * (minutes / 60f)).fillMaxWidth().height(2.dp).background(colors.accent))
         }
@@ -407,12 +416,12 @@ private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDat
       done -> colors.finished
       entry.kind == WeekBlockKind.Regular -> colors.accent
       entry.kind == WeekBlockKind.Work -> colors.secondaryText
-      else -> markOf(entry.item, entry.occurrence, entry.type, today, colors)
+      else -> markOf(entry.item?.toItem(), entry.occurrence, entry.type, today, colors)
     }
   val textColor = if (done) colors.finished else colors.text
   val strike = if (done) TextDecoration.LineThrough else null
   Box(Modifier.offset(x = columnWidth * block.column, y = top).width(columnWidth - trimRight).height(height)) {
-    WithMenu(entry.item, entry.occurrence, entry.entryId, actions) { open ->
+    WithMenu(entry.item?.toItem(), entry.occurrence, entry.entryId, actions) { open ->
       val tap =
         Modifier.clickable(role = Role.Button, onClick = open)
           .semantics(mergeDescendants = true) { contentDescription = WeekSources.describe(entry) }
@@ -466,7 +475,7 @@ private fun More(placement: ChipPlacement, firstHour: Int, width: Dp, actions: W
     }
     WaypointMenu(expanded = open, onDismissRequest = { open = false }) {
       chip.entries.forEach { entry ->
-        WithMenu(entry.item, entry.occurrence, entry.entryId, actions) { openEntry ->
+        WithMenu(entry.item?.toItem(), entry.occurrence, entry.entryId, actions) { openEntry ->
           val time = listOfNotNull(WeekLayout.clock(entry.start), entry.end?.let(WeekLayout::clock)).joinToString(" to ")
           Column(
             Modifier.widthIn(min = 200.dp)
@@ -567,7 +576,7 @@ private fun markOf(item: Item?, occurrence: StoredOccurrence?, type: EventType?,
     }
   }
   if (occurrence?.done == true) return colors.finished
-  val date = occurrence?.date
+  val date = occurrence?.date?.toJavaLocalDate()
   return when (type) {
     EventType.Exam -> if (date != null && !date.isBefore(today) && ChronoUnit.DAYS.between(today, date) <= 3) colors.soon else colors.quiet
     EventType.Deadline -> if (date == today) colors.urgent else colors.quiet

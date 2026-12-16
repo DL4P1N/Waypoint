@@ -1,5 +1,11 @@
 package io.github.dl4p1n.waypoint.ui.budget
 
+import io.github.dl4p1n.waypoint.budget.BudgetStore
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,17 +23,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.budget.BudgetOps
 import io.github.dl4p1n.waypoint.budget.BudgetPeriod
 import io.github.dl4p1n.waypoint.budget.PaymentAppAnswers
-import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.budget.BudgetAccountEntity
-import io.github.dl4p1n.waypoint.data.budget.BudgetRepository
 import io.github.dl4p1n.waypoint.data.budget.RepaymentEntity
 import io.github.dl4p1n.waypoint.data.budget.RepaymentShareEntity
 import io.github.dl4p1n.waypoint.data.inMemory
 import io.github.dl4p1n.waypoint.ui.common.UndoBarTags
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
-import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,21 +46,21 @@ import org.junit.runner.RunWith
 class BudgetPaymentAppTest {
   @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-  private val today = LocalDate.of(2026, 12, 8)
+  private val today = LocalDate(2026, 12, 8)
   private lateinit var db: WaypointDatabase
-  private lateinit var repo: BudgetRepository
+  private lateinit var repo: BudgetStore
   private var diner = 0L
   private var market = 0L
 
   @Before
   fun open() {
     db = WaypointDatabase.inMemory(ApplicationProvider.getApplicationContext())
-    repo = BudgetRepository(db, Now { today.atTime(10, 0) }, ZoneOffset.UTC)
+    repo = BudgetStore(db, { today.atTime(10, 0) }, TimeZone.UTC)
     runBlocking {
       repo.change { addCategory("Meals out", 20000, BudgetPeriod.Month) }
-      diner = repo.change { addExpense("Made up diner", 3000, "Meals out", today.minusDays(3)) }!!.itemId!!
-      market = repo.change { addExpense("Made up market", 2500, "Meals out", today.minusDays(2)) }!!.itemId!!
-      db.budget().insertRepayment(RepaymentEntity(importKey = "app|1", payer = "Alex Rivera", cents = 4000, note = "tacos and groceries", receivedOn = today.minusDays(1).toString()))
+      diner = repo.change { addExpense("Made up diner", 3000, "Meals out", today.minus(3, DateTimeUnit.DAY)) }!!.itemId!!
+      market = repo.change { addExpense("Made up market", 2500, "Meals out", today.minus(2, DateTimeUnit.DAY)) }!!.itemId!!
+      db.budget().insertRepayment(RepaymentEntity(importKey = "app|1", payer = "Alex Rivera", cents = 4000, note = "tacos and groceries", receivedOn = today.minus(1, DateTimeUnit.DAY).toString()))
     }
   }
 

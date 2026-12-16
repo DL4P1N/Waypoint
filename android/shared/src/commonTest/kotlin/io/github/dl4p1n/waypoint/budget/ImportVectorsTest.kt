@@ -22,7 +22,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * Runs every case in shared/budget/import-vectors.json, the cases the PC's ImportStatement runs too
  * (tests/Waypoint.Core.Tests/Budget/ImportVectorsTests.cs), so a bank file imported on either device leaves the same
  * rows with the same import keys. Each case's rows are read as the phone keeps them, its made-up files are imported
- * one after another, and the writes are applied to those rows the way BudgetRepository stores them.
+ * one after another, and the writes are applied to those rows the way BudgetStore stores them.
  */
 class ImportVectorsTest {
   private val zone = TimeZone.of("America/Denver")
@@ -64,7 +64,7 @@ class ImportVectorsTest {
     return describe(apply(data, engine.writes), ImportReply.describe(results, problems))
   }
 
-  /** The rows after the writes, stored as BudgetRepository stores them. */
+  /** The rows after the writes, stored as BudgetStore stores them. */
   private fun apply(data: BudgetData, writes: List<BudgetWrite>): BudgetData {
     val expenses = data.expenses.toMutableList()
     val matches = data.importMatches.toMutableList()

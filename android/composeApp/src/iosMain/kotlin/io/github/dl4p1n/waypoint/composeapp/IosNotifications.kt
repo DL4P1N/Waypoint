@@ -7,6 +7,7 @@ import io.github.dl4p1n.waypoint.notify.NotificationAccess
 import io.github.dl4p1n.waypoint.notify.PhoneCategory
 import io.github.dl4p1n.waypoint.notify.PhoneNotification
 import io.github.dl4p1n.waypoint.notify.PhoneNotificationCenter
+import io.github.dl4p1n.waypoint.notify.PhoneTimes
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
 import platform.Foundation.NSDateComponents
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionSound
@@ -122,8 +124,12 @@ class IosNotificationCenter : PhoneNotificationCenter {
     fun extras(userInfo: Map<Any?, *>): Map<String, String> =
       userInfo.entries.mapNotNull { (key, value) -> if (key is String && value is String) key to value else null }.toMap()
 
-    /** A local wall time, with no zone, so it goes off at that time wherever the phone is. */
-    private fun components(at: LocalDateTime): NSDateComponents {
+    /**
+     * A local wall time, with no zone, so it goes off at that time wherever the phone is. One the clocks skip here in
+     * spring would never come, so it's moved just past the change first ([PhoneTimes.firesAt]).
+     */
+    private fun components(wall: LocalDateTime): NSDateComponents {
+      val at = PhoneTimes.firesAt(wall, TimeZone.currentSystemDefault())
       val parts = NSDateComponents()
       parts.setYear(at.year.toLong())
       parts.setMonth((at.month.ordinal + 1).toLong())

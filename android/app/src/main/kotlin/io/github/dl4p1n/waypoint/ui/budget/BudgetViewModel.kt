@@ -34,6 +34,9 @@ class BudgetViewModel(store: BudgetStore, found: Long? = null) : ViewModel() {
 
   val state: StateFlow<BudgetState> = model.state
 
+  /** Looks at the clock's day now, such as when the app comes back to the front after a night away. */
+  fun checkDay() = model.checkDay()
+
   fun select(section: BudgetSection) = model.select(section)
 
   fun previousMonth() = model.previousMonth()

@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,19 +127,22 @@ class SyncEngine(
     lock.withLock {
       if (pairState() != PairState.PAIRED) return@withLock refresh()
       busy(true)
+      var stopped = false
       try {
-        withContext(io) { syncPaired() }
+        stopped = withContext(io) { syncPaired() }
       } finally {
         busy(false)
       }
-      refresh()
+      // The app hears of a stop only once the status says unpaired, so what it asks of the status is already true.
+      refresh().also { if (stopped) onStopped() }
     }
 
-  private suspend fun syncPaired() {
+  /** Returns whether the PC's answer stopped syncing (the key is forgotten); [onStopped] is the caller's to call. */
+  private suspend fun syncPaired(): Boolean {
     // A key that can't be read right now: skip this sync quietly, the next one tries again.
-    val credentials = credentialsNow() ?: return
+    val credentials = credentialsNow() ?: return false
     if (data.clockDevice() == null) data.turnOn(now())
-    val members = identity.members ?: return
+    val members = identity.members ?: return false
     val listeners = members.listeners.sortedBy { if (it.id == identity.peer) 0 else 1 }
     var reachedAny = false
     for (listener in listeners) {
@@ -163,14 +167,15 @@ class SyncEngine(
         val channel = attempt { connector.open(next, pins) {} } ?: continue
         reachedAny = true
         val result = channel.use { client.sync(it, credentials, listener.id, members.version) }
-        handle(result, listener, next)
-        return
+        return handle(result, listener, next)
       }
     }
     if (!reachedAny) identity.setProblem("not_near")
+    return false
   }
 
-  private fun handle(result: SessionResult, listener: Member, endpoint: Endpoint) {
+  /** Keeps what a session's [result] says. Returns true when it forgot the key: the caller calls [onStopped] after refresh. */
+  private fun handle(result: SessionResult, listener: Member, endpoint: Endpoint): Boolean {
     when (result) {
       is SessionResult.Synced -> {
         if (listener.id == identity.peer) identity.setLastGood(endpoint)
@@ -180,10 +185,11 @@ class SyncEngine(
       is SessionResult.Refused ->
         if (SyncProblems.forgetsKey(result.reason)) {
           identity.forget(result.reason)
-          onStopped()
+          return true
         } else identity.setProblem(if (result.reason == "update" && (result.protocol ?: 0) > SyncMessages.PROTOCOL) "update_phone" else result.reason)
       is SessionResult.Failed -> identity.setProblem("failed")
     }
+    return false
   }
 
   /**
@@ -370,10 +376,15 @@ class SyncEngine(
     val peer = pc?.id ?: paired.members.admin
     identity.savePairing(credentials.device, credentials.key, paired.group, peer, paired.members, endpoint)
     data.turnOn(now())
-    onPaired()
-    val first = client.sync(channel, credentials, peer, paired.members.version)
-    handle(first, pc ?: Member(peer, name ?: "", "pc", null, emptyList(), emptyList(), null, false), endpoint)
-    refresh()
+    var stopped = false
+    try {
+      val first = client.sync(channel, credentials, peer, paired.members.version)
+      stopped = handle(first, pc ?: Member(peer, name ?: "", "pc", null, emptyList(), emptyList(), null, false), endpoint)
+    } finally {
+      // The app is told only after the status says paired, so it schedules its background syncs as a paired phone's.
+      val state = withContext(NonCancellable) { refresh().state }
+      if (stopped) onStopped() else if (state == PairState.PAIRED) onPaired()
+    }
     return PairOutcome.Paired(pc?.name ?: name ?: SyncWords.YOUR_PC)
   }
 
@@ -400,9 +411,10 @@ class SyncEngine(
         identity.forget()
         identity.resetCursors()
       }
+      // Told after the status says unpaired, so the app schedules what an unpaired phone needs.
+      refresh()
       onStopped()
     }
-    refresh()
   }
 
   @Volatile private var quietUntil: TimeSource.Monotonic.ValueTimeMark? = null

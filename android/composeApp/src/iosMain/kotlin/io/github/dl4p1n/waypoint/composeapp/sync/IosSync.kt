@@ -43,7 +43,8 @@ import platform.UIKit.UIDevice
  * never looks on the network.
  *
  * A paired phone syncs when the app opens, when it comes back to the front, 5 seconds after a change here (a burst of
- * changes is one sync, and what a sync merged in doesn't start another), and in the app's background refresh, as a
+ * changes is one sync, and what a sync merged in doesn't start another; a change made during a sync or just after it
+ * is sent once that sync's quiet is over), and in the app's background refresh, as a
  * job on WaypointPhone's one BGAppRefreshTask ([syncIfPaired]). [afterSync] runs after a sync merged something in, so
  * the notifications are set again from what came over. [pairingChanged] runs once paired and after Stop syncing, so
  * the background refresh can be asked for sooner or later.
@@ -120,12 +121,19 @@ class IosSync(
     withContext(Dispatchers.Default) {
       if (!ready()) return@withContext false
       if (engine.refresh().state != PairState.PAIRED) return@withContext false
+      // Every change here up to this one is in the feed this sync reads.
+      val before = runCatching { store.localChangeSeq() }.getOrNull()
       engine.syncNow()
+      if (before != null) sentThrough = before
       true
     }
 
+  /** The newest change here that the last sync could have sent ([RoomSyncStore.localChangeSeq]). */
+  @Volatile private var sentThrough = 0L
+
   private var watching = false
   private var soon: Job? = null
+  private var recheck: Job? = null
   private val observers = ArrayList<Any>()
 
   /**
@@ -153,9 +161,29 @@ class IosSync(
     // The triggers write sync_rows for every change to synced data, so that's the one table to watch.
     scope.launch {
       db.invalidationTracker.createFlow("sync_rows", emitInitialState = false).collect {
-        if (ready() && engine.status.value.state == PairState.PAIRED && !engine.quiet()) syncSoon()
+        if (ready() && engine.status.value.state == PairState.PAIRED) {
+          if (!engine.quiet()) syncSoon() else recheckAfterQuiet()
+        }
       }
     }
+  }
+
+  /**
+   * A change seen while a sync ran or just after it, when it may be what the sync merged in: once the quiet is over, a
+   * sync only if a change made here is newer than what the last sync could send. What a merge wrote carries the PC's
+   * via and never counts, so merged rows can't start sync after sync.
+   */
+  private fun recheckAfterQuiet() {
+    // A newer change starts the wait again, so the check always reads after the last change seen.
+    recheck?.cancel()
+    recheck =
+      scope.launch {
+        do {
+          delay(QUIET_CHECK_MS)
+        } while (engine.quiet())
+        val unsent = withContext(Dispatchers.Default) { runCatching { store.localChangeSeq() > sentThrough }.getOrDefault(false) }
+        if (unsent && soon?.isActive != true) syncSoon()
+      }
   }
 
   /** A sync 5 seconds from now. A newer change moves it on, so a burst of edits is one sync. */
@@ -172,6 +200,7 @@ class IosSync(
     const val IDENTITY_FILE = "sync-identity.json"
     const val PRIVATE_FILE = "sync-private.json"
     private const val SOON_MS = 5_000L
+    private const val QUIET_CHECK_MS = 1_000L
 
     /** The app's version, as the PC is told it ("0.1"). */
     fun appVersion(): String = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "0.1"

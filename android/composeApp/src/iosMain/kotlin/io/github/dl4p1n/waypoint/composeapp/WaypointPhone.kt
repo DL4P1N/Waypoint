@@ -14,6 +14,8 @@ import io.github.dl4p1n.waypoint.composeapp.history.HistoryModel
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.week.CalendarRulesFile
 import io.github.dl4p1n.waypoint.composeapp.week.WeekPicks
+import io.github.dl4p1n.waypoint.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.data.DatabasePlace
@@ -46,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import platform.BackgroundTasks.BGAppRefreshTaskRequest
 import platform.BackgroundTasks.BGTask
@@ -105,13 +108,21 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   val lists = ListsModel(listsStore, scope)
   // Week reads the calendar rules shared with the PC (CalendarRulesFile, written from
   // shared/calendar/runtime/rules.json at build time) and remembers its filter in [prefs].
-  private val weekStore = WeekStore(db, GuessRules.fromJson(CalendarRulesFile.RULES_JSON), ::localNow, TimeZone::currentSystemDefault)
+  private val calendarRules = GuessRules.fromJson(CalendarRulesFile.RULES_JSON)
+  private val weekStore = WeekStore(db, calendarRules, ::localNow, TimeZone::currentSystemDefault)
   val week = WeekModel(weekStore, scope, pickedFilterId = WeekPicks.filterId(prefs))
+
+  /** Week's What is this? and Remind me before for a calendar event's series, synced to the PC and Android. */
+  val corrections = SeriesCorrections(db, calendarRules, ::localNow, afterChange = { requestRefill() })
+
+  /** The regular schedule and calendar commitments from [day] on, for Home's next figure. */
+  fun commitmentsFrom(day: LocalDate): Flow<Commitments> = weekStore.observeCommitments(day)
   val noteStore = NoteStore(db, ::localNow)
   val notes = NotesModel(noteStore, scope)
   private val waitingStore = WaitingStore(db, ::localNow)
   val waiting = WaitingModel(waitingStore, scope) { localNow().date }
-  val history = HistoryModel(HistoryStore(db, todoStore), scope)
+  // History remembers its view between launches, under Android's key.
+  val history = HistoryModel(HistoryStore(db, todoStore), scope, prefs)
   // Budget reads the bank profiles the PC sends through sync, from sync's private rows, again after each sync that
   // brings new ones (BankProfilesSource; [sync] is only asked for once the page reads them). Bank rows only come
   // through sync too: the iPhone talks to no bank.
@@ -190,6 +201,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
           permission.check()
           bedtime.refresh()
         }
+        // Back after midnight: Budget and Home's money read the new day now, not at the next minute's look.
+        budget.checkDay()
         requestRefill(checkDue = true)
         scheduleBackgroundRefresh()
       }

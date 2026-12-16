@@ -13,9 +13,11 @@ import io.github.dl4p1n.waypoint.budget.Briefing
 import io.github.dl4p1n.waypoint.budget.MerchantName
 import io.github.dl4p1n.waypoint.budget.OpReply
 import io.github.dl4p1n.waypoint.budget.SpendingRow
-import java.math.BigDecimal
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import io.github.dl4p1n.waypoint.budget.BudgetState
+import io.github.dl4p1n.waypoint.budget.BudgetText
+import io.github.dl4p1n.waypoint.core.money.Decimal
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
 
 /** The + menu's entries, in the PC's order, each with the form it opens. */
 enum class AddChoice(val label: String) {
@@ -36,7 +38,7 @@ enum class AddChoice(val label: String) {
  * The Budget page's forms, each as the PC's BudgetView builds it: the same fields, labels, buttons and checks, and
  * Save makes the same change. They start from what the page last read ([state]).
  */
-class BudgetForms(private val state: BudgetUiState, private val vm: BudgetViewModel) {
+class BudgetForms(private val state: BudgetState, private val vm: BudgetViewModel) {
   private val page = state.page
   private val today = state.today
 
@@ -123,9 +125,9 @@ class BudgetForms(private val state: BudgetUiState, private val vm: BudgetViewMo
     val fields = buildList {
       add(NoteLine(headline(page.payLine)))
       current?.hourlyRate?.let {
-        add(NoteLine("Paychecks are estimated from your shifts at ${Briefing.money(it.multiply(BigDecimal(100)).toLong())} an hour. The amount below is used for a pay period with no shifts."))
+        add(NoteLine("Paychecks are estimated from your shifts at ${Briefing.money(it.multiply(Decimal.of(100)).toLong())} an hour. The amount below is used for a pay period with no shifts."))
       }
-      current?.calendarThrough?.let { add(NoteLine("Saving here replaces your pay calendar, which runs through ${it.format(shortDate)}.")) }
+      current?.calendarThrough?.let { add(NoteLine("Saving here replaces your pay calendar, which runs through ${BudgetText.short(it)}.")) }
       add(
         ChoiceBox(
           "pattern",
@@ -218,7 +220,7 @@ class BudgetForms(private val state: BudgetUiState, private val vm: BudgetViewMo
         NoteLine(page.goalLine),
         ChoiceBox("when", "Reach it", reachChoices, if (goal != null && goal.by == null) UNDATED else DATED),
         TextBox("amount", "How much, such as 500", money(goal?.targetCents), money = true, visibleWhen = { reach(it) != REMOVE }),
-        DateBox("by", "By", goal?.by ?: today.plusMonths(3), visibleWhen = { reach(it) == DATED }),
+        DateBox("by", "By", goal?.by ?: today.plus(3, DateTimeUnit.MONTH), visibleWhen = { reach(it) == DATED }),
       ),
     ) { values ->
       when (reach(values)) {
@@ -360,10 +362,9 @@ class BudgetForms(private val state: BudgetUiState, private val vm: BudgetViewMo
     private const val UNDATED = "undated"
     private const val NEW_ACCOUNT = "+new account"
     private val digits = Regex("\\d+")
-    private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.US)
 
     /** A money box's starting text: "12.50", or nothing. */
-    fun money(cents: Long?): String = cents?.let { BigDecimal.valueOf(it).movePointLeft(2).setScale(2).toPlainString() } ?: ""
+    fun money(cents: Long?): String = cents?.let { Decimal.of(it).movePointLeft(2).setScale(2).toPlainString() } ?: ""
 
     /** A card as Set a card limit lists it, with its limit when it has one. */
     fun limitLabel(card: BudgetAccount): String = card.limitCents?.let { "${card.name}  ·  ${Briefing.money(it)} limit" } ?: card.name

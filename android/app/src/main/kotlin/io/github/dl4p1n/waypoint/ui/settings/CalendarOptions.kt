@@ -24,7 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
-import io.github.dl4p1n.waypoint.core.calendar.CalendarInfo
+import io.github.dl4p1n.waypoint.calendar.CalendarInfo
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.HiddenSeries
 import io.github.dl4p1n.waypoint.core.calendar.UnsureSeries

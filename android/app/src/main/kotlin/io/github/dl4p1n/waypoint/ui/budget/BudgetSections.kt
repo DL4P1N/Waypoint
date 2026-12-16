@@ -69,16 +69,24 @@ import io.github.dl4p1n.waypoint.ui.common.PageMargins
 import io.github.dl4p1n.waypoint.ui.common.panelRow
 import io.github.dl4p1n.waypoint.ui.common.WaypointField
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
-import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import io.github.dl4p1n.waypoint.budget.BudgetSection
+import io.github.dl4p1n.waypoint.budget.BudgetState
+import io.github.dl4p1n.waypoint.budget.BudgetText
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toJavaLocalDateTime
 
-private val shortDay = DateTimeFormatter.ofPattern("MMM d", Locale.US)
 private val readyAt = DateTimeFormatter.ofPattern("EEE, MMM d, h:mm a", Locale.US)
-private val monthYearFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
 
-fun monthYear(month: LocalDate): String = month.format(monthYearFormat)
+fun monthYear(month: LocalDate): String = BudgetText.monthYear(month)
+
+/** The first day of [day]'s month. */
+internal fun firstOfMonth(day: LocalDate): LocalDate = LocalDate(day.year, day.month, 1)
 
 /** Report sections that belong on a page other than Balances. */
 private val notBalances = setOf("THIS WEEK", "THIS MONTH", "UNTIL PAYDAY", "WAIT LIST", "COMING UP", "OTHER INCOME", "TRANSFERS")
@@ -87,7 +95,7 @@ private const val MAX_ATTENTION = 3
 
 // ---- Overview ----
 
-internal fun LazyListScope.overview(state: BudgetUiState, actions: BudgetActions) {
+internal fun LazyListScope.overview(state: BudgetState, actions: BudgetActions) {
   val page = state.page
   page.safeToSpend?.let { safe -> item(key = "hero") { Hero(Briefing.money(safe), page.safeToSpendReason, page.heroNote) } }
   page.staleBalances?.let { item(key = "stale") { QuietLine(it, Modifier.padding(bottom = 12.dp)) } }
@@ -126,7 +134,7 @@ internal fun LazyListScope.overview(state: BudgetUiState, actions: BudgetActions
       Column(Modifier.margins()) {
         Row(Modifier.fillMaxWidth()) {
           Text("${Briefing.money(maxOf(goal.savedCents, 0))} of ${Briefing.money(goal.goal.targetCents)} saved", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-          goal.goal.by?.let { Text("by ${it.format(shortDay)}", style = MaterialTheme.typography.bodyLarge) }
+          goal.goal.by?.let { Text("by ${BudgetText.short(it)}", style = MaterialTheme.typography.bodyLarge) }
         }
         FillBar(goal.fill, WaypointTheme.colors.school)
         Text(SavingsPlan.pace(goal, state.today), style = MaterialTheme.typography.bodyMedium, color = WaypointTheme.colors.secondaryText, modifier = Modifier.padding(top = 6.dp))
@@ -156,7 +164,7 @@ private fun Hero(safe: String, reason: String?, note: String) {
 }
 
 @Composable
-private fun SetupPanel(state: BudgetUiState, actions: BudgetActions) {
+private fun SetupPanel(state: BudgetState, actions: BudgetActions) {
   Column(Modifier.margins().padding(bottom = 20.dp).fillMaxWidth().background(WaypointTheme.colors.surface).padding(horizontal = 14.dp, vertical = 12.dp)) {
     Text("Start with one of these. Any of them is enough to begin.", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
     LinkButton("Set a budget for a category, such as groceries", { actions.open(actions.forms.setCap(null)) })
@@ -259,7 +267,7 @@ private fun Callout(text: String) {
 
 /** A category at a glance: how much is left of its week or month cap. Tap or hold it for its menu. */
 @Composable
-private fun CapRow(name: String, cap: Long, spent: Long, actions: BudgetActions, state: BudgetUiState, first: Boolean = true) {
+private fun CapRow(name: String, cap: Long, spent: Long, actions: BudgetActions, state: BudgetState, first: Boolean = true) {
   val colors = WaypointTheme.colors
   var menu by remember { mutableStateOf(false) }
   val over = spent > cap
@@ -280,12 +288,12 @@ private fun CapRow(name: String, cap: Long, spent: Long, actions: BudgetActions,
 
 // ---- Balances ----
 
-internal fun LazyListScope.balances(state: BudgetUiState) {
+internal fun LazyListScope.balances(state: BudgetState) {
   val page = state.page
-  val isCurrent = state.month >= state.today.withDayOfMonth(1)
-  val monthEnd = if (isCurrent) state.today else state.month.plusMonths(1).minusDays(1)
+  val isCurrent = state.month >= firstOfMonth(state.today)
+  val monthEnd = if (isCurrent) state.today else state.month.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
   if (!isCurrent && page.cardsAtMonthEnd.isNotEmpty()) {
-    item(key = "cards-heading") { Heading("Cards on ${monthEnd.format(shortDay)}") }
+    item(key = "cards-heading") { Heading("Cards on ${BudgetText.short(monthEnd)}") }
     page.cardsAtMonthEnd.forEachIndexed { index, row -> item(key = "cards-$index") { ReportLine(row.label, row.value, row.flagged) } }
   }
   if (!isCurrent) {
@@ -332,7 +340,7 @@ private fun TrendLine(points: List<Long>, modifier: Modifier = Modifier) {
 
 // ---- Purchases ----
 
-internal fun LazyListScope.purchases(state: BudgetUiState, viewModel: BudgetViewModel, actions: BudgetActions) {
+internal fun LazyListScope.purchases(state: BudgetState, viewModel: BudgetViewModel, actions: BudgetActions) {
   val page = state.page
   val search = state.search.trim()
   item(key = "search") {
@@ -373,7 +381,7 @@ internal fun LazyListScope.purchases(state: BudgetUiState, viewModel: BudgetView
 
 /** A category's line: tap to open its purchases, hold for its menu. Bold when it's over. */
 @Composable
-private fun CategoryHeader(detail: CategoryDetail, open: Boolean, viewModel: BudgetViewModel, actions: BudgetActions, state: BudgetUiState) {
+private fun CategoryHeader(detail: CategoryDetail, open: Boolean, viewModel: BudgetViewModel, actions: BudgetActions, state: BudgetState) {
   var menu by remember { mutableStateOf(false) }
   val summary = detail.capCents?.let { "${Briefing.money(detail.monthCents)} of ${Briefing.money(it)}" } ?: Briefing.money(detail.monthCents)
   val weight = if (detail.isOver) FontWeight.Bold else null
@@ -396,12 +404,12 @@ private fun CategoryHeader(detail: CategoryDetail, open: Boolean, viewModel: Bud
 
 /** One purchase: the merchant and amount, then its day and where it came from, and ⋯ for its menu. */
 @Composable
-private fun PurchaseRow(row: SpendingRow, actions: BudgetActions, state: BudgetUiState) {
+private fun PurchaseRow(row: SpendingRow, actions: BudgetActions, state: BudgetState) {
   val colors = WaypointTheme.colors
   var menu by remember { mutableStateOf(false) }
   val title = if (row.oneOff) "${MerchantName.clean(row.title)} (one-off)" else MerchantName.clean(row.title)
   val amount = if (row.reimbursedCents > 0) "${Briefing.money(row.netCents)} after repayment" else Briefing.money(row.amountCents)
-  val day = row.date.format(shortDay)
+  val day = BudgetText.short(row.date)
   Row(
     Modifier.fillMaxWidth().heightIn(min = 56.dp).menuOnHold(onClick = null, onHold = { menu = true }).padding(start = PageMarginsInner, end = 4.dp).testTag(BudgetTags.purchase(row.id)),
     verticalAlignment = Alignment.Top,
@@ -426,7 +434,7 @@ private val PageMarginsInner = 40.dp
 
 // ---- Until payday ----
 
-internal fun LazyListScope.payday(state: BudgetUiState, actions: BudgetActions) {
+internal fun LazyListScope.payday(state: BudgetState, actions: BudgetActions) {
   val page = state.page
   val headline = BudgetForms.headline(page.payLine)
   val how = BudgetForms.details(page.payLine)
@@ -450,7 +458,7 @@ private fun HowItsWorkedOut(text: String) {
 
 // ---- Spending review ----
 
-internal fun LazyListScope.review(state: BudgetUiState, viewModel: BudgetViewModel) {
+internal fun LazyListScope.review(state: BudgetState, viewModel: BudgetViewModel) {
   val page = state.page
   val sections = listOf(page.review, BudgetReport.topMerchants(page.month), SpendingOutcomes.forPage(page.outcomes ?: ReportSection("", emptyList())))
     .filter { it.rows.isNotEmpty() }
@@ -462,13 +470,13 @@ internal fun LazyListScope.review(state: BudgetUiState, viewModel: BudgetViewMod
 
 // ---- Monthly summary ----
 
-internal fun LazyListScope.summary(state: BudgetUiState) {
+internal fun LazyListScope.summary(state: BudgetState) {
   reportSections(state.page.summary, prefix = "summary")
 }
 
 // ---- Waiting purchases ----
 
-internal fun LazyListScope.waiting(state: BudgetUiState, actions: BudgetActions) {
+internal fun LazyListScope.waiting(state: BudgetState, actions: BudgetActions) {
   val page = state.page
   item(key = "wait-top") { Box(Modifier.height(8.dp)) }
   page.waitList.forEachIndexed { at, item -> item(key = "wait-${item.id}") { WaitRowView(item, state.now, actions, first = at == 0) } }
@@ -480,7 +488,7 @@ internal fun LazyListScope.waiting(state: BudgetUiState, actions: BudgetActions)
 private fun WaitRowView(item: WaitItem, now: LocalDateTime, actions: BudgetActions, first: Boolean = true) {
   var menu by remember { mutableStateOf(false) }
   val ready = item.readyAt <= now
-  val whenText = if (ready) "Ready to decide. Use its ⋯ button to choose Bought it or Let it go." else "Ready ${item.readyAt.format(readyAt)}"
+  val whenText = if (ready) "Ready to decide. Use its ⋯ button to choose Bought it or Let it go." else "Ready ${item.readyAt.toJavaLocalDateTime().format(readyAt)}"
   val details = item.reason?.takeIf { it.isNotEmpty() }?.let { "$whenText  ·  $it" } ?: whenText
   Row(Modifier.fillMaxWidth().panelRow(first).menuOnHold(onClick = null, onHold = { menu = true }).padding(start = 14.dp, end = 2.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {

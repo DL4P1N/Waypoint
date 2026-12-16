@@ -1,14 +1,17 @@
 package io.github.dl4p1n.waypoint.data.budget
 
+import io.github.dl4p1n.waypoint.budget.BudgetStore
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.budget.AccountKind
 import io.github.dl4p1n.waypoint.budget.BudgetPeriod
-import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.inMemory
-import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -21,15 +24,15 @@ import org.junit.runner.RunWith
 
 /** The Budget page's changes as Room writes: one row each, uids kept, and the PC's renames and merges. */
 @RunWith(AndroidJUnit4::class)
-class BudgetRepositoryTest {
-  private val today = LocalDate.of(2026, 11, 2)
+class BudgetStoreAndroidTest {
+  private val today = LocalDate(2026, 11, 2)
   private lateinit var db: WaypointDatabase
-  private lateinit var repo: BudgetRepository
+  private lateinit var repo: BudgetStore
 
   @Before
   fun open() {
     db = WaypointDatabase.inMemory(ApplicationProvider.getApplicationContext())
-    repo = BudgetRepository(db, Now { today.atTime(10, 0) }, ZoneOffset.UTC)
+    repo = BudgetStore(db, { today.atTime(10, 0) }, TimeZone.UTC)
   }
 
   @Test
@@ -104,8 +107,8 @@ class BudgetRepositoryTest {
     assertEquals(45000L, account.balanceCents)
     assertNotNull(account.setAt)
 
-    repo.change { setPaySchedule("biweekly", emptyList(), 85000, LocalDate.of(2026, 11, 3)) }
-    repo.change { setPaySchedule("weekly", emptyList(), null, LocalDate.of(2026, 11, 3)) }
+    repo.change { setPaySchedule("biweekly", emptyList(), 85000, LocalDate(2026, 11, 3)) }
+    repo.change { setPaySchedule("weekly", emptyList(), null, LocalDate(2026, 11, 3)) }
     val pay = db.budget().allSchedules().single()
     assertEquals("Weekly", pay.pattern)
     assertEquals(85000L, pay.amountCents)
