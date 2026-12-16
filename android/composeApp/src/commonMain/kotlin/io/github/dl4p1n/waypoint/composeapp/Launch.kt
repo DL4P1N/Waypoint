@@ -69,6 +69,8 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  *   shows safe to spend and the bar its dot), into whatever database is there.
  * - `-waypointNoSync`: no PC sync at all while the app runs (no sync on launch, on coming back or after changes, and
  *   none in the background refresh), for a launch that checks whether sync is what goes wrong.
+ * - `-waypointStartupFile`: write each startup step to `startup.txt` in the app's Documents folder (StartupSteps), for CI
+ *   to print when the app stops. Without it release launches write no file; the steps still go to the log.
  */
 data class LaunchOptions(
   val demo: Boolean = false,
@@ -89,6 +91,7 @@ data class LaunchOptions(
   val workDemo: Boolean = false,
   val budgetDemo: Boolean = false,
   val noSync: Boolean = false,
+  val startupFile: Boolean = false,
 ) {
   /** The page to open on: the one asked for, Settings for pairing, or Home. */
   val startPage: Page get() = page?.let(Page::named) ?: if (pair) Page.Settings else Page.Home
@@ -113,6 +116,7 @@ data class LaunchOptions(
     const val WORK_DEMO = "-waypointWorkDemo"
     const val BUDGET_DEMO = "-waypointBudgetDemo"
     const val NO_SYNC = "-waypointNoSync"
+    const val STARTUP_FILE = "-waypointStartupFile"
 
     fun read(arguments: List<String>): LaunchOptions =
       LaunchOptions(
@@ -134,6 +138,7 @@ data class LaunchOptions(
         workDemo = WORK_DEMO in arguments,
         budgetDemo = BUDGET_DEMO in arguments,
         noSync = NO_SYNC in arguments,
+        startupFile = STARTUP_FILE in arguments,
       )
 
     /** The argument after [name], when there is one and it isn't blank. */

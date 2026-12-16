@@ -7,7 +7,7 @@
 # or of one the app caught and carried on from), printed, kept as screenshots/crash-<name>.txt and cleared for the
 # next launch. With "stopped" (the app isn't running any more), also how far it got (Documents/startup.txt, from
 # StartupSteps), the app's stderr (Kotlin/Native's "Uncaught Kotlin exception"), any crash report (.ips), the end of
-# the app's log, and what RunningBoard, SpringBoard and the rest of the system said about it ending. Run from the
+# the app's log (crash reports only if newer than ./launch-marker, which the caller touches just before each launch), and what RunningBoard, SpringBoard and the rest of the system said about it ending. Run from the
 # folder that holds screenshots/, with SIMULATOR and BUNDLE_ID set. Never fails: the caller decides what fails the step.
 set -uo pipefail
 
@@ -59,10 +59,10 @@ if [ -n "$stopped" ]; then
     echo
     echo "::endgroup::"
     cp "$report" screenshots/ 2>/dev/null || true
-  done < <(find "${places[@]}" -type f -iname '*waypoint*' -mmin -20 2>/dev/null || true)
+  done < <(find "${places[@]}" -type f -iname '*waypoint*' -newer launch-marker 2>/dev/null || true)
   if [ "$found" = 0 ]; then
-    echo "No Waypoint crash report in DiagnosticReports or the simulator's logs. Files there from the last 20 minutes:"
-    find "${places[@]}" -type f -mmin -20 2>/dev/null | head -n 40 || true
+    echo "No Waypoint crash report in DiagnosticReports or the simulator's logs. Files there since the launch:"
+    find "${places[@]}" -type f -newer launch-marker 2>/dev/null | head -n 40 || true
   fi
 
   echo "::group::The end of Waypoint's own log ($name)"

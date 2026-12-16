@@ -9,6 +9,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineExceptionHandler
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSLock
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
@@ -31,7 +32,11 @@ object CrashLog {
   /** Log lines are cut at about 1 KB; each piece stays well under. */
   private const val PIECE = 800
 
+  /** The file keeps about this many trailing characters. */
+  private const val KEPT = 64 * 1024
+
   private val installed = AtomicInt(0)
+  private val lock = NSLock()
 
   /** Writes down any exception nothing caught, then lets Kotlin end the app as it would have (stderr included). */
   fun install() {
@@ -61,8 +66,13 @@ object CrashLog {
   }
 
   private fun append(text: String) {
-    val path = DatabasePlace().folder + "/" + FILE
-    val before = if (NSFileManager.defaultManager.fileExistsAtPath(path)) NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null).orEmpty() else ""
-    NSString.create(string = before + text + "\n").writeToFile(path, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+    lock.lock()
+    try {
+      val path = DatabasePlace().folder + "/" + FILE
+      val before = if (NSFileManager.defaultManager.fileExistsAtPath(path)) NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null).orEmpty() else ""
+      NSString.create(string = (before + text + "\n").takeLast(KEPT)).writeToFile(path, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+    } finally {
+      lock.unlock()
+    }
   }
 }
