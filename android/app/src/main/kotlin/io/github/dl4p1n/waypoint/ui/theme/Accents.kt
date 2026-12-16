@@ -1,33 +1,47 @@
 package io.github.dl4p1n.waypoint.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import io.github.dl4p1n.waypoint.look.Accent
+import io.github.dl4p1n.waypoint.look.Background
+import io.github.dl4p1n.waypoint.look.Backgrounds
+import io.github.dl4p1n.waypoint.look.Look
 
 /**
- * The PC's accent themes, with the exact colours from ThemePalette.cs (Themes.All). Gray is the default. Each theme
- * changes the accent, and mono also turns the due-today mark white (exam-soon is white in every theme) and the money mark light grey. The
- * neutrals (background, surface, words) are the same in every theme.
+ * The PC's accent themes: gray, blue, amber, teal and mono, picked in Settings, Look beside the background. Each
+ * background has its own shade of each accent (shared/look/themes.json, through the shared [Backgrounds]), so [accent]
+ * here is the shade on black and [accentOn] gives it on any page. Mono also turns the due-today mark into the page's
+ * words colour and greys the money mark, as on the PC.
  */
 enum class AccentTheme(
-  /** The name the PC saves and shows, in lower case: "gray", "blue", "amber", "teal", "mono". */
-  val key: String,
-  val accent: Color,
-  val urgent: Color = WaypointPalette.Urgent,
-  val soon: Color = WaypointPalette.Soon,
-  val money: Color = WaypointPalette.Money,
+  /** The shared accent this is. */
+  val shared: Accent,
 ) {
-  Gray("gray", WaypointPalette.Accent),
-  Blue("blue", Color(0xFF6CB2FF)),
-  Amber("amber", Color(0xFFFFB547)),
-  Teal("teal", Color(0xFF4FD1C5)),
-  Mono("mono", Color(0xFFFFFFFF), urgent = Color(0xFFFFFFFF), soon = Color(0xFFFFFFFF), money = Color(0xFFC8C8C8));
+  Gray(Accent.Gray),
+  Blue(Accent.Blue),
+  Amber(Accent.Amber),
+  Teal(Accent.Teal),
+  Mono(Accent.Mono);
 
-  /** The theme's colours: the shared neutrals with this theme's accent and marks. */
-  fun colors(): WaypointColors = WaypointColors(accent = accent, school = accent, urgent = urgent, soon = soon, money = money)
+  /** The name the PC saves and shows, in lower case: "gray", "blue", "amber", "teal", "mono". */
+  val key: String get() = shared.key
+
+  /** This accent on the black page. */
+  val accent: Color get() = accentOn(Backgrounds.Black)
+
+  val urgent: Color get() = Color(Look(Backgrounds.Black, shared).urgent)
+  val soon: Color get() = Color(Look(Backgrounds.Black, shared).soon)
+  val money: Color get() = Color(Look(Backgrounds.Black, shared).money)
+
+  /** This accent's shade on [background]. */
+  fun accentOn(background: Background): Color = Color(background.accent(shared))
+
+  /** Every colour of [background] with this accent and its marks. */
+  fun colors(background: Background = Backgrounds.Default): WaypointColors = WaypointColors.of(Look(background, shared))
 
   companion object {
     val Default = Gray
 
     /** The theme saved under [key], or the default for anything else, as the PC does. */
-    fun find(key: String?): AccentTheme = entries.firstOrNull { it.key.equals(key?.trim(), ignoreCase = true) } ?: Default
+    fun find(key: String?): AccentTheme = entries.first { it.shared == Accent.find(key) }
   }
 }

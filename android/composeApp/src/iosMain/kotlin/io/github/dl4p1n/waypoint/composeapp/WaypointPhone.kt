@@ -6,6 +6,8 @@ import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeModel
 import io.github.dl4p1n.waypoint.composeapp.budget.BankProfilesSource
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
 import io.github.dl4p1n.waypoint.composeapp.settings.SettingsDeps
+import io.github.dl4p1n.waypoint.composeapp.theme.LookChoice
+import io.github.dl4p1n.waypoint.look.Backgrounds
 import io.github.dl4p1n.waypoint.composeapp.settings.SyncAccess
 import io.github.dl4p1n.waypoint.composeapp.sync.IosSync
 import io.github.dl4p1n.waypoint.composeapp.sync.QrScannerView
@@ -161,6 +163,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       version = IosSync.appVersion(),
       afterEveningChange = { requestRefill() },
       startPairing = launch.pair,
+      look = LookChoice(prefs, shown = launch.background?.let(Backgrounds::find)),
     )
 
   private val center = IosNotificationCenter()

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.dl4p1n.waypoint.look.Backgrounds
 import io.github.dl4p1n.waypoint.ui.theme.AccentTheme
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import org.junit.Assert.assertEquals
@@ -66,5 +67,37 @@ class LookSectionTest {
     LookStore(prefs).setAccent(AccentTheme.Teal)
     assertEquals(AccentTheme.Teal, LookStore(prefs).accent.value)
     assertEquals("teal", prefs.getString("theme", null))
+  }
+
+  @Test
+  fun picking_a_background_recolours_the_page_and_the_accent_shade() {
+    var page by mutableStateOf(Backgrounds.Default)
+    var background = Color.Unspecified
+    var accent = Color.Unspecified
+    compose.setContent {
+      WaypointTheme(AccentTheme.Blue, page) {
+        background = MaterialTheme.colorScheme.background
+        accent = WaypointTheme.colors.accent
+        LookSection(AccentTheme.Blue, onPick = {}, background = page, onPickBackground = { page = it })
+      }
+    }
+    compose.onNodeWithTag(LookTags.background(Backgrounds.Black)).assertIsSelected()
+    assertEquals(Color(0xFF000000), background)
+
+    compose.onNodeWithText("Sepia").performClick()
+    compose.waitForIdle()
+    compose.onNodeWithTag(LookTags.background(Backgrounds.Sepia)).assertIsSelected()
+    compose.onNodeWithTag(LookTags.background(Backgrounds.Black)).assertIsNotSelected()
+    assertEquals(Color(0xFFF5EEDC), background)
+    assertEquals(Color(0xFF2A5A9E), accent)
+  }
+
+  @Test
+  fun the_picked_background_is_remembered() {
+    val prefs = context.getSharedPreferences("look-test", Context.MODE_PRIVATE).apply { edit().clear().commit() }
+    assertEquals(Backgrounds.Black, LookStore(prefs).background.value)
+    LookStore(prefs).setBackground(Backgrounds.Midnight)
+    assertEquals(Backgrounds.Midnight, LookStore(prefs).background.value)
+    assertEquals("midnight", prefs.getString("look_background", null))
   }
 }

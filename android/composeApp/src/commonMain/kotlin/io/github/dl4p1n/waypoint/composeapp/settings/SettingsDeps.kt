@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.composeapp.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import io.github.dl4p1n.waypoint.composeapp.theme.LookChoice
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.sync.engine.PairFlow
 import io.github.dl4p1n.waypoint.sync.engine.SyncEngine
@@ -34,8 +35,8 @@ class SyncAccess(
 )
 
 /**
- * Everything the Settings page reads and changes: sync, the evening's work hours and summaries (the shared
- * [EveningStore], on the same database), and the app's [version]. [afterEveningChange] runs after work hours or a
+ * Everything the Settings page reads and changes: the [look] (background and accent), sync, the evening's work hours
+ * and summaries (the shared [EveningStore], on the same database), and the app's [version]. [afterEveningChange] runs after work hours or a
  * summary switch change, so the notifications planned from them can be made again. [startPairing] opens Pair with
  * your PC the first time Settings shows (a test launch's screenshot).
  */
@@ -45,6 +46,7 @@ class SettingsDeps(
   val version: String,
   val afterEveningChange: suspend () -> Unit = {},
   startPairing: Boolean = false,
+  val look: LookChoice? = null,
 ) {
   private var pairAskedFor = startPairing
 

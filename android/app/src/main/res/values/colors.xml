@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Only the window behind the app before it draws. Every colour on screen is in ui/theme/WaypointColors.kt. -->
+    <!-- Only the window behind the app before it draws. Every colour on screen comes from the shared palette (android/shared, look/Look.kt). -->
     <color name="window_background">#FF000000</color>
 </resources>

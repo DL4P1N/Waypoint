@@ -1,9 +1,12 @@
 package io.github.dl4p1n.waypoint.composeapp
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
+import platform.UIKit.UIUserInterfaceStyle
 import platform.UIKit.UIViewController
 
 /**
@@ -37,6 +40,18 @@ fun MainViewController(): UIViewController {
       StartupSteps.step("first composition done")
       withFrameNanos {}
       StartupSteps.step("first frame")
+    }
+    phone.settings.look?.let { look ->
+      val background by look.background.collectAsState()
+      // The status bar's words follow the picked background: light on a dark page, dark on Light and Sepia, whatever
+      // the phone's own appearance. The window is there once the first frame is drawn.
+      LaunchedEffect(background) {
+        withFrameNanos {}
+        val style = if (background.dark) UIUserInterfaceStyle.UIUserInterfaceStyleDark else UIUserInterfaceStyle.UIUserInterfaceStyleLight
+        screen?.overrideUserInterfaceStyle = style
+        screen?.view?.window?.overrideUserInterfaceStyle = style
+        screen?.view?.window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
+      }
     }
     WaypointApp(
       phone.todo,

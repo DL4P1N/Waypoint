@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark only, like the PC. The window is black from the first frame, so nothing flashes white at launch. -->
+    <!-- The window starts black (the default background). Each activity sets it to the picked background, and the bar
+         icons to match, in onCreate before it draws (ui/theme/Theme.kt, applyBackground), so Light and Sepia show no black frame. -->
     <style name="Theme.Waypoint" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:colorBackground">@color/window_background</item>

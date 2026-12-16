@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +53,7 @@ import io.github.dl4p1n.waypoint.ui.card.ReplyLine
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.ui.theme.applyBackground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -172,10 +172,10 @@ class SessionActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    enableEdgeToEdge()
+    applyBackground(WaypointApp.of(this).look.background.value)
     if (savedInstanceState == null) model.handle(intent) else model.refresh()
     setContent {
-      WaypointTheme {
+      WaypointTheme(WaypointApp.of(this).look) {
         LaunchedEffect(Unit) {
           // The two-minute check-in can change the card while it's open.
           while (true) {

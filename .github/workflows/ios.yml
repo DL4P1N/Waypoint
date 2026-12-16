@@ -654,6 +654,38 @@ jobs:
           fi
       # --- Settings screenshots (end) ---
 
+      # --- Backgrounds screenshots (start) ---
+      # Home with the made-up items on the Light and Sepia backgrounds (-waypointBackground shows one for that launch
+      # without saving it). Last, as -waypointDemo starts the database again.
+      - name: "Backgrounds: take screenshots of Home on Light and Sepia"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          shoot_background() {
+            local name="$1"; shift
+            touch launch-marker
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile "$@"
+            sleep 15
+            xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+            if ! grep -q "$BUNDLE_ID" running.txt; then
+              echo "::error::Waypoint isn't running after launching with: $*"
+              bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name" stopped
+              exit 1
+            fi
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name"
+            xcrun simctl io booted screenshot "screenshots/$name.png"
+            xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+            sleep 2
+          }
+
+          shoot_background home-light -waypointDemo -waypointBackground light
+          shoot_background home-sepia -waypointDemo -waypointBackground sepia
+          ls -l screenshots
+      # --- Backgrounds screenshots (end) ---
+
       - name: Keep the app's log and any crash report
         if: always()
         working-directory: ${{ runner.temp }}
