@@ -118,7 +118,8 @@ public partial class App : System.Windows.Application
         // Before anything reads a statement or an alert, so purchases go under the account names the profiles give.
         Waypoint.Core.Budget.BankProfiles.Load(dataDirectory);
         _database = new WaypointDatabase(Path.Combine(dataDirectory, "waypoint.db"));
-        var settings = WaypointSettings.Load(Path.Combine(dataDirectory, "settings.json"));
+        // A slip in the hand-edited file starts Waypoint without it, and Ask says where once the window is made.
+        var settings = WaypointSettings.Load(Path.Combine(dataDirectory, "settings.json"), out var settingsProblem);
 
         // Once, before the notes are read: typed headings and lists that were saved as text get their marks back. A
         // problem is only logged, so Waypoint still opens.
@@ -158,6 +159,12 @@ public partial class App : System.Windows.Application
             Classes = _schedule,
             CardUpFor = item => _cardsUp.Contains(ItemRef.Format(item)),
         };
+        if (settingsProblem is not null)
+        {
+            LogText(settingsProblem);
+            _itemsWindow.ShowNotice(settingsProblem);
+        }
+
         // Notes whose typed headings and lists were saved as text are repaired when the database opens. Ask says so once.
         _later.Add(SayTypedMarksRepair);
         _itemsWindow.NotesPage.ConnectStudy(new Waypoint.Core.Notes.NoteAudio(_database, dataDirectory));
