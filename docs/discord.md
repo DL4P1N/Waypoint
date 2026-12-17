@@ -26,7 +26,7 @@ Anything you type there arrives right away while the PC is on, and gets its answ
 
 A voice message, or an audio file up to 5 minutes, is turned into text on the PC with the same Whisper used for lectures, then taken exactly as if you'd typed it. The reply shows what was heard. Until speech to text is set up (the first **Import audio...** on Notes asks), the voice note is kept and read later, and the reply says so once. The audio is deleted once its words are saved. Anything longer is a recording: add it on the Notes page.
 
-On alerts, reacting ✅ or ⏰, or replying `done` or `snooze`, works like the buttons. A handled alert turns gray.
+On alerts, reacting ✅ or ⏰, or replying `done` or `snooze`, works like the buttons. Only your own reactions and replies count. A handled alert turns gray.
 
 ## Slash commands
 

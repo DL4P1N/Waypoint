@@ -35,10 +35,17 @@ public sealed partial class DiscordBridge
                 .ToList();
 
             var last = database.GetPreference(LastAlertKey);
+            var lookups = 0;
             foreach (var message in messages)
             {
                 var id = message.GetProperty("id").GetString()!;
-                actions.AddRange(Reactions(message).Select(kind => new AlertAction(id, kind)));
+                foreach (var (emoji, count, reacted) in Reactions(message))
+                {
+                    if (await OwnerReactedAsync(channel, id, emoji, count, () => lookups++ < MaxReactionLookups, cancellationToken))
+                    {
+                        actions.Add(new AlertAction(id, reacted));
+                    }
+                }
 
                 if (last is not null && ulong.Parse(id) > ulong.Parse(last) && IsFromOwner(message) && ReplyKind(Text(message, "content")) is { } kind && FirstTime(id, channel))
                 {
@@ -60,7 +67,53 @@ public sealed partial class DiscordBridge
         return actions;
     }
 
-    private static IEnumerable<AlertActionKind> Reactions(JsonElement message)
+    /// <summary>
+    /// How many reactions one poll looks up the people behind. Each is its own request, so a burst, such as the first
+    /// poll after starting, is spread over the next few polls instead.
+    /// </summary>
+    private const int MaxReactionLookups = 5;
+
+    /// <summary>
+    /// Whether the owner is among those who reacted, by message and emoji, with the reaction's count when it was looked
+    /// up. A count that hasn't changed needs no new lookup.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Message, string Emoji), (int Count, bool Owner)> _reactedBy = new();
+
+    /// <summary>
+    /// A message's list only counts reactions, so anyone in the channel can add one. As with the live connection,
+    /// only the owner's count: the people behind the reaction are looked up, once each time its count changes. One
+    /// that can't be looked up now, or that waits for a later poll, isn't acted on yet.
+    /// </summary>
+    private async Task<bool> OwnerReactedAsync(string channel, string message, string emoji, int count, Func<bool> mayLookUp, CancellationToken cancellationToken)
+    {
+        if (_reactedBy.TryGetValue((message, emoji), out var known) && known.Count == count)
+        {
+            return known.Owner;
+        }
+
+        if (!mayLookUp())
+        {
+            return false;
+        }
+
+        try
+        {
+            using var response = await SendWithLimitsAsync(() => NewRequest(HttpMethod.Get, $"{ApiBase}/channels/{channel}/messages/{message}/reactions/{Uri.EscapeDataString(emoji)}?limit=100"), cancellationToken);
+            response.EnsureSuccessStatusCode();
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            var owner = document.RootElement.ValueKind == JsonValueKind.Array
+                && document.RootElement.EnumerateArray().Any(user => Text(user, "id") == settings.OwnerUserId);
+            _reactedBy[(message, emoji)] = (count, owner);
+            return owner;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException || exception is TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            LastError = exception.Message;
+            return false;
+        }
+    }
+
+    private static IEnumerable<(string Emoji, int Count, AlertActionKind Kind)> Reactions(JsonElement message)
     {
         if (!message.TryGetProperty("reactions", out var reactions) || reactions.ValueKind != JsonValueKind.Array)
         {
@@ -70,13 +123,14 @@ public sealed partial class DiscordBridge
         foreach (var reaction in reactions.EnumerateArray())
         {
             var name = reaction.TryGetProperty("emoji", out var emoji) ? Text(emoji, "name") : null;
+            var count = reaction.TryGetProperty("count", out var counted) && counted.TryGetInt32(out var number) ? number : 0;
             if (name is not null && DoneEmoji.Contains(name))
             {
-                yield return AlertActionKind.Done;
+                yield return (name, count, AlertActionKind.Done);
             }
             else if (name is not null && SnoozeEmoji.Contains(name))
             {
-                yield return AlertActionKind.Snooze;
+                yield return (name, count, AlertActionKind.Snooze);
             }
         }
     }
