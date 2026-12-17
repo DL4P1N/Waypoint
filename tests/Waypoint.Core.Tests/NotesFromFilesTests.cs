@@ -553,7 +553,8 @@ public sealed class NotesFromFilesTests : IDisposable
         {
             var start = new ClaudeCliRunner(_folder).CreateStartInfo("system", "{}");
 
-            Assert.Equal("claude", start.FileName);
+            // Whichever claude this machine finds (on PATH, in .local\bin, or through node for npm's shim).
+            Assert.Equal(Waypoint.Core.Platform.ClaudeCliPath.Command().FileName, start.FileName);
             Assert.False(start.Environment.ContainsKey("ANTHROPIC_API_KEY"));
             var arguments = start.ArgumentList.ToList();
             Assert.Equal("claude-haiku-5-5", arguments[arguments.IndexOf("--model") + 1]);
