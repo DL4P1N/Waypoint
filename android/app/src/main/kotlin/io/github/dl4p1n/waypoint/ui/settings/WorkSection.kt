@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.CalmRows
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -184,7 +187,7 @@ fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote:
 
   Column {
     SettingsSectionTitle("Work hours")
-    removed?.let { bar ->
+    AppearWith(removed) { bar ->
       UndoBar(
         message = bar.text,
         action = "Undo",
@@ -193,8 +196,8 @@ fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote:
         modifier = Modifier.padding(bottom = 10.dp),
       )
     }
-    if (weekly.isEmpty()) Note(Work.NO_WEEKLY, Modifier.padding(bottom = 6.dp))
-    for (hours in weekly) {
+    Appear(weekly.isEmpty()) { Note(Work.NO_WEEKLY, Modifier.padding(bottom = 6.dp)) }
+    CalmRows(weekly, key = { it }) { hours ->
       WorkRow(Work.weeklyRow(hours), Work.weeklyRemoveLabel(hours)) {
         remove({ actions.removeWeekly(hours.day) }, { actions.putWeeklyBack(hours) }) { weeklyStatus = it }
       }
@@ -235,15 +238,15 @@ fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote:
         modifier = Modifier.testTag(WorkTags.WEEKLY_SAVE).semantics { contentDescription = "Save regular hours" },
       )
     }
-    weeklyStatus?.let { StatusNote(it, WorkTags.WEEKLY_STATUS) }
+    StatusNote(weeklyStatus, WorkTags.WEEKLY_STATUS)
 
     FieldLabel("One-off shifts and days off")
-    if (dates.isEmpty()) Note(Work.NO_DATES, Modifier.padding(bottom = 6.dp))
-    for ((date, sameDay) in dates.groupBy { it.date }) {
-      for (entry in sameDay) {
-        WorkRow(Work.dateRow(entry), Work.dateRemoveLabel(date)) {
-          remove({ actions.removeDate(date) }, { actions.putDatesBack(sameDay) }) { shiftStatus = it }
-        }
+    Appear(dates.isEmpty()) { Note(Work.NO_DATES, Modifier.padding(bottom = 6.dp)) }
+    val sameDays = dates.groupBy { it.date }
+    CalmRows(dates, key = { it }) { entry ->
+      val date = entry.date
+      WorkRow(Work.dateRow(entry), Work.dateRemoveLabel(date)) {
+        remove({ actions.removeDate(date) }, { actions.putDatesBack(sameDays[date] ?: listOf(entry)) }) { shiftStatus = it }
       }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -272,7 +275,7 @@ fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote:
       )
       SecondaryButton("Day off", onClick = { run({ actions.setDayOff(shiftDate) }, { shiftStatus = it }) }, quiet = true, modifier = Modifier.testTag(WorkTags.DAY_OFF))
     }
-    shiftStatus?.let { StatusNote(it, WorkTags.SHIFT_STATUS) }
+    StatusNote(shiftStatus, WorkTags.SHIFT_STATUS)
 
     CheckRow(
       "I work from home",
@@ -303,8 +306,8 @@ fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote:
         modifier = Modifier.testTag(WorkTags.RATE_SAVE).semantics { contentDescription = "Save hourly pay" },
       )
     }
-    rateHint?.let { StatusNote(it, WorkTags.RATE_HINT) }
-    workStatus?.let { StatusNote(it, WorkTags.STATUS) }
+    StatusNote(rateHint, WorkTags.RATE_HINT)
+    StatusNote(workStatus, WorkTags.STATUS)
   }
 
   if (picking) {
@@ -340,7 +343,9 @@ internal fun FieldLabel(text: String) {
 
 /** How a save went, under the part it was made in. */
 @Composable
-internal fun StatusNote(text: String, tag: String?) {
-  if (text.isEmpty()) return
-  Note(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.then(if (tag != null) Modifier.testTag(tag) else Modifier))
+internal fun StatusNote(text: String?, tag: String?) {
+  // A note fades and lifts in as it's said, and folds away once it's gone.
+  AppearWith(text?.takeIf { it.isNotEmpty() }) { shown ->
+    Note(shown, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.then(if (tag != null) Modifier.testTag(tag) else Modifier))
+  }
 }

@@ -1,5 +1,9 @@
 package io.github.dl4p1n.waypoint.ui.notes
 
+import io.github.dl4p1n.waypoint.ui.common.calmItem
+import io.github.dl4p1n.waypoint.ui.common.calmColor
+import io.github.dl4p1n.waypoint.ui.common.settleIn
+import io.github.dl4p1n.waypoint.ui.common.rememberArrivals
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -194,25 +198,26 @@ internal fun NotesPlaces(viewModel: NotesViewModel) {
     containerColor = colors.background,
     contentColor = colors.text,
   ) { padding ->
+    val arrivals = rememberArrivals(ui.rows.map { it.id })
     LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
       item(key = "title") { PageHeader("Notes", sub = if (ui.loaded) notesSummary(ui) else null, titleModifier = Modifier.testTag(PageTags.TITLE)) }
       item(key = "search") { SearchBox(search, { viewModel.search.value = it }) }
       if (search.isNotBlank()) {
         val found = NotesViewModel.rows(ui, Place.All, matches)
-        item(key = "found") { SectionHeading("Found") }
+        item(key = "found") { SectionHeading("Found", calmItem()) }
         if (found.isEmpty()) {
-          item(key = "none") { QuietLine("No notes match that search.") }
+          item(key = "none") { QuietLine("No notes match that search.", calmItem()) }
         } else {
           itemsIndexed(found, key = { _, row -> row.id }) { at, row ->
-            Box(Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade)) {
+            Box(calmItem().settleIn(arrivals.isNew(row.id))) {
               NoteRowItem(row, ui, dialogs, viewModel, first = at == 0, onOpen = { nav?.open(NoteEditor(row.id)) })
             }
           }
         }
         return@LazyColumn
       }
-      item(key = "folders") { SectionHeading("Folders") }
-      item(key = "all") { PlaceRow("All notes", ui.rows.size, first = true, onClick = { nav?.open(NoteList(Place.All)) }, tag = NotesTags.ALL) }
+      item(key = "folders") { SectionHeading("Folders", calmItem()) }
+      item(key = "all") { PlaceRow("All notes", ui.rows.size, first = true, onClick = { nav?.open(NoteList(Place.All)) }, tag = NotesTags.ALL, modifier = calmItem()) }
       items(ui.folders, key = { it.folder.id }) { shown ->
         PlaceRow(
           shown.folder.name,
@@ -221,18 +226,19 @@ internal fun NotesPlaces(viewModel: NotesViewModel) {
           depth = shown.depth,
           tag = NotesTags.folder(shown.folder.id),
           more = { FolderMenuButton(shown, dialogs, viewModel) },
+          modifier = calmItem(),
         )
       }
-      item(key = "unfiled") { PlaceRow("Unfiled", ui.counts[null] ?: 0, onClick = { nav?.open(NoteList(Place.Unfiled)) }, quiet = true, tag = NotesTags.UNFILED) }
+      item(key = "unfiled") { PlaceRow("Unfiled", ui.counts[null] ?: 0, onClick = { nav?.open(NoteList(Place.Unfiled)) }, quiet = true, tag = NotesTags.UNFILED, modifier = calmItem()) }
       // The Lists page's lists, "Packing  3 left", Shopping first.
       if (ui.lists.isNotEmpty()) {
-        item(key = "lists") { SectionHeading("Lists") }
+        item(key = "lists") { SectionHeading("Lists", calmItem()) }
         itemsIndexed(ui.lists, key = { _, list -> "list-" + list.name }) { at, list ->
-          PlaceRow(list.name, null, end = if (list.entries == 0) "empty" else "${list.left} left", first = at == 0, onClick = { nav?.goTo(Route.Lists) })
+          PlaceRow(list.name, null, end = if (list.entries == 0) "empty" else "${list.left} left", first = at == 0, onClick = { nav?.goTo(Route.Lists) }, modifier = calmItem())
         }
       }
-      item(key = "spots") { SectionHeading("Save my spot") }
-      item(key = "saved") { PlaceRow("Saved spots", null, first = true, onClick = { nav?.open(SavedSpotsList) }, subtitle = "From Save my spot", tag = NotesTags.SAVED_SPOTS) }
+      item(key = "spots") { SectionHeading("Save my spot", calmItem()) }
+      item(key = "saved") { PlaceRow("Saved spots", null, first = true, onClick = { nav?.open(SavedSpotsList) }, subtitle = "From Save my spot", tag = NotesTags.SAVED_SPOTS, modifier = calmItem()) }
     }
   }
   FolderDialogsHost(dialogs, viewModel, ui)
@@ -240,8 +246,8 @@ internal fun NotesPlaces(viewModel: NotesViewModel) {
 
 /** A quiet line where a panel would be, such as an empty search. */
 @Composable
-private fun QuietLine(text: String) {
-  Text(text, style = MaterialTheme.typography.bodyMedium, color = WaypointTheme.colors.quiet, modifier = Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 4.dp))
+private fun QuietLine(text: String, modifier: Modifier = Modifier) {
+  Text(text, style = MaterialTheme.typography.bodyMedium, color = WaypointTheme.colors.quiet, modifier = modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 4.dp))
 }
 
 /** One place in a panel: its name (indented under the folder it's in), its count and ›, with a ⋯ for folders. */
@@ -257,9 +263,10 @@ private fun PlaceRow(
   quiet: Boolean = false,
   tag: String? = null,
   more: (@Composable () -> Unit)? = null,
+  modifier: Modifier = Modifier,
 ) {
   Row(
-    Modifier.fillMaxWidth()
+    modifier.fillMaxWidth()
       .panelRow(first)
       .focusRing()
       .heightIn(min = 48.dp)
@@ -461,6 +468,7 @@ internal fun NoteListScreen(viewModel: NotesViewModel, place: Place) {
     containerColor = colors.background,
     contentColor = colors.text,
   ) { padding ->
+    val arrivals = rememberArrivals(all.map { it.id })
     LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
       item(key = "title") { PageHeader(ui.title(place), sub = if (ui.loaded) countWords(all.size) else null, titleModifier = Modifier.testTag(PageTags.TITLE)) }
       item(key = "search") { SearchBox(search, { viewModel.search.value = it }) }
@@ -471,13 +479,14 @@ internal fun NoteListScreen(viewModel: NotesViewModel, place: Place) {
               search.isNotBlank() -> "No notes match that search."
               place is Place.Folder -> "No notes in this folder yet. Add one with New note."
               else -> "No notes here."
-            }
+            },
+            calmItem(),
           )
         }
       } else {
-        item(key = "heading") { SectionHeading(if (search.isNotBlank()) "Found" else "Newest first") }
+        item(key = "heading") { SectionHeading(if (search.isNotBlank()) "Found" else "Newest first", calmItem()) }
         itemsIndexed(rows, key = { _, row -> row.id }) { at, row ->
-          Box(Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade)) {
+          Box(calmItem().settleIn(arrivals.isNew(row.id))) {
             NoteRowItem(row, ui, dialogs, viewModel, first = at == 0, onOpen = { nav?.open(NoteEditor(row.id)) })
           }
         }
@@ -506,7 +515,7 @@ private fun SearchBox(text: String, onChange: (String) -> Unit) {
         Modifier.fillMaxWidth()
           .heightIn(min = TouchTarget)
           .background(colors.surface)
-          .border(if (focused) 2.dp else 1.dp, if (focused) colors.text else colors.inputBorder)
+          .border(if (focused) 2.dp else 1.dp, calmColor(if (focused) colors.text else colors.inputBorder))
           .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.CenterStart,
       ) {
@@ -575,7 +584,8 @@ private fun NoteRowItem(row: NoteRow, ui: NotesUi, dialogs: FolderDialogs, viewM
 internal fun SavedSpotsScreen(spots: SavedSpots) {
   val colors = WaypointTheme.colors
   val nav = LocalAppNav.current
-  val rows by remember(spots) { spots.observe() }.collectAsStateWithLifecycle(emptyList())
+  // Null until the first read, so "No saved spots yet" never shows for a moment before the spots come.
+  val read by remember(spots) { spots.observe() }.collectAsStateWithLifecycle(null)
   Scaffold(
     topBar = {
       PageTopBar(title = "Saved spots", navigationIcon = { BackButton("Back to Notes", Modifier.padding(start = PageMargins.Start - 4.dp, end = 4.dp)) })
@@ -583,13 +593,14 @@ internal fun SavedSpotsScreen(spots: SavedSpots) {
     containerColor = colors.background,
     contentColor = colors.text,
   ) { padding ->
+    val rows = read ?: return@Scaffold
     if (rows.isEmpty()) {
       EmptyPage(padding, "No saved spots yet. Save my spot keeps one.")
     } else {
       LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-        item(key = "heading") { SectionHeading("Newest first") }
+        item(key = "heading") { SectionHeading("Newest first", calmItem()) }
         itemsIndexed(rows, key = { _, spot -> spot.id }) { at, spot ->
-          Row(Modifier.fillMaxWidth().panelRow(at == 0).heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+          Row(calmItem().fillMaxWidth().panelRow(at == 0).heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             RowWords(spot.project, detail = spot.line)
           }
         }

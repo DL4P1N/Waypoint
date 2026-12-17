@@ -1,5 +1,10 @@
 package io.github.dl4p1n.waypoint.ui.lists
 
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
+import io.github.dl4p1n.waypoint.ui.common.calmItem
+import io.github.dl4p1n.waypoint.ui.common.calmColor
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -155,54 +160,62 @@ fun ListsRoute(viewModel: ListsViewModel, onOpen: (Long) -> Unit) {
     val own = all.filterNot { it.isShopping }
     val shown = order.shown(own.map { it.name })
     val shopping = all.firstOrNull { it.isShopping }
-    Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-      PageHeader("Lists", sub = ListsWords.summary(all), titleModifier = Modifier.testTag(PageTags.TITLE))
-      SectionHeading(ListsWords.YOUR_LISTS)
-      shopping?.let { ListRow(it, first = true, onOpen = { onOpen(it.id) }) }
+    // A LazyColumn keyed by list, so lists fade in and out and slide to new places; the one being held follows the
+    // finger instead.
+    LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+      item(key = "header", contentType = "header") {
+        Column {
+          PageHeader("Lists", sub = ListsWords.summary(all), titleModifier = Modifier.testTag(PageTags.TITLE))
+          SectionHeading(ListsWords.YOUR_LISTS)
+        }
+      }
+      shopping?.let { item(key = "list-${it.id}", contentType = "list") { ListRow(it, first = true, onOpen = { onOpen(it.id) }, modifier = calmItem()) } }
       for ((at, name) in shown.withIndex()) {
         val list = own.firstOrNull { it.name == name } ?: continue
-        ListRow(
-          list,
-          first = shopping == null && at == 0,
-          onOpen = { onOpen(list.id) },
-          dragging = order.dragging == name,
-          modifier = Modifier.dragToReorder(order, name, haptics),
-          menu = { close ->
-            WaypointMenuItem(
-              Lists.RENAME,
-              onClick = {
-                close()
-                renaming = list.name
-              },
-            )
-            if (at > 0) {
+        item(key = "list-${list.id}", contentType = "list") {
+          ListRow(
+            list,
+            first = shopping == null && at == 0,
+            onOpen = { onOpen(list.id) },
+            dragging = order.dragging == name,
+            modifier = calmItem(held = order.dragging == name).dragToReorder(order, name, haptics),
+            menu = { close ->
               WaypointMenuItem(
-                Lists.MOVE_UP,
+                Lists.RENAME,
                 onClick = {
                   close()
-                  viewModel.moveList(list.name, -1)
+                  renaming = list.name
                 },
               )
-            }
-            if (at < shown.lastIndex) {
+              if (at > 0) {
+                WaypointMenuItem(
+                  Lists.MOVE_UP,
+                  onClick = {
+                    close()
+                    viewModel.moveList(list.name, -1)
+                  },
+                )
+              }
+              if (at < shown.lastIndex) {
+                WaypointMenuItem(
+                  Lists.MOVE_DOWN,
+                  onClick = {
+                    close()
+                    viewModel.moveList(list.name, 1)
+                  },
+                )
+              }
+              WaypointMenuDivider()
               WaypointMenuItem(
-                Lists.MOVE_DOWN,
+                Lists.DELETE_LIST,
                 onClick = {
                   close()
-                  viewModel.moveList(list.name, 1)
+                  viewModel.deleteList(list.name)
                 },
               )
-            }
-            WaypointMenuDivider()
-            WaypointMenuItem(
-              Lists.DELETE_LIST,
-              onClick = {
-                close()
-                viewModel.deleteList(list.name)
-              },
-            )
-          },
-        )
+            },
+          )
+        }
       }
     }
   }
@@ -276,7 +289,7 @@ private fun ListRow(
     modifier
       .fillMaxWidth()
       .panelRow(first)
-      .background(if (dragging) colors.surfaceHover else Color.Transparent)
+      .background(calmColor(if (dragging) colors.surfaceHover else colors.surfaceHover.copy(alpha = 0f)))
       .focusRing()
       .clickable(onClickLabel = "Open", onClick = onOpen)
       .heightIn(min = 52.dp)
@@ -326,6 +339,7 @@ fun NameDialog(
   LaunchedEffect(Unit) { focus.requestFocus() }
   AlertDialog(
     onDismissRequest = onDismiss,
+    modifier = Modifier.dialogIn(),
     title = { Text(heading, style = MaterialTheme.typography.titleMedium) },
     text = {
       OutlinedTextField(

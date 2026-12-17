@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.ui.todo
 
+import io.github.dl4p1n.waypoint.ui.common.calmColor
+import io.github.dl4p1n.waypoint.ui.common.calmFloat
+import io.github.dl4p1n.waypoint.ui.common.Motion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,7 +108,7 @@ fun CaptureBar(onAdd: (String) -> Boolean, modifier: Modifier = Modifier, drafts
             Modifier.fillMaxWidth()
               .heightIn(min = TouchTarget)
               .background(colors.surface)
-              .border(if (focused) 2.dp else 1.dp, if (focused) colors.text else colors.inputBorder)
+              .border(if (focused) 2.dp else 1.dp, calmColor(if (focused) colors.text else colors.inputBorder))
               .padding(horizontal = 12.dp, vertical = 10.dp),
             contentAlignment = Alignment.CenterStart,
           ) {
@@ -118,7 +121,7 @@ fun CaptureBar(onAdd: (String) -> Boolean, modifier: Modifier = Modifier, drafts
         Modifier.padding(start = 8.dp)
           .heightIn(min = TouchTarget)
           .focusRing()
-          .alpha(if (canSend) 1f else 0.5f)
+          .alpha(calmFloat(if (canSend) 1f else 0.5f, Motion.SHORT))
           .background(colors.accent)
           .clickable(enabled = canSend, role = Role.Button, onClickLabel = "Add") { send() }
           .padding(horizontal = 16.dp)

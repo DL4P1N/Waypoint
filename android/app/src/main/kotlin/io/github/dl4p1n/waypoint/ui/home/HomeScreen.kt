@@ -1,5 +1,10 @@
 package io.github.dl4p1n.waypoint.ui.home
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.calmItem
+import io.github.dl4p1n.waypoint.ui.common.settleIn
+import io.github.dl4p1n.waypoint.ui.common.rememberArrivals
+import io.github.dl4p1n.waypoint.ui.common.Arrivals
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -147,26 +152,24 @@ fun HomeContent(
         if (state.loaded) Text(TodoPageWords.topDate(state.today), style = MaterialTheme.typography.bodySmall, color = colors.secondaryText, modifier = Modifier.testTag(HomeTags.DATE))
       },
     )
+    val arrivals = rememberArrivals(state.upNext.map { it.id })
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(HomeTags.LIST), contentPadding = PaddingValues(bottom = 24.dp)) {
       if (!state.loaded) return@LazyColumn
       item(key = "greeting") {
-        PageHeader(state.greeting, sub = state.subLine, titleModifier = Modifier.testTag(PageTags.TITLE))
-        Figures(figures(state, nextFigure, nextAt), Modifier.padding(top = 14.dp))
+        Column(calmItem()) {
+          PageHeader(state.greeting, sub = state.subLine, titleModifier = Modifier.testTag(PageTags.TITLE))
+          Figures(figures(state, nextFigure, nextAt), Modifier.padding(top = 14.dp))
+        }
       }
-      upNext(state, nav, onFinish)
+      upNext(state, nav, onFinish, arrivals)
       money(state, nav)
       tonight(state, nav, tonight)
       shopping(state, nav)
       waiting(state, nav)
       latestNote(state, nav)
     }
-    AnimatedVisibility(
-      visible = state.bar != null,
-      enter = fadeIn(Motion.enter()) + slideInVertically(Motion.enter()) { it / 2 },
-      exit = fadeOut(Motion.exit()) + slideOutVertically(Motion.exit()) { it / 2 },
-    ) {
-      // Keeps the last message while the bar slides away.
-      val message = state.bar ?: return@AnimatedVisibility
+    // The bar fades and lifts in, and keeps the last message while it folds away.
+    AppearWith(state.bar) { message ->
       UndoBar(message = message.text, action = if (message.undo != null) "Undo" else null, onAction = { onUndo(message) }, onClose = onCloseBar)
     }
   }
@@ -189,9 +192,9 @@ private fun figures(state: HomeUi, next: Figure?, nextAt: LocalDateTime?): List<
 
 /** A section's heading, with its link to the full page at the end: "Up next" ... "To do ›". */
 @Composable
-private fun HomeHeading(title: String, link: String?, onLink: () -> Unit) {
+private fun HomeHeading(modifier: Modifier, title: String, link: String?, onLink: () -> Unit) {
   val colors = WaypointTheme.colors
-  Row(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End - 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End - 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(title, style = MaterialTheme.typography.titleSmall, color = colors.secondaryText, modifier = Modifier.weight(1f).padding(top = 8.dp, bottom = 8.dp))
     if (link != null) {
       Text(
@@ -211,11 +214,10 @@ private fun HomeHeading(title: String, link: String?, onLink: () -> Unit) {
 }
 
 /** Rows fade in and out and slide into place as things are done, added or moved. */
-private fun Modifier.calm(scope: LazyItemScope): Modifier =
-  with(scope) { this@calm.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade) }
+private fun Modifier.calm(scope: LazyItemScope): Modifier = this.then(with(scope) { calmItem() })
 
-private fun LazyListScope.upNext(state: HomeUi, nav: AppNav?, onFinish: (Item) -> Unit) {
-  item(key = "up-next") { HomeHeading(HomeSummary.UP_NEXT, "To do") { nav?.goTo(Route.Todo) } }
+private fun LazyListScope.upNext(state: HomeUi, nav: AppNav?, onFinish: (Item) -> Unit, arrivals: Arrivals<Long>) {
+  item(key = "up-next") { HomeHeading(Modifier.calm(this), HomeSummary.UP_NEXT, "To do") { nav?.goTo(Route.Todo) } }
   if (state.upNext.isEmpty()) {
     item(key = "up-next-empty") {
       Text(
@@ -228,7 +230,7 @@ private fun LazyListScope.upNext(state: HomeUi, nav: AppNav?, onFinish: (Item) -
     return
   }
   state.upNext.forEachIndexed { index, item ->
-    item(key = "up-${item.id}") { UpNextRow(item, state, first = index == 0, Modifier.calm(this), onOpen = { nav?.goTo(Route.Todo) }, onFinish = onFinish) }
+    item(key = "up-${item.id}") { UpNextRow(item, state, first = index == 0, Modifier.calm(this).settleIn(arrivals.isNew(item.id)), onOpen = { nav?.goTo(Route.Todo) }, onFinish = onFinish) }
   }
 }
 
@@ -295,7 +297,7 @@ private fun GlanceRow(
 private fun LazyListScope.money(state: HomeUi, nav: AppNav?) {
   val money = state.money
   if (money.safeToSpend == null && money.payments.isEmpty()) return
-  item(key = "money") { HomeHeading(HomeSummary.MONEY, "Budget") { nav?.goTo(Route.Budget) } }
+  item(key = "money") { HomeHeading(Modifier.calm(this), HomeSummary.MONEY, "Budget") { nav?.goTo(Route.Budget) } }
   money.safeToSpend?.let { cents ->
     item(key = "safe") {
       GlanceRow(
@@ -329,7 +331,7 @@ private fun LazyListScope.tonight(state: HomeUi, nav: AppNav?, card: @Composable
   val plan = state.night?.plan?.takeIf { it.isSchoolNight } ?: return
   item(key = "tonight") {
     Column(Modifier.calm(this).testTag(HomeTags.TONIGHT)) {
-      HomeHeading(HomeSummary.TONIGHT, "Bedtime") { nav?.goTo(Route.Bedtime) }
+      HomeHeading(Modifier, HomeSummary.TONIGHT, "Bedtime") { nav?.goTo(Route.Bedtime) }
       val (bed, bedUnit) = HomeSummary.figureTime(plan.bedtime.time.toJavaLocalTime())
       Figures(
         listOfNotNull(
@@ -349,7 +351,7 @@ private fun LazyListScope.tonight(state: HomeUi, nav: AppNav?, card: @Composable
 private fun LazyListScope.shopping(state: HomeUi, nav: AppNav?) {
   val shopping = state.shopping ?: return
   val line = HomeSummary.shoppingLine(shopping) ?: return
-  item(key = "shopping") { HomeHeading(HomeSummary.SHOPPING, "Lists") { nav?.goTo(Route.Lists) } }
+  item(key = "shopping") { HomeHeading(Modifier.calm(this), HomeSummary.SHOPPING, "Lists") { nav?.goTo(Route.Lists) } }
   item(key = "shopping-row") {
     GlanceRow(line, first = true, modifier = Modifier.calm(this).testTag(HomeTags.SHOPPING), end = HomeSummary.leftCount(shopping.openCount), chevron = true) {
       nav?.open(OpenList(Lists.SHOPPING_ID))
@@ -359,7 +361,7 @@ private fun LazyListScope.shopping(state: HomeUi, nav: AppNav?) {
 
 private fun LazyListScope.waiting(state: HomeUi, nav: AppNav?) {
   val waiting = state.waiting ?: return
-  item(key = "waiting") { HomeHeading(HomeSummary.WAITING_ON, "All") { nav?.showWaitingOn() } }
+  item(key = "waiting") { HomeHeading(Modifier.calm(this), HomeSummary.WAITING_ON, "All") { nav?.showWaitingOn() } }
   item(key = "waiting-row") {
     GlanceRow(
       waiting.title,
@@ -375,7 +377,7 @@ private fun LazyListScope.waiting(state: HomeUi, nav: AppNav?) {
 
 private fun LazyListScope.latestNote(state: HomeUi, nav: AppNav?) {
   val note = state.latestNote ?: return
-  item(key = "note") { HomeHeading(HomeSummary.LATEST_NOTE, "Notes") { nav?.goTo(Route.Notes) } }
+  item(key = "note") { HomeHeading(Modifier.calm(this), HomeSummary.LATEST_NOTE, "Notes") { nav?.goTo(Route.Notes) } }
   item(key = "note-row") {
     val date = Formats.readMoment(note.createdAt)?.toLocalDate()?.let { BudgetText.short(it.toKotlinLocalDate()) }
     GlanceRow(

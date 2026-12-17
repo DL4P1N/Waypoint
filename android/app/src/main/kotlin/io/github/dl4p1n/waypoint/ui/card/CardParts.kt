@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.card
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -102,8 +103,9 @@ fun CardLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
 /** A line of what just happened, in secondary text. */
 @Composable
 fun ReplyLine(text: String?, modifier: Modifier = Modifier) {
-  if (!text.isNullOrEmpty()) {
-    Text(text, modifier = modifier.fillMaxWidth().padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = WaypointTheme.colors.secondaryText)
+  // It fades and lifts in as it's said.
+  AppearWith(text?.takeIf { it.isNotEmpty() }) { said ->
+    Text(said, modifier = modifier.fillMaxWidth().padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = WaypointTheme.colors.secondaryText)
   }
 }
 

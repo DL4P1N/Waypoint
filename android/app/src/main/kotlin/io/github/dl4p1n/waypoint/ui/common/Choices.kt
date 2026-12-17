@@ -38,13 +38,13 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: M
       .selectable(selected, interaction, indication = null, role = Role.RadioButton, onClick = onClick)
       .padding(vertical = 4.dp)
       .background(
-        when {
-          selected -> colors.surface
-          pressed -> colors.surfaceHover
-          else -> Color.Transparent
-        }
+        pressColor(
+          pressed && !selected,
+          rest = calmColor(if (selected) colors.surface else colors.surface.copy(alpha = 0f)),
+          held = colors.surfaceHover,
+        )
       )
-      .border(1.dp, if (selected) colors.accent else colors.rule)
+      .border(1.dp, calmColor(if (selected) colors.accent else colors.rule))
       .padding(horizontal = 12.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -158,6 +158,8 @@ The PC's values and helpers are in `src/Waypoint.App/Motion.cs`. The iPhone's ar
 `android/composeApp/.../ui/Motion.kt`, with the numbers in `android/shared/.../look/CalmMotion.kt`; its menus slide up
 from the bottom as an action sheet does.
 
+The Android app's are in `android/app/.../ui/common/Motion.kt`, on the same numbers; its menus are Material's own.
+
 ## Contrast
 
 Every pair of text and background meets WCAG AA (4.5:1). Bars and the focus outline are at least 3:1 against the page

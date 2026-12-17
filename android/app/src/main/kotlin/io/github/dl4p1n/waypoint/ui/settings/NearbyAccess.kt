@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -107,7 +108,12 @@ fun appSettingsIntent(context: Context): Intent =
 /** The explanation with Allow, or the refused message with Open settings. Nothing at all once it's granted. */
 @Composable
 fun NearbyNote(state: NearbyState, onAllow: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
-  if (state == NearbyState.Granted) return
+  // Folds away once it's granted.
+  AppearWith(state.takeIf { it != NearbyState.Granted }) { state -> NearbyNoteContent(state, onAllow, onOpenSettings, modifier) }
+}
+
+@Composable
+private fun NearbyNoteContent(state: NearbyState, onAllow: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier) {
   Column(modifier.padding(top = 12.dp)) {
     Text(
       if (state == NearbyState.Ask) NearbyWords.ASK else NearbyWords.DENIED,

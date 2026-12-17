@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -156,7 +157,7 @@ fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, toni
 
   Column {
     if (titled) SettingsSectionTitle("Bedtime") else Spacer(Modifier.height(14.dp))
-    if (tonight.isNotEmpty()) Note(tonight, Modifier.padding(bottom = 4.dp).testTag(BedtimeTags.TONIGHT))
+    AppearWith(tonight.takeIf { it.isNotEmpty() }) { Note(it, Modifier.padding(bottom = 4.dp).testTag(BedtimeTags.TONIGHT)) }
     Note(BedtimeWords.GENTLE, Modifier.padding(bottom = 4.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Column(Modifier.weight(1f)) {
@@ -229,7 +230,7 @@ fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, toni
       },
       modifier = Modifier.padding(top = 10.dp).testTag(BedtimeTags.SAVE).semantics { contentDescription = "Save bedtime" },
     )
-    note?.let { StatusNote(it, BedtimeTags.NOTE) }
+    StatusNote(note, BedtimeTags.NOTE)
     Note(BedtimeWords.SAVE_NOTE)
   }
 }

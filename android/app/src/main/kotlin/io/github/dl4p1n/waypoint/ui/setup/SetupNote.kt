@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.setup
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.CalmChange
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -75,15 +77,21 @@ fun SetupNote(say: (String) -> Unit) {
     }
   }
 
+  // A card fades and lifts in, gives way to the next as each is answered, and folds away after the last.
+  AppearWith(step) { shownStep -> CalmChange(shownStep) { current -> SetupStepCard(current, app, context, { askNotifications.launch(it) }) { refresh++ } } }
+}
+
+@Composable
+private fun SetupStepCard(step: SetupStep, app: WaypointApp, context: android.content.Context, ask: (String) -> Unit, refresh: () -> Unit) {
   when (step) {
     SetupStep.Notifications ->
       SetupCard(
         text = SetupWords.NOTIFICATIONS,
         action = SetupWords.ALLOW,
-        onAction = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
+        onAction = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ask(Manifest.permission.POST_NOTIFICATIONS) },
         onSkip = {
           app.settings.notificationsAnswered = true
-          refresh++
+          refresh()
         },
       )
     SetupStep.ExactAlarms ->
@@ -98,10 +106,9 @@ fun SetupNote(say: (String) -> Unit) {
         },
         onSkip = {
           app.settings.exactAlarmsAnswered = true
-          refresh++
+          refresh()
         },
       )
-    null -> Unit
   }
 }
 

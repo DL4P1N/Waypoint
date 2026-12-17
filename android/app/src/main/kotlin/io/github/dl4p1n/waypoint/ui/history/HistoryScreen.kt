@@ -1,5 +1,9 @@
 package io.github.dl4p1n.waypoint.ui.history
 
+import io.github.dl4p1n.waypoint.ui.common.PageSwap
+import io.github.dl4p1n.waypoint.ui.common.calmItem
+import io.github.dl4p1n.waypoint.ui.common.settleIn
+import io.github.dl4p1n.waypoint.ui.common.rememberArrivals
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -143,27 +147,32 @@ fun HistoryRoute(viewModel: HistoryViewModel, snackbarHost: SnackbarHostState = 
           ChoiceChip(view.label, view == state.filter, { viewModel.pick(view) }, Modifier.testTag(HistoryTags.filter(view)))
         }
       }
-      when {
-        !state.loaded -> Unit
-        state.rows.isEmpty() ->
-          Text(
-            HistoryRules.emptyText(state.filter, state.search),
-            style = MaterialTheme.typography.bodyMedium,
-            color = WaypointTheme.colors.secondaryText,
-            modifier = Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 16.dp).testTag(HistoryTags.EMPTY),
-          )
-        else ->
-          LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(HistoryTags.LIST), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
-            itemsIndexed(state.rows, key = { _, row -> row.id }) { at, row ->
-              HistoryRowView(
-                row,
-                first = at == 0,
-                onReopen = { viewModel.reopen(row) },
-                onDelete = { viewModel.delete(row) },
-                onCopy = { copy(context, row, viewModel) },
-              )
+      // Another filter, or the rows giving way to "nothing here", fades up in place; a row put back or deleted folds away.
+      PageSwap(state, Modifier.fillMaxWidth().weight(1f), key = { Triple(it.loaded, it.filter, it.rows.isEmpty()) }) { shown ->
+        val arrivals = rememberArrivals(shown.rows.map { it.id })
+        when {
+          !shown.loaded -> Box(Modifier.fillMaxSize())
+          shown.rows.isEmpty() ->
+            Text(
+              HistoryRules.emptyText(shown.filter, shown.search),
+              style = MaterialTheme.typography.bodyMedium,
+              color = WaypointTheme.colors.secondaryText,
+              modifier = Modifier.fillMaxSize().padding(start = PageMargins.Start, end = PageMargins.End, top = 16.dp).testTag(HistoryTags.EMPTY),
+            )
+          else ->
+            LazyColumn(Modifier.fillMaxSize().testTag(HistoryTags.LIST), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
+              itemsIndexed(shown.rows, key = { _, row -> row.id }) { at, row ->
+                HistoryRowView(
+                  row,
+                  first = at == 0,
+                  onReopen = { viewModel.reopen(row) },
+                  onDelete = { viewModel.delete(row) },
+                  onCopy = { copy(context, row, viewModel) },
+                  modifier = calmItem().settleIn(arrivals.isNew(row.id)),
+                )
+              }
             }
-          }
+        }
       }
     }
   }
@@ -206,10 +215,10 @@ private fun SearchField(text: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun HistoryRowView(row: HistoryRow, first: Boolean, onReopen: () -> Unit, onDelete: () -> Unit, onCopy: () -> Unit) {
+private fun HistoryRowView(row: HistoryRow, first: Boolean, onReopen: () -> Unit, onDelete: () -> Unit, onCopy: () -> Unit, modifier: Modifier = Modifier) {
   val finished = WaypointTheme.colors.finished
   Row(
-    Modifier.fillMaxWidth().panelRow(first).heightIn(min = 56.dp).padding(start = 0.dp, end = 2.dp),
+    modifier.fillMaxWidth().panelRow(first).heightIn(min = 56.dp).padding(start = 0.dp, end = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     // A row that can't be put back has no box, but keeps its place, so the titles line up.

@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.CalmRows
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -149,8 +151,8 @@ fun ScheduleSectionContent(
     }
 
     Label(ScheduleForm.TITLE)
-    if (entries.isEmpty()) Note(ScheduleForm.EMPTY)
-    for ((id, entry) in entries) {
+    Appear(entries.isEmpty()) { Note(ScheduleForm.EMPTY) }
+    CalmRows(entries, key = { it.first }) { (id, entry) ->
       Row(Modifier.fillMaxWidth().padding(top = 8.dp).testTag(ScheduleTags.entry(id)), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
           Text(ScheduleForm.label(entry), style = MaterialTheme.typography.bodyLarge, color = colors.text)
@@ -170,7 +172,7 @@ fun ScheduleSectionContent(
     Label("Calendar links", Modifier.padding(top = 16.dp))
     CheckRow(CalendarLinks.READ_SWITCH, reading, onReading, modifier = Modifier.testTag(ScheduleTags.READ_SWITCH))
     Note(CalendarLinks.READ_NOTE)
-    for (calendar in calendars) {
+    CalmRows(calendars, key = { it.info.id }) { calendar ->
       Column(Modifier.fillMaxWidth().padding(top = 10.dp).testTag(ScheduleTags.calendar(calendar.info.id))) {
         Text(calendar.info.name, style = MaterialTheme.typography.bodyLarge, color = colors.text)
         Text(
@@ -179,7 +181,7 @@ fun ScheduleSectionContent(
           color = colors.secondaryText,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          if (reading) LinkButton("Refresh now", onClick = { onRefresh(calendar.info.id) })
+          Appear(reading, fold = false) { LinkButton("Refresh now", onClick = { onRefresh(calendar.info.id) }) }
           LinkButton(
             "Options",
             onClick = { options = if (options == calendar.info.id) null else calendar.info.id },
@@ -191,14 +193,14 @@ fun ScheduleSectionContent(
             modifier = Modifier.semantics { contentDescription = "Delete ${calendar.info.name}" },
           )
         }
-        if (options == calendar.info.id) {
+        Appear(options == calendar.info.id) {
           CalendarOptions(calendar.info) { draft -> scope.launch { reply = onSaveOptions(calendar.info.id, draft) } }
         }
       }
     }
     CheckThese(unsure) { series, type -> scope.launch { reply = onCheck(series, type) } }
     HiddenList(hidden) { h -> scope.launch { reply = onShowAgain(h) } }
-    if (reading) {
+    Appear(reading) { Column {
       val add = {
         if (!adding) {
           adding = true
@@ -219,7 +221,7 @@ fun ScheduleSectionContent(
         keyboardActions = KeyboardActions(onDone = { add() }),
       )
       PrimaryButton(if (adding) "Reading..." else "Add", onClick = { add() }, enabled = !adding, modifier = Modifier.padding(top = 8.dp).testTag(ScheduleTags.ADD_LINK))
-    }
+    } }
   }
 }
 

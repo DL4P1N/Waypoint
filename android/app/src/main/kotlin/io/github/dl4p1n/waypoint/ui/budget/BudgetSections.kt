@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.budget
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.calmFloat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -198,7 +200,7 @@ private fun RepaymentCard(question: RepaymentQuestion, actions: BudgetActions) {
       CardLink(PaymentAppAnswers.INCOME_CHOICE, { actions.viewModel.run { countRepaymentAsIncome(money.key) } }, Modifier.testTag(BudgetTags.repaymentChoice(money.key, PaymentAppAnswers.INCOME)))
       CardLink(PaymentAppAnswers.MOVED_CHOICE, { actions.viewModel.run { clearRepayment(money.key) } }, Modifier.testTag(BudgetTags.repaymentChoice(money.key, PaymentAppAnswers.MOVED)))
     }
-    if (picking) {
+    Appear(picking) { Column {
       Text(
         if (question.candidates.isNotEmpty()) PaymentAppAnswers.PICK_PURCHASE else PaymentAppAnswers.NO_PURCHASE_FITS,
         style = MaterialTheme.typography.titleSmall,
@@ -217,14 +219,14 @@ private fun RepaymentCard(question: RepaymentQuestion, actions: BudgetActions) {
             .testTag(BudgetTags.candidate(money.key, candidate.itemId)),
         )
       }
-      if (picked.isNotEmpty()) {
+      Appear(picked.isNotEmpty()) {
         CardLink(
           "Set the shares...",
           { actions.open(actions.forms.shares(money, picked.mapNotNull { id -> question.candidates.firstOrNull { it.itemId == id } })) },
           Modifier.padding(top = 4.dp).testTag(BudgetTags.shares(money.key)),
         )
       }
-    }
+    } }
   }
 }
 
@@ -452,7 +454,7 @@ private fun HowItsWorkedOut(text: String) {
       Chevron(if (open) 90f else 0f, WaypointTheme.colors.secondaryText, Modifier.size(12.dp))
       LinkButton("How this is worked out", { open = !open })
     }
-    if (open) QuietLine(text, Modifier.padding(bottom = 10.dp), size = 13)
+    Appear(open) { QuietLine(text, Modifier.padding(bottom = 10.dp), size = 13) }
   }
 }
 
@@ -506,7 +508,9 @@ private fun WaitRowView(item: WaitItem, now: LocalDateTime, actions: BudgetActio
 /** A drawn chevron, pointing right at 0 degrees, so it keeps its size in every font. */
 @Composable
 internal fun Chevron(degrees: Float, color: Color, modifier: Modifier = Modifier.size(16.dp)) {
-  Canvas(modifier.rotate(degrees)) {
+  // It turns as its section opens or closes.
+  val turned = calmFloat(degrees)
+  Canvas(modifier.rotate(turned)) {
     val path = Path().apply {
       moveTo(size.width * 0.32f, size.height * 0.12f)
       lineTo(size.width * 0.72f, size.height * 0.5f)

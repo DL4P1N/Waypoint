@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.find
 
+import io.github.dl4p1n.waypoint.ui.common.calmItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -130,10 +131,15 @@ fun FindRoute(viewModel: FindViewModel, onOpen: (FoundThing) -> Unit) {
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag(FindTags.HINT),
       )
+      // Each result keeps its key while it's still found, so typing more fades out what no longer matches and fades in
+      // what newly does, rather than redrawing every row.
+      // Read once, so the rows and their keys always come from the same search.
+      val found = state.found
+      val keys = FindKeys.of(found)
       LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-        state.found.withIndex().groupBy { it.value.page }.forEach { (page, things) ->
-          item(key = "page-${page.name}") { SectionHeading(page.label) }
-          items(things, key = { "${it.value.page}-${it.value.target}-${it.index}" }) { (index, thing) -> FoundRow(thing, FindTags.result(index)) { onOpen(thing) } }
+        found.withIndex().groupBy { it.value.page }.forEach { (page, things) ->
+          item(key = "page-${page.name}") { SectionHeading(page.label, calmItem()) }
+          items(things, key = { keys[it.index] }) { (index, thing) -> FoundRow(thing, FindTags.result(index), calmItem()) { onOpen(thing) } }
         }
       }
     }
@@ -142,10 +148,10 @@ fun FindRoute(viewModel: FindViewModel, onOpen: (FoundThing) -> Unit) {
 
 /** A found thing: its title, and under it where on the page it is. The whole row opens it. */
 @Composable
-private fun FoundRow(thing: FoundThing, tag: String, onClick: () -> Unit) {
+private fun FoundRow(thing: FoundThing, tag: String, modifier: Modifier, onClick: () -> Unit) {
   val colors = WaypointTheme.colors
   Column(
-    Modifier.testTag(tag)
+    modifier.testTag(tag)
       .fillMaxWidth()
       .heightIn(min = 56.dp)
       .clickable(onClickLabel = "Open", role = Role.Button, onClick = onClick)
@@ -155,5 +161,18 @@ private fun FoundRow(thing: FoundThing, tag: String, onClick: () -> Unit) {
   ) {
     Text(thing.title, style = MaterialTheme.typography.bodyLarge, color = colors.text)
     if (thing.detail.isNotEmpty()) Text(thing.detail, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, modifier = Modifier.padding(top = 1.dp))
+  }
+}
+
+/** Keys for Find's rows that last while a thing stays found: its page, where it opens and its words, then a count for repeats. */
+internal object FindKeys {
+  fun of(found: List<FoundThing>): List<String> {
+    val seen = HashMap<String, Int>()
+    return found.map { thing ->
+      val base = "${thing.page}|${thing.target}|${thing.title}|${thing.detail}"
+      val repeat = (seen[base] ?: 0) + 1
+      seen[base] = repeat
+      if (repeat == 1) base else "$base#$repeat"
+    }
   }
 }

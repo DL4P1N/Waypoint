@@ -1,5 +1,12 @@
 package io.github.dl4p1n.waypoint.ui.edit
 
+import io.github.dl4p1n.waypoint.ui.common.CalmRows
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.calmColor
+import io.github.dl4p1n.waypoint.ui.common.settleIn
+import io.github.dl4p1n.waypoint.ui.common.rememberArrivals
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -138,9 +145,11 @@ private fun EditScreen(state: EditUiState, viewModel: EditViewModel, onClose: ()
 
       Section(if (draft.kind == ItemKind.Event) "Starts" else "Time")
       TimeChoice(draft.time, onPick = { time -> viewModel.edit { it.copy(time = time) } }, empty = "Add a time")
-      if (ItemForm.hasEnd(draft.kind)) {
-        Section("Ends")
-        TimeChoice(draft.endTime, onPick = { time -> viewModel.edit { it.copy(endTime = time) } }, empty = "Add an end time")
+      Appear(ItemForm.hasEnd(draft.kind)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Section("Ends")
+          TimeChoice(draft.endTime, onPick = { time -> viewModel.edit { it.copy(endTime = time) } }, empty = "Add an end time")
+        }
       }
 
       Section("Repeat")
@@ -164,9 +173,9 @@ private fun EditScreen(state: EditUiState, viewModel: EditViewModel, onClose: ()
         Switch(checked = draft.keepReminding, onCheckedChange = null)
       }
 
-      if (state.canHaveSteps) Steps(viewModel)
+      Appear(state.canHaveSteps) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Steps(viewModel) } }
 
-      state.problem?.let {
+      AppearWith(state.problem) {
         Text(
           it,
           color = MaterialTheme.colorScheme.error,
@@ -234,8 +243,8 @@ private fun TimeChoice(time: java.time.LocalTime?, onPick: (java.time.LocalTime?
   var picking by remember { mutableStateOf(false) }
   Row(verticalAlignment = Alignment.CenterVertically) {
     OutlinedButton(onClick = { picking = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(time?.let(Formats::time) ?: empty) }
-    if (time != null) {
-      IconButton(onClick = { onPick(null) }) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear ${Formats.time(time)}") }
+    AppearWith(time, fold = false) { shown ->
+      IconButton(onClick = { onPick(null) }) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear ${Formats.time(shown)}") }
     }
   }
   if (picking) PickTimeDialog(time, onPicked = onPick, onDismiss = { picking = false })
@@ -251,7 +260,12 @@ private fun RepeatChoices(draft: ItemDraft, viewModel: EditViewModel) {
     label = { unit -> unit?.let { "${it.name}s" } ?: "None" },
     onPick = { unit -> viewModel.edit { it.copy(repeatUnit = unit) } },
   )
-  val unit = draft.repeatUnit ?: return
+  AppearWith(draft.repeatUnit) { unit -> RepeatEvery(draft, unit, viewModel) }
+}
+
+/** "Every 2 weeks", under the repeat choices once there is one. */
+@Composable
+private fun RepeatEvery(draft: ItemDraft, unit: RecurrenceUnit, viewModel: EditViewModel) {
   var typed by remember(draft.repeatInterval) { mutableStateOf(draft.repeatInterval.toString()) }
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     Text("Every", style = MaterialTheme.typography.bodyLarge)
@@ -319,11 +333,12 @@ private fun Steps(viewModel: EditViewModel) {
     }
   }
   Section(StepWords.STEPS)
-  steps.forEach { step ->
+  // A step added fades and lifts in; the ones already there stay still.
+  CalmRows(steps, key = { it.id }) { step ->
     Text(
       step.title,
       style = MaterialTheme.typography.bodyLarge,
-      color = if (step.done) WaypointTheme.colors.finished else WaypointTheme.colors.text,
+      color = calmColor(if (step.done) WaypointTheme.colors.finished else WaypointTheme.colors.text),
       textDecoration = if (step.done) TextDecoration.LineThrough else null,
       modifier = Modifier.padding(vertical = 6.dp),
     )

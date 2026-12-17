@@ -22,6 +22,14 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.lerp
+import io.github.dl4p1n.waypoint.ui.common.Motion
+import io.github.dl4p1n.waypoint.ui.common.ProvideReducedMotion
+import io.github.dl4p1n.waypoint.ui.common.reducedMotion
 
 /**
  * Material's colour slots, filled from the palette so plain Material parts look like the PC: the main button is the
@@ -96,10 +104,69 @@ fun WaypointTheme(
   background: Background = Backgrounds.Default,
   content: @Composable () -> Unit,
 ) {
-  val colors = remember(accent, background) { accent.colors(background) }
-  val scheme = remember(colors) { waypointColorScheme(colors) }
-  CompositionLocalProvider(LocalWaypointColors provides colors) {
-    MaterialTheme(colorScheme = scheme, typography = Typography, shapes = WaypointShapes, content = content)
+  ProvideReducedMotion {
+    val colors = calmColors(remember(accent, background) { accent.colors(background) })
+    val scheme = remember(colors) { waypointColorScheme(colors) }
+    CompositionLocalProvider(LocalWaypointColors provides colors) {
+      MaterialTheme(colorScheme = scheme, typography = Typography, shapes = WaypointShapes, content = content)
+    }
+  }
+}
+
+/**
+ * The colours, recoloured calmly: a new background or accent blends in over 240 ms rather than flashing, and lands
+ * at once when the phone's animations are off.
+ */
+@Composable
+private fun calmColors(target: WaypointColors): WaypointColors {
+  val reduce = reducedMotion()
+  val blend = remember { ColorBlend(target) }
+  LaunchedEffect(target) {
+    if (target == blend.to) return@LaunchedEffect
+    blend.from = blend.at(blend.progress.value)
+    blend.to = target
+    if (reduce) {
+      blend.progress.snapTo(1f)
+    } else {
+      blend.progress.snapTo(0f)
+      blend.progress.animateTo(1f, tween(Motion.PAGE, easing = Motion.EaseOut))
+    }
+  }
+  return blend.at(blend.progress.value)
+}
+
+private class ColorBlend(start: WaypointColors) {
+  var from by mutableStateOf(start)
+  var to by mutableStateOf(start)
+  val progress = Animatable(1f)
+
+  fun at(p: Float): WaypointColors {
+    if (p >= 1f || from == to) return to
+    val a = from
+    val b = to
+    fun mix(x: Color, y: Color) = lerp(x, y, p)
+    return b.copy(
+      background = mix(a.background, b.background),
+      surface = mix(a.surface, b.surface),
+      surfaceHover = mix(a.surfaceHover, b.surfaceHover),
+      rule = mix(a.rule, b.rule),
+      inputBorder = mix(a.inputBorder, b.inputBorder),
+      text = mix(a.text, b.text),
+      secondaryText = mix(a.secondaryText, b.secondaryText),
+      accent = mix(a.accent, b.accent),
+      onAccent = mix(a.onAccent, b.onAccent),
+      urgent = mix(a.urgent, b.urgent),
+      soon = mix(a.soon, b.soon),
+      school = mix(a.school, b.school),
+      money = mix(a.money, b.money),
+      quiet = mix(a.quiet, b.quiet),
+      finished = mix(a.finished, b.finished),
+      boxFrame = mix(a.boxFrame, b.boxFrame),
+      scrollThumb = mix(a.scrollThumb, b.scrollThumb),
+      scrollThumbActive = mix(a.scrollThumbActive, b.scrollThumbActive),
+      scrim = mix(a.scrim, b.scrim),
+      focus = mix(a.focus, b.focus),
+    )
   }
 }
 

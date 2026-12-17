@@ -45,7 +45,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     border = BorderStroke(1.dp, if (enabled) colors.accent else colors.rule),
     colors =
       ButtonDefaults.buttonColors(
-        containerColor = if (pressed) colors.text else colors.accent,
+        containerColor = pressColor(pressed, rest = colors.accent, held = colors.text),
         contentColor = colors.onAccent,
         disabledContainerColor = Color.Transparent,
         disabledContentColor = colors.quiet,
@@ -81,8 +81,8 @@ fun SecondaryButton(
     border = BorderStroke(1.dp, if (!enabled || quiet) colors.rule else colors.text),
     colors =
       ButtonDefaults.outlinedButtonColors(
-        containerColor = if (pressed) colors.accent else Color.Transparent,
-        contentColor = if (pressed) colors.onAccent else colors.text,
+        containerColor = pressColor(pressed, rest = colors.accent.copy(alpha = 0f), held = colors.accent),
+        contentColor = pressColor(pressed, rest = colors.text, held = colors.onAccent),
         disabledContainerColor = Color.Transparent,
         disabledContentColor = colors.quiet,
       ),
@@ -110,8 +110,8 @@ fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     border = BorderStroke(1.dp, if (enabled) colors.text else colors.rule),
     colors =
       ButtonDefaults.outlinedButtonColors(
-        containerColor = if (pressed) colors.accent else Color.Transparent,
-        contentColor = if (pressed) colors.onAccent else colors.text,
+        containerColor = pressColor(pressed, rest = colors.accent.copy(alpha = 0f), held = colors.accent),
+        contentColor = pressColor(pressed, rest = colors.text, held = colors.onAccent),
         disabledContainerColor = Color.Transparent,
         disabledContentColor = colors.quiet,
       ),

@@ -1,5 +1,12 @@
 package io.github.dl4p1n.waypoint.ui.todo
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.calmItem
+import io.github.dl4p1n.waypoint.ui.common.calmColor
+import io.github.dl4p1n.waypoint.ui.common.settleIn
+import io.github.dl4p1n.waypoint.ui.common.rememberArrivals
+import io.github.dl4p1n.waypoint.ui.common.Arrivals
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -196,7 +203,7 @@ fun TodoRoute(
       Column {
         topNote()
         val setupCard: @Composable () -> Unit = {
-          if (state.setupLines.isNotEmpty()) SetupCardView(state.setupLines, onLine = { onAdd?.invoke() }, onHide = viewModel::hideSetup)
+          AppearWith(state.setupLines.takeIf { it.isNotEmpty() }) { lines -> SetupCardView(lines, onLine = { onAdd?.invoke() }, onHide = viewModel::hideSetup) }
         }
         // The suggestion card goes above the setup card and the buttons below it, as on the PC.
         if (cards != null) cards(setupCard) else setupCard()
@@ -241,19 +248,21 @@ fun TodoScreen(
     contentColor = colors.text,
   ) { padding ->
     Column(Modifier.fillMaxSize().padding(padding)) {
-      if (state.selection.picking) selectionBar()
+      Appear(state.selection.picking) { selectionBar() }
+      // New rows settle into place as they fade in; rows already there, or scrolled to, stay still.
+      val arrivals = rememberArrivals(state.groups.flatMap { group -> (group.scheduled + group.todo).flatMap { row -> listOf(row.item.id) + row.shownSteps.map { it.id } } })
       LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(TodoTags.LIST), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "header") {
           TitleRow(state, onHideDone)
-          subLine?.let { SubLine(it) }
-          if (state.quietWeek) QuietWeekLine()
+          AppearWith(subLine) { SubLine(it) }
+          Appear(state.quietWeek) { QuietWeekLine() }
           header()
         }
-        if (state.isEmpty) item(key = "empty") { Box(Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = null, fadeOutSpec = Motion.rowFade)) { EmptyLine(state.emptyText) } }
-        state.groups.forEach { group -> groupItems(group, state, rows) }
+        if (state.isEmpty) item(key = "empty") { Box(calmItem(held = true)) { EmptyLine(state.emptyText) } }
+        state.groups.forEach { group -> groupItems(group, state, rows, arrivals) }
       }
       // The Undo bar sits over the capture box and stays until the next change or its ✕, with no timer.
-      state.bar?.let { message ->
+      AppearWith(state.bar) { message ->
         UndoBar(
           message = message.text,
           action = if (message.undo != null) "Undo" else null,
@@ -404,8 +413,8 @@ private fun ChoiceFrame(text: String, picked: Boolean, onClick: () -> Unit, modi
       .minimumInteractiveComponentSize()
       .padding(start = start, end = 3.dp)
       .height(36.dp)
-      .background(if (picked) colors.surface else colors.background)
-      .border(1.dp, if (picked) colors.accent else colors.rule)
+      .background(calmColor(if (picked) colors.surface else colors.background))
+      .border(1.dp, calmColor(if (picked) colors.accent else colors.rule))
       .combinedClickable(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -453,8 +462,12 @@ private fun SearchBox(search: String, onSearch: (String) -> Unit) {
 
 /** While several rows are being picked: how many, their menu, and through it a way to let go. */
 @Composable
-private fun SelectionBar(count: Int, viewModel: TodoViewModel) {
+private fun SelectionBar(picked: Int, viewModel: TodoViewModel) {
   var menu by remember { mutableStateOf(false) }
+  // The last count stays on show while the bar folds away.
+  val last = remember { intArrayOf(picked) }
+  if (picked > 0) last[0] = picked
+  val count = last[0]
   Row(
     Modifier.fillMaxWidth().padding(horizontal = PageMargins.Start, vertical = 4.dp).background(WaypointTheme.colors.surface).border(1.dp, WaypointTheme.colors.rule).testTag(TodoTags.SELECTION_BAR),
     verticalAlignment = Alignment.CenterVertically,
@@ -539,8 +552,8 @@ private sealed interface PanelLine {
  * A day: its heading above a panel holding "Scheduled" and its rows, then "To do" and its rows, each sub-heading only
  * when it helps.
  */
-private fun LazyListScope.groupItems(group: ItemGroup, state: TodoUiState, rows: RowCallbacks) {
-  item(key = "group-${group.label}") { SectionHeading(group.label, Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade)) }
+private fun LazyListScope.groupItems(group: ItemGroup, state: TodoUiState, rows: RowCallbacks, arrivals: Arrivals<Long>) {
+  item(key = "group-${group.label}") { SectionHeading(group.label, calmItem()) }
   val lines = buildList {
     if (group.showsScheduledHeading) add(PanelLine.Sub(TodoPageWords.SCHEDULED, group.label))
     group.scheduled.forEach { addRow(it) }
@@ -551,7 +564,7 @@ private fun LazyListScope.groupItems(group: ItemGroup, state: TodoUiState, rows:
     val first = index == 0
     item(key = line.key) {
       // Rows fade in and out and slide into place as they're done, added, moved or deleted.
-      Box(Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade)) {
+      Box(calmItem().settleIn((line as? PanelLine.Row)?.let { arrivals.isNew(it.item.id) } == true)) {
       when (line) {
         is PanelLine.Sub -> SubHeading(line.label, Modifier.panelRow(first).padding(top = 6.dp, bottom = 2.dp).semantics { heading() })
         is PanelLine.Row -> ItemRowView(line.item, state, rows, step = line.step, first = first)
@@ -624,10 +637,11 @@ private fun ItemRowView(item: Item, state: TodoUiState, rows: RowCallbacks, step
   val selected = item.id in state.selection
   val detail = if (step) "" else rowDetail(item, state)
   val bar = if (step) null else markColor(item, state, colors)
-  val textColor = if (item.done) colors.finished else colors.text
-  val detailColor = if (item.done) colors.finished else colors.secondaryText
+  // The words go grey as the row is done, and come back as it's put back.
+  val textColor = calmColor(if (item.done) colors.finished else colors.text)
+  val detailColor = calmColor(if (item.done) colors.finished else colors.secondaryText)
   val time = if (step) null else rowWhen(item, state.today)
-  val pickFill by animateColorAsState(if (selected) colors.accent.copy(alpha = 0.22f) else Color.Transparent, Motion.standard(Motion.SHORT), label = "pick")
+  val pickFill = calmColor(if (selected) colors.accent.copy(alpha = 0.22f) else colors.accent.copy(alpha = 0f))
   Row(
     Modifier.fillMaxWidth()
       .panelRow(first)

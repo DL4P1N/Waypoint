@@ -171,15 +171,18 @@ fun Figures(figures: List<Figure>, modifier: Modifier = Modifier) {
           .semantics(mergeDescendants = true) {}
           .let { if (figure.tag != null) it.testTag(figure.tag) else it }
       ) {
-        Text(
-          buildAnnotatedString {
-            append(figure.number)
-            figure.unit?.let { withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal, color = colors.secondaryText)) { append(" $it") } }
-          },
-          style = MaterialTheme.typography.headlineLarge.copy(fontSize = 28.sp, lineHeight = 32.sp, fontFeatureSettings = "tnum"),
-          color = colors.text,
-          maxLines = 1,
-        )
+        // A new number fades in, rising a little, as the old one fades out.
+        CalmChange(figure.number to figure.unit) { (number, unit) ->
+          Text(
+            buildAnnotatedString {
+              append(number)
+              unit?.let { withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal, color = colors.secondaryText)) { append(" $it") } }
+            },
+            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 28.sp, lineHeight = 32.sp, fontFeatureSettings = "tnum"),
+            color = colors.text,
+            maxLines = 1,
+          )
+        }
         Text(figure.label, style = MaterialTheme.typography.bodySmall, color = colors.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
       }
     }
@@ -199,7 +202,7 @@ fun SquareButton(onClick: () -> Unit, icon: Int, description: String, modifier: 
     modifier
       .size(TouchTarget)
       .focusRing()
-      .background(if (pressed) colors.surfaceHover else Color.Transparent)
+      .background(pressColor(pressed, rest = colors.surfaceHover.copy(alpha = 0f), held = colors.surfaceHover))
       .border(1.dp, colors.rule)
       .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
       .semantics { contentDescription = description },

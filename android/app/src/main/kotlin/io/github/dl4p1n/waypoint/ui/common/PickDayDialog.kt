@@ -90,7 +90,7 @@ fun PickDayDialog(
   }
 
   Dialog(onDismissRequest = onDismiss) {
-    Surface(color = colors.background, contentColor = colors.text, shape = RectangleShape, modifier = Modifier.border(1.dp, colors.rule).testTag(PickDayTags.DIALOG)) {
+    Surface(color = colors.background, contentColor = colors.text, shape = RectangleShape, modifier = Modifier.dialogIn().border(1.dp, colors.rule).testTag(PickDayTags.DIALOG)) {
       Column(Modifier.widthIn(max = 360.dp).padding(18.dp)) {
         Text(title, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, modifier = Modifier.padding(bottom = 12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 12.dp)) {
@@ -149,7 +149,7 @@ fun PickDayDialog(
             keyboardActions = KeyboardActions(onDone = { go() }),
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag(PickDayTags.TIME),
           )
-          if (problem) {
+          Appear(problem) {
             Text(
               PickDate.TIME_PROBLEM,
               style = MaterialTheme.typography.bodyMedium,
