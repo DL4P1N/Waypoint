@@ -310,14 +310,12 @@ public sealed class AiSetup(
 
     private static async Task<string> ClaudeVersionAsync(CancellationToken cancellationToken)
     {
-        var startInfo = new ProcessStartInfo(Platform.ClaudeCliPath.Find())
-        {
-            CreateNoWindow = true,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var startInfo = Platform.ClaudeCliPath.Command().StartInfo();
+        startInfo.CreateNoWindow = true;
+        startInfo.UseShellExecute = false;
+        startInfo.RedirectStandardInput = true;
+        startInfo.RedirectStandardOutput = true;
+        startInfo.RedirectStandardError = true;
         startInfo.ArgumentList.Add("--version");
         return await ClaudeCliProcess.RunAsync(startInfo, "", TimeSpan.FromSeconds(20), cancellationToken);
     }

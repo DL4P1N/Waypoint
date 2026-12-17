@@ -44,6 +44,72 @@ public sealed class PlatformTests : IDisposable
         Assert.Equal("claude", ClaudeCliPath.Find(_ => null, isWindows: true, _ => false));
     }
 
+    [Theory]
+    [InlineData(@"C:\made-up\npm\claude.cmd")]
+    [InlineData(@"C:\made-up\npm\claude.exe")]
+    public void On_Windows_the_cli_is_found_on_PATH_as_an_exe_or_npms_cmd(string expected)
+    {
+        var variables = new Dictionary<string, string> { ["PATH"] = @"C:\made-up\tools;""C:\made-up\npm"";" };
+
+        var found = ClaudeCliPath.Find(name => variables.GetValueOrDefault(name), isWindows: true, path => path == expected);
+
+        Assert.Equal(expected, found);
+    }
+
+    [Fact]
+    public void On_Windows_an_exe_beats_a_cmd_in_the_same_folder_and_the_first_folder_wins()
+    {
+        var variables = new Dictionary<string, string> { ["PATH"] = @"C:\made-up\first;C:\made-up\second" };
+        string[] there = [@"C:\made-up\first\claude.cmd", @"C:\made-up\first\claude.exe", @"C:\made-up\second\claude.exe"];
+
+        var found = ClaudeCliPath.Find(name => variables.GetValueOrDefault(name), isWindows: true, there.Contains);
+
+        Assert.Equal(@"C:\made-up\first\claude.exe", found);
+    }
+
+    /// <summary>What npm writes as claude.cmd, cut down to the line that matters.</summary>
+    private const string NpmShim = """
+        @ECHO off
+        SETLOCAL
+        CALL :find_dp0
+        IF EXIST "%dp0%\node.exe" (
+          SET "_prog=%dp0%\node.exe"
+        ) ELSE (
+          SET "_prog=node"
+          SET PATHEXT=%PATHEXT:;.JS;=;%
+        )
+        endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_modules\@anthropic-ai\claude-code\cli.js" %*
+        """;
+
+    [Fact]
+    public void Npms_claude_cmd_is_started_through_node_so_long_arguments_arrive_whole()
+    {
+        var variables = new Dictionary<string, string> { ["PATH"] = @"C:\made-up\npm;C:\made-up\nodejs" };
+        const string Script = @"C:\made-up\npm\node_modules\@anthropic-ai\claude-code\cli.js";
+        string[] there = [Script, @"C:\made-up\nodejs\node.exe"];
+
+        var command = ClaudeCliPath.Command(@"C:\made-up\npm\claude.cmd", name => variables.GetValueOrDefault(name), there.Contains, _ => NpmShim);
+
+        Assert.Equal(@"C:\made-up\nodejs\node.exe", command.FileName);
+        Assert.Equal([Script], command.Arguments);
+        var start = command.StartInfo();
+        start.ArgumentList.Add("--version");
+        Assert.Equal([Script, "--version"], start.ArgumentList);
+    }
+
+    [Fact]
+    public void A_node_beside_the_cmd_is_used_first_and_an_exe_or_unreadable_file_is_started_as_it_is()
+    {
+        string[] there = [@"C:\made-up\npm\node_modules\@anthropic-ai\claude-code\cli.js", @"C:\made-up\npm\node.exe"];
+
+        Assert.Equal(@"C:\made-up\npm\node.exe", ClaudeCliPath.Command(@"C:\made-up\npm\claude.cmd", _ => null, there.Contains, _ => NpmShim).FileName);
+        var exe = ClaudeCliPath.Command(@"C:\made-up\bin\claude.exe", _ => null, _ => true, _ => NpmShim);
+        Assert.Equal(@"C:\made-up\bin\claude.exe", exe.FileName);
+        Assert.Empty(exe.Arguments);
+        Assert.Equal(@"C:\made-up\npm\claude.cmd", ClaudeCliPath.Command(@"C:\made-up\npm\claude.cmd", _ => null, there.Contains, _ => null).FileName);
+        Assert.Equal("claude", ClaudeCliPath.Command("claude", _ => null, _ => false, _ => null).FileName);
+    }
+
     [Fact]
     public void The_cli_can_be_named_outright()
     {
