@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.evening
 
+import io.github.dl4p1n.waypoint.core.money.Cents
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.money.RoundingMode
 import io.github.dl4p1n.waypoint.core.time.minusMinutes
@@ -53,7 +54,6 @@ object Work {
   val WEEK: List<DayOfWeek> =
     listOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
 
-  private val HUNDRED = Decimal.of(100)
   private val PLAIN_AMOUNT = Regex("^\\d*\\.?\\d*$")
   private val RANGE_SPLIT = Regex("\\s*(?:-|\u2013|\\bto\\b|\\buntil\\b|\\btil\\b)\\s*", RegexOption.IGNORE_CASE)
   private val RANGE_CLOCK = Regex("^(\\d{1,2})(?::(\\d{2}))?\\s*([ap])?\\.?\\s*m?\\.?$", RegexOption.IGNORE_CASE)
@@ -118,11 +118,11 @@ object Work {
     return "$" + (if (negative) "-" else "") + grouped + "." + digits.substringAfter('.')
   }
 
-  /** A typed amount in cents, as the PC's ParseCents: "$20", "20.5", "1,000.00". Null when it can't be read. */
+  /** A typed amount in cents, as the PC's ParseCents: "$20", "20.5", "1,000.00". Null when it can't be read or is past [Cents.MAX]. */
   fun parseCents(text: String): Long? {
     val clean = text.trim().replace("$", "").replace(",", "")
     if (clean.isEmpty() || !PLAIN_AMOUNT.matches(clean) || clean == ".") return null
-    return Decimal.parse(clean).multiply(HUNDRED).setScale(0, RoundingMode.HALF_UP).toLong()
+    return Cents.of(Decimal.parse(clean), RoundingMode.HALF_UP)
   }
 
   /** A rate the PC would take: above zero and at most $1,000 an hour. */
@@ -133,7 +133,7 @@ object Work {
 
   /** A stored rate in cents, or null when it's missing or can't be read. */
   fun readRate(text: String?): Long? =
-    text?.trim()?.let { Decimal.parseOrNull(it) }?.takeIf { it.signum() > 0 }?.multiply(HUNDRED)?.setScale(0, RoundingMode.HALF_UP)?.toLong()
+    text?.trim()?.let { Decimal.parseOrNull(it) }?.takeIf { it.signum() > 0 }?.let { Cents.of(it, RoundingMode.HALF_UP) }
 
   /** The rate's box, "20.00", or empty until a rate is set (the box's hint shows an example). */
   fun rateText(cents: Long?): String = cents?.let { Decimal.of(it, 2).toPlainString() } ?: ""

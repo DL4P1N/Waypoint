@@ -39,6 +39,18 @@ class StatementCsvTest {
   }
 
   @Test
+  fun a_huge_amount_is_an_unreadable_row_not_a_crash() {
+    for (text in listOf("1e30", "1E20", "99999999999999999999", "-12345678901234567890.00", "1e2147483647", "1e-2147483647", "(1e40)")) {
+      assertNull(StatementCsv.readAmount(text), text)
+    }
+    val records = StatementCsv.records("Date,Details,Amount\n12/09/2026,Made up shop,1e30\n12/09/2026,Made up cafe,99999999999999999999\n")
+    for (record in records.drop(1)) assertEquals(StatementCsv.RowRead.Unreadable, StatementCsv.readRow(record, 0, 2, 1, today).kind)
+    // The biggest amount still read, a trillion dollars, and a tiny one that rounds to nothing.
+    assertEquals(100_000_000_000_000L, StatementCsv.readAmount("1000000000000")?.let(StatementCsv::cents))
+    assertEquals(0L, StatementCsv.readAmount("1e-20")?.let(StatementCsv::cents))
+  }
+
+  @Test
   fun quoted_cells_keep_commas_quotes_and_line_breaks() {
     val records = StatementCsv.records("Date,Details,Amount\n03/02/2026,\"A, \"\"quoted\"\" one\",1.00\n03/03/2026,\"Over\ntwo lines\",2.00\n")
     assertEquals(listOf("A, \"quoted\" one"), records[1].cells.subList(1, 2))

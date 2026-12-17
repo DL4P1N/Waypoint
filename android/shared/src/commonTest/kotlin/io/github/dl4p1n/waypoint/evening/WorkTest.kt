@@ -76,6 +76,12 @@ class WorkTest {
     assertEquals(100_000L, Work.parseCents("1,000.00"))
     assertNull(Work.parseCents("twenty"))
     assertNull(Work.parseCents("-3"))
+    assertNull(Work.parseCents("12345678901234567"))
+    assertNull(Work.parseCents("99999999999999999999999"))
+    assertTrue(Work.rateProblem(Work.parseCents("12345678901234567")))
+    // A stored rate that came in far too big, by sync or by hand, reads as no rate rather than crashing.
+    assertNull(Work.readRate("1e30"))
+    assertNull(Work.readRate("1e999999999"))
     assertTrue(Work.rateProblem(0))
     assertTrue(Work.rateProblem(100_001))
     assertFalse(Work.rateProblem(100_000))
