@@ -36,11 +36,14 @@ public sealed class NoteFiles(INoteFileStore database, string root)
 
     public string Root => root;
 
-    /// <summary>A note title or folder name as it can be written on disk.</summary>
+    /// <summary>
+    /// A note title or folder name as it can be written on disk. A leading dot is dropped, since the sync skips
+    /// files and folders whose names start with one, as other apps keep their own files there.
+    /// </summary>
     public static string SafeName(string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
-        var clean = new string(name.Select(c => invalid.Contains(c) ? '-' : c).ToArray()).Trim();
+        var clean = new string(name.Select(c => invalid.Contains(c) ? '-' : c).ToArray()).Trim().TrimStart('.', ' ');
         if (clean.Length > LongestName)
         {
             clean = clean[..LongestName];
@@ -56,6 +59,9 @@ public sealed class NoteFiles(INoteFileStore database, string root)
     }
 
     public static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Utf8.GetBytes(text)));
+
+    /// <summary>A path under a file or folder whose name starts with a dot, which the sync leaves to other apps.</summary>
+    private static bool Hidden(string relative) => relative.Split(Path.DirectorySeparatorChar).Any(part => part.StartsWith('.'));
 
     private readonly Lock _gate = new();
 
@@ -150,7 +156,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
             foreach (var info in new DirectoryInfo(root).EnumerateFiles("*" + Extension, SearchOption.AllDirectories))
             {
                 var relative = Path.GetRelativePath(root, info.FullName);
-                if (!relative.Split(Path.DirectorySeparatorChar).Any(part => part.StartsWith('.')))
+                if (!Hidden(relative))
                 {
                     lines.Add($"{relative}|{info.Length}|{info.LastWriteTimeUtc.Ticks}");
                 }
@@ -238,6 +244,13 @@ public sealed class NoteFiles(INoteFileStore database, string root)
             if (!PathComparer.Equals(recordedRoot, fullRoot))
             {
                 database.SetNoteFilesRoot(fullRoot);
+            }
+
+            // An older Waypoint kept a note or folder named with a leading dot under that name, which the scan skips.
+            // Its file is still the note's, so it's taken in here and moved to its name without the dot.
+            foreach (var record in records.Values.Where(record => Hidden(record.Path) && !_files.ContainsKey(record.Path) && File.Exists(Full(record.Path))))
+            {
+                _files[record.Path] = new FileInfo(Full(record.Path));
             }
 
             foreach (var record in records.Values.Where(record => live.Contains(record.NoteId) && _files.ContainsKey(record.Path)))
@@ -372,7 +385,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
                 var relative = Path.GetRelativePath(root, full);
 
                 // Other apps keep their own files in dot folders, such as .obsidian and .trash.
-                if (relative.Split(Path.DirectorySeparatorChar).Any(part => part.StartsWith('.')))
+                if (Hidden(relative))
                 {
                     continue;
                 }
@@ -445,9 +458,10 @@ public sealed class NoteFiles(INoteFileStore database, string root)
                 return;
             }
 
-            // A folder renamed or moved in Waypoint changes where the note belongs without changing the note.
+            // A folder renamed or moved in Waypoint changes where the note belongs without changing the note. So does
+            // a file kept under a dot name by an older Waypoint.
             var waypointChanged = record.Title != note.Title || record.FolderId != note.FolderId || record.BodyHash != Hash(note.Body)
-                || !PathComparer.Equals(DirFor(note.FolderId), Path.GetDirectoryName(record.Path) ?? "");
+                || !PathComparer.Equals(DirFor(note.FolderId), Path.GetDirectoryName(record.Path) ?? "") || Hidden(record.Path);
             if (_files.TryGetValue(record.Path, out var info))
             {
                 if (Unchanged(record, info, out var text))
@@ -474,7 +488,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
                 // remember it. Nothing changed outside, so it's remembered, or moved if the note was renamed meanwhile.
                 if (text == note.Body)
                 {
-                    if (record.Title == note.Title && record.FolderId == note.FolderId
+                    if (record.Title == note.Title && record.FolderId == note.FolderId && !Hidden(record.Path)
                         && PathComparer.Equals(DirFor(note.FolderId), Path.GetDirectoryName(record.Path) ?? ""))
                     {
                         Remember(note, record.Path);
