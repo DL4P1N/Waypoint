@@ -110,7 +110,9 @@ class DoseRepository(
     val current = item.dueDate
     if (!Doses.isDose(item) || item.done || current == null) return null
     val today = now.toLocalDate()
-    val day = dueOn ?: if (!current.isAfter(today)) current else today
+    // Just after midnight, with last night's gone past untaken, it's last night's that was taken.
+    val late = if (dueOn == null) Doses.lateDay(item, now)?.takeIf { missedUntaken(item.id, it) } else null
+    val day = dueOn ?: late ?: if (!current.isAfter(today)) current else today
     if (dueOn == null && current.isAfter(today)) {
       val latest = doses.forItem(item.id).firstOrNull()?.toTaken()
       // Already taken today, and the reminder has moved on to the next one.
@@ -129,6 +131,10 @@ class DoseRepository(
     doses.prune(Formats.storeMoment(Doses.keptSince(now))!!)
     return DoseReply(Doses.marked(item.title, now), true)
   }
+
+  /** Whether [day]'s dose went past with nothing marked: History has it as Past, and no Took it was kept for it. */
+  private suspend fun missedUntaken(itemId: Long, day: LocalDate): Boolean =
+    doses.on(itemId, day.toString()) == null && history.latestPast(itemId, day.toString()) != null
 
   private suspend fun answerIn(item: Item, dueOn: LocalDate, answer: DoseAnswer, now: LocalDateTime, followUp: Boolean): String {
     if (answer == DoseAnswer.Took) {

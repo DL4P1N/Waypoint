@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -207,8 +209,22 @@ fun Appear(visible: Boolean, modifier: Modifier = Modifier, fold: Boolean = true
   var state by remember { mutableStateOf(MutableTransitionState(visible)) }
   if (visible && !state.currentState && !state.targetState && System.nanoTime() - made < FIRST_READ_NS) state = MutableTransitionState(true)
   state.targetState = visible
-  AnimatedVisibility(state, modifier, enter = appearIn(fold), exit = appearOut(fold), label = "appear") { content() }
+  AnimatedVisibility(state, modifier.ignoringTaps(!visible), enter = appearIn(fold), exit = appearOut(fold), label = "appear") { content() }
 }
+
+/**
+ * Something on its way out ([leaving]) still fades and folds where it was, but a tap on it does nothing, so a second
+ * Remove can't land on a row that's already been taken away (and clear the Undo bar the first one brought).
+ */
+fun Modifier.ignoringTaps(leaving: Boolean): Modifier =
+  if (!leaving) this
+  else
+    pointerInput(Unit) {
+      awaitPointerEventScope {
+        // Taken before the row's own buttons see it.
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+      }
+    }
 
 /** Anything that comes this soon after it's first composed is the first read, not a change. */
 private const val FIRST_READ_NS = 400_000_000L
@@ -288,7 +304,7 @@ fun <T> CalmRows(items: List<T>, key: (T) -> Any, content: @Composable (T) -> Un
   val exit = appearOut()
   for (row in rows.merge(items, key)) {
     androidx.compose.runtime.key(row.key) {
-      AnimatedVisibility(row.state, enter = enter, exit = exit, label = "row") { content(row.item) }
+      AnimatedVisibility(row.state, Modifier.ignoringTaps(!row.state.targetState), enter = enter, exit = exit, label = "row") { content(row.item) }
     }
   }
 }

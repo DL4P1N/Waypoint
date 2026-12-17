@@ -99,6 +99,47 @@ class ItemFormTest {
   }
 
   @Test
+  fun fixing_a_typo_keeps_a_monthly_repeat_on_the_31st_after_a_short_month() {
+    // Due on the 31st, it rolled over to Feb 28 and still means the 31st.
+    val item = Item(7, ItemKind.Reminder, "Made up rnet", LocalDate.of(2027, 2, 28), recurrence = Recurrence(RecurrenceUnit.Month, 1, 31))
+
+    val saved = ItemForm.toItem(ItemForm.draftOf(item).copy(title = "Made up rent"), item, today)
+
+    assertEquals(Recurrence(RecurrenceUnit.Month, 1, 31), saved.recurrence)
+    assertEquals(LocalDate.of(2027, 3, 31), saved.recurrence!!.next(saved.dueDate!!, saved.dueDate!!))
+  }
+
+  @Test
+  fun fixing_a_typo_keeps_a_moved_monthly_repeat_on_its_usual_day() {
+    // Usually the 1st, moved once to the 3rd.
+    val item = Item(8, ItemKind.Reminder, "Made up rnet", LocalDate.of(2026, 12, 3), recurrence = Recurrence(RecurrenceUnit.Month, 1, 1), usualDate = LocalDate.of(2026, 12, 1))
+
+    val saved = ItemForm.toItem(ItemForm.draftOf(item).copy(title = "Made up rent"), item, today)
+
+    assertEquals(Recurrence(RecurrenceUnit.Month, 1, 1), saved.recurrence)
+    assertEquals(LocalDate.of(2026, 12, 1), saved.usualDate)
+  }
+
+  @Test
+  fun a_new_interval_on_the_same_date_keeps_the_usual_day() {
+    val rolled = Item(9, ItemKind.Reminder, "Made up rent", LocalDate.of(2027, 2, 28), recurrence = Recurrence(RecurrenceUnit.Month, 1, 31))
+    assertEquals(Recurrence(RecurrenceUnit.Month, 2, 31), ItemForm.toItem(ItemForm.draftOf(rolled).copy(repeatInterval = 2), rolled, today).recurrence)
+
+    val moved = Item(10, ItemKind.Reminder, "Made up rent", LocalDate.of(2026, 12, 3), recurrence = Recurrence(RecurrenceUnit.Week, 1), usualDate = LocalDate.of(2026, 12, 1))
+    assertEquals(Recurrence(RecurrenceUnit.Month, 1, 1), ItemForm.toItem(ItemForm.draftOf(moved).copy(repeatUnit = RecurrenceUnit.Month), moved, today).recurrence)
+  }
+
+  @Test
+  fun a_new_date_is_the_repeats_new_day() {
+    val item = Item(11, ItemKind.Reminder, "Made up rent", LocalDate.of(2026, 12, 3), recurrence = Recurrence(RecurrenceUnit.Month, 1, 1), usualDate = LocalDate.of(2026, 12, 1))
+
+    val saved = ItemForm.toItem(ItemForm.draftOf(item).copy(date = LocalDate.of(2026, 12, 15)), item, today)
+
+    assertEquals(Recurrence(RecurrenceUnit.Month, 1, 15), saved.recurrence)
+    assertNull(saved.usualDate)
+  }
+
+  @Test
   fun a_repeat_with_no_date_starts_today() {
     val item = ItemForm.toItem(ItemDraft(ItemKind.Task, "Made up stretch", null, repeatUnit = RecurrenceUnit.Day), Item(0, ItemKind.Task, ""), today)
 

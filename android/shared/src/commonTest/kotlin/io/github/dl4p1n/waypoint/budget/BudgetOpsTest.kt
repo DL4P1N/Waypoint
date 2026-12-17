@@ -456,6 +456,15 @@ class BudgetOpsTest {
     assertNull(BudgetOps.parseCents("1.2.3"))
   }
 
+  @Test
+  fun a_huge_amount_in_a_money_box_is_not_an_amount() {
+    // Seventeen digits or more would overflow cents; anything over a trillion dollars is turned away.
+    assertNull(BudgetOps.parseCents("12345678901234567"))
+    assertNull(BudgetOps.parseCents("99999999999999999999999.99"))
+    assertNull(BudgetOps.parseCents("1,000,000,000,000.01"))
+    assertEquals(100_000_000_000_000L, BudgetOps.parseCents("1,000,000,000,000"))
+  }
+
   // ---- Other pages ----
 
   @Test

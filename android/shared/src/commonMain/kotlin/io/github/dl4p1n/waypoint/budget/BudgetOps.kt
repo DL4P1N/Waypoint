@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.budget
 
+import io.github.dl4p1n.waypoint.core.money.Cents
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.money.RoundingMode
 import io.github.dl4p1n.waypoint.core.time.minusDays
@@ -707,12 +708,12 @@ class BudgetOps(
 
     /**
      * A form's money box, as the PC's ParseCents: "$1,250.50", "12" or "12.5" in cents, rounded half away from zero.
-     * Anything else, or nothing, is null.
+     * Anything else, or nothing, is null, and so is an amount past [Cents.MAX].
      */
     fun parseCents(text: String): Long? {
       val clean = text.trim().replace("$", "").replace(",", "")
       if (!Regex("\\d+\\.?\\d*|\\.\\d+").matches(clean)) return null
-      return Decimal.parse(clean).movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong()
+      return Cents.of(Decimal.parse(clean), RoundingMode.HALF_UP)
     }
 
     /** What a form says when a money box holds something that isn't an amount. */

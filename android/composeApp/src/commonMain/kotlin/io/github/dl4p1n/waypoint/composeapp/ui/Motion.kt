@@ -41,6 +41,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -162,8 +164,22 @@ fun <T : Any> Appearing(value: T?, modifier: Modifier = Modifier, content: @Comp
   val kept = remember { Kept<T>() }
   if (value != null) kept.value = value
   val last = kept.value
-  AnimatedVisibility(visible = value != null, modifier = modifier, enter = unfold(settlePx()), exit = fold()) { last?.let { content(it) } }
+  AnimatedVisibility(visible = value != null, modifier = modifier.ignoringTaps(value == null), enter = unfold(settlePx()), exit = fold()) { last?.let { content(it) } }
 }
+
+/**
+ * Something on its way out ([leaving]) still folds and fades where it was, but a tap on it does nothing, so a second
+ * Remove can't land on a row that's already been taken away (and clear the Undo bar the first one brought).
+ */
+fun Modifier.ignoringTaps(leaving: Boolean): Modifier =
+  if (!leaving) this
+  else
+    pointerInput(Unit) {
+      awaitPointerEventScope {
+        // Taken before the row's own buttons see it.
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+      }
+    }
 
 /**
  * [content] while [visible], opening and closing smoothly; [sideways] widens and narrows it instead, for a button
@@ -174,13 +190,13 @@ fun Reveal(visible: Boolean, modifier: Modifier = Modifier, sideways: Boolean = 
   if (sideways) {
     AnimatedVisibility(
       visible,
-      modifier,
+      modifier.ignoringTaps(!visible),
       enter = expandHorizontally(Motion.calm(Motion.ROW), expandFrom = Alignment.Start) + fadeIn(Motion.calm(Motion.ROW)),
       exit = shrinkHorizontally(Motion.calm(Motion.ROW), shrinkTowards = Alignment.Start) + fadeOut(Motion.calm(Motion.SHORT)),
       content = content,
     )
   } else {
-    AnimatedVisibility(visible, modifier, enter = unfold(settlePx()), exit = fold(), content = content)
+    AnimatedVisibility(visible, modifier.ignoringTaps(!visible), enter = unfold(settlePx()), exit = fold(), content = content)
   }
 }
 
@@ -224,7 +240,7 @@ fun <T> FoldingRows(items: List<T>, key: (T) -> Any, row: @Composable (item: T, 
       val shown = k in current
       val state = remember { MutableTransitionState(!started) }
       state.targetState = shown
-      AnimatedVisibility(state, enter = unfold(settlePx()), exit = fold()) { row(item, index == 0) }
+      AnimatedVisibility(state, Modifier.ignoringTaps(!shown), enter = unfold(settlePx()), exit = fold()) { row(item, index == 0) }
       if (!shown) {
         LaunchedEffect(state) {
           snapshotFlow { state.isIdle && !state.currentState }.collect { gone ->

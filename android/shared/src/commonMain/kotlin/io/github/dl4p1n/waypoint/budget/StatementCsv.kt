@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.budget
 
 import io.github.dl4p1n.waypoint.core.budget.RestaurantPurchases
+import io.github.dl4p1n.waypoint.core.money.Cents
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.money.RoundingMode
 import kotlinx.datetime.LocalDate
@@ -110,6 +111,9 @@ object StatementCsv {
 
   /** The longest a quoted cell can run over several lines before its opening quote is taken as a stray one. */
   private const val MAX_QUOTED_LENGTH = 2000
+
+  /** The most places an amount's exponent moves its point, as decimal's 28. */
+  private const val MAX_EXPONENT = 28
 
   /** What a data row turned out to be. */
   enum class RowRead { Transaction, Skip, Unreadable }
@@ -229,14 +233,15 @@ object StatementCsv {
     return Read(RowRead.Transaction, day, value)
   }
 
-  /** Cents as the PC rounds them: Math.Round on a decimal, halves to even. */
-  fun cents(value: Decimal): Long = value.movePointRight(2).setScale(0, RoundingMode.HALF_EVEN).toLong()
+  /** Cents as the PC rounds them: Math.Round on a decimal, halves to even. For an amount [readAmount] gave, never past [Cents.MAX]. */
+  fun cents(value: Decimal): Long = checkNotNull(Cents.of(value, RoundingMode.HALF_EVEN)) { "An amount past the most there can be" }
 
   private val amountPattern = Regex("""^(\()?([+-])?(\d+\.?\d*|\.\d+)(?:[eE]([+-]?\d+))?\s*([+-])?(\))?$""")
 
   /**
    * An amount as exports write it, with or without a dollar sign and thousands commas, read as .NET's decimal.TryParse
-   * with NumberStyles.Any does: a sign before or after, parentheses for a negative, and an exponent.
+   * with NumberStyles.Any does: a sign before or after, parentheses for a negative, and an exponent. An exponent past
+   * 28 either way, more than decimal holds, or an amount past [Cents.MAX] is null, so its row counts as unreadable.
    */
   fun readAmount(cell: String): Decimal? {
     val text = cell.replace("$", "").replace(",", "").replace("¤", "").trim()
@@ -246,7 +251,8 @@ object StatementCsv {
     if (lead.isNotEmpty() && trail.isNotEmpty()) return null
     if (open.isNotEmpty() && (lead.isNotEmpty() || trail.isNotEmpty())) return null
     var value = runCatching { Decimal.parse(if (number.endsWith('.')) number.dropLast(1) else number) }.getOrNull() ?: return null
-    if (exponent.isNotEmpty()) value = value.scaleByPowerOfTen(exponent.toIntOrNull() ?: return null)
+    if (exponent.isNotEmpty()) value = value.scaleByPowerOfTen(exponent.toIntOrNull()?.takeIf { it in -MAX_EXPONENT..MAX_EXPONENT } ?: return null)
+    if (Cents.of(value, RoundingMode.HALF_EVEN) == null) return null
     val negative = open.isNotEmpty() || lead == "-" || trail == "-"
     return if (negative) value.negate() else value
   }

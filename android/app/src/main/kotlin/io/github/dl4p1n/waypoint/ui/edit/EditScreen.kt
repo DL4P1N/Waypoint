@@ -116,6 +116,7 @@ private fun EditScreen(state: EditUiState, viewModel: EditViewModel, onClose: ()
       Surface(tonalElevation = 3.dp) {
         Button(
           onClick = viewModel::save,
+          enabled = !state.saving,
           modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp).heightIn(min = 56.dp).testTag(EditTags.SAVE),
         ) {
           Text(if (state.isNew) "Add" else "Save", style = MaterialTheme.typography.titleMedium)

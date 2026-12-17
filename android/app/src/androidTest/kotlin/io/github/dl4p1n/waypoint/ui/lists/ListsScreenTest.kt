@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.core.ListOverview
@@ -167,6 +169,31 @@ class ListsScreenTest {
 
     compose.onNodeWithText("Undo").performClick()
     compose.waitUntil(5_000) { list("Packing").entries.map { it.text } == listOf("Hat", "Sunscreen") }
+  }
+
+  @Test
+  fun an_entry_checked_off_while_another_is_held_moves_to_checked() {
+    runBlocking { lists.addToList("Packing", listOf("Sunscreen", "Hat", "Towel")) }
+    showList("Packing")
+    val entries = list("Packing").entries
+    val held = entries.first { it.text == "Sunscreen" }
+    val hat = entries.first { it.text == "Hat" }
+
+    // Sunscreen is picked up and stays held.
+    compose.onNodeWithTag(ListsTags.entry(held.id)).performTouchInput {
+      down(center)
+      moveBy(Offset(0f, 1f), delayMillis = viewConfiguration.longPressTimeoutMillis + 200)
+      moveBy(Offset(0f, 2f))
+    }
+    compose.waitForIdle()
+    // Hat is checked off meanwhile, as sync or a second finger would, and sits between two open ones in the held order.
+    runBlocking { lists.setDone(hat, true) }
+    waitForBox(hat.id, on = true)
+    compose.onNodeWithTag(ListsTags.entry(held.id)).performTouchInput { up() }
+
+    compose.waitForIdle()
+    compose.onNodeWithText(ListsWords.LEFT).assertExists()
+    compose.onNodeWithText(ListsWords.CHECKED).assertExists()
   }
 
   @Test

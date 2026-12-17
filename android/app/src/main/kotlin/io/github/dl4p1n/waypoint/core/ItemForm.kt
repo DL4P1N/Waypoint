@@ -61,7 +61,7 @@ object ItemForm {
   fun toItem(draft: ItemDraft, base: Item, today: LocalDate): Item {
     val (title, body) = CaptureTitle.shorten(draft.title)
     val date = draft.date ?: if (draft.repeatUnit != null) today else null
-    val recurrence = if (draft.repeatUnit != null && date != null) Recurrence.startingOn(draft.repeatUnit, draft.repeatInterval, date) else null
+    val recurrence = if (draft.repeatUnit != null && date != null) repeatOf(draft.repeatUnit, draft.repeatInterval, date, base) else null
     return base.copy(
       kind = draft.kind,
       title = title,
@@ -74,6 +74,19 @@ object ItemForm {
       repeatMinutes = if (draft.keepReminding) base.repeatMinutes ?: ReminderPlan.KEEP_REMINDING_MINUTES else null,
       usualDate = if (recurrence != null && date == base.dueDate) base.usualDate else null,
     )
+  }
+
+  /**
+   * The repeat a saved draft gets. Its date left as it was, a monthly repeat keeps the day it means: the 31st that
+   * fell on Feb 28, or rent on the 1st moved once to the 3rd, so fixing a typo doesn't move it. Only a new date is the
+   * repeat's new day.
+   */
+  private fun repeatOf(unit: RecurrenceUnit, interval: Int, date: LocalDate, base: Item): Recurrence {
+    val old = base.recurrence
+    if (date != base.dueDate) return Recurrence.startingOn(unit, interval, date)
+    if (old != null && old.unit == unit && old.interval == interval.coerceAtLeast(1)) return old
+    val repeat = Recurrence.startingOn(unit, interval, base.usualDate ?: date)
+    return if (unit == RecurrenceUnit.Month && old?.dayOfMonth != null) repeat.copy(dayOfMonth = old.dayOfMonth) else repeat
   }
 
   /** The draft an item shows when it's opened. */
