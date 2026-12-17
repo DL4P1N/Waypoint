@@ -175,4 +175,34 @@ public sealed class McpPipeHostTests
         using var answering = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         return JsonSerializer.Deserialize<McpPipeReply>((await reader.ReadLineAsync(answering.Token))!, McpPipe.Json)!;
     }
+
+    [Fact]
+    public async Task A_caller_that_sends_nothing_is_let_go_and_the_pipe_keeps_answering()
+    {
+        using var host = new McpPipeHost(_name, _ => new McpPipeReply(McpPipe.Version, true, "{}"), _ => { }) { CallTimeout = TimeSpan.FromMilliseconds(200) };
+        host.Listen(true);
+
+        // More silent callers than the pipe has ends, one after another, so every end has timed one out.
+        for (var i = 0; i < 6; i++)
+        {
+            await using var silent = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous);
+            using (var connecting = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            {
+                await silent.ConnectAsync(connecting.Token);
+            }
+
+            // Let go, the caller's end reads as closed.
+            using var waiting = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try
+            {
+                Assert.Equal(0, await silent.ReadAsync(new byte[1], waiting.Token));
+            }
+            catch (IOException)
+            {
+                // A broken pipe says the same.
+            }
+        }
+
+        Assert.True((await SendAsync(new McpPipeRequest(McpPipe.Version, "list_todo"))).Ok);
+    }
 }

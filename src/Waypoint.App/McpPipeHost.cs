@@ -44,6 +44,9 @@ internal sealed class McpPipeHost : IDisposable
 
     public bool IsListening => _running is not null;
 
+    /// <summary>How long a caller has to send its one line. Shorter only in tests.</summary>
+    internal TimeSpan CallTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Starts listening, or stops, to match the switch.</summary>
     public void Listen(bool on)
     {
@@ -159,6 +162,10 @@ internal sealed class McpPipeHost : IDisposable
             {
                 return;
             }
+            catch (OperationCanceledException)
+            {
+                // A caller that sent nothing in time only loses its own call, and this end listens again.
+            }
             catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or ObjectDisposedException)
             {
                 // A caller that went away partway only loses its own call. A pipe this user can't make, such as one
@@ -183,7 +190,7 @@ internal sealed class McpPipeHost : IDisposable
     private async Task AnswerAsync(NamedPipeServerStream pipe, CancellationToken stop)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        timeout.CancelAfter(CallTimeout);
         var line = await ReadLineAsync(pipe, timeout.Token);
         McpPipeReply reply;
         if (line is null)
