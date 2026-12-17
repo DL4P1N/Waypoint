@@ -154,7 +154,7 @@ public sealed partial class WaypointWorker
 
         var reply = kind is AlertActionKind.MoreTime or AlertActionKind.NotNowReminder
             ? _database.ApplyTransitionAction(messageId, kind, _clock())
-            : _database.ApplyAlertAction(new AlertAction(messageId, kind), _clock(), DefaultSnoozeMinutes);
+            : _database.ApplyAlertAction(new AlertAction(messageId, kind), _clock(), TransitionAssist.FollowUpMinutes);
         _host.Changed();
         return reply;
     }

@@ -101,7 +101,7 @@ public partial class App
         window = new ReminderWindow(
             reminder,
             finishesItem ? "Done" : "Got it",
-            snoozeMinutes,
+            TransitionAssist.NotNowMinutes(reminder),
             () =>
             {
                 if (finishesItem)
@@ -115,7 +115,8 @@ public partial class App
 
                 RefreshStatus();
             },
-            () => _database.SnoozeReminder(reminder, DateTime.Now.AddMinutes(snoozeMinutes)),
+            // Not now brings it back once, ten minutes later, unless it was set to keep reminding.
+            () => _database.NotNowReminder(reminder, DateTime.Now),
             reminder.Item.Source == ItemSource.Calendar ? () => _database.SkipNudges(reminder.Item.Id) : null,
             Activation.CardOffersStart(reminder.Item)
                 ? () =>

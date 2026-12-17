@@ -234,4 +234,50 @@ public sealed class TransitionAssistTests : IDisposable
 
         Assert.Equal(Activation.JobReply(Activation.Fallback(0)), reply.Text);
     }
+
+    [Fact]
+    public void Not_now_on_a_plain_reminder_brings_it_back_once_ten_minutes_later()
+    {
+        var item = AddWithReminder("Call the dentist", ItemKind.Reminder);
+        var first = Due("Call the dentist", Now);
+        Assert.True(TransitionAssist.OffersNotNow(first));
+        Assert.Equal(TransitionAssist.FollowUpMinutes, TransitionAssist.NotNowMinutes(first));
+
+        _database.NotNowReminder(first, Now);
+
+        Assert.DoesNotContain(_database.GetDueReminders(Now.AddMinutes(9)), due => due.Item.Id == item.Id);
+        var back = Due("Call the dentist", Now.AddMinutes(10));
+        Assert.True(back.IsFollowUp);
+        Assert.False(TransitionAssist.OffersNotNow(back));
+    }
+
+    [Fact]
+    public void Not_now_on_a_reminder_that_keeps_reminding_keeps_its_own_rhythm()
+    {
+        var item = AddWithReminder("Drink water", ItemKind.Reminder, repeat: 30);
+        var first = Due("Drink water", Now);
+        Assert.Equal(30, TransitionAssist.NotNowMinutes(first));
+
+        _database.NotNowReminder(first, Now);
+
+        Assert.DoesNotContain(_database.GetDueReminders(Now.AddMinutes(29)), due => due.Item.Id == item.Id);
+        Assert.True(TransitionAssist.OffersNotNow(Due("Drink water", Now.AddMinutes(30))));
+    }
+
+    [Fact]
+    public async Task A_plain_discord_card_that_came_back_has_no_not_now()
+    {
+        var call = new StoredItem(2, ItemKind.Reminder, "Call the dentist", Today, null, false);
+        var fake = new FakeDiscord();
+        var bridge = new DiscordBridge(new HttpClient(fake), _database, new DiscordSettings("token", "owner", "100", "200", "300"));
+
+        await bridge.SendAlertAsync(DiscordText.Reminder(new DueReminder(2, call, null, null), Today, true));
+        await bridge.SendAlertAsync(DiscordText.Reminder(new DueReminder(2, call, null, null, IsFollowUp: true), Today, true));
+        await bridge.SendAlertAsync(DiscordText.Reminder(new DueReminder(2, call, null, 30, IsFollowUp: true), Today, true));
+
+        Assert.Contains("\"waypoint:snooze\"", fake.Bodies[0]);
+        Assert.Contains("\"waypoint:done\"", fake.Bodies[1]);
+        Assert.DoesNotContain("\"waypoint:snooze\"", fake.Bodies[1]);
+        Assert.Contains("\"waypoint:snooze\"", fake.Bodies[2]);
+    }
 }
