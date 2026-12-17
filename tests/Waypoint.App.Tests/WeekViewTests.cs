@@ -128,4 +128,28 @@ public sealed class WeekViewTests
         Assert.Equal(8, header.ColumnDefinitions.Count);
         Assert.True(right <= week.ActualWidth, $"The last day ends at {right:0}, past the page's {week.ActualWidth:0}");
     });
+
+    [Fact]
+    public void The_week_moves_on_with_the_clock_unless_another_week_was_picked() => Ui.Run(ui =>
+    {
+        var now = new DateTime(2026, 12, 19, 23, 0, 0);
+        var week = new WeekView { Now = () => now };
+        Assert.Equal(new DateOnly(2026, 12, 13), week.Start);
+
+        // Left open overnight into Sunday, it's on the new week.
+        now = new DateTime(2026, 12, 20, 8, 0, 0);
+        Assert.Equal(new DateOnly(2026, 12, 20), week.Start);
+
+        // A week picked by hand stays put.
+        UiTest.Call(week, "OnBackClicked", week, new RoutedEventArgs());
+        Assert.Equal(new DateOnly(2026, 12, 13), week.Start);
+        now = new DateTime(2026, 12, 28, 8, 0, 0);
+        Assert.Equal(new DateOnly(2026, 12, 13), week.Start);
+
+        // Back on this week, it follows the clock again.
+        Click(UiTest.Named<Button>(week, "ThisWeekButton"));
+        Assert.Equal(new DateOnly(2026, 12, 27), week.Start);
+        now = new DateTime(2027, 1, 3, 8, 0, 0);
+        Assert.Equal(new DateOnly(2027, 1, 3), week.Start);
+    });
 }

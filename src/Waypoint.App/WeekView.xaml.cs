@@ -34,7 +34,6 @@ public partial class WeekView : UserControl
     public WeekView()
     {
         InitializeComponent();
-        Start = WeekLayout.StartOf(DateOnly.FromDateTime(DateTime.Now));
     }
 
     /// <summary>The week moved, so the page should build it again.</summary>
@@ -43,7 +42,27 @@ public partial class WeekView : UserControl
     /// <summary>The line about items with no date was clicked, so the page should show them.</summary>
     public event Action? UndatedClicked;
 
-    public DateOnly Start { get; private set; }
+    private DateOnly _pickedStart;
+    private bool _onThisWeek = true;
+
+    /// <summary>
+    /// The Sunday the week shown starts on. Left on this week, it moves on with the clock, so a window open for days
+    /// never sits on an old week. One picked by hand stays put.
+    /// </summary>
+    public DateOnly Start
+    {
+        get => _onThisWeek ? ThisWeek : _pickedStart;
+        private set
+        {
+            _pickedStart = value;
+            _onThisWeek = value == ThisWeek;
+        }
+    }
+
+    /// <summary>The time now. Only tests set it.</summary>
+    internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
+
+    private DateOnly ThisWeek => WeekLayout.StartOf(DateOnly.FromDateTime(Now()));
 
     public void Connect(Action<FrameworkElement, PlacementMode, StoredItem> openMenu) => _openMenu = openMenu;
 
@@ -457,7 +476,7 @@ public partial class WeekView : UserControl
 
     private void OnNextClicked(object sender, RoutedEventArgs e) => MoveTo(Start.AddDays(7));
 
-    private void OnThisWeekClicked(object sender, RoutedEventArgs e) => MoveTo(WeekLayout.StartOf(DateOnly.FromDateTime(DateTime.Now)));
+    private void OnThisWeekClicked(object sender, RoutedEventArgs e) => MoveTo(ThisWeek);
 
     /// <summary>Moves to the week a day is in, without asking the page to rebuild, for when the page is about to.</summary>
     public void ShowWeekOf(DateOnly date) => Start = WeekLayout.StartOf(date);

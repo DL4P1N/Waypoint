@@ -58,7 +58,17 @@ public partial class SettingsView : UserControl
     private Action _changed = () => { };
     private Func<string> _notesFolder = () => "";
     private Action<string> _moveNotesFolder = _ => { };
-    private DateOnly _shiftDate = DateOnly.FromDateTime(DateTime.Now);
+    private DateOnly _pickedShiftDate;
+    private bool _shiftDateIsToday = true;
+
+    /// <summary>The time now. Only tests set it.</summary>
+    internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
+
+    /// <summary>
+    /// The day a one-off shift or day off is for. Left on today, it moves on with the clock, so a page open for days
+    /// never saves to an old day. One picked by hand stays put.
+    /// </summary>
+    private DateOnly ShiftDay => _shiftDateIsToday ? DateOnly.FromDateTime(Now()) : _pickedShiftDate;
     private bool _loading;
 
     /// <summary>Said by a section's Save when what's typed there was kept over what's saved, since it isn't saved yet.</summary>
@@ -325,6 +335,7 @@ public partial class SettingsView : UserControl
         }
 
         var today = DateOnly.FromDateTime(DateTime.Now);
+        ShowShiftDate();
         var weekly = _settings.GetWeeklyHours();
         WeeklyRows.ItemsSource = weekly.Select(hours => new WorkRow($"{hours.Day}  {Hours(hours.Start, hours.End)}", $"Remove {hours.Day}", weekly: hours)).ToList();
         NoWeekly.Visibility = weekly.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -457,7 +468,7 @@ public partial class SettingsView : UserControl
 
         if (!_rateEdits.Edited)
         {
-            HourlyRate.Text = _settings.GetHourlyRate().ToString("0.00", CultureInfo.InvariantCulture);
+            HourlyRate.Text = _settings.GetHourlyRate()?.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
             _rateEdits.Filled();
         }
 
@@ -778,12 +789,18 @@ public partial class SettingsView : UserControl
 
     private void OnShiftDateClicked(object sender, RoutedEventArgs e)
     {
-        var picker = new PickDateWindow(Window.GetWindow(this), "Work", _shiftDate, null, asksForTime: false, action: "Choose");
+        var picker = new PickDateWindow(Window.GetWindow(this), "Work", ShiftDay, null, asksForTime: false, action: "Choose");
         if (picker.ShowDialog() == true)
         {
-            _shiftDate = picker.Date;
-            ShowShiftDate();
+            UseShiftDate(picker.Date);
         }
+    }
+
+    private void UseShiftDate(DateOnly date)
+    {
+        _pickedShiftDate = date;
+        _shiftDateIsToday = date == DateOnly.FromDateTime(Now());
+        ShowShiftDate();
     }
 
     private async void OnShiftAdded(object sender, RoutedEventArgs e)
@@ -795,7 +812,7 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        var day = _shiftDate.ToDateTime(TimeOnly.MinValue);
+        var day = ShiftDay.ToDateTime(TimeOnly.MinValue);
         var (ok, reply) = await Change(() => _settings.AddWorkShift(day.Add(start.ToTimeSpan()), day.Add(end.ToTimeSpan())), ShowShift);
         if (!ok)
         {
@@ -813,7 +830,7 @@ public partial class SettingsView : UserControl
 
     private void OnDayOffAdded(object sender, RoutedEventArgs e)
     {
-        var day = _shiftDate.ToDateTime(TimeOnly.MinValue);
+        var day = ShiftDay.ToDateTime(TimeOnly.MinValue);
         WorkSaved(() => _settings.SetDayOff(day), ShowShift);
     }
 
@@ -1085,7 +1102,7 @@ public partial class SettingsView : UserControl
         return (true, await Work.Run(change, what));
     }
 
-    private void ShowShiftDate() => ShiftDate.Content = _shiftDate.ToString("ddd, MMM d", CultureInfo.InvariantCulture);
+    private void ShowShiftDate() => ShiftDate.Content = ShiftDay.ToString("ddd, MMM d", CultureInfo.InvariantCulture);
 
     private const string TimesHint = "Try times like 9:00 AM and 5:00 PM, or 9-5 in the first box.";
 

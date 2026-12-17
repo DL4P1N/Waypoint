@@ -853,3 +853,33 @@ public sealed class SettingsFieldHintTests
         Assert.Equal(System.Windows.Visibility.Collapsed, UiTest.Named<System.Windows.Controls.TextBlock>(view, "WorkStatus").Visibility);
     });
 }
+
+public sealed class ShiftDateTests
+{
+    [Fact]
+    public void The_shift_date_moves_on_with_the_clock_unless_another_day_was_picked() => Ui.Run(ui =>
+    {
+        var now = new DateTime(2026, 12, 16, 23, 0, 0);
+        var settings = new MemorySettings();
+        var view = new SettingsView { Now = () => now };
+        view.Connect(settings, ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        ui.Host(view);
+        view.Load();
+        ui.Pump();
+        var date = UiTest.Named<Button>(view, "ShiftDate");
+        Assert.Equal("Wed, Dec 16", date.Content);
+
+        // Left open overnight, a day off saved in the morning is for that morning.
+        now = new DateTime(2026, 12, 17, 8, 0, 0);
+        view.Refresh();
+        Assert.Equal("Thu, Dec 17", date.Content);
+        UiTest.Call(view, "OnDayOffAdded", view, new RoutedEventArgs());
+        Assert.Contains(settings.Dates, day => day.Date == new DateOnly(2026, 12, 17) && day.IsDayOff);
+
+        // A day picked by hand stays put.
+        UiTest.Call(view, "UseShiftDate", new DateOnly(2026, 12, 24));
+        now = new DateTime(2026, 12, 18, 8, 0, 0);
+        view.Refresh();
+        Assert.Equal("Thu, Dec 24", date.Content);
+    });
+}
