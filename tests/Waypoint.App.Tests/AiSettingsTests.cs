@@ -193,6 +193,22 @@ public sealed class AiSettingsTests
     });
 
     [Fact]
+    public void A_key_that_wasnt_saved_stays_in_the_box() => Ui.Run(ui =>
+    {
+        var parts = new Parts(ui);
+        var view = Open(ui, parts.Setup());
+        UiTest.Named<RadioButton>(view, "AiUseOther").IsChecked = true;
+        UiTest.Named<TextBox>(view, "AiBaseUrl").Text = "http://made-up.example/v1";
+        UiTest.Named<TextBox>(view, "AiQuickModel").Text = "made-up-model";
+        UiTest.Named<PasswordBox>(view, "AiKey").Password = MadeUpKey;
+        Click(ButtonNamed(view, "Save AI provider"));
+        Until(ui, () => UiTest.Named<TextBlock>(view, "AiNote").Text.Contains("Nothing was saved", StringComparison.Ordinal));
+
+        Assert.Null(parts.Keys.OpenAiKeyHost());
+        Assert.Equal(MadeUpKey, UiTest.Named<PasswordBox>(view, "AiKey").Password);
+    });
+
+    [Fact]
     public void A_preset_fills_its_address_and_a_model_on_this_pc_asks_for_no_key() => Ui.Run(ui =>
     {
         var view = Open(ui, new Parts(ui).Setup());
