@@ -133,9 +133,11 @@ fun FindRoute(viewModel: FindViewModel, onOpen: (FoundThing) -> Unit) {
       )
       // Each result keeps its key while it's still found, so typing more fades out what no longer matches and fades in
       // what newly does, rather than redrawing every row.
-      val keys = FindKeys.of(state.found)
+      // Read once, so the rows and their keys always come from the same search.
+      val found = state.found
+      val keys = FindKeys.of(found)
       LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-        state.found.withIndex().groupBy { it.value.page }.forEach { (page, things) ->
+        found.withIndex().groupBy { it.value.page }.forEach { (page, things) ->
           item(key = "page-${page.name}") { SectionHeading(page.label, calmItem()) }
           items(things, key = { keys[it.index] }) { (index, thing) -> FoundRow(thing, FindTags.result(index), calmItem()) { onOpen(thing) } }
         }
