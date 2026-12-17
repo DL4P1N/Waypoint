@@ -39,13 +39,15 @@ import kotlinx.coroutines.launch
  * What Settings' Backup needs: the shared [backups] (Android's file, so a backup moves between the phones), a [scope]
  * that lasts as long as the app, so a restore under way always finishes and says so, and the iPhone's own file
  * pickers. [export] offers the file at a path to be saved where the person picks and says whether it was; [pick]
- * opens the picker for a backup and gives a readable path to it. [afterRestore] runs once a restore is in.
+ * opens the picker for a backup and gives a readable path to it. [forgetPicked] deletes the copy the picker made, once
+ * the backup has been read from it.
  */
 class BackupAccess(
   val backups: PhoneBackups,
   val scope: CoroutineScope,
   val export: (path: String, done: (savedAs: String?) -> Unit) -> Unit,
   val pick: (picked: (path: String) -> Unit) -> Unit,
+  val forgetPicked: (path: String) -> Unit = {},
 )
 
 /** Backup's state on the Settings page: what it last said, whether it's working, and the backup waiting for Restore. */
@@ -97,7 +99,17 @@ class BackupState(private val access: BackupAccess) {
   /** Restore a backup...: the picker, then the file is checked before anything changes. */
   fun pickBackup() {
     status = null
-    access.pick { path -> run { use(backups.prepare(path)) } }
+    access.pick { path ->
+      run {
+        // The backup is copied in to be checked, so the picker's copy can go whatever comes of it: Restore and Cancel
+        // both use the checked copy, which they delete themselves.
+        try {
+          use(backups.prepare(path))
+        } finally {
+          access.forgetPicked(path)
+        }
+      }
+    }
   }
 
   fun restoreCopy(copy: SavedCopy) = run { use(backups.prepare(copy)) }

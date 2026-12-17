@@ -174,6 +174,8 @@ class WaypointApp : Application() {
         override suspend fun clockDevice(): String? = syncStore.clockDevice()
 
         override suspend fun localChangeSeq(): Long = syncStore.localChangeSeq()
+
+        override suspend fun fixClockAhead(now: kotlin.time.Instant): Boolean = syncStore.fixClockAhead(now)
       }
     SyncEngine(
       identity = syncIdentity,

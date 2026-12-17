@@ -1,5 +1,9 @@
 package io.github.dl4p1n.waypoint.notify
 
+import io.github.dl4p1n.waypoint.calendar.CalendarReminder
+import io.github.dl4p1n.waypoint.calendar.Commitment
+import io.github.dl4p1n.waypoint.calendar.CommitmentSource
+import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.time.plusMinutes
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.ReminderEntity
@@ -114,5 +118,41 @@ class PhoneNotificationsTest {
     // Nov 7 2027: 1:30 AM happens twice; it stays 1:30.
     assertEquals(LocalDateTime(2027, 11, 7, 1, 30), PhoneTimes.firesAt(LocalDateTime(2027, 11, 7, 1, 30), denver))
     assertEquals(LocalDateTime(2026, 12, 8, 9, 0), PhoneTimes.firesAt(LocalDateTime(2026, 12, 8, 9, 0), denver))
+  }
+
+  @Test
+  fun calendar_reminders_and_time_to_leave_go_off_at_their_moment_and_to_do_floats() {
+    val chicago = kotlinx.datetime.TimeZone.of("America/Chicago")
+    // Nov 1 2026: 1:30 AM happens twice in Chicago, at 6:30 and 7:30 UTC.
+    val first = kotlin.time.Instant.parse("2026-11-01T06:30:00Z")
+    val second = kotlin.time.Instant.parse("2026-11-01T07:30:00Z")
+    val until = kotlin.time.Instant.parse("2026-11-01T09:00:00Z")
+    val reminders =
+      listOf(
+        CalendarReminder(1, "made-up/a", first, until, "Made-up early class", "Starts at 2:00 AM", gotIt = false),
+        CalendarReminder(2, "made-up/b", second, until, "Made-up later class", "Starts at 2:00 AM", gotIt = false),
+      )
+    val planned = CalendarPhoneNotifications.plan(reminders, LocalDateTime(2026, 10, 31, 12, 0), chicago)
+    assertEquals(listOf(first, second), planned.map { it.exact })
+    // The same wall time twice, but two moments an hour apart.
+    assertEquals(listOf(LocalDateTime(2026, 11, 1, 1, 30), LocalDateTime(2026, 11, 1, 1, 30)), planned.map { it.at })
+    assertEquals(
+      listOf(PhoneTrigger(LocalDateTime(2026, 11, 1, 6, 30), utc = true), PhoneTrigger(LocalDateTime(2026, 11, 1, 7, 30), utc = true)),
+      planned.map { PhoneTimes.trigger(it, chicago) },
+    )
+    // Set in Chicago, the phone flies to Denver: the trigger is the same moment.
+    assertEquals(PhoneTimes.trigger(planned[0], chicago), PhoneTimes.trigger(planned[0], kotlinx.datetime.TimeZone.of("America/Denver")))
+
+    val start = kotlin.time.Instant.parse("2026-12-08T16:00:00Z")
+    val class101 = Commitment(start, start + kotlin.time.Duration.parse("1h"), "CS 101", EventType.Class, CommitmentSource.Regular, "1", travelMinutes = 20, leaveAlerts = true)
+    val leave = LeavePhoneNotifications.plan(listOf(class101), LocalDateTime(2026, 12, 8, 6, 0), chicago)
+    assertEquals(listOf(kotlin.time.Instant.parse("2026-12-08T15:25:00Z"), kotlin.time.Instant.parse("2026-12-08T15:40:00Z")), leave.map { it.exact })
+    assertTrue(leave.all { PhoneTimes.trigger(it, chicago).utc })
+
+    // To do's 9:00 stays 9:00 wherever the phone is.
+    val item = ItemEntity(id = 1, kind = "Reminder", title = "Made-up call")
+    val todo = TodoNotifications.plan(listOf(ReminderEntity(id = 3, itemId = 1, remindAt = "2026-12-08T09:00:00")), mapOf(1L to item), LocalDateTime(2026, 12, 8, 6, 0)).single()
+    assertNull(todo.exact)
+    assertEquals(PhoneTrigger(LocalDateTime(2026, 12, 8, 9, 0), utc = false), PhoneTimes.trigger(todo, chicago))
   }
 }

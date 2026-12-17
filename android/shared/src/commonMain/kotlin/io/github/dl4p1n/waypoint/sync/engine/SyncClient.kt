@@ -120,7 +120,13 @@ class SyncClient(
         val from = if (page.reset) 0L else since.seq
         if (page.records.isEmpty() && !page.more && page.through == from && !page.reset) break
         channel.send(SyncMessages.push(page.records, page.through, page.more))
-        val took = SyncMessages.read(channel.receive() ?: return SessionResult.Failed("closed")) as? Answer.Took ?: return SessionResult.Failed("unexpected answer")
+        val took =
+          when (val answer = SyncMessages.read(channel.receive() ?: return SessionResult.Failed("closed"))) {
+            is Answer.Took -> answer
+            // The listener's merge said no: clocks, when a record is stamped more than a day ahead of it.
+            is Answer.Refused -> return SessionResult.Refused(answer.reason, answer.protocol ?: welcome.protocol)
+            else -> return SessionResult.Failed("unexpected answer")
+          }
         if (took.through != page.through) return SessionResult.Failed("the listener took another page")
         pushed += page.records.size
         since = SyncCursor(epoch, page.through)

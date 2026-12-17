@@ -37,15 +37,22 @@ import kotlinx.datetime.TimeZone
  * [BudgetOps] what to write, and writes it in one transaction as plain Room writes, so the sync triggers log them and
  * fill in uid and changed_at. Bank rows come only through sync (the PC talks to the bank, docs/design/sync-design.md 1.9).
  *
- * [clock] is the phone's local wall time, and [zone] the zone it's in. [profiles] are the bank profiles the PC sent,
- * which change how purchases and balances read; each one is also adopted as [BankProfiles.current].
+ * [clock] is the phone's local wall time, and [zoneNow] the zone it's in, read each time it's needed, so a phone that
+ * changes time zone while the app runs reads Budget's days in the new one. [profiles] are the bank profiles the PC
+ * sent, which change how purchases and balances read; each one is also adopted as [BankProfiles.current].
  */
 class BudgetStore(
   private val db: WaypointDatabase,
   private val clock: () -> LocalDateTime,
-  val zone: TimeZone = TimeZone.currentSystemDefault(),
+  private val zoneNow: () -> TimeZone = { TimeZone.currentSystemDefault() },
   private val profiles: Flow<BankProfiles> = flowOf(BankProfiles.NONE),
 ) {
+  /** A store in one fixed [zone], as the tests use. */
+  constructor(db: WaypointDatabase, clock: () -> LocalDateTime, zone: TimeZone, profiles: Flow<BankProfiles> = flowOf(BankProfiles.NONE)) : this(db, clock, { zone }, profiles)
+
+  /** The zone the phone is in now. */
+  val zone: TimeZone get() = zoneNow()
+
   private val dao = db.budget()
 
   fun now(): LocalDateTime = clock()

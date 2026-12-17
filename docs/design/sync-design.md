@@ -716,7 +716,10 @@ for example `1765201509120-0000-3f2a9c1b`. Fixed widths make string order equal 
     forward for good.
   - Any single record stamped more than 24 hours ahead of the receiver's clock stops the merge the same way. A
     device that finds its own clock row more than a day ahead of its real clock (its clock was wrong and has been
-    fixed) re-stamps its unsent changes to now, once, and says so.
+    fixed) re-stamps its unsent changes to now, once, and says so. On the phones (`ClockFix`, at the start of each
+    sync and merge): the clock row goes back to now, every stamp of its own (or the merge's) still past now is
+    stamped again in the same order, and each record that changed gets a new `seq` with no `via`, so it's sent again.
+    The PC's stamps are left alone. The PC doesn't do this yet.
 - Stamps are only for ordering. Values the user sees (`done_at`, `happened_at`, reminder times) stay local wall time,
   as today.
 
@@ -1007,6 +1010,8 @@ Plain, kind, no em dashes. "Done" for finished, "Delete" for removing (and "Remo
   - "Update Waypoint on your PC so they can sync again." (or "on this phone")
 - Status: "Synced with Desk PC at 3:15 PM." or "Not near your PC. Changes wait here and sync when you're back on its
   Wi-Fi."
+- Clock put right (2.8), after the sync that stamped the changes again: "This phone's clock was more than a day ahead.
+  Changes made while it was wrong now count as made just now, so your PC takes them."
 - Stop: **Stop syncing with Desk PC**. Confirm: "Stop syncing? Everything stays on this phone and on your PC. They just
   stop sharing changes. You can pair again any time." Buttons: **Cancel**, **Stop syncing**.
 - Silent reminder: the title, then "Showing on your PC." Channel name: "Reminders shown on your PC".

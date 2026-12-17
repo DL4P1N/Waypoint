@@ -49,6 +49,9 @@ object SyncWords {
 
   fun clocksRefused(pc: String) = "This phone's clock and $pc's are more than a day apart, so they won't sync until the clocks are right."
 
+  /** After a clock that was more than a day ahead was put right (docs/design/sync-design.md 2.8). */
+  const val CLOCK_FIXED = "This phone's clock was more than a day ahead. Changes made while it was wrong now count as made just now, so your PC takes them."
+
   fun stop(pc: String) = "Stop syncing with $pc"
 
   const val STOP_TITLE = "Stop syncing?"
@@ -67,6 +70,9 @@ object SyncProblems {
   /** A removed phone forgets its key, so it can't keep trying (docs/design/sync-design.md 2.3). */
   fun forgetsKey(reason: String): Boolean = reason == "removed"
 
+  /** Not a refusal: the phone's clock had been ahead, and its changes were stamped again (docs/design/sync-design.md 2.8). */
+  const val CLOCK_FIXED = "clock_fixed"
+
   /** The words for a listener's refusal, or for why pairing stopped. [theirProtocol] is the listener's, for update. */
   fun words(reason: String, pc: String, theirProtocol: Int? = null): String =
     when (reason) {
@@ -82,6 +88,7 @@ object SyncProblems {
       "not_near" -> SyncWords.NOT_NEAR
       // Only the iPhone says this (Local Network permission); Android never finds itself refused that way.
       "local_network" -> SyncWords.LOCAL_NETWORK_OFF
+      CLOCK_FIXED -> SyncWords.CLOCK_FIXED
       else -> SyncWords.UNREACHABLE
     }
 }

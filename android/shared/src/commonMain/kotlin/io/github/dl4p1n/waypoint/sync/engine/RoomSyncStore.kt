@@ -89,6 +89,12 @@ class RoomSyncStore(
     }
   }
 
+  /**
+   * The clock put right (docs/design/sync-design.md 2.8, [ClockFix]): a clock row more than a day past [now] goes back to
+   * now, and this phone's changes stamped past now are stamped again, so the PC takes them. Returns whether it did.
+   */
+  suspend fun fixClockAhead(now: Instant): Boolean = io { sql -> ClockFix.restampAhead(sql, now.toEpochMilliseconds()) }
+
   override suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int): SyncPage = io { sql ->
     val clock = clock(sql) ?: error("Sync is off")
     val reset = since.epoch != clock.epoch
@@ -128,6 +134,8 @@ class RoomSyncStore(
     var summary: MergeSummary? = null
     var privateDb: PrivatePhoneDb? = null
     val result = io { sql ->
+      // A clock still days ahead would stamp what the merge decides days ahead too.
+      ClockFix.restampAhead(sql, now.toEpochMilliseconds())
       val start = clock(sql) ?: error("Sync is off")
       val phoneDb = phoneDb(sql).also { privateDb = it }
       val codec = PhoneCodec(schema, zone(), phoneDb, device8)

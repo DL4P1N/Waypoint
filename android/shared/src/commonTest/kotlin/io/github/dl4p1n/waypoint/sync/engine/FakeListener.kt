@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.sync.engine
 
+import io.github.dl4p1n.waypoint.data.sync.Hlc
 import io.github.dl4p1n.waypoint.data.sync.SyncCursor
 import io.github.dl4p1n.waypoint.data.sync.SyncJson
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
@@ -175,6 +176,14 @@ class FakeListener(val fingerprint: ByteArray, val endpoint: Endpoint = Endpoint
             val through = m.long("through")!!
             var count = 0
             if (!more) {
+              // As the PC's merge: one record stamped more than a day past its clock and nothing is taken.
+              val now = nowMs()
+              val stamps = staged.flatMap { r -> listOfNotNull(r.born, r.gone) + r.groups.values.flatMap { listOfNotNull(it.stamp, it.base) } }
+              if (stamps.any { Hlc.ahead(it, now) }) {
+                staged.clear()
+                refuse("clocks", mapOf("clock" to JsonPrimitive(now)))
+                return true
+              }
               lock.locked {
                 merged += staged
                 cursors[who] = SyncCursor(peerEpoch, through)

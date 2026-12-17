@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
@@ -30,6 +33,12 @@ class DocumentBackupFiles(private val host: () -> UIViewController?) {
     present(picker) { urls -> urls.firstOrNull()?.path?.let(picked) }
   }
 
+  /**
+   * Deletes the copy the picker made for [pick] (it puts one in the app's own Inbox, which iOS never empties), once it
+   * has been read. Only a file in the app's temporary folder or an Inbox is touched, never one the person keeps.
+   */
+  fun forgetPicked(path: String) = forgetCopy(path)
+
   private fun present(picker: UIDocumentPickerViewController, onDone: (List<NSURL>) -> Unit): Boolean {
     if (shown?.presentingViewController != null) return false
     val screen = host() ?: return false
@@ -46,6 +55,22 @@ class DocumentBackupFiles(private val host: () -> UIViewController?) {
     while (true) top = top.presentedViewController ?: break
     top.presentViewController(picker, animated = true, completion = null)
     return true
+  }
+
+  companion object {
+    /** Deletes [path] when it's a copy the document picker made ([isPickerCopy]); anything else is left alone. */
+    @OptIn(ExperimentalForeignApi::class)
+    fun forgetCopy(path: String) {
+      if (isPickerCopy(path)) NSFileManager.defaultManager.removeItemAtPath(path, error = null)
+    }
+
+    /** Whether [path] is a copy the document picker made for the app: in its temporary folder, or an Inbox. */
+    fun isPickerCopy(path: String): Boolean {
+      fun plain(p: String) = p.removePrefix("/private").trimEnd('/')
+      val temp = plain(NSTemporaryDirectory())
+      val file = plain(path)
+      return (temp.isNotEmpty() && file.startsWith("$temp/")) || file.contains("-Inbox/") || file.contains("/Inbox/")
+    }
   }
 
   private class Delegate(private val done: (List<NSURL>) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {

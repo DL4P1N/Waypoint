@@ -155,7 +155,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   // Budget reads the bank profiles the PC sends through sync, from sync's private rows, again after each sync that
   // brings new ones (BankProfilesSource; [sync] is only asked for once the page reads them). Bank rows only come
   // through sync too: the iPhone talks to no bank.
-  val budgetStore = BudgetStore(db, ::localNow, TimeZone.currentSystemDefault(), BankProfilesSource.profiles { sync.privateRows })
+  val budgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
   val budget = BudgetModel(budgetStore, scope)
   val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch), scope)
   val evening = EveningStore(db, ::localNow, EveningLocal(prefs), calendar = StoredEveningCalendar(db))
@@ -165,7 +165,17 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
    * PC sync (see [IosSync]): a job on the background refresh, which is asked for every 15 minutes while paired. A sync
    * that merged something in sets the notifications again.
    */
-  val sync = IosSync(db, scope, afterSync = { requestRefill() }, pairingChanged = { scope.launch { scheduleBackgroundRefresh() } })
+  val sync =
+    IosSync(
+      db,
+      scope,
+      afterSync = { summary ->
+        // Items finished or deleted on the PC: their reminders leave the phone's list now, as Android cancels them.
+        if (summary.itemsClosed.isNotEmpty()) runCatching { refill.clearClosed() }.onFailure { CrashLog.record("Clearing finished reminders failed", it) }
+        requestRefill()
+      },
+      pairingChanged = { scope.launch { scheduleBackgroundRefresh() } },
+    )
 
   /** The screen the document pickers open over, set once it's made (MainViewController). */
   var pickerHost: () -> UIViewController? = { null }
@@ -193,7 +203,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       startPairing = launch.pair,
       look = LookChoice(prefs, shown = launch.background?.let(Backgrounds::find), synced = StoreSyncedPrefs { evening }, scope = scope),
       leave = LeaveSettings(db),
-      backup = BackupAccess(backups, scope, export = backupFiles::export, pick = backupFiles::pick),
+      backup = BackupAccess(backups, scope, export = backupFiles::export, pick = backupFiles::pick, forgetPicked = backupFiles::forgetPicked),
     )
 
   private val center = IosNotificationCenter()

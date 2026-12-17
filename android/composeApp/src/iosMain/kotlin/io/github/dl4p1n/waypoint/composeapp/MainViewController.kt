@@ -1,14 +1,20 @@
 package io.github.dl4p1n.waypoint.composeapp
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalReduceMotion
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
+import platform.UIKit.UIAccessibilityReduceMotionStatusDidChangeNotification
 import platform.UIKit.UIUserInterfaceStyle
 import platform.UIKit.UIViewController
 
@@ -58,8 +64,17 @@ fun MainViewController(): UIViewController {
         screen?.view?.window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
       }
     }
-    // Settings > Accessibility > Motion > Reduce Motion: the bottom bar switches instead of gliding.
-    CompositionLocalProvider(LocalReduceMotion provides UIAccessibilityIsReduceMotionEnabled()) {
+    // Settings > Accessibility > Motion > Reduce Motion: the bottom bar switches instead of gliding. Followed as it
+    // changes, so turning it on while the app is open takes effect at once.
+    val reduceMotion = remember { mutableStateOf(UIAccessibilityIsReduceMotionEnabled()) }
+    DisposableEffect(Unit) {
+      val observer =
+        NSNotificationCenter.defaultCenter.addObserverForName(UIAccessibilityReduceMotionStatusDidChangeNotification, `object` = null, queue = NSOperationQueue.mainQueue) { _ ->
+          reduceMotion.value = UIAccessibilityIsReduceMotionEnabled()
+        }
+      onDispose { NSNotificationCenter.defaultCenter.removeObserver(observer) }
+    }
+    CompositionLocalProvider(LocalReduceMotion provides reduceMotion.value) {
       WaypointApp(
         phone.todo,
         phone.lists,
