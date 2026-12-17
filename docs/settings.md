@@ -56,7 +56,7 @@ Keys are kept encrypted to your Windows user. You can pick one model for quick j
 AI apps on this PC, such as Claude Desktop or Claude Code, can use Waypoint's tools to read your To do, notes, lists, and budget. `install.ps1` puts `waypoint-mcp.exe` beside `Waypoint.exe` for them. Under **Settings, AI apps (MCP)**:
 
 - **Let AI apps use Waypoint** turns the tools on.
-- **Let them make changes** allows adding, checking off, and moving items, and adding to lists. Every change shows in History under AI apps, where it can be undone.
+- **Let them make changes** allows adding, checking off, and moving items, and adding to lists. Every change shows in History under AI apps, where it can be undone while it still stands. An item you've changed since an AI app added it isn't deleted by undoing the add.
 - **Share budget numbers** allows safe to spend, spending, bills, and balances.
 - **Add to Claude Desktop** writes Waypoint's entry into Claude Desktop's settings (keeping a `.bak` copy). For other apps, copy the MCP settings shown, or the one-line command for Claude Code.
 
