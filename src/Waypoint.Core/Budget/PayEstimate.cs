@@ -13,8 +13,6 @@ namespace Waypoint.Core.Budget;
 /// </remarks>
 public static class PayEstimate
 {
-    public const decimal DefaultRate = 20.00m;
-
     /// <summary>What's left of gross pay after withholding, as a rough share.</summary>
     public const decimal TakeHomeShare = 0.86m;
 

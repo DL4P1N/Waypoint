@@ -27,13 +27,18 @@ public sealed class PayEstimateTests : IDisposable
     private static IReadOnlyList<WorkShift> MondaysAndWednesdays(DateOnly day) =>
         day.DayOfWeek is DayOfWeek.Monday or DayOfWeek.Wednesday ? [new WorkShift(day, new TimeOnly(9, 0), new TimeOnly(17, 0))] : [];
 
-    private void Seed(bool withHours = true)
+    private void Seed(bool withHours = true, bool withRate = true)
     {
         _database.AddScheduledItem(Paycheck);
         _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank checking", AccountKind.Checking, 50000, Today));
         if (withHours)
         {
             _database.SetWeeklyHours(["Monday", "Wednesday"], "09:00-17:00");
+        }
+
+        if (withRate)
+        {
+            _database.SetHourlyRate(20.00m);
         }
     }
 
@@ -51,8 +56,8 @@ public sealed class PayEstimateTests : IDisposable
     {
         // 40 hours at $20.00 is $800.00 before withholding, and 86% of that is $688.00.
         Assert.Equal(68800, PayEstimate.Cents(40m, 20.00m));
-        Assert.Equal((long)Math.Round(12.5m * PayEstimate.DefaultRate * PayEstimate.TakeHomeShare * 100m), PayEstimate.Cents(12.5m, PayEstimate.DefaultRate));
-        Assert.Null(PayEstimate.Cents(0, PayEstimate.DefaultRate));
+        Assert.Equal((long)Math.Round(12.5m * 20.00m * PayEstimate.TakeHomeShare * 100m), PayEstimate.Cents(12.5m, 20.00m));
+        Assert.Null(PayEstimate.Cents(0, 20.00m));
     }
 
     [Fact]
@@ -137,14 +142,14 @@ public sealed class PayEstimateTests : IDisposable
     }
 
     [Fact]
-    public void The_rate_starts_at_twenty_and_only_takes_a_real_amount()
+    public void The_rate_starts_unset_and_only_takes_a_real_amount()
     {
-        Assert.Equal(20.00m, _database.GetHourlyRate());
+        Assert.Null(_database.GetHourlyRate());
 
         Assert.True(_database.SetHourlyRate(null).IsAnswer);
         Assert.True(_database.SetHourlyRate(0).IsAnswer);
         Assert.True(_database.SetHourlyRate(5000).IsAnswer);
-        Assert.Equal(20.00m, _database.GetHourlyRate());
+        Assert.Null(_database.GetHourlyRate());
     }
 
     [Fact]
@@ -255,5 +260,17 @@ public sealed class PayEstimateTests : IDisposable
         Assert.Equal(WaypointDatabase.NoPaySchedule, text);
         Assert.Contains("Pay schedule on Budget", text);
         Assert.DoesNotContain("I don't", text);
+    }
+
+    [Fact]
+    public void Without_an_hourly_rate_the_flat_paycheck_is_used_even_with_work_hours()
+    {
+        Seed(withRate: false);
+
+        Assert.Null(_database.GetHourlyRate());
+        Assert.Null(ForecastPaycheck().Amounts);
+        Assert.Contains("Paycheck $850.00 expected Nov 10", _database.CheckAffordable(1000, null, Today).Text);
+        Assert.DoesNotContain("from your shifts", _database.DescribePay(Today));
+        Assert.Null(_database.GetPayScheduleForm(Today)!.HourlyRate);
     }
 }

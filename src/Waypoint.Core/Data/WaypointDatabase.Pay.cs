@@ -41,8 +41,9 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// The schedule plus any open recurring item that already carries an amount, at its next date. A to-do with the
-    /// same name as a bill on the schedule is that bill, so it isn't counted twice. The main paycheck is estimated
-    /// from the shifts in each pay period, and keeps its flat amount for a period with none.
+    /// same name as a bill on the schedule is that bill, so it isn't counted twice. Once an hourly rate is set, the main
+    /// paycheck is estimated from the shifts in each pay period, and keeps its flat amount for a period with none.
+    /// Without one it keeps the flat amount, since a made-up rate would be a made-up paycheck.
     /// </summary>
     public IReadOnlyList<ScheduledItem> GetForecastSchedule(DateOnly? today = null)
     {
@@ -51,7 +52,7 @@ public sealed partial class WaypointDatabase
         var main = MainPaycheck(saved);
         var rate = GetHourlyRate();
         var schedule = saved
-            .Select(item => main is not null && item.Id == main.Id ? PayEstimate.WithEstimates(item, day, BudgetMath.ForecastDays, rate, GetShifts) : item)
+            .Select(item => main is not null && item.Id == main.Id && rate is { } perHour ? PayEstimate.WithEstimates(item, day, BudgetMath.ForecastDays, perHour, GetShifts) : item)
             .ToList();
         var billNames = schedule.Where(item => item.IsBill).Select(item => item.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var bills = GetOpenItems()
@@ -222,11 +223,11 @@ public sealed partial class WaypointDatabase
         {
             next = $"{pay.Label}: about {Briefing.Money(pay.AmountCents)}.";
         }
-        else if (estimated.Amounts?.ContainsKey(date) == true)
+        else if (estimated.Amounts?.ContainsKey(date) == true && GetHourlyRate() is { } rate)
         {
             next = $"Next pay: about {WholeDollars(estimated.AmountOn(date))} on {date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)}.";
-            how = $"How this is worked out: from your shifts at {Briefing.Money((long)(GetHourlyRate() * 100))} an hour."
-                + (PayEstimate.Explain(pay, date, GetHourlyRate(), GetShifts) is { } explained ? $" {explained}" : "") + " ";
+            how = $"How this is worked out: from your shifts at {Briefing.Money((long)(rate * 100))} an hour."
+                + (PayEstimate.Explain(pay, date, rate, GetShifts) is { } explained ? $" {explained}" : "") + " ";
         }
         else
         {
@@ -305,11 +306,14 @@ public sealed partial class WaypointDatabase
     /// <summary>An estimate to the nearest dollar, since its cents would claim more than is known.</summary>
     private static string WholeDollars(long cents) => Math.Round(cents / 100m, MidpointRounding.AwayFromZero).ToString("$#,##0", CultureInfo.InvariantCulture);
 
-    /// <summary>Dollars an hour, which paychecks are estimated from when there are shifts to go on.</summary>
-    public decimal GetHourlyRate() =>
+    /// <summary>
+    /// Dollars an hour, which paychecks are estimated from when there are shifts to go on, or null until the user sets
+    /// one under Work hours.
+    /// </summary>
+    public decimal? GetHourlyRate() =>
         GetPreference(HourlyRateKey) is { } text && decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var rate) && rate > 0
             ? rate
-            : PayEstimate.DefaultRate;
+            : null;
 
     public OpReply SetHourlyRate(decimal? dollars)
     {
@@ -503,8 +507,8 @@ public sealed partial class WaypointDatabase
         var rate = GetHourlyRate();
         return schedule
             .Where(item => item.AmountCents > 0)
-            .Select(item => main is not null && item.Id == main.Id
-                ? PayEstimate.WithEstimates(item, day.AddDays(-BudgetMath.PayMatchDays), BudgetMath.PayMatchDays * 2, rate, GetShifts)
+            .Select(item => main is not null && item.Id == main.Id && rate is { } perHour
+                ? PayEstimate.WithEstimates(item, day.AddDays(-BudgetMath.PayMatchDays), BudgetMath.PayMatchDays * 2, perHour, GetShifts)
                 : item)
             .ToList();
     }

@@ -21,7 +21,7 @@ internal sealed class MemorySettings : ISettingsData
 
     public int GetCommuteMinutes() => 15;
 
-    public decimal GetHourlyRate() => 20.00m;
+    public decimal? GetHourlyRate() => 20.00m;
 
     public BedtimeSettings GetBedtime() => new();
 
