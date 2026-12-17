@@ -490,4 +490,24 @@ public sealed class TellerSyncTests : IDisposable
         Assert.Equal("Quillon Bank Rewards Visa", TellerMapping.DefaultName(account with { Institution = "Quillon Bank", LastFour = "1111" }, AccountKind.Card, existing, []));
         Assert.Equal("Quillon Bank Rewards Visa 1111", TellerMapping.DefaultName(account with { Institution = "Quillon Bank", LastFour = "1111" }, AccountKind.Card, existing, ["Quillon Bank Rewards Visa"]));
     }
+
+    [Fact]
+    public async Task A_budget_name_changed_while_a_sync_runs_is_kept()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Lantern Street Checking", AccountKind.Checking, 0, Today.AddDays(-5)));
+        SetUp();
+        await Link();
+
+        // Settings changes what checking counts as while the sync is partway through reading it.
+        _teller.Routes["/accounts/acc_chk/transactions"] = _ =>
+        {
+            Assert.StartsWith("Saved.", _sync.SetBudgetName("acc_chk", "Lantern Street Checking"));
+            return FakeTeller.Answer(HttpStatusCode.OK, "[]");
+        };
+        await _sync.SyncAsync();
+
+        var accounts = Assert.Single(_sync.State.Links).Accounts;
+        Assert.Equal("Lantern Street Checking", accounts.Single(account => account.Id == "acc_chk").BudgetName);
+        Assert.Equal(Card, accounts.Single(account => account.Id == "acc_card").BudgetName);
+    }
 }

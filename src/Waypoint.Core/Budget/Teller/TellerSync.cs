@@ -432,8 +432,20 @@ public sealed class TellerSync
         return problem;
     }
 
+    /// <summary>
+    /// Saves what a sync found for one bank. What each account counts as is taken from what's saved at that moment,
+    /// since Settings can change it while a sync is reading the bank.
+    /// </summary>
     private void SaveLink(TellerLink link) =>
-        Update(state => state with { Links = state.Links.Select(other => other.EnrollmentId == link.EnrollmentId ? link : other).ToList() });
+        Update(state => state with
+        {
+            Links = state.Links.Select(saved => saved.EnrollmentId != link.EnrollmentId ? saved : link with
+            {
+                Accounts = link.Accounts
+                    .Select(account => saved.Accounts.FirstOrDefault(current => current.Id == account.Id) is { } current ? account with { BudgetName = current.BudgetName } : account)
+                    .ToList(),
+            }).ToList(),
+        });
 
     /// <summary>One bank: its accounts, then each one's transactions and balance. Returns how many purchases were new.</summary>
     private async Task<int> SyncLinkAsync(TellerClient client, TellerLink link, string token, CancellationToken cancellationToken)
