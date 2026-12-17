@@ -250,6 +250,25 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
     /// <summary>The reply format, with op names taken from <see cref="AssistantOpKind"/>.</summary>
     public static readonly string Schema = SchemaTemplate.Replace("__OPS__", AssistantOps.SchemaNames);
 
+    /// <summary>The reply format while Money by text isn't ticked: no expense kind and no money ops.</summary>
+    public static readonly string SchemaWithoutMoney = SchemaTemplate
+        .Replace("__OPS__", AssistantOps.SchemaNamesWithout(AssistantOps.MoneyOps))
+        .Replace("\"shopping\",\"expense\",", "\"shopping\",", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Said after the rules while Money by text isn't ticked. Nothing about money is sent then, and anything about money
+    /// in the reply is dropped as well, so this only keeps the answer plain.
+    /// </summary>
+    private const string NoMoneyRule = """
+
+        Money by text is turned off. Never add an expense, set monthly_budget_cents, or send budget_ops. If the note is
+        about money spent, a budget, pay, bills or savings, add nothing for that part and say in answer that money can be
+        added on the Budget page, or by turning on Money by text in Settings.
+        """;
+
+    /// <summary>The rules while Money by text isn't ticked.</summary>
+    public static readonly string SystemPromptWithoutMoney = SystemPrompt + NoMoneyRule;
+
     internal const string NudgeSchema = """
         {"type":"object","additionalProperties":false,"required":["plans"],"properties":{"plans":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["ref","reminders"],"properties":{"ref":{"type":"string"},"reminders":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["at","message"],"properties":{"at":{"type":"string","description":"YYYY-MM-DDTHH:mm"},"message":{"type":"string"}}}}}}}}}
         """;
@@ -262,9 +281,22 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
             return null;
         }
 
-        var request = new AiRequest(feature, SystemPrompt, BuildPrompt(text, writtenAt, context), Schema, AiSize.Quick);
-        return await AiJson.RunAsync(runner, request, SortedItemParser.ParseResult, cancellationToken);
+        // Unticked, Money by text works as if AI were off: no budget names or money figures go, the reply can't hold
+        // money, and any that comes anyway is dropped.
+        var money = gate.For(AiFeature.Money) is not null;
+        var request = new AiRequest(feature, money ? SystemPrompt : SystemPromptWithoutMoney, BuildPrompt(text, writtenAt, context, money), money ? Schema : SchemaWithoutMoney, AiSize.Quick);
+        var result = await AiJson.RunAsync(runner, request, SortedItemParser.ParseResult, cancellationToken);
+        return money || result is null ? result : WithoutMoney(result);
     }
+
+    /// <summary>A reply with its expenses, budget, budget ops and money ops taken out.</summary>
+    public static CaptureResult WithoutMoney(CaptureResult result) => result with
+    {
+        Items = result.Items.Where(item => item.Kind != ItemKind.Expense).ToList(),
+        MonthlyBudgetCents = null,
+        BudgetOps = [],
+        Ops = result.Ops?.Where(op => !AssistantOps.MoneyOps.Contains(op.Kind)).ToList(),
+    };
 
     public bool CanPlan => gate.For(AiFeature.Nudges) is not null;
 
@@ -280,8 +312,8 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
     }
 
     /// <summary>
-    /// Which tick a capture falls under. Break down, Make it smaller and Start with me are sessions. Everything else,
-    /// money by text included, is Ask, since one call reads it all.
+    /// Which tick a capture falls under. Break down, Make it smaller and Start with me are sessions. Everything else is
+    /// Ask, since one call reads it all. Money by text is a tick of its own on top: without it the call carries no money.
     /// </summary>
     public static AiFeature FeatureFor(string text, AssistantContext context)
     {
@@ -290,8 +322,14 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
         return smaller || breakDown || Activation.AsksToStart(text) ? AiFeature.Sessions : AiFeature.Ask;
     }
 
-    public static string BuildPrompt(string text, DateTime writtenAt, AssistantContext context)
+    /// <param name="withMoney">False while Money by text isn't ticked, which leaves out budget names, figures and repayments.</param>
+    public static string BuildPrompt(string text, DateTime writtenAt, AssistantContext context, bool withMoney = true)
     {
+        if (!withMoney)
+        {
+            context = context with { SafeToSpendCents = null, Categories = null, Accounts = null, Balances = null, MoneyNotes = null, WaitingRepayments = null };
+        }
+
         var prompt = new StringBuilder();
         prompt.Append($"Date of this note: {writtenAt:dddd, yyyy-MM-dd HH:mm}\n");
         prompt.Append($"Time now: {context.Now:dddd, yyyy-MM-dd HH:mm}\n");
