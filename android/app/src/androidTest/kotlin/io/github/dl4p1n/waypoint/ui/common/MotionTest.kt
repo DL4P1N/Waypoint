@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.common
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,8 +23,10 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -153,6 +156,52 @@ class MotionTest {
     compose.onNodeWithTag("Mon").assertTextEquals("Mon 1")
     compose.onNodeWithTag("Wed").assertTextEquals("Wed 3")
     compose.onNodeWithText("Thu 4").assertExists()
+  }
+
+  @Test
+  fun a_row_folding_away_ignores_taps() {
+    val rows = mutableStateListOf("Mon", "Tue")
+    val tapped = mutableListOf<String>()
+    compose.setContent {
+      CompositionLocalProvider(LocalReducedMotion provides false) {
+        Column {
+          CalmRows(rows, key = { it }) { row -> Text(row, Modifier.fillMaxWidth().height(48.dp).clickable { tapped += row }.testTag(row)) }
+        }
+      }
+    }
+    pastTheFirstRead()
+    compose.mainClock.autoAdvance = false
+    compose.runOnIdle { rows.remove("Tue") }
+    compose.mainClock.advanceTimeByFrame()
+    compose.mainClock.advanceTimeBy(32)
+
+    // A second Remove on a row that's on its way out does nothing; the rows staying still answer.
+    compose.onNodeWithTag("Tue").performClick()
+    compose.onNodeWithTag("Mon").performClick()
+    compose.mainClock.advanceTimeBy(400)
+
+    assertEquals(listOf("Mon"), tapped)
+  }
+
+  @Test
+  fun a_card_going_away_ignores_taps() {
+    var shown by mutableStateOf(true)
+    var taps = 0
+    compose.setContent {
+      CompositionLocalProvider(LocalReducedMotion provides false) {
+        Column { Appear(shown) { Box(Modifier.fillMaxWidth().height(80.dp).clickable { taps++ }.testTag("card")) } }
+      }
+    }
+    pastTheFirstRead()
+    compose.mainClock.autoAdvance = false
+    shown = false
+    compose.mainClock.advanceTimeByFrame()
+    compose.mainClock.advanceTimeBy(32)
+
+    compose.onNodeWithTag("card").performClick()
+    compose.mainClock.advanceTimeBy(400)
+
+    assertEquals(0, taps)
   }
 
   @Test
