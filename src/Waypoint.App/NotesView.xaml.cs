@@ -117,6 +117,18 @@ public partial class NotesView : UserControl
     {
         InitializeComponent();
         Toolbar.Attach(BodyBox);
+
+        // Each part that comes and goes fades and lifts in as it appears, and the formatted and Markdown views fade
+        // into each other (docs/design/look.md, Motion).
+        foreach (var part in new FrameworkElement[] { NoNotes, StudyButton, BackToNoteButton, ShowListButton, StatusPanel, StatusButton, StopButton, StudyStartButton, AudioButton, AttachButton, SourcesSection, PlaybackBar, ChangePanel, SuggestionsPanel, SpotNextButton, NotesList, SpotsList, ListPane, Toolbar })
+        {
+            Motion.SetFadeOnShow(part, true);
+        }
+
+        foreach (var part in new FrameworkElement[] { BodyBox, SourceBox })
+        {
+            Motion.SetAppears(part, true);
+        }
         _saveTimer.Tick += (_, _) => SaveSoon();
         _clock.Tick += (_, _) => ShowStatus();
     }

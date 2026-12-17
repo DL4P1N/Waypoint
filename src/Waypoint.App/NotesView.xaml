@@ -296,12 +296,28 @@
                                                                     Click="OnLineClicked">
                                                                 <Button.Template>
                                                                     <ControlTemplate TargetType="Button">
-                                                                        <Border x:Name="Frame" Background="Transparent" Padding="{TemplateBinding Padding}">
-                                                                            <ContentPresenter />
-                                                                        </Border>
+                                                                        <Grid>
+                                                                            <Border x:Name="Hover" Background="{DynamicResource SurfaceHover}" Opacity="0" IsHitTestVisible="False" />
+                                                                            <Border x:Name="Frame" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                                                                <ContentPresenter />
+                                                                            </Border>
+                                                                        </Grid>
                                                                         <ControlTemplate.Triggers>
                                                                             <Trigger Property="IsMouseOver" Value="True">
-                                                                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource SurfaceHover}" />
+                                                                                <Trigger.EnterActions>
+                                                                                    <BeginStoryboard>
+                                                                                        <Storyboard>
+                                                                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" />
+                                                                                        </Storyboard>
+                                                                                    </BeginStoryboard>
+                                                                                </Trigger.EnterActions>
+                                                                                <Trigger.ExitActions>
+                                                                                    <BeginStoryboard>
+                                                                                        <Storyboard>
+                                                                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                                                                        </Storyboard>
+                                                                                    </BeginStoryboard>
+                                                                                </Trigger.ExitActions>
                                                                             </Trigger>
                                                                         </ControlTemplate.Triggers>
                                                                     </ControlTemplate>

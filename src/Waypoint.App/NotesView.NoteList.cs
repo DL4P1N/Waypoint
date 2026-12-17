@@ -20,6 +20,9 @@ public partial class NotesView
 {
     // Notes list
 
+    /// <summary>The folder and search the notes list last showed.</summary>
+    private string? _notesView;
+
     private void ShowList(bool force = false)
     {
         // A list is showing instead, so the notes list catches up when it's back.
@@ -63,10 +66,18 @@ public partial class NotesView
 
         ListTitle.Text = key == UnfiledKey ? "Unfiled" : folder?.Folder.Name ?? "All notes";
         StudyButton.Visibility = folder is not null && CanStudyFrom(folder.Folder) ? Visibility.Visible : Visibility.Collapsed;
-        _loading = true;
-        NotesList.ItemsSource = rows;
-        NotesList.SelectedItem = rows.FirstOrDefault(row => row.Id == _draft.Id);
-        _loading = false;
+        // A note deleted or moved away folds out of the list and a new one fades in; another folder or search just
+        // draws (Motion.Change).
+        var view = $"{key}\t{search}";
+        var sameView = view == _notesView;
+        _notesView = view;
+        Motion.Change(NotesList, rows, () =>
+        {
+            _loading = true;
+            NotesList.ItemsSource = rows;
+            NotesList.SelectedItem = rows.FirstOrDefault(row => row.Id == _draft.Id);
+            _loading = false;
+        }, animate: sameView);
         NoNotes.Text = search.Length > 0 ? "No notes match that search." : folder is not null ? "No notes in this folder yet. Drag one here, or add one with +." : "No notes here.";
         NoNotes.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (Editor.Visibility != Visibility.Visible)

@@ -1,6 +1,7 @@
 <UserControl x:Class="Waypoint.App.WeekView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Waypoint.App">
     <DockPanel>
         <WrapPanel DockPanel.Dock="Top" Margin="28,0,24,10">
             <Button Style="{StaticResource PageAction}" Content="Previous week" Click="OnBackClicked" />
@@ -18,6 +19,7 @@
                 Style="{StaticResource LinkButton}"
                 ToolTip="Show them in the list"
                 Visibility="Collapsed"
+                local:Motion.FadeOnShow="True"
                 Click="OnUndatedClicked">
             <TextBlock x:Name="Undated" FontSize="12" TextWrapping="Wrap" />
         </Button>

@@ -69,9 +69,20 @@ public partial class PickDateWindow : Window
 
     public TimeOnly? Time { get; private set; }
 
+    /// <summary>The month last drawn, so moving to another slides it in from the side it's on.</summary>
+    private DateOnly? _shownMonth;
+
     private void ShowMonth()
     {
-        MonthLabel.Text = _month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+        var moved = _shownMonth is { } was && was != _month;
+        var back = _shownMonth is { } before && _month < before;
+        _shownMonth = _month;
+        if (moved && IsVisible)
+        {
+            Motion.PageIn(Days, back);
+        }
+
+        Motion.Retext(MonthLabel, _month.ToString("MMMM yyyy", CultureInfo.InvariantCulture));
         Days.Children.Clear();
         var first = _month.AddDays(-(int)_month.DayOfWeek);
         for (var offset = 0; offset < 42; offset++)

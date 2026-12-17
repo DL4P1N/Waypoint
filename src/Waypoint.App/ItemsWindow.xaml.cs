@@ -89,6 +89,9 @@ public partial class ItemsWindow : Window
         _database = database;
         _submitted = submitted;
         InitializeComponent();
+
+        // Every part of every page that starts out hidden fades and lifts in when it's shown (docs/design/look.md, Motion).
+        Motion.FadeCollapsedParts(this);
         WindowStyling.Apply(this);
 
         // Before the place, so a window left narrow with Ask to the side opens that narrow again.
@@ -463,6 +466,8 @@ public partial class ItemsWindow : Window
     public void ShowAsk(bool shown, bool moveFocus = false, bool remember = true)
     {
         var focusWasInAsk = AskColumn.IsKeyboardFocusWithin;
+        var opening = shown && AskColumn.Visibility != Visibility.Visible;
+        var closing = !shown && AskColumn.Visibility == Visibility.Visible;
         AskColumn.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         AskStrip.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
         MinWidth = shown ? AskOpenMinWidth : AskHiddenMinWidth;
@@ -473,6 +478,17 @@ public partial class ItemsWindow : Window
         }
 
         FitAsk();
+
+        // Ask comes in like a page, from the side it sits on; put away, its strip fades in.
+        if (opening && IsVisible)
+        {
+            Motion.PageIn(AskColumn);
+        }
+        else if (closing && IsVisible)
+        {
+            Motion.FadeIn(AskStrip, rise: 0);
+        }
+
         if (shown)
         {
             KeepOnScreen();
@@ -1014,7 +1030,7 @@ public partial class ItemsWindow : Window
             discordError is not null ? "Couldn't reach Discord or email. Settings shows which one under Connections." : null,
         };
 
-        Status.Text = string.Join("\n", messages.Where(message => message is not null));
+        Motion.Retext(Status, string.Join("\n", messages.Where(message => message is not null)));
         StatusBar.Visibility = Status.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

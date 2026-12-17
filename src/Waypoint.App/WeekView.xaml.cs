@@ -74,18 +74,31 @@ public partial class WeekView : UserControl
 
     public void Connect(Action<FrameworkElement, PlacementMode, StoredItem> openMenu) => _openMenu = openMenu;
 
+    /// <summary>The week last laid out, so moving to another one slides it in.</summary>
+    private DateOnly? _shownStart;
+
     /// <summary>Lays the week out again. The scroll position stays where it was, except the first time, which starts near now.</summary>
     public void Show(WeekPlan plan, DateTime now, int undated)
     {
         var offset = GridScroll.VerticalOffset;
         var today = DateOnly.FromDateTime(now);
-        WeekLabel.Text = WeekLayout.Label(plan.Start);
+        var moved = _shownStart is { } was && was != plan.Start;
+        var back = _shownStart is { } before && plan.Start < before;
+        _shownStart = plan.Start;
+        Motion.Retext(WeekLabel, WeekLayout.Label(plan.Start));
         ThisWeekButton.IsEnabled = plan.Start != WeekLayout.StartOf(today);
         Undated.Text = undated == 1 ? "1 item with no date is in the list." : $"{undated} items with no date are in the list.";
         UndatedLine.Visibility = undated > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         ShowHeader(plan, today);
         ShowHours(plan, now);
+
+        // Another week comes in like a page, from the right for a later week and the left for an earlier one.
+        if (moved && IsVisible)
+        {
+            Motion.PageIn(Header, back);
+            Motion.PageIn(GridScroll, back);
+        }
 
         if (!_scrolledOnce)
         {

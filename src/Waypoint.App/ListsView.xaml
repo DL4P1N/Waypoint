@@ -117,16 +117,16 @@
                                         AutomationProperties.Name="{Binding Text, StringFormat='Delete {0}'}"
                                         Click="OnDeleteEntryClicked">
                                     <Button.Style>
+                                        <!-- Fades in while the row is pointed at or has the keyboard. -->
                                         <Style TargetType="Button" BasedOn="{StaticResource SmallButton}">
-                                            <Setter Property="Opacity" Value="0" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
-                                                    <Setter Property="Opacity" Value="1" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
-                                                    <Setter Property="Opacity" Value="1" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
+                                            <Setter Property="local:Motion.Lit">
+                                                <Setter.Value>
+                                                    <MultiBinding Converter="{x:Static local:AnyTrue.Instance}">
+                                                        <Binding Path="IsMouseOver" RelativeSource="{RelativeSource AncestorType=Grid}" />
+                                                        <Binding Path="IsKeyboardFocusWithin" RelativeSource="{RelativeSource AncestorType=Grid}" />
+                                                    </MultiBinding>
+                                                </Setter.Value>
+                                            </Setter>
                                         </Style>
                                     </Button.Style>
                                 </Button>

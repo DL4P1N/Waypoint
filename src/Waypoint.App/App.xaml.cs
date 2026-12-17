@@ -496,7 +496,9 @@ public partial class App : System.Windows.Application
         if (palette != _palette)
         {
             _palette = palette;
-            ThemeBrushes.Apply(Resources, palette);
+
+            // The old look fades away over the new one in the main window, rather than every colour snapping.
+            Motion.Crossfade(_itemsWindow?.Content as FrameworkElement, () => ThemeBrushes.Apply(Resources, palette));
             WindowStyling.Restyle(palette.Page.Dark);
 
             // The tray menu is Windows Forms, so it can't use the brushes and gets new colors instead.

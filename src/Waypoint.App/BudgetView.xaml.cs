@@ -79,7 +79,25 @@ public partial class BudgetView : UserControl
     private BudgetPage _shown = BudgetPage.Empty;
     private bool _menuOpen;
 
-    public BudgetView() => InitializeComponent();
+    public BudgetView()
+    {
+        InitializeComponent();
+
+        // Each part that comes and goes fades and lifts in as it appears (docs/design/look.md, Motion).
+        foreach (var part in new FrameworkElement[] { Hero, SafeReason, StaleNote, SetupPanel, SetupPay, Repayments, AnsweredPanel, AttentionPanel, WeekPanel, MonthPanel, GoalPanel, TipPanel, PastNote, TrendPanel, NeedCategory, GotPaid, PayHowPanel, MonthSwitcher, NextMonth })
+        {
+            Motion.SetFadeOnShow(part, true);
+        }
+
+        // Rows are matched by what they are, so one that goes folds away and one that's new fades in.
+        Motion.SetRowKey(Categories, row => ((CategoryRow)row).Name);
+        Motion.SetRowKey(WaitRows, row => ((WaitRow)row).Item.Id);
+    }
+
+    /// <summary>The sub-page, month and search last shown, so a change of page or month slides in and a new search just draws.</summary>
+    private string? _shownPage;
+    private DateOnly? _shownMonth;
+    private string? _shownSearch;
 
     private PageWork _work = PageWork.Local;
 
@@ -234,6 +252,11 @@ public partial class BudgetView : UserControl
     private void ShowPage()
     {
         var page = Page;
+        var moved = _shownPage is not null && _shownPage != page;
+        var monthMoved = _shownMonth is { } month && month != Month;
+        var back = _shownMonth is { } before && Month < before;
+        _shownPage = page;
+        _shownMonth = Month;
         OverviewPage.Visibility = Shown(page == OverviewKey);
         BalancesPage.Visibility = Shown(page == BalancesKey);
         PurchasesPage.Visibility = Shown(page == PurchasesKey);
@@ -253,23 +276,41 @@ public partial class BudgetView : UserControl
             _ => "Budget",
         };
 
+        // Another section, or another month, comes in like a page: an earlier month from the left.
+        if ((moved || monthMoved) && IsVisible && PageFor(page) is { } shown)
+        {
+            Motion.PageIn(shown, back: !moved && back);
+        }
+
         // One switcher, shown only where the month changes what's on the page.
         MonthSwitcher.Visibility = Shown(page is BalancesKey or PurchasesKey or SummaryKey);
-        MonthLabel.Text = Month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+        Motion.Retext(MonthLabel, Month.ToString("MMMM yyyy", CultureInfo.InvariantCulture));
         NextMonth.Visibility = Month < FirstOfMonth(Today) ? Visibility.Visible : Visibility.Hidden;
     }
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
 
+    private FrameworkElement? PageFor(string page) => page switch
+    {
+        OverviewKey => OverviewPage,
+        BalancesKey => BalancesPage,
+        PurchasesKey => PurchasesPage,
+        PaydayKey => PaydayPage,
+        ReviewKey => ReviewPage,
+        WaitingKey => WaitPage,
+        SummaryKey => SummaryPage,
+        _ => null,
+    };
+
     private void ShowOverview(DateOnly today, IReadOnlyList<CategoryDetail> thisMonth, IReadOnlyList<ReportSection> report, string? tip, long? safe, IReadOnlyList<RepaymentCard> repayments)
     {
         Hero.Visibility = Shown(safe is not null);
-        SafeToSpend.Text = safe is { } cents ? Briefing.Money(cents) : "";
+        Motion.Retext(SafeToSpend, safe is { } cents ? Briefing.Money(cents) : "");
 
         // A bare $0.00 says nothing about why, so the reason goes right under it.
         SafeReason.Text = _shown.SafeToSpendReason ?? "";
         SafeReason.Visibility = Shown(_shown.SafeToSpendReason is not null);
-        HeroNote.Text = $"{Briefing.Money(BudgetReport.LeftThisWeek(thisMonth))} left this week  ·  {Briefing.Money(BudgetReport.LeftThisMonth(thisMonth))} left this month";
+        Motion.Retext(HeroNote, $"{Briefing.Money(BudgetReport.LeftThisWeek(thisMonth))} left this week  ·  {Briefing.Money(BudgetReport.LeftThisMonth(thisMonth))} left this month");
 
         // A balance not set in over a week makes every figure from it a guess, so it's said once, plainly, and nothing more.
         StaleNote.Text = _shown.StaleBalances ?? "";
@@ -320,7 +361,7 @@ public partial class BudgetView : UserControl
 
         GoalSaved.Text = $"{Briefing.Money(Math.Max(goal.SavedCents, 0))} of {Briefing.Money(goal.Goal.TargetCents)} saved";
         GoalBy.Text = goal.Goal.By is { } by ? $"by {by.ToString("MMM d", CultureInfo.InvariantCulture)}" : "";
-        GoalBar.Value = goal.Fill;
+        Motion.Glide(GoalBar, goal.Fill);
         GoalBar.Foreground = ThemeBrushes.For(ItemMark.School);
         GoalNote.Text = SavingsPlan.Pace(goal, today);
     }
@@ -390,13 +431,16 @@ public partial class BudgetView : UserControl
     {
         var spent = details.Sum(detail => detail.MonthCents);
         var planned = details.Sum(detail => detail.CapCents ?? 0);
-        MonthTotal.Text = $"{Briefing.Money(spent)} spent of {Briefing.Money(planned)} budgeted";
+        Motion.Retext(MonthTotal, $"{Briefing.Money(spent)} spent of {Briefing.Money(planned)} budgeted");
 
         var rows = details
             .Select(detail => new CategoryRow(detail, detail.Rows.Where(row => Matches(row, search)).ToList(), search.Length > 0))
             .Where(row => row.Rows.Count > 0)
             .ToList();
-        Categories.ItemsSource = rows;
+        // A category whose last purchase went folds away; a new search, or another month, just draws.
+        var sameView = search == _shownSearch && Month == _shownMonth;
+        _shownSearch = search;
+        Motion.Show(Categories, rows, animate: sameView);
 
         // Purchases with no category count against no cap, so the page says how many there are and how to file them.
         var unfiled = details.Where(detail => detail.Name == BudgetMath.UncategorizedLabel).Sum(detail => detail.Rows.Count);
@@ -448,7 +492,8 @@ public partial class BudgetView : UserControl
 
     private void ShowWaiting(IReadOnlyList<WaitItem> waiting)
     {
-        WaitRows.ItemsSource = waiting.Select(item => new WaitRow(item, DateTime.Now)).ToList();
+        // A wait settled folds away, and a new one fades in.
+        Motion.Show(WaitRows, waiting.Select(item => new WaitRow(item, DateTime.Now)).ToList());
         NoWaits.Visibility = Shown(waiting.Count == 0);
         WaitHours.Content = $"New waits last {_shown.DefaultWaitHours} hours. Change...";
     }
@@ -1141,7 +1186,10 @@ public partial class BudgetView : UserControl
     /// Takes the purchase off the budget, and undo puts it back. An imported one stays known to the import, so the
     /// next CSV import or email poll doesn't add it again.
     /// </summary>
-    private async void DeletePurchase(SpendingRow purchase)
+    private void DeletePurchase(SpendingRow purchase) =>
+        Motion.FoldRow(Categories, row => row is PurchaseRow shown && shown.Row.Id == purchase.Id, () => DeletePurchaseNow(purchase));
+
+    private async void DeletePurchaseNow(SpendingRow purchase)
     {
         DeletedItem? deleted = null;
         if (!await Change(() =>

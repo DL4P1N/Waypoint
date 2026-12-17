@@ -107,6 +107,22 @@ public partial class SettingsView : UserControl
     /// </summary>
     public ClassSchedule? Classes { get; set; }
 
+    private FrameworkElement? SectionPanel(string key) => key switch
+    {
+        "look" => LookSection,
+        "work" => WorkSection,
+        "classes" => ClassesSection,
+        "bedtime" => BedtimeSection,
+        "notes" => NotesSection,
+        "ai" => AiSection,
+        "discord" => DiscordSection,
+        "connections" => ConnectionsSection,
+        "budget" => BudgetSection,
+        "sync" => SyncSection,
+        "feedback" => FeedbackSection,
+        _ => null,
+    };
+
     /// <summary>The section open now.</summary>
     public string? SectionShown => Column.SelectedKey;
 
@@ -123,6 +139,7 @@ public partial class SettingsView : UserControl
             Column.Select(key);
         }
 
+        var before = Sections.Select(section => SectionPanel(section.Key)).FirstOrDefault(panel => panel?.Visibility == Visibility.Visible);
         LookSection.Visibility = Shown("look");
         WorkSection.Visibility = Shown("work");
         ClassesSection.Visibility = Shown("classes");
@@ -135,6 +152,12 @@ public partial class SettingsView : UserControl
         SyncSection.Visibility = Shown("sync");
         FeedbackSection.Visibility = Shown("feedback");
         Scroll.ScrollToTop();
+
+        // Another section comes in like a page.
+        if (SectionPanel(key) is { } shown && before is not null && !ReferenceEquals(before, shown) && IsVisible)
+        {
+            Motion.PageIn(shown);
+        }
 
         Visibility Shown(string section) => section == key ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -287,7 +310,7 @@ public partial class SettingsView : UserControl
             }
         }
 
-        note.Text = text;
+        Motion.Retext(note, text);
         note.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (text.Length > 0)
         {
@@ -574,7 +597,8 @@ public partial class SettingsView : UserControl
                 CalendarOptionsDraft.Of(row.Options ?? new CalendarOptions(null, 0, true, true)),
                 row.Id == _calendarOptionsOpen))
             .ToList();
-        CalendarRows.ItemsSource = rows;
+        // A link removed folds away, and one added fades in.
+        Motion.Show(CalendarRows, rows);
         NoCalendars.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_renamingCalendar is { } renaming && rows.All(row => row.Id != renaming))
         {
