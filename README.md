@@ -504,7 +504,7 @@ Data lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a d
 
 ## Phone apps
 
-Both phone apps keep everything on the phone in a local SQLite database, with no account and no AI. They have the same pages, a bottom bar (Home, To do, Week, Budget, and More), and the same look: five backgrounds (Black, Graphite, Midnight, Light and Sepia) and five accents, picked in Settings, Look. **More** opens a sheet with Waiting on, Bedtime, Lists, Notes, History, Settings, and Find. Both sync with the PC (see `docs/sync-design.md`). To pair, open **Pair a phone** on the PC and either scan its QR code or type its code on the phone. The phone then finds the PC on your Wi-Fi, and trusts only that PC's certificate. The code that's shared between them is in `android/shared`, and each phone app draws its own screens.
+Both phone apps keep everything on the phone in a local SQLite database, with no account and no AI. They have the same pages, a bottom bar of icons (Home, To do, Week, Budget, and More) whose name shows briefly when you tap one or slide along it, swiping between the first four pages, and the same look: five backgrounds (Black, Graphite, Midnight, Light and Sepia) and five accents, picked in Settings, Look. **More** opens a sheet with Waiting on, Bedtime, Lists, Notes, History, Settings, and Find. Both sync with the PC (see `docs/sync-design.md`). To pair, open **Pair a phone** on the PC and either scan its QR code or type its code on the phone. The phone then finds the PC on your Wi-Fi, and trusts only that PC's certificate. The code that's shared between them is in `android/shared`, and each phone app draws its own screens.
 
 ### Android
 
