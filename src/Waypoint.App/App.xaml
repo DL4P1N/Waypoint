@@ -254,33 +254,38 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Frame"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                            <Grid>
-                                <!-- The content host applies Padding itself, so the hint has to match it. Typed text
-                                     also starts 2px further in, so the hint does too and the caret sits before it. -->
-                                <Border x:Name="Hint"
-                                        Padding="{TemplateBinding Padding}"
-                                        IsHitTestVisible="False"
-                                        Visibility="Collapsed">
-                                    <TextBlock Margin="2,0,0,0"
-                                               Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
-                                               Foreground="{DynamicResource QuietText}" />
-                                </Border>
-                                <ScrollViewer x:Name="PART_ContentHost"
-                                              Focusable="False"
-                                              HorizontalScrollBarVisibility="Hidden"
-                                              VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
-                            </Grid>
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Frame"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                <Grid>
+                                    <!-- The content host applies Padding itself, so the hint has to match it. Typed text
+                                         also starts 2px further in, so the hint does too and the caret sits before it. -->
+                                    <Border x:Name="Hint"
+                                            Padding="{TemplateBinding Padding}"
+                                            IsHitTestVisible="False"
+                                            Visibility="Collapsed">
+                                        <TextBlock Margin="2,0,0,0"
+                                                   Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                                   Foreground="{DynamicResource QuietText}" />
+                                    </Border>
+                                    <ScrollViewer x:Name="PART_ContentHost"
+                                                  Focusable="False"
+                                                  HorizontalScrollBarVisibility="Hidden"
+                                                  VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
+                                </Grid>
+                            </Border>
+                            <!-- The focus frame fades in over the resting one while typing. -->
+                            <Border x:Name="Focus"
+                                    BorderBrush="{DynamicResource FocusOutline}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    IsHitTestVisible="False"
+                                    local:Motion.Lit="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Text" Value="">
                                 <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource FocusOutline}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -315,20 +320,22 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RichTextBox">
-                        <Border x:Name="Frame"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                            <ScrollViewer x:Name="PART_ContentHost"
-                                          Focusable="False"
-                                          HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
-                                          VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource FocusOutline}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
+                        <Grid>
+                            <Border x:Name="Frame"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                <ScrollViewer x:Name="PART_ContentHost"
+                                              Focusable="False"
+                                              HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
+                                              VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
+                            </Border>
+                            <Border x:Name="Focus"
+                                    BorderBrush="{DynamicResource FocusOutline}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    IsHitTestVisible="False"
+                                    local:Motion.Lit="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -347,17 +354,19 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="PasswordBox">
-                        <Border x:Name="Frame"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource FocusOutline}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
+                        <Grid>
+                            <Border x:Name="Frame"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                            </Border>
+                            <Border x:Name="Focus"
+                                    BorderBrush="{DynamicResource FocusOutline}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    IsHitTestVisible="False"
+                                    local:Motion.Lit="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -382,8 +391,14 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
                         <Grid Margin="0,0,0,2">
-                            <!-- The hover fill fades in and out under the row. -->
+                            <!-- The hover fill fades in and out under the row, and so do the picked row's fill and bar. -->
                             <Border x:Name="Hover" Background="{DynamicResource SurfaceHover}" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Picked"
+                                    Background="{DynamicResource Surface}"
+                                    BorderBrush="{DynamicResource Accent}"
+                                    BorderThickness="3,0,0,0"
+                                    IsHitTestVisible="False"
+                                    local:Motion.Lit="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}}" />
                             <Border x:Name="Row"
                                     Padding="11,8"
                                     Background="Transparent"
@@ -410,8 +425,6 @@
                                 </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Surface}" />
-                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Accent}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -442,6 +455,10 @@
                                 <ControlTemplate TargetType="ListBoxItem">
                                     <Grid Margin="0,0,6,6">
                                         <Border x:Name="Hover" Background="{DynamicResource SurfaceHover}" Opacity="0" IsHitTestVisible="False" />
+                                        <Border x:Name="Picked"
+                                                Background="{DynamicResource Surface}"
+                                                IsHitTestVisible="False"
+                                                local:Motion.Lit="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}}" />
                                         <Border x:Name="Chip"
                                                 Padding="9,4"
                                                 Background="Transparent"
@@ -449,6 +466,11 @@
                                                 BorderThickness="1">
                                             <ContentPresenter />
                                         </Border>
+                                        <!-- The pick's frame fades in over the resting one. -->
+                                        <Border BorderBrush="{DynamicResource Accent}"
+                                                BorderThickness="1"
+                                                IsHitTestVisible="False"
+                                                local:Motion.Lit="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}}" />
                                     </Grid>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
@@ -468,8 +490,6 @@
                                 </Trigger.ExitActions>
                                         </Trigger>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Surface}" />
-                                            <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Accent}" />
                                             <Setter Property="FontWeight" Value="SemiBold" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
@@ -493,24 +513,33 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border x:Name="Box"
-                                    Width="15"
-                                    Height="15"
-                                    Margin="0,3,0,0"
-                                    VerticalAlignment="Top"
-                                    BorderBrush="{DynamicResource QuietMark}"
-                                    BorderThickness="1"
-                                    Background="Transparent">
-                                <!-- A tick, black on the accent, so a checked box reads as checked and not just filled. -->
-                                <Path x:Name="Mark"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"
-                                      Data="M 0 4 L 3 7 L 9 0"
-                                      Stroke="{DynamicResource OnAccent}"
-                                      StrokeThickness="1.6"
-                                      SnapsToDevicePixels="True"
-                                      Visibility="Collapsed" />
-                            </Border>
+                            <Grid Width="15" Height="15" Margin="0,3,0,0" VerticalAlignment="Top">
+                                <Border x:Name="Box"
+                                        BorderBrush="{DynamicResource QuietMark}"
+                                        BorderThickness="1"
+                                        Background="Transparent">
+                                    <Grid>
+                                        <!-- The accent fill fades in as the box is checked and out as it's cleared. -->
+                                        <Border Background="{DynamicResource Accent}"
+                                                local:Motion.Lit="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}" />
+                                        <!-- A tick, black on the accent, so a checked box reads as checked and not just filled. -->
+                                        <Path x:Name="Mark"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Data="M 0 4 L 3 7 L 9 0"
+                                              Stroke="{DynamicResource OnAccent}"
+                                              StrokeThickness="1.6"
+                                              SnapsToDevicePixels="True"
+                                              Visibility="Collapsed"
+                                              local:Motion.Appears="True" />
+                                    </Grid>
+                                </Border>
+                                <!-- The accent frame under the mouse fades in over the resting one. -->
+                                <Border BorderBrush="{DynamicResource Accent}"
+                                        BorderThickness="1"
+                                        IsHitTestVisible="False"
+                                        local:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                            </Grid>
                             <!-- The gap between the box and its words is here, so no box needs its own. -->
                             <ContentPresenter x:Name="Words" Grid.Column="1" Margin="10,0,0,0" />
                         </Grid>
@@ -518,11 +547,7 @@
                             <Trigger Property="HasContent" Value="False">
                                 <Setter TargetName="Words" Property="Margin" Value="0" />
                             </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}" />
-                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}" />
                                 <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -541,32 +566,32 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border x:Name="Box"
-                                    Width="15"
-                                    Height="15"
-                                    Margin="0,3,0,0"
-                                    VerticalAlignment="Top"
-                                    BorderBrush="{DynamicResource QuietMark}"
-                                    BorderThickness="1"
-                                    Background="Transparent">
-                                <Path x:Name="Cross"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"
-                                      Data="M 0 0 L 7 7 M 7 0 L 0 7"
-                                      Stroke="{DynamicResource PrimaryText}"
-                                      StrokeThickness="1.4"
-                                      SnapsToDevicePixels="True"
-                                      Visibility="Collapsed" />
-                            </Border>
+                            <Grid Width="15" Height="15" Margin="0,3,0,0" VerticalAlignment="Top">
+                                <Border x:Name="Box"
+                                        BorderBrush="{DynamicResource QuietMark}"
+                                        BorderThickness="1"
+                                        Background="Transparent">
+                                    <Path x:Name="Cross"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Data="M 0 0 L 7 7 M 7 0 L 0 7"
+                                          Stroke="{DynamicResource PrimaryText}"
+                                          StrokeThickness="1.4"
+                                          SnapsToDevicePixels="True"
+                                          Visibility="Collapsed"
+                                          local:Motion.Appears="True" />
+                                </Border>
+                                <Border BorderBrush="{DynamicResource Accent}"
+                                        BorderThickness="1"
+                                        IsHitTestVisible="False"
+                                        local:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                            </Grid>
                             <!-- The gap between the box and its words is here, so no box needs its own. -->
                             <ContentPresenter x:Name="Words" Grid.Column="1" Margin="10,0,0,0" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="HasContent" Value="False">
                                 <Setter TargetName="Words" Property="Margin" Value="0" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Cross" Property="Visibility" Value="Visible" />
@@ -593,7 +618,9 @@
                             </Grid.ColumnDefinitions>
                             <Grid Width="15" Height="15" Margin="0,3,0,0" VerticalAlignment="Top">
                                 <Ellipse x:Name="Ring" Stroke="{DynamicResource QuietMark}" StrokeThickness="1" Fill="Transparent" />
-                                <Ellipse x:Name="Dot" Width="7" Height="7" Fill="{DynamicResource Accent}" Visibility="Collapsed" />
+                                <!-- The accent ring fades in under the mouse and on the picked choice. -->
+                                <Ellipse x:Name="Lit" Stroke="{DynamicResource Accent}" StrokeThickness="1" IsHitTestVisible="False" Opacity="0" />
+                                <Ellipse x:Name="Dot" Width="7" Height="7" Fill="{DynamicResource Accent}" Visibility="Collapsed" local:Motion.Appears="True" />
                             </Grid>
                             <ContentPresenter x:Name="Words" Grid.Column="1" Margin="10,0,0,0" />
                         </Grid>
@@ -602,7 +629,20 @@
                                 <Setter TargetName="Words" Property="Margin" Value="0" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Lit" Storyboard.TargetProperty="Opacity" To="1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Lit" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}" />
@@ -648,7 +688,8 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToolTip">
-                        <Border Padding="{TemplateBinding Padding}"
+                        <Border local:Motion.Opens="True"
+                                Padding="{TemplateBinding Padding}"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}">
@@ -678,6 +719,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
                         <Grid>
+                            <!-- The highlight's fill fades in under the line, the way a button's does. -->
+                            <Border x:Name="Hover" Background="{DynamicResource SurfaceHover}" Opacity="0" IsHitTestVisible="False" />
                             <Border x:Name="Row"
                                     Padding="11,6,12,6"
                                     Background="Transparent"
@@ -702,6 +745,7 @@
                                    PopupAnimation="None"
                                    IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
                                 <Border MinWidth="150"
+                                        local:Motion.Opens="True"
                                         Padding="0,4"
                                         Background="{DynamicResource Surface}"
                                         BorderBrush="{DynamicResource Rule}"
@@ -715,11 +759,23 @@
                                 <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SurfaceHover}" />
                                 <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SurfaceHover}" />
                                 <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Accent}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -772,24 +828,27 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
-                                <Path x:Name="Chevron"
-                                      Grid.Column="1"
+                                <Grid Grid.Column="1"
                                       Margin="12,0,2,0"
                                       VerticalAlignment="Center"
-                                      Data="M 0 0 L 4 4 L 8 0"
-                                      Stroke="{DynamicResource QuietMark}"
-                                      StrokeThickness="1.2"
                                       RenderTransformOrigin="0.5,0.5">
-                                    <Path.RenderTransform>
+                                    <Grid.RenderTransform>
                                         <RotateTransform x:Name="Turn" Angle="0" />
-                                    </Path.RenderTransform>
-                                </Path>
+                                    </Grid.RenderTransform>
+                                    <Path x:Name="Chevron"
+                                          Data="M 0 0 L 4 4 L 8 0"
+                                          Stroke="{DynamicResource QuietMark}"
+                                          StrokeThickness="1.2" />
+                                    <!-- The accent chevron fades in over it under the mouse. -->
+                                    <Path Data="M 0 0 L 4 4 L 8 0"
+                                          Stroke="{DynamicResource Accent}"
+                                          StrokeThickness="1.2"
+                                          IsHitTestVisible="False"
+                                          local:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                                </Grid>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource Accent}" />
-                            </Trigger>
                             <!-- The chevron turns as the section opens and back as it closes. -->
                             <Trigger Property="IsChecked" Value="True">
                                 <Trigger.EnterActions>
@@ -823,20 +882,13 @@
                                 <ToggleButton Style="{StaticResource SectionToggle}"
                                               IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                               Content="{TemplateBinding Header}" />
-                                <ContentPresenter x:Name="Body" Margin="0,0,0,12" Visibility="Collapsed" />
+                                <ContentPresenter x:Name="Body" Margin="0,0,0,12" Visibility="Collapsed" local:Motion.FadeOnShow="True" />
                             </StackPanel>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <!-- What's inside fades in as it opens. -->
+                            <!-- What's inside fades and lifts in as it opens (Motion.FadeOnShow). -->
                             <Trigger Property="IsExpanded" Value="True">
                                 <Setter TargetName="Body" Property="Visibility" Value="Visible" />
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <local:Fade Storyboard.TargetName="Body" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.18" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.EnterActions>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -857,15 +909,32 @@
                                 <Thumb>
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border x:Name="Bar" Width="4" HorizontalAlignment="Right" Background="{DynamicResource ScrollThumb}" />
+                                            <Border x:Name="Bar" Width="4" HorizontalAlignment="Right" Background="{DynamicResource ScrollThumb}">
+                                                <Border x:Name="Lit" Background="{DynamicResource ScrollThumbHover}" Opacity="0" />
+                                            </Border>
+                                            <!-- It widens and lightens with a quick ease, under the mouse or while dragged. -->
                                             <ControlTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="True">
-                                                    <Setter TargetName="Bar" Property="Width" Value="8" />
-                                                    <Setter TargetName="Bar" Property="Background" Value="{DynamicResource ScrollThumbHover}" />
+                                                    <DataTrigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <local:Fade Storyboard.TargetName="Bar" Storyboard.TargetProperty="Width" To="8" />
+                                                                <local:Fade Storyboard.TargetName="Lit" Storyboard.TargetProperty="Opacity" To="1" />
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </DataTrigger.EnterActions>
+                                                    <DataTrigger.ExitActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <local:Fade Storyboard.TargetName="Bar" Storyboard.TargetProperty="Width" To="4" Duration="0:0:0.2" />
+                                                                <local:Fade Storyboard.TargetName="Lit" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </DataTrigger.ExitActions>
                                                 </DataTrigger>
                                                 <Trigger Property="IsDragging" Value="True">
                                                     <Setter TargetName="Bar" Property="Width" Value="8" />
-                                                    <Setter TargetName="Bar" Property="Background" Value="{DynamicResource ScrollThumbHover}" />
+                                                    <Setter TargetName="Lit" Property="Opacity" Value="1" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>

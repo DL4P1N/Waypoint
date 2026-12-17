@@ -1,6 +1,7 @@
 <UserControl x:Class="Waypoint.App.NestedColumn"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Waypoint.App"
              Width="210">
     <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0">
         <DockPanel>
@@ -39,9 +40,12 @@
                        FontSize="13"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource SecondaryText}"
-                       Visibility="Collapsed" />
+                       Visibility="Collapsed"
+                       local:Motion.FadeOnShow="True" />
+            <!-- An entry that's new, such as a folder just made, fades in (Motion.RowsEnter). -->
             <ListBox x:Name="Entries"
                      Margin="10,0"
+                     local:Motion.RowsEnter="True"
                      Style="{StaticResource PlainList}"
                      AllowDrop="True"
                      SelectionChanged="OnEntryPicked"
@@ -73,22 +77,41 @@
                                                    Text="{Binding Heading}"
                                                    Visibility="{Binding HeadingVisibility}"
                                                    Foreground="{DynamicResource SecondaryText}" />
-                                        <Border x:Name="Row"
-                                                Margin="0,0,0,2"
-                                                Padding="11,8"
-                                                Background="Transparent"
-                                                BorderBrush="Transparent"
-                                                BorderThickness="3,0,0,0">
-                                            <ContentPresenter />
-                                        </Border>
+                                        <!-- The hover fill, and the picked entry's fill and bar, fade in and out under the entry. -->
+                                        <Grid Margin="0,0,0,2">
+                                            <Border x:Name="Hover" Background="{DynamicResource SurfaceHover}" Opacity="0" IsHitTestVisible="False" />
+                                            <Border Background="{DynamicResource Surface}"
+                                                    BorderBrush="{DynamicResource Accent}"
+                                                    BorderThickness="3,0,0,0"
+                                                    IsHitTestVisible="False"
+                                                    local:Motion.Lit="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}}" />
+                                            <Border x:Name="Row"
+                                                    Padding="11,8"
+                                                    Background="Transparent"
+                                                    BorderBrush="Transparent"
+                                                    BorderThickness="3,0,0,0">
+                                                <ContentPresenter />
+                                            </Border>
+                                        </Grid>
                                     </StackPanel>
                                     <ControlTemplate.Triggers>
                                         <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource SurfaceHover}" />
+                                            <Trigger.EnterActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" />
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </Trigger.EnterActions>
+                                            <Trigger.ExitActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <local:Fade Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </Trigger.ExitActions>
                                         </Trigger>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource Surface}" />
-                                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Accent}" />
                                             <Setter Property="FontWeight" Value="SemiBold" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
