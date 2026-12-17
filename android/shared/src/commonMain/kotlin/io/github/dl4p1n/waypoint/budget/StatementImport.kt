@@ -388,7 +388,7 @@ class StatementImport(
     val main = book.mainPaycheck(schedule)
     val rate = book.hourlyRate()
     return schedule.filter { it.amountCents > 0 }.map { item ->
-      if (main != null && item.id == main.id) PayEstimate.withEstimates(item, day.minusDays(BudgetMath.PAY_MATCH_DAYS.toLong()), BudgetMath.PAY_MATCH_DAYS * 2, rate, book::shifts) else item
+      if (main != null && item.id == main.id && rate != null) PayEstimate.withEstimates(item, day.minusDays(BudgetMath.PAY_MATCH_DAYS.toLong()), BudgetMath.PAY_MATCH_DAYS * 2, rate, book::shifts) else item
     }
   }
 

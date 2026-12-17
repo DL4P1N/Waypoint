@@ -44,11 +44,14 @@ class EveningStoreTest {
     assertEquals(0, store.commuteMinutes())
     assertEquals("0", db.evening().preference(PreferenceEntity.uidFor(Work.COMMUTE_KEY))!!.value)
 
-    assertEquals(Work.DEFAULT_RATE_CENTS, store.hourlyRateCents())
+    // No made-up rate: none until it's set, so the box starts empty.
+    assertNull(store.hourlyRateCents())
+    assertEquals("", Work.rateText(store.hourlyRateCents()))
     assertEquals(Work.RATE_HINT, store.setHourlyRate(0).text)
     store.setHourlyRate(1_550)
     assertEquals("15.5", store.preference(Work.HOURLY_RATE_KEY))
     assertEquals(1_550L, store.hourlyRateCents())
+    assertEquals("15.50", Work.rateText(store.hourlyRateCents()))
   }
 
   @Test
