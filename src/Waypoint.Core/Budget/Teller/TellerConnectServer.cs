@@ -136,27 +136,36 @@ public sealed class TellerConnectServer : IAsyncDisposable
     {
         using (client)
         {
-            try
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                var stream = client.GetStream();
-                var request = await ReadRequestAsync(stream, timeout.Token).ConfigureAwait(false);
-                var response = request is null ? TellerConnectHandler.BadRequest : _handler.Handle(request);
-                await WriteAsync(stream, response, CancellationToken.None).ConfigureAwait(false);
-                if (response.Ends is { } end)
-                {
-                    Finish(end);
-                }
-            }
-            catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
-            {
-                // A browser that went away mid-request. The page can simply try again.
-            }
+            await ServeAsync(client.GetStream()).ConfigureAwait(false);
         }
     }
 
-    private static async Task<TellerRequest?> ReadRequestAsync(NetworkStream stream, CancellationToken cancellationToken)
+    /// <summary>One request on one connection, and its answer.</summary>
+    internal async Task ServeAsync(Stream stream)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            var request = await ReadRequestAsync(stream, timeout.Token).ConfigureAwait(false);
+            var response = request is null ? TellerConnectHandler.BadRequest : _handler.Handle(request);
+
+            // Kept before the answer goes out, since the handler has already used the token up: a browser that's gone
+            // by then can't lose the enrollment.
+            if (response.Ends is { } end)
+            {
+                Finish(end);
+            }
+
+            await WriteAsync(stream, response, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
+        {
+            // A browser that went away mid-request. The page can simply try again.
+        }
+    }
+
+    private static async Task<TellerRequest?> ReadRequestAsync(Stream stream, CancellationToken cancellationToken)
     {
         var buffer = new byte[MaxHeadBytes + MaxBodyBytes];
         var read = 0;
@@ -221,7 +230,7 @@ public sealed class TellerConnectServer : IAsyncDisposable
             Encoding.UTF8.GetString(buffer, bodyStart, length));
     }
 
-    private static async Task WriteAsync(NetworkStream stream, TellerResponse response, CancellationToken cancellationToken)
+    private static async Task WriteAsync(Stream stream, TellerResponse response, CancellationToken cancellationToken)
     {
         var body = Encoding.UTF8.GetBytes(response.Body);
         var head = new StringBuilder()
@@ -432,8 +441,11 @@ public sealed class TellerConnectHandler(int port, string token, string applicat
                   products: ["transactions", "balance"],
                   selectAccount: "disabled",
                   onSuccess: function (enrollment) {
-                    say("Linked", "Waypoint has it. You can close this tab and go back to Waypoint.");
-                    send("done", JSON.stringify(enrollment)).catch(function () {
+                    say("Linking", "Handing it to Waypoint. Keep this tab open for a moment.");
+                    send("done", JSON.stringify(enrollment)).then(function (response) {
+                      if (!response || !response.ok) throw new Error("not taken");
+                      say("Linked", "Waypoint has it. You can close this tab and go back to Waypoint.");
+                    }).catch(function () {
                       say("Waypoint didn't get it", "Go back to Waypoint and choose the link button again.");
                     });
                   },

@@ -154,7 +154,10 @@ public sealed partial class DiscordBridge
         else if (card.HasButtons)
         {
             buttons.Add((ButtonRole.Main, "Done", DoneButton));
-            buttons.Add((ButtonRole.NotNow, CardLabels.NotNow, SnoozeButton));
+            if (card.NotNow)
+            {
+                buttons.Add((ButtonRole.NotNow, CardLabels.NotNow, SnoozeButton));
+            }
         }
 
         if (card.HasStart && !card.Transition)

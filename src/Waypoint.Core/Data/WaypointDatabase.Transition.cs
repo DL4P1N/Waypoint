@@ -24,6 +24,13 @@ public sealed partial class WaypointDatabase
         transaction.Commit();
     }
 
+    /// <summary>
+    /// Not now on a plain card: back once, ten minutes from now, as the follow-up, which offers no Not now. One the
+    /// user set to keep reminding comes back at its own rhythm.
+    /// </summary>
+    public void NotNowReminder(DueReminder reminder, DateTime now) =>
+        SnoozeReminder(reminder, now.AddMinutes(TransitionAssist.NotNowMinutes(reminder)), followUp: reminder.RepeatMinutes is null);
+
     /// <summary>When the latest spot was saved, so the offer to save one isn't made twice.</summary>
     public DateTime? GetLastSpotSaved() => GetHandoffs("1 = 1 ORDER BY id DESC LIMIT 1").FirstOrDefault()?.CreatedAt;
 

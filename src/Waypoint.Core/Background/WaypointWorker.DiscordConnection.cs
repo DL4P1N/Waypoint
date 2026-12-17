@@ -120,7 +120,7 @@ public sealed partial class WaypointWorker
             Captured = message => _host.Post(() => OnDiscordMessage(message)),
             AlertActed = action =>
             {
-                var reply = _database.ApplyAlertAction(action, _clock(), DefaultSnoozeMinutes);
+                var reply = _database.ApplyAlertAction(action, _clock(), TransitionAssist.FollowUpMinutes);
                 _host.Changed();
                 return reply;
             },

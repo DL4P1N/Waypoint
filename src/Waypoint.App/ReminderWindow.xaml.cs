@@ -90,7 +90,10 @@ public partial class ReminderWindow : Window, ICornerCard
         {
             Primary.ToolTip = Activation.DoneThisTime;
         }
-        Snooze.ToolTip = $"Back in {MinutesText(snoozeMinutes)}";
+        // Not now on a plain reminder comes back once, so the card it brings back has none. One set to keep reminding
+        // comes back at its own rhythm, every time.
+        Snooze.ToolTip = reminder.RepeatMinutes is null ? $"Back once, in {MinutesText(snoozeMinutes)}" : $"Back in {MinutesText(snoozeMinutes)}";
+        Snooze.Visibility = TransitionAssist.OffersNotNow(reminder) ? Visibility.Visible : Visibility.Collapsed;
         Skip.Visibility = skip is null ? Visibility.Collapsed : Visibility.Visible;
         Start.Visibility = start is null ? Visibility.Collapsed : Visibility.Visible;
 

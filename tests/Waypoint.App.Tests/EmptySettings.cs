@@ -30,7 +30,7 @@ internal sealed class EmptySettings : ISettingsData
 
     public int GetCommuteMinutes() => 0;
 
-    public decimal GetHourlyRate() => Rate;
+    public decimal? GetHourlyRate() => Rate;
 
     public BedtimeSettings GetBedtime() => new();
 

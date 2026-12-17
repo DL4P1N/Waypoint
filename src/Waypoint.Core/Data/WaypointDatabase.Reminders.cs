@@ -74,7 +74,8 @@ public sealed partial class WaypointDatabase
             .ToList();
     }
 
-    public void SnoozeReminder(DueReminder reminder, DateTime until)
+    /// <param name="followUp">Marks it as the one follow-up, so the card it brings back has no Not now.</param>
+    public void SnoozeReminder(DueReminder reminder, DateTime until, bool followUp = false)
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
@@ -84,8 +85,9 @@ public sealed partial class WaypointDatabase
         // A card a phone's ring showed for a reminder the phone had already settled has no row of its own here, so
         // Not now makes one, which syncs back and rings again at that time.
         command.CommandText = reminder.Id == 0 && reminder.Item.Source == ItemSource.Capture
-            ? "INSERT INTO reminders (item_id, remind_at, message, follow_up) VALUES ($item, $until, NULL, 0)"
-            : $"UPDATE {ReminderTable(reminder.Item)} SET remind_at = $until WHERE id = $id";
+            ? "INSERT INTO reminders (item_id, remind_at, message, follow_up) VALUES ($item, $until, NULL, $followUp)"
+            : $"UPDATE {ReminderTable(reminder.Item)} SET remind_at = $until{(followUp ? ", follow_up = 1" : "")} WHERE id = $id";
+        command.Parameters.AddWithValue("$followUp", followUp ? 1 : 0);
         command.Parameters.AddWithValue("$until", FormatReminder(until));
         command.Parameters.AddWithValue("$id", reminder.Id);
         command.Parameters.AddWithValue("$item", reminder.Item.Id);

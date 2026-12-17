@@ -60,6 +60,9 @@ public sealed record DiscordCard(string Title, string? Description, IReadOnlyLis
     /// <summary>A dose's card: Took it, then Not now (when <see cref="MoreTime"/> allows it), then Skip.</summary>
     public bool Dose { get; init; }
 
+    /// <summary>A plain reminder's Not now. The card it brought back has none, so it never turns into a chain.</summary>
+    public bool NotNow { get; init; } = true;
+
     /// <summary>More rows of buttons under the first, such as Back and Next on a long view. Discord allows five rows in all, a menu counting as one.</summary>
     public IReadOnlyList<IReadOnlyList<CardAction>> MoreRows { get; init; } = [];
 
@@ -181,6 +184,7 @@ public static partial class DiscordText
             Transition = !dose && canStart && TransitionAssist.Applies(reminder),
             MoreTime = dose ? !reminder.IsFollowUp : canStart && TransitionAssist.OffersMoreTime(reminder),
             Dose = dose,
+            NotNow = TransitionAssist.OffersNotNow(reminder),
         };
     }
 

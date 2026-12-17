@@ -74,7 +74,8 @@ public partial class BudgetView : UserControl
     private readonly RefreshGate _gate = new();
     private IBudgetData _database = null!;
     private Action _import = null!;
-    private DateOnly _month = FirstOfMonth(DateOnly.FromDateTime(DateTime.Now));
+    private DateOnly _pickedMonth;
+    private bool _onThisMonth = true;
     private BudgetPage _shown = BudgetPage.Empty;
     private bool _menuOpen;
 
@@ -119,7 +120,7 @@ public partial class BudgetView : UserControl
     /// <summary>For Find anywhere: Purchases in the purchase's month, searched for its merchant so it's in view.</summary>
     public void RevealPurchase(SpendingRow row)
     {
-        _month = FirstOfMonth(row.Date);
+        Month = FirstOfMonth(row.Date);
         Column.Select(PurchasesKey);
         Column.SetSearch(MerchantName.Clean(row.Title));
         ShowSoon();
@@ -142,12 +143,29 @@ public partial class BudgetView : UserControl
     /// <summary>Opens Purchases on this month, for a reply's link to a purchase it added.</summary>
     public void ShowPurchases()
     {
-        _month = FirstOfMonth(Today);
+        Month = FirstOfMonth(Today);
         Column.Select(PurchasesKey);
         ShowSoon();
     }
 
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+    /// <summary>The time now. Only tests set it.</summary>
+    internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
+
+    private DateOnly Today => DateOnly.FromDateTime(Now());
+
+    /// <summary>
+    /// The month shown. Left on this month, it moves on with the clock, so a window open for days never sits on an old
+    /// month. One picked by hand stays put.
+    /// </summary>
+    private DateOnly Month
+    {
+        get => _onThisMonth ? FirstOfMonth(Today) : _pickedMonth;
+        set
+        {
+            _pickedMonth = value;
+            _onThisMonth = value == FirstOfMonth(Today);
+        }
+    }
 
     private static DateOnly FirstOfMonth(DateOnly day) => new(day.Year, day.Month, 1);
 
@@ -167,14 +185,14 @@ public partial class BudgetView : UserControl
         }
 
         var today = Today;
-        var page = _database.GetPage(_month, today);
+        var page = _database.GetPage(Month, today);
         _shown = page;
         ShowEntries(page.WaitList.Count, force);
 
         var search = Column.SearchText.Trim();
 
         // Everything the page shows is in what was read, so it alone says whether anything changed.
-        var signature = string.Join('|', JsonSerializer.Serialize(page, RemoteJson.Options), _month.ToString("O", CultureInfo.InvariantCulture), search, today.ToString("O", CultureInfo.InvariantCulture));
+        var signature = string.Join('|', JsonSerializer.Serialize(page, RemoteJson.Options), Month.ToString("O", CultureInfo.InvariantCulture), search, today.ToString("O", CultureInfo.InvariantCulture));
         var busy = !force && (_menuOpen || Scroll.IsKeyboardFocusWithin);
         if (!_gate.ShouldRebuild(signature, busy))
         {
@@ -237,8 +255,8 @@ public partial class BudgetView : UserControl
 
         // One switcher, shown only where the month changes what's on the page.
         MonthSwitcher.Visibility = Shown(page is BalancesKey or PurchasesKey or SummaryKey);
-        MonthLabel.Text = _month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
-        NextMonth.Visibility = _month < FirstOfMonth(Today) ? Visibility.Visible : Visibility.Hidden;
+        MonthLabel.Text = Month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+        NextMonth.Visibility = Month < FirstOfMonth(Today) ? Visibility.Visible : Visibility.Hidden;
     }
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
@@ -310,8 +328,8 @@ public partial class BudgetView : UserControl
     /// <summary>Past months show card balances on the month's last day, since only those are kept by month.</summary>
     private void ShowBalances(DateOnly today, IReadOnlyList<ReportSection> report, IReadOnlyList<ReportRow> cardsAtMonthEnd)
     {
-        var isCurrentMonth = _month >= FirstOfMonth(today);
-        var monthEnd = isCurrentMonth ? today : _month.AddMonths(1).AddDays(-1);
+        var isCurrentMonth = Month >= FirstOfMonth(today);
+        var monthEnd = isCurrentMonth ? today : Month.AddMonths(1).AddDays(-1);
         var cards = cardsAtMonthEnd.Select(card => new Row(card)).ToList();
         var title = monthEnd.ToString("MMM d", CultureInfo.InvariantCulture);
         MonthCards.ItemsSource = isCurrentMonth || cards.Count == 0 ? null : new[] { new SectionRow($"Cards on {title}", cards) };
@@ -332,7 +350,7 @@ public partial class BudgetView : UserControl
     /// </summary>
     private void ShowTrend(IReadOnlyList<NetWorthSnapshot> snapshots, ReportSection months, DateOnly today)
     {
-        var isCurrentMonth = _month >= FirstOfMonth(today);
+        var isCurrentMonth = Month >= FirstOfMonth(today);
         var line = NetWorthTrend.Line(snapshots);
         var points = new PointCollection();
         var flat = line.Count > 0 && line.Min() == line.Max();
@@ -357,7 +375,7 @@ public partial class BudgetView : UserControl
 
     /// <summary>The credit score log, only as typed, under the current month's balances.</summary>
     private void ShowScores(ReportSection scores, DateOnly today) =>
-        CreditScores.ItemsSource = _month >= FirstOfMonth(today) && scores.Rows.Count > 0
+        CreditScores.ItemsSource = Month >= FirstOfMonth(today) && scores.Rows.Count > 0
             ? new[] { new SectionRow(scores.Title, scores.Rows.Select(row => new Row(row)).ToList()) }
             : null;
 
@@ -448,15 +466,15 @@ public partial class BudgetView : UserControl
 
     private void OnPreviousMonth(object sender, RoutedEventArgs e)
     {
-        _month = _month.AddMonths(-1);
+        Month = Month.AddMonths(-1);
         ShowSoon();
     }
 
     private void OnNextMonth(object sender, RoutedEventArgs e)
     {
-        if (_month < FirstOfMonth(Today))
+        if (Month < FirstOfMonth(Today))
         {
-            _month = _month.AddMonths(1);
+            Month = Month.AddMonths(1);
             ShowSoon();
         }
     }

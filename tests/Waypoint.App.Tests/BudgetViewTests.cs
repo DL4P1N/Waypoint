@@ -429,4 +429,31 @@ public sealed class BudgetViewTests
         var row = UiTest.Prop<IEnumerable>(section, "Rows")!.Cast<object>().Single();
         Assert.Equal("720", UiTest.Prop<string>(row, "Value"));
     });
+
+    [Fact]
+    public void The_month_moves_on_with_the_clock_unless_another_month_was_picked() => Ui.Run(ui =>
+    {
+        var now = new DateTime(2026, 11, 30, 23, 0, 0);
+        var view = new BudgetView { Now = () => now };
+        ui.Host(view);
+        view.Connect(new LocalBudgetData(ui.Database), () => { });
+        ui.Pump();
+        var month = UiTest.Named<TextBlock>(view, "MonthLabel");
+        Assert.Equal("November 2026", month.Text);
+
+        // Left open overnight on this month, it's on the new one in the morning.
+        now = new DateTime(2026, 12, 1, 8, 0, 0);
+        view.Refresh();
+        ui.Pump();
+        Assert.Equal("December 2026", month.Text);
+
+        // A month picked by hand stays put.
+        UiTest.Call(view, "OnPreviousMonth", view, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Equal("November 2026", month.Text);
+        now = new DateTime(2027, 1, 2, 8, 0, 0);
+        view.Refresh();
+        ui.Pump();
+        Assert.Equal("November 2026", month.Text);
+    });
 }

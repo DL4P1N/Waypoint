@@ -19,7 +19,7 @@ Each category is weekly or monthly; new ones are monthly. A weekly budget is the
 
 ## Pay and "can I afford this?"
 
-Say how you're paid ("I get paid on the 1st and 15th, about $850") and Budget shows what's expected, what's due before payday, and how low checking gets. If you're paid hourly, enter your hourly pay under Work hours in Settings and paychecks are estimated from your shifts.
+Say how you're paid ("I get paid on the 1st and 15th, about $850") and Budget shows what's expected, what's due before payday, and how low checking gets. If you're paid hourly, enter your hourly pay under Work hours in Settings and paychecks are estimated from your shifts. Until you do, each paycheck is the amount you gave.
 
 Ask **"can I spend $65?"** to see what a purchase does to checking before the next paycheck, and whether checking stays above the **checking minimum** ($150).
 

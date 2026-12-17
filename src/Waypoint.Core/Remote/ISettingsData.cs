@@ -30,7 +30,8 @@ public interface ISettingsData
 
     int GetCommuteMinutes();
 
-    decimal GetHourlyRate();
+    /// <summary>Null until the user sets one, so nothing is estimated from a made-up rate.</summary>
+    decimal? GetHourlyRate();
 
     /// <summary>The bedtime in use: settings.json with the page's choices laid over it.</summary>
     BedtimeSettings GetBedtime();
@@ -131,7 +132,7 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
 
     public int GetCommuteMinutes() => database.GetCommuteMinutes();
 
-    public decimal GetHourlyRate() => database.GetHourlyRate();
+    public decimal? GetHourlyRate() => database.GetHourlyRate();
 
     public BedtimeSettings GetBedtime() => worker.BedtimeSchedule.Settings;
 

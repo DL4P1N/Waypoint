@@ -31,6 +31,18 @@ public static class TransitionAssist
 
     public static DateTime FollowUpAt(DateTime now) => now.AddMinutes(FollowUpMinutes);
 
+    /// <summary>
+    /// Not now on a plain reminder brings it back once, ten minutes later, like the extra minutes here. One the user
+    /// set to keep reminding comes back at its own rhythm instead.
+    /// </summary>
+    public static int NotNowMinutes(DueReminder reminder) => reminder.RepeatMinutes ?? FollowUpMinutes;
+
+    /// <summary>
+    /// The card Not now brought back offers no Not now, so it never turns into a chain. One set to keep reminding
+    /// always does, since coming back is what it's for.
+    /// </summary>
+    public static bool OffersNotNow(DueReminder reminder) => reminder.RepeatMinutes is not null || !reminder.IsFollowUp;
+
     /// <summary>A spot older than this is from another time, so starting again doesn't open on it.</summary>
     public static readonly TimeSpan SpotLifetime = TimeSpan.FromDays(30);
 

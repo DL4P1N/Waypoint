@@ -177,4 +177,39 @@ public sealed class TellerConnectTests
             Assert.Equal(TellerConnectEnd.Stopped, (await server.Result).End);
         }));
     }
+
+    [Fact]
+    public async Task The_enrollment_is_kept_even_when_the_answer_cannot_be_sent()
+    {
+        await using var server = TellerConnectServer.Start("app_madeup42", null);
+        var post = $"POST /done/{server.Address.AbsolutePath.Split('/')[^1]} HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(Enrollment)}\r\n\r\n{Enrollment}";
+
+        // The browser went away before the answer could be written.
+        await server.ServeAsync(new GoneBeforeTheAnswer(Encoding.UTF8.GetBytes(post)));
+
+        var result = await server.Result.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(TellerConnectEnd.Linked, result.End);
+        Assert.Equal("enr_9", result.Enrollment!.EnrollmentId);
+    }
+
+    [Fact]
+    public void The_page_says_waypoint_has_it_only_once_the_enrollment_was_taken()
+    {
+        var page = Handler().Handle(Get("/connect/abc123token")).Body;
+
+        var sent = page.IndexOf("send(\"done\"", StringComparison.Ordinal);
+        var told = page.IndexOf("Waypoint has it", StringComparison.Ordinal);
+        Assert.True(sent >= 0 && told > sent, "\"Waypoint has it\" should only come after the enrollment is sent");
+        Assert.Contains("response.ok", page[sent..told]);
+    }
+
+    /// <summary>Reads out one request, then fails every write, the way a closed browser tab does.</summary>
+    private sealed class GoneBeforeTheAnswer(byte[] request) : MemoryStream(request)
+    {
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("The browser went away.");
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("The browser went away.");
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => throw new IOException("The browser went away.");
+    }
 }

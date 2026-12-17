@@ -182,4 +182,22 @@ public sealed class ReminderWindowTests
         content.Arrange(new Rect(0, 0, card.Width - 2, content.DesiredSize.Height));
         return UiTest.Named<WrapPanel>(card, "Buttons").Children.OfType<Button>().Where(button => button.Visibility == Visibility.Visible).ToList();
     }
+
+    [Fact]
+    public void Not_now_on_a_plain_card_comes_back_once_so_the_card_it_brings_back_has_none() => Ui.Run(ui =>
+    {
+        var call = ui.Database.AddByHand(new HandAddedItem(ItemKind.Reminder, "Call the dentist", DateOnly.FromDateTime(DateTime.Now)), DateTime.Now).Item!;
+
+        var first = new ReminderWindow(new DueReminder(1, call, null, null), "Done", TransitionAssist.FollowUpMinutes, () => { }, () => { });
+        Assert.Equal(["Done", "Not now"], VisibleButtons(first).Select(button => (string)button.Content));
+        Assert.Equal("Back once, in 10 minutes", UiTest.Named<Button>(first, "Snooze").ToolTip);
+
+        var back = new ReminderWindow(new DueReminder(1, call, null, null, IsFollowUp: true), "Done", TransitionAssist.FollowUpMinutes, () => { }, () => { });
+        Assert.Equal(["Done"], VisibleButtons(back).Select(button => (string)button.Content));
+
+        // One set to keep reminding keeps its own rhythm, so it still has Not now.
+        var repeating = new ReminderWindow(new DueReminder(1, call, null, 30, IsFollowUp: true), "Done", 30, () => { }, () => { });
+        Assert.Equal(["Done", "Not now"], VisibleButtons(repeating).Select(button => (string)button.Content));
+        Assert.Equal("Back in 30 minutes", UiTest.Named<Button>(repeating, "Snooze").ToolTip);
+    });
 }
