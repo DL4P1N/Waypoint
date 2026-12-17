@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.composeapp.lists
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import io.github.dl4p1n.waypoint.composeapp.ui.Motion
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -38,6 +41,13 @@ internal class DragOrder<K>(private val onDrop: (List<K>) -> Unit, private val c
   var offset by mutableFloatStateOf(0f)
     private set
 
+  /** The row just let go of, easing from where the finger left it into its place. */
+  var settling by mutableStateOf<K?>(null)
+    internal set
+
+  /** How far [settling] still is from its place. */
+  internal val settle = Animatable(0f)
+
   private val heights = mutableMapOf<K, Int>()
 
   /** The order the data last gave. */
@@ -61,6 +71,7 @@ internal class DragOrder<K>(private val onDrop: (List<K>) -> Unit, private val c
   }
 
   internal fun start(key: K) {
+    settling = null
     keys = dropped ?: latest
     dragging = key
     offset = 0f
@@ -114,23 +125,45 @@ internal class DragOrder<K>(private val onDrop: (List<K>) -> Unit, private val c
       dropped = keys
       onDrop(keys)
     }
+    settling = dragging
+    settleFrom = offset
     dragging = null
     offset = 0f
   }
+
+  /** Where [settling] was let go, from its place. */
+  internal var settleFrom = 0f
+    private set
+
+  /** The row's own nudge: under the finger while it's held, easing back into place once it's let go. */
+  internal fun shift(key: K): Float =
+    when (key) {
+      dragging -> offset
+      settling -> settle.value
+      else -> 0f
+    }
 }
 
 @Composable
 internal fun <K> rememberDragOrder(onDrop: (List<K>) -> Unit, canSwap: (K, K) -> Boolean = { _, _ -> true }): DragOrder<K> {
   val drop by rememberUpdatedState(onDrop)
   val swap by rememberUpdatedState(canSwap)
-  return remember { DragOrder<K>({ drop(it) }, { a, b -> swap(a, b) }) }
+  val order = remember { DragOrder<K>({ drop(it) }, { a, b -> swap(a, b) }) }
+  // A row let go of eases into its place rather than jumping there.
+  LaunchedEffect(order.settling) {
+    if (order.settling == null) return@LaunchedEffect
+    order.settle.snapTo(order.settleFrom)
+    order.settle.animateTo(0f, Motion.calm(Motion.ROW))
+    order.settling = null
+  }
+  return order
 }
 
 /** Makes a row one that can be held and dragged in [order]. */
 internal fun <K> Modifier.dragToReorder(order: DragOrder<K>, key: K, haptics: (() -> Unit)? = null): Modifier =
   this.onSizeChanged { order.measured(key, it.height) }
-    .zIndex(if (order.dragging == key) 1f else 0f)
-    .graphicsLayer { translationY = if (order.dragging == key) order.offset else 0f }
+    .zIndex(if (order.dragging == key || order.settling == key) 1f else 0f)
+    .graphicsLayer { translationY = order.shift(key) }
     .semantics {
       customActions =
         buildList {

@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp.settings
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Changing
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -138,26 +140,29 @@ internal fun BackupSection(state: BackupState, backups: PhoneBackups) {
       OutlinedButton(BackupWords.RESTORE, state::pickBackup, enabled = !state.busy)
     }
     Note(BackupWords.ABOUT_IPHONE)
-    state.status?.let { StatusWords(it) }
+    Appearing(state.status) { StatusWords(it) }
   }
   Column(Modifier.padding(top = 12.dp)) {
     CheckRow(BackupWords.DAILY, daily, onCheckedChange = backups::setDaily, last = true)
   }
   Note(BackupWords.DAILY_NOTE, Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp))
   GroupHeading(BackupWords.COPIES_HEADING)
-  if (copies.isEmpty()) {
-    Note(BackupWords.NO_COPIES, Modifier.padding(start = PageMargins.Start, end = PageMargins.End))
-  } else {
-    Panel(
-      rows =
-        copies.map { copy ->
-          @Composable {
-            PanelLine(BackupNames.label(copy)) {
-              LinkButton(BackupWords.RESTORE_CONFIRM, { if (!state.busy) state.restoreCopy(copy) }, description = "${BackupWords.RESTORE_CONFIRM} ${BackupNames.label(copy)}")
+  Changing(copies.isEmpty()) { empty ->
+    if (empty) {
+      Note(BackupWords.NO_COPIES, Modifier.padding(start = PageMargins.Start, end = PageMargins.End))
+    } else {
+      Panel(
+        rows =
+          copies.map { copy ->
+            @Composable {
+              PanelLine(BackupNames.label(copy)) {
+                LinkButton(BackupWords.RESTORE_CONFIRM, { if (!state.busy) state.restoreCopy(copy) }, description = "${BackupWords.RESTORE_CONFIRM} ${BackupNames.label(copy)}")
+              }
             }
-          }
-        }
-    )
+          },
+        keys = copies,
+      )
+    }
   }
 }
 

@@ -1,5 +1,10 @@
 package io.github.dl4p1n.waypoint.composeapp.notes
 
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.key
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
+import io.github.dl4p1n.waypoint.composeapp.ui.BottomSheet
+import io.github.dl4p1n.waypoint.composeapp.ui.CenterDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,49 +62,44 @@ import io.github.dl4p1n.waypoint.notes.NotesInFolder
 import io.github.dl4p1n.waypoint.notes.PlaceChoice
 
 /*
- * The Notes pages' menus and forms, drawn as To do's sheets are: a menu slides up from the bottom, and a form sits
- * in the middle over the scrim, square and flat, as the Android app's dialogs (NotesDialogs.kt there).
+ * The Notes pages' menus and forms, drawn as To do's sheets are: a menu's lines go in a sheet sliding up from the
+ * bottom (BottomSheet), and a form's parts in a dialog fading up in the middle over the scrim (CenterDialog), square
+ * and flat, as the Android app's dialogs (NotesDialogs.kt there).
  */
-
-/** Keeps a tap on a sheet from reaching the scrim behind it, which closes the sheet. */
-@Composable
-internal fun Modifier.swallowTaps(): Modifier = blockTaps()
 
 /** One line of a menu: its words and what it does. */
 internal class MenuChoice(val text: String, val onClick: () -> Unit)
 
-/** A menu at the bottom of the screen, with a heading in secondary words and Cancel at the end. */
+/**
+ * A menu while [value] isn't null, sliding up from the bottom: [heading] in secondary words, its [choices], and
+ * Cancel at the end.
+ */
 @Composable
-internal fun MenuSheet(heading: String, choices: List<MenuChoice>, onClose: () -> Unit) {
-  val colors = WaypointTheme.colors
-  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.BottomCenter) {
-    Column(Modifier.fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(vertical = 8.dp)) {
-      Words(heading, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp).semantics { heading() }, color = colors.secondaryText)
-      choices.forEach { MenuLine(it.text, it.onClick) }
-      MenuLine("Cancel", onClose)
-      Spacer(Modifier.height(8.dp))
-    }
+internal fun <T : Any> BoxScope.MenuSheet(value: T?, heading: (T) -> String, choices: (T) -> List<MenuChoice>, onClose: () -> Unit) {
+  BottomSheet(value, onClose, heading = heading) { shown ->
+    choices(shown).forEach { MenuLine(it.text, it.onClick) }
+    MenuLine("Cancel", onClose)
+    Spacer(Modifier.height(8.dp))
   }
 }
 
-/** A form in the middle of the screen over the scrim: a heading, then its parts. */
+/** A form while [value] isn't null, fading up in the middle over the scrim; [form] lays out its parts. */
 @Composable
-private fun FormSheet(heading: String, onClose: () -> Unit, content: @Composable () -> Unit) {
-  val colors = WaypointTheme.colors
-  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.Center) {
-    Column(
-      Modifier.padding(horizontal = 24.dp).fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(20.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      Words(heading, WaypointTheme.type.headline, Modifier.semantics { heading() })
-      content()
-    }
-  }
+internal fun <T : Any> BoxScope.FormSheet(value: T?, onClose: () -> Unit, form: @Composable (T) -> Unit) {
+  // Each form keeps its own boxes: another form in its place starts afresh.
+  CenterDialog(value, onClose) { shown -> key(shown) { form(shown) } }
+}
+
+/** A form's heading, then its parts, inside a [FormSheet]. */
+@Composable
+private fun FormParts(heading: String, content: @Composable () -> Unit) {
+  Words(heading, WaypointTheme.type.headline, Modifier.semantics { heading() })
+  content()
 }
 
 /**
- * The PC's small naming form (RenameWindow): a heading, one box, and the main button. A problem shows under the box,
- * read out, and the form stays open so it can be fixed.
+ * The PC's small naming form (RenameWindow), inside a [FormSheet]: a heading, one box, and the main button. A
+ * problem shows under the box, read out, and the form stays open so it can be fixed.
  */
 @Composable
 internal fun NameSheet(
@@ -120,7 +120,7 @@ internal fun NameSheet(
   val focus = remember { FocusRequester() }
   LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
   val submit = { if (field.text.isBlank() && emptyProblem != null) shown = emptyProblem else onConfirm(field.text.trim()) }
-  FormSheet(heading, onClose) {
+  FormParts(heading) {
     Input(
       field,
       {
@@ -134,7 +134,7 @@ internal fun NameSheet(
       problem = shown != null,
       onAction = { submit() },
     )
-    shown?.let { Words(it, WaypointTheme.type.bodyMedium, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.secondaryText) }
+    Appearing(shown) { Words(it, WaypointTheme.type.bodyMedium, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.secondaryText) }
     extra?.invoke()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
       FlatButton("Cancel", onClose)
@@ -146,7 +146,7 @@ internal fun NameSheet(
 /** A choice of places, such as the folders a note can move to, each indented under the folder it's in. */
 @Composable
 internal fun PlacePicker(heading: String, places: List<PlaceChoice>, onPick: (PlaceChoice) -> Unit, onClose: () -> Unit) {
-  FormSheet(heading, onClose) {
+  FormParts(heading) {
     LazyColumn(Modifier.heightIn(max = 360.dp)) {
       itemsIndexed(places) { _, place ->
         Box(
@@ -164,7 +164,7 @@ internal fun PlacePicker(heading: String, places: List<PlaceChoice>, onPick: (Pl
 /** The PC's DeleteFolderWindow: where a folder's notes go when it's deleted. Notes are never deleted with it. */
 @Composable
 internal fun DeleteFolderSheet(folder: String, notes: Int, parent: String?, onChoice: (NotesInFolder) -> Unit, onClose: () -> Unit) {
-  FormSheet("Delete folder", onClose) {
+  FormParts("Delete folder") {
     Words(NoteWords.deleteFolderQuestion(folder, notes), WaypointTheme.type.bodyLarge)
     Words(NoteWords.DELETE_FOLDER_NOTE, WaypointTheme.type.bodyMedium, color = WaypointTheme.colors.secondaryText)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

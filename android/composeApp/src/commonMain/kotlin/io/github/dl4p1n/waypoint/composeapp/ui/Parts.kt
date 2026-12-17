@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -162,13 +163,19 @@ fun BarNote(text: String) {
 /** A page's big Light title ("Up next"). */
 @Composable
 fun PageTitle(text: String, modifier: Modifier = Modifier) {
-  Words(text, WaypointTheme.type.pageTitle, modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 2.dp).semantics { heading() })
+  // A new title (another Budget section, a renamed list) crossfades in.
+  Changing(text, modifier.fillMaxWidth()) { shown ->
+    Words(shown, WaypointTheme.type.pageTitle, Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 2.dp).semantics { heading() })
+  }
 }
 
 /** The line under a page title ("3 left of 4"). */
 @Composable
 fun SubLine(text: String, modifier: Modifier = Modifier) {
-  Words(text, WaypointTheme.type.subLine, modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 4.dp), color = WaypointTheme.colors.secondaryText)
+  // "3 left of 4" turning into "2 left of 4" crossfades.
+  Changing(text, modifier.fillMaxWidth()) { shown ->
+    Words(shown, WaypointTheme.type.subLine, Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 4.dp), color = WaypointTheme.colors.secondaryText)
+  }
 }
 
 /** The heading over a group's panel ("Today", "Checked"): sentence case, secondary words, 22 dp above and 8 dp below. */
@@ -260,7 +267,8 @@ fun RowScope.TitleAndDetail(
   maxLines: Int = Int.MAX_VALUE,
 ) {
   Column(modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-    Words(title, titleStyle, color = titleColor, strike = strike, maxLines = maxLines)
+    // A row done turns quiet calmly.
+    Words(title, titleStyle, color = calmColor(titleColor), strike = strike, maxLines = maxLines)
     if (!detail.isNullOrEmpty()) Words(detail, WaypointTheme.type.bodyMedium, Modifier.padding(top = 2.dp), color = WaypointTheme.colors.secondaryText, maxLines = maxLines)
   }
 }
@@ -289,15 +297,16 @@ fun Figures(cells: List<Figure>, modifier: Modifier = Modifier) {
     horizontalArrangement = Arrangement.spacedBy(1.dp),
   ) {
     cells.forEach { cell ->
-      Column(
-        Modifier.weight(1f).fillMaxHeight().background(colors.surface).padding(horizontal = 12.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
-      ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-          // No line limit: with larger text a long figure wraps rather than being cut off.
-          Words(cell.number, WaypointTheme.type.figure)
-          cell.unit?.let { Words(it, WaypointTheme.type.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp), Modifier.padding(start = 3.dp, bottom = 3.dp), color = colors.secondaryText) }
+      // A figure that changes (one more done, the next thing at a time) crossfades to the new one.
+      Changing(cell, Modifier.weight(1f).fillMaxHeight().background(colors.surface).semantics(mergeDescendants = true) {}) { shown ->
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+          Row(verticalAlignment = Alignment.Bottom) {
+            // No line limit: with larger text a long figure wraps rather than being cut off.
+            Words(shown.number, WaypointTheme.type.figure)
+            shown.unit?.let { Words(it, WaypointTheme.type.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp), Modifier.padding(start = 3.dp, bottom = 3.dp), color = colors.secondaryText) }
+          }
+          Words(shown.label, WaypointTheme.type.labelMedium, Modifier.padding(top = 2.dp), color = colors.secondaryText)
         }
-        Words(cell.label, WaypointTheme.type.labelMedium, Modifier.padding(top = 2.dp), color = colors.secondaryText)
       }
     }
   }
@@ -371,7 +380,8 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
       .heightIn(min = 44.dp)
       .focusOutline()
       .background(colors.accent)
-      .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+      // A press darkens the fill a touch.
+      .clickable(interactionSource = null, indication = CalmPress(colors.onAccent.copy(alpha = 0.12f)), enabled = enabled, role = Role.Button, onClick = onClick)
       .padding(horizontal = 16.dp, vertical = 8.dp),
     contentAlignment = Alignment.Center,
   ) {
@@ -477,12 +487,15 @@ private fun keyboardActions(onAction: () -> Unit) =
 @Composable
 private fun InputFrame(focused: Boolean, problem: Boolean, hint: String?, inner: @Composable () -> Unit) {
   val colors = WaypointTheme.colors
-  val frame =
-    when {
-      problem -> Modifier.border(if (focused) 2.dp else 1.dp, colors.urgent)
-      focused -> Modifier.border(2.dp, colors.focus)
-      else -> Modifier.border(1.dp, colors.inputBorder)
-    }
+  val edge =
+    calmColor(
+      when {
+        problem -> colors.urgent
+        focused -> colors.focus
+        else -> colors.inputBorder
+      }
+    )
+  val frame = Modifier.border(if (focused) 2.dp else 1.dp, edge)
   Box(
     Modifier.fillMaxWidth().heightIn(min = 44.dp).background(colors.surface).then(frame).padding(horizontal = 12.dp, vertical = 10.dp),
     contentAlignment = Alignment.CenterStart,
@@ -557,16 +570,20 @@ fun CaptureBar(
 @Composable
 fun DoneBox(done: Boolean, modifier: Modifier = Modifier, size: Dp = 20.dp, frame: Color = WaypointTheme.colors.boxFrame) {
   val colors = WaypointTheme.colors
+  // The X fades and grows in as the box is ticked, and fades back out.
+  val ticked by animateFloatAsState(if (done) 1f else 0f, Motion.calm(Motion.SHORT), label = "done")
   Canvas(modifier.size(size)) {
     val line = 1.5.dp.toPx()
     val half = line / 2
     drawRect(color = frame, topLeft = Offset(half, half), size = Size(this.size.width - line, this.size.height - line), style = Stroke(line))
-    if (done) {
-      val inset = this.size.width * 0.3f
-      val far = this.size.width - inset
+    if (ticked > 0f) {
+      val grow = 0.6f + 0.4f * ticked
+      val middle = this.size.width / 2
+      val reach = (middle - this.size.width * 0.3f) * grow
       val stroke = 1.75.dp.toPx()
-      drawLine(colors.text, Offset(inset, inset), Offset(far, far), stroke, StrokeCap.Square)
-      drawLine(colors.text, Offset(far, inset), Offset(inset, far), stroke, StrokeCap.Square)
+      val ink = colors.text.copy(alpha = colors.text.alpha * ticked)
+      drawLine(ink, Offset(middle - reach, middle - reach), Offset(middle + reach, middle + reach), stroke, StrokeCap.Square)
+      drawLine(ink, Offset(middle + reach, middle - reach), Offset(middle - reach, middle + reach), stroke, StrokeCap.Square)
     }
   }
 }
@@ -575,11 +592,14 @@ fun DoneBox(done: Boolean, modifier: Modifier = Modifier, size: Dp = 20.dp, fram
 @Composable
 fun TickBox(checked: Boolean, modifier: Modifier = Modifier, size: Dp = 18.dp) {
   val colors = WaypointTheme.colors
+  // The fill and the tick fade in over the frame as it's checked, and back out.
+  val ticked by animateFloatAsState(if (checked) 1f else 0f, Motion.calm(Motion.SHORT), label = "tick")
   Canvas(modifier.size(size)) {
     val line = 1.5.dp.toPx()
     val half = line / 2
-    if (checked) {
-      drawRect(colors.accent)
+    if (ticked < 1f) drawRect(colors.boxFrame, topLeft = Offset(half, half), size = Size(this.size.width - line, this.size.height - line), style = Stroke(line))
+    if (ticked > 0f) {
+      drawRect(colors.accent.copy(alpha = colors.accent.alpha * ticked))
       val w = this.size.width
       val tick =
         Path().apply {
@@ -587,9 +607,7 @@ fun TickBox(checked: Boolean, modifier: Modifier = Modifier, size: Dp = 18.dp) {
           lineTo(w * 0.42f, w * 0.72f)
           lineTo(w * 0.78f, w * 0.30f)
         }
-      drawPath(tick, colors.onAccent, style = Stroke(1.75.dp.toPx(), cap = StrokeCap.Square))
-    } else {
-      drawRect(colors.boxFrame, topLeft = Offset(half, half), size = Size(this.size.width - line, this.size.height - line), style = Stroke(line))
+      drawPath(tick, colors.onAccent.copy(alpha = colors.onAccent.alpha * ticked), style = Stroke(1.75.dp.toPx(), cap = StrokeCap.Square))
     }
   }
 }

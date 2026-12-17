@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp.notes
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Reveal
+import io.github.dl4p1n.waypoint.composeapp.ui.calmColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -77,9 +79,11 @@ internal fun NoteToolbar(state: EditorState, onLink: () -> Unit, onStyle: () -> 
         Tool("•≡", "Bulleted list", format.list == ItemType.Bullet, format.editable) { state.command { toggleList(ItemType.Bullet) } }
         Tool("1.", "Numbered list", format.list == ItemType.Number, format.editable) { state.command { toggleList(ItemType.Number) } }
         Tool("☐", "Checklist", format.list == ItemType.Task, format.editable) { state.command { toggleList(ItemType.Task) } }
-        if (format.list != null) {
-          Tool("→", "Indent", null, true) { state.command { indent(1) } }
-          Tool("←", "Outdent", null, true) { state.command { indent(-1) } }
+        Reveal(format.list != null, sideways = true) {
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Tool("→", "Indent", null, true) { state.command { indent(1) } }
+            Tool("←", "Outdent", null, true) { state.command { indent(-1) } }
+          }
         }
         Tool("”", "Quote", format.quote, format.editable) { state.command { toggleQuote() } }
         Tool("Link", "Link", format.link, format.editable, wide = true, onClick = onLink)
@@ -115,7 +119,7 @@ private fun Tool(
     Modifier.height(44.dp)
       .widthIn(min = if (wide) 52.dp else 44.dp)
       .focusOutline()
-      .background(if (on == true) colors.surface else colors.background)
+      .background(calmColor(if (on == true) colors.surface else colors.background))
       .border(1.dp, colors.rule)
   val clickable =
     if (on != null) {
@@ -124,8 +128,10 @@ private fun Tool(
       base.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     }
   Box(clickable.semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
-    BasicText(glyph, Modifier.padding(horizontal = 8.dp), style = style.copy(color = if (enabled) colors.secondaryText.takeIf { on != true } ?: colors.text else colors.quiet))
-    if (on == true) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(width = 16.dp, height = 2.dp).background(colors.accent))
+    BasicText(glyph, Modifier.padding(horizontal = 8.dp), style = style.copy(color = calmColor(if (enabled) colors.secondaryText.takeIf { on != true } ?: colors.text else colors.quiet)))
+    // The accent line fades in under a style that's on.
+    val line = calmColor(if (on == true) colors.accent else colors.accent.copy(alpha = 0f))
+    if (on != null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(width = 16.dp, height = 2.dp).background(line))
   }
 }
 

@@ -183,19 +183,23 @@ private fun PickDayContent(asked: PickDayRequest, today: LocalDate, onPicked: (L
     }
     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       LinkButton("‹", { month = month.minus(1, DateTimeUnit.MONTH) }, description = DayPicking.PREVIOUS_MONTH)
-      Words(
-        DayPicking.monthLabel(month),
-        WaypointTheme.type.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-        Modifier.weight(1f).semantics { heading() },
-        align = TextAlign.Center,
-      )
+      Changing(month, Modifier.weight(1f)) { shown ->
+        Words(
+          DayPicking.monthLabel(shown),
+          WaypointTheme.type.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+          Modifier.fillMaxWidth().semantics { heading() },
+          align = TextAlign.Center,
+        )
+      }
       LinkButton("›", { month = month.plus(1, DateTimeUnit.MONTH) }, description = DayPicking.NEXT_MONTH)
     }
     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).clearAndSetSemantics {}) {
       DayPicking.DAY_NAMES.forEach { name -> Words(name, WaypointTheme.type.labelMedium, Modifier.weight(1f), color = colors.secondaryText, align = TextAlign.Center) }
     }
+    // Another month crossfades in.
+    Changing(month) { shownMonth ->
     Column(Modifier.selectableGroup()) {
-      DayPicking.monthGrid(month).chunked(7).forEach { week ->
+      DayPicking.monthGrid(shownMonth).chunked(7).forEach { week ->
         Row(Modifier.fillMaxWidth()) {
           week.forEach { day ->
             val picked = day == date
@@ -204,7 +208,7 @@ private fun PickDayContent(asked: PickDayRequest, today: LocalDate, onPicked: (L
                 .height(44.dp)
                 .focusOutline()
                 .selectable(picked, role = Role.RadioButton) { pick(day) }
-                .background(if (picked) colors.accent else Color.Transparent)
+                .background(calmColor(if (picked) colors.accent else colors.accent.copy(alpha = 0f)))
                 .then(if (day == today && !picked) Modifier.border(1.dp, colors.rule) else Modifier)
                 .semantics { contentDescription = DayPicking.dayName(day) + if (day == today) ", today" else "" },
               contentAlignment = Alignment.Center,
@@ -214,16 +218,19 @@ private fun PickDayContent(asked: PickDayRequest, today: LocalDate, onPicked: (L
                 WaypointTheme.type.bodyMedium.copy(fontWeight = if (picked) FontWeight.Bold else FontWeight.Normal),
                 Modifier.clearAndSetSemantics {},
                 color =
-                  when {
-                    picked -> colors.onAccent
-                    day.month != month.month -> colors.finished
-                    else -> colors.text
-                  },
+                  calmColor(
+                    when {
+                      picked -> colors.onAccent
+                      day.month != shownMonth.month -> colors.finished
+                      else -> colors.text
+                    }
+                  ),
               )
             }
           }
         }
       }
+    }
     }
     if (asked.asksForTime) {
       Field(
@@ -306,7 +313,7 @@ fun WeekdayPicker(selected: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit, 
           .heightIn(min = 44.dp)
           .focusOutline()
           .toggleable(picked, role = Role.Checkbox) { on -> onChange(if (on) selected + day else selected - day) }
-          .background(if (picked) colors.accent else Color.Transparent)
+          .background(calmColor(if (picked) colors.accent else colors.accent.copy(alpha = 0f)))
           .semantics { contentDescription = day.name.lowercase().replaceFirstChar { it.uppercase() } },
         contentAlignment = Alignment.Center,
       ) {
@@ -314,7 +321,7 @@ fun WeekdayPicker(selected: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit, 
           day.name.take(2).lowercase().replaceFirstChar { it.uppercase() },
           WaypointTheme.type.labelLarge.copy(fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal),
           Modifier.clearAndSetSemantics {},
-          color = if (picked) colors.onAccent else colors.text,
+          color = calmColor(if (picked) colors.onAccent else colors.text),
         )
       }
     }
@@ -341,8 +348,8 @@ private fun <T> CellGrid(options: List<T>, selected: T, onSelect: (T) -> Unit, l
               .height(44.dp)
               .focusOutline()
               .selectable(picked, role = Role.RadioButton) { onSelect(option) }
-              .background(if (picked) colors.accent else Color.Transparent)
-              .border(1.dp, if (picked) colors.accent else colors.rule)
+              .background(calmColor(if (picked) colors.accent else colors.accent.copy(alpha = 0f)))
+              .border(1.dp, calmColor(if (picked) colors.accent else colors.rule))
               .semantics { contentDescription = description(option) },
             contentAlignment = Alignment.Center,
           ) {
@@ -350,7 +357,7 @@ private fun <T> CellGrid(options: List<T>, selected: T, onSelect: (T) -> Unit, l
               label(option),
               WaypointTheme.type.bodyMedium.copy(fontSize = 15.sp, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal),
               Modifier.clearAndSetSemantics {},
-              color = if (picked) colors.onAccent else colors.text,
+              color = calmColor(if (picked) colors.onAccent else colors.text),
               maxLines = 1,
             )
           }

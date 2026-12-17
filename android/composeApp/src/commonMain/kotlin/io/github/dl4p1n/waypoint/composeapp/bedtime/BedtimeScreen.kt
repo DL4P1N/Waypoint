@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp.bedtime
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Changing
+import io.github.dl4p1n.waypoint.composeapp.ui.Loaded
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -127,16 +129,19 @@ fun BedtimeScreen(model: BedtimeModel, topBar: PageBar) {
     topBar(BedtimeWords.TITLE) {}
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
       PageTitle(BedtimeWords.TONIGHT)
-      val snapshot = state.snapshot
-      if (snapshot != null) {
-        Column(Modifier.animateContentSize(Motion.calm(Motion.MEDIUM))) {
-          SubLine(snapshot.tonightLine)
-          state.schoolNight?.let { night -> NightFigures(night, Modifier.padding(top = 14.dp)) }
-          TonightList(snapshot.tonight, state.schoolNight, model)
+      // Tonight and the settings fade in once they're read.
+      Loaded(state.snapshot != null) {
+        val snapshot = state.snapshot ?: return@Loaded
+        Column {
+          Column(Modifier.animateContentSize(Motion.calm(Motion.MEDIUM))) {
+            SubLine(snapshot.tonightLine)
+            Appearing(state.schoolNight) { night -> NightFigures(night, Modifier.padding(top = 14.dp)) }
+            TonightList(snapshot.tonight, state.schoolNight, model)
+          }
+          Note(BedtimeWords.GENTLE, Modifier.padding(top = 16.dp))
+          GroupHeading(BedtimeWords.SETTINGS)
+          BedtimeForm(snapshot.settings, snapshot.choices, save = model::save)
         }
-        Note(BedtimeWords.GENTLE, Modifier.padding(top = 16.dp))
-        GroupHeading(BedtimeWords.SETTINGS)
-        BedtimeForm(snapshot.settings, snapshot.choices, save = model::save)
       }
     }
     UndoBarHost(state.bar, onAction = {}, onClose = model::closeBar)
@@ -187,19 +192,23 @@ private fun TonightList(status: BedtimeStatus?, night: NightAhead?, model: Bedti
       shown.steps.forEachIndexed { index, step ->
         CheckRow(step.label, step.done, { model.markStep(step.label, it) }, last = index == shown.steps.lastIndex)
       }
-      if (night?.skipped == true) {
-        Note(BedtimeRoutine.SKIPPED, Modifier.padding(top = 12.dp))
-      } else {
-        Buttons {
-          OutlinedButton(BedtimeWords.NOT_NOW, model::notNow, small = true)
-          OutlinedButton(BedtimeWords.SKIP_TONIGHT, model::skipTonight, small = true)
+      Changing(night?.skipped == true) { skipped ->
+        if (skipped) {
+          Note(BedtimeRoutine.SKIPPED, Modifier.padding(top = 12.dp))
+        } else {
+          Buttons {
+            OutlinedButton(BedtimeWords.NOT_NOW, model::notNow, small = true)
+            OutlinedButton(BedtimeWords.SKIP_TONIGHT, model::skipTonight, small = true)
+          }
         }
       }
     }
   }
-  if (status == null && night != null && offerSkip) {
-    if (night.skipped) Note(BedtimeRoutine.SKIPPED, Modifier.padding(top = 12.dp))
-    else Buttons { OutlinedButton(BedtimeWords.SKIP_TONIGHT, model::skipTonight, small = true) }
+  Appearing(night?.takeIf { status == null && offerSkip }) { shown ->
+    Changing(shown.skipped) { skipped ->
+      if (skipped) Note(BedtimeRoutine.SKIPPED, Modifier.padding(top = 12.dp))
+      else Buttons { OutlinedButton(BedtimeWords.SKIP_TONIGHT, model::skipTonight, small = true) }
+    }
   }
 }
 

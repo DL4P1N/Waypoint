@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -45,8 +46,8 @@ import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.localNow
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointColors
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
-import io.github.dl4p1n.waypoint.composeapp.ui.blockTaps
-import io.github.dl4p1n.waypoint.composeapp.ui.scrimCloses
+import io.github.dl4p1n.waypoint.composeapp.ui.BottomSheet
+import io.github.dl4p1n.waypoint.composeapp.ui.CenterDialog
 import io.github.dl4p1n.waypoint.composeapp.ui.BarNote
 import io.github.dl4p1n.waypoint.composeapp.ui.CaptureBar
 import io.github.dl4p1n.waypoint.composeapp.ui.DoneBox
@@ -137,7 +138,7 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null)
       topBar(TodoWords.TO_DO) { if (state.topDate.isNotEmpty()) BarNote(state.topDate) }
       LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "title") { PageTitle(TodoWords.PAGE_TITLE) }
-        if (state.loaded) item(key = "figures") { Figures(figures(state, now), Modifier.padding(top = 14.dp)) }
+        if (state.loaded) item(key = "figures") { Figures(figures(state, now), calmItem().padding(top = 14.dp)) }
         if (state.isEmpty) item(key = "empty") { EmptyLine(TodoWords.EMPTY, calmItem().padding(top = 16.dp)) }
         state.groups.forEachIndexed { index, group ->
           val toggle: (@Composable RowScope.() -> Unit)? = if (index == 0) ({ HideDone(state, model::setHideDone) }) else null
@@ -150,55 +151,51 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null)
       CaptureBar(TodoWords.CAPTURE_HINT, onAdd = model::add, description = "Add to To do", multiLine = true)
     }
 
-    menuFor?.let { item ->
-      RowMenu(
-        item,
-        waits =
-          if (waiting != null) {
-            { close ->
-              WaitLines(
-                item,
-                waits[item.id],
-                waiting,
-                onCopy = { wait ->
-                  close()
-                  copy?.invoke(wait)
-                },
-                onStill = { wait ->
-                  close()
-                  stillFor = wait
-                },
-                onForm = {
-                  close()
-                  waitFormFor = item
-                },
-                onStopped = close,
-              )
-            }
-          } else {
-            null
-          },
-        onRename = {
-          menuFor = null
-          renaming = item
+    RowMenu(
+      menuFor,
+      waits =
+        if (waiting != null) {
+          { item, close ->
+            WaitLines(
+              item,
+              waits[item.id],
+              waiting,
+              onCopy = { wait ->
+                close()
+                copy?.invoke(wait)
+              },
+              onStill = { wait ->
+                close()
+                stillFor = wait
+              },
+              onForm = {
+                close()
+                waitFormFor = item
+              },
+              onStopped = close,
+            )
+          }
+        } else {
+          null
         },
-        onDelete = {
-          menuFor = null
-          model.delete(item)
-        },
-        onClose = { menuFor = null },
-      )
-    }
-    renaming?.let { item ->
-      RenameSheet(
-        item,
-        onSave = {
-          model.rename(item, it)
-          renaming = null
-        },
-        onClose = { renaming = null },
-      )
-    }
+      onRename = { item ->
+        menuFor = null
+        renaming = item
+      },
+      onDelete = { item ->
+        menuFor = null
+        model.delete(item)
+      },
+      onClose = { menuFor = null },
+    )
+    RenameSheet(
+      renaming,
+      onSave = { item, title ->
+        model.rename(item, title)
+        renaming = null
+      },
+      onClose = { renaming = null },
+    )
     if (waiting != null) {
       WaitingForm(waitFormFor, waiting, onClose = { waitFormFor = null })
       StillWaitingMenu(stillFor, waiting, onClose = { stillFor = null })
@@ -330,49 +327,38 @@ private fun ItemRow(
 }
 
 /**
- * The row's ⋯: a sheet at the bottom with what can be done to it here, in Android's order: Rename, then [waits]
- * (Waiting on's lines, when there are any), then Delete set apart.
+ * The row's ⋯ for [item], while it isn't null: a sheet sliding up from the bottom with what can be done to it here,
+ * in Android's order: Rename, then [waits] (Waiting on's lines, when there are any), then Delete set apart.
  */
 @Composable
-private fun RowMenu(
-  item: ItemEntity,
-  waits: (@Composable (close: () -> Unit) -> Unit)? = null,
-  onRename: () -> Unit,
-  onDelete: () -> Unit,
+private fun BoxScope.RowMenu(
+  item: ItemEntity?,
+  waits: (@Composable (item: ItemEntity, close: () -> Unit) -> Unit)? = null,
+  onRename: (ItemEntity) -> Unit,
+  onDelete: (ItemEntity) -> Unit,
   onClose: () -> Unit,
 ) {
-  val colors = WaypointTheme.colors
-  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.BottomCenter) {
-    Column(Modifier.fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(vertical = 8.dp)) {
-      Words(item.title, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp).semantics { heading() }, color = colors.secondaryText)
-      MenuLine("Rename", onRename)
-      waits?.invoke(onClose)
-      Rule(Modifier.padding(vertical = 4.dp))
-      MenuLine("Delete", onDelete)
-      MenuLine("Cancel", onClose)
-      Spacer(Modifier.height(8.dp))
-    }
+  BottomSheet(item, onClose, heading = { it.title }) { shown ->
+    MenuLine("Rename") { onRename(shown) }
+    waits?.invoke(shown, onClose)
+    Rule(Modifier.padding(vertical = 4.dp))
+    MenuLine("Delete") { onDelete(shown) }
+    MenuLine("Cancel", onClose)
+    Spacer(Modifier.height(8.dp))
   }
 }
 
-/** Rename: the title in a box with the keyboard up, Save and Cancel, as Android's rename. */
+/** Rename [item], while it isn't null: the title in a box with the keyboard up, Save and Cancel, as Android's rename. */
 @Composable
-private fun RenameSheet(item: ItemEntity, onSave: (String) -> Unit, onClose: () -> Unit) {
-  val colors = WaypointTheme.colors
-  var field by remember(item.id) { mutableStateOf(TextFieldValue(item.title, TextRange(item.title.length))) }
-  val focus = remember { FocusRequester() }
-  LaunchedEffect(item.id) { focus.requestFocus() }
-  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.Center) {
-    Column(
-      Modifier.padding(horizontal = 24.dp).fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(20.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      Words("Rename", WaypointTheme.type.headline, Modifier.semantics { heading() })
-      Input(field, { field = it }, Modifier.fillMaxWidth().focusRequester(focus), description = "Title", onAction = { onSave(field.text) })
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-        FlatButton("Cancel", onClose)
-        FlatButton("Save", { onSave(field.text) }, main = true)
-      }
+private fun BoxScope.RenameSheet(item: ItemEntity?, onSave: (ItemEntity, String) -> Unit, onClose: () -> Unit) {
+  CenterDialog(item, onClose, heading = { "Rename" }) { shown ->
+    var field by remember(shown.id) { mutableStateOf(TextFieldValue(shown.title, TextRange(shown.title.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(shown.id) { focus.requestFocus() }
+    Input(field, { field = it }, Modifier.fillMaxWidth().focusRequester(focus), description = "Title", onAction = { onSave(shown, field.text) })
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+      FlatButton("Cancel", onClose)
+      FlatButton("Save", { onSave(shown, field.text) }, main = true)
     }
   }
 }
@@ -404,6 +390,3 @@ private fun WaitLines(
   }
 }
 
-/** Keeps a tap on a sheet from reaching the scrim behind it, which closes the sheet. */
-@Composable
-private fun Modifier.swallowTaps(): Modifier = blockTaps()

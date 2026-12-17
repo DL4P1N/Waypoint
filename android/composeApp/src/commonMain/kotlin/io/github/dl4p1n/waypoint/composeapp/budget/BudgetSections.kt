@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp.budget
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Reveal
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -220,29 +221,31 @@ private fun RepaymentCard(question: RepaymentQuestion, actions: BudgetActions, m
       CardLink(PaymentAppAnswers.INCOME_CHOICE, { actions.model.run { countRepaymentAsIncome(money.key) } })
       CardLink(PaymentAppAnswers.MOVED_CHOICE, { actions.model.run { clearRepayment(money.key) } })
     }
-    if (picking) {
-      Words(
-        if (question.candidates.isNotEmpty()) PaymentAppAnswers.PICK_PURCHASE else PaymentAppAnswers.NO_PURCHASE_FITS,
-        WaypointTheme.type.titleSmall,
-        Modifier.padding(top = 6.dp, bottom = 4.dp),
-        color = colors.secondaryText,
-      )
-      question.candidates.forEach { candidate ->
-        val isPicked = candidate.itemId in picked
-        Row(
-          Modifier.fillMaxWidth().heightIn(min = 44.dp).focusOutline().toggleable(isPicked, role = Role.Checkbox) { if (!picked.remove(candidate.itemId)) picked.add(candidate.itemId) },
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          TickBox(isPicked, Modifier.padding(end = 12.dp))
-          Words(
-            PaymentAppAnswers.candidateLabel(candidate, isPicked),
-            WaypointTheme.type.bodyMedium.copy(fontWeight = if (isPicked) FontWeight.SemiBold else FontWeight.Normal),
-            Modifier.weight(1f).padding(vertical = 10.dp),
-          )
+    Reveal(picking) {
+      Column {
+        Words(
+          if (question.candidates.isNotEmpty()) PaymentAppAnswers.PICK_PURCHASE else PaymentAppAnswers.NO_PURCHASE_FITS,
+          WaypointTheme.type.titleSmall,
+          Modifier.padding(top = 6.dp, bottom = 4.dp),
+          color = colors.secondaryText,
+        )
+        question.candidates.forEach { candidate ->
+          val isPicked = candidate.itemId in picked
+          Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).focusOutline().toggleable(isPicked, role = Role.Checkbox) { if (!picked.remove(candidate.itemId)) picked.add(candidate.itemId) },
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            TickBox(isPicked, Modifier.padding(end = 12.dp))
+            Words(
+              PaymentAppAnswers.candidateLabel(candidate, isPicked),
+              WaypointTheme.type.bodyMedium.copy(fontWeight = if (isPicked) FontWeight.SemiBold else FontWeight.Normal),
+              Modifier.weight(1f).padding(vertical = 10.dp),
+            )
+          }
         }
-      }
-      if (picked.isNotEmpty()) {
-        CardLink("Set the shares...", { actions.open(actions.forms.shares(money, picked.mapNotNull { id -> question.candidates.firstOrNull { it.itemId == id } })) })
+        Reveal(picked.isNotEmpty()) {
+          CardLink("Set the shares...", { actions.open(actions.forms.shares(money, picked.mapNotNull { id -> question.candidates.firstOrNull { it.itemId == id } })) })
+        }
       }
     }
   }
@@ -453,7 +456,7 @@ private fun HowItsWorkedOut(text: String) {
       Chevron(if (open) 90f else 0f, WaypointTheme.colors.secondaryText)
       Words("How this is worked out", WaypointTheme.type.labelLarge, Modifier.padding(start = 8.dp))
     }
-    if (open) QuietLine(text, Modifier.padding(bottom = 6.dp))
+    Reveal(open) { QuietLine(text, Modifier.padding(bottom = 6.dp)) }
   }
 }
 

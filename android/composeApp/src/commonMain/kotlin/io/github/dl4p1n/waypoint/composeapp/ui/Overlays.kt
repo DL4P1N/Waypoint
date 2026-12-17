@@ -44,8 +44,8 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 
 /*
  * Sheets and dialogs, drawn inside the page rather than in a window of their own, as More's sheet is: a scrim that
- * fades in over the page and closes it when tapped, and the panel sliding calmly from its edge (a sheet from the
- * bottom, a dialog a short way up from below the middle). Square, the surface, a 1 dp rule frame, no shadow.
+ * fades in over the page and closes it when tapped, and the panel coming in calmly (a sheet sliding up from the
+ * bottom, as More's does; a dialog fading up from 98% of its size). Square, the surface, a 1 dp rule frame, no shadow.
  *
  * Each is a BoxScope function: put it last in the screen's root Box, so it draws over the page. The page area
  * already sits inside the iPhone's safe area (WaypointApp pads the top and sides and keeps the home indicator's or
@@ -92,7 +92,7 @@ fun <T : Any> BoxScope.BottomSheet(
     Column(
       modifier.fillMaxWidth().heightIn(max = 640.dp).blockTaps().background(colors.surface).border(1.dp, colors.rule).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)
     ) {
-      heading?.invoke(shown)?.let { SheetHeading(it) }
+      heading?.invoke(shown)?.let { words -> Changing(words) { SheetHeading(it) } }
       content(shown)
     }
   }
@@ -129,8 +129,8 @@ fun <T : Any> BoxScope.CenterDialog(
     onClose = onClose,
     closeLabel = closeLabel,
     alignment = Alignment.Center,
-    enter = slideInVertically(Motion.calm(Motion.LONG)) { it / 8 } + fadeIn(Motion.calm(Motion.MEDIUM)),
-    exit = slideOutVertically(Motion.calm(Motion.MEDIUM)) { it / 8 } + fadeOut(Motion.calm(Motion.SHORT)),
+    enter = dialogEnter(settlePx()),
+    exit = dialogExit(),
   ) { shown ->
     val colors = WaypointTheme.colors
     Column(

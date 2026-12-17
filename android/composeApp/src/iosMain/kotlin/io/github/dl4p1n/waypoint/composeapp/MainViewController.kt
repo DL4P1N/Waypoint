@@ -5,12 +5,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalReduceMotion
+import io.github.dl4p1n.waypoint.composeapp.ui.Motion
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
@@ -40,6 +39,7 @@ fun MainViewController(): UIViewController {
   val phone = WaypointPhone.get()
   StartupSteps.step("making the screen")
   val launch = phone.launch
+  Motion.reduced = UIAccessibilityIsReduceMotionEnabled()
   var screen: UIViewController? = null
   val picker = DocumentStatementPicker { screen }
   // Settings' Backup opens its pickers over this screen too.
@@ -64,17 +64,16 @@ fun MainViewController(): UIViewController {
         screen?.view?.window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
       }
     }
-    // Settings > Accessibility > Motion > Reduce Motion: the bottom bar switches instead of gliding. Followed as it
-    // changes, so turning it on while the app is open takes effect at once.
-    val reduceMotion = remember { mutableStateOf(UIAccessibilityIsReduceMotionEnabled()) }
+    // Settings > Accessibility > Motion > Reduce Motion: nothing moves (Motion.reduced), and the bottom bar switches
+    // instead of gliding. Followed as it changes, so turning it on while the app is open takes effect at once.
     DisposableEffect(Unit) {
       val observer =
         NSNotificationCenter.defaultCenter.addObserverForName(UIAccessibilityReduceMotionStatusDidChangeNotification, `object` = null, queue = NSOperationQueue.mainQueue) { _ ->
-          reduceMotion.value = UIAccessibilityIsReduceMotionEnabled()
+          Motion.reduced = UIAccessibilityIsReduceMotionEnabled()
         }
       onDispose { NSNotificationCenter.defaultCenter.removeObserver(observer) }
     }
-    CompositionLocalProvider(LocalReduceMotion provides reduceMotion.value) {
+    CompositionLocalProvider(LocalReduceMotion provides Motion.reduced) {
       WaypointApp(
         phone.todo,
         phone.lists,

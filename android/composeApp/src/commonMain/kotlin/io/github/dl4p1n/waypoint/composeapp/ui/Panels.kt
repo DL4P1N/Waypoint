@@ -30,16 +30,26 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 
 /**
  * A whole panel at once, for rows that aren't in a LazyColumn: the surface, a 1 dp rule frame, rules between rows,
- * 16 dp in from the screen's sides. Each row lays itself out; [PanelLine] is the usual one.
+ * 16 dp in from the screen's sides. Each row lays itself out; [PanelLine] is the usual one. With [keys] (one per row,
+ * telling the rows apart), a row added opens and fades in and a row removed folds away ([FoldingRows]).
  */
 @Composable
-fun Panel(modifier: Modifier = Modifier, rows: List<@Composable () -> Unit>) {
+fun Panel(modifier: Modifier = Modifier, rows: List<@Composable () -> Unit>, keys: List<Any>? = null) {
   if (rows.isEmpty()) return
   val colors = WaypointTheme.colors
   Column(modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End).background(colors.surface).border(1.dp, colors.rule)) {
-    rows.forEachIndexed { index, row ->
-      if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rule))
-      row()
+    if (keys != null && keys.size == rows.size) {
+      FoldingRows(rows.zip(keys), key = { it.second }) { (row, _), first ->
+        Column {
+          if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rule))
+          row()
+        }
+      }
+    } else {
+      rows.forEachIndexed { index, row ->
+        if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rule))
+        row()
+      }
     }
   }
 }

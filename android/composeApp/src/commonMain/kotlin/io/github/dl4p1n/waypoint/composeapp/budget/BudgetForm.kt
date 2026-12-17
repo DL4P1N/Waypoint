@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp.budget
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
+import io.github.dl4p1n.waypoint.composeapp.ui.Reveal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -185,58 +187,63 @@ private fun FormContent(spec: FormSpec, today: LocalDate, onDone: (OpReply?) -> 
 
   val colors = WaypointTheme.colors
   Column {
-    spec.fields.filter(::shown).forEach { field ->
-      when (field) {
-        is NoteLine -> Words(field.text, WaypointTheme.type.bodyMedium, Modifier.padding(top = 6.dp), color = colors.secondaryText)
-        is TextBox -> {
-          val modifier = Modifier.fillMaxWidth().padding(top = if (field.label != null) 12.dp else 10.dp)
-          if (field.money) {
-            MoneyField(
-              value = texts[field.key].orEmpty(),
-              onValueChange = { texts[field.key] = it },
-              modifier = modifier,
-              label = field.label,
-              hint = field.hint,
-              description = fieldName(field.hint),
-            )
-          } else {
-            Field(
-              value = texts[field.key].orEmpty(),
-              onValueChange = { texts[field.key] = it },
-              modifier = modifier,
-              label = field.label,
-              hint = field.hint,
-              description = fieldName(field.hint),
-              keyboardType = if (field.number) KeyboardType.Number else KeyboardType.Text,
-              capitalization = if (field.number) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
-            )
-          }
-        }
-        is ChoiceBox -> {
-          FieldLabel(field.label)
-          FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            field.choices.forEach { choice -> ChoiceChip(choice.label, selected = choices[field.key] == choice.value, onClick = { choices[field.key] = choice.value }) }
-          }
-        }
-        is DateBox -> {
-          val day = dates[field.key] ?: field.initial
-          FieldLabel(field.label)
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (field.quick) {
-              OutlinedButton("Today", { dates[field.key] = today }, small = true)
-              OutlinedButton("Yesterday", { dates[field.key] = today.minus(1, DateTimeUnit.DAY) }, small = true)
+    // A box that comes with a choice (visibleWhen) opens in place, and folds away when the choice changes back.
+    spec.fields.forEach { field ->
+      Reveal(shown(field)) {
+        Column {
+          when (field) {
+            is NoteLine -> Words(field.text, WaypointTheme.type.bodyMedium, Modifier.padding(top = 6.dp), color = colors.secondaryText)
+            is TextBox -> {
+              val modifier = Modifier.fillMaxWidth().padding(top = if (field.label != null) 12.dp else 10.dp)
+              if (field.money) {
+                MoneyField(
+                  value = texts[field.key].orEmpty(),
+                  onValueChange = { texts[field.key] = it },
+                  modifier = modifier,
+                  label = field.label,
+                  hint = field.hint,
+                  description = fieldName(field.hint),
+                )
+              } else {
+                Field(
+                  value = texts[field.key].orEmpty(),
+                  onValueChange = { texts[field.key] = it },
+                  modifier = modifier,
+                  label = field.label,
+                  hint = field.hint,
+                  description = fieldName(field.hint),
+                  keyboardType = if (field.number) KeyboardType.Number else KeyboardType.Text,
+                  capitalization = if (field.number) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
+                )
+              }
             }
-            OutlinedButton(
-              BudgetText.dayAndDate(day),
-              { onPickDate(DateAsk(field, day) { dates[field.key] = it }) },
-              small = true,
-              description = "${field.label}, ${BudgetText.dayAndDate(day)}",
-            )
+            is ChoiceBox -> {
+              FieldLabel(field.label)
+              FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                field.choices.forEach { choice -> ChoiceChip(choice.label, selected = choices[field.key] == choice.value, onClick = { choices[field.key] = choice.value }) }
+              }
+            }
+            is DateBox -> {
+              val day = dates[field.key] ?: field.initial
+              FieldLabel(field.label)
+              FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (field.quick) {
+                  OutlinedButton("Today", { dates[field.key] = today }, small = true)
+                  OutlinedButton("Yesterday", { dates[field.key] = today.minus(1, DateTimeUnit.DAY) }, small = true)
+                }
+                OutlinedButton(
+                  BudgetText.dayAndDate(day),
+                  { onPickDate(DateAsk(field, day) { dates[field.key] = it }) },
+                  small = true,
+                  description = "${field.label}, ${BudgetText.dayAndDate(day)}",
+                )
+              }
+            }
           }
         }
       }
     }
-    answer?.let { Answer(it) }
+    Appearing(answer) { Answer(it) }
     DialogButtons(spec.button, ::save, onDismiss, Modifier.padding(top = 16.dp), dismiss = spec.cancel, confirmEnabled = !saving)
   }
 }
