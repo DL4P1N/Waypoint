@@ -123,7 +123,10 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>Took it, kept once for <paramref name="dueOn"/>. Null when the item isn't a dose, so the caller finishes it as usual.</summary>
-    /// <param name="dueOn">The day the card was for. Without one it's the dose's own day, or today once it has moved past today.</param>
+    /// <param name="dueOn">
+    /// The day the card was for. Without one it's the dose's own day, or today once it has moved past today. Just after
+    /// midnight it's yesterday's, when that one went by untaken a little while ago and today's is still ahead.
+    /// </param>
     private static DoseReply? TakeDose(SqliteConnection connection, StoredItem given, DateOnly? dueOn, DateTime now)
     {
         if (given.Source != ItemSource.Capture || FindItem(connection, ItemSource.Capture, given.Id) is not { Dose: true, Recurs: not null, DueDate: { } current } item)
@@ -132,7 +135,7 @@ public sealed partial class WaypointDatabase
         }
 
         var today = DateOnly.FromDateTime(now);
-        var day = dueOn ?? (current <= today ? current : today);
+        var day = dueOn ?? JustMissed(connection, item, today, now) ?? (current <= today ? current : today);
         if (dueOn is null && current > today && ReadTaken(connection, item.Id).FirstOrDefault() is { } latest && DateOnly.FromDateTime(latest.TakenAt) == today)
         {
             // Already taken today, and the reminder has moved on to the next one.
@@ -174,6 +177,32 @@ public sealed partial class WaypointDatabase
 
         PruneDoses(connection, now);
         return new DoseReply(Doses.Marked(item.Title, now), true);
+    }
+
+    /// <summary>
+    /// Yesterday, when its dose moved on untaken within <see cref="Doses.LateTakeWindow"/> and today's is still to come,
+    /// so a Took it just after midnight is kept for the dose it answers rather than for tonight's. Otherwise null.
+    /// </summary>
+    private static DateOnly? JustMissed(SqliteConnection connection, StoredItem item, DateOnly today, DateTime now)
+    {
+        if (item.DueDate != today || item.DueAt is not { } dueAt || dueAt.DateTime <= now)
+        {
+            return null;
+        }
+
+        var yesterday = today.AddDays(-1);
+        var wentBy = yesterday.ToDateTime(TimeOnly.FromDateTime(dueAt.DateTime));
+        // The same bounds as the phone's Doses.lateDay: gone by before now, and less than the window ago.
+        if (wentBy >= now || now - wentBy >= Doses.LateTakeWindow || TakenOn(connection, item.Id, yesterday) is not null)
+        {
+            return null;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM item_history WHERE source = 'Capture' AND item_id = $item AND action = 'Past' AND due_date = $day LIMIT 1";
+        command.Parameters.AddWithValue("$item", item.Id);
+        command.Parameters.AddWithValue("$day", yesterday.ToString("O", CultureInfo.InvariantCulture));
+        return command.ExecuteScalar() is not null ? yesterday : null;
     }
 
     private static string AnswerDose(SqliteConnection connection, StoredItem item, DateOnly dueOn, DoseAnswer answer, DateTime now, DueReminder? reminder)

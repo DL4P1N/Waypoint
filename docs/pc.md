@@ -102,7 +102,7 @@ Start, 10 more minutes and Save my spot are only on tasks, deadlines and exams. 
 
 Type "take my meds at 8am every day" or "allergy pill at 10pm daily" and it becomes a repeating reminder marked as a dose. To mark one you already have, right-click it on To do and choose **Mark as a dose** (or **Not a dose**).
 
-Its card reads **Took it**, **Not now**, and **Skip**. Took it keeps the time and moves the reminder on, like Done. Each day counts once: marking it again, from any card, the To do row, `/took`, or typing "I took my vitamin D", says "Already marked taken at 8:12 AM".
+Its card reads **Took it**, **Not now**, and **Skip**. Took it keeps the time and moves the reminder on, like Done. Each day counts once: marking it again, from any card, the To do row, `/took`, or typing "I took my vitamin D", says "Already marked taken at 8:12 AM". Marked just after midnight, within six hours of last night's dose going by untaken and before tonight's, it counts for last night's.
 
 Ask "did I take my meds?" or "when did I last take my allergy pill?" and the answer comes straight from what was marked, without AI: "Yes, at 8:12 AM today." It only says what was marked, never whether to take one. A missed day is simply gone; only the taken times are kept, for 30 days.
 

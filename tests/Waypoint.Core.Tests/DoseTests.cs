@@ -106,6 +106,56 @@ public sealed class DoseTests : IDisposable
     }
 
     [Fact]
+    public void Took_it_just_after_midnight_counts_for_the_night_before_while_tonights_is_still_ahead()
+    {
+        var yesterday = Today.AddDays(-1);
+        var dose = StoreDose("Made up allergy pill", yesterday, new TimeOnly(22, 0));
+        var justAfterMidnight = At(Today, 0, 20);
+        _database.MoveOnPastDoses(justAfterMidnight);
+        Assert.Equal(Today, Reload(dose).DueDate);
+
+        var reply = _database.TakeDose(Reload(dose), justAfterMidnight);
+
+        Assert.True(reply.Recorded);
+        Assert.Equal(Today, Reload(dose).DueDate);
+        Assert.Equal(new DoseTaken(yesterday, justAfterMidnight), Assert.Single(Assert.Single(_database.GetDoses()).Taken));
+        Assert.Contains(_database.GetHistory(), entry => entry.ItemId == dose.Id && entry.Action == HistoryAction.Done && entry.DueDate == yesterday);
+
+        // Tonight's is still to take.
+        Assert.True(_database.TakeDose(Reload(dose), At(Today, 22, 5)).Recorded);
+        Assert.Equal(Today.AddDays(1), Reload(dose).DueDate);
+    }
+
+    [Theory]
+    [InlineData(3, 59, true)]
+    [InlineData(4, 0, false)]
+    public void The_late_window_ends_six_hours_after_the_dose_went_by_as_on_the_phone(int hour, int minute, bool countsForYesterday)
+    {
+        var yesterday = Today.AddDays(-1);
+        var dose = StoreDose("Made up late pill", yesterday, new TimeOnly(22, 0));
+        var now = At(Today, hour, minute);
+        _database.MoveOnPastDoses(now);
+
+        Assert.True(_database.TakeDose(Reload(dose), now).Recorded);
+
+        Assert.Equal(countsForYesterday ? yesterday : Today, Assert.Single(Assert.Single(_database.GetDoses()).Taken).DueOn);
+    }
+
+    [Fact]
+    public void Took_it_long_after_a_missed_dose_counts_for_today()
+    {
+        var yesterday = Today.AddDays(-1);
+        var dose = StoreDose("Made up evening pill", yesterday, new TimeOnly(22, 0));
+        var morning = At(Today, 9, 0);
+        _database.MoveOnPastDoses(morning);
+
+        Assert.True(_database.TakeDose(Reload(dose), morning).Recorded);
+
+        Assert.Equal(new DoseTaken(Today, morning), Assert.Single(Assert.Single(_database.GetDoses()).Taken));
+        Assert.Equal(Today.AddDays(1), Reload(dose).DueDate);
+    }
+
+    [Fact]
     public void Took_it_keeps_the_time_and_moves_on_to_the_next_day_like_Done()
     {
         var dose = StoreDose("Vitamin D");
