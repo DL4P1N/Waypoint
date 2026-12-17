@@ -18,7 +18,8 @@ namespace Waypoint.App;
 /// <param name="At">When it last synced, or null before it ever has.</param>
 /// <param name="ClockApartMinutes">Set when the two clocks were more than 2 minutes apart then.</param>
 /// <param name="Refused">Why the last try was turned away, or null.</param>
-internal sealed record PhoneSeen(DateTimeOffset? At, long? ClockApartMinutes, string? Refused);
+/// <param name="ClockFixed">That session found this PC's clock more than a day ahead and stamped its changes again.</param>
+internal sealed record PhoneSeen(DateTimeOffset? At, long? ClockApartMinutes, string? Refused, bool ClockFixed = false);
 
 /// <summary>
 /// Sync with a phone on this PC (docs/design/sync-design.md 7.2, T3): turning it on, pairing, the listener and the mDNS advert,
@@ -31,6 +32,9 @@ internal sealed class PcSync : IAsyncDisposable
     public const string CursorFile = "sync-cursors.json";
     public const string SeenFile = "sync-seen.json";
     public const int MaxNameLength = 40;
+
+    /// <summary>The note's key in sync-seen.json, the same word as the phones' problem key (docs/design/sync-design.md 2.8).</summary>
+    private const string ClockFixedKey = "clock_fixed";
 
     private readonly string _folder;
     private readonly WaypointDatabase _database;
@@ -240,7 +244,8 @@ internal sealed class PcSync : IAsyncDisposable
             ? new PhoneSeen(
                 seen["at"] is JsonValue at && DateTimeOffset.TryParse(at.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null,
                 seen["clock"] is JsonValue clock ? clock.GetValue<long>() : null,
-                seen["refused"] is JsonValue refused ? refused.GetValue<string>() : null)
+                seen["refused"] is JsonValue refused ? refused.GetValue<string>() : null,
+                seen[ClockFixedKey] is JsonValue fixedNow && fixedNow.GetValue<bool>())
             : new PhoneSeen(null, null, null);
     }
 
@@ -418,6 +423,16 @@ internal sealed class PcSync : IAsyncDisposable
             else if (report.Refused is null)
             {
                 seen.Remove("clock");
+            }
+
+            // Said once: the next session that goes through has nothing to say about it.
+            if (report.ClockFixed)
+            {
+                seen[ClockFixedKey] = true;
+            }
+            else if (report.Refused is null)
+            {
+                seen.Remove(ClockFixedKey);
             }
 
             all[device] = seen;

@@ -143,11 +143,16 @@ public sealed partial class WaypointDatabase
     /// <summary>Remembers which item a Discord message was about, so it can be finished from there.</summary>
     /// <param name="sentAt">When it went out, so a card with Start that gets no answer can be held for after this.</param>
     /// <param name="dueOn">For a dose, the day the card was for, so Took it on it counts for that day even after the reminder moves on.</param>
-    public void TrackSentReminder(string messageId, long itemId, ItemSource source = ItemSource.Capture, bool startOnly = false, DateTime? sentAt = null, DateOnly? dueOn = null)
+    /// <param name="followUp">
+    /// The card is the one a reminder came back as, with no Not now, so a snooze reaction or typed answer on it doesn't
+    /// bring it back again.
+    /// </param>
+    public void TrackSentReminder(string messageId, long itemId, ItemSource source = ItemSource.Capture, bool startOnly = false, DateTime? sentAt = null, DateOnly? dueOn = null, bool followUp = false)
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
-        command.CommandText = "INSERT OR IGNORE INTO sent_reminders (message_id, item_id, source, start_only, sent_at, due_on) VALUES ($message, $item, $source, $startOnly, $sentAt, $dueOn)";
+        command.CommandText = "INSERT OR IGNORE INTO sent_reminders (message_id, item_id, source, start_only, sent_at, due_on, follow_up) VALUES ($message, $item, $source, $startOnly, $sentAt, $dueOn, $followUp)";
+        command.Parameters.AddWithValue("$followUp", followUp ? 1 : 0);
         command.Parameters.AddWithValue("$dueOn", dueOn is { } day ? day.ToString("O", CultureInfo.InvariantCulture) : DBNull.Value);
         command.Parameters.AddWithValue("$sentAt", sentAt is { } at ? FormatReminder(at) : DBNull.Value);
         command.Parameters.AddWithValue("$source", source.ToString());
@@ -158,7 +163,11 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>Finishes or snoozes the item behind a message, and returns what to tell the user.</summary>
-    public string? ApplyAlertAction(AlertAction action, DateTime now, int snoozeMinutes)
+    /// <param name="minutesAsked">
+    /// The snooze named its own minutes, as /snooze 30 does, so it moves even a card that already came back. A ⏰ or a
+    /// typed "snooze" on that card only says it won't come back again.
+    /// </param>
+    public string? ApplyAlertAction(AlertAction action, DateTime now, int snoozeMinutes, bool minutesAsked = false)
     {
         // Claiming the card and doing what it says are one write, so a failure between can't use up the press.
         using var lease = Connect(out var connection);
@@ -167,6 +176,7 @@ public sealed partial class WaypointDatabase
         long itemId = 0;
         var source = ItemSource.Capture;
         DateOnly? dueOn = null;
+        var followUp = false;
 
         // Without a message, this means the most recent reminder, and for a typed answer one sent before it.
         if ((action.MessageId ?? LatestSentReminder(connection, action.SentAs)) is not { } target)
@@ -177,7 +187,7 @@ public sealed partial class WaypointDatabase
         using (var find = connection.CreateCommand())
         {
             // The card's item is found by its own source, since a calendar event's ID can be the same number as a typed item's.
-            find.CommandText = "SELECT message_id, item_id, due_on, source FROM sent_reminders WHERE handled = 0 AND start_only = 0 AND message_id = $message";
+            find.CommandText = "SELECT message_id, item_id, due_on, source, follow_up FROM sent_reminders WHERE handled = 0 AND start_only = 0 AND message_id = $message";
             find.Parameters.AddWithValue("$message", target);
             using var reader = find.ExecuteReader();
             if (reader.Read())
@@ -186,6 +196,7 @@ public sealed partial class WaypointDatabase
                 itemId = reader.GetInt64(1);
                 dueOn = reader.IsDBNull(2) ? null : DateOnly.Parse(reader.GetString(2), CultureInfo.InvariantCulture);
                 source = Enum.Parse<ItemSource>(reader.GetString(3));
+                followUp = reader.GetInt64(4) != 0;
             }
         }
 
@@ -195,16 +206,23 @@ public sealed partial class WaypointDatabase
             return null;
         }
 
-        var reply = AlertActionOn(connection, source, itemId, dueOn, action.Kind, now, snoozeMinutes);
+        var reply = AlertActionOn(connection, source, itemId, dueOn, action.Kind, now, snoozeMinutes, followUp && !minutesAsked);
         transaction.Commit();
         return reply;
     }
 
-    private static string? AlertActionOn(SqliteConnection connection, ItemSource source, long itemId, DateOnly? dueOn, AlertActionKind kind, DateTime now, int snoozeMinutes)
+    /// <param name="cameBack">The card is the one the reminder already came back as, so a snooze doesn't bring it back again.</param>
+    private static string? AlertActionOn(SqliteConnection connection, ItemSource source, long itemId, DateOnly? dueOn, AlertActionKind kind, DateTime now, int snoozeMinutes, bool cameBack)
     {
         if (FindItem(connection, source, itemId) is not { Done: false } item)
         {
             return null;
+        }
+
+        // Not now brings a reminder back once, and the card that comes back never turns into a chain.
+        if (kind == AlertActionKind.Snooze && cameBack)
+        {
+            return $"{item.Title} already came back once, so it won't again. It's still on your list.";
         }
 
         // A dose card's Took it and Not now work on the day it was for, whatever happened elsewhere since.

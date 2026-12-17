@@ -716,10 +716,12 @@ for example `1765201509120-0000-3f2a9c1b`. Fixed widths make string order equal 
     forward for good.
   - Any single record stamped more than 24 hours ahead of the receiver's clock stops the merge the same way. A
     device that finds its own clock row more than a day ahead of its real clock (its clock was wrong and has been
-    fixed) re-stamps its unsent changes to now, once, and says so. On the phones (`ClockFix`, at the start of each
-    sync and merge): the clock row goes back to now, every stamp of its own (or the merge's) still past now is
-    stamped again in the same order, and each record that changed gets a new `seq` with no `via`, so it's sent again.
-    The PC's stamps are left alone. The PC doesn't do this yet.
+    fixed) re-stamps its unsent changes to now, once, and says so. Both apps do it the same way, at the start of
+    each sync and merge (the phones' `ClockFix`; on the PC `RestampAhead`, when a phone logs in and in each merge):
+    the clock row goes back to now, every stamp of its own (or the merge's) still past now is stamped again in the
+    same order, and each record that changed gets a new `seq` with no `via`, so it's sent again. Other devices'
+    stamps are left alone. The phone shows the note on its sync status; the PC shows it under that phone's row
+    until the next sync with it.
 - Stamps are only for ordering. Values the user sees (`done_at`, `happened_at`, reminder times) stay local wall time,
   as today.
 
@@ -989,6 +991,8 @@ Plain, kind, no em dashes. "Done" for finished, "Delete" for removing (and "Remo
   wrong until they agree. Turn on Set time automatically on both."
 - Refused for clocks: "This PC's clock and Pixel's are more than a day apart, so they won't sync until the clocks are
   right."
+- Clock put right (2.8), under the phone's row after the sync that stamped the changes again: "This PC's clock was more
+  than a day ahead. Changes made while it was wrong now count as made just now, so Pixel takes them."
 - Start over: "Start over? Every paired phone stops syncing until you pair it again. Nothing is deleted."
 
 **Phone, Settings, Sync with your PC:**

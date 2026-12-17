@@ -261,8 +261,9 @@ public partial class ListsView : UserControl
         });
         if (problem is not null)
         {
-            // The column goes back to the order that was saved.
-            Dispatcher.BeginInvoke(Redraw, DispatcherPriority.Background);
+            // The column goes back to the order that was saved. Not waited on, so the problem is said at once; a
+            // problem with the redraw itself goes to the app's problem handler, which logs it.
+            _ = Dispatcher.BeginInvoke(Redraw, DispatcherPriority.Background);
         }
 
         return problem;
@@ -629,7 +630,9 @@ public partial class ListsView : UserControl
         }
 
         _selected = renamed.Name;
-        Dispatcher.BeginInvoke(() =>
+
+        // Awaited, so a problem redrawing comes back here and goes to the app's problem handler, which logs it.
+        await Dispatcher.InvokeAsync(() =>
         {
             if (_selected == renamed.Name)
             {

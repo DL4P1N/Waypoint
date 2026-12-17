@@ -45,6 +45,7 @@ public sealed class SyncSession(SyncListenerState state)
     private int _sent;
     private long? _clockApart;
     private string? _refused;
+    private bool _clockFixed;
 
     /// <summary>The device that logged in, once one has.</summary>
     public string? Device => _stage is Stage.LoggedIn or Stage.Left ? _device : null;
@@ -110,7 +111,7 @@ public sealed class SyncSession(SyncListenerState state)
             _holdsStaging = false;
         }
 
-        state.RaiseEnded(new SyncSessionReport(_device, _merged, _sent, _clockApart, _refused));
+        state.RaiseEnded(new SyncSessionReport(_device, _merged, _sent, _clockApart, _refused, _clockFixed));
     }
 
     private SessionStep Pair(JsonObject message)
@@ -208,6 +209,9 @@ public sealed class SyncSession(SyncListenerState state)
         _peerEpoch = epoch;
         _stage = Stage.LoggedIn;
         _clockApart = apart > ClockNoteMs ? (long)Math.Round(apart / 60_000.0) : null;
+
+        // A clock row still days ahead from when this PC's clock was wrong: stamped again before anything is sent.
+        _clockFixed = state.Store.FixClockAhead(state.Time.GetUtcNow());
 
         var cursor = state.Store.CursorFor(device!);
         var welcome = new JsonObject

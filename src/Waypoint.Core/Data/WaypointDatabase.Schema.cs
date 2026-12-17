@@ -167,6 +167,7 @@ public sealed partial class WaypointDatabase
         CreateCaptureProgressTables();
         AddColumnIfMissing("sent_reminders", "source", "TEXT NOT NULL DEFAULT 'Capture'");
         AddColumnIfMissing("sent_reminders", "start_only", "INTEGER NOT NULL DEFAULT 0");
+        AddColumnIfMissing("sent_reminders", "follow_up", "INTEGER NOT NULL DEFAULT 0");
         CreateAfterThisTables();
         AddColumnIfMissing("captures", "origin", "TEXT NOT NULL DEFAULT 'App'");
         AddColumnIfMissing("captures", "file_name", "TEXT");

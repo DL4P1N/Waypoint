@@ -92,7 +92,7 @@ public sealed partial class WaypointWorker
             case "snooze":
                 var minutes = int.TryParse(command.Options.GetValueOrDefault("minutes"), out var asked) && asked > 0 ? asked : DefaultSnoozeMinutes;
                 var latest = _database.LatestSentReminderMessage();
-                var snoozed = _database.ApplyAlertAction(new AlertAction(latest, AlertActionKind.Snooze), now, minutes);
+                var snoozed = _database.ApplyAlertAction(new AlertAction(latest, AlertActionKind.Snooze), now, minutes, minutesAsked: asked > 0);
 
                 // The card it was about turns gray too, so its buttons can't act on it a second time.
                 if (snoozed is not null && latest is not null && Discord is { } bridge)

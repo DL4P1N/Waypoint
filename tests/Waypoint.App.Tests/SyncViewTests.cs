@@ -370,6 +370,8 @@ public sealed class SyncViewTests : IDisposable
         Assert.Equal("This PC's clock and Pixel's are more than a day apart, so they won't sync until the clocks are right.",
             SyncWords.Note("Pixel", new PhoneSeen(null, null, "clocks")));
         Assert.Null(SyncWords.Note("Pixel", new PhoneSeen(null, null, null)));
+        Assert.Equal("This PC's clock was more than a day ahead. Changes made while it was wrong now count as made just now, so Pixel takes them.",
+            SyncWords.Note("Pixel", new PhoneSeen(null, 7, null, ClockFixed: true)));
         Assert.Equal("Paired with Pixel and Made up tablet. Your phones and this PC now keep the same To do list, reminders and History.", SyncWords.Paired(["Pixel", "Made up tablet"]));
     }
 

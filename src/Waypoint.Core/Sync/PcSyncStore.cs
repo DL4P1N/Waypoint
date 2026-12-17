@@ -111,6 +111,12 @@ public sealed class PcSyncStore : ISyncStore
         return new SyncMergeResult(outcome.Merged, outcome.Written, null);
     }
 
+    /// <summary>
+    /// The clock put right (docs/design/sync-design.md 2.8): a clock row more than a day past <paramref name="now"/> goes
+    /// back to now, and this PC's changes stamped past now are stamped again, so a phone takes them. Returns whether it did.
+    /// </summary>
+    public bool FixClockAhead(DateTimeOffset now) => _database.FixSyncClockAhead(now.ToUnixTimeMilliseconds());
+
     public SyncCursor? CursorFor(string peer)
     {
         var file = ReadCursors();
