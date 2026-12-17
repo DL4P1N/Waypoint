@@ -152,11 +152,11 @@ class NotificationRefillTest {
     center.access = NotificationAccess.Allowed
     refill.refill()
 
-    // By 3:20 the dentist's card and two of the chores' went out, and stay in the phone's list while they're open.
+    // By 3:20 the dentist's card and two of the chores' went out; the dentist's and the chores' latest stay while open.
     now = LocalDateTime(2026, 12, 7, 15, 20)
     refill.refill()
-    assertEquals(listOf("todo:$choresRow", "todo:$dentistRow", "todo:$choresRow:1"), center.delivered.filter { it.startsWith("todo:") })
-    assertTrue(center.removedDelivered.isEmpty())
+    assertEquals(listOf("todo:$dentistRow", "todo:$choresRow:1"), center.delivered.filter { it.startsWith("todo:") })
+    assertEquals(listOf("todo:$choresRow"), center.removedDelivered)
 
     // Done in To do: every card of the chores goes, the dentist's stays.
     TodoStore(db) { now }.finish(chores)
@@ -183,6 +183,90 @@ class NotificationRefillTest {
     refill.answer(PhoneActions.TODO_DONE, "todo:$choresRow:1", mapOf(PhoneActions.ITEM to "$chores"))
     assertTrue(center.delivered.none { it.startsWith("todo:$choresRow") })
     assertTrue(center.pending.keys.none { it.startsWith("todo:$choresRow") })
+  }
+
+  @Test
+  fun a_reminder_that_keeps_reminding_leaves_one_card_when_the_app_is_not_opened() = withRefill { db, center, refill, _ ->
+    fill(db)
+    val chores = db.items().insert(ItemEntity(kind = "Task", title = "Made-up chores", repeatMinutes = 30))
+    db.reminders().insert(ReminderEntity(itemId = chores, remindAt = "2026-12-07T14:45:00"))
+    val row = db.reminders().forItem(chores).single().id
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+
+    // Nobody opens the app: by 4:20 four returns went out (2:45, 3:15, 3:45, 4:15) and pile up in the phone's list.
+    now = LocalDateTime(2026, 12, 7, 16, 20)
+    assertEquals(setOf("todo:$row", "todo:$row:1", "todo:$row:2", "todo:$row:3"), center.delivered().filter { it.startsWith("todo:$row") }.toSet())
+
+    // The background refresh looks: only the latest stays, the dentist's own card is left alone.
+    refill.refill(checkDue = false)
+    assertEquals(listOf("todo:$row:3"), center.delivered.filter { it.startsWith("todo:$row") })
+    assertEquals(1, center.delivered.count { it.startsWith("todo:") && !it.startsWith("todo:$row") })
+
+    // A return keeps its id across refills, so the same moment is never two requests.
+    assertEquals(listOf("todo:$row:4", "todo:$row:5", "todo:$row:6", "todo:$row:7", "todo:$row:8", "todo:$row:9"), center.pending.keys.filter { it.startsWith("todo:$row") })
+    refill.refill(checkDue = false)
+    assertEquals(6, center.pending.keys.count { it.startsWith("todo:$row") })
+
+    // The next one goes out and the app comes back: still one card.
+    now = LocalDateTime(2026, 12, 7, 16, 50)
+    refill.refill(checkDue = false)
+    assertEquals(listOf("todo:$row:4"), center.delivered.filter { it.startsWith("todo:$row") })
+  }
+
+  @Test
+  fun a_return_shown_with_the_app_open_takes_the_older_cards_at_once() = withRefill { db, center, refill, _ ->
+    val chores = db.items().insert(ItemEntity(kind = "Task", title = "Made-up chores", repeatMinutes = 30))
+    db.reminders().insert(ReminderEntity(itemId = chores, remindAt = "2026-12-07T14:45:00"))
+    val row = db.reminders().forItem(chores).single().id
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    now = LocalDateTime(2026, 12, 7, 15, 20)
+    center.tick()
+    assertEquals(2, center.delivered.size)
+
+    refill.shown("todo:$row:2")
+    assertEquals(emptyList(), center.delivered)
+  }
+
+  @Test
+  fun the_one_card_left_keeps_done_and_not_now() = withRefill { db, center, refill, _ ->
+    val chores = db.items().insert(ItemEntity(kind = "Task", title = "Made-up chores", repeatMinutes = 30))
+    db.reminders().insert(ReminderEntity(itemId = chores, remindAt = "2026-12-07T14:45:00"))
+    val row = db.reminders().forItem(chores).single().id
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    now = LocalDateTime(2026, 12, 7, 16, 20)
+    refill.refill(checkDue = false)
+    val card = "todo:$row:3"
+    assertEquals(listOf(card), center.delivered)
+    assertEquals(PhoneActions.TODO_FINISHES, center.pending.getValue("todo:$row:4").category)
+
+    // Not now on it: back after the item's own 30 minutes, still one card to answer.
+    assertEquals("Back in 30 minutes: Made-up chores", refill.answer(PhoneActions.TODO_NOT_NOW, card, mapOf(PhoneActions.ITEM to "$chores", PhoneActions.REMINDER to "$row")))
+    assertTrue(center.delivered.none { it.startsWith("todo:$row") })
+    assertEquals(LocalDateTime(2026, 12, 7, 16, 50), center.pending.getValue("todo:$row").at)
+    assertTrue(db.items().find(chores)?.done == false)
+
+    // It comes back at 4:50 as the one card, and answers again.
+    now = LocalDateTime(2026, 12, 7, 16, 55)
+    refill.refill(checkDue = false)
+    assertEquals(listOf("todo:$row"), center.delivered.filter { it.startsWith("todo:$row") })
+    val back = "todo:$row"
+
+    // Done on it clears every return, delivered and waiting.
+    assertEquals("Done: Made-up chores", refill.answer(PhoneActions.TODO_DONE, back, mapOf(PhoneActions.ITEM to "$chores")))
+    assertTrue(center.delivered.none { it.startsWith("todo:$row") })
+    assertTrue(center.pending.keys.none { it.startsWith("todo:$row") })
+  }
+
+  @Test
+  fun only_the_latest_return_of_each_reminder_is_kept() {
+    val delivered = listOf("todo:7", "todo:7:1", "todo:7:3", "todo:7:2", "todo:8", "bedtime:2026-12-08:Bed", "remind:7:9", "todo:9:2", "todo:9:2")
+    assertEquals(setOf("todo:7", "todo:7:1", "todo:7:2"), TodoNotifications.superseded(delivered).toSet())
+    assertEquals(emptyList(), TodoNotifications.superseded(listOf("todo:7:3", "todo:8")))
+    assertEquals(0, TodoNotifications.returnOf("todo:7"))
+    assertEquals(3, TodoNotifications.returnOf("todo:7:3"))
   }
 
   @Test
@@ -276,6 +360,8 @@ class NotificationRefillTest {
     fun tick() {
       val due = pending.values.filter { it.at <= clock() }.map { it.id }
       due.forEach { pending.remove(it) }
+      // Going out under an id already in the list replaces that one, as on the phone.
+      delivered.removeAll(due.toSet())
       delivered += due
     }
   }

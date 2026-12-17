@@ -171,6 +171,26 @@ object TodoNotifications {
     return parts[1].toLongOrNull()
   }
 
+  /** Which return a To do notification's id is: 0 for "todo:12", 3 for "todo:12:3". Later returns have higher numbers. */
+  fun returnOf(id: String): Int = id.split(':').getOrNull(2)?.toIntOrNull() ?: 0
+
+  /**
+   * The [delivered] To do notifications to take out of the phone's list because a later return of the same reminder
+   * is there too: at most one card per reminder stays, the latest. A return's number is how many of the reminder's
+   * rhythm steps after its time it's for ([plan]), so it only grows and the highest is always the newest, however many
+   * times the list was set again between. The phone can't do this itself: the returns are separate requests set ahead
+   * (a pending id has to be unique), so going out never replaces an older card, and the app has to take it away.
+   */
+  fun superseded(delivered: Collection<String>): List<String> {
+    val newest = HashMap<Long, Int>()
+    for (id in delivered) {
+      val reminder = reminderOf(id) ?: continue
+      val n = returnOf(id)
+      if (n > (newest[reminder] ?: -1)) newest[reminder] = n
+    }
+    return delivered.filter { id -> reminderOf(id)?.let { returnOf(id) < newest.getValue(it) } == true }.distinct()
+  }
+
   /** The reminders whose item is still open: their notifications may stay in the phone's list. */
   fun openReminders(reminders: List<ReminderEntity>, items: Map<Long, ItemEntity>): Set<Long> =
     reminders.filter { row -> items[row.itemId]?.let { !it.done && !it.canceled } == true }.map { it.id }.toSet()
@@ -197,8 +217,10 @@ object TodoNotifications {
       val item = items[row.itemId]?.takeIf { !it.done && !it.canceled } ?: continue
       val at = runCatching { StoredForms.readMoment(row.remindAt) }.getOrNull() ?: continue
       val repeat = ReminderPlan.repeatMinutes(item.repeatMinutes)?.takeIf { !row.cameBack && !item.dose }
-      for ((n, time) in times(at, repeat, now).withIndex()) {
+      for (time in times(at, repeat, now)) {
         if (!seen.add(item.id to time)) continue
+        // Numbered by rhythm steps from the row's time, not from now, so a return keeps its number (and id) on every refill.
+        val n = if (repeat == null) 0 else (minutesBetween(at, time) / repeat).toInt()
         out += notification(row, item, time, n)
       }
     }
