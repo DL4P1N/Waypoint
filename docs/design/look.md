@@ -128,6 +128,8 @@ No capitals for headings, and no italics for emphasis.
   such as Add.
 - Boxes to type in are Surface with a 1 px InputBorder frame, about 44 px tall.
 - Targets are 44 px where there's room. Page actions are 36 px.
+- On the phones targets are 48dp. A Week block or "+N" chip smaller than that is drawn at its real size but takes
+  taps over 48dp, sharing the gap at its middle with a near neighbour.
 - Whatever has keyboard focus gets a 2 px outline in the background's `FocusOutline` (white on the dark ones).
 
 ## Motion

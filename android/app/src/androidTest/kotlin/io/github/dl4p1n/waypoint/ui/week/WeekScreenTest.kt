@@ -1,6 +1,20 @@
 package io.github.dl4p1n.waypoint.ui.week
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -35,6 +49,7 @@ import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinLocalDateTime
 import kotlinx.datetime.toKotlinTimeZone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -198,5 +213,48 @@ class WeekScreenTest {
     compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("No reminder")).fetchSemanticsNodes().isNotEmpty() }
     compose.onNodeWithTag(io.github.dl4p1n.waypoint.ui.todo.TodoTags.remind(-1)).performClick()
     assertEquals(1L to -1, picked)
+  }
+
+  @Test
+  fun a_ten_minute_block_is_drawn_short_but_takes_taps_over_48dp_and_the_nearer_of_two_gets_the_tap() {
+    val quiz = ScheduleEntry("21", "Made-up quiz", EventType.Class, kdays(DayOfWeek.WEDNESDAY), kotlinx.datetime.LocalTime(15, 0), kotlinx.datetime.LocalTime(15, 10))
+    val lab = ScheduleEntry("22", "Made-up lab", EventType.Class, kdays(DayOfWeek.WEDNESDAY), kotlinx.datetime.LocalTime(15, 20), kotlinx.datetime.LocalTime(15, 30))
+    val commitments = Commitments(listOf(quiz, lab), emptyList(), zone.toKotlinTimeZone(), rules)
+    var edited: Long? = null
+    compose.setContent { WaypointTheme { WeekContent(build(sunday, emptyList(), commitments, emptyList(), now, zone), now, actions = WeekActions(editEntry = { edited = it })) } }
+
+    val touch = compose.onNodeWithTag(WeekTags.block("Made-up quiz")).performScrollTo().getBoundsInRoot()
+    val drawn = compose.onNodeWithTag(WeekTags.drawn("Made-up quiz"), useUnmergedTree = true).getBoundsInRoot()
+    // Drawn at its real length, 10 minutes of a 48dp hour, but its touch area is 48dp each way.
+    assertTrue("drawn ${drawn.height}", (drawn.height - 8.dp).value.let { it > -0.5f && it < 0.5f })
+    assertTrue("touch height ${touch.height}", touch.height >= 48.dp - 0.5.dp)
+    assertTrue("touch width ${touch.width}", touch.width >= 48.dp - 0.5.dp)
+    assertTrue(touch.top < drawn.top && touch.bottom > drawn.bottom)
+    // Still one button, read out as before.
+    compose.onNodeWithTag(WeekTags.block("Made-up quiz")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).assertContentDescriptionContains("Made-up quiz", substring = true)
+
+    // A tap just above where the quiz is drawn, inside its touch area, opens it.
+    tapAt(drawn.left + drawn.width / 2, drawn.top - 6.dp)
+    compose.onNodeWithText("Edit").performClick()
+    assertEquals(21L, edited)
+
+    // Between the quiz and the lab, 8dp apart, each side of the middle opens the nearer one.
+    val labDrawn = compose.onNodeWithTag(WeekTags.drawn("Made-up lab"), useUnmergedTree = true).getBoundsInRoot()
+    tapAt(drawn.left + drawn.width / 2, drawn.bottom + 2.dp)
+    compose.onNodeWithText("Edit").performClick()
+    assertEquals(21L, edited)
+    tapAt(labDrawn.left + labDrawn.width / 2, labDrawn.top - 2.dp)
+    compose.onNodeWithText("Edit").performClick()
+    assertEquals(22L, edited)
+    // And just below the lab, too.
+    tapAt(labDrawn.left + labDrawn.width / 2, labDrawn.bottom + 10.dp)
+    compose.onNodeWithText("Edit").performClick()
+    assertEquals(22L, edited)
+  }
+
+  /** Taps the screen at a point in the root's dp, wherever the nodes are, as a finger would. */
+  private fun tapAt(x: Dp, y: Dp) {
+    compose.onRoot().performTouchInput { click(Offset(x.toPx(), y.toPx())) }
+    compose.waitForIdle()
   }
 }
