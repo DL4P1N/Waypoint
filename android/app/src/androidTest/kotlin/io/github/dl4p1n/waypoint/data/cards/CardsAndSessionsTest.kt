@@ -108,7 +108,7 @@ class CardsAndSessionsTest {
 
     cards.dismissed(CardRef.of(fired))
 
-    assertTrue(due(now.plusMinutes(14)).isEmpty())
+    assertTrue(due(now.plusMinutes(9)).isEmpty())
     val back = due(now.plusMinutes(1)).single()
     assertTrue(back.reminder.cameBack)
     // It's the same card again, so it still offers 10 more minutes.

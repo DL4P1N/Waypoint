@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
 import io.github.dl4p1n.waypoint.ui.budget.BudgetTags
 import io.github.dl4p1n.waypoint.budget.BudgetSection
@@ -91,18 +92,25 @@ class NavigationTest {
     compose.onNode(hasText("Budget") and hasAnyAncestor(hasTestTag(NavTags.BOTTOM_BAR)), useUnmergedTree = true).assertDoesNotExist()
   }
 
+  /** A swipe's fling settles over a few frames; under a busy full run that can outlast one waitForIdle. The swipes go low on the page:
+   *  in a full run earlier tests leave enough groups that To do's chip row scrolls, and a sideways scroll there wins over the pager. */
+  private fun awaitSelected(tab: Tab) {
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(hasTestTag(NavTags.tab(tab)) and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).fetchSemanticsNodes().isNotEmpty()
+    }
+  }
+
   @Test
   fun a_swipe_turns_home_to_to_do_and_back_comes_home() {
     show()
-    compose.onNodeWithTag(NavTags.PAGES).performTouchInput { swipeLeft() }
-    compose.waitForIdle()
+    compose.onNodeWithTag(NavTags.PAGES).performTouchInput { swipe(Offset(width * 0.9f, height * 0.85f), Offset(width * 0.1f, height * 0.85f), 200) }
+    awaitSelected(Tab.Todo)
     compose.onNodeWithTag(NavTags.tab(Tab.Todo)).assertIsSelected()
     compose.onNodeWithTag(NavTags.tab(Tab.Home)).assertIsNotSelected()
     compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("To do")
 
-    compose.onNodeWithTag(NavTags.PAGES).performTouchInput { swipeRight() }
-    compose.waitForIdle()
-    compose.onNodeWithTag(NavTags.tab(Tab.Home)).assertIsSelected()
+    compose.onNodeWithTag(NavTags.PAGES).performTouchInput { swipe(Offset(width * 0.1f, height * 0.85f), Offset(width * 0.9f, height * 0.85f), 200) }
+    awaitSelected(Tab.Home)
 
     tab(Tab.Week)
     Espresso.pressBack()
