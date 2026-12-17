@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,11 +48,16 @@ fun <T : Any> BoxScope.ActionMenu(
   cancel: String = "Cancel",
 ) {
   BottomSheet(value, onClose, heading = heading) { shown ->
-    options(shown).forEach { option ->
-      if (option.startsGroup) Rule()
-      MenuOptionLine(option) {
-        onClose()
-        option.onClick()
+    // A line that opens more choices in the menu's place (What is this? ›) crossfades to them.
+    Changing(shown) { asked ->
+      Column {
+        options(asked).forEach { option ->
+          if (option.startsGroup) Rule()
+          MenuOptionLine(option) {
+            onClose()
+            option.onClick()
+          }
+        }
       }
     }
     Rule()

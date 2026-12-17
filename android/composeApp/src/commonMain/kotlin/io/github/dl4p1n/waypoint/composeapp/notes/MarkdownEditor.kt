@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp.notes
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Changing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -421,7 +422,8 @@ private fun ItemMark(line: EditorLine, index: Int, state: EditorState) {
           },
         contentAlignment = Alignment.TopStart,
       ) {
-        BasicText(if (ticked) "☑" else "☐", style = body.copy(fontSize = 19.sp, lineHeight = 22.sp, color = if (ticked) colors.secondaryText else colors.text))
+        // Ticking crossfades the box to the ticked one.
+        Changing(ticked) { on -> BasicText(if (on) "☑" else "☐", style = body.copy(fontSize = 19.sp, lineHeight = 22.sp, color = if (on) colors.secondaryText else colors.text)) }
       }
     }
     ItemType.Number -> {

@@ -1,5 +1,10 @@
 package io.github.dl4p1n.waypoint.composeapp.settings
 
+import androidx.compose.animation.AnimatedContent
+import io.github.dl4p1n.waypoint.composeapp.ui.swap
+import io.github.dl4p1n.waypoint.composeapp.ui.Reveal
+import io.github.dl4p1n.waypoint.composeapp.ui.Changing
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -90,20 +95,21 @@ internal fun SyncSection(sync: SyncAccess, onPair: () -> Unit, onAskStop: (Strin
   val pc = status.pcName ?: SyncWords.YOUR_PC
   GroupHeading(SyncWords.SECTION)
   Column(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    when (status.state) {
-      PairState.UNPAIRED,
-      PairState.RESTORED -> {
-        StatusWords(unpairedLine(status))
-        PrimaryButton(SyncWords.PAIR, onPair)
-      }
-      PairState.PAIRED -> {
-        StatusWords(if (status.busy) IphoneSyncWords.SYNCING else pairedLine(status, pc, TimeZone.currentSystemDefault()))
-        status.clockNote?.let { Note(SyncWords.clocksApart(pc, it)) }
-        // Only when sync couldn't reach the PC: iOS may not have let Waypoint look on the Wi-Fi.
-        if (status.problem == "not_near") Note(IphoneSyncWords.LOCAL_NETWORK)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedButton(IphoneSyncWords.SYNC_NOW, { sync.scope.launch { engine.syncNow() } }, enabled = !status.busy)
-          OutlinedButton(SyncWords.stop(pc), { onAskStop(pc) })
+    // Paired or not crossfades; within it, the status line crossfades as sync runs and finishes.
+    Changing(status.state == PairState.PAIRED) { paired ->
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!paired) {
+          StatusWords(unpairedLine(status))
+          PrimaryButton(SyncWords.PAIR, onPair)
+        } else {
+          Changing(if (status.busy) IphoneSyncWords.SYNCING else pairedLine(status, pc, TimeZone.currentSystemDefault())) { StatusWords(it) }
+          Appearing(status.clockNote) { Note(SyncWords.clocksApart(pc, it)) }
+          // Only when sync couldn't reach the PC: iOS may not have let Waypoint look on the Wi-Fi.
+          Reveal(status.problem == "not_near") { Note(IphoneSyncWords.LOCAL_NETWORK) }
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(IphoneSyncWords.SYNC_NOW, { sync.scope.launch { engine.syncNow() } }, enabled = !status.busy)
+            OutlinedButton(SyncWords.stop(pc), { onAskStop(pc) })
+          }
         }
       }
     }
@@ -150,33 +156,46 @@ internal fun PairScreen(sync: SyncAccess, onClose: () -> Unit) {
         Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        if (scanning && scanner != null) {
-          Words(IphoneSyncWords.POINT, WaypointTheme.type.bodyLarge)
-          scanner(
-            { text ->
-              scanning = false
-              flow.scanned(text)
-            },
-            { problem ->
-              scanning = false
-              when (problem) {
-                ScanProblem.NoCamera -> flow.noScanner()
-                ScanProblem.NotAllowed -> {
-                  cameraNote = IphoneSyncWords.CAMERA_NOT_ALLOWED
-                  flow.typeInstead()
-                }
-              }
-            },
-            Modifier.fillMaxWidth().aspectRatio(1f).border(1.dp, WaypointTheme.colors.rule),
-          )
-          OutlinedButton(SyncWords.CANCEL, { scanning = false })
-        } else {
-          PairStepContent(step, cameraNote, flow::edit, flow::submitTyped, flow::typeInstead, scan, flow::confirm, flow::cancel, onClose)
+        // Each step crossfades into the next; typing into the code box stays on its step.
+        AnimatedContent(
+          PairView(scanning && scanner != null, step),
+          contentKey = { it.scanning to it.step::class },
+          transitionSpec = { swap() },
+          label = "pairing step",
+        ) { view ->
+          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (view.scanning && scanner != null) {
+              Words(IphoneSyncWords.POINT, WaypointTheme.type.bodyLarge)
+              scanner(
+                { text ->
+                  scanning = false
+                  flow.scanned(text)
+                },
+                { problem ->
+                  scanning = false
+                  when (problem) {
+                    ScanProblem.NoCamera -> flow.noScanner()
+                    ScanProblem.NotAllowed -> {
+                      cameraNote = IphoneSyncWords.CAMERA_NOT_ALLOWED
+                      flow.typeInstead()
+                    }
+                  }
+                },
+                Modifier.fillMaxWidth().aspectRatio(1f).border(1.dp, WaypointTheme.colors.rule),
+              )
+              OutlinedButton(SyncWords.CANCEL, { scanning = false })
+            } else {
+              PairStepContent(view.step, cameraNote, flow::edit, flow::submitTyped, flow::typeInstead, scan, flow::confirm, flow::cancel, onClose)
+            }
+          }
         }
       }
     }
   }
 }
+
+/** Which pairing step shows: the camera, or a step of the flow. */
+private data class PairView(val scanning: Boolean, val step: PairStep)
 
 /** One step of pairing. [onScan] is null when there's no camera to offer. */
 @Composable

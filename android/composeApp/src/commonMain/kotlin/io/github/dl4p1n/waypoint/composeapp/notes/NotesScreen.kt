@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp.notes
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Reveal
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -125,116 +126,125 @@ fun NotesScreen(model: NotesModel, topBar: PageBar) {
       problem = null
     }
     val answer: (String?) -> Unit = { found -> if (found == null) close() else problem = found }
-    when (val shown = sheet) {
-      null -> Unit
-      NotesSheet.Add ->
-        MenuSheet(
-          "Add",
-          listOf(
-            MenuChoice("Note") {
+    // The menus slide up from the bottom; the forms fade up in the middle. A menu line that opens a form swaps one
+    // for the other.
+    MenuSheet(
+      sheet?.takeIf { it.isMenu },
+      heading = { shown ->
+        when (shown) {
+          is NotesSheet.FolderMenu -> shown.folder.folder.name
+          is NotesSheet.NoteMenu -> shown.row.title
+          else -> "Add"
+        }
+      },
+      choices = { shown ->
+        when (shown) {
+          is NotesSheet.FolderMenu -> {
+            val folder = shown.folder.folder
+            listOf(
+              MenuChoice("Rename") { sheet = NotesSheet.RenameFolder(shown.folder) },
+              MenuChoice("Move folder into") { sheet = NotesSheet.MoveFolderInto(shown.folder) },
+              MenuChoice("New folder inside") { sheet = NotesSheet.NewFolder(folder.id) },
+              MenuChoice("Delete folder") {
+                close()
+                model.deleteFolderOrAsk(folder.id, folder.name) { notes -> sheet = NotesSheet.DeleteFolder(shown.folder, notes) }
+              },
+            )
+          }
+          is NotesSheet.NoteMenu -> {
+            val row = shown.row
+            val known = NoteRows.knownFolder(ui, row.folderId)
+            listOf(
+              if (known != null || ui.folders.isNotEmpty()) {
+                MenuChoice("Move to folder") { sheet = NotesSheet.MoveNote(row.id, known) }
+              } else {
+                MenuChoice("New folder for this note") { sheet = NotesSheet.NewFolderFor(row.id) }
+              },
+              MenuChoice("Delete note") {
+                close()
+                model.deleteNote(row.id)
+              },
+            )
+          }
+          else ->
+            listOf(
+              MenuChoice("Note") {
+                close()
+                model.newNote()
+              },
+              MenuChoice("Folder") { sheet = NotesSheet.NewFolder(null) },
+            )
+        }
+      },
+      onClose = close,
+    )
+    FormSheet(sheet?.takeIf { !it.isMenu }, onClose = close) { shown ->
+      when (shown) {
+        is NotesSheet.NewFolder ->
+          NameSheet(
+            heading = "New folder",
+            hint = if (shown.parentId == null) "Folder name" else "Name of the folder inside",
+            confirm = "Add",
+            problem = problem,
+            onConfirm = { model.newFolder(it, shown.parentId, answer) },
+            onClose = close,
+          )
+        is NotesSheet.NewFolderFor ->
+          NameSheet(
+            heading = "New folder",
+            hint = "Folder name",
+            confirm = "Add",
+            problem = problem,
+            onConfirm = { model.newFolderFor(shown.noteId, it, answer) },
+            onClose = close,
+          )
+        is NotesSheet.RenameFolder ->
+          NameSheet(
+            heading = "Rename",
+            hint = "Folder name",
+            confirm = "Rename",
+            initial = shown.folder.folder.name,
+            problem = problem,
+            onConfirm = { model.renameFolder(shown.folder.folder.id, it, answer) },
+            onClose = close,
+          )
+        is NotesSheet.MoveFolderInto ->
+          PlacePicker(
+            "Move folder into",
+            NoteRows.folderDestinations(ui, shown.folder.folder.id),
+            onPick = {
               close()
-              model.newNote()
+              model.moveFolderInto(shown.folder.folder.id, it.folderId)
             },
-            MenuChoice("Folder") { sheet = NotesSheet.NewFolder(null) },
-          ),
-          close,
-        )
-      is NotesSheet.FolderMenu -> {
-        val folder = shown.folder.folder
-        MenuSheet(
-          folder.name,
-          listOf(
-            MenuChoice("Rename") { sheet = NotesSheet.RenameFolder(shown.folder) },
-            MenuChoice("Move folder into") { sheet = NotesSheet.MoveFolderInto(shown.folder) },
-            MenuChoice("New folder inside") { sheet = NotesSheet.NewFolder(folder.id) },
-            MenuChoice("Delete folder") {
+            onClose = close,
+          )
+        is NotesSheet.DeleteFolder -> {
+          val folder = shown.folder.folder
+          DeleteFolderSheet(
+            folder.name,
+            shown.notes,
+            folder.parentId?.let { ui.folder(it)?.folder?.name },
+            onChoice = { choice: NotesInFolder ->
               close()
-              model.deleteFolderOrAsk(folder.id, folder.name) { notes -> sheet = NotesSheet.DeleteFolder(shown.folder, notes) }
+              model.deleteFolder(folder.id, folder.name, choice)
             },
-          ),
-          close,
-        )
-      }
-      is NotesSheet.NoteMenu -> {
-        val row = shown.row
-        val known = NoteRows.knownFolder(ui, row.folderId)
-        MenuSheet(
-          row.title,
-          listOf(
-            if (known != null || ui.folders.isNotEmpty()) {
-              MenuChoice("Move to folder") { sheet = NotesSheet.MoveNote(row.id, known) }
-            } else {
-              MenuChoice("New folder for this note") { sheet = NotesSheet.NewFolderFor(row.id) }
-            },
-            MenuChoice("Delete note") {
+            onClose = close,
+          )
+        }
+        is NotesSheet.MoveNote ->
+          PlacePicker(
+            "Move to folder",
+            NoteRows.noteDestinations(ui, shown.from),
+            onPick = {
               close()
-              model.deleteNote(row.id)
+              model.moveNote(shown.noteId, it.folderId, it.name)
             },
-          ),
-          close,
-        )
+            onClose = close,
+          )
+        NotesSheet.Add,
+        is NotesSheet.FolderMenu,
+        is NotesSheet.NoteMenu -> Unit
       }
-      is NotesSheet.NewFolder ->
-        NameSheet(
-          heading = "New folder",
-          hint = if (shown.parentId == null) "Folder name" else "Name of the folder inside",
-          confirm = "Add",
-          problem = problem,
-          onConfirm = { model.newFolder(it, shown.parentId, answer) },
-          onClose = close,
-        )
-      is NotesSheet.NewFolderFor ->
-        NameSheet(
-          heading = "New folder",
-          hint = "Folder name",
-          confirm = "Add",
-          problem = problem,
-          onConfirm = { model.newFolderFor(shown.noteId, it, answer) },
-          onClose = close,
-        )
-      is NotesSheet.RenameFolder ->
-        NameSheet(
-          heading = "Rename",
-          hint = "Folder name",
-          confirm = "Rename",
-          initial = shown.folder.folder.name,
-          problem = problem,
-          onConfirm = { model.renameFolder(shown.folder.folder.id, it, answer) },
-          onClose = close,
-        )
-      is NotesSheet.MoveFolderInto ->
-        PlacePicker(
-          "Move folder into",
-          NoteRows.folderDestinations(ui, shown.folder.folder.id),
-          onPick = {
-            close()
-            model.moveFolderInto(shown.folder.folder.id, it.folderId)
-          },
-          onClose = close,
-        )
-      is NotesSheet.DeleteFolder -> {
-        val folder = shown.folder.folder
-        DeleteFolderSheet(
-          folder.name,
-          shown.notes,
-          folder.parentId?.let { ui.folder(it)?.folder?.name },
-          onChoice = { choice: NotesInFolder ->
-            close()
-            model.deleteFolder(folder.id, folder.name, choice)
-          },
-          onClose = close,
-        )
-      }
-      is NotesSheet.MoveNote ->
-        PlacePicker(
-          "Move to folder",
-          NoteRows.noteDestinations(ui, shown.from),
-          onPick = {
-            close()
-            model.moveNote(shown.noteId, it.folderId, it.name)
-          },
-          onClose = close,
-        )
     }
   }
 }
@@ -256,13 +266,22 @@ private sealed interface NotesView {
   }
 }
 
-/** The menus and forms over the folder list and a list of notes. */
+/** The menus and forms over the folder list and a list of notes. A menu ([isMenu]) slides up; a form fades up. */
 private sealed interface NotesSheet {
-  data object Add : NotesSheet
+  val isMenu: Boolean
+    get() = false
 
-  data class FolderMenu(val folder: ShownFolder) : NotesSheet
+  data object Add : NotesSheet {
+    override val isMenu = true
+  }
 
-  data class NoteMenu(val row: NoteRow) : NotesSheet
+  data class FolderMenu(val folder: ShownFolder) : NotesSheet {
+    override val isMenu = true
+  }
+
+  data class NoteMenu(val row: NoteRow) : NotesSheet {
+    override val isMenu = true
+  }
 
   data class NewFolder(val parentId: Long?) : NotesSheet
 
@@ -302,21 +321,21 @@ private fun PlacesPage(model: NotesModel, ui: NotesState, bar: NotesBar?, topBar
     topBar(NoteWords.NOTES) { SquareButton("Add", { onSheet(NotesSheet.Add) }) { PlusGlyph() } }
     LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
       item(key = "title") { PageTitle(NoteWords.NOTES) }
-      if (ui.loaded) item(key = "summary") { SubLine(notesSummary(ui)) }
+      if (ui.loaded) item(key = "summary") { SubLine(notesSummary(ui), calmItem()) }
       item(key = "search") { SearchBox(search, model::setSearch) }
       if (search.isNotBlank()) {
         val found = model.rows(ui, Place.All, matches)
-        item(key = "found") { GroupHeading("Found") }
+        item(key = "found") { Box(calmItem()) { GroupHeading("Found") } }
         if (found.isEmpty()) {
-          item(key = "none") { EmptyLine(NoteWords.NO_MATCHES) }
+          item(key = "none") { EmptyLine(NoteWords.NO_MATCHES, calmItem()) }
         } else {
           itemsIndexed(found, key = { _, row -> row.id }) { at, row ->
             NoteRowItem(row, ui, last = at == found.lastIndex, onOpen = { model.openNote(row.id) }, onMore = { onSheet(NotesSheet.NoteMenu(row)) }, calmItem())
           }
         }
       } else {
-        item(key = "heading") { GroupHeading("Folders") }
-        item(key = "all") { PlaceRow(NoteWords.ALL_NOTES, ui.rows.size, last = false, onClick = { model.openPlace(Place.All) }) }
+        item(key = "heading") { Box(calmItem()) { GroupHeading("Folders") } }
+        item(key = "all") { PlaceRow(NoteWords.ALL_NOTES, ui.rows.size, last = false, onClick = { model.openPlace(Place.All) }, modifier = calmItem()) }
         items(ui.folders, key = { it.folder.id }) { shown ->
           PlaceRow(
             shown.folder.name,
@@ -327,7 +346,7 @@ private fun PlacesPage(model: NotesModel, ui: NotesState, bar: NotesBar?, topBar
             modifier = calmItem(),
           )
         }
-        item(key = "unfiled") { PlaceRow(NoteWords.UNFILED, ui.counts[null] ?: 0, last = true, quiet = true, onClick = { model.openPlace(Place.Unfiled) }) }
+        item(key = "unfiled") { PlaceRow(NoteWords.UNFILED, ui.counts[null] ?: 0, last = true, quiet = true, onClick = { model.openPlace(Place.Unfiled) }, modifier = calmItem()) }
       }
     }
     Appearing(bar) { NotesUndoBar(it, model) }
@@ -361,7 +380,7 @@ private fun NoteListPage(model: NotesModel, ui: NotesState, place: Place, bar: N
     }
     LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
       item(key = "title") { PageTitle(ui.title(place)) }
-      if (ui.loaded) item(key = "summary") { SubLine(if (total == 1) "1 note" else "$total notes") }
+      if (ui.loaded) item(key = "summary") { SubLine(if (total == 1) "1 note" else "$total notes", calmItem()) }
       item(key = "search") { SearchBox(search, model::setSearch) }
       if (ui.loaded && rows.isEmpty()) {
         item(key = "empty") {
@@ -371,10 +390,11 @@ private fun NoteListPage(model: NotesModel, ui: NotesState, place: Place, bar: N
               place is Place.Folder -> NoteWords.EMPTY_FOLDER
               else -> NoteWords.EMPTY_PLACE
             },
+            calmItem(),
           )
         }
       } else {
-        item(key = "heading") { GroupHeading(if (search.isNotBlank()) "Found" else "Newest first") }
+        item(key = "heading") { Box(calmItem()) { GroupHeading(if (search.isNotBlank()) "Found" else "Newest first") } }
         itemsIndexed(rows, key = { _, row -> row.id }) { at, row ->
           NoteRowItem(row, ui, last = at == rows.lastIndex, onOpen = { model.openNote(row.id) }, onMore = { onSheet(NotesSheet.NoteMenu(row)) }, calmItem())
         }
@@ -437,7 +457,7 @@ private fun NoteEditorPage(editor: NoteEditorModel, model: NotesModel, ui: Notes
   Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
       BackTopBar(place?.let(ui::title) ?: NoteWords.NOTES, model::back, description = "Back to the notes") {
-        if (shown.saved) Words(NoteWords.SAVED, WaypointTheme.type.labelMedium, color = colors.quiet)
+        Reveal(shown.saved, sideways = true) { Words(NoteWords.SAVED, WaypointTheme.type.labelMedium, color = colors.quiet) }
         OutlinedButton(if (shown.raw) NoteWords.SHOW_FORMATTED else NoteWords.SHOW_MARKDOWN, editor::toggleMarkdown, small = true)
         MoreSquare("More for this note") { sheet = EditorSheet.Menu }
       }
@@ -450,7 +470,7 @@ private fun NoteEditorPage(editor: NoteEditorModel, model: NotesModel, ui: Notes
             Column {
               TitleField(shown.title, editor::changeTitle, onNext = { state.command { select(0, 0) } })
               SubLine(NoteRows.knownFolder(ui, shown.folderId)?.let { ui.folder(it)?.folder?.name } ?: NoteWords.UNFILED, Modifier.padding(bottom = 14.dp))
-              if (shown.gone) {
+              Reveal(shown.gone) {
                 Words(NoteWords.NOTE_GONE, WaypointTheme.type.bodyMedium, Modifier.padding(start = PageMargins.Start, end = PageMargins.End, bottom = 8.dp), color = colors.secondaryText)
               }
             }
@@ -462,21 +482,37 @@ private fun NoteEditorPage(editor: NoteEditorModel, model: NotesModel, ui: Notes
     }
 
     val close = { sheet = EditorSheet.None }
-    when (sheet) {
-      EditorSheet.None -> Unit
-      EditorSheet.Menu ->
-        MenuSheet(
-          shown.title.ifBlank { "This note" },
+    // The menu and Text style slide up from the bottom; Move to folder and Link fade up in the middle.
+    MenuSheet(
+      sheet.takeIf { it == EditorSheet.Menu || it == EditorSheet.Style },
+      heading = { if (it == EditorSheet.Style) "Text style" else shown.title.ifBlank { "This note" } },
+      choices = { asked ->
+        if (asked == EditorSheet.Style) {
+          TextStyles.mapIndexed { level, name ->
+            MenuChoice(name) {
+              close()
+              state?.command { setHeading(level) }
+            }
+          }
+        } else {
           listOf(
             MenuChoice("Move to folder") { sheet = EditorSheet.Move },
             MenuChoice("Delete note") {
               close()
               editor.delete { model.back() }
             },
-          ),
-          close,
-        )
-      EditorSheet.Move ->
+          )
+        }
+      },
+      onClose = close,
+    )
+    // Closing Link by a tap beside it puts the caret back where it was, as its Cancel does.
+    val closeForm = {
+      if (sheet == EditorSheet.Link) state?.moveCaret()
+      close()
+    }
+    FormSheet(sheet.takeIf { it == EditorSheet.Move || (it == EditorSheet.Link && state != null) }, onClose = closeForm) { asked ->
+      if (asked == EditorSheet.Move) {
         PlacePicker(
           "Move to folder",
           NoteRows.noteDestinations(ui, NoteRows.knownFolder(ui, shown.folderId)),
@@ -486,18 +522,9 @@ private fun NoteEditorPage(editor: NoteEditorModel, model: NotesModel, ui: Notes
           },
           onClose = close,
         )
-      EditorSheet.Style ->
-        MenuSheet(
-          "Text style",
-          TextStyles.mapIndexed { level, name ->
-            MenuChoice(name) {
-              close()
-              state?.command { setHeading(level) }
-            }
-          },
-          close,
-        )
-      EditorSheet.Link -> if (state != null) LinkSheet(state, onClose = close)
+      } else if (state != null) {
+        LinkSheet(state, onClose = close)
+      }
     }
   }
 }

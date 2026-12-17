@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp.history
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Reveal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -127,7 +128,7 @@ fun HistoryScreen(model: HistoryModel, topBar: PageBar) {
 private fun SearchBox(text: String, onChange: (String) -> Unit) {
   Row(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
     Input(text, onChange, Modifier.weight(1f), hint = HistoryRules.SEARCH_HINT, imeAction = ImeAction.Search)
-    if (text.isNotEmpty()) LinkButton("✕", { onChange("") }, Modifier.padding(start = 4.dp), description = "Clear search")
+    Reveal(text.isNotEmpty(), sideways = true) { LinkButton("✕", { onChange("") }, Modifier.padding(start = 4.dp), description = "Clear search") }
   }
 }
 

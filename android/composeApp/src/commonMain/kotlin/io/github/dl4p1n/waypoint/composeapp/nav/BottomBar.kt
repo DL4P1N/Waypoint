@@ -216,7 +216,9 @@ private fun RowScope.BarItem(tab: Tab, active: Boolean, lit: Boolean, labelled: 
       // At rest the icon sits lower, in the middle; it lifts as its label comes, and the red dot with it.
       Box(Modifier.graphicsLayer { translationY = (1f - lift) * BarGlide.REST_DROP_DP.dp.toPx() }) {
         NavIcon(tab.icon, ink)
-        if (alert) Box(Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-1).dp).size(8.dp).clip(CircleShape).background(colors.urgent))
+        // The red dot fades in when a payment needs an answer, and out once it's answered.
+        val dot by animateFloatAsState(if (alert) 1f else 0f, spec(Motion.ROW), label = "dot")
+        if (dot > 0f) Box(Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-1).dp).size(8.dp).graphicsLayer { alpha = dot }.clip(CircleShape).background(colors.urgent))
       }
       // Two lines at most, so a large text size wraps the label instead of cutting it off.
       Words(tab.label, label, Modifier.graphicsLayer { alpha = shown }.clearAndSetSemantics {}, color = ink, align = TextAlign.Center, maxLines = 2)
