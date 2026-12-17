@@ -23,7 +23,24 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import io.github.dl4p1n.waypoint.composeapp.ui.LocalOverlayCount
+import io.github.dl4p1n.waypoint.composeapp.ui.LocalReduceMotion
+import io.github.dl4p1n.waypoint.composeapp.ui.OverlayCount
+import io.github.dl4p1n.waypoint.nav.BarGlide
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeModel
@@ -85,8 +103,9 @@ import io.github.dl4p1n.waypoint.week.WeekModel
 
 /**
  * The iPhone app, in the approved B layout: the page showing, the bottom bar (Home, To do, Week, Budget, More) under
- * it, and More's sheet over the page, above the bar. Pages crossfade; the bar's lit button rises with its line
- * under it; the sheet slides up over a fading scrim. An open list or note fills the screen with its own ← and the
+ * it, and More's sheet over the page, above the bar. Home, To do, Week and Budget are one pager, swiped between with
+ * the bar's underline following; More's pages crossfade in. The bar's highlighted icon lifts with its label for a
+ * moment; the sheet slides up over a fading scrim. An open list or note fills the screen with its own ← and the
  * bar steps aside for it, and for the keyboard. The home indicator's room stays under the bar (or under the page when
  * the bar is away), and the keyboard's room under whatever is at the bottom.
  *
@@ -135,6 +154,7 @@ fun WaypointApp(
     val notesState by notes.state.collectAsState()
     val bedtimeState by (bedtime?.state ?: remember { MutableStateFlow(BedtimeUi()) }).collectAsState()
 
+    val reduceMotion = LocalReduceMotion.current
     val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val detailOpen = (page == Page.Lists && openListId != null) || (page == Page.Notes && editor != null)
     val barShown = !detailOpen && !keyboardUp
@@ -142,6 +162,34 @@ fun WaypointApp(
     val go: (Page) -> Unit = {
       moreOpen = false
       page = it
+    }
+
+    // The pages swiped: the bar's underline follows the swipe, and where it settles becomes the page showing.
+    val pager = rememberPagerState(initialPage = TabPages.indexOf(startPage).coerceAtLeast(0)) { TabPages.size }
+    val overlays = remember { OverlayCount() }
+    val dragged by pager.interactionSource.collectIsDraggedAsState()
+    var swiping by remember { mutableStateOf(false) }
+    LaunchedEffect(pager) {
+      snapshotFlow { dragged to pager.isScrollInProgress }
+        .collect { (held, moving) ->
+          if (held) {
+            swiping = true
+          } else if (!moving && swiping) {
+            swiping = false
+            val settled = TabPages[pager.currentPage]
+            if (settled != page) go(settled)
+          }
+        }
+    }
+    // A page picked another way (the bar, a link): the pager slides there, or is simply there coming from More's pages.
+    val lastPage = remember { LastPage(page) }
+    LaunchedEffect(page) {
+      val from = lastPage.page
+      lastPage.page = page
+      val index = TabPages.indexOf(page)
+      if (index < 0 || swiping || pager.currentPage == index) return@LaunchedEffect
+      if (from !in TabPages || reduceMotion) pager.scrollToPage(index)
+      else pager.animateScrollToPage(index, animationSpec = tween(BarGlide.GLIDE_MS, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
     }
     if (pageRequests != null) LaunchedEffect(pageRequests) { pageRequests.collect { go(it) } }
     val links =
@@ -196,7 +244,7 @@ fun WaypointApp(
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
       Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
-        Crossfade(targetState = page, modifier = Modifier.fillMaxSize(), animationSpec = Motion.calm(Motion.MEDIUM), label = "page") { shown ->
+        val pageContent: @Composable (Page) -> Unit = { shown ->
           // To do has the notifications question under its top bar until it's answered, as on Android.
           val topBar: PageBar = { title, trailing ->
             PageTopBar(title, trailing)
@@ -232,6 +280,16 @@ fun WaypointApp(
             commitments = commitments,
           )
         }
+        // Home, To do, Week and Budget are one pager, swiped between; a page from More crossfades in over it.
+        CompositionLocalProvider(LocalOverlayCount provides overlays) {
+          Crossfade(targetState = page.takeIf { it !in TabPages }, modifier = Modifier.fillMaxSize(), animationSpec = Motion.calm(Motion.MEDIUM), label = "page") { shown ->
+            if (shown == null) {
+              TabPager(pager, swipeable = !moreOpen && barShown && overlays.open == 0, content = pageContent)
+            } else {
+              pageContent(shown)
+            }
+          }
+        }
 
         MoreOverlay(moreOpen, onClose = { moreOpen = false }) { MoreSheet(current = page, counts = counts, onPick = go) }
       }
@@ -239,6 +297,8 @@ fun WaypointApp(
       BarSlot(barShown) {
         BottomBar(
           active = if (moreOpen) Tab.More else page.tab,
+          current = page.tab,
+          swipe = if (swiping) ({ BarGlide.pagerPosition(pager.currentPage, pager.currentPageOffsetFraction, TabPages.size) }) else null,
           onPick = { tab ->
             val target = tab.page
             if (target == null) moreOpen = !moreOpen else go(target)
@@ -252,6 +312,34 @@ fun WaypointApp(
     }
   }
 }
+
+/** Home, To do, Week and Budget: the pages on the bar, in its order, swiped between. */
+private val TabPages = listOf(Page.Home, Page.Todo, Page.Week, Page.Budget)
+
+/** The page shown last, to tell a move between the bar's pages (which slides) from one in from More's (which doesn't). */
+private class LastPage(var page: Page)
+
+/**
+ * The bar's four pages side by side. A sideways scroll inside a page (Budget's tab chips, Week's filters) keeps to the
+ * page and never turns it, and Week's own sideways swipe to the next week is the page's; [swipeable] is off while More,
+ * a sheet or dialog, or the keyboard is up, or an open list or note has the screen.
+ */
+@Composable
+private fun TabPager(pager: PagerState, swipeable: Boolean, content: @Composable (Page) -> Unit) {
+  HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = swipeable, key = { TabPages[it].name }) { index ->
+    // Only the page showing is read out; a neighbour composed ahead of a swipe stays silent.
+    val shown = index == pager.currentPage
+    Box(Modifier.fillMaxSize().then(if (shown) Modifier else Modifier.clearAndSetSemantics {}).nestedScroll(KeepSidewaysInPage)) { content(TabPages[index]) }
+  }
+}
+
+/** Takes what's left of a sideways scroll or fling inside a page, so it never reaches the pager. */
+private val KeepSidewaysInPage =
+  object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = Offset(available.x, 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity(available.x, 0f)
+  }
 
 /** More's sheet at the bottom of the page area, sliding up over a scrim that fades in; a tap on the scrim closes it. */
 @Composable

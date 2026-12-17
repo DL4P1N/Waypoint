@@ -9,6 +9,19 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import io.github.dl4p1n.waypoint.ui.budget.BudgetTags
+import io.github.dl4p1n.waypoint.budget.BudgetSection
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.MainNavigation
@@ -59,6 +72,60 @@ class NavigationTest {
     Tab.entries.forEach { compose.onNodeWithTag(NavTags.tab(it)).assertExists() }
     compose.onNodeWithTag(NavTags.tab(Tab.Home)).assertIsSelected()
     compose.onNodeWithTag(NavTags.tab(Tab.Todo)).assertIsNotSelected()
+  }
+
+  @Test
+  fun the_bars_buttons_are_named_tabs_with_their_labels_hidden() {
+    show()
+    for (tab in Tab.entries) {
+      compose.onNodeWithTag(NavTags.tab(tab)).assert(hasContentDescription(tab.label)).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+    }
+    // At rest the bar is icons only: no label is said twice or shown as its own text.
+    compose.onNode(hasText("Budget") and hasAnyAncestor(hasTestTag(NavTags.BOTTOM_BAR)), useUnmergedTree = true).assertDoesNotExist()
+  }
+
+  @Test
+  fun a_swipe_turns_home_to_to_do_and_back_comes_home() {
+    show()
+    compose.onNodeWithTag(NavTags.PAGES).performTouchInput { swipeLeft() }
+    compose.waitForIdle()
+    compose.onNodeWithTag(NavTags.tab(Tab.Todo)).assertIsSelected()
+    compose.onNodeWithTag(NavTags.tab(Tab.Home)).assertIsNotSelected()
+    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("To do")
+
+    compose.onNodeWithTag(NavTags.PAGES).performTouchInput { swipeRight() }
+    compose.waitForIdle()
+    compose.onNodeWithTag(NavTags.tab(Tab.Home)).assertIsSelected()
+
+    tab(Tab.Week)
+    Espresso.pressBack()
+    compose.waitForIdle()
+    compose.onNodeWithTag(HomeTags.LIST).assertExists()
+    compose.onNodeWithTag(NavTags.tab(Tab.Home)).assertIsSelected()
+  }
+
+  @Test
+  fun dragging_along_the_bar_to_week_opens_week() {
+    show()
+    compose.onNodeWithTag(NavTags.BAR_TRACK).performTouchInput {
+      // From Home's middle (a tenth of the way) to Week's (halfway), a little at a time.
+      down(Offset(width * 0.1f, centerY))
+      for (step in 1..10) moveTo(Offset(width * (0.1f + 0.04f * step), centerY))
+      up()
+    }
+    compose.waitForIdle()
+    compose.onNodeWithTag(NavTags.tab(Tab.Week)).assertIsSelected()
+    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Week")
+  }
+
+  @Test
+  fun a_sideways_swipe_on_budgets_choices_keeps_budget() {
+    show()
+    tab(Tab.Budget)
+    compose.onNodeWithTag(BudgetTags.section(BudgetSection.entries[1])).performTouchInput { swipeRight() }
+    compose.waitForIdle()
+    compose.onNodeWithTag(NavTags.tab(Tab.Budget)).assertIsSelected()
+    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Budget")
   }
 
   @Test

@@ -26,7 +26,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,6 +54,18 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
  * The keyed forms take what the overlay is about (`value: T?`, such as the row a menu is for): null closes it, and
  * the last value stays on show while it fades out, so a closing dialog never draws empty.
  */
+
+/**
+ * How many sheets and dialogs are open over the page. While any is, Home, To do, Week and Budget don't swipe
+ * sideways, so a swipe on a sheet never turns the page under it.
+ */
+class OverlayCount {
+  var open by mutableIntStateOf(0)
+    internal set
+}
+
+/** The app's overlay count, kept by WaypointApp. */
+val LocalOverlayCount = staticCompositionLocalOf { OverlayCount() }
 
 /** What a scrim says to VoiceOver: a tap on it closes the overlay. */
 const val CLOSE_LABEL = "Close"
@@ -205,6 +222,13 @@ private fun <T : Any> BoxScope.OverlayLayer(
   val kept = remember { KeptValue<T>() }
   if (value != null) kept.value = value
   val open = value != null
+  if (open) {
+    val count = LocalOverlayCount.current
+    DisposableEffect(count) {
+      count.open++
+      onDispose { count.open-- }
+    }
+  }
   Box(Modifier.matchParentSize()) {
     AnimatedVisibility(open, Modifier.fillMaxSize(), enter = fadeIn(Motion.calm(Motion.MEDIUM)), exit = fadeOut(Motion.calm(Motion.MEDIUM))) {
       Box(
