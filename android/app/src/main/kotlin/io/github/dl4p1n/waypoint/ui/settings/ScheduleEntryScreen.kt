@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.CalmChange
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -178,9 +181,11 @@ fun ScheduleEntryForm(initial: ScheduleEntry?, onSave: suspend (ScheduleDraft) -
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
       )
 
-      if (ScheduleForm.offersLeave(draft.type)) {
-        CheckRow(ScheduleForm.LEAVE, draft.leaveAlerts, { draft = draft.copy(leaveAlerts = it) }, modifier = Modifier.testTag(ScheduleFormTags.LEAVE))
-      } else Note(ScheduleForm.WORK_NOTE)
+      CalmChange(ScheduleForm.offersLeave(draft.type)) { leave ->
+        if (leave) {
+          CheckRow(ScheduleForm.LEAVE, draft.leaveAlerts, { draft = draft.copy(leaveAlerts = it) }, modifier = Modifier.testTag(ScheduleFormTags.LEAVE))
+        } else Note(ScheduleForm.WORK_NOTE)
+      }
       CheckRow(ScheduleForm.PLAN_NIGHT, draft.planNight, { draft = draft.copy(planNight = it) })
 
       Label(ScheduleForm.TERM)
@@ -188,11 +193,11 @@ fun ScheduleEntryForm(initial: ScheduleEntry?, onSave: suspend (ScheduleDraft) -
         SecondaryButton("${ScheduleForm.FIRST_DAY}: ${draft.startsOn?.let(Formats::day) ?: "not set"}", onClick = { picking = "first" }, modifier = Modifier.weight(1f))
         SecondaryButton("${ScheduleForm.LAST_DAY}: ${draft.endsOn?.let(Formats::day) ?: "not set"}", onClick = { picking = "last" }, modifier = Modifier.weight(1f))
       }
-      if (draft.startsOn != null || draft.endsOn != null) {
+      Appear(draft.startsOn != null || draft.endsOn != null) {
         io.github.dl4p1n.waypoint.ui.common.LinkButton("Clear the first and last day", onClick = { draft = draft.copy(startsOn = null, endsOn = null) })
       }
 
-      problem?.let {
+      AppearWith(problem) {
         Text(
           it,
           style = MaterialTheme.typography.bodyMedium,

@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.waiting
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -87,7 +89,7 @@ fun WaitingDialog(title: String, today: LocalDate, save: suspend (WaitingForm) -
     }
   }
   Dialog(onDismissRequest = onDismiss) {
-    Surface(color = colors.background, contentColor = colors.text, shape = RectangleShape, modifier = Modifier.border(1.dp, colors.rule).testTag(WaitingTags.FORM)) {
+    Surface(color = colors.background, contentColor = colors.text, shape = RectangleShape, modifier = Modifier.dialogIn().border(1.dp, colors.rule).testTag(WaitingTags.FORM)) {
       Column(Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text(WaitingOn.FORM_TITLE, style = MaterialTheme.typography.titleMedium)
         Text(title, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
@@ -119,7 +121,7 @@ fun WaitingDialog(title: String, today: LocalDate, save: suspend (WaitingForm) -
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
           modifier = Modifier.fillMaxWidth().testTag(WaitingTags.EMAIL),
         )
-        problem?.let {
+        AppearWith(problem) {
           Text(
             it,
             style = MaterialTheme.typography.bodyMedium,

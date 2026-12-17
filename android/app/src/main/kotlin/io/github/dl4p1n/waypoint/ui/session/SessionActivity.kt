@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.session
 
+import io.github.dl4p1n.waypoint.ui.common.CalmChange
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -291,12 +292,15 @@ fun SessionCard(
 ) {
   BarCard(Modifier.testTag("session_card")) {
     Text(session.taskTitle, style = MaterialTheme.typography.bodyMedium, color = WaypointTheme.colors.secondaryText, maxLines = 1)
-    Text(
-      session.action,
-      modifier = Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 6.dp),
-      style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
-      color = WaypointTheme.colors.text,
-    )
+    // The next step fades up in place of the one just done.
+    CalmChange(session.action) { action ->
+      Text(
+        action,
+        modifier = Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 6.dp),
+        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+        color = WaypointTheme.colors.text,
+      )
+    }
     ButtonRow(Modifier.padding(top = 0.dp)) {
       if (session.status == SessionStatus.Paused) {
         SecondaryButton(Activation.PICK_UP, onPickUp, enabled = enabled)

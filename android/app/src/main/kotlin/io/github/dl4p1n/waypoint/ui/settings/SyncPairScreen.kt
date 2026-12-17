@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.PageSwap
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -96,7 +99,7 @@ fun SyncPairScreen() {
         onClose = { nav?.back() },
       )
       // Pairing has started, so say why the phone wants Nearby devices. Pairing by code works either way.
-      if (step !is PairStep.Working && step !is PairStep.Done) NearbyNote(nearby.state, nearby.allow, nearby.openSettings)
+      Appear(step !is PairStep.Working && step !is PairStep.Done) { NearbyNote(nearby.state, nearby.allow, nearby.openSettings) }
     }
   }
 }
@@ -132,7 +135,8 @@ fun SyncPairContent(
   onCancel: () -> Unit,
   onClose: () -> Unit,
 ) {
-  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  // Each step fades up in place of the last; typing in a step just redraws it.
+  PageSwap(step, key = { it::class }) { step -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     when (step) {
       is PairStep.Start -> {
         step.note?.let { Note(it, Modifier.testTag(SyncPairTags.NOTE)) }
@@ -154,7 +158,7 @@ fun SyncPairContent(
           keyboardActions = KeyboardActions(onDone = { onSubmitTyped() }),
           modifier = Modifier.fillMaxWidth().testTag(SyncPairTags.CODE),
         )
-        step.error?.let { Words(it, live = true) }
+        AppearWith(step.error) { Words(it, live = true) }
         ButtonPair(SyncWords.NEXT, onConfirm = onSubmitTyped, onDismiss = onCancel, confirmEnabled = step.text.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag(SyncPairTags.NEXT))
       }
       is PairStep.Confirm -> {
@@ -174,7 +178,7 @@ fun SyncPairContent(
         }
       }
     }
-  }
+  } }
 }
 
 @Composable

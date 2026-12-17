@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.notes
 
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,6 +71,7 @@ fun NameDialog(
   }
   AlertDialog(
     onDismissRequest = onDismiss,
+    modifier = Modifier.dialogIn(),
     shape = RectangleShape,
     containerColor = WaypointTheme.colors.surface,
     title = { Text(heading, style = MaterialTheme.typography.titleMedium) },
@@ -109,6 +111,7 @@ fun NameDialog(
 fun PlacePicker(heading: String, places: List<Pair<String, Int>>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
   AlertDialog(
     onDismissRequest = onDismiss,
+    modifier = Modifier.dialogIn(),
     shape = RectangleShape,
     containerColor = WaypointTheme.colors.surface,
     title = { Text(heading, style = MaterialTheme.typography.titleMedium) },
@@ -135,6 +138,7 @@ fun DeleteFolderDialog(folder: String, notes: Int, parent: String?, onChoice: (N
   val one = notes == 1
   AlertDialog(
     onDismissRequest = onDismiss,
+    modifier = Modifier.dialogIn(),
     shape = RectangleShape,
     containerColor = WaypointTheme.colors.surface,
     title = { Text("Delete folder", style = MaterialTheme.typography.titleMedium) },

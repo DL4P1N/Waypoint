@@ -1,5 +1,9 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.CalmRows
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
@@ -126,7 +130,7 @@ fun BackupSection(backups: Backups, scope: CoroutineScope) {
       )
     }
     Note(BackupWords.ABOUT)
-    status?.let {
+    AppearWith(status) {
       Text(
         it,
         style = MaterialTheme.typography.bodyMedium,
@@ -142,8 +146,8 @@ fun BackupSection(backups: Backups, scope: CoroutineScope) {
       color = WaypointTheme.colors.secondaryText,
       modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
     )
-    if (copies.isEmpty()) Note(BackupWords.NO_COPIES)
-    for (copy in copies) CopyRow(copy, enabled = !busy) { run { use(backups.prepare(copy)) } }
+    Appear(copies.isEmpty()) { Note(BackupWords.NO_COPIES) }
+    CalmRows(copies, key = { it }) { copy -> CopyRow(copy, enabled = !busy) { run { use(backups.prepare(copy)) } } }
   }
 
   pending?.let { ready ->
@@ -177,7 +181,7 @@ private fun RestoreDialog(question: String, onRestore: () -> Unit, onCancel: () 
     shape = RectangleShape,
     containerColor = WaypointTheme.colors.surface,
     tonalElevation = 0.dp,
-    modifier = Modifier.border(1.dp, WaypointTheme.colors.rule),
+    modifier = Modifier.dialogIn().border(1.dp, WaypointTheme.colors.rule),
     title = { Text(BackupWords.RESTORE_TITLE, style = MaterialTheme.typography.titleMedium) },
     text = {
       Column {

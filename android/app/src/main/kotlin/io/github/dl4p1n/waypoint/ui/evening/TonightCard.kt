@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.evening
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -73,14 +74,16 @@ fun TonightCard(say: (String) -> Unit) {
       status = app.evening.tonight()
     }
   }
-  val shown = status ?: return
-  TonightCardContent(
-    shown,
-    onStep = { label, done -> answer { app.evening.markStep(label, done) } },
-    onSaveSpot = { context.startActivity(SaveSpotActivity.intent(context)) },
-    onNotNow = { answer { app.evening.snooze() } },
-    onSkip = { answer { app.evening.skip() } },
-  )
+  // The card fades and lifts in when the wind-down starts, and folds away once it's done with.
+  AppearWith(status) { shown ->
+    TonightCardContent(
+      shown,
+      onStep = { label, done -> answer { app.evening.markStep(label, done) } },
+      onSaveSpot = { context.startActivity(SaveSpotActivity.intent(context)) },
+      onNotNow = { answer { app.evening.snooze() } },
+      onSkip = { answer { app.evening.skip() } },
+    )
+  }
 }
 
 @Composable

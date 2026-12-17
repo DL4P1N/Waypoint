@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import io.github.dl4p1n.waypoint.ui.common.CalmChange
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -171,10 +172,14 @@ fun LookSection(
         TickBox(sound, pressed = pressed)
         Text(CardSoundWords.PLAY, style = MaterialTheme.typography.bodyLarge, color = WaypointTheme.colors.text)
       }
-      if (sound) {
-        Note(if (channelSound) CardSoundWords.ANDROID_PICKS else CardSoundWords.ANDROID_OFF)
-        LinkButton(CardSoundWords.OPEN, openChannel, Modifier.offset(x = (-12).dp).testTag(LookTags.CHANNEL))
-      } else Note(CardSoundWords.QUIET)
+      CalmChange(sound) { on ->
+        Column {
+          if (on) {
+            Note(if (channelSound) CardSoundWords.ANDROID_PICKS else CardSoundWords.ANDROID_OFF)
+            LinkButton(CardSoundWords.OPEN, openChannel, Modifier.offset(x = (-12).dp).testTag(LookTags.CHANNEL))
+          } else Note(CardSoundWords.QUIET)
+        }
+      }
     }
   }
 }

@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.todo
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -357,7 +359,7 @@ fun OneFieldDialog(
     if (problem == null && text.isNotBlank()) onConfirm(text)
   }
   Dialog(onDismissRequest = onDismiss) {
-    Surface(color = colors.background, contentColor = colors.text, shape = RectangleShape, modifier = Modifier.border(1.dp, colors.rule)) {
+    Surface(color = colors.background, contentColor = colors.text, shape = RectangleShape, modifier = Modifier.dialogIn().border(1.dp, colors.rule)) {
       Column(Modifier.widthIn(max = 400.dp).padding(18.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
         WaypointField(
@@ -371,7 +373,7 @@ fun OneFieldDialog(
           keyboardActions = KeyboardActions(onDone = { go() }),
           modifier = Modifier.fillMaxWidth().testTag(TodoTags.DIALOG_FIELD),
         )
-        problem?.let {
+        AppearWith(problem) {
           Text(
             it,
             style = MaterialTheme.typography.bodyMedium,

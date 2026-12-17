@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -94,9 +97,9 @@ fun SyncSectionContent(
       }
       PairState.PAIRED -> {
         StatusLine(pairedLine(status, pc, zone))
-        status.clockNote?.let { Note(SyncWords.clocksApart(pc, it), Modifier.testTag(SyncTags.CLOCK_NOTE)) }
+        AppearWith(status.clockNote) { Note(SyncWords.clocksApart(pc, it), Modifier.testTag(SyncTags.CLOCK_NOTE)) }
         // Only when sync couldn't reach the PC, and never while unpaired.
-        if (status.problem == "not_near" || status.problem == "local_network") NearbyNote(nearby, onAllowNearby, onOpenNearbySettings)
+        Appear(status.problem == "not_near" || status.problem == "local_network") { NearbyNote(nearby, onAllowNearby, onOpenNearbySettings) }
         SecondaryButton(SyncWords.stop(pc), onClick = { confirming = true }, modifier = Modifier.padding(top = 12.dp).testTag(SyncTags.STOP))
       }
     }
@@ -107,7 +110,7 @@ fun SyncSectionContent(
       shape = RectangleShape,
       containerColor = WaypointTheme.colors.surface,
       tonalElevation = 0.dp,
-      modifier = Modifier.border(1.dp, WaypointTheme.colors.rule).testTag(SyncTags.STOP_DIALOG),
+      modifier = Modifier.dialogIn().border(1.dp, WaypointTheme.colors.rule).testTag(SyncTags.STOP_DIALOG),
       text = { Text(SyncWords.STOP_QUESTION, style = MaterialTheme.typography.bodyLarge, color = WaypointTheme.colors.text) },
       confirmButton = {
         ButtonPair(

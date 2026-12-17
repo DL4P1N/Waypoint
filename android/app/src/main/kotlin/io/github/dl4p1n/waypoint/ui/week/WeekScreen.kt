@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.ui.week
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.CalmChange
+import io.github.dl4p1n.waypoint.ui.common.PageSwap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -238,28 +241,40 @@ fun WeekContent(
 ) {
   PageScaffold(title = "Week") { padding ->
     Column(Modifier.fillMaxSize().padding(padding)) {
-      bar?.let { UndoBar(message = it, action = if (barUndo) "Undo" else null, onAction = onUndo, onClose = onCloseBar, second = barAlso, onSecond = onAlso) }
+      AppearWith(bar) { UndoBar(message = it, action = if (barUndo) "Undo" else null, onAction = onUndo, onClose = onCloseBar, second = barAlso, onSecond = onAlso) }
       Row(Modifier.fillMaxWidth().padding(start = PageMargins.Start - 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         LinkButton(WeekLayout.PREVIOUS, onPrevious, Modifier.testTag(WeekTags.PREVIOUS))
         LinkButton(WeekLayout.THIS_WEEK, onThisWeek, Modifier.testTag(WeekTags.THIS_WEEK), enabled = view?.isThisWeek == false)
         LinkButton(WeekLayout.NEXT, onNext, Modifier.testTag(WeekTags.NEXT))
       }
       if (view == null) return@Column
-      Text(
-        view.label,
-        style = MaterialTheme.typography.titleMedium,
-        color = WaypointTheme.colors.text,
-        modifier = Modifier.padding(start = PageMargins.Start, bottom = 6.dp).semantics { heading() }.testTag(WeekTags.LABEL),
-      )
+      CalmChange(view.label) { label ->
+        Text(
+          label,
+          style = MaterialTheme.typography.titleMedium,
+          color = WaypointTheme.colors.text,
+          modifier = Modifier.padding(start = PageMargins.Start, bottom = 6.dp).semantics { heading() }.testTag(WeekTags.LABEL),
+        )
+      }
       FilterRow(view, onPickFilter)
-      if (view.undated > 0) {
-        LinkButton(WeekSources.undatedLine(view.undated), actions.showUndated, Modifier.padding(start = PageMargins.Start - 12.dp).testTag(WeekTags.UNDATED))
+      AppearWith(view.undated.takeIf { it > 0 }) { undated ->
+        LinkButton(WeekSources.undatedLine(undated), actions.showUndated, Modifier.padding(start = PageMargins.Start - 12.dp).testTag(WeekTags.UNDATED))
       }
       val today = now.toLocalDate()
-      DayHeaders(view, today)
-      Strips(view, today, actions)
-      HorizontalDivider(color = WaypointTheme.colors.rule)
-      Grid(view, now, actions)
+      // Another week slides in from the side it's on, fading up; the same week with another filter just redraws.
+      PageSwap(
+        view,
+        Modifier.fillMaxSize(),
+        direction = { from, to -> to.plan.start.compareTo(from.plan.start).coerceIn(-1, 1) },
+        key = { it.plan.start },
+      ) { shown ->
+        Column(Modifier.fillMaxSize()) {
+          DayHeaders(shown, today)
+          Strips(shown, today, actions)
+          HorizontalDivider(color = WaypointTheme.colors.rule)
+          Grid(shown, now, actions)
+        }
+      }
     }
   }
 }

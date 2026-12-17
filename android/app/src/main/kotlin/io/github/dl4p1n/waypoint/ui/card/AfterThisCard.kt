@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.card
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
@@ -48,7 +49,7 @@ fun HeldForAfterThis(modifier: Modifier = Modifier) {
       held = app.cards.takeAfterThis()?.let { it.id to it.title }
     }
   }
-  held?.let { (id, title) ->
+  AppearWith(held) { (id, title) ->
     AfterThisCard(
       title,
       onStart = {

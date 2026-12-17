@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.session
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -74,7 +76,7 @@ fun SaveSpotForm(project: String?, save: suspend (SpotForm) -> String?, onCancel
     SpotField(SavedSpots.NEXT, form.next, SavedSpots.NEXT_HINT) { form = form.copy(next = it) }
     SpotField(SavedSpots.LINKS, form.links, null, lines = true) { form = form.copy(links = it) }
     SpotField(SavedSpots.THOUGHTS, form.thoughts, null, lines = true) { form = form.copy(thoughts = it) }
-    problem?.let { ProblemLine(it) }
+    AppearWith(problem) { ProblemLine(it) }
     ButtonPair(
       confirm = SavedSpots.SAVE,
       onConfirm = {
@@ -188,7 +190,7 @@ fun SaveSpotDialog(project: String?, save: suspend (SpotForm) -> String?, onDism
       project,
       save,
       onDismiss,
-      Modifier.fillMaxWidth().padding(16.dp).imePadding().background(colors.background).border(1.dp, colors.rule),
+      Modifier.dialogIn().fillMaxWidth().padding(16.dp).imePadding().background(colors.background).border(1.dp, colors.rule),
     )
   }
 }

@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.budget
 
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -182,7 +183,7 @@ fun BudgetFormDialog(spec: FormSpec, today: LocalDate, onDone: (OpReply?) -> Uni
       color = colors.surface,
       contentColor = colors.text,
       shape = RectangleShape,
-      modifier = Modifier.fillMaxWidth().padding(16.dp).border(1.dp, colors.rule).testTag(BudgetFormTags.FORM),
+      modifier = Modifier.dialogIn().fillMaxWidth().padding(16.dp).border(1.dp, colors.rule).testTag(BudgetFormTags.FORM),
     ) {
       Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text(spec.heading, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp), modifier = Modifier.padding(bottom = 4.dp).semantics { heading() })

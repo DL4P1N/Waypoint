@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.feedback
 
+import io.github.dl4p1n.waypoint.ui.common.CalmChange
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,8 +60,9 @@ fun FeedbackLine(keep: suspend () -> Long, note: suspend (Long, String) -> Unit,
   val scope = rememberCoroutineScope()
   var step by remember { mutableStateOf(Step.Link) }
   var kept by remember { mutableStateOf<Deferred<Long>?>(null) }
-  Column(modifier.fillMaxWidth()) {
-    when (step) {
+  // Each step fades up in place of the last: the link, the question, then thanks.
+  CalmChange(step, modifier.fillMaxWidth()) { shown -> Column(Modifier.fillMaxWidth()) {
+    when (shown) {
       Step.Link ->
         LinkButton(
           Feedback.DIDNT_HELP,
@@ -78,7 +81,7 @@ fun FeedbackLine(keep: suspend () -> Long, note: suspend (Long, String) -> Unit,
         }
       Step.Thanked -> Thanks()
     }
-  }
+  } }
 }
 
 /** The row menu's This didn't help...: the click is kept already, and this asks for the optional line, as the PC does above its list. */
@@ -86,7 +89,7 @@ fun FeedbackLine(keep: suspend () -> Long, note: suspend (Long, String) -> Unit,
 fun FeedbackNoteDialog(about: String?, onNote: (String?) -> Unit, onDismiss: () -> Unit) {
   val colors = WaypointTheme.colors
   Dialog(onDismissRequest = onDismiss) {
-    Surface(color = colors.background, contentColor = colors.text, shape = RectangleShape, modifier = Modifier.border(1.dp, colors.rule)) {
+    Surface(color = colors.background, contentColor = colors.text, shape = RectangleShape, modifier = Modifier.dialogIn().border(1.dp, colors.rule)) {
       Column(Modifier.widthIn(max = 400.dp).padding(18.dp)) {
         NoteBox(Feedback.askFor(about)) { line ->
           onNote(line)

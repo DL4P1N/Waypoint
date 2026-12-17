@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.notes
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -101,7 +102,7 @@ fun NoteEditorRoute(viewModel: NoteEditorViewModel, onClose: () -> Unit) {
         quietName = true,
         button = { BackButton("Back to the notes", onBack = onClose) },
         end = {
-          if (viewModel.saved) {
+          Appear(viewModel.saved, fold = false) {
             Text("Saved", style = MaterialTheme.typography.labelMedium, color = colors.quiet, modifier = Modifier.testTag(NoteEditorScreenTags.SAVED))
           }
           SmallButton(if (viewModel.raw) "Show formatted" else "Show Markdown", viewModel::toggleMarkdown, modifier = Modifier.testTag(NoteEditorScreenTags.MODE))

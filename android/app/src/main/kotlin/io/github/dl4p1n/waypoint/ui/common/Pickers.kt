@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.common
 
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -22,6 +23,7 @@ fun PickDateDialog(initial: LocalDate, onPicked: (LocalDate) -> Unit, onDismiss:
   val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
   DatePickerDialog(
     onDismissRequest = onDismiss,
+    modifier = Modifier.dialogIn(),
     confirmButton = {
       TextButton(
         onClick = {
@@ -45,6 +47,7 @@ fun PickTimeDialog(initial: LocalTime?, onPicked: (LocalTime) -> Unit, onDismiss
   val state = rememberTimePickerState(initialHour = start.hour, initialMinute = start.minute, is24Hour = false)
   AlertDialog(
     onDismissRequest = onDismiss,
+    modifier = Modifier.dialogIn(),
     confirmButton = {
       TextButton(
         onClick = {

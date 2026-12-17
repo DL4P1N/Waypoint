@@ -1,5 +1,9 @@
 package io.github.dl4p1n.waypoint.ui.notes
 
+import io.github.dl4p1n.waypoint.ui.common.calmColor
+import io.github.dl4p1n.waypoint.ui.common.calmFloat
+import io.github.dl4p1n.waypoint.ui.common.Motion
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -125,7 +129,7 @@ private fun Tool(
     Modifier.height(44.dp)
       .widthIn(min = if (wide) 52.dp else 44.dp)
       .focusRing()
-      .background(if (on == true) colors.surface else colors.background)
+      .background(calmColor(if (on == true) colors.surface else colors.background))
       .border(1.dp, colors.rule)
   val clickable =
     if (on != null) {
@@ -134,8 +138,10 @@ private fun Tool(
       base.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     }
   Box(clickable.semantics { contentDescription = name }.testTag(NoteToolbarTags.tool(name)), contentAlignment = Alignment.Center) {
-    Text(glyph, style = style, color = if (enabled) colors.text else colors.quiet, modifier = Modifier.padding(horizontal = 8.dp))
-    if (on == true) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(width = 16.dp, height = 2.dp).background(colors.accent))
+    Text(glyph, style = style, color = calmColor(if (enabled) colors.text else colors.quiet), modifier = Modifier.padding(horizontal = 8.dp))
+    // The tool's mark fades in as it's turned on.
+    val mark = calmFloat(if (on == true) 1f else 0f, Motion.SHORT)
+    if (mark > 0f) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(width = 16.dp, height = 2.dp).graphicsLayer { alpha = mark }.background(colors.accent))
   }
 }
 

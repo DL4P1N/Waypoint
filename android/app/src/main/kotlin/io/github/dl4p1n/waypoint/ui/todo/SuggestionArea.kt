@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.ui.todo
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.CalmChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -148,12 +151,13 @@ fun SuggestionArea(viewModel: SuggestionViewModel, starter: SessionStarter, onSa
   val state = shown ?: return
   val colors = WaypointTheme.colors
   Column {
-    if (state.showsCard) {
+    // The card fades and lifts in and folds away; a new pick fades up in place of the last.
+    AppearWith(state.takeIf { it.showsCard }) { card ->
       TodoCard(Modifier.testTag(SuggestionTags.CARD)) {
+        CalmChange(card.pick to card.busyLine) { (pick, busyLine) ->
         Column(Modifier.padding(top = 12.dp, bottom = 8.dp, end = 8.dp)) {
-          val pick = state.pick
           if (pick == null) {
-            Text(state.busyLine.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
+            Text(busyLine.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
           } else {
             Text(pick.item.title, style = MaterialTheme.typography.bodyLarge, color = colors.text)
             if (pick.reason.isNotEmpty()) {
@@ -165,6 +169,7 @@ fun SuggestionArea(viewModel: SuggestionViewModel, starter: SessionStarter, onSa
             }
           }
         }
+        }
       }
     }
     setupCard()
@@ -173,7 +178,7 @@ fun SuggestionArea(viewModel: SuggestionViewModel, starter: SessionStarter, onSa
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      if (state.showsStart) {
+      Appear(state.showsStart, fold = false) {
         SecondaryButton(SuggestionCard.START, { viewModel.rowStart(starter) }, Modifier.testTag(SuggestionTags.ROW_START), quiet = true)
       }
       SecondaryButton(EnergyPicks.FIFTEEN, { viewModel.energy(EnergyLevel.FifteenMinutes, starter) }, Modifier.testTag(SuggestionTags.FIFTEEN), quiet = true)

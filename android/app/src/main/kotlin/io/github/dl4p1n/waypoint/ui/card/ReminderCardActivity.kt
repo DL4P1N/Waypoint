@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.ui.card
 
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -204,14 +207,15 @@ fun ReminderCard(
   onNextSaved: (String) -> Unit = {},
   feedback: @Composable () -> Unit = {},
 ) {
-  FramedCard(Modifier.testTag("reminder_card")) {
+  // The card fades up from 98% of its size as it opens, like any window.
+  FramedCard(Modifier.dialogIn().testTag("reminder_card")) {
     KindLine(plan.kind)
     CardTitle(plan.title)
     DetailLine(plan.detail)
     CardButtons(plan.buttons.map { it.label }, { onButton(plan.buttons[it]) }, enabled)
-    if (saveSpotShown) CardLink(TransitionAssist.SAVE_SPOT_LABEL, onSaveSpot, Modifier.padding(top = 4.dp))
+    Appear(saveSpotShown) { CardLink(TransitionAssist.SAVE_SPOT_LABEL, onSaveSpot, Modifier.padding(top = 4.dp)) }
     ReplyLine(reply)
-    askNext?.let { NextStepAnswer(it, onNextSaved) }
+    AppearWith(askNext) { NextStepAnswer(it, onNextSaved) }
     // Small and last, apart from the card's own buttons, so it's never mistaken for one of them.
     feedback()
   }

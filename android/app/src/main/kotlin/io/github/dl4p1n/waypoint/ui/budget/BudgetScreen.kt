@@ -1,5 +1,10 @@
 package io.github.dl4p1n.waypoint.ui.budget
 
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.calmItem
+import io.github.dl4p1n.waypoint.ui.common.calmFloat
+import io.github.dl4p1n.waypoint.ui.common.rememberViewEntrance
+import io.github.dl4p1n.waypoint.ui.common.entering
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -169,26 +174,30 @@ fun BudgetRoute(viewModel: BudgetViewModel) {
     },
   ) { padding ->
     Column(Modifier.fillMaxSize().padding(padding)) {
-      state.bar?.let { bar ->
+      AppearWith(state.bar) { bar ->
         UndoBar(message = bar.text, action = if (bar.undo != null) "Undo" else null, onAction = { viewModel.undo(bar) }, onClose = viewModel::closeBar)
       }
+      // Another section or month fades up in place of the last; rows coming and going within one fade and fold.
+      val view = rememberViewEntrance(if (state.loaded) state.section to state.month else null)
       LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(BudgetTags.LIST), contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "sections") { SectionPicker(state, viewModel::select) }
-        if (state.section.hasMonth) item(key = "month") { MonthSwitcher(state, viewModel) }
+        if (state.section.hasMonth) item(key = "month") { Box(calmItem()) { MonthSwitcher(state, viewModel) } }
         item(key = "actions") {
-          Row(Modifier.margins().padding(top = 4.dp, bottom = 8.dp)) {
+          Row(calmItem().margins().padding(top = 4.dp, bottom = 8.dp)) {
             SecondaryButton("Can I afford this?", { form = forms.afford() }, quiet = true, modifier = Modifier.testTag(BudgetTags.AFFORD))
           }
         }
         if (state.loaded) {
-          when (state.section) {
-            BudgetSection.Overview -> overview(state, actions)
-            BudgetSection.Balances -> balances(state)
-            BudgetSection.Purchases -> purchases(state, viewModel, actions)
-            BudgetSection.Payday -> payday(state, actions)
-            BudgetSection.Review -> review(state, viewModel)
-            BudgetSection.Summary -> summary(state)
-            BudgetSection.Waiting -> waiting(state, actions)
+          entering(view) {
+            when (state.section) {
+              BudgetSection.Overview -> overview(state, actions)
+              BudgetSection.Balances -> balances(state)
+              BudgetSection.Purchases -> purchases(state, viewModel, actions)
+              BudgetSection.Payday -> payday(state, actions)
+              BudgetSection.Review -> review(state, viewModel)
+              BudgetSection.Summary -> summary(state)
+              BudgetSection.Waiting -> waiting(state, actions)
+            }
           }
         }
       }
@@ -346,7 +355,7 @@ fun QuietLine(text: String, modifier: Modifier = Modifier, size: Int = 14) {
 @Composable
 fun FillBar(fill: Double, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   Box(modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp).background(WaypointTheme.colors.rule)) {
-    Box(Modifier.fillMaxHeight().fillMaxWidth(fill.toFloat().coerceIn(0f, 1f)).background(color))
+    Box(Modifier.fillMaxHeight().fillMaxWidth(calmFloat(fill.toFloat().coerceIn(0f, 1f))).background(color))
   }
 }
 

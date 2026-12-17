@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import android.content.Context
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +61,7 @@ fun AboutSection() {
       shape = RectangleShape,
       containerColor = WaypointTheme.colors.surface,
       tonalElevation = 0.dp,
-      modifier = Modifier.border(1.dp, WaypointTheme.colors.rule),
+      modifier = Modifier.dialogIn().border(1.dp, WaypointTheme.colors.rule),
       title = { Text("Selawik font license", style = MaterialTheme.typography.titleMedium) },
       text = {
         Text(

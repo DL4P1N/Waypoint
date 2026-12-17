@@ -1,5 +1,10 @@
 package io.github.dl4p1n.waypoint.ui.lists
 
+import io.github.dl4p1n.waypoint.ui.common.calmItem
+import io.github.dl4p1n.waypoint.ui.common.calmColor
+import io.github.dl4p1n.waypoint.ui.common.settleIn
+import io.github.dl4p1n.waypoint.ui.common.rememberArrivals
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -107,8 +112,8 @@ fun ListRoute(viewModel: ListsViewModel, listId: Long, onClose: () -> Unit) {
         quietName = true,
         button = { BackButton("Back to all lists", onBack = onClose) },
         end = {
-          if (list != null && list.canStartOver) {
-            SmallButton(Lists.START_OVER, onClick = { viewModel.startOver(list.name) }, modifier = Modifier.testTag(ListsTags.START_OVER))
+          AppearWith(list?.takeIf { it.canStartOver }, fold = false) { shown ->
+            SmallButton(Lists.START_OVER, onClick = { viewModel.startOver(shown.name) }, modifier = Modifier.testTag(ListsTags.START_OVER))
           }
           if (list != null && !list.isShopping) {
             Box {
@@ -164,6 +169,7 @@ private fun Entries(list: ListOverview, viewModel: ListsViewModel, modifier: Mod
   val order = rememberDragOrder<Long>(onDrop = { viewModel.orderEntries(list.name, it) }, canSwap = { a, b -> byId[a]?.done == byId[b]?.done })
   val shown = order.shown(list.entries.map { it.id })
   val haptics = dragHaptics()
+  val arrivals = rememberArrivals(list.entries.map { it.id })
 
   // A LazyColumn keyed by entry, so rows fade in and out and slide to new places: a checked-off entry glides from
   // Left down to Checked. The row being held follows the finger instead, with no placement animation of its own.
@@ -178,7 +184,7 @@ private fun Entries(list: ListOverview, viewModel: ListsViewModel, modifier: Mod
           style = MaterialTheme.typography.bodyMedium,
           color = colors.quiet,
           modifier =
-            Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = null, fadeOutSpec = Motion.rowFade)
+            calmItem(held = true)
               .padding(start = PageMargins.Start, end = PageMargins.End, top = 16.dp, bottom = 8.dp),
         )
       }
@@ -191,7 +197,7 @@ private fun Entries(list: ListOverview, viewModel: ListsViewModel, modifier: Mod
         item(key = if (done) "heading-checked" else "heading-left", contentType = "heading") {
           SectionHeading(
             if (done) ListsWords.CHECKED else ListsWords.LEFT,
-            Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = Motion.rowPlace, fadeOutSpec = Motion.rowFade),
+            calmItem(),
           )
         }
       }
@@ -199,7 +205,7 @@ private fun Entries(list: ListOverview, viewModel: ListsViewModel, modifier: Mod
       val canDown = at < shown.lastIndex && byId[shown[at + 1]]?.done == entry.done
       item(key = entry.id, contentType = "entry") {
         val held = order.dragging == entry.id
-        val calm = Modifier.animateItem(fadeInSpec = Motion.rowFade, placementSpec = if (held) null else Motion.rowPlace, fadeOutSpec = Motion.rowFade)
+        val calm = calmItem(held).settleIn(arrivals.isNew(entry.id))
         EntryRow(
           entry,
           first = first,
@@ -266,7 +272,7 @@ private fun EntryRow(
     modifier
       .fillMaxWidth()
       .panelRow(first)
-      .background(if (dragging) colors.surfaceHover else Color.Transparent)
+      .background(calmColor(if (dragging) colors.surfaceHover else colors.surfaceHover.copy(alpha = 0f)))
       .heightIn(min = 48.dp)
       .padding(start = 2.dp, end = 2.dp)
       .testTag(ListsTags.entry(entry.id)),
@@ -288,7 +294,7 @@ private fun EntryRow(
       Text(
         entry.text,
         style = MaterialTheme.typography.bodyLarge,
-        color = if (entry.done) colors.finished else colors.text,
+        color = calmColor(if (entry.done) colors.finished else colors.text),
         textDecoration = if (entry.done) TextDecoration.LineThrough else null,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f).clickable(onClickLabel = "Change it", onClick = onEdit).padding(start = 4.dp, top = 12.dp, bottom = 12.dp),
