@@ -482,6 +482,42 @@ public sealed class TranscriptionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_failed_job_whose_note_was_deleted_lets_go_of_its_converted_audio()
+    {
+        _whisper.ExitCode = 1;
+        var queue = Queue();
+        var original = Recording();
+        var job = queue.Import(original, keepAudio: false, null, folderPicked: false);
+        await queue.RunPendingAsync();
+        var wav = _database.GetTranscriptionJob(job.Id)!.WavPath;
+        Assert.True(File.Exists(wav));
+
+        _database.DeleteNote(job.NoteId, Now);
+        await queue.RunPendingAsync();
+
+        var gone = _database.GetTranscriptionJob(job.Id)!;
+        Assert.Equal(TranscriptionStatus.Canceled, gone.Status);
+        Assert.Null(gone.WavPath);
+        Assert.False(File.Exists(wav));
+        Assert.True(File.Exists(original));
+        Assert.False(queue.Retry(job.Id));
+    }
+
+    [Fact]
+    public async Task A_waiting_job_whose_note_was_deleted_never_runs()
+    {
+        var queue = Queue();
+        var job = queue.Import(Recording(), keepAudio: false, null, folderPicked: false);
+
+        _database.DeleteNote(job.NoteId, Now);
+        await queue.RunPendingAsync();
+
+        Assert.Equal(TranscriptionStatus.Canceled, _database.GetTranscriptionJob(job.Id)!.Status);
+        Assert.Empty(_converter.Calls);
+        Assert.Empty(_whisper.Runs);
+    }
+
+    [Fact]
     public async Task A_file_that_was_moved_says_so()
     {
         var queue = Queue();
