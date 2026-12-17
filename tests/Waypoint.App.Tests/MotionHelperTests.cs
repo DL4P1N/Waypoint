@@ -182,6 +182,58 @@ public sealed class MotionHelperTests
     });
 
     [Fact]
+    public void A_row_folded_and_put_back_no_longer_clips_what_it_holds() => Ui.Run(ui =>
+    {
+        if (!CanMove)
+        {
+            return;
+        }
+
+        WithMotion(() =>
+        {
+            var list = Lines(ui, new Line(1, "Milk"));
+            var row = Rows(list).Single();
+            Assert.False(row.ClipToBounds);
+            var done = false;
+            Motion.FoldRow(list, line => line is Line { Id: 1 }, () => done = true);
+
+            ui.PumpUntil(() => done, "the fold to finish");
+            ui.PumpUntil(() => !row.HasAnimatedProperties, "the row to be put back");
+            Assert.False(row.ClipToBounds);
+        });
+    });
+
+    [Fact]
+    public void Rows_folding_away_are_put_back_even_when_the_change_after_them_fails() => Ui.Run(ui =>
+    {
+        if (!CanMove)
+        {
+            return;
+        }
+
+        WithMotion(() =>
+        {
+            var list = Lines(ui, new Line(1, "Milk"), new Line(2, "Eggs"), new Line(3, "Bread"));
+            var eggs = Rows(list).ElementAt(1);
+            var tried = false;
+
+            Motion.Change(list, [new Line(1, "Milk"), new Line(3, "Bread")], () =>
+            {
+                tried = true;
+                throw new InvalidOperationException("Made-up failure");
+            });
+
+            ui.PumpUntil(() => tried, "the fold to finish");
+            ui.Pump();
+            Assert.Single(Ui.TakeUnhandled());
+            Assert.False(eggs.HasAnimatedProperties);
+            Assert.Equal(1, eggs.Opacity);
+            Assert.True(eggs.ActualHeight > 0);
+            Assert.False(eggs.ClipToBounds);
+        });
+    });
+
+    [Fact]
     public void With_motion_off_a_part_hides_and_shows_at_once() => Ui.Run(ui =>
     {
         var part = ui.Host(new Border { Height = 30 });
