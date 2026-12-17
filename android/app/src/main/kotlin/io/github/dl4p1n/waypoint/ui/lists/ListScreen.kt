@@ -167,7 +167,9 @@ private fun Entries(list: ListOverview, viewModel: ListsViewModel, modifier: Mod
   var editing by rememberSaveable { mutableStateOf<Long?>(null) }
   val byId = list.entries.associateBy { it.id }
   val order = rememberDragOrder<Long>(onDrop = { viewModel.orderEntries(list.name, it) }, canSwap = { a, b -> byId[a]?.done == byId[b]?.done })
-  val shown = order.shown(list.entries.map { it.id })
+  // Left, then Checked, each in the shown order. While a row is held that order is frozen, and an entry checked off
+  // meanwhile (by sync, or a second finger) still goes under Checked, so each heading comes once.
+  val (open, checked) = order.shown(list.entries.map { it.id }).mapNotNull { byId[it] }.partition { !it.done }
   val haptics = dragHaptics()
   val arrivals = rememberArrivals(list.entries.map { it.id })
 
@@ -189,64 +191,63 @@ private fun Entries(list: ListOverview, viewModel: ListsViewModel, modifier: Mod
         )
       }
     }
-    for ((at, id) in shown.withIndex()) {
-      val entry = byId[id] ?: continue
-      val first = at == 0 || byId[shown[at - 1]]?.done != entry.done
-      if (first) {
-        val done = entry.done
-        item(key = if (done) "heading-checked" else "heading-left", contentType = "heading") {
-          SectionHeading(
-            if (done) ListsWords.CHECKED else ListsWords.LEFT,
-            calmItem(),
+    for ((done, group) in listOf(false to open, true to checked)) {
+      if (group.isEmpty()) continue
+      item(key = if (done) "heading-checked" else "heading-left", contentType = "heading") {
+        SectionHeading(
+          if (done) ListsWords.CHECKED else ListsWords.LEFT,
+          calmItem(),
+        )
+      }
+      for ((at, entry) in group.withIndex()) {
+        val first = at == 0
+        val canUp = at > 0
+        val canDown = at < group.lastIndex
+        item(key = entry.id, contentType = "entry") {
+          val held = order.dragging == entry.id
+          val calm = calmItem(held).settleIn(arrivals.isNew(entry.id))
+          EntryRow(
+            entry,
+            first = first,
+            editing = editing == entry.id,
+            dragging = held,
+            onDone = { viewModel.setDone(entry, it) },
+            onEdit = { editing = entry.id },
+            onEdited = { text ->
+              if (editing == entry.id) editing = null
+              viewModel.edit(entry, text)
+            },
+            modifier = if (list.isShopping) calm else calm.dragToReorder(order, entry.id, haptics),
+            menu = { close ->
+              if (!list.isShopping && canUp) {
+                WaypointMenuItem(
+                  Lists.MOVE_UP,
+                  onClick = {
+                    close()
+                    viewModel.moveEntry(list, entry, -1)
+                  },
+                )
+              }
+              if (!list.isShopping && canDown) {
+                WaypointMenuItem(
+                  Lists.MOVE_DOWN,
+                  onClick = {
+                    close()
+                    viewModel.moveEntry(list, entry, 1)
+                  },
+                )
+              }
+              if (!list.isShopping && (canUp || canDown)) WaypointMenuDivider()
+              WaypointMenuItem(
+                Lists.DELETE,
+                onClick = {
+                  close()
+                  viewModel.delete(entry)
+                },
+              )
+            },
           )
         }
-      }
-      val canUp = at > 0 && byId[shown[at - 1]]?.done == entry.done
-      val canDown = at < shown.lastIndex && byId[shown[at + 1]]?.done == entry.done
-      item(key = entry.id, contentType = "entry") {
-        val held = order.dragging == entry.id
-        val calm = calmItem(held).settleIn(arrivals.isNew(entry.id))
-        EntryRow(
-          entry,
-          first = first,
-          editing = editing == entry.id,
-          dragging = held,
-          onDone = { viewModel.setDone(entry, it) },
-          onEdit = { editing = entry.id },
-          onEdited = { text ->
-            if (editing == entry.id) editing = null
-            viewModel.edit(entry, text)
-          },
-          modifier = if (list.isShopping) calm else calm.dragToReorder(order, entry.id, haptics),
-          menu = { close ->
-            if (!list.isShopping && canUp) {
-              WaypointMenuItem(
-                Lists.MOVE_UP,
-                onClick = {
-                  close()
-                  viewModel.moveEntry(list, entry, -1)
-                },
-              )
-            }
-            if (!list.isShopping && canDown) {
-              WaypointMenuItem(
-                Lists.MOVE_DOWN,
-                onClick = {
-                  close()
-                  viewModel.moveEntry(list, entry, 1)
-                },
-              )
-            }
-            if (!list.isShopping && (canUp || canDown)) WaypointMenuDivider()
-            WaypointMenuItem(
-              Lists.DELETE,
-              onClick = {
-                close()
-                viewModel.delete(entry)
-              },
-            )
-          },
-        )
       }
     }
   }
