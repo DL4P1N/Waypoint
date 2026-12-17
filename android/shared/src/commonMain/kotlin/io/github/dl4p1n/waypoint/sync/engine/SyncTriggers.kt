@@ -4,7 +4,7 @@ import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import io.github.dl4p1n.waypoint.data.sync.SyncTable
 
 /**
- * The change log's triggers (docs/sync-design.md 1.6), made from sync/schema.json for each phone table. Every one
+ * The change log's triggers (docs/design/sync-design.md 1.6), made from sync/schema.json for each phone table. Every one
  * does nothing unless sync is on (sync_clock has its row) and nothing is being applied from another device
  * (applying = 0), so a phone that never pairs logs nothing, and a merge never logs its own writes.
  *

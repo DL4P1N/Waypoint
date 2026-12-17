@@ -2,7 +2,7 @@ package io.github.dl4p1n.waypoint.sync.engine
 
 import kotlinx.datetime.LocalTime
 
-/** Every line the phone's Sync screens say, from docs/sync-design.md 6.4. Plain and kind, no em dashes. */
+/** Every line the phone's Sync screens say, from docs/design/sync-design.md 6.4. Plain and kind, no em dashes. */
 object SyncWords {
   const val SECTION = "Sync with your PC"
   const val OFF = "Sync is off. Everything stays on this phone."
@@ -64,7 +64,7 @@ object SyncWords {
 
 /** What went wrong, as the words to show. */
 object SyncProblems {
-  /** A removed phone forgets its key, so it can't keep trying (docs/sync-design.md 2.3). */
+  /** A removed phone forgets its key, so it can't keep trying (docs/design/sync-design.md 2.3). */
   fun forgetsKey(reason: String): Boolean = reason == "removed"
 
   /** The words for a listener's refusal, or for why pairing stopped. [theirProtocol] is the listener's, for update. */

@@ -8,7 +8,7 @@ using Waypoint.Core.Sync.Net;
 namespace Waypoint.App;
 
 /// <summary>
-/// The reminder cards up on this PC, for the hand-off with a phone (docs/sync-design.md 3): which reminder each is for,
+/// The reminder cards up on this PC, for the hand-off with a phone (docs/design/sync-design.md 3): which reminder each is for,
 /// as a phone names it, so its ring and checks can be answered; and how its item looked when it showed, so a card that
 /// a merged change answered (Done or Not now on the phone) can close.
 /// </summary>

@@ -427,7 +427,7 @@ public partial class WeekView : UserControl
     }
 
     /// <summary>
-    /// A block's bar: red or white for the marked ones, as on To do, and the quiet grey for the rest (docs/look.md).
+    /// A block's bar: red or white for the marked ones, as on To do, and the quiet grey for the rest (docs/design/look.md).
     /// </summary>
     private static Brush MarkOf(StoredItem item, DateOnly today) =>
         item.Done ? Resource("FinishedDetail")

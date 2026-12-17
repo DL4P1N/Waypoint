@@ -6,7 +6,7 @@ using Waypoint.Core.Sync;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// One record the PC can't place never stops a merge (docs/sync-design.md 2.6): it waits in sync_held with its
+/// One record the PC can't place never stops a merge (docs/design/sync-design.md 2.6): it waits in sync_held with its
 /// stamps, or is skipped when it can't be read, and the rest lands. All the data is made up.
 /// </summary>
 public sealed class SyncHeldTests : IDisposable

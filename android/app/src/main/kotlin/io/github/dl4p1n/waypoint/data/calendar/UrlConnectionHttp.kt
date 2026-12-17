@@ -9,7 +9,7 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * One GET over HttpURLConnection, which needs no new library (docs/general-calendar-plan.md 2.8): no redirects
+ * One GET over HttpURLConnection, which needs no new library (docs/design/general-calendar-plan.md 2.8): no redirects
  * followed (CalendarFetcher follows them itself, https only), no cookies, no caches, and at most [maxBytes] read.
  * It only ever opens the address it's given, which is one the user pasted, and never logs it.
  */

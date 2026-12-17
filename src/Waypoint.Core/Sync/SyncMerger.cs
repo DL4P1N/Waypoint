@@ -221,7 +221,7 @@ public sealed class MergeOutcome
 }
 
 /// <summary>
-/// The merge, with every rule in docs/sync-design.md 2.7, worked out on records so the PC and the phone's pure model
+/// The merge, with every rule in docs/design/sync-design.md 2.7, worked out on records so the PC and the phone's pure model
 /// run the very same steps. The store reads what it needs through <see cref="IMergeSource"/> and writes the outcome.
 /// </summary>
 public sealed class SyncMerger

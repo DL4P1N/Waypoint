@@ -16,7 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 
 /**
- * One record the phone's database won't take never stops a merge (docs/sync-design.md 2.6): it waits in sync_held
+ * One record the phone's database won't take never stops a merge (docs/design/sync-design.md 2.6): it waits in sync_held
  * with its stamps and is tried again after the next merge, or is skipped when a value can't be read, while the rest
  * lands. All the data is made up.
  */

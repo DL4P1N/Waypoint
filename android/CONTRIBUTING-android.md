@@ -17,7 +17,7 @@ Build and test from `android/`:
 |---|---|
 | `shared/` | Kotlin Multiplatform (Android, iPhone, JVM), no Compose and no Android classes. The database (`data/`: entities, DAOs, `WaypointDatabase`, sync triggers), and the logic for To do, filters, Week and the calendar, Waiting on, History, Find, Lists, Notes, the evening and Bedtime, Home, Budget, notification plans and the sync engine (`sync/`) |
 | `app/` | The Android app: Jetpack Compose screens (`ui/`), navigation, alarms and notifications, the widget, the Quick Settings tile and share target, backups, the database's Android side (opening the file, migrations, repositories, mappers to java.time models), and Android's sync pieces (keystore, NSD, pinned TLS, WorkManager) |
-| `composeApp/` and `iosApp/` | The iPhone: Compose Multiplatform screens, and the SwiftUI shell Xcode builds. See `docs/ios.md` |
+| `composeApp/` and `iosApp/` | The iPhone: Compose Multiplatform screens, and the SwiftUI shell Xcode builds. See `docs/development.md` and `docs/design/iphone.md` |
 
 Put new logic in `shared/` when both phones need it, and keep it free of java.time and Android classes. Put it in
 `app/` when it needs Android.

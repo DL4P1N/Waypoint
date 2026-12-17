@@ -7,7 +7,7 @@ using System.Windows.Media.Animation;
 namespace Waypoint.App;
 
 /// <summary>
-/// The app's motion, kept calm and short (docs/look.md, Motion): things ease out over 120 to 250 ms and never bounce.
+/// The app's motion, kept calm and short (docs/design/look.md, Motion): things ease out over 120 to 250 ms and never bounce.
 /// Nothing moves when Windows' "Animation effects" is off, or when <see cref="Off"/> is set, as the UI tests do, so
 /// every change lands at once.
 /// </summary>

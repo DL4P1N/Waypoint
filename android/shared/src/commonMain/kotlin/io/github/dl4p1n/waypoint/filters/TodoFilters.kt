@@ -18,7 +18,7 @@ import kotlinx.datetime.LocalDate
 
 /**
  * Where a To do filter came from. Personal and Custom (the user's own) are kept in todo_filters. Calendar and Group are
- * worked out when read (docs/general-calendar-plan.md 2.4): one per calendar, in Settings -> Schedule order, with the
+ * worked out when read (docs/design/general-calendar-plan.md 2.4): one per calendar, in Settings -> Schedule order, with the
  * course groups found in its events nested under it.
  */
 enum class FilterSource {

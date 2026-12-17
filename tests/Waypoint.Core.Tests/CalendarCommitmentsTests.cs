@@ -10,7 +10,7 @@ namespace Waypoint.Core.Tests;
 
 /// <summary>
 /// Calendar commitments for bedtime and the next-action card, and "Remind me before" on a calendar row
-/// (docs/general-calendar-plan.md 2.7), with a fake calendar and made-up events only.
+/// (docs/design/general-calendar-plan.md 2.7), with a fake calendar and made-up events only.
 /// </summary>
 public sealed class CalendarCommitmentsTests : IDisposable
 {

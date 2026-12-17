@@ -46,7 +46,7 @@ data class BedtimeMarkEntity(
 ) : Synced
 
 /**
- * A setting that syncs with the PC, one row per key, with uid pref:<key> as the PC makes it (docs/sync-design.md
+ * A setting that syncs with the PC, one row per key, with uid pref:<key> as the PC makes it (docs/design/sync-design.md
  * 1.8): bedtime_choices, work_commute_minutes and hourly_rate from here, and whatever other listed keys the PC sends,
  * such as class_schedule. Settings that stay on this phone are kept in its SharedPreferences, never here.
  */

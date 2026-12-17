@@ -4,7 +4,7 @@ using Waypoint.Core.Schedule;
 namespace Waypoint.Core.Capture;
 
 /// <summary>
-/// Plans reminders for deadlines from calendars as they come into view (docs/general-calendar-plan.md 2.7). With AI,
+/// Plans reminders for deadlines from calendars as they come into view (docs/design/general-calendar-plan.md 2.7). With AI,
 /// up to three planned nudges; without it, 7 PM the evening before. Events the AI couldn't plan yet stay unplanned and
 /// are tried again after the next read.
 /// </summary>

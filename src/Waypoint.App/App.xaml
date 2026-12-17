@@ -7,7 +7,7 @@
         <!-- Every color the app shows, solid, so nothing behind a window or menu shows through. These are the black
              background's, what shows before the saved look is read. ThemeBrushes swaps every one for the picked
              background and accent (Waypoint.Core's Themes, the same values as shared/look/themes.json), so use them
-             as a DynamicResource. The look as a whole is in docs/look.md. -->
+             as a DynamicResource. The look as a whole is in docs/design/look.md. -->
         <SolidColorBrush x:Key="WindowBackground" Color="#000000" />
         <SolidColorBrush x:Key="Surface" Color="#121212" />
         <SolidColorBrush x:Key="SurfaceHover" Color="#1E1E1E" />
@@ -46,7 +46,7 @@
         <!-- Every window's font, so corner cards and Ask Waypoint read the same as the main window. -->
         <Style x:Key="AppWindow" TargetType="Window">
             <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
-            <!-- Each window's content fades up from a touch smaller as it opens (docs/look.md, Motion). -->
+            <!-- Each window's content fades up from a touch smaller as it opens (docs/design/look.md, Motion). -->
             <Setter Property="local:Motion.Opens" Value="True" />
         </Style>
 

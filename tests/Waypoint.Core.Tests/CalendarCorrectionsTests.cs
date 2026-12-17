@@ -7,7 +7,7 @@ namespace Waypoint.Core.Tests;
 
 /// <summary>
 /// "What is this?", Hide this series, Also for N like it, Check these, Hidden and each calendar's own settings
-/// (docs/general-calendar-plan.md 2.4, 3.4), with a fake calendar and made-up events only.
+/// (docs/design/general-calendar-plan.md 2.4, 3.4), with a fake calendar and made-up events only.
 /// </summary>
 public sealed class CalendarCorrectionsTests : IDisposable
 {

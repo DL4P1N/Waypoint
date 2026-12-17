@@ -1,10 +1,10 @@
 {
   "kind": "session",
   "about": [
-    "Sessions (docs/sync-design.md 2.3 to 2.6, and 3 for ring and check). C# runs the listener side: from listener and each send, it must answer exactly expect (null means no answer), and close when closed is true. Kotlin runs the client side: from client, it must send exactly each send, and read each expect.",
+    "Sessions (docs/design/sync-design.md 2.3 to 2.6, and 3 for ring and check). C# runs the listener side: from listener and each send, it must answer exactly expect (null means no answer), and close when closed is true. Kotlin runs the client side: from client, it must send exactly each send, and read each expect.",
     "Messages are compared as JSON values: key order doesn't matter, every key must match. Binary values are base64url without padding. Times in ms are the device's now.",
     "In use means idle_seconds under 120 and not locked. presence in welcome is {in_use, idle_seconds, showing}.",
-    "hello carries members_version (not in docs/sync-design.md 2.5), so the listener knows when to send the member list with welcome.",
+    "hello carries members_version (not in docs/design/sync-design.md 2.5), so the listener knows when to send the member list with welcome.",
     "Refusal reasons: unknown (no such device or a wrong key), removed, clocks (with the listener's clock), update (with the listener's protocol), and for pair: proof, used (also for an id it doesn't know), expired. A refusal closes the session.",
     "A pull skips a record whose via is the asking device. max counts records sent. through is the seq of the last record looked at. A cursor from an old epoch gets reset true and the feed from 0.",
     "base holds the usual listener and client. A case's listener and client give only the keys that differ from base, each replacing base's whole value. A client with a qr is a phone pairing, given in full.",

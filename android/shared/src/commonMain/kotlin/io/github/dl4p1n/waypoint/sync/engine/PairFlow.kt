@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** Where pairing is, step by step (docs/sync-design.md 6.4). */
+/** Where pairing is, step by step (docs/design/sync-design.md 6.4). */
 sealed interface PairStep {
   /** Before scanning: what to do on the PC, Scan the code, and Type the code instead. [note] says why scanning didn't work. */
   data class Start(val note: String? = null) : PairStep

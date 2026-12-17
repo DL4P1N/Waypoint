@@ -2,12 +2,12 @@
   "schema": 1,
   "protocol": 1,
   "about": [
-    "The sync contract both apps read: every synced table in merge order, its groups, columns and types, references, embedded children, same-name joins, and the columns that never leave a device. See docs/sync-design.md, sections 1 and 2.",
+    "The sync contract both apps read: every synced table in merge order, its groups, columns and types, references, embedded children, same-name joins, and the columns that never leave a device. See docs/design/sync-design.md, sections 1 and 2.",
     "A table's records go on the wire as {t, u, born, gone, g: {group: {s, b, v}}}. Wire field names are the PC's column names, with a reference column's _id dropped.",
     "In a field, 'pc' and 'android' name the column on that side. Left out, the column has the field's own name. null means that side has no column for it, so it keeps the value in sync_fields.held and sends it on unchanged.",
     "A table whose 'android' is null isn't on the phone yet: the phone keeps its records whole in sync_held. One whose 'pc' is null isn't on the PC yet, and the PC does the same.",
     "'default' is the value a side writes when a record arrives without that field (an older sender, or the other app has no column for it).",
-    "'phase' follows docs/sync-design.md 1.1. A table or group with a later phase is still listed, so a record always carries every group it has."
+    "'phase' follows docs/design/sync-design.md 1.1. A table or group with a later phase is still listed, so a record always carries every group it has."
   ],
   "types": {
     "text": "a JSON string",
@@ -43,7 +43,7 @@
       "phase": 2,
       "pc": "calendars",
       "android": "calendars",
-      "note": "Calendar links (docs/general-calendar-plan.md 2.4 and 4.2). First in merge order, since calendar_events and calendar_type_rules point at it. The link itself never syncs: it's a secret that stays on the device it was pasted on (the PC's url column, the phone's calendar_links.xml), and so does how reading it went. Each device reads its own links, so a calendar from another device shows with no link here, and the events a link gives stay on the device that read it, except the PC's calendar_events, which sync as before.",
+      "note": "Calendar links (docs/design/general-calendar-plan.md 2.4 and 4.2). First in merge order, since calendar_events and calendar_type_rules point at it. The link itself never syncs: it's a secret that stays on the device it was pasted on (the PC's url column, the phone's calendar_links.xml), and so does how reading it went. Each device reads its own links, so a calendar from another device shows with no link here, and the events a link gives stay on the device that read it, except the PC's calendar_events, which sync as before.",
       "groups": [
         { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
         { "name": "host", "fields": [ { "name": "host", "type": "text", "required": true, "default": "" } ] },
@@ -62,7 +62,7 @@
       "phase": 2,
       "pc": "calendar_type_rules",
       "android": "calendar_type_rules",
-      "note": "Corrections to calendar event types (docs/general-calendar-plan.md 3.4): a series (scope series, key the calendar's own UID of the event) or every series with a title stem (scope title, key the stem) is a type, hidden, or reminded before. Both apps keep them and apply them to the events they read themselves, straight away and on every read. title is what the user saw when making it, for the Hidden list on a device that doesn't read that calendar. Two devices correcting the same series join into one rule.",
+      "note": "Corrections to calendar event types (docs/design/general-calendar-plan.md 3.4): a series (scope series, key the calendar's own UID of the event) or every series with a title stem (scope title, key the stem) is a type, hidden, or reminded before. Both apps keep them and apply them to the events they read themselves, straight away and on every read. title is what the user saw when making it, for the Hidden list on a device that doesn't read that calendar. Two devices correcting the same series join into one rule.",
       "groups": [
         { "name": "calendar", "fields": [ { "name": "calendar", "type": "uid", "ref": "calendars", "required": true, "pc": "calendar_id", "android": "calendar_id" } ] },
         { "name": "rule", "fields": [
@@ -84,7 +84,7 @@
       "pc": "calendar_events",
       "android": null,
       "uid": { "pc": "uid", "note": "a row's own uid. Rows from the old single feed keep theirs, which was the feed's UID; each occurrence read since gets a random one. The calendar's own UID is event_uid" },
-      "note": "One row per occurrence of a calendar event on the PC (docs/general-calendar-plan.md 2.2 and 4.2), keyed there by calendar, event_uid and occurrence. Which typed item an event is shown as (matched_item_id, match_source), and whether that item stopped following it to new dates (item_stays), is worked out again by each PC after each read, so it stays on the PC.",
+      "note": "One row per occurrence of a calendar event on the PC (docs/design/general-calendar-plan.md 2.2 and 4.2), keyed there by calendar, event_uid and occurrence. Which typed item an event is shown as (matched_item_id, match_source), and whether that item stopped following it to new dates (item_stays), is worked out again by each PC after each read, so it stays on the PC.",
       "groups": [
         { "name": "feed", "writer": "sender", "fields": [
           { "name": "title", "type": "text", "required": true },
@@ -143,7 +143,7 @@
         { "when": { "source": ["Group", "Class"] }, "key": ["course"], "nocase": true },
         { "when": { "source": "Custom" }, "key": ["source", "name"], "nocase": true }
       ],
-      "join_note": "Not in docs/sync-design.md: each app makes its own Personal filter, and group filters by course, so after a first sync they'd show twice. They join as lists do (2.7 rule 7). A group filter was a Class filter before the regular schedule (docs/general-calendar-plan.md 4.3 step 6): an old Class row and a new Group row for the same course are one filter.",
+      "join_note": "Not in docs/design/sync-design.md: each app makes its own Personal filter, and group filters by course, so after a first sync they'd show twice. They join as lists do (2.7 rule 7). A group filter was a Class filter before the regular schedule (docs/design/general-calendar-plan.md 4.3 step 6): an old Class row and a new Group row for the same course are one filter.",
       "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
     },
     {
@@ -185,7 +185,7 @@
           "columns": { "title": "title", "body": "body", "edited_at": "edited_at", "created_at": "created_at", "folder": "folder_id" },
           "convert": { "body": "null on the wire is '' in notes.body, and '' is sent as ''", "created_at": "the wire's UTC instant is kept as local wall time in notes.created_at, in the phone's zone" },
           "never_sent": ["id", "changed_at"],
-          "note": "docs/sync-design.md 1.1 suggested notes as items kind Note on the phone. The phone has its own notes table, so a Note record lands there. Every group it has no column for is held." },
+          "note": "docs/design/sync-design.md 1.1 suggested notes as items kind Note on the phone. The phone has its own notes table, so a Note record lands there. Every group it has no column for is held." },
         { "when": { "kind": ["Expense"] }, "table": "expenses",
           "columns": { "title": "title", "due_date": "due_date", "canceled": "canceled", "created_at": "created_at", "amount_cents": "amount_cents", "category": "category", "one_off": "one_off", "reimbursed_cents": "reimbursed_cents", "import_key": "import_key", "account": "account" },
           "convert": { "created_at": "the wire's UTC instant is kept as local wall time in expenses.created_at, in the phone's zone, as notes do" },
@@ -274,7 +274,7 @@
           { "name": "done_at", "type": "moment" } ] },
         { "name": "removed", "fields": [ { "name": "removed_at", "type": "moment" } ] },
         { "name": "position", "fields": [ { "name": "position", "type": "int", "pc": null } ],
-          "note": "Not in docs/sync-design.md 1.4: the phone keeps its own order for a list's entries. The PC holds it." },
+          "note": "Not in docs/design/sync-design.md 1.4: the phone keeps its own order for a list's entries. The PC holds it." },
         { "name": "made", "fields": [ { "name": "added_at", "type": "moment", "required": true } ] }
       ],
       "never_sent": { "pc": ["id"], "android": ["id", "changed_at"] }
@@ -429,7 +429,7 @@
       "phase": 2,
       "pc": "regular_schedule",
       "android": "regular_schedule",
-      "note": "The regular schedule, anything that happens every week (docs/general-calendar-plan.md 1.2 and 4.2). The PC moved its classes from the class_schedule preference into its own regular_schedule table once (plan 4.3 step 5), and both apps read their schedule from this table. days is DayOfWeek names joined with commas (Monday,Wednesday), skip_dates dates joined with commas.",
+      "note": "The regular schedule, anything that happens every week (docs/design/general-calendar-plan.md 1.2 and 4.2). The PC moved its classes from the class_schedule preference into its own regular_schedule table once (plan 4.3 step 5), and both apps read their schedule from this table. days is DayOfWeek names joined with commas (Monday,Wednesday), skip_dates dates joined with commas.",
       "groups": [
         { "name": "name", "fields": [ { "name": "name", "type": "text", "required": true } ] },
         { "name": "type", "fields": [ { "name": "type", "type": "text", "required": true } ] },
@@ -458,13 +458,13 @@
       "android": "preferences",
       "uid": { "pc": { "from": "key", "form": "pref:<key>" }, "android": "uid" },
       "only_keys": ["class_schedule", "bedtime_choices", "work_commute_minutes", "hourly_rate", "wait_hours", "monthly_budget_cents", "savings_goal_cents", "savings_goal_by", "savings_goal_set_on", "savings_goal_start_cents", "bank_profiles", "bank_transfers", "theme", "theme_background"],
-      "never_keys": { "teller_setup": "bank sync's setup stays on the device that fetches from the bank (docs/sync-design.md 1.9)", "pay_proposal": "pay dates read from a file on this PC, waiting for a yes here", "bank_profiles_copied": "the hash of the bank-profiles.json text this PC last copied into bank_profiles, so only its own file's changes are sent" },
+      "never_keys": { "teller_setup": "bank sync's setup stays on the device that fetches from the bank (docs/design/sync-design.md 1.9)", "pay_proposal": "pay dates read from a file on this PC, waiting for a yes here", "bank_profiles_copied": "the hash of the bank-profiles.json text this PC last copied into bank_profiles, so only its own file's changes are sent" },
       "android_private": { "pref:bank_profiles": "the bank names and statement wording are kept apart from the database, in bank_profiles.xml, which Android's backups leave out, as calendar links are" },
       "groups": [
         { "name": "value", "fields": [ { "name": "value", "type": "text", "required": true } ] }
       ],
       "never_sent": { "pc": ["key"], "android": ["id", "changed_at"] },
-      "note": "The phone keeps these rows in its own preferences table, with the uid pref:<key> itself as the row's uid, and only the listed keys. Settings that stay on one device are never in it. Phase 3 added monthly_budget_cents and the savings_goal_ keys, which the phone's Budget reads there. bank_profiles is the text of bank-profiles.json on the PC, which owns it: the PC copies the file in when it changes and never writes the file from sync, and the phone only reads it (docs/sync-design.md 1.9). bank_transfers is what bank sync on the PC saw leave checking (JSON: through, and rows of id, on, cents, description, told), which only the PC writes and the phone reads to confirm scheduled transfers the same way. theme (the accent: gray, blue, amber, teal, mono) and theme_background (black, graphite, midnight, light, sepia) are the look picked in Settings, Look on any device, so a pick shows on the others after a sync, newest pick winning; each phone keeps a copy of its own to open in, and the first time copies the pick it kept before into these rows unless they already have one. A uid in android_private isn't a row of the phone's table: the phone keeps that record's values in app-private storage instead, with only its stamps in the database."
+      "note": "The phone keeps these rows in its own preferences table, with the uid pref:<key> itself as the row's uid, and only the listed keys. Settings that stay on one device are never in it. Phase 3 added monthly_budget_cents and the savings_goal_ keys, which the phone's Budget reads there. bank_profiles is the text of bank-profiles.json on the PC, which owns it: the PC copies the file in when it changes and never writes the file from sync, and the phone only reads it (docs/design/sync-design.md 1.9). bank_transfers is what bank sync on the PC saw leave checking (JSON: through, and rows of id, on, cents, description, told), which only the PC writes and the phone reads to confirm scheduled transfers the same way. theme (the accent: gray, blue, amber, teal, mono) and theme_background (black, graphite, midnight, light, sepia) are the look picked in Settings, Look on any device, so a pick shows on the others after a sync, newest pick winning; each phone keeps a copy of its own to open in, and the first time copies the pick it kept before into these rows unless they already have one. A uid in android_private isn't a row of the phone's table: the phone keeps that record's values in app-private storage instead, with only its stamps in the database."
     },
     {
       "name": "budget_categories",
@@ -480,7 +480,7 @@
         { "name": "position", "fields": [ { "name": "position", "type": "int", "required": true, "default": 0 } ] }
       ],
       "join": [ { "key": ["name"], "nocase": true } ],
-      "join_note": "docs/sync-design.md 1.9: a category is keyed by name on the PC, so one made with the same name on both joins, as a list name does.",
+      "join_note": "docs/design/sync-design.md 1.9: a category is keyed by name on the PC, so one made with the same name on both joins, as a list name does.",
       "never_sent": { "pc": [], "android": ["id", "changed_at"] }
     },
     {
@@ -558,7 +558,7 @@
         { "name": "cents", "fields": [ { "name": "cents", "type": "int", "required": true } ] }
       ],
       "join": [ { "key": ["import_key"] } ],
-      "join_note": "docs/sync-design.md 1.9 suggested uid imp:<import_key>. A join on import_key does the same with the uids sync already gives: the same bank row read twice is one record.",
+      "join_note": "docs/design/sync-design.md 1.9 suggested uid imp:<import_key>. A join on import_key does the same with the uids sync already gives: the same bank row read twice is one record.",
       "never_sent": { "pc": [], "android": ["id", "changed_at"] }
     },
     {
@@ -620,7 +620,7 @@
           { "name": "typed_key", "type": "text" } ] }
       ],
       "join": [ { "key": ["label", "due_on"] } ],
-      "join_note": "docs/sync-design.md 1.9: a paycheck is one deposit per label and due date.",
+      "join_note": "docs/design/sync-design.md 1.9: a paycheck is one deposit per label and due date.",
       "never_sent": { "pc": [], "android": ["id", "changed_at"] }
     },
     {

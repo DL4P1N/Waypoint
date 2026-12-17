@@ -6,7 +6,7 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Waypoint.Core.Sync.Net;
 
-/// <summary>The listener's limits (docs/sync-design.md 2.1). Tests shorten them.</summary>
+/// <summary>The listener's limits (docs/design/sync-design.md 2.1). Tests shorten them.</summary>
 public sealed record SyncListenerOptions
 {
     /// <summary>Sessions at once. One more is turned away at the door.</summary>
@@ -24,7 +24,7 @@ public sealed record SyncListenerOptions
 
 /// <summary>
 /// Takes sync sessions on one TCP port, over TLS 1.2 or 1.3 with this device's certificate, asking for no client
-/// certificate (docs/sync-design.md 2.1, 2.4). Each connection runs a <see cref="SyncSession"/>. Nothing listens until
+/// certificate (docs/design/sync-design.md 2.1, 2.4). Each connection runs a <see cref="SyncSession"/>. Nothing listens until
 /// <see cref="Start"/>.
 /// </summary>
 public sealed class SyncListener(SyncListenerState state, X509Certificate2 certificate, SyncListenerOptions? options = null, Action<string>? log = null)

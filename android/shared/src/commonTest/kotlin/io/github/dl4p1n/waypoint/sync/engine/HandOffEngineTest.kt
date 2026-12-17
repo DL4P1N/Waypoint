@@ -12,7 +12,7 @@ import kotlin.time.Instant
 import kotlin.time.TimeSource
 import kotlinx.coroutines.runBlocking
 
-/** The reminder hand-off's ask against the stand-in PC listener (docs/sync-design.md 3). */
+/** The reminder hand-off's ask against the stand-in PC listener (docs/design/sync-design.md 3). */
 class HandOffEngineTest {
   private val network = FakeNetwork()
   private val listener = FakeListener(FakeListener.fingerprintOf("desk")).also(network::add)

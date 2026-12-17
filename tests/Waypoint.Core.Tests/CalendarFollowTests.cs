@@ -7,7 +7,7 @@ using Waypoint.Core.Data;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// A typed item standing in for a calendar event (docs/general-calendar-plan.md 2.5): it follows the event to a new
+/// A typed item standing in for a calendar event (docs/design/general-calendar-plan.md 2.5): it follows the event to a new
 /// date with Undo, it sits under that calendar's filter, and To do says when the calendars have nothing for a week.
 /// Made-up calendars and events only. No network.
 /// </summary>

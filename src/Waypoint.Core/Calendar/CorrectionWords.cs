@@ -1,7 +1,7 @@
 namespace Waypoint.Core.Calendar;
 
 /// <summary>
-/// The words of "What is this?", Check these, Hidden and each calendar's own settings (docs/general-calendar-plan.md
+/// The words of "What is this?", Check these, Hidden and each calendar's own settings (docs/design/general-calendar-plan.md
 /// 2.4, 3.4 and 5), the same on the PC and the phone.
 /// </summary>
 public static class CorrectionWords

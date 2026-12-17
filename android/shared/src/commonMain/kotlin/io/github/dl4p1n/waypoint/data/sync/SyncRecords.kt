@@ -3,7 +3,7 @@ package io.github.dl4p1n.waypoint.data.sync
 import kotlinx.serialization.json.JsonObject
 
 /**
- * One group of a record: columns that merge as one unit (docs/sync-design.md 1.2). [base] is the stamp of the last
+ * One group of a record: columns that merge as one unit (docs/design/sync-design.md 1.2). [base] is the stamp of the last
  * value from another device that this device's own edits started from, or null.
  */
 data class SyncGroup(val stamp: String, val base: String?, val value: JsonObject)

@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Waypoint.Core.Sync;
 
 /// <summary>
-/// One hybrid logical clock stamp (docs/sync-design.md 2.8): milliseconds since 1970 UTC, a counter, and the first 8
+/// One hybrid logical clock stamp (docs/design/sync-design.md 2.8): milliseconds since 1970 UTC, a counter, and the first 8
 /// hex characters of the device that made it. Written with fixed widths, so string order is clock order.
 /// </summary>
 public readonly record struct HlcStamp(long Wall, int Counter, string Device) : IComparable<HlcStamp>

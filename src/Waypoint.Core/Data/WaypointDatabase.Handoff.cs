@@ -3,7 +3,7 @@ using Waypoint.Core.Capture;
 namespace Waypoint.Core.Data;
 
 /// <summary>
-/// The PC's side of the reminder hand-off (docs/sync-design.md 3): finding the card a phone's ring names by its item's
+/// The PC's side of the reminder hand-off (docs/design/sync-design.md 3): finding the card a phone's ring names by its item's
 /// uid and the reminder's moment, and telling whether something has answered a card since it showed.
 /// </summary>
 public sealed partial class WaypointDatabase

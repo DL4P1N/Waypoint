@@ -4,7 +4,7 @@ using Waypoint.Core.Sync;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// bank-profiles.json going to the phone (docs/sync-design.md 1.9): the file on the PC is the source, its text is
+/// bank-profiles.json going to the phone (docs/design/sync-design.md 1.9): the file on the PC is the source, its text is
 /// copied into the synced bank_profiles preference only when it changes, and nothing from sync is written back to it.
 /// Every bank here is made up.
 /// </summary>

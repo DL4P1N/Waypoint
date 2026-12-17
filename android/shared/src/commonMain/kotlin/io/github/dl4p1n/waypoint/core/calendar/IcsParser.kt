@@ -69,7 +69,7 @@ data class IcsRead(
 /**
  * Reads an iCalendar (.ics) file as text and expands its repeats itself, with no libraries, so the PC and the phone
  * can be checked against the same files in shared/calendar/tests. It never goes on the internet: a fetch step hands
- * it the downloaded text. See docs/general-calendar-plan.md sections 2.2 and 2.3.
+ * it the downloaded text. See docs/design/general-calendar-plan.md sections 2.2 and 2.3.
  *
  * - Occurrences are kept from 30 days before [read]'s `now` to 180 days after: a start on or after the first and before
  *   the second. An all-day occurrence starts at midnight in the device zone.

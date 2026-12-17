@@ -24,7 +24,7 @@ public static partial class ItemGroups
 
     /// <summary>
     /// Whether something happens at a time rather than being due. A calendar event's kind comes from its type
-    /// (docs/general-calendar-plan.md 2.6): only a deadline is due, and every other type happens at a time.
+    /// (docs/design/general-calendar-plan.md 2.6): only a deadline is due, and every other type happens at a time.
     /// </summary>
     public static bool IsScheduled(StoredItem item) => item.Kind is ItemKind.Reminder or ItemKind.Exam or ItemKind.Event;
 

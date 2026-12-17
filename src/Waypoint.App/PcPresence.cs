@@ -8,7 +8,7 @@ using Waypoint.Core.Sync.Net;
 namespace Waypoint.App;
 
 /// <summary>
-/// Whether someone is at this PC, for a phone's reminder hand-off (docs/sync-design.md 3): the time since the last
+/// Whether someone is at this PC, for a phone's reminder hand-off (docs/design/sync-design.md 3): the time since the last
 /// keyboard, mouse or controller input, and whether Windows is locked. Both are read when a phone asks and kept
 /// nowhere. It also knows which reminder cards are up, so a phone's 5-minute check can be answered.
 /// </summary>

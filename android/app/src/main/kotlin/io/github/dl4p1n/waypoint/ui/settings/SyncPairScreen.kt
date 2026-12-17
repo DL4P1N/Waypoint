@@ -120,7 +120,7 @@ private fun scan(context: Context, onRead: (String) -> Unit, onMissing: () -> Un
 private fun closedByUser(e: Exception): Boolean =
   (e as? MlKitException)?.errorCode in setOf(MlKitException.CANCELLED, MlKitException.CODE_SCANNER_CANCELLED, MlKitException.CODE_SCANNER_TASK_IN_PROGRESS)
 
-/** One step of pairing, with the words from docs/sync-design.md 6.4. */
+/** One step of pairing, with the words from docs/design/sync-design.md 6.4. */
 @Composable
 fun SyncPairContent(
   step: PairStep,

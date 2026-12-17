@@ -9,7 +9,7 @@ using Waypoint.Core.Sync.Net;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// The listener over real TLS on loopback (docs/sync-design.md 7.2, T2): pins, logins, pairing codes, the limits and
+/// The listener over real TLS on loopback (docs/design/sync-design.md 7.2, T2): pins, logins, pairing codes, the limits and
 /// the waits. Every key, id and name is made up.
 /// </summary>
 public sealed class SyncListenerTests

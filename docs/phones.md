@@ -1,0 +1,125 @@
+# Waypoint on your phone
+
+There's an Android app and an iPhone app. Both have every page, keep everything on the phone in a local SQLite database with no account and no AI, and sync straight with the PC over your Wi-Fi.
+
+- [Installing on Android](#installing-on-android)
+- [Installing on iPhone](#installing-on-iphone)
+- [Getting around](#getting-around)
+- [The pages](#the-pages)
+- [Reminders and notifications](#reminders-and-notifications)
+- [Widgets and shortcuts](#widgets-and-shortcuts)
+- [Sync with the PC](#sync-with-the-pc)
+- [Backups](#backups)
+- [iPhone limits](#iphone-limits)
+
+## Installing on Android
+
+There's no store listing yet, so build the app from the repo. With the phone plugged in and USB debugging on, run this from `android/`, using Android Studio's JDK (the system Java may be too new):
+
+```bash
+JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew installDebug
+```
+
+Or run `assembleDebug` and copy `app/build/outputs/apk/debug/app-debug.apk` to the phone. Android 8.0 or newer is needed. More in [development.md](development.md#android).
+
+## Installing on iPhone
+
+Apple's tools only run on a Mac, so GitHub Actions builds the app as an unsigned `Waypoint.ipa`, and [SideStore](https://sidestore.io) installs it with your own free Apple ID. No Mac is needed.
+
+### Getting the .ipa
+
+1. On GitHub, open the repo's **Actions** tab and choose the **iOS** workflow.
+2. Open the newest run with a green tick, or start one with **Run workflow**.
+3. Under **Artifacts**, download **Waypoint-ipa** and unzip it to get `Waypoint.ipa`.
+4. Copy it to the iPhone, for example through iCloud Drive or by saving it to Files from a browser on the phone.
+
+GitHub deletes artifacts after 30 days. If yours is gone, run the workflow again.
+
+### Setting up SideStore from Windows (once)
+
+SideStore signs apps with your Apple ID and refreshes them on the phone, so after this you don't need the PC.
+
+1. **Install iTunes from Apple's website**, not the Microsoft Store. It brings the USB driver Windows needs to talk to the iPhone.
+2. **Connect the iPhone by USB**, unlock it, and tap **Trust**.
+3. **Run iloader**, SideStore's installer for Windows, from the SideStore website or its GitHub releases. Sign in with an Apple ID (a spare free one works). It installs SideStore and the pairing file SideStore needs.
+4. **Turn on Developer Mode**: **Settings → Privacy & Security → Developer Mode**. The phone restarts; confirm afterwards.
+5. **Trust the developer profile** if iOS asks: **Settings → General → VPN & Device Management**.
+6. **Install LocalDevVPN** from the App Store and keep it on whenever SideStore installs or refreshes apps.
+
+### Installing Waypoint
+
+1. Turn on LocalDevVPN.
+2. Open SideStore, go to **My Apps**, tap **+**, and pick `Waypoint.ipa`.
+3. When SideStore asks about app extensions, choose **Keep All**, or the [widget](#widgets-and-shortcuts) is removed.
+
+To update, install a newer `Waypoint.ipa` the same way. SideStore may add a suffix to the bundle id when it signs the app; that's normal.
+
+## Getting around
+
+The bottom bar has icons for **Home**, **To do**, **Week**, **Budget**, and **More**. A page's name shows briefly when you tap its icon or slide along the bar, and you can swipe between the first four pages. A small red dot on Budget means a payment needs an answer. **More** opens a sheet with Find, Waiting on, Bedtime, Lists, Notes, History, and Settings, with counts beside them.
+
+**Home** opens first: a greeting, what's left today and anything overdue, the next class, shift, or timed item (with "leave by" when it has one), Up next for the coming week, Money, Tonight on nights before an early start, Shopping, and the latest note.
+
+**Look**: five backgrounds (Black, Graphite, Midnight, Light, and Sepia) and five accents, under Settings, Look. The pick syncs with the PC and the other phone.
+
+Both apps work with TalkBack or VoiceOver and larger text. The iPhone also follows Reduce Motion.
+
+## The pages
+
+The pages work like the PC's, with the same words.
+
+- **To do** groups items by day: Overdue, Today, Tomorrow, the weekdays, later dates, and No date. The box beside a row checks it off, done items stay crossed out until **Hide done**, and every change has Undo. Checking off something that repeats moves it to its next date. A wait stays off the list until its follow-up day.
+- **Quick capture** at the bottom reads the day, time, kind, and repeat on the phone: "call mom at 4", "Dentist Friday at 3pm", "11/14", "every monday", "daily at 8", "1st of each month", "in 20 minutes", "keep reminding me".
+- **Week** shows the week as time blocks, with the same filters as To do. Swipe to change week. Tap a block to mark it done, or, on a calendar event, set **What is this?**, **Hide this series**, or **Remind me before**, which sync to every device.
+- **Budget** has the PC's sections (Overview, Balances, Purchases, Until payday, Spending review, Monthly summary, and Waiting purchases), the **+** forms, "Can I afford this?", the [payment app questions](budget.md#payment-app-money), and **Import card or bank CSV...** for a file on the phone. The phones never talk to a bank: bank rows come from the PC through sync.
+- **Waiting on** lists every wait, follow-ups first, with Copy follow-up draft, Still waiting, and Not waiting anymore.
+- **Lists** has Shopping first, then your lists in their order. Check off, edit, drag to reorder, and **Start over**.
+- **Notes** has folders (nested), search, and an editor with the same Markdown formatting as the PC. Notes save as you type.
+- **History**, with its views and search; unchecking a row puts the item back.
+- **Find** searches To do, lists, notes, History, and purchases at once.
+- **Bedtime** shows tonight's bed time and wind-down list, with Not now and Skip tonight, and holds the bedtime settings. It only ever sends notifications; nothing is locked.
+- **Settings** has Look, Work hours, Bedtime, Morning and Sunday summaries, Sync, Backup, and About. Android adds the regular schedule and calendar links (each with its Time to leave) and Feedback. The iPhone gets its calendars and classes from the PC through sync, and has a Time to leave section for them.
+
+## Reminders and notifications
+
+- **Android**: reminders are real notifications with **Done** and **Not now** (and **Took it** for a dose). They're set with exact alarms when allowed, come back after a restart or a time zone change, and a missed one still goes out.
+- **iPhone**: reminders, calendar events, bedtime, and the morning and Sunday summaries are local notifications with the same buttons, which work without opening the app. To do asks once whether to allow them. iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens or in background refresh.
+- **Time to leave**, on both: for a class, exam, or appointment with minutes to get there, a heads-up 15 minutes before it's time to leave, then "Time to leave". Work shifts never get one.
+
+When a phone is paired and you're at the PC, a reminder that comes due shows on the PC and the phone stays quiet.
+
+## Widgets and shortcuts
+
+- **Up next widget**, on both: the next few open items with their day and time, marked like To do. Tapping it opens Waypoint. On the iPhone it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
+- **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box.
+
+## Sync with the PC
+
+On the PC, open **Pair a phone** (Settings, Sync). On the phone, open **Settings, Sync with your PC**, then scan the QR code or type the code shown. The phone then finds the PC on your Wi-Fi and trusts only that PC's certificate.
+
+- The phone and PC talk only to each other, encrypted. Nothing goes to an account or anyone else's server.
+- The PC needs Waypoint open and reachable: the same Wi-Fi, or a private network you set up yourself.
+- The phone syncs when the app opens or comes back, a few seconds after a change, and in the background (on the iPhone, when iOS allows).
+- **Stop syncing** asks first and keeps everything on both devices. On the PC, **Start over** under Sync makes every phone pair again, without deleting anything.
+- On the iPhone, the first look for the PC brings up iOS's **Local Network** question. If the answer was no, turn it on in iPhone Settings under Waypoint; the app says so when it can't reach the PC.
+- The Android app's only network use is sync with the PC you paired and the calendar links you give it.
+
+How sync works is in [design/sync-design.md](design/sync-design.md).
+
+## Backups
+
+**Settings, Backup** on either phone:
+
+- **Back up now** saves a copy of everything where you pick (Downloads, a drive folder, or Files). Waypoint never sends it anywhere itself.
+- **Keep a daily copy on this phone** keeps the newest 14. They go if the app is uninstalled, so keep one somewhere else too.
+- **Restore** saves how things are now under Copies first, so you can switch back, and keeps the phone paired.
+
+Both phones write the same file, so a backup moves between Android and iPhone. A PC backup can't be restored on a phone yet. The file format is in [android/docs/backup-format.md](../android/docs/backup-format.md).
+
+## iPhone limits
+
+- **7-day signing.** Apps signed with a free Apple ID stop opening after 7 days. SideStore refreshes them before then; open it now and then with LocalDevVPN on and tap **Refresh All**. If the app does expire, refresh it; your data stays.
+- **3 apps per free Apple ID**, SideStore included. The widget is a second App ID, and a free Apple ID can register 10 App IDs a week.
+- **No push notifications or iCloud**, which need a paid developer account. Notifications are set ahead on the phone instead.
+- **Background timing is iOS's.** A change made on the PC may wait until the app is next opened. With Background App Refresh off (or Low Power Mode), notifications are only refilled when the app opens. A repeating item moves to its next date when it's checked off, not when its reminder goes off.
+- **Not on the iPhone yet**: Took it for doses, This didn't help, Save my spot, editing a regular schedule entry, and the Lists and Saved spots rows on Notes.

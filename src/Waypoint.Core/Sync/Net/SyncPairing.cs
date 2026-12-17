@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace Waypoint.Core.Sync.Net;
 
 /// <summary>
-/// One pairing code (docs/sync-design.md 2.3): its id and key, when it runs out (unix seconds), whether it was used,
+/// One pairing code (docs/design/sync-design.md 2.3): its id and key, when it runs out (unix seconds), whether it was used,
 /// and how many wrong proofs it has had. A typed code proves with an empty group, since the phone doesn't know it yet.
 /// </summary>
 public sealed class PairingCode(byte[] id, byte[] key, long expires, bool typed)

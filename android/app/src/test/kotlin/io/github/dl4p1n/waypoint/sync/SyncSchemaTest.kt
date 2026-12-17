@@ -15,7 +15,7 @@ import org.junit.Test
 
 /**
  * Every column of every synced table on the phone is in sync/schema.json, in a group or as never sent, and every
- * column the schema names exists (docs/sync-design.md 1.6). It reads Room's exported schema for the current version,
+ * column the schema names exists (docs/design/sync-design.md 1.6). It reads Room's exported schema for the current version,
  * so a column added to a synced table fails here until someone decides on purpose whether it syncs. The PC has the
  * same test against its own tables.
  */

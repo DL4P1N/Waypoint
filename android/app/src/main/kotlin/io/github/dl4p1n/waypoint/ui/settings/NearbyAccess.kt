@@ -33,7 +33,7 @@ import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import kotlinx.coroutines.launch
 
-/** Where the phone stands on the Nearby devices permission (docs/sync-design.md 6.3). */
+/** Where the phone stands on the Nearby devices permission (docs/design/sync-design.md 6.3). */
 enum class NearbyState {
   /** Granted, or the phone is older than Android 13 and needs nothing. */
   Granted,

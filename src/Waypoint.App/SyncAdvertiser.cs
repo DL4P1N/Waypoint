@@ -14,7 +14,7 @@ internal sealed record SyncAdvert(string Instance, int Port, IReadOnlyList<KeyVa
 
     /// <summary>
     /// "Waypoint 3f2a", never the PC's or the user's name. TXT v=1, g= the group's hash so a phone finds its own PC
-    /// among several, and t= while a typed code is live (docs/sync-design.md 2.2).
+    /// among several, and t= while a typed code is live (docs/design/sync-design.md 2.2).
     /// </summary>
     public static SyncAdvert For(SyncIdentity identity, int port, string? typedFind)
     {

@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Waypoint.App;
 
-/// <summary>What the PC says about sync with a phone (docs/sync-design.md 6.4), in one place so tests check the words.</summary>
+/// <summary>What the PC says about sync with a phone (docs/design/sync-design.md 6.4), in one place so tests check the words.</summary>
 internal static class SyncWords
 {
     public const string Off = "Sync is off. Waypoint keeps everything on this PC.";

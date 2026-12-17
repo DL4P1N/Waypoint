@@ -7,7 +7,7 @@ using Waypoint.Core.Sync.Net;
 namespace Waypoint.App;
 
 /// <summary>
-/// Settings, Sync, Pair a phone (docs/sync-design.md 2.3, 6.1, 6.4): a QR code for the phone to scan, or the same as a
+/// Settings, Sync, Pair a phone (docs/design/sync-design.md 2.3, 6.1, 6.4): a QR code for the phone to scan, or the same as a
 /// typed code, live once for 10 minutes. The listener runs while it's open. If no phone has paired two minutes in,
 /// Windows Firewall and the network are checked, and what's in the way is said. Closing it cancels the codes.
 /// </summary>

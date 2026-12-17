@@ -48,7 +48,7 @@ internal static class ThemeBrushes
 
     /// <summary>
     /// A row's 3 px bar on To do: red for due today or late, the page's text color for an exam soon, and nothing on a plain row, so the
-    /// few that matter stand out (docs/look.md).
+    /// few that matter stand out (docs/design/look.md).
     /// </summary>
     public static Brush RowBar(ItemMark mark) => ItemMarks.StandsOut(mark) ? For(mark) : Brushes.Transparent;
 

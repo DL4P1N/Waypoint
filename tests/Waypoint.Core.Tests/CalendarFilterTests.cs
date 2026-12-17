@@ -7,7 +7,7 @@ using Waypoint.Core.Data;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// Each calendar is a To do filter with its course codes nested under it (docs/general-calendar-plan.md 2.4), with
+/// Each calendar is a To do filter with its course codes nested under it (docs/design/general-calendar-plan.md 2.4), with
 /// made-up calendars and events only.
 /// </summary>
 public sealed class CalendarFilterTests : IDisposable

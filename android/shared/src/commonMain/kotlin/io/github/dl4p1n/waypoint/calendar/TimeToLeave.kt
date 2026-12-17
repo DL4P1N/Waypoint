@@ -25,7 +25,7 @@ data class LeaveMoment(val commitment: Commitment, val stage: LeaveStage, val at
 }
 
 /**
- * Time to leave, as the PC's ClassAlertTracker for any commitment with leave alerts on (docs/general-calendar-plan.md
+ * Time to leave, as the PC's ClassAlertTracker for any commitment with leave alerts on (docs/design/general-calendar-plan.md
  * 2.7): a heads-up 15 minutes before it's time to leave, then "Time to leave". A work shift never gets one: the user
  * works from home. Nothing is shown once the commitment has started. Pure; the clock and zone are passed in. Android
  * checks [due] when it wakes; a phone that sets its notifications ahead uses [stages] (LeavePhoneNotifications).

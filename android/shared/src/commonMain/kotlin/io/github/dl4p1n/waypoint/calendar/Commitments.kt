@@ -24,7 +24,7 @@ import kotlinx.datetime.toLocalDateTime
 
 /**
  * One entry of the regular schedule: anything that happens every week, such as a class, a shift or a weekly
- * appointment (docs/general-calendar-plan.md 1.2 and 4.2). [startsOn] and [endsOn] are an optional first and last
+ * appointment (docs/design/general-calendar-plan.md 1.2 and 4.2). [startsOn] and [endsOn] are an optional first and last
  * day, and [skipDates] days it doesn't happen. An [end] at or before [start] runs past midnight.
  */
 data class ScheduleEntry(

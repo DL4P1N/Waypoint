@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Waypoint.Core.Calendar;
 
 /// <summary>
-/// A typed item that moved with the calendar event it stands in for (docs/general-calendar-plan.md 2.5): the calendar
+/// A typed item that moved with the calendar event it stands in for (docs/design/general-calendar-plan.md 2.5): the calendar
 /// moved the event from <paramref name="From"/> to <paramref name="To"/>, and the item, still on the old day, went with it.
 /// </summary>
 public sealed record CalendarFollow(long ItemId, string Title, DateOnly From, DateOnly To, string Calendar);

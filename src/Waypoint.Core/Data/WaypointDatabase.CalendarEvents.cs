@@ -6,7 +6,7 @@ using Waypoint.Core.Capture;
 namespace Waypoint.Core.Data;
 
 /// <summary>
-/// The part of time one read of a calendar covers (docs/general-calendar-plan.md 2.2): stored occurrences that start
+/// The part of time one read of a calendar covers (docs/design/general-calendar-plan.md 2.2): stored occurrences that start
 /// inside it and weren't in the read are deleted, and ones outside it are left alone, so done history isn't rewritten.
 /// <paramref name="Today"/> is the day the read happened on, for telling past deadlines apart.
 /// </summary>
@@ -24,7 +24,7 @@ public sealed record CalendarWindow(DateTimeOffset Start, DateTimeOffset End, Da
 }
 
 /// <summary>
-/// Calendar events (docs/general-calendar-plan.md 2): keeping each calendar's occurrences matched to its last read,
+/// Calendar events (docs/design/general-calendar-plan.md 2): keeping each calendar's occurrences matched to its last read,
 /// showing each event once, matching them to typed items, and the reminders each type gets.
 /// </summary>
 public sealed partial class WaypointDatabase

@@ -61,7 +61,7 @@ public static class AiJson
 
     /// <summary>
     /// Null when <paramref name="json"/> fits <paramref name="schema"/>, otherwise a short problem to send back. The
-    /// checker is the in-house one for the schema subset in docs/ai-plan.md 3.4.
+    /// checker is the in-house one for the schema subset in docs/design/ai-plan.md 3.4.
     /// </summary>
     public static string? Check(JsonElement json, string schema) =>
         json.ValueKind == JsonValueKind.Object ? AiSchema.Validate(json, schema) : "the answer wasn't a JSON object";

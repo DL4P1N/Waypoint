@@ -119,7 +119,7 @@ object Migrations {
 
 
   /**
-   * Version 7: sync's bookkeeping, the same four tables as the PC's (docs/sync-design.md 1.5). They stay empty until
+   * Version 7: sync's bookkeeping, the same four tables as the PC's (docs/design/sync-design.md 1.5). They stay empty until
    * the phone is paired, so nothing changes for a phone that never syncs.
    */
   val SYNC_BOOKKEEPING =
@@ -190,7 +190,7 @@ object Migrations {
     }
 
   /**
-   * Version 11: calendar links and the regular schedule (docs/general-calendar-plan.md 4.2 and 4.6). calendars and
+   * Version 11: calendar links and the regular schedule (docs/design/general-calendar-plan.md 4.2 and 4.6). calendars and
    * regular_schedule sync; calendar_reads (how each read went) and calendar_occurrences (what was read) stay on the
    * phone. The links themselves are never in the database.
    */

@@ -61,7 +61,7 @@ public static class SyncVectorRunner
     private static string Task(string set) => set is "hlc" or "wire" or "merge" ? "T1, the PC data layer," : "T2, the PC listener and pairing,";
 }
 
-/// <summary>Every case in sync/vectors, run against the PC's code once that code exists (docs/sync-design.md 7).</summary>
+/// <summary>Every case in sync/vectors, run against the PC's code once that code exists (docs/design/sync-design.md 7).</summary>
 [Trait("Category", "SyncVectors")]
 public sealed class SyncVectorTests
 {

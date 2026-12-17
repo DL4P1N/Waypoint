@@ -1,7 +1,7 @@
 {
   "about": [
     "Cases added in T4 for choices the shared rules left open, so the PC and the phone make them the same way: coordinator decision 1 (Delete on To do is sent as a real delete, and Undo after a sync brings the row back) and rule 4 with more than two closes.",
-    "Merge cases (docs/sync-design.md 2.6 and 2.7). Each runs on one device, here (pc or phone), with the device id device, taking a set of records from the device id peer. A device id's first 8 hex characters are its stamps' device.",
+    "Merge cases (docs/design/sync-design.md 2.6 and 2.7). Each runs on one device, here (pc or phone), with the device id device, taking a set of records from the device id peer. A device id's first 8 hex characters are its stamps' device.",
     "local is what the device knew before, as records; local_held what it kept in sync_held. incoming is the whole staged set from the peer, merged in one write.",
     "Records list only the groups each case needs; both sides have the same groups unless the case says otherwise. via on a record is the peer it came from while unchanged here, or null; a local record with no via has null.",
     "expect.records is every record the device knows afterwards, sorted by table then uid, with its via. A record kept in sync_held because this app can't show it is in records too; one waiting for a parent is only in held.",

@@ -9,7 +9,7 @@ using Waypoint.Core.Remote;
 namespace Waypoint.App.Tests;
 
 /// <summary>
-/// The app's motion (docs/look.md, Motion). The other UI tests run with it off, so every change lands at once; these
+/// The app's motion (docs/design/look.md, Motion). The other UI tests run with it off, so every change lands at once; these
 /// turn it on and check each movement ends exactly where the page would be without it.
 /// </summary>
 public sealed class MotionTests

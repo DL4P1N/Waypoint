@@ -123,7 +123,7 @@ public static class WeekLayout
     }
 
     /// <summary>
-    /// A timed calendar occurrence that isn't a deadline (docs/general-calendar-plan.md 2.6): a class in the class
+    /// A timed calendar occurrence that isn't a deadline (docs/design/general-calendar-plan.md 2.6): a class in the class
     /// color, a shift in the work color, and an appointment or event as an event block, each until its own end, or an
     /// hour when it has none that day. An exam with no length is a marker. A whole-day one gives null, for the strip.
     /// </summary>

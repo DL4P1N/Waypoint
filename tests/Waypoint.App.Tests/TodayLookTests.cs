@@ -8,7 +8,7 @@ using Waypoint.Core.Data;
 
 namespace Waypoint.App.Tests;
 
-/// <summary>To do as docs/look.md describes it: marked rows, groups in panels, and only tasks.</summary>
+/// <summary>To do as docs/design/look.md describes it: marked rows, groups in panels, and only tasks.</summary>
 public sealed class TodayLookTests
 {
     private static DateOnly InDays(int days) => DateOnly.FromDateTime(DateTime.Now).AddDays(days);

@@ -14,7 +14,7 @@ import io.github.dl4p1n.waypoint.WaypointApp
 import java.util.concurrent.TimeUnit
 
 /**
- * Reading calendar links in the background (docs/general-calendar-plan.md 2.1): once every 6 hours on any network,
+ * Reading calendar links in the background (docs/design/general-calendar-plan.md 2.1): once every 6 hours on any network,
  * and soon after the app opens, when a link is due (an hour after its last good read, longer after failures). Only
  * links the user added are read, and nothing at all while "Read calendar links" is off: [cancel] stops both.
  */

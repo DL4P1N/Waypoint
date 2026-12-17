@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The sync vectors for the shared engine (docs/sync-design.md 7): every case in sync/vectors/wire (the codec, rows to
+ * The sync vectors for the shared engine (docs/design/sync-design.md 7): every case in sync/vectors/wire (the codec, rows to
  * records and back) and sync/vectors/session (framing, and the phone's side of each session), on the JVM, the Android
  * host and the iPhone simulator. Both phones run this one engine, so these are the phone's only run of these sets.
  */

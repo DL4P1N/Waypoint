@@ -19,7 +19,7 @@ import kotlin.time.toJavaInstant
 import kotlinx.datetime.toJavaLocalDate
 
 /**
- * Calendar events as To do rows, as docs/general-calendar-plan.md 2.6 says, the same way the PC lists them. Each
+ * Calendar events as To do rows, as docs/design/general-calendar-plan.md 2.6 says, the same way the PC lists them. Each
  * occurrence of a repeating series is a row of its own by the same rules, so a weekly class never fills To do while a
  * weekly appointment shows the day before and on the day.
  *

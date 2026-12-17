@@ -106,7 +106,7 @@ class MemoryHandOffStore : HandOffStore {
 }
 
 /**
- * The reminder hand-off (docs/sync-design.md 3). When reminders come due on a paired phone, it asks the PC first: a
+ * The reminder hand-off (docs/design/sync-design.md 3). When reminders come due on a paired phone, it asks the PC first: a
  * PC in use shows them, and the phone posts a silent notice and checks again every 5 minutes. Anything else rings
  * here as usual: an unpaired phone, no answer within 3 seconds, phone, a refusal, an error, a card closed on the PC
  * without an answer, or nobody at the PC. A reminder is never silenced without a PC that said it's in use and keeps

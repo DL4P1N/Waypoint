@@ -1,5 +1,5 @@
-// Copy this file to bank-profiles.json next to settings.json (%LOCALAPPDATA%\Waypoint on Windows, the server's
-// data folder on Linux) and change the values to match your own bank's exports. Waypoint reads it once at startup.
+// Copy this file to bank-profiles.json next to settings.json (%LOCALAPPDATA%\Waypoint) and change the values to
+// match your own bank's exports. Waypoint reads it once at startup.
 // Anything left out keeps the built-in value shown here. Comments and trailing commas are fine.
 //
 // Names are also the account names purchases are kept under, so once purchases are imported, keep each name the

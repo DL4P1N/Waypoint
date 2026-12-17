@@ -1,6 +1,6 @@
 {
   "about": [
-    "Phase 3, the budget (docs/sync-design.md 1.9): its tables, a purchase's account and the budget's settings, as each database holds them. Read with the about notes in records.json, which apply here too.",
+    "Phase 3, the budget (docs/design/sync-design.md 1.9): its tables, a purchase's account and the budget's settings, as each database holds them. Read with the about notes in records.json, which apply here too.",
     "Teller's tokens, certificate and setup (teller_setup) never sync, so nothing of theirs is here.",
     "Every value is made up. Stamps were worked out from Chicago wall times on 2026-12-08 (UTC-6) by a throwaway script outside the repo."
   ],

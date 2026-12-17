@@ -7,7 +7,7 @@ namespace Waypoint.Core.Background;
 public sealed record CalendarLinkRow(long Id, string Name, string Host, string Status, bool HasLink, CalendarOptions? Options = null);
 
 /// <summary>
-/// Calendar links (docs/general-calendar-plan.md 2): any number of them, each read on its own, added, renamed, removed
+/// Calendar links (docs/design/general-calendar-plan.md 2): any number of them, each read on its own, added, renamed, removed
 /// with Undo and refreshed from Settings. settings.json's calendarFeedUrl is taken in once as a calendar.
 /// </summary>
 public sealed partial class WaypointWorker

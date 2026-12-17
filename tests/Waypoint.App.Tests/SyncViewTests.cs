@@ -16,7 +16,7 @@ using Waypoint.Core.Sync.Net;
 namespace Waypoint.App.Tests;
 
 /// <summary>
-/// Settings, Sync, the Pair a phone window, and the PC's side of the reminder hand-off (docs/sync-design.md 3, 6.1,
+/// Settings, Sync, the Pair a phone window, and the PC's side of the reminder hand-off (docs/design/sync-design.md 3, 6.1,
 /// 6.4), driven through the real listener's session code with a made-up phone. Nothing listens beyond loopback.
 /// </summary>
 public sealed class SyncViewTests : IDisposable

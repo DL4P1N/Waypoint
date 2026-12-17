@@ -4,7 +4,7 @@ namespace Waypoint.Core.Calendar;
 
 /// <summary>
 /// The single calendar feed link older copies kept in preferences, read once by the move to calendars
-/// (docs/general-calendar-plan.md 4.3) and left in place for an older build, and the tidying every pasted link gets.
+/// (docs/design/general-calendar-plan.md 4.3) and left in place for an older build, and the tidying every pasted link gets.
 /// </summary>
 public static class CalendarFeedSetup
 {

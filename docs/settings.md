@@ -1,0 +1,157 @@
+# Settings, data, and backups
+
+- [The Settings page](#the-settings-page)
+- [Look](#look)
+- [AI](#ai)
+- [AI apps (MCP)](#ai-apps-mcp)
+- [Connections](#connections)
+- [settings.json](#settingsjson)
+- [Bank profiles](#bank-profiles)
+- [Data and backups](#data-and-backups)
+- [Environment variables](#environment-variables)
+
+## The Settings page
+
+Settings on the PC has a search box and these sections:
+
+| Section | What's there |
+| --- | --- |
+| Look | Background, accent, and a sound with reminder cards |
+| Work hours | Regular hours, one-off shifts and days off, commute or **I work from home**, and hourly pay |
+| Regular schedule | Classes, practices, and shifts that happen every week ([more](pc.md#regular-schedule)) |
+| Calendar links | Your calendars, each with its options ([more](pc.md#calendar-links)) |
+| Bedtime | Sleep, wind-down steps, routine steps, and late-night check-ins ([more](pc.md#bedtime)) |
+| Notes folder, Recording | Where note files live, and the offer to record at the start of each class |
+| AI, AI apps (MCP) | Below |
+| Discord | Bot token, user ID, channels, and forums ([more](discord.md#setup)) |
+| Connections | Email, for noticing replies to waits |
+| Bank sync with Teller | [Linking banks](budget.md#bank-sync-with-teller) |
+| Sync | This PC's name, **Pair a phone**, paired phones, and **Start over** ([more](phones.md#sync-with-the-pc)) |
+| Feedback | Every **This didn't help**, with **Clear all** |
+
+Ticks and switches save as soon as you click them; typed boxes keep their **Save** button.
+
+## Look
+
+Pick a **background** (Black, the default, Graphite, Midnight, Light, or Sepia) and an **accent** (gray, blue, amber, teal, or mono), under Look or by typing to Ask ("use the light theme", "amber"). A change shows at once in every window, menu, and corner card. Every surface is solid, so nothing behind it shows through. The phones have the same choices, and the pick syncs between devices. The colours and rules are in [design/look.md](design/look.md).
+
+## AI
+
+Waypoint works fully without AI, and AI is off on a new install. Turning it on lets Waypoint sort what you type in your own words, write notes from files and recordings, and write practice questions. Under **Settings, AI**, tick **Use AI** and pick a provider:
+
+| Provider | Cost and data |
+| --- | --- |
+| **Your Claude plan (Claude Code)** | Install [Claude Code](https://code.claude.com), sign in (**Open a terminal to sign in**), and press **Test it**. Counts toward your plan's usage limits with no extra bill. For your own use with your own plan. |
+| **Anthropic API key** | Create a key in the Claude Console, add a little credit, paste it, and press **Test it**. You pay per use, typically a few cents a month. |
+| **Another provider or a model on this PC** | OpenAI, Google Gemini, OpenRouter, Ollama, LM Studio, or any OpenAI-compatible address. Cloud providers bill you at their prices and their terms apply. Ollama and LM Studio run on this PC: nothing leaves it and it's free, but it needs a capable PC and a context length of at least 16,000 tokens. |
+
+Keys are kept encrypted to your Windows user. You can pick one model for quick jobs (sorting, nudges, smaller steps) and one for writing (notes, practice questions).
+
+**Use AI for** has a tick for each feature, and says what each one sends: Ask and Discord, money by text, Break down and Make it smaller, notes from files and recordings, practice questions, assignment nudges, the morning plan, and the weekly review. Budget numbers are a separate tick. Anything not ticked works as if AI were off. Files and audio never leave the PC, only their text. **This month** shows how many tokens were sent.
+
+`WAYPOINT_CLAUDE_PATH` names the `claude` program if it isn't found on PATH.
+
+## AI apps (MCP)
+
+AI apps on this PC, such as Claude Desktop or Claude Code, can use Waypoint's tools to read your To do, notes, lists, and budget. `install.ps1` puts `waypoint-mcp.exe` beside `Waypoint.exe` for them. Under **Settings, AI apps (MCP)**:
+
+- **Let AI apps use Waypoint** turns the tools on.
+- **Let them make changes** allows adding, checking off, and moving items, and adding to lists. Every change shows in History under AI apps, where it can be undone.
+- **Share budget numbers** allows safe to spend, spending, bills, and balances.
+- **Add to Claude Desktop** writes Waypoint's entry into Claude Desktop's settings (keeping a `.bak` copy). For other apps, copy the MCP settings shown, or the one-line command for Claude Code.
+
+Nothing is ever deleted, and money can only be read. Waypoint has to be open for the tools to work, and sends nothing on its own.
+
+## Connections
+
+**Email app ID** connects an Outlook mailbox, read only to notice a reply from someone you're [waiting on](pc.md#waiting-on-someone). Money is never read from email. The app ID is the Application (client) ID of an app you register for Waypoint in Azure. Once it's saved, choose **Connect email** in the tray menu to sign in.
+
+## settings.json
+
+A few rarer options live in `%LOCALAPPDATA%\Waypoint\settings.json`. Restart Waypoint after editing it. What's saved on the Settings page is used over the file.
+
+```json
+{
+  "briefingTime": "07:30",
+  "weeklyResetTime": "18:00",
+  "workCommuteMinutes": 15,
+  "bedtime": {
+    "sleepHours": 8,
+    "readyMinutes": 45,
+    "eveningStepName": "Evening step",
+    "eveningStepMinutes": 75,
+    "windDownStepName": "Wind-down step",
+    "windDownStepMinutes": 30,
+    "latestBedtime": "01:00",
+    "headsUpMinutes": 90,
+    "saveSpotMinutes": 60,
+    "routineMinutes": 45,
+    "wrapUpMinutes": 15,
+    "bedMinutes": 0,
+    "snoozeMinutes": 15,
+    "quietAfterWrapUp": false,
+    "lateCheckIns": false,
+    "routineSteps": []
+  },
+  "discord": {
+    "botToken": "your bot token",
+    "ownerUserId": "your user id",
+    "captureChannelId": "...",
+    "alertsChannelId": "...",
+    "budgetChannelId": "...",
+    "toDoChannelId": "optional",
+    "listsChannelId": "optional",
+    "notesChannelId": "optional",
+    "historyChannelId": "optional",
+    "notesForumChannelId": "optional",
+    "listsForumChannelId": "optional"
+  },
+  "outlook": { "clientId": "your Azure app's client ID" }
+}
+```
+
+The values shown are the defaults, except `latestBedtime`, which is unset unless you give one.
+
+- **Bedtime**: each `Minutes` value counts back from bedtime, and `null` turns that reminder off (for the two wind-down steps too). `routineSteps` adds your own checklist steps. `quietAfterWrapUp` holds purchase alerts, assignment nudges, and briefings until morning after the wrap-up; class alerts, exams, and reminders you asked for still come through.
+- **Older keys**: `calendarFeedUrl` and `schedule` (classes with `termStart`, `termEnd`, `noClassDates`, and `meetings`) are taken in once, as a calendar link and as Regular schedule entries. After that, change them in Settings.
+
+## Bank profiles
+
+The CSV importers and bank sync know one bank for each of five parts: checking, a card whose exports have no type column, a card whose exports have one, a brokerage, and a payment app. Built in, these are made-up examples: Northwind Bank, Contoso Card, Lucerne Card, Fabrikam, and Tailspin Pay.
+
+To map them to your own banks, copy [`bank-profiles.example.json`](../bank-profiles.example.json) to `bank-profiles.json` next to `settings.json` and set each one's account name, CSV headers, and statement wording. The example file explains every key. The main ones:
+
+| Key | Says |
+| --- | --- |
+| `purchasePrefix`, `referenceSuffix` | How checking purchases start and end in the checking export (regular expressions) |
+| `savingsDescriptors` | How a transfer to savings reads in the checking export |
+| `paymentDescriptors`, `creditDescriptors` | How paying a card reads in checking, and a card's rewards credits |
+| `exportPaymentDescriptors`, `csvDateHeaders` | How a card's own export shows payments and the purchase date |
+| `typeColumn` | The rewards card export's DEBIT or CREDIT column |
+| `checkingDescriptors` | How money to the brokerage, or from the payment app, reads in checking |
+| `csvColumns`, `csvDoneStatuses` | The payment app's own export |
+| `merchantNames` | Readable merchant names, as pairs of statement text and the name to show |
+
+It's read at startup, and anything left out keeps its built-in value. Keys older copies used for alert emails are ignored. The names are the account names purchases are kept under, so keep them the same as your accounts in Waypoint.
+
+With sync on, the file is read again whenever it changes and its text goes to the phones, so their Budget names accounts and reads bank files the same way. The PC's file stays the one to edit: nothing from a phone is written to it. `bank-profiles.json` is in `.gitignore`.
+
+## Data and backups
+
+Everything lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a day into its `backups` folder and keeps 14 days. **Back up now**, **Restore a backup...**, and **Export notes...** are in the tray menu. A restore saves the current data first, so a wrong pick can be undone. Feedback notes are in the database, so backups keep them, and Export notes also writes them to `Feedback.txt`.
+
+Problems are shown in plain words, with the details in `errors.log` in the data folder.
+
+The phones keep their own backups: see [phones.md](phones.md#backups).
+
+## Environment variables
+
+| Variable | Does |
+| --- | --- |
+| `WAYPOINT_DATA_DIR` | Use a different data folder. A copy with its own folder runs beside the installed one. |
+| `WAYPOINT_TRIAL=1` | With its own data folder, a rehearsal: notes stay in that folder, the start-with-Windows entry is left alone, and no reminders, alerts, Discord, email, calendar, bank sync, or record offers start. |
+| `WAYPOINT_TRIAL_ALERTS=1` | In a trial run, turns reminders and alerts back on, and nothing else |
+| `WAYPOINT_REDUCE_MOTION=1` | Turns off Waypoint's animations, as Windows' Animation effects being off does |
+| `WAYPOINT_CLAUDE_PATH` | Where the `claude` program is, if it isn't on PATH |
+
+Variables used only by tests are in [development.md](development.md#environment-variables-for-tests).

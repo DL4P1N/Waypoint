@@ -1,6 +1,6 @@
 {
   "about": [
-    "Pairing and other byte layouts (docs/sync-design.md 2.2 to 2.4, 2.7 rule 6). Every key here is made up. Never use them for anything real.",
+    "Pairing and other byte layouts (docs/design/sync-design.md 2.2 to 2.4, 2.7 rule 6). Every key here is made up. Never use them for anything real.",
     "Binary values are hex here, and base64url without padding in the QR and in messages. Text is UTF-8.",
     "A device id is 16 bytes, written as 32 lowercase hex characters everywhere. Its first 8 hex characters are the device part of its stamps.",
     "verifier = SHA-256(\"waypoint device v1\" then the device key), plain concatenation.",

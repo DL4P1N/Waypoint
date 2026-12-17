@@ -13,7 +13,7 @@ public sealed record TypedOccurrence(
     bool Hidden = false);
 
 /// <summary>
-/// Gives every occurrence of one read its type, with the shared guesser (docs/general-calendar-plan.md 3). The phone's
+/// Gives every occurrence of one read its type, with the shared guesser (docs/design/general-calendar-plan.md 3). The phone's
 /// CalendarTyping.kt does the same, step for step.
 /// <para>
 /// One rule sits on top of the shared one: a work shift is never guessed. A shift brings Time to leave, bedtime and the

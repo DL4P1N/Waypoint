@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Messages on the wire (docs/sync-design.md 2.1): a 4-byte big-endian length, then that many bytes of UTF-8 JSON, an
+ * Messages on the wire (docs/design/sync-design.md 2.1): a 4-byte big-endian length, then that many bytes of UTF-8 JSON, an
  * object with a text type. At most 8 MiB. Every message is length-checked before anything is read.
  */
 object Framing {

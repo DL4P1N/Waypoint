@@ -2,7 +2,7 @@ namespace Waypoint.Core.Calendar;
 
 /// <summary>
 /// Spots events that come back every week without saying so: a work rota or a school feed often sends each week's
-/// meeting as its own event. That's the guesser's <c>seenWeekly</c> (docs/general-calendar-plan.md 3.1: "the same
+/// meeting as its own event. That's the guesser's <c>seenWeekly</c> (docs/design/general-calendar-plan.md 3.1: "the same
 /// series appears weekly 3 or more times"). The phone's WeeklySeries.kt does the same.
 /// <para>
 /// Events with an RRULE are left to their rule. The rest are grouped by title stem, weekday and start time in the

@@ -8,7 +8,7 @@ using Waypoint.Core.Data;
 namespace Waypoint.App.Tests;
 
 /// <summary>
-/// On To do (docs/general-calendar-plan.md 2.5): the undo bar when a typed item follows its calendar event to a new
+/// On To do (docs/design/general-calendar-plan.md 2.5): the undo bar when a typed item follows its calendar event to a new
 /// date, the quiet line when the calendars have nothing for a week, and a typed item standing in for an event sitting
 /// under that event's calendar. Made-up events only.
 /// </summary>

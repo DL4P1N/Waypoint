@@ -5,7 +5,7 @@ namespace Waypoint.Core.Sync;
 
 /// <summary>
 /// Bedtime has a base in settings.json with the Settings page's choices laid over it in preferences
-/// (docs/sync-design.md 1.8). Only preferences sync, so when sync is turned on the PC writes the bedtime in use into
+/// (docs/design/sync-design.md 1.8). Only preferences sync, so when sync is turned on the PC writes the bedtime in use into
 /// them, and the phone gets it even if it was only ever in the file. Classes need no copy: they're in the regular
 /// schedule table, which syncs itself.
 /// </summary>

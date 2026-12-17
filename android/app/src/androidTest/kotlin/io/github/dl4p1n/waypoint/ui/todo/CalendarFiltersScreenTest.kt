@@ -50,7 +50,7 @@ import org.junit.runner.RunWith
 
 /**
  * To do's filter column with a made-up school calendar whose Canvas-style "[MADE 101]" events make a course group,
- * shown one step in after the calendar (docs/general-calendar-plan.md 2.4).
+ * shown one step in after the calendar (docs/design/general-calendar-plan.md 2.4).
  */
 @RunWith(AndroidJUnit4::class)
 class CalendarFiltersScreenTest {

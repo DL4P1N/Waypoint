@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Waypoint.Core.Sync;
 
 /// <summary>
-/// One group of a record: columns that merge as one unit (docs/sync-design.md 1.2). <see cref="Base"/> is the stamp of
+/// One group of a record: columns that merge as one unit (docs/design/sync-design.md 1.2). <see cref="Base"/> is the stamp of
 /// the last value from another device that this device's own edits started from, or null.
 /// </summary>
 public sealed record SyncGroup(string Stamp, string? Base, JsonObject Value);
@@ -32,7 +32,7 @@ public sealed record SyncPage(IReadOnlyList<SyncRecord> Records, long Through, b
 public sealed record SyncMergeResult(int Merged, IReadOnlyList<string> Written, string? Refused);
 
 /// <summary>
-/// A device's synced data, as the session code sees it (docs/sync-design.md 2.6). The PC's data layer (T1) implements
+/// A device's synced data, as the session code sees it (docs/design/sync-design.md 2.6). The PC's data layer (T1) implements
 /// it over <c>WaypointDatabase</c>, and the phone's (T4) over Room; both must give the answers in sync/vectors.
 /// </summary>
 public interface ISyncStore
@@ -57,7 +57,7 @@ public interface ISyncStore
     void DropStaged(string peer);
 
     /// <summary>
-    /// Merges everything staged from the peer in one write, following every rule in docs/sync-design.md 2.7, then
+    /// Merges everything staged from the peer in one write, following every rule in docs/design/sync-design.md 2.7, then
     /// moves the peer's cursor to <paramref name="through"/>. A merge that is refused or fails changes nothing and
     /// leaves the cursor where it was.
     /// </summary>
@@ -65,7 +65,7 @@ public interface ISyncStore
 
     /// <summary>
     /// How far this device has merged the peer's feed, or null before the first merge. Cursors live beside the
-    /// database, not in it (sync.json, docs/sync-design.md 1.5), so a restore can't move them back.
+    /// database, not in it (sync.json, docs/design/sync-design.md 1.5), so a restore can't move them back.
     /// </summary>
     SyncCursor? CursorFor(string peer);
 }

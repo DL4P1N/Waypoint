@@ -23,7 +23,7 @@ class CorrectionReply(val text: String, val undo: (suspend () -> Unit)? = null, 
 class AlsoLikeIt(val label: String, val run: suspend () -> CorrectionReply)
 
 /**
- * A calendar event's What is this? and Remind me before (docs/general-calendar-plan.md 2.7 and 3.4) on the shared
+ * A calendar event's What is this? and Remind me before (docs/design/general-calendar-plan.md 2.7 and 3.4) on the shared
  * database, for a phone that uses the shared code (the iPhone so far): the Android app's ScheduleRepository.correct,
  * remindBefore and seriesRemindBefore, rule for rule. Each writes the synced calendar_type_rules row the PC and Android
  * write, so a series typed or hidden here is typed or hidden on every device, and the occurrences this phone has are

@@ -6,7 +6,7 @@ public sealed record RingReminder(string Item, string At);
 /// <summary>A reminder the phone asks the PC to show, with its item's record when the phone sent one.</summary>
 public sealed record RingRequest(string Item, string At, SyncRecord? Record);
 
-/// <summary>Whether someone is at the PC (docs/sync-design.md 3), read on demand and kept nowhere.</summary>
+/// <summary>Whether someone is at the PC (docs/design/sync-design.md 3), read on demand and kept nowhere.</summary>
 /// <param name="IdleSeconds">Seconds since the last keyboard, mouse or controller input.</param>
 /// <param name="Locked">The Windows session is locked.</param>
 /// <param name="Showing">The reminder cards the PC is showing now.</param>

@@ -11,7 +11,7 @@ import kotlin.coroutines.cancellation.CancellationException
 data class Applied(val seq: Long, val left: Map<String, String?>)
 
 /**
- * Writes a merge's outcome onto the phone's tables (docs/sync-design.md 2.6), each record in its own savepoint, so
+ * Writes a merge's outcome onto the phone's tables (docs/design/sync-design.md 2.6), each record in its own savepoint, so
  * one record the database won't take never stops the rest. That record waits in sync_held with the merge's result,
  * stamps and all, and is tried again after each merge; [refused] says what it waits for (write:<why>), or null when
  * the failure isn't the record's. One with a value that can't be read is skipped. [log] hears of each by table and

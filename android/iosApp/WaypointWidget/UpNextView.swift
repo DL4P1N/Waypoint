@@ -2,7 +2,7 @@ import CoreText
 import SwiftUI
 import WidgetKit
 
-/// The Up next widget's face, in Waypoint's look (docs/look.md): the picked background, the page's text colour for
+/// The Up next widget's face, in Waypoint's look (docs/design/look.md): the picked background, the page's text colour for
 /// titles and its secondary one for times, a 3 pt bar beside a marked row (red for overdue and due today, the soon
 /// colour for an exam soon), no rounded shapes of its own, and Selawik. The home screen rounds the widget's outer
 /// corners itself; nothing inside is rounded.

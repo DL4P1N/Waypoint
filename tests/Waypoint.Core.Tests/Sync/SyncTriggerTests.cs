@@ -8,7 +8,7 @@ using Waypoint.Core.Sync;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// The generated sync_ triggers (docs/sync-design.md 1.6), table by table: an insert logs a birth with a uid, each
+/// The generated sync_ triggers (docs/design/sync-design.md 1.6), table by table: an insert logs a birth with a uid, each
 /// group's update stamps that group and no other, a delete logs the delete, and nothing is logged while a merge is
 /// applying. All data is made up.
 /// </summary>

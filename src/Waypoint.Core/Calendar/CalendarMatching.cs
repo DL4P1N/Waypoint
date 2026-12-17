@@ -3,7 +3,7 @@ using Waypoint.Core.Capture;
 namespace Waypoint.Core.Calendar;
 
 /// <summary>
-/// Whether a typed item and a calendar event are the same thing (docs/general-calendar-plan.md 2.5), so To do shows
+/// Whether a typed item and a calendar event are the same thing (docs/design/general-calendar-plan.md 2.5), so To do shows
 /// them as one row. All of these must hold:
 /// <list type="number">
 /// <item>The same local date (the moved date, for an event the user moved).</item>

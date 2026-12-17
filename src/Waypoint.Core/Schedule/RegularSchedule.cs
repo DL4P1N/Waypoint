@@ -5,7 +5,7 @@ namespace Waypoint.Core.Schedule;
 
 /// <summary>
 /// The regular schedule's form and wording: anything that happens every week, typed by hand. It replaces the Classes
-/// form (docs/general-calendar-plan.md 1.3 and 5), with the same words, limits and checks as the phone's ScheduleForm.kt.
+/// form (docs/design/general-calendar-plan.md 1.3 and 5), with the same words, limits and checks as the phone's ScheduleForm.kt.
 /// An entry is a <see cref="ClassMeeting"/> with its type, flags and dates.
 /// </summary>
 public static class RegularSchedule

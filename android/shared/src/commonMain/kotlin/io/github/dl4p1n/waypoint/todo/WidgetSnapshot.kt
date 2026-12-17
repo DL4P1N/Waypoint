@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * What the iPhone's Up next widget shows, written by the app as a small JSON file the widget reads (see docs/ios.md,
+ * What the iPhone's Up next widget shows, written by the app as a small JSON file the widget reads (see docs/design/iphone.md,
  * Home Screen widget). The rows are To do's Up next as the Android widget lists them, open ones only (the iPhone widget
  * has no boxes to tick), at most [WidgetSnapshot.MAX_ROWS]. Titles and times only: no notes, steps or amounts.
  *

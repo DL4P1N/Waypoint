@@ -3,7 +3,7 @@ package io.github.dl4p1n.waypoint.core.calendar
 import java.net.URI
 
 /**
- * Pasted calendar links, and the words Settings uses for them (docs/general-calendar-plan.md 2.1 and 5). A link is a
+ * Pasted calendar links, and the words Settings uses for them (docs/design/general-calendar-plan.md 2.1 and 5). A link is a
  * secret: anyone with it can read the calendar. So it's only ever shown as its host, and never goes into a log, an
  * error or a message.
  */

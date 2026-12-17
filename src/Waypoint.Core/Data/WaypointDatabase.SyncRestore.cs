@@ -4,7 +4,7 @@ using Waypoint.Core.Sync;
 namespace Waypoint.Core.Data;
 
 /// <summary>
-/// The restore rule (docs/sync-design.md 2.9): a restore puts everything the backup holds back as it was, on every
+/// The restore rule (docs/design/sync-design.md 2.9): a restore puts everything the backup holds back as it was, on every
 /// device. Restored rows are stamped again so they win everywhere, rows that were here before and aren't in the
 /// backup are sent as deleted, and a new epoch sends every peer's cursor back to the start.
 /// </summary>

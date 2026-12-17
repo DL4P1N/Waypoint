@@ -19,7 +19,7 @@ data class CalendarReminder(val occurrenceId: Long, val key: String, val at: Ins
 }
 
 /**
- * Reminders for calendar events by their type (docs/general-calendar-plan.md 2.7), as the PC's
+ * Reminders for calendar events by their type (docs/design/general-calendar-plan.md 2.7), as the PC's
  * ReminderPlan.ForCalendarEvent:
  * - Deadline: 7:00 PM the evening before.
  * - Exam: 1 day before and 45 minutes before, with Got it.

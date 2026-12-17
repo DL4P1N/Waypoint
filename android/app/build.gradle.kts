@@ -119,7 +119,7 @@ dependencies {
 
   // Navigation
   implementation(libs.kotlinx.serialization.core)
-  // Reads the shared calendar rules (approved in docs/general-calendar-plan.md, decision 1)
+  // Reads the shared calendar rules (approved in docs/design/general-calendar-plan.md, decision 1)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
@@ -129,7 +129,7 @@ dependencies {
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.androidx.glance.appwidget)
   // Reads the PC's pairing QR with Google's scanner, which needs no camera permission (approved in
-  // docs/sync-design.md, Decisions 1). Phones without Google Play services type the code instead.
+  // docs/design/sync-design.md, Decisions 1). Phones without Google Play services type the code instead.
   implementation(libs.play.services.code.scanner)
 }
 

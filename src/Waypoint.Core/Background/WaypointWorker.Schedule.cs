@@ -4,7 +4,7 @@ using Waypoint.Core.Schedule;
 
 namespace Waypoint.Core.Background;
 
-/// <summary>A calendar's own settings (docs/general-calendar-plan.md 2.4). <see cref="Usually"/> null is "Mixed".</summary>
+/// <summary>A calendar's own settings (docs/design/general-calendar-plan.md 2.4). <see cref="Usually"/> null is "Mixed".</summary>
 public sealed record CalendarOptions(EventType? Usually, int TravelMinutes, bool Reminders, bool LeaveAlerts);
 
 /// <summary>What a change said, and whether it was made.</summary>

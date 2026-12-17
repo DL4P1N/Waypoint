@@ -28,7 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Settings, Sync with your PC, and each pairing step, with every line from docs/sync-design.md 6.4. */
+/** Settings, Sync with your PC, and each pairing step, with every line from docs/design/sync-design.md 6.4. */
 @RunWith(AndroidJUnit4::class)
 class SyncScreensTest {
   @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()

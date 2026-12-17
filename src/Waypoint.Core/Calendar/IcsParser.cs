@@ -9,7 +9,7 @@ public sealed record CalendarEvent(string Uid, string Title, string? Course, Dat
 /// Reads iCalendar (.ics) documents from Canvas, Google, Outlook, iCloud and others, and expands repeats itself, with
 /// no libraries, so the PC and the phone can be checked against the same files in shared/calendar/tests. The phone's
 /// IcsParser.kt makes the same choices step for step. It never goes on the internet: <see cref="CalendarLinkFetcher"/>
-/// hands it the downloaded text. See docs/general-calendar-plan.md sections 2.2 and 2.3.
+/// hands it the downloaded text. See docs/design/general-calendar-plan.md sections 2.2 and 2.3.
 /// <list type="bullet">
 /// <item>Occurrences are kept from 30 days before now to 180 days after: a start on or after the first and before the
 /// second. A whole day starts at midnight in the device's zone.</item>
@@ -40,7 +40,7 @@ public static partial class IcsParser
     /// <para>
     /// Repeating events are left out. The single feed shows every row as something due, so a weekly class would fill
     /// To do with a row a week, and each one leaving the window would be logged as missed. Calendar links store them
-    /// by occurrence and by type instead (docs/general-calendar-plan.md, task P3).
+    /// by occurrence and by type instead (docs/design/general-calendar-plan.md, task P3).
     /// </para>
     /// </summary>
     public static IReadOnlyList<CalendarEvent> Parse(string ics) =>

@@ -22,7 +22,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
 /**
- * The phone's synced data on the shared Room database (docs/sync-design.md 2.6), the same on Android and the iPhone:
+ * The phone's synced data on the shared Room database (docs/design/sync-design.md 2.6), the same on Android and the iPhone:
  * the feed is sync_rows in seq order, staged pages wait in memory, and a merge runs [SyncMerger] on what the phone
  * knows and writes back only what changed, in one transaction with applying = 1, so the triggers log nothing of it.
  * Everything goes through Room's writer connection as plain androidx.sqlite statements ([SyncSql]), so it runs on any

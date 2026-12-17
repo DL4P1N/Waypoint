@@ -8,7 +8,7 @@ using Waypoint.Core.Data;
 namespace Waypoint.App.Tests;
 
 /// <summary>
-/// "What is this?", Hide this series and Not the same on To do's rows (docs/general-calendar-plan.md 2.5 and 3.4), with
+/// "What is this?", Hide this series and Not the same on To do's rows (docs/design/general-calendar-plan.md 2.5 and 3.4), with
 /// the undo bar's Undo and Also for N like it.
 /// </summary>
 public sealed class CalendarRowCorrectionTests

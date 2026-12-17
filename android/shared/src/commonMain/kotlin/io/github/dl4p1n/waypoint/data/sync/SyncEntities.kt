@@ -6,7 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /*
- * Sync's bookkeeping (docs/sync-design.md 1.5), the same four tables as the PC's. They're empty until the phone is
+ * Sync's bookkeeping (docs/design/sync-design.md 1.5), the same four tables as the PC's. They're empty until the phone is
  * paired: sync_clock has its one row only while sync is on, and the sync triggers do nothing without it. Nothing here
  * is the user's data, so none of it has a uid or syncs itself.
  */

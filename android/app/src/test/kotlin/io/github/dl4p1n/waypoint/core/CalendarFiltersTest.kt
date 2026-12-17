@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * To do's counts and Move to filter with calendar rows and stand-ins, on Android's Item rows (docs/general-calendar-plan.md
+ * To do's counts and Move to filter with calendar rows and stand-ins, on Android's Item rows (docs/design/general-calendar-plan.md
  * 2.4), all made up. Which filter holds which row is the shared TodoFilters' and is tested with it (CalendarRowFiltersTest).
  */
 class CalendarFiltersTest {

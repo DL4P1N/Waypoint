@@ -10,7 +10,7 @@ namespace Waypoint.Core.Tests;
 
 /// <summary>
 /// A client that sends exactly what the phone sends, in the phone's order (android sync/SyncClient.kt and
-/// SyncEngine.kt, docs/sync-design.md 3), against the PC's real listener, real data layer and real files. Every
+/// SyncEngine.kt, docs/design/sync-design.md 3), against the PC's real listener, real data layer and real files. Every
 /// value is made up.
 /// </summary>
 public sealed class SyncInteropTests : IDisposable

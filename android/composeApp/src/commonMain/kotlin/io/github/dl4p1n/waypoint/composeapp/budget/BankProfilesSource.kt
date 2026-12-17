@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
- * The PC's bank profiles on the iPhone, as the Android app's BankProfilesSource (docs/sync-design.md 1.9). The PC sends
+ * The PC's bank profiles on the iPhone, as the Android app's BankProfilesSource (docs/design/sync-design.md 1.9). The PC sends
  * the text of its bank-profiles.json (gitignored there; nothing about a real bank is in the repo) as the synced
  * preference bank_profiles, and the phone keeps it apart from its database, in sync's private rows, out of backups.
  * The phone only reads it: nothing here changes it, so it never goes back to the PC. Never logged. The iPhone talks to

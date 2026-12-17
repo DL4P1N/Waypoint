@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Made-up calendar events with the type the guesser must give. The first 44 are the table in docs/general-calendar-plan.md section 3.6. Each note shows the points by hand.",
+  "about": "Made-up calendar events with the type the guesser must give. The first 44 are the table in docs/design/general-calendar-plan.md section 3.6. Each note shows the points by hand.",
   "timeZone": "America/Chicago",
   "calendars": {
     "canvas": {"name": "Canvas", "host": "school.instructure.com", "usually": "Deadline"},

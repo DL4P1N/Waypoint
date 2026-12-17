@@ -1,7 +1,7 @@
 package io.github.dl4p1n.waypoint.data.sync
 
 /**
- * One stamp of the hybrid logical clock (docs/sync-design.md 2.8): `<13-digit ms>-<4 hex counter>-<8 hex device>`.
+ * One stamp of the hybrid logical clock (docs/design/sync-design.md 2.8): `<13-digit ms>-<4 hex counter>-<8 hex device>`.
  * The fixed widths make plain string order the clock's order, so stamps are kept and compared as text.
  */
 data class Stamp(val wall: Long, val counter: Int, val device: String) {
@@ -76,7 +76,7 @@ data class HlcClock(val wall: Long, val counter: Int) {
   }
 }
 
-/** The clock rules that aren't a step of the clock itself (docs/sync-design.md 2.8). */
+/** The clock rules that aren't a step of the clock itself (docs/design/sync-design.md 2.8). */
 object Hlc {
   const val NOTE_MS = 2 * 60 * 1000L
   const val REFUSE_MS = 24 * 60 * 60 * 1000L

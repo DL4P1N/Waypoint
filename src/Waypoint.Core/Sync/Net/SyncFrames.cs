@@ -29,7 +29,7 @@ public readonly record struct Frame(FrameEnd End, JsonObject? Message, string? T
 }
 
 /// <summary>
-/// Message framing (docs/sync-design.md 2.1): a 4-byte big-endian length, then that many bytes of UTF-8 JSON, an object
+/// Message framing (docs/design/sync-design.md 2.1): a 4-byte big-endian length, then that many bytes of UTF-8 JSON, an object
 /// with a text type. The length is checked before anything else is read.
 /// </summary>
 public static class SyncFrames

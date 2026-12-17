@@ -148,7 +148,7 @@ public partial class TodayView : UserControl
     public BedtimeSchedule? Bedtime { get; set; }
 
     /// <summary>
-    /// Where "What is this?" and Hide this series go for a calendar row (docs/general-calendar-plan.md 3.4). Without
+    /// Where "What is this?" and Hide this series go for a calendar row (docs/design/general-calendar-plan.md 3.4). Without
     /// one, calendar rows don't offer them.
     /// </summary>
     public ISettingsData? Corrections { get; set; }

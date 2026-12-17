@@ -7,7 +7,7 @@ using Waypoint.Core.Data;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// Reading calendar links into calendar_events (docs/general-calendar-plan.md 2, task P3), with fake calendars and
+/// Reading calendar links into calendar_events (docs/design/general-calendar-plan.md 2, task P3), with fake calendars and
 /// made-up events only. No network.
 /// </summary>
 public sealed class CalendarLinkSyncTests : IDisposable

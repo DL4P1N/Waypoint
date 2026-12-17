@@ -46,7 +46,7 @@ sealed interface PairResult {
 }
 
 /**
- * The phone's side of a session (docs/sync-design.md 2.3 to 2.6): log in, send this phone's changes in pages, take
+ * The phone's side of a session (docs/design/sync-design.md 2.3 to 2.6): log in, send this phone's changes in pages, take
  * the listener's in pages, and merge them all in one write once the last page is in. A session that breaks before
  * the end merges nothing, and the next one starts again from the same cursors.
  */
@@ -180,7 +180,7 @@ class SyncClient(
     }
 
   /**
-   * One question in a short session of its own, for the reminder hand-off (docs/sync-design.md 3): log in, send
+   * One question in a short session of its own, for the reminder hand-off (docs/design/sync-design.md 3): log in, send
    * [question] (ring or check), read the answer, say bye. Nothing is pushed or pulled. Returns the answer, a refusal,
    * or null when the listener closed or another device answered. Throws on a broken connection or a bad answer.
    */

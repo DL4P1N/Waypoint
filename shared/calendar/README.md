@@ -1,7 +1,7 @@
 # Shared calendar files
 
 The PC app (C#) and the Android app (Kotlin) each have their own calendar parser and event guesser. Both read the
-files here, and both must pass the same vectors. The plan is `docs/general-calendar-plan.md`, sections 2 and 3.
+files here, and both must pass the same vectors. The plan is `docs/design/general-calendar-plan.md`, sections 2 and 3.
 
 ```text
 runtime/rules.json          the guesser's words, phrases, weights and threshold (packed into both apps)

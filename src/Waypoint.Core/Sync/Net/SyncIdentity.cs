@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace Waypoint.Core.Sync.Net;
 
 /// <summary>
-/// This device's place in its group, kept in sync.json beside the database, never inside it (docs/sync-design.md 1.5),
+/// This device's place in its group, kept in sync.json beside the database, never inside it (docs/design/sync-design.md 1.5),
 /// so a restore can't un-pair the PC or bring a removed phone back. Secrets aren't here: they're in sync.key.
 /// </summary>
 /// <param name="Device">This device's id, 32 lowercase hex.</param>

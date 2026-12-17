@@ -1,6 +1,6 @@
 {
   "about": [
-    "Work hours, one-off shifts and days off, tonight's check-offs, and the settings that sync (docs/sync-design.md 1.1, 1.4 and 1.8), as each database holds them. Read with the about notes in records.json, which apply here too.",
+    "Work hours, one-off shifts and days off, tonight's check-offs, and the settings that sync (docs/design/sync-design.md 1.1, 1.4 and 1.8), as each database holds them. Read with the about notes in records.json, which apply here too.",
     "Every value is made up. Stamps were worked out from Chicago wall times on 2026-12-08 (UTC-6) by a throwaway script outside the repo."
   ],
   "zone": "America/Chicago",

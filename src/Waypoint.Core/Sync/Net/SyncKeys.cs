@@ -51,7 +51,7 @@ public interface ISyncKeyStore
 /// <summary>
 /// sync.key in the data folder. With an <see cref="IFileProtection"/> (the PC app's DPAPI <c>UserProtection</c>, as the
 /// sign-ins are kept) it's encrypted to the Windows user. Without one it's an owner-only file
-/// (docs/sync-design.md 1.5).
+/// (docs/design/sync-design.md 1.5).
 /// </summary>
 public sealed class SyncKeyFile(string path, IFileProtection? protection) : ISyncKeyStore
 {
@@ -93,7 +93,7 @@ public sealed class SyncKeyFile(string path, IFileProtection? protection) : ISyn
 }
 
 /// <summary>
-/// The listener's certificate (docs/sync-design.md 2.4): ECDSA P-256, self-signed, valid for 100 years. The pin is the
+/// The listener's certificate (docs/design/sync-design.md 2.4): ECDSA P-256, self-signed, valid for 100 years. The pin is the
 /// only trust, so its dates and name don't matter.
 /// </summary>
 public static class SyncCertificate

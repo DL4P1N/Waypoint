@@ -3,7 +3,7 @@ using System.Net;
 namespace Waypoint.Core.Sync.Net;
 
 /// <summary>
-/// After 10 failed logins in a minute from one address, that address waits a minute (docs/sync-design.md 2.1): its
+/// After 10 failed logins in a minute from one address, that address waits a minute (docs/design/sync-design.md 2.1): its
 /// connections are closed at once. A wrong key, an unknown device and a refused pairing code count. A connection that
 /// ends before saying anything doesn't, such as a phone learning the certificate for a typed code.
 /// </summary>

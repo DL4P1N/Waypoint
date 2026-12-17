@@ -2,7 +2,7 @@
 
 Note (2026-12-09): server mode and `src/Waypoint.Server` have since been retired, so the server parts below (T7, `WAYPOINT_AI*` on the server) no longer apply.
 
-This is where the other AI tasks in `docs/ai-plan.md` plug in. Everything here is in `src/Waypoint.Core/Ai/`, namespace `Waypoint.Core.Ai`.
+This is where the other AI tasks in `docs/design/ai-plan.md` plug in. Everything here is in `src/Waypoint.Core/Ai/`, namespace `Waypoint.Core.Ai`.
 
 ## The seam
 

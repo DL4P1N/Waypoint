@@ -7,7 +7,7 @@ using Waypoint.Core.Data;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// The one-time move from the single calendar feed to calendars (docs/general-calendar-plan.md 4.3 and 4.5). Every
+/// The one-time move from the single calendar feed to calendars (docs/design/general-calendar-plan.md 4.3 and 4.5). Every
 /// database here is built in code with made-up data, in the shape the PC kept before calendars.
 /// </summary>
 public sealed class CalendarMigrationTests : IDisposable

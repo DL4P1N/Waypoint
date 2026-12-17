@@ -8,7 +8,7 @@ namespace Waypoint.App;
 
 /// <summary>
 /// What the undo bar says after "What is this?", Hide this series or a pick under Check these
-/// (docs/general-calendar-plan.md 3.4): Undo, and Also for N like it when other series in the calendar share the title.
+/// (docs/design/general-calendar-plan.md 3.4): Undo, and Also for N like it when other series in the calendar share the title.
 /// To do, the Week grid and Settings all show it the same way.
 /// </summary>
 internal static class SeriesCorrections

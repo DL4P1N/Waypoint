@@ -25,7 +25,7 @@ public interface IAiRunner
 /// <param name="Feature">Which touchpoint, for the gate, timeouts and the usage counter.</param>
 /// <param name="SystemPrompt">Fixed per feature, so it can be cached.</param>
 /// <param name="Input">Everything that changes per call, with user data inside tags.</param>
-/// <param name="Schema">The JSON Schema the answer must match, in the subset in docs/ai-plan.md 3.4.</param>
+/// <param name="Schema">The JSON Schema the answer must match, in the subset in docs/design/ai-plan.md 3.4.</param>
 /// <param name="Size">Quick (sorting, nudges, smaller) or Writing (notes, rewrite, study).</param>
 public sealed record AiRequest(
     AiFeature Feature,

@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 import io.github.dl4p1n.waypoint.data.Synced
 
 /*
- * The budget's tables (sync phase 3, docs/sync-design.md 1.9), with the PC's own columns so sync maps them one to one.
+ * The budget's tables (sync phase 3, docs/design/sync-design.md 1.9), with the PC's own columns so sync maps them one to one.
  * Teller's tokens and setup never come here: only the data the PC read from the bank does.
  */
 

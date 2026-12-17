@@ -192,7 +192,7 @@ class WaypointApp : Application() {
   }
 
   /**
-   * The reminder hand-off (docs/sync-design.md 3): a paired phone asks the PC before ringing. An unpaired phone never
+   * The reminder hand-off (docs/design/sync-design.md 3): a paired phone asks the PC before ringing. An unpaired phone never
    * asks and rings exactly as it always has.
    */
   val handOff: ReminderHandOff by lazy {
@@ -252,7 +252,7 @@ class WaypointApp : Application() {
 
   /**
    * Takes a waypoint://pair link only within 10 minutes of the user opening Pair with your PC, so another app can't
-   * start a pairing (docs/sync-design.md 2.3). Returns whether it was taken.
+   * start a pairing (docs/design/sync-design.md 2.3). Returns whether it was taken.
    */
   fun takePairLink(link: String, nowMs: Long): Boolean {
     val opened = syncIdentity.pairingOpenedAt ?: return false

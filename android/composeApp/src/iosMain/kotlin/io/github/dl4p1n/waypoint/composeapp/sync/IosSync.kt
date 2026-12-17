@@ -39,7 +39,7 @@ import platform.UIKit.UIBackgroundTaskInvalid
 import platform.UIKit.UIDevice
 
 /**
- * The iPhone's side of PC sync, wired up (docs/sync-design.md): the shared [SyncEngine] on the app's database, with
+ * The iPhone's side of PC sync, wired up (docs/design/sync-design.md): the shared [SyncEngine] on the app's database, with
  * the iPhone's pinned TLS (NwConnector), Bonjour (BonjourFinder), Keychain (KeychainBox) and network reach. Its two
  * small files, the identity and the private rows (the PC's bank profiles), are in Application Support/Sync, kept out
  * of backups. Nothing is read or made until it's first needed, and never before the phone's first unlock after a

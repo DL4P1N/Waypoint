@@ -8,7 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * What a paired phone does when its change log moves (docs/sync-design.md 2.6), the same on Android and the iPhone:
+ * What a paired phone does when its change log moves (docs/design/sync-design.md 2.6), the same on Android and the iPhone:
  * a change asks for a sync soon ([syncSoon], which waits 5 seconds so a burst of edits is one sync). A change seen
  * while a sync runs or just after it ([quiet]) may be what that sync merged in, so it's checked again once the quiet
  * is over, and syncs only if a change made here is newer than what the last sync could send ([unsent]). What a merge

@@ -53,7 +53,7 @@ import platform.darwin.dispatch_queue_create
 import platform.darwin.dispatch_queue_t
 
 /**
- * The iPhone's [Connector]: TLS over TCP with Network framework's nw_connection (docs/sync-design.md 2.4), trusting a
+ * The iPhone's [Connector]: TLS over TCP with Network framework's nw_connection (docs/design/sync-design.md 2.4), trusting a
  * listener only when the SHA-256 of its leaf certificate is one of the pins, exactly as Android's PinnedTls does. The
  * pin is the only trust, so dates and names aren't checked and a phone with a wrong clock still connects; there is no
  * way to accept a certificate that isn't pinned. No host name is checked because there is none: the address is an IP

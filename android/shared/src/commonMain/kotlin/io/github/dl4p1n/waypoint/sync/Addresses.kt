@@ -53,7 +53,7 @@ object Addresses {
   }
 
   /**
-   * The order to try a listener's addresses in (docs/sync-design.md 2.2), first success wins: the address that worked
+   * The order to try a listener's addresses in (docs/design/sync-design.md 2.2), first success wins: the address that worked
    * last, then what mDNS found just now, then the ones from the QR and the member list, home network before Tailscale.
    * Home addresses are only tried on Wi-Fi or Ethernet, and Tailscale ones only while a VPN is up, so the phone
    * doesn't wait on routes that can't work. Each address is tried once.

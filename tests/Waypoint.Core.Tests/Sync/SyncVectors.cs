@@ -17,7 +17,7 @@ public sealed record SyncVectorCase(string Set, string File, string Id, JsonObje
 /// </summary>
 public static class SyncVectors
 {
-    /// <summary>Every set, as named in docs/sync-design.md 7.1, with the file or folder it lives in.</summary>
+    /// <summary>Every set, as named in docs/design/sync-design.md 7.1, with the file or folder it lives in.</summary>
     public static readonly IReadOnlyDictionary<string, string> Sets = new Dictionary<string, string>
     {
         ["hlc"] = "vectors/hlc",

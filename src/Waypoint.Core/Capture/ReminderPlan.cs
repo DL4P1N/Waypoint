@@ -178,7 +178,7 @@ public static class ReminderPlan
     public static readonly TimeSpan AppointmentLead = TimeSpan.FromMinutes(30);
 
     /// <summary>
-    /// The fixed reminders of a calendar event by its type (docs/general-calendar-plan.md 2.7), only those still
+    /// The fixed reminders of a calendar event by its type (docs/design/general-calendar-plan.md 2.7), only those still
     /// ahead. An exam gets 1 day and 45 minutes before. An appointment gets 7 PM the evening before ("Tomorrow: Dentist
     /// at 10:00 AM"), then one when it's time to leave when its calendar has minutes to get there and Time to leave
     /// on, else 30 minutes before. Deadlines are planned as assignments are, and the other types get none.

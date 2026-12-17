@@ -17,7 +17,7 @@ import kotlinx.datetime.plus
 
 /**
  * A calendar link as the app keeps it, without its link: that stays on the device that reads it
- * (docs/general-calendar-plan.md 2.8). [usually] is the "Most events here are..." type, also used when the guesser is
+ * (docs/design/general-calendar-plan.md 2.8). [usually] is the "Most events here are..." type, also used when the guesser is
  * unsure.
  */
 data class CalendarInfo(

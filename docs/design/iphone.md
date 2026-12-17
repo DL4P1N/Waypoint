@@ -1,0 +1,83 @@
+# How the iPhone app is built
+
+The user guide is [phones.md](../phones.md); building, CI, and the rules for iPhone code are in [development.md](../development.md#iphone). This page is how the app is put together.
+
+## Modules
+
+The phones use Kotlin Multiplatform. Both share one copy of the logic; Android draws its screens in Jetpack Compose, and the iPhone in Compose Multiplatform.
+
+- **`android/shared/`** holds Waypoint's pure-Kotlin logic: no Compose and no Android classes, only the standard library, kotlinx-serialization, kotlinx-datetime, and Room. It targets Android, `iosArm64`, `iosSimulatorArm64`, and a plain JVM for the database tests. It has:
+  - the database, `WaypointDatabase`, with every table's entity and DAO, the sync triggers, and Room's exported schemas (`shared/schemas/`). Rows keep dates and times as the PC's text; `StoredForms` reads and writes them with kotlinx-datetime. Opening the file is the platform piece (`expect fun waypointDatabaseBuilder`): Android opens `waypoint.db` with its own SQLite and keeps its migrations in the app; the iPhone opens `Documents/waypoint.db` through bundled SQLite (`androidx.sqlite:sqlite-bundled`);
+  - each page's logic (below), quick capture, repeats and reminder plans, the calendar reader and guesser, notifications set ahead, the sync engine, pairing's crypto and codes, the backup format, and the look.
+- **`android/composeApp/`** draws the iPhone's screens with Compose Multiplatform's Foundation (not Material 3, since the look is mostly drawn by hand) and builds a static framework, `ComposeApp`. `commonMain` has the screens; `iosMain` wraps them in a `UIViewController` and holds the iPhone-only pieces.
+- **`android/iosApp/`** is the Xcode side: a small SwiftUI shell, `Info.plist`, the Up next widget, and `project.yml`, which XcodeGen turns into the project.
+
+Tests in `shared/src/commonTest` read the same vector files the PC reads, and run on the JVM and on an iPhone simulator in CI. `androidHostTest` holds tests that compare with Java's own code, and the database tests (`WaypointDatabaseTest`) run through bundled SQLite on the simulator and the JVM.
+
+## Pages and their code
+
+Each page's logic is in `shared`, with a model holding its state and Undo bar, drawn by a screen in `composeApp`. The Android app runs on the same logic, mapped to java.time where it needs to.
+
+| Page | Logic in `shared` | Screen in `composeApp` |
+| --- | --- | --- |
+| Home | `HomeGlance`, `WeekStore.observeCommitments` | `home/HomeScreen.kt` |
+| To do | `todo`: `TodoRows`, `TodoStore`, `TodoModel`; `core.capture.QuickCapture`, `core.Recurrence`, `core.plan` | `todo/TodoScreen.kt` |
+| Week | `week`: `WeekModel`, `WeekStore`; `calendar.SeriesCorrections`, `TimeToLeave` | `week/WeekScreen.kt` |
+| Budget | `budget`: `BudgetStore`, `BudgetModel`, `BudgetOps`, `BudgetPage` | `budget/` |
+| Waiting on, History, Find | `WaitingStore`, `HistoryStore`, `FindStore` / `FindAnywhere` | `waiting/`, `history/`, `find/` |
+| Lists | `lists`: `ListsStore`, `ListsModel` | `lists/ListsScreen.kt`, `lists/DragOrder.kt` |
+| Notes | `notes`: `NoteStore`, `NoteRows`, `NotesModel`, `NoteEditorModel`; `core/notes` for Markdown | `notes/` |
+| Bedtime | `evening`: `EveningStore`, `BedtimeChoices`, `BedtimeRoutine`, `StoredEveningCalendar` | `bedtime/` |
+| Settings | `EveningStore` (work hours), sync and backup | `settings/` |
+
+`nav/Pages.kt` lists every page and the bar's tabs; `WaypointApp.kt` routes each page to its screen. `ui/Parts.kt` has the shared parts (done box, marks, headings, buttons), `ui/Motion.kt` the timings, and `theme/` the palette from `shared/look/themes.json`. Selawik is bundled under `composeResources/font` with its OFL licence.
+
+Week needs the course code rule from `shared/calendar/runtime/rules.json`, and sync needs `sync/schema.json`. Gradle tasks (`:composeApp:generateCalendarRules`, `:composeApp:generateSyncSchema`) write each file word for word into a generated Kotlin constant at build time, split under the JVM's 64 KB string limit, so there's no copy to keep in step.
+
+## Running on the phone
+
+`iosMain` has:
+
+- `WaypointPhone.kt`: the app while it runs, screen or not: the database, the models, setting notifications, and the app's one `BGAppRefreshTask`, which other background work joins with `addRefreshJob`.
+- `MainViewController.kt`: `startWaypoint()`, which the Swift app's init calls so notification buttons work before any screen shows.
+- `IosNotifications.kt`: `UNUserNotificationCenter` as the shared `PhoneNotificationCenter`.
+- `sync/IosSync.kt` and `sync/QrScannerView.kt`: sync wired to the iPhone's network, Bonjour and Keychain, and the pairing camera (AVFoundation's QR reader, since VisionKit's scanner is Swift-only).
+- `DocumentStatementPicker.kt` and `DocumentBackupFiles.kt`: the document picker for bank files and backups.
+- `AppLog.kt`, `CrashLog.kt` (uncaught Kotlin stack traces in `Documents/crash.txt`, trimmed to 64 KB), and `StartupSteps.kt` (how far a launch got).
+
+## Notifications
+
+iOS keeps at most 64 waiting notifications per app, so the app sets them ahead rather than waking to check. `shared`'s `notify` package builds three lists (To do's reminders, calendar reminders, and the evening's bedtime stages and summaries), merges them soonest first, and holds them to 64 (`NotificationSchedule`); when that cuts later ones off, the last slot is "Open Waypoint to keep reminders coming." Each has a lasting id, so setting the list again replaces it. Time to leave adds two per commitment (`LeavePhoneReminders`, ids `leave:<ref>@<start>/<stage>`).
+
+The list is set again when the app opens or comes back, after any change to the tables it's made from, after a notification's button, and in background refresh. `NotificationRefill` also marks bedtime stages and summaries that went out as sent, so they aren't sent twice. Buttons (`PhoneActions`, `PhoneReminders`) run in the background with Android's words.
+
+## Sync
+
+- **When**: when the app opens, when it comes back, 5 seconds after a change (`SyncOnChange` batches a burst, and ignores what a sync merged in), and as a job on the background refresh, asked for 15 minutes ahead while paired. An unpaired phone makes no socket and never looks on the network.
+- **Local Network**: the first look for the PC brings up iOS's question (`NSLocalNetworkUsageDescription`, with `_waypoint-sync._tcp` in `NSBonjourServices`). Pair with your PC asks it up front with a short Bonjour look (`IosSync.askForLocalNetwork`). A connection made while the question is up waits for the answer (`ConnectWait`). If it's off, sync says so (`SyncWords.LOCAL_NETWORK_OFF`).
+- **Finding the PC**: Bonjour, reached over IPv4; a routable IPv6 address only when IPv4 doesn't answer.
+- **Where things are kept**: the identity file and private rows (the PC's bank profiles) are `Library/Application Support/Sync/sync-identity.json` and `sync-private.json`, kept out of iCloud and computer backups; the device key is in the Keychain, this device only. Neither is read before the first unlock after a restart (`IosSync.ready`). Keys and codes are never logged.
+- **Bank profiles** arrive in `IosSync.privateRows`; `composeApp/budget/BankProfilesSource.kt` reads them and uses none (`BankProfiles.NONE`) until the PC has sent them.
+
+The protocol itself is in [sync-design.md](sync-design.md).
+
+## The Up next widget
+
+The app works out the rows with the shared `WidgetSnapshot` (at most five, titles and times only, never notes) whenever the items or the look change and after every refill. `WidgetBridge.kt` writes them as `up-next.json` in the app group's shared folder and calls into Swift to ask WidgetKit to redraw (`WidgetCenter.reloadAllTimelines`; WidgetKit has no Kotlin API). The widget (`android/iosApp/WaypointWidget/`, SwiftUI) reads the file, looks again every hour and just after midnight, and moves a row from Today to Overdue on its own when the day changes.
+
+- **App group**: both targets ask for `group.io.github.dl4p1n.waypoint`. SideStore signs with `group.io.github.dl4p1n.waypoint.<TEAMID>`, so the app and widget read the group really granted from the profile in each bundle (`Shared/AppGroup.swift`), then try `group.<bundle id>` and the plain group. CI signs the `.ipa` ad hoc with the two `.entitlements` files so SideStore can read them.
+- **No group** (extensions removed, or a signer that drops it): the app writes nothing, and the widget shows "Open Waypoint" with a line saying this install can't share Up next.
+- **Render test**: the simulator grants any group, so `WaypointWidgetTests` draws the widget from made-up rows (small, medium, and lock screen, on Black and Sepia, and the no-group message) into `iphone-screenshots/widget`.
+
+## CI launches
+
+The iOS workflow launches the simulator build with arguments that seed made-up data and open a page, takes a screenshot each time, and checks the database with `sqlite3`. Every argument is described in `composeApp/.../Launch.kt`. The main ones:
+
+- `-waypointPage <name>` opens a page (`Home`, `Todo`, `Week`, `Budget`, `WaitingOn`, `Bedtime`, `Lists`, `Notes`, `History`, `Find`, `Settings`); `-waypointMore` opens More's sheet.
+- `-waypointDemo`, `-waypointListsDemo`, `-waypointNotesDemo`, `-waypointMoreDemo`, `-waypointWeekDemo`, `-waypointBudgetDemo`, `-waypointBedtimeDemo`, `-waypointWorkDemo`, and `-waypointLeaveDemo` put in made-up data for each page.
+- `-waypointAdd "<text>"`, `-waypointList <name>`, `-waypointNote <title>`, `-waypointNotes All`, `-waypointFind <words>`, and `-waypointPair` act on the page.
+- `-waypointBackground <name>` shows a background for that run without saving it.
+- `-waypointNoSync` turns sync off for the run; `-waypointNotificationsReport` writes what was planned and set to `notifications.txt`.
+- `-waypointStartupFile` writes each startup step to `startup.txt`.
+
+Each launch touches a `launch-marker` file first, and `.github/scripts/ios-app-crash.sh` runs after it. It keeps `crash.txt`, `startup.txt`, the app's stderr, any crash report newer than the marker, the end of the app's log, and what the system said about the app ending, then clears them for the next launch. The script never fails; the step decides what fails.

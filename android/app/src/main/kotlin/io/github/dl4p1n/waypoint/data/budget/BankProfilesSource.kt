@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * The PC's bank profiles on the phone (docs/sync-design.md 1.9). The PC sends the text of its bank-profiles.json as the
+ * The PC's bank profiles on the phone (docs/design/sync-design.md 1.9). The PC sends the text of its bank-profiles.json as the
  * synced preference bank_profiles, and the phone keeps it apart from its database, in [PrivateSyncRows], out of
  * Android's backups. The phone only reads it: nothing here changes it, so it never goes back to the PC. Never logged.
  */

@@ -167,7 +167,7 @@ public partial class TodayView
 
     /// <summary>
     /// A calendar row's "What is this?", the six types then Hide this series, for its whole series. A typed item shown
-    /// as one row with a calendar event gets Not the same (docs/general-calendar-plan.md 2.5 and 3.4).
+    /// as one row with a calendar event gets Not the same (docs/design/general-calendar-plan.md 2.5 and 3.4).
     /// </summary>
     private IEnumerable<RowMenuEntry> CalendarMenu(StoredItem item)
     {

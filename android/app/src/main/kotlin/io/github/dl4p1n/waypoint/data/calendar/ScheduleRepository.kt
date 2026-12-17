@@ -436,7 +436,7 @@ class ScheduleRepository(
     return Commitments(entries, occurrences.mapNotNull { it.toCommitment(byId[it.calendarId]) }, zone.toKotlinTimeZone(), rules)
   }
 
-  // Corrections (docs/general-calendar-plan.md 3.4).
+  // Corrections (docs/design/general-calendar-plan.md 3.4).
 
   private fun stem(title: String) = guesser.titleStem(title)
 

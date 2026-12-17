@@ -8,7 +8,7 @@ using Waypoint.Core.Sync;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// The restore rule (docs/sync-design.md 2.9) and turning sync on (1.7). Every value is made up.
+/// The restore rule (docs/design/sync-design.md 2.9) and turning sync on (1.7). Every value is made up.
 /// </summary>
 public sealed class SyncRestoreTests : IDisposable
 {

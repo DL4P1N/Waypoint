@@ -5,7 +5,7 @@ using System.Text;
 namespace Waypoint.Core.Sync.Net;
 
 /// <summary>
-/// The byte layouts of pairing and login (docs/sync-design.md 2.2 to 2.4, sync/vectors/crypto.json). Only platform
+/// The byte layouts of pairing and login (docs/design/sync-design.md 2.2 to 2.4, sync/vectors/crypto.json). Only platform
 /// crypto: SHA-256, HMAC-SHA256 and a constant-time compare.
 /// </summary>
 public static class SyncCrypto

@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 
 /**
  * Where the calendar links themselves live, apart from the database: in calendar_links.xml, which backup_rules.xml and
- * data_extraction_rules.xml leave out of Android's backups (docs/general-calendar-plan.md 2.8). Each link is kept by
+ * data_extraction_rules.xml leave out of Android's backups (docs/design/general-calendar-plan.md 2.8). Each link is kept by
  * its calendar's uid. Nothing here is ever logged. [readLinks] is the "Read calendar links" switch: while it's off,
  * nothing is fetched.
  */

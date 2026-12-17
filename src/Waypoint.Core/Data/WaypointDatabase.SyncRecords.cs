@@ -5,7 +5,7 @@ using Waypoint.Core.Sync;
 namespace Waypoint.Core.Data;
 
 /// <summary>
-/// Records to and from the PC's own rows (docs/sync-design.md 1.2 to 1.4): references sent as uids, reminders inside
+/// Records to and from the PC's own rows (docs/design/sync-design.md 1.2 to 1.4): references sent as uids, reminders inside
 /// their item, an item's made time from its capture, a note's body from its capture until it's edited, and the
 /// values this PC has no column for kept in sync_fields.held.
 /// </summary>
@@ -349,7 +349,7 @@ public sealed partial class WaypointDatabase
     /// <summary>
     /// Writes a merge's outcome in the caller's write, with the triggers quiet: rows in parent order, references once
     /// everything is in, deletes children first, then sync_rows, sync_fields, sync_held and the clock.
-    /// One record this PC can't write never stops the rest (docs/sync-design.md 2.6): the write goes back to before it,
+    /// One record this PC can't write never stops the rest (docs/design/sync-design.md 2.6): the write goes back to before it,
     /// and that record, with anything that points at it, waits in sync_held with its stamps and is tried again after
     /// each merge. One with a value that can't be read is skipped. Each is logged by table and uid only.
     /// </summary>

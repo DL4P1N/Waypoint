@@ -5,7 +5,7 @@ using Waypoint.Core.Data;
 namespace Waypoint.Core.Budget;
 
 /// <summary>
-/// Sends bank-profiles.json to the phone (docs/sync-design.md 1.9). The file on this PC is the source: its text is
+/// Sends bank-profiles.json to the phone (docs/design/sync-design.md 1.9). The file on this PC is the source: its text is
 /// copied into the synced preference bank_profiles whenever it changes, and the phone only reads it. Nothing that
 /// comes back through sync is ever written to the file.
 /// </summary>

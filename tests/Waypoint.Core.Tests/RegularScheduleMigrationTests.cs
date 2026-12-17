@@ -6,7 +6,7 @@ using Waypoint.Core.Schedule;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// The one-time move of classes into the regular schedule (docs/general-calendar-plan.md 4.3 steps 5 and 6), on a
+/// The one-time move of classes into the regular schedule (docs/design/general-calendar-plan.md 4.3 steps 5 and 6), on a
 /// made-up database: the classes of settings.json and the Settings page, the term's days, days with no class, and class
 /// filters. A copy first, one write, once.
 /// </summary>

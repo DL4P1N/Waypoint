@@ -158,7 +158,7 @@ class UiAlso(val label: String, val run: suspend () -> UiMessage?)
 fun ScheduleReply.toUi(): UiMessage = UiMessage(text, undo).withAlso(also?.let { a -> UiAlso(a.label) { a.run().takeIf { it.ok }?.toUi() } })
 
 /**
- * What To do and Week do with calendar events (docs/general-calendar-plan.md 2.5 and 3.4): the typed items that
+ * What To do and Week do with calendar events (docs/design/general-calendar-plan.md 2.5 and 3.4): the typed items that
  * stand in for one, What is this? and Hide this series, and Not the same.
  */
 class CalendarHooks(

@@ -13,7 +13,7 @@ using Waypoint.Core.Schedule;
 namespace Waypoint.App;
 
 /// <summary>
-/// Settings, Schedule (docs/general-calendar-plan.md 1.3, 2.4 and 3.4): the regular schedule, anything that happens
+/// Settings, Schedule (docs/design/general-calendar-plan.md 1.3, 2.4 and 3.4): the regular schedule, anything that happens
 /// every week, with its form; each calendar's own options under its row; and Check these and Hidden. The words are the
 /// phone's, from <see cref="RegularSchedule"/> and <see cref="CorrectionWords"/>.
 /// </summary>

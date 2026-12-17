@@ -10,7 +10,7 @@ using Waypoint.Core.Sync;
 namespace Waypoint.Core.Tests;
 
 /// <summary>
-/// Budget sync on the PC (phase 3, docs/sync-design.md 1.9): every budget table goes row to record to a fresh database
+/// Budget sync on the PC (phase 3, docs/design/sync-design.md 1.9): every budget table goes row to record to a fresh database
 /// and back to the same row, keyed rows join one made here under another uid, references land on the right rows, a
 /// purchase's account travels in its capture's text, and nothing of Teller's setup or secrets ever syncs. All data is
 /// made up.

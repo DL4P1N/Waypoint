@@ -16,7 +16,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Android's [Finder] for the shared sync engine: finds Waypoint listeners with the phone's own mDNS (docs/sync-design.md 2.2): discoverServices for
+ * Android's [Finder] for the shared sync engine: finds Waypoint listeners with the phone's own mDNS (docs/design/sync-design.md 2.2): discoverServices for
  * _waypoint-sync._tcp, each one resolved (registerServiceInfoCallback on API 34 and up, resolveService below) and
  * kept only when its TXT value matches. No permission or multicast lock is needed on API 26 to 36. The manager is only
  * asked for inside [find], which only runs while paired or pairing.

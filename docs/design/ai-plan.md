@@ -663,12 +663,12 @@ T3 can start on T0's interfaces with a fake runner. T4 needs only T0's `ai.*` pr
 
 On 2026-12-08 none of the three plan branches had committed a document yet. `sync-design`, `general-plan` and `pc-teller` all sit at `0ae73d2`, and only `pc-teller` has an uncommitted change, in `WaypointDatabase.ImportMatches.cs`. Re-check these points when those documents land:
 
-- **`docs/sync-design.md` (phone and PC sync):**
+- **`docs/design/sync-design.md` (phone and PC sync):**
   - This plan adds no network listener to the PC, so it can't clash with whatever transport sync picks.
   - The AI settings and keys are per device and must be left out of sync. If sync copies `preferences`, it must skip `ai.*` keys.
   - The shared vectors in `tests/vectors/` set a precedent sync can reuse for its own cross-platform fixtures.
   - MCP refs rely on the lasting ids from `dbffe50`, which sync also relies on.
-- **`docs/general-calendar-plan.md`:** this plan probably makes Waypoint less student-specific. The sorter, nudge and study prompts say "student" today.
+- **`docs/design/general-calendar-plan.md`:** this plan probably makes Waypoint less student-specific. The sorter, nudge and study prompts say "student" today.
   - This plan moves prompts but doesn't reword them.
   - The general plan owns the prompt wording.
   - Merge T0 before the general plan edits prompts, so it edits them in their new place once.

@@ -18,7 +18,7 @@ import io.github.dl4p1n.waypoint.data.Synced
 import kotlinx.coroutines.flow.Flow
 
 /**
- * A calendar link the user added, with the PC's planned `calendars` columns (docs/general-calendar-plan.md 4.2). The
+ * A calendar link the user added, with the PC's planned `calendars` columns (docs/design/general-calendar-plan.md 4.2). The
  * link itself is not here: it's a secret, kept in its own preferences file that backups leave out (CalendarLinkStore).
  * Deleting sets removed_at, so Undo brings the calendar and its events back. It syncs, without its link.
  */
@@ -155,7 +155,7 @@ data class RegularEntryEntity(
 
 /**
  * SQL that is true when occurrence `o` (of calendar `c`) isn't the same event as one in a calendar higher in the list
- * (docs/general-calendar-plan.md 2.4, the PC's EventShows): the same UID and occurrence, or the same title, ignoring
+ * (docs/design/general-calendar-plan.md 2.4, the PC's EventShows): the same UID and occurrence, or the same title, ignoring
  * case, on the same date at the same start (both untimed for all-day). The one higher up (lower position, then lower
  * id), in a calendar in use and not hidden, is the one that shows.
  */

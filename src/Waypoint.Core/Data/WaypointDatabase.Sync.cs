@@ -4,7 +4,7 @@ using Waypoint.Core.Sync;
 namespace Waypoint.Core.Data;
 
 /// <summary>
-/// Sync's bookkeeping in the user database (docs/sync-design.md 1.5 to 1.7): a uid on every synced row, the four
+/// Sync's bookkeeping in the user database (docs/design/sync-design.md 1.5 to 1.7): a uid on every synced row, the four
 /// sync_* tables, and generated sync_ triggers that log each local change with a hybrid logical clock stamp. None of
 /// it exists until sync is turned on, so a PC that never pairs runs exactly as before.
 /// </summary>

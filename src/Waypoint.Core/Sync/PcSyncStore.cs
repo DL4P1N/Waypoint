@@ -12,7 +12,7 @@ public sealed class SyncChangedEventArgs(IReadOnlyList<string> written) : EventA
 }
 
 /// <summary>
-/// The PC's synced data for the session code (docs/sync-design.md 2.6), over <see cref="WaypointDatabase"/>. Pages
+/// The PC's synced data for the session code (docs/design/sync-design.md 2.6), over <see cref="WaypointDatabase"/>. Pages
 /// from a peer are staged in memory and merged in one write once the last is in. Cursors for each peer's feed live in
 /// a file beside the database, so a restore can't move them back; a restore's new epoch sends them back to 0.
 /// </summary>

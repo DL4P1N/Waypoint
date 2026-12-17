@@ -48,7 +48,7 @@ data class ScheduleDraft(
 
 /**
  * The regular schedule's form: anything that happens every week, typed by hand. It replaces the PC's Classes form, with
- * the plan's wording (docs/general-calendar-plan.md 1.3 and 5) and the PC's limits (ClassSetup.cs): 30 entries, names
+ * the plan's wording (docs/design/general-calendar-plan.md 1.3 and 5) and the PC's limits (ClassSetup.cs): 30 entries, names
  * up to 80 characters, 0 to 240 minutes to get there.
  */
 object ScheduleForm {

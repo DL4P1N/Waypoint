@@ -3,7 +3,7 @@ using Waypoint.Core.Calendar;
 namespace Waypoint.Core.Schedule;
 
 /// <summary>
-/// A weekly meeting, in local time: a class, or any entry of the regular schedule (docs/general-calendar-plan.md 1.2).
+/// A weekly meeting, in local time: a class, or any entry of the regular schedule (docs/design/general-calendar-plan.md 1.2).
 /// <paramref name="Course"/> is its name and <paramref name="Room"/> its place. <paramref name="Type"/> is Class, Shift,
 /// Appointment or Event. <paramref name="LeaveAlerts"/> says whether Time to leave comes before it, and
 /// <paramref name="PlanNight"/> whether bedtime plans around it. <paramref name="StartsOn"/>, <paramref name="EndsOn"/>

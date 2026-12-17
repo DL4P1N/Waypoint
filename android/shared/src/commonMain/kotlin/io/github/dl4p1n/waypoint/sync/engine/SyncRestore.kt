@@ -6,7 +6,7 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRecord
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 
 /**
- * Stamping every row at once, for turning sync on and for the restore rule (docs/sync-design.md 2.9). A restore of
+ * Stamping every row at once, for turning sync on and for the restore rule (docs/design/sync-design.md 2.9). A restore of
  * the phone's own backup (Settings, Backup) is the user's "put everything back as it was", as on the PC: every row
  * the backup holds is stamped fresh, so it wins on every device, and what was here before but isn't in the backup is
  * deleted everywhere.

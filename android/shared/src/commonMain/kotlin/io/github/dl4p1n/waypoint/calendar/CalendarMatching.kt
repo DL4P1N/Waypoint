@@ -17,7 +17,7 @@ data class MatchItem(val id: Long, val kind: ItemKind, val title: String, val da
 data class MatchEvent(val id: Long, val type: EventType, val title: String, val date: LocalDate, val time: LocalTime?)
 
 /**
- * Whether a typed item and a calendar event are the same thing (docs/general-calendar-plan.md 2.5), so To do shows
+ * Whether a typed item and a calendar event are the same thing (docs/design/general-calendar-plan.md 2.5), so To do shows
  * them as one row. The Android app's core/calendar/CalendarMatching.kt (itself the PC's CalendarMatching.cs), ported
  * to kotlinx-datetime. All of these must hold:
  * 1. The same local date.

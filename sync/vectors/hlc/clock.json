@@ -1,6 +1,6 @@
 {
   "about": [
-    "Hybrid logical clock steps (docs/sync-design.md 2.8), for the device 3f2a9c1b.",
+    "Hybrid logical clock steps (docs/design/sync-design.md 2.8), for the device 3f2a9c1b.",
     "tick: a local change at ms now. wall = max(wall, now); the counter goes to 0 if now was larger, else up by one. It gives the stamp.",
     "receive: another device's stamp at ms now. wall = max(wall, incoming wall, now). The counter is max(counter, incoming counter) + 1 when all three walls but now tie, counter + 1 when only the clock's wall is highest, incoming counter + 1 when only the incoming wall is, and 0 when now is highest. No stamp is made.",
     "A counter past ffff moves the wall on 1 ms and goes back to 0, for both.",

@@ -209,7 +209,7 @@ class SyncEngine(
   }
 
   /**
-   * The reminder hand-off's ask (docs/sync-design.md 3): sends ring with the reminders that just came due to each PC
+   * The reminder hand-off's ask (docs/design/sync-design.md 3): sends ring with the reminders that just came due to each PC
    * it can reach, the one synced with last first, and returns the id of the first that answered pc, so its card shows
    * there. Null means ring on the phone: not paired, no PC reached, every PC said phone, a refusal, a bad answer, or
    * no answer within [withinMs]. It doesn't wait for a sync that's running, and tries no mDNS, which takes too long.
@@ -229,7 +229,7 @@ class SyncEngine(
 
   /**
    * Whether a paired PC says it's in use, asked the hand-off's way: a ring that carries no reminders, so the PC only
-   * answers (docs/sync-design.md 3). Bedtime asks it, since the PC shows its own bedtime stages from the same synced
+   * answers (docs/design/sync-design.md 3). Bedtime asks it, since the PC shows its own bedtime stages from the same synced
    * settings. False when unpaired, unanswered within [withinMs], or nobody is at the PC.
    */
   suspend fun pcInUse(withinMs: Long = ASK_MS): Boolean {
@@ -490,7 +490,7 @@ class SyncEngine(
         else -> SyncWords.UNREACHABLE
       }
 
-    /** The whole hand-off ask, connecting included (docs/sync-design.md 3). */
+    /** The whole hand-off ask, connecting included (docs/design/sync-design.md 3). */
     const val ASK_MS = 3_000L
 
     private const val QUIET_MS = 3_000L

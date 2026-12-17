@@ -48,7 +48,7 @@ interface PhoneDb {
 }
 
 /**
- * Turns the phone's rows and sync state into records and back (docs/sync-design.md 1.2 to 1.5, sync/schema.json):
+ * Turns the phone's rows and sync state into records and back (docs/design/sync-design.md 1.2 to 1.5, sync/schema.json):
  * columns the phone has go in its tables, everything else in sync_fields.held, records it can't show whole in
  * sync_held. Ids become uids on the way out and back again on the way in. [zone] is the phone's own, for
  * notes.created_at. [device] is this phone's 8 hex stamp device: a field only the phone has (pc: null) is sent while it
@@ -204,7 +204,7 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
   }
 
   /**
-   * Takes in values this phone held from before it had a place for them (docs/sync-design.md 1.2): a group's held
+   * Takes in values this phone held from before it had a place for them (docs/design/sync-design.md 1.2): a group's held
    * value for a field that now has a column or a child table here moves into it, keeping its stamps. Run with
    * applying = 1, so it isn't logged as a change. Returns the table/uid of each record it changed.
    */

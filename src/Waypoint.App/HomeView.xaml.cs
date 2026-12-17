@@ -430,7 +430,7 @@ public partial class HomeView : UserControl
         }
     }
 
-    /// <summary>One row in Up next, marked the way To do marks it (docs/look.md).</summary>
+    /// <summary>One row in Up next, marked the way To do marks it (docs/design/look.md).</summary>
     private sealed class UpNextRow(StoredItem item, DateOnly today, bool enters)
     {
         public StoredItem Item => item;

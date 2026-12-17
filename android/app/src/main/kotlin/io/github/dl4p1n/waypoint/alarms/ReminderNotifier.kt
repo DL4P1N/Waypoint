@@ -104,7 +104,7 @@ class ReminderNotifier(
   }
 
   /**
-   * The silent notice for reminders the PC is showing (docs/sync-design.md 3): the title and "Showing on your PC.",
+   * The silent notice for reminders the PC is showing (docs/design/sync-design.md 3): the title and "Showing on your PC.",
    * on a low channel. Done and Not now still work from it, and tapping it opens the whole card. If the PC lets the
    * reminder go unanswered, the reminder replaces this notice and rings.
    */
@@ -170,7 +170,7 @@ class ReminderNotifier(
   }
 
   /**
-   * Time to leave, or its heads-up 15 minutes before (docs/general-calendar-plan.md 2.7). [key] names the alert, so the
+   * Time to leave, or its heads-up 15 minutes before (docs/design/general-calendar-plan.md 2.7). [key] names the alert, so the
    * heads-up and Time to leave for one commitment share a notification and the second replaces the first.
    */
   fun leaveAlert(key: String, title: String, text: String) {

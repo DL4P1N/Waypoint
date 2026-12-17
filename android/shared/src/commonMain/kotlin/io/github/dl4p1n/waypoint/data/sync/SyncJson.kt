@@ -14,7 +14,7 @@ import kotlinx.serialization.json.put
 /** A value on the wire that its type in sync/schema.json doesn't allow. The record isn't taken in. */
 class WireError(message: String) : IllegalArgumentException(message)
 
-/** Records as JSON on the wire (docs/sync-design.md 1.2), and the few values both apps work out the same way. */
+/** Records as JSON on the wire (docs/design/sync-design.md 1.2), and the few values both apps work out the same way. */
 object SyncJson {
   val json = Json { encodeDefaults = true }
 

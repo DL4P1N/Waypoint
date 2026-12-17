@@ -8,7 +8,7 @@ namespace Waypoint.Core.Calendar;
 public sealed record CalendarLinkReply(string Text, bool Ok, long? CalendarId = null);
 
 /// <summary>
-/// Reads every calendar link on this PC (docs/general-calendar-plan.md 2.1), each on its own: a calendar is due an
+/// Reads every calendar link on this PC (docs/design/general-calendar-plan.md 2.1), each on its own: a calendar is due an
 /// hour after its last good read, or later after failures in a row, and a failed read keeps the last good events.
 /// Requests send back the last ETag and Last-Modified, and a body with the same hash as last time costs no database
 /// work. The first read of each day reads the whole calendar again, so repeats are worked out for the window as it

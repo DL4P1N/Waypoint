@@ -27,7 +27,7 @@ fun interface Connector {
   suspend fun open(endpoint: Endpoint, pins: List<ByteArray>, seen: (ByteArray) -> Unit): MessageChannel
 }
 
-/** Finds listeners on the home network by mDNS (docs/sync-design.md 2.2): NsdFinder on Android, BonjourFinder on the iPhone. */
+/** Finds listeners on the home network by mDNS (docs/design/sync-design.md 2.2): NsdFinder on Android, BonjourFinder on the iPhone. */
 fun interface Finder {
   /** Listeners of _waypoint-sync._tcp whose TXT [key] is [value]: g= for a group's PCs, t= for a typed code. */
   suspend fun find(key: String, value: String, timeoutMs: Long): List<Endpoint>

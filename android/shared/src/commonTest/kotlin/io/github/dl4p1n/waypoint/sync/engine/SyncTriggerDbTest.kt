@@ -16,7 +16,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 
 /**
- * The change log's triggers on every table in Sync.TABLES (docs/sync-design.md 1.6), on the SQLite the iPhone bundles:
+ * The change log's triggers on every table in Sync.TABLES (docs/design/sync-design.md 1.6), on the SQLite the iPhone bundles:
  * a birth with the uid given and with it left empty, a group's update, a delete, and nothing at all while another
  * device's changes are applied. Reminders travel inside their item, so theirs stamp the item's schedule group.
  */

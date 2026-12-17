@@ -6,7 +6,7 @@ import io.github.dl4p1n.waypoint.core.crypto.toHex
 import kotlin.io.encoding.Base64
 
 /**
- * The byte layouts of pairing and login (docs/sync-design.md 2.2 to 2.4), as sync/vectors/crypto.json fixes them.
+ * The byte layouts of pairing and login (docs/design/sync-design.md 2.2 to 2.4), as sync/vectors/crypto.json fixes them.
  * Only SHA-256 and HMAC-SHA256 (core/crypto/Sha256.kt), and the platform's secure random bytes.
  */
 object PairCrypto {

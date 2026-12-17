@@ -21,7 +21,7 @@ namespace Waypoint.App;
 internal sealed record PhoneSeen(DateTimeOffset? At, long? ClockApartMinutes, string? Refused);
 
 /// <summary>
-/// Sync with a phone on this PC (docs/sync-design.md 7.2, T3): turning it on, pairing, the listener and the mDNS advert,
+/// Sync with a phone on this PC (docs/design/sync-design.md 7.2, T3): turning it on, pairing, the listener and the mDNS advert,
 /// and what the Settings page shows. The listener runs only while a phone is paired or the Pair a phone window is open,
 /// and never in a trial run. What the listener raises on its own threads is handed to the window's thread.
 /// </summary>
@@ -126,7 +126,7 @@ internal sealed class PcSync : IAsyncDisposable
     }
 
     /// <summary>
-    /// Turns sync on (docs/sync-design.md 1.7): writes the bedtime in use into preferences so the phone gets it, then gives every row its uid and makes the change log. Slow on a large database, so it's run off the
+    /// Turns sync on (docs/design/sync-design.md 1.7): writes the bedtime in use into preferences so the phone gets it, then gives every row its uid and makes the change log. Slow on a large database, so it's run off the
     /// window's thread.
     /// </summary>
     public void TurnOn(string name, BedtimeSettings fileBedtime)
@@ -283,7 +283,7 @@ internal sealed class PcSync : IAsyncDisposable
     }
 
     /// <summary>
-    /// Copies bank-profiles.json into the synced preference the phone reads, when it changed (docs/sync-design.md 1.9).
+    /// Copies bank-profiles.json into the synced preference the phone reads, when it changed (docs/design/sync-design.md 1.9).
     /// The file here is the source, and is never written from sync.
     /// </summary>
     internal void CopyBankProfiles()

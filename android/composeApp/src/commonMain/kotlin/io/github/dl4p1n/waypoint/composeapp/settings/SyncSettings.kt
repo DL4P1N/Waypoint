@@ -117,7 +117,7 @@ internal fun stopSyncing(sync: SyncAccess) {
 }
 
 /**
- * Pair with your PC, over Settings, with Android's steps and words (docs/sync-design.md 6.4). The typed code comes
+ * Pair with your PC, over Settings, with Android's steps and words (docs/design/sync-design.md 6.4). The typed code comes
  * first, since it needs nothing but the keyboard; Scan the code opens the camera, when there is one. Pairing runs in
  * the app's scope, so it finishes and says how it went even if this page is left meanwhile.
  */

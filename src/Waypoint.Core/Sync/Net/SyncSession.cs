@@ -15,7 +15,7 @@ public readonly record struct SessionStep(JsonObject? Answer, bool Close, bool F
 }
 
 /// <summary>
-/// The listener's side of one session (docs/sync-design.md 2.3 to 2.6, 3), apart from the connection: login or pairing
+/// The listener's side of one session (docs/design/sync-design.md 2.3 to 2.6, 3), apart from the connection: login or pairing
 /// first, then members, push, pull, ring, check and leave in any order, until bye. Anything out of turn or badly
 /// formed closes the session without an answer. Answers are exactly those in sync/vectors/session/listener.json.
 /// </summary>
@@ -325,7 +325,7 @@ public sealed class SyncSession(SyncListenerState state)
     }
 
     /// <summary>
-    /// A reminder came due on the phone (docs/sync-design.md 3). With someone at the PC, the records are merged, the
+    /// A reminder came due on the phone (docs/design/sync-design.md 3). With someone at the PC, the records are merged, the
     /// cards shown now, and the answer is pc. Otherwise phone, and the phone rings.
     /// </summary>
     private SessionStep Ring(JsonObject message)

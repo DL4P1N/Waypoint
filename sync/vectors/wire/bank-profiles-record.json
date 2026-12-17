@@ -1,6 +1,6 @@
 {
   "about": [
-    "The PC's bank profiles (docs/sync-design.md 1.9): the text of bank-profiles.json, which the PC owns, travels as the synced preference bank_profiles, kept exactly as the file has it, comments and all. Read with the about notes in records.json, which apply here too.",
+    "The PC's bank profiles (docs/design/sync-design.md 1.9): the text of bank-profiles.json, which the PC owns, travels as the synced preference bank_profiles, kept exactly as the file has it, comments and all. Read with the about notes in records.json, which apply here too.",
     "On the phone the record's values are never in the database: schema.json lists its uid in android_private, and the phone keeps the row in app-private storage that Android's backups leave out. private is that storage, keyed table/uid, as the phone holds it after from_record; private_before is what it held before. The phone's preferences table has no row for it, and sync_rows and sync_fields keep only its stamps.",
     "bank_profiles_copied, the PC's mark of the text it last copied, never syncs, so it's in no record.",
     "Every bank and value is made up. Stamps were worked out from Chicago wall times on 2026-12-08 (UTC-6) by a throwaway script outside the repo."

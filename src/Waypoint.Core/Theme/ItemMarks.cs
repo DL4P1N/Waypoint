@@ -13,7 +13,7 @@ public enum ItemMark
 }
 
 /// <summary>
-/// Picks the mark beside a row. Only three things are marked, each with a 3 px bar and a SemiBold title (docs/look.md):
+/// Picks the mark beside a row. Only three things are marked, each with a 3 px bar and a SemiBold title (docs/design/look.md):
 /// work due today and anything open past its date get a red bar, and an exam in the next few days a white one.
 /// Every other row is plain. The category is still worked out, for the week's blocks and Budget's bars.
 /// </summary>

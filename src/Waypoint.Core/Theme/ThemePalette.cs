@@ -87,7 +87,7 @@ public static class Themes
     private static Dictionary<string, string> Accents(string gray, string blue, string amber, string teal, string mono) =>
         new() { ["gray"] = gray, ["blue"] = blue, ["amber"] = amber, ["teal"] = teal, ["mono"] = mono };
 
-    // The look is written up in docs/look.md. The values are shared/look/themes.json's.
+    // The look is written up in docs/design/look.md. The values are shared/look/themes.json's.
     public static readonly ThemeBackground Black = new(
         "black", "Black", true, "#000000", "#121212", "#1E1E1E", "#2A2A2A", "#7A7A7A", "#FFFFFF", "#B8B8B8", "#9A9A9A",
         "#FFFFFF", "#484848", "#666666", "#FF7A70", "#FFFFFF", "#6FD08C", "#000000",

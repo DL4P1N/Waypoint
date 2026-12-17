@@ -20,7 +20,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-/** One device in the group's member list (docs/sync-design.md 2.3). Only listeners have pins, addresses and a port. */
+/** One device in the group's member list (docs/design/sync-design.md 2.3). Only listeners have pins, addresses and a port. */
 data class Member(
   val id: String,
   val name: String,
@@ -128,7 +128,7 @@ sealed interface Answer {
 }
 
 /**
- * The messages of a session (docs/sync-design.md 2.5), as sync/vectors/session fixes them. The phone is always the
+ * The messages of a session (docs/design/sync-design.md 2.5), as sync/vectors/session fixes them. The phone is always the
  * client: it builds these and reads the listener's answers.
  */
 object SyncMessages {

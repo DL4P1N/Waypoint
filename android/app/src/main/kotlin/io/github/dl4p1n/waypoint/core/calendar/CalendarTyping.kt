@@ -17,7 +17,7 @@ data class TypedOccurrence(
 )
 
 /**
- * Gives every occurrence of one read its type, with the shared guesser (docs/general-calendar-plan.md 3).
+ * Gives every occurrence of one read its type, with the shared guesser (docs/design/general-calendar-plan.md 3).
  *
  * One phone rule sits on top of the shared one: a work shift is never guessed. The user works from home and a shift
  * brings Time to leave, bedtime and the Work color, so an event only counts as a shift when the user says so: the

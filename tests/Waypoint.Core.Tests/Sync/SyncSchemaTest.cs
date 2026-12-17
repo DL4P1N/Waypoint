@@ -6,7 +6,7 @@ namespace Waypoint.Core.Tests;
 
 /// <summary>
 /// Every column of every synced PC table is in sync/schema.json, in a group or as never sent, and every column the
-/// schema names exists (docs/sync-design.md 1.6). A column added to a synced table fails here until someone decides
+/// schema names exists (docs/design/sync-design.md 1.6). A column added to a synced table fails here until someone decides
 /// on purpose whether it syncs. The phone has the same test against its Room schema.
 /// </summary>
 public sealed class SyncSchemaTest : IDisposable

@@ -1,7 +1,7 @@
 {
   "about": [
-    "Wire cases for the regular schedule and calendar links (docs/general-calendar-plan.md 4.2), in the same format as records.json.",
-    "Both apps keep calendars and the regular schedule in tables of the same shape, so every case has a pc part and an android part. The PC moved its classes into regular_schedule once (docs/general-calendar-plan.md 4.3 step 5).",
+    "Wire cases for the regular schedule and calendar links (docs/design/general-calendar-plan.md 4.2), in the same format as records.json.",
+    "Both apps keep calendars and the regular schedule in tables of the same shape, so every case has a pc part and an android part. The PC moved its classes into regular_schedule once (docs/design/general-calendar-plan.md 4.3 step 5).",
     "A calendar's link never syncs: it stays on the device it was pasted on. Every value is made up, and stamps are Chicago wall times on 2026-12-09 (UTC-6), worked out by hand."
   ],
   "zone": "America/Chicago",

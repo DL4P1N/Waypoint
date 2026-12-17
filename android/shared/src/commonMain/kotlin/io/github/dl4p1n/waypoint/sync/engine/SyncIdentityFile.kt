@@ -45,7 +45,7 @@ enum class PairState {
 }
 
 /**
- * This phone's sync identity (docs/sync-design.md 1.5), in one small file that backups never copy: its device id, its
+ * This phone's sync identity (docs/design/sync-design.md 1.5), in one small file that backups never copy: its device id, its
  * device key sealed by [box], the group, the PC it paired with, the member list, the address that worked last, how
  * far it has merged each peer's feed, and what the last sync said. A restored database can't move any of it back, and
  * a removed or restored phone can't come back by itself. The file's format is Android's, so both phones read it alike.

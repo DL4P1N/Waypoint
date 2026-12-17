@@ -6,7 +6,7 @@ using System.Text;
 namespace Waypoint.Core.Sync.Net;
 
 /// <summary>
-/// What the pairing QR carries (docs/sync-design.md 2.3, sync/vectors/qr.json). Binary values are base64url without
+/// What the pairing QR carries (docs/design/sync-design.md 2.3, sync/vectors/qr.json). Binary values are base64url without
 /// padding; the device id is 32 lowercase hex.
 /// </summary>
 public sealed record PairInvite(

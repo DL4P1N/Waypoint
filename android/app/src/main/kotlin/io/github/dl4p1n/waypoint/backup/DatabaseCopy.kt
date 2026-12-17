@@ -135,7 +135,7 @@ object DatabaseCopy {
       }
       // Preferences that never leave a device (sync's never_keys) never come in with a backup.
       if ("preferences" in backupTables) target.execSQL(BackupFormat.DROP_NEVER_KEPT_SQL)
-      // docs/sync-design.md 2.9: what the backup holds wins on every device, and what it doesn't have is deleted.
+      // docs/design/sync-design.md 2.9: what the backup holds wins on every device, and what it doesn't have is deleted.
       if (syncSchema != null) target.withSyncSql { SyncRestore.after(it, syncSchema, syncBefore, nowMs) }
     })
   }

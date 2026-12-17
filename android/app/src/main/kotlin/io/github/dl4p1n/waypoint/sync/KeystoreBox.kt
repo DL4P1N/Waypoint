@@ -14,7 +14,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Seals the device key with AES-256-GCM under a key made inside the Android Keystore (docs/sync-design.md 1.5). The
+ * Seals the device key with AES-256-GCM under a key made inside the Android Keystore (docs/design/sync-design.md 1.5). The
  * Keystore key can't be exported, isn't in any backup, and is lost with the app's data, so the sealed key only opens
  * on this phone, in this install. Android's [KeyBox] for the shared sync engine; the alias never changes, so a phone
  * paired before keeps opening its key.

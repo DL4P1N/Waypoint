@@ -5,7 +5,7 @@ using Waypoint.Core.Calendar;
 namespace Waypoint.Core.Data;
 
 /// <summary>
-/// A calendar link as Waypoint keeps it (docs/general-calendar-plan.md 2.4 and 4.2), without its link: that is a
+/// A calendar link as Waypoint keeps it (docs/design/general-calendar-plan.md 2.4 and 4.2), without its link: that is a
 /// secret, read only by the code that fetches it. <paramref name="HasLink"/> is false for a calendar whose link isn't
 /// on this PC: one kept from a link removed earlier, or one added on the phone.
 /// </summary>
@@ -39,7 +39,7 @@ public sealed record StoredCalendar(
 
 /// <summary>
 /// The calendars table, the corrections table, and the one-time move from the single calendar feed to them
-/// (docs/general-calendar-plan.md 4). The link of each calendar stays in this database, as the feed's did, but it is
+/// (docs/design/general-calendar-plan.md 4). The link of each calendar stays in this database, as the feed's did, but it is
 /// never synced, logged or shown: only its host is.
 /// </summary>
 public sealed partial class WaypointDatabase

@@ -59,7 +59,7 @@
                            Text="Nothing on this list yet."
                            Foreground="{DynamicResource SecondaryText}"
                            Visibility="Collapsed" />
-                <!-- The entries sit in one flat panel with a rule between them, as To do's groups do (docs/look.md). -->
+                <!-- The entries sit in one flat panel with a rule between them, as To do's groups do (docs/design/look.md). -->
                 <Border Margin="0,0,0,12">
                     <Border.Style>
                         <Style TargetType="Border" BasedOn="{StaticResource GroupPanel}">

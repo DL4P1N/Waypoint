@@ -13,7 +13,7 @@ using Waypoint.Core.Sync.Net;
 namespace Waypoint.App;
 
 /// <summary>
-/// Sync with a phone, peer to peer (docs/sync-design.md 3 and 7.2, T3): starting it, the cards a phone's ring shows,
+/// Sync with a phone, peer to peer (docs/design/sync-design.md 3 and 7.2, T3): starting it, the cards a phone's ring shows,
 /// closing a card once a merged change answered it, the Discord question, and refreshing the pages after a merge.
 /// </summary>
 public partial class App

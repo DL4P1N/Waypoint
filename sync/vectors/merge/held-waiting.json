@@ -1,6 +1,6 @@
 {
   "about": [
-    "Records that wait in sync_held (docs/sync-design.md 1.5 and 2.6), in the same form as the other merge files.",
+    "Records that wait in sync_held (docs/design/sync-design.md 1.5 and 2.6), in the same form as the other merge files.",
     "waiting_for is what a record waits for: the uid of a parent that isn't here yet, or value:<field> for a field sync/schema.json says is required, has no default, and this app keeps in its own table, when the record has no value for it. Such a record is only in held, not in records, and is tried again after each merge.",
     "A waiting record that comes in again is put together with the copy it waited as, group by group, before the merge, so the newer stamp wins whichever copy holds it.",
     "A field the sender has no column for is read as its default (History's source as Capture) to pick the table a reference points into.",

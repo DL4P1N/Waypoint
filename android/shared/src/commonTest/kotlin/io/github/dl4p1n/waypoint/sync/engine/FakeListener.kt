@@ -100,7 +100,7 @@ class FakeListener(val fingerprint: ByteArray, val endpoint: Endpoint = Endpoint
   val connections = Counter()
   val handshakes = Counter()
 
-  /** The PC's presence for ring and check (docs/sync-design.md 3): in use is under 120 seconds idle and not locked. */
+  /** The PC's presence for ring and check (docs/design/sync-design.md 3): in use is under 120 seconds idle and not locked. */
   @Volatile var idleSeconds = 12L
   @Volatile var locked = false
 

@@ -14,7 +14,7 @@ import io.github.dl4p1n.waypoint.WaypointApp
 import java.util.concurrent.TimeUnit
 
 /**
- * Background syncs while paired (docs/sync-design.md 2.6): every 15 minutes, and once 5 seconds after a change or
+ * Background syncs while paired (docs/design/sync-design.md 2.6): every 15 minutes, and once 5 seconds after a change or
  * when the network comes back with changes waiting. Both wait for a network. Nothing is scheduled while unpaired, and
  * Stop syncing cancels both.
  */

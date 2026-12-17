@@ -24,7 +24,7 @@ data class HiddenSeries(val ruleId: Long, val calendarId: Long, val title: Strin
 }
 
 /**
- * Corrections to calendar event types (docs/general-calendar-plan.md 3.4): the words both apps use, and the rules'
+ * Corrections to calendar event types (docs/design/general-calendar-plan.md 3.4): the words both apps use, and the rules'
  * meaning, the same as the PC's. A series rule's key is the event's own UID; a title rule's key is the title stem. A
  * series rule gives its type with the user's confidence, a title rule with the title confidence, and a live hidden
  * rule hides what it matches either way.

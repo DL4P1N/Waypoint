@@ -1,6 +1,6 @@
 {
   "about": [
-    "The pairing QR (docs/sync-design.md 2.3) and the typed code for phones without Google's code scanner (decision 1).",
+    "The pairing QR (docs/design/sync-design.md 2.3) and the typed code for phones without Google's code scanner (decision 1).",
     "QR: waypoint://pair? then v, g, d, n, f, k, i, a, p, e. Format writes them in that order. Parse takes them in any order.",
     "v is 1. g is the 16-byte group id, f the certificate's 32-byte SHA-256, k the 32-byte pairing key, i the 8-byte pairing id, all base64url without padding. d is the PC's device id, 32 lowercase hex. n is the PC's name, UTF-8, percent-encoded with only A-Z a-z 0-9 - . _ ~ left as they are (%XX upper case). a is one or more IPv4 or IPv6 addresses, comma-separated. p is a port, 1 to 65535. e is the expiry in unix seconds.",
     "Parse gives malformed for any missing, repeated, empty or badly formed value, update for a v it doesn't know, and expired when now (unix seconds) is at or past e. Unknown parameters are ignored, so a later version can add some.",

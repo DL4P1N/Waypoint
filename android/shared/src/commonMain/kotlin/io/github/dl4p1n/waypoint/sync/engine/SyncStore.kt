@@ -7,7 +7,7 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRecord
 import kotlin.time.Instant
 
 /**
- * The phone's synced data, as the session code sees it (docs/sync-design.md 2.6). The twin of the PC's ISyncStore in
+ * The phone's synced data, as the session code sees it (docs/design/sync-design.md 2.6). The twin of the PC's ISyncStore in
  * Waypoint.Core. [RoomSyncStore] implements it over the shared database, and must give the answers in sync/vectors.
  */
 interface SyncStore {
@@ -30,20 +30,20 @@ interface SyncStore {
   suspend fun dropStaged(peer: String)
 
   /**
-   * Merges everything staged from the peer in one write, following every rule in docs/sync-design.md 2.7, then moves
+   * Merges everything staged from the peer in one write, following every rule in docs/design/sync-design.md 2.7, then moves
    * the peer's cursor to [through]. A merge that is refused or fails changes nothing and leaves the cursor alone.
    */
   suspend fun mergeStaged(peer: String, through: SyncCursor, now: Instant): SyncMergeResult
 
   /**
    * How far this phone has merged the peer's feed, or null before the first merge. Cursors live beside the database,
-   * not in it (docs/sync-design.md 1.5), so a restored database can't move them back.
+   * not in it (docs/design/sync-design.md 1.5), so a restored database can't move them back.
    */
   suspend fun cursorFor(peer: String): SyncCursor?
 }
 
 /**
- * What sync keeps beside the database, never in it (docs/sync-design.md 1.5): this phone's device id and how far it
+ * What sync keeps beside the database, never in it (docs/design/sync-design.md 1.5): this phone's device id and how far it
  * has merged each peer's feed. A restored database can't move these back. The phone's own file, with the device key
  * and the member list, is [SyncIdentityFile]; the data layer only needs these.
  */

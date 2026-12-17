@@ -35,7 +35,7 @@ import kotlinx.datetime.TimeZone
  * The Budget page's data on the shared database, for both phones: everything it reads as one [BudgetData], read again
  * whenever a budget table, a synced setting or the work hours change, and its changes. Each change reads the data, asks
  * [BudgetOps] what to write, and writes it in one transaction as plain Room writes, so the sync triggers log them and
- * fill in uid and changed_at. Bank rows come only through sync (the PC talks to the bank, docs/sync-design.md 1.9).
+ * fill in uid and changed_at. Bank rows come only through sync (the PC talks to the bank, docs/design/sync-design.md 1.9).
  *
  * [clock] is the phone's local wall time, and [zone] the zone it's in. [profiles] are the bank profiles the PC sent,
  * which change how purchases and balances read; each one is also adopted as [BankProfiles.current].

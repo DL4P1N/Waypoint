@@ -7,7 +7,7 @@ using Waypoint.Core.Schedule;
 namespace Waypoint.Core.Data;
 
 /// <summary>
-/// The regular schedule (docs/general-calendar-plan.md 4.2): anything that happens every week, one row per entry, with
+/// The regular schedule (docs/design/general-calendar-plan.md 4.2): anything that happens every week, one row per entry, with
 /// the phone's column names so it syncs as one table. Deleting sets removed_at, so Undo brings it back. The classes the
 /// Settings page and settings.json used to hold move in once (<see cref="ImportClasses"/>, plan 4.3 steps 5 and 6).
 /// </summary>

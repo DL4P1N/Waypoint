@@ -1,6 +1,6 @@
 {
   "about": [
-    "Wire cases for the PC's calendar events kept per calendar and per occurrence, and the corrections to their types (docs/general-calendar-plan.md 2.2, 3.4 and 4.2), in the same format as records.json.",
+    "Wire cases for the PC's calendar events kept per calendar and per occurrence, and the corrections to their types (docs/design/general-calendar-plan.md 2.2, 3.4 and 4.2), in the same format as records.json.",
     "The phone keeps calendar_events whole, as held.json covers, so the event case has no android part. Both apps keep calendar_type_rules, so the correction case has both. The calendar's link never syncs, and nor does how reading it went or which typed item an event is shown as.",
     "Every value is made up. Stamps are Chicago wall times on 2026-12-09 (UTC-6), worked out by hand."
   ],

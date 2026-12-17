@@ -19,7 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The reminder hand-off's choices, with a fake PC and the clock held still (docs/sync-design.md 3). */
+/** The reminder hand-off's choices, with a fake PC and the clock held still (docs/design/sync-design.md 3). */
 class ReminderHandOffTest {
   private val pc = "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
   private val t0 = LocalDateTime.of(2026, 12, 8, 16, 0)

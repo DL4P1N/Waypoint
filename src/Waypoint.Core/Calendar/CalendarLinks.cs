@@ -1,7 +1,7 @@
 namespace Waypoint.Core.Calendar;
 
 /// <summary>
-/// Pasted calendar links, and the words Settings uses for them (docs/general-calendar-plan.md 2.1 and 5). The phone's
+/// Pasted calendar links, and the words Settings uses for them (docs/design/general-calendar-plan.md 2.1 and 5). The phone's
 /// CalendarLinks.kt has the same names and words. A link is a secret: anyone with it can read the calendar. So it's
 /// only ever shown as its host, and never goes into a log, an error, a message or sync.
 /// </summary>

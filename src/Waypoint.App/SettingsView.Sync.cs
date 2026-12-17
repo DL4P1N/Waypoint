@@ -10,7 +10,7 @@ using Waypoint.Core.Schedule;
 namespace Waypoint.App;
 
 /// <summary>
-/// Settings, Sync (docs/sync-design.md 6.4): pairing a phone, this PC's name for it, each paired phone with when it
+/// Settings, Sync (docs/design/sync-design.md 6.4): pairing a phone, this PC's name for it, each paired phone with when it
 /// last synced and Remove, whether reminders still go to Discord, and Start over.
 /// </summary>
 public partial class SettingsView

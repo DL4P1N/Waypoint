@@ -1,4 +1,4 @@
-# Builds the iPhone app as an unsigned Waypoint.ipa, for sideloading with SideStore (see docs/ios.md).
+# Builds the iPhone app as an unsigned Waypoint.ipa, for sideloading with SideStore (see docs/phones.md).
 # Nothing here signs the app: SideStore signs it with the phone owner's own Apple ID.
 name: iOS
 

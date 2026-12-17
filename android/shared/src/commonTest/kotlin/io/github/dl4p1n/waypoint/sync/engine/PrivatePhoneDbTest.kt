@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The PC's bank profiles on the phone (docs/sync-design.md 1.9): the record merges like any preference, but its value
+ * The PC's bank profiles on the phone (docs/design/sync-design.md 1.9): the record merges like any preference, but its value
  * never reaches the database, only the private rows, and only once the caller commits. Every value is made up.
  */
 class PrivatePhoneDbTest {

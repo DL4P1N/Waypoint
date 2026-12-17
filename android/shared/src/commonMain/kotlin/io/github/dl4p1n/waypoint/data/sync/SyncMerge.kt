@@ -38,7 +38,7 @@ enum class SyncApp {
 }
 
 /**
- * The merge of docs/sync-design.md 2.6 and 2.7 on records alone, with no database: the newest group wins, plus rules
+ * The merge of docs/design/sync-design.md 2.6 and 2.7 on records alone, with no database: the newest group wins, plus rules
  * 3 to 7. The phone's Room store loads what it knows as records, runs this, and writes back what changed, so the
  * JVM tests and the device run the very same rules.
  *
@@ -504,7 +504,7 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
 }
 
 /**
- * Records kept whole from before this phone had a table for them (docs/sync-design.md 1.2: "When a later version gains
+ * Records kept whole from before this phone had a table for them (docs/design/sync-design.md 1.2: "When a later version gains
  * the column, table or kind, it takes the held values in, with their stamps"). Each one the phone can show now waits
  * to be let out at this merge, so the merge writes it into its table like any record it had been waiting for.
  */

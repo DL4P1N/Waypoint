@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Waypoint.Core.Ai;
 
 /// <summary>
-/// An in-house checker for the JSON Schema subset in docs/ai-plan.md 3.4, so no package is needed. Every AI reply is
+/// An in-house checker for the JSON Schema subset in docs/design/ai-plan.md 3.4, so no package is needed. Every AI reply is
 /// checked with <see cref="Validate"/> before the feature reads it, and <see cref="SubsetProblems"/> keeps the
 /// schemas themselves inside the subset that every provider can take.
 /// </summary>

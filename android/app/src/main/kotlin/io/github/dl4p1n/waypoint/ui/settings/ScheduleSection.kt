@@ -64,7 +64,7 @@ object ScheduleTags {
 }
 
 /**
- * Settings, Schedule (docs/general-calendar-plan.md 1.3): the regular schedule, anything that happens every week, and
+ * Settings, Schedule (docs/design/general-calendar-plan.md 1.3): the regular schedule, anything that happens every week, and
  * calendar links. It takes the place of the PC's Classes.
  */
 @Composable

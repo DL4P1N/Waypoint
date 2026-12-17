@@ -21,7 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * A phone that held the PC's doses, waits and feedback before it had a place for them takes them in at its next merge,
- * with their stamps (docs/sync-design.md 1.2), and sends nothing new for it. All the data is made up.
+ * with their stamps (docs/design/sync-design.md 1.2), and sends nothing new for it. All the data is made up.
  */
 class SyncAdoptTest {
   private val schema = SyncSchema(SyncFiles.schema)

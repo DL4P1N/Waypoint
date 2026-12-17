@@ -11,7 +11,7 @@ interface SyncLock {
 internal expect fun syncLock(): SyncLock
 
 /**
- * One small text file that sync keeps beside the database, never in it (docs/sync-design.md 1.5): the identity file,
+ * One small text file that sync keeps beside the database, never in it (docs/design/sync-design.md 1.5): the identity file,
  * or the private rows. A write replaces the whole file at once, so a crash never leaves half of one.
  */
 interface TextStorage {

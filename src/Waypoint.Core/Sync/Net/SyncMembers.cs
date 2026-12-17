@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Waypoint.Core.Sync.Net;
 
 /// <summary>
-/// One device in the group (docs/sync-design.md 2.3): its id, name, kind (pc, phone or server), the verifier of its
+/// One device in the group (docs/design/sync-design.md 2.3): its id, name, kind (pc, phone or server), the verifier of its
 /// device key (base64url), and for listeners their certificate pins, addresses and port.
 /// </summary>
 public sealed record SyncMember(

@@ -19,7 +19,7 @@ data class SyncVectorCase(val set: String, val file: String, val id: String, val
  * tests read, not a copy, on the JVM and the iPhone simulator alike.
  */
 object SyncFiles {
-  /** Every set, as named in docs/sync-design.md 7.1, with the file or folder it lives in. */
+  /** Every set, as named in docs/design/sync-design.md 7.1, with the file or folder it lives in. */
   val sets: Map<String, String> =
     linkedMapOf(
       "hlc" to "vectors/hlc",

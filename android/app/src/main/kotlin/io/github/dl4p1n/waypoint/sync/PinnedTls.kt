@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Trusts a listener only when the SHA-256 of its leaf certificate is one of [pins] (docs/sync-design.md 2.4). The pin
+ * Trusts a listener only when the SHA-256 of its leaf certificate is one of [pins] (docs/design/sync-design.md 2.4). The pin
  * is the only trust, so dates and names aren't checked, and a phone with a wrong clock still connects. There is no
  * way to accept a certificate that isn't pinned. [seen] hears every leaf fingerprint, pinned or not, so a typed code
  * can learn the certificate on a first connection that fails, then pin it on the next.
@@ -51,7 +51,7 @@ class PinnedTrustManager(private val pins: List<ByteArray>, private val seen: (B
 
 /**
  * Android's [Connector] for the shared sync engine: TLS over a raw socket with a pinning trust manager
- * (docs/sync-design.md 2.4). API 26 to 28 get TLS 1.2, 29 and up TLS 1.3. No host name is checked because there is
+ * (docs/design/sync-design.md 2.4). API 26 to 28 get TLS 1.2, 29 and up TLS 1.3. No host name is checked because there is
  * none: the address is an IP and the pin decides. A certificate that isn't pinned ends the handshake with
  * [PinMismatch], before anything is sent.
  */

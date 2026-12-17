@@ -2,7 +2,7 @@ package io.github.dl4p1n.waypoint.sync
 
 
 /**
- * What the PC's pairing QR says (docs/sync-design.md 2.3): the group, the PC's device id and name, its certificate's
+ * What the PC's pairing QR says (docs/design/sync-design.md 2.3): the group, the PC's device id and name, its certificate's
  * fingerprint, the one-time pairing key and id, where to find it, and when the code runs out (unix seconds).
  */
 class PairInvite(
@@ -108,7 +108,7 @@ object PairCode {
 }
 
 /**
- * The typed pairing code, for phones without Google's code scanner (decision 1 in docs/sync-design.md): 10 random
+ * The typed pairing code, for phones without Google's code scanner (decision 1 in docs/design/sync-design.md): 10 random
  * bytes as 16 Crockford base32 characters, shown as four groups of four. Reading it ignores case, spaces and hyphens,
  * and takes O as 0 and I or L as 1.
  */

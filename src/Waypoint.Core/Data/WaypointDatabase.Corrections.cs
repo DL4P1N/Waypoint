@@ -29,7 +29,7 @@ public sealed record UnsureSeries(long EventId, long CalendarId, string Calendar
 public sealed record HiddenSeries(long RuleId, long CalendarId, string CalendarName, TypeRuleScope Scope, string Key, string Title);
 
 /// <summary>
-/// Corrections to calendar event types (docs/general-calendar-plan.md 3.4): "What is this?", Hide this series, Also for
+/// Corrections to calendar event types (docs/design/general-calendar-plan.md 3.4): "What is this?", Hide this series, Also for
 /// N like it, Check these and Hidden. A correction is a rule in calendar_type_rules, which syncs, and it is applied to
 /// the stored events straight away as well as on every read. Only the type, where it came from and hidden change: the
 /// guess and its confidence stay, so taking a rule away gives the guessed type back.

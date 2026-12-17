@@ -6,7 +6,7 @@ import kotlinx.datetime.toLocalDateTime
 
 /**
  * Spots events that come back every week without saying so: a work rota or a school feed often sends each week's
- * meeting as its own event. That's the guesser's `seenWeekly` (docs/general-calendar-plan.md 3.1: "the same series
+ * meeting as its own event. That's the guesser's `seenWeekly` (docs/design/general-calendar-plan.md 3.1: "the same series
  * appears weekly 3 or more times").
  *
  * Events with an RRULE are left to their rule. The rest are grouped by title stem, weekday and start time in the

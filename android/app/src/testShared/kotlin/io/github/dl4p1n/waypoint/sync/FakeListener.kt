@@ -59,7 +59,7 @@ class FakeListener(keystore: InputStream, password: String = "made-up-test-only"
   val connections = AtomicInteger()
   val handshakes = AtomicInteger()
 
-  /** The PC's presence for ring and check (docs/sync-design.md 3): in use is under 120 seconds idle and not locked. */
+  /** The PC's presence for ring and check (docs/design/sync-design.md 3): in use is under 120 seconds idle and not locked. */
   @Volatile var idleSeconds = 12L
   @Volatile var locked = false
   /** Cards the PC shows, and those answered on it. Ring adds to [showing] while the PC is in use. */

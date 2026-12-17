@@ -8,7 +8,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * To do's calendar rows under the filters (docs/general-calendar-plan.md 2.4): the Android app's CalendarFiltersTest,
+ * To do's calendar rows under the filters (docs/design/general-calendar-plan.md 2.4): the Android app's CalendarFiltersTest,
  * moved here with the rule it tests. A calendar event's row has its calendar and course; a typed row has neither. All
  * made up.
  */

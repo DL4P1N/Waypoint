@@ -1,7 +1,7 @@
 {
   "kind": "framing",
   "about": [
-    "Message framing (docs/sync-design.md 2.1): a 4-byte big-endian length, then that many bytes of UTF-8 JSON, an object with a text type. At most 8388608 bytes.",
+    "Message framing (docs/design/sync-design.md 2.1): a 4-byte big-endian length, then that many bytes of UTF-8 JSON, an object with a text type. At most 8388608 bytes.",
     "encode: the JSON text to the exact bytes. read: bytes as hex to the messages read, in order, and why reading stopped: clean, incomplete, tooLong, badText, badJson or noType. Anything but clean or incomplete closes the session.",
     "The length counts bytes, not characters: the e with an accent is 2 bytes."
   ],

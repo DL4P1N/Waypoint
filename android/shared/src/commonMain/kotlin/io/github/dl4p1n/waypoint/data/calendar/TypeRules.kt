@@ -15,7 +15,7 @@ import io.github.dl4p1n.waypoint.data.Synced
 import kotlinx.coroutines.flow.Flow
 
 /**
- * A correction to a calendar's event types (docs/general-calendar-plan.md 3.4), with the PC's columns: every
+ * A correction to a calendar's event types (docs/design/general-calendar-plan.md 3.4), with the PC's columns: every
  * occurrence of one series (scope "series", key the event's own UID) or every series with one title stem (scope
  * "title", key the stem) is [type], hidden, or reminded [remindBefore] minutes before. [title] is what the user saw,
  * for the Hidden list. A rule with [removedAt] set is ignored. It syncs, and two devices correcting the same series

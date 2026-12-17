@@ -7,7 +7,7 @@ public sealed record AiPreset(string Key, string Name, string BaseUrl, bool Need
     public bool OnThisPc => AiTimeouts.IsLocal(BaseUrl);
 }
 
-/// <summary>One tick under "Use AI for", with what it sends, in the words docs/ai-plan.md 9.1 gives.</summary>
+/// <summary>One tick under "Use AI for", with what it sends, in the words docs/design/ai-plan.md 9.1 gives.</summary>
 public sealed record AiFeatureChoice(AiFeature Feature, string Name, string Sends);
 
 /// <summary>

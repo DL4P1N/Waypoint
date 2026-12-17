@@ -1,6 +1,6 @@
 {
   "about": [
-    "Rows as each database holds them, and the canonical records (docs/sync-design.md 1.2 to 1.4, sync/schema.json).",
+    "Rows as each database holds them, and the canonical records (docs/design/sync-design.md 1.2 to 1.4, sync/schema.json).",
     "direction both: rows and sync state read as exactly these records, and these records written onto an empty database give exactly these rows and sync state. to_record and from_record check one way only. before is what the database held before from_record.",
     "rows are table name to rows, column name to value, as the database keeps them: flags 0 or 1, JSON columns as text. The PC's rows already have the uid column sync adds (1.7).",
     "sync is sync_rows and sync_fields, keyed table/uid: born, gone, and fields, one per group whose stamp isn't born or that holds values. held is the JSON object kept in sync_fields.held.",
