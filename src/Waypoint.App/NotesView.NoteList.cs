@@ -272,7 +272,10 @@ public partial class NotesView
 
             ShowAfterChanges();
         });
-        Dispatcher.BeginInvoke(() => ShowAfterChanges(), DispatcherPriority.Background);
+
+        // Awaited, so a problem drawing the list comes back here and goes to the app's problem handler, which logs it,
+        // the same as one from a click.
+        await Dispatcher.InvokeAsync(() => ShowAfterChanges(), DispatcherPriority.Background);
     }
 
     private void OnNotePressed(object sender, MouseButtonEventArgs e)

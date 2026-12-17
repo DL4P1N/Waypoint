@@ -264,7 +264,8 @@ public partial class NotesView
         // All at once, so a failure partway never leaves half of the new order. The redraw shows the order kept.
         Column.ShowProblem(await Work.Run(() => _notes.ReorderNoteFolders(parent, ids)) ? null : "Those folders couldn't be put in that order.");
 
-        Dispatcher.BeginInvoke(() => FoldersChanged(hadFocus), DispatcherPriority.Background);
+        // Awaited, so a problem redrawing comes back here and goes to the app's problem handler, which logs it.
+        await Dispatcher.InvokeAsync(() => FoldersChanged(hadFocus), DispatcherPriority.Background);
     }
 
     /// <summary>A rename done at once says its problem to the column as it asks. One that takes a moment says it once it's done.</summary>
