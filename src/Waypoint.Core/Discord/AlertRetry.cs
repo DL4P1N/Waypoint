@@ -1,8 +1,8 @@
 namespace Waypoint.Core.Discord;
 
 /// <summary>
-/// Tries Discord for about five minutes before giving up on it. A try only follows a failed one,
-/// so a sent alert never goes out twice.
+/// Tries Discord for about five minutes before giving up on it. A try only follows a failed one, and every caller
+/// sends the same nonce on each try, so one that went through but whose answer was lost isn't posted again.
 /// </summary>
 public static class AlertRetry
 {
