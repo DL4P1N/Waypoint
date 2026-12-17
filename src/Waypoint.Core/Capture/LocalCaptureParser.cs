@@ -57,10 +57,14 @@ public sealed record LocalCapture(
 /// same order, so both read a line alike. The shared cases in tests/vectors/quick-capture.json hold both to that:
 /// a change here or on the phone adds a case there first.
 /// - Dates: today, tonight, tomorrow, the day after tomorrow, weekday names (the next one, or this one when it's
-///   today), "next friday", "in 3 days", "in 2 weeks", 11/14, 11/14/2026, 2026-11-14, "Nov 14" and "14 November".
+///   today), "next friday", "friday the 20th", "in 3 days", "in 2 weeks", 11/14, 11/14/2026, 2026-11-14, "Nov 14"
+///   and "14 November". A short day name (fri, sat, sun, wed) counts after on, for, due, by, this or next, or when
+///   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
+///   "lie in the sun", "the day we wed" and "sun" keep their words.
 /// - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
 /// - Repeats: daily, weekly, monthly, every day, every monday, every 2 weeks, every other week, "1st of each month".
-///   They make a Reminder on its next date.
+///   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
+///   "every weekday" give a hint instead of dropping a day.
 /// - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
 /// - "due" or "by" before a date makes a Deadline, and "exam" or "midterm" with a date makes an Exam.
 /// A date is never made up: with no date words there's no date, except a time alone, which means today, or
@@ -70,6 +74,9 @@ public static class LocalCaptureParser
 {
     public const string TimeHint = "Try a time like 3pm or 15:30.";
     public const string DateHint = "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14.";
+
+    /// <summary>A repeat holds one day of the week, so "every monday and wednesday" is two captures.</summary>
+    public const string RepeatDaysHint = "A repeat can be on one day of the week. Add one for each day, like gym every monday.";
 
     /// <summary>How often "keep reminding me" comes back, as on the phone.</summary>
     public const int KeepRemindingMinutes = 30;
@@ -89,6 +96,10 @@ public static class LocalCaptureParser
     private static readonly Regex KeepReminding = Rx(@"\b(?:and\s+)?keep\s+reminding(?:\s+me)?(?:\s+(?:until|till|til)\s+(?:it'?s\s+|i'?m\s+)?done)?\b");
     private static readonly Regex RemindMe = Rx(@"\b(?:please\s+)?remind\s+me(?:\s+(?:to|about|that))?\b|^\s*reminder\s*:?\s+");
 
+    /// <summary>"every monday and wednesday", "every mon, wed", "every weekday", "every weekend": more days than a repeat holds.</summary>
+    private static readonly Regex EveryDays = Rx(
+        $@"\b(?:every|each)\s+(?:(?:{FullDays}|{ShortDays})s?\.?(?:\s*[,/&+]\s*(?:and\s+)?|\s+and\s+)(?:(?:every|each|on)\s+)?(?:{FullDays}|{ShortDays})s?\b|week\s?days?\b|weekends?\b)");
+
     private static readonly Regex EveryN = Rx(@"\b(?:every|each)\s+(\d{1,2}|other)\s+(day|week|month)s?\b");
     private static readonly Regex EveryWeekday = Rx($@"\b(?:every|each)\s+({FullDays}|{ShortDays})s?\b");
     private static readonly Regex NthOfMonth = Rx(@"\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:each|every)\s+month\b");
@@ -105,9 +116,14 @@ public static class LocalCaptureParser
     private static readonly Regex Slashed = Rx($@"{Lead}\b(\d{{1,2}})/(\d{{1,2}})(?:/(\d{{4}}|\d{{2}}))?\b");
     private static readonly Regex MonthDay = Rx($@"{Lead}\b({Months})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?:,?\s+(\d{{4}})\b)?");
     private static readonly Regex DayMonth = Rx($@"{Lead}\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({Months})\b(?:,?\s+(\d{{4}})\b)?");
+    /// <summary>"friday the 20th": the coming 20th, which has to be that day.</summary>
+    private static readonly Regex WeekdayNth = Rx($@"{Lead}\b({FullDays}|{ShortDays})\.?,?\s+the\s+(\d{{1,2}})(?:st|nd|rd|th)?\b");
     private static readonly Regex Weekday = Rx($@"{Lead}\b(?:(this|next)\s+)?({FullDays})\b");
     private static readonly Regex ShortWeekdayLed = Rx($@"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b({ShortDays})\b\.?");
     private static readonly Regex ShortWeekdayLast = Rx($@"\b({ShortDays})\.?\s*$");
+
+    /// <summary>Words that make the short day name after them a noun or a verb: "the sun", "we sat", "get wed".</summary>
+    private static readonly Regex NotADayAfter = Rx(@"\b(?:the|a|an|my|our|your|his|her|their|its|i|we|you|he|she|they|be|get|got|getting|newly)\s*$");
 
     private static readonly Regex TimeWord = Rx(@"(?:\b(?:at|by)\s+|@\s*)?\b(noon|midday|midnight)\b");
     private static readonly Regex TimeHalf = Rx(@"(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s?m\b\.?");
@@ -176,7 +192,10 @@ public static class LocalCaptureParser
     {
         public string Text { get; private set; } = text;
 
-        public Match? Take(Regex regex)
+        public Match? Take(Regex regex) => Take(regex, static (_, _, _) => true);
+
+        /// <summary>Takes the first match only when <paramref name="accept"/> agrees, given the text before and after it.</summary>
+        public Match? Take(Regex regex, Func<Match, string, string, bool> accept)
         {
             var match = regex.Match(Text);
             if (!match.Success)
@@ -184,7 +203,14 @@ public static class LocalCaptureParser
                 return null;
             }
 
-            Text = Text[..match.Index] + " " + Text[(match.Index + match.Length)..];
+            var before = Text[..match.Index];
+            var after = Text[(match.Index + match.Length)..];
+            if (!accept(match, before, after))
+            {
+                return null;
+            }
+
+            Text = before + " " + after;
             return match;
         }
     }
@@ -202,6 +228,11 @@ public static class LocalCaptureParser
         DayOfWeek? anchorWeekday = null;
         int? anchorDay = null;
         bool? evening = null;
+        if (work.Take(EveryDays) is not null)
+        {
+            throw new HintException(RepeatDaysHint);
+        }
+
         if (work.Take(EveryN) is { } everyN)
         {
             var interval = everyN.Groups[1].Value.Equals("other", StringComparison.OrdinalIgnoreCase) ? 2 : Number(everyN.Groups[1].Value);
@@ -328,6 +359,11 @@ public static class LocalCaptureParser
                 LeadWord(dayMonth);
                 date = MakeDate(OptionalNumber(dayMonth.Groups[4].Value), MonthOf(dayMonth.Groups[3].Value), Number(dayMonth.Groups[2].Value), today);
             }
+            else if (work.Take(WeekdayNth) is { } weekdayNth)
+            {
+                LeadWord(weekdayNth);
+                date = ComingDay(Number(weekdayNth.Groups[3].Value), WeekdayOf(weekdayNth.Groups[2].Value), today);
+            }
             else if (work.Take(Weekday) is { } weekday)
             {
                 LeadWord(weekday);
@@ -338,9 +374,9 @@ public static class LocalCaptureParser
                 LeadWord(shortLed);
                 date = NextWeekday(WeekdayOf(shortLed.Groups[3].Value), IsNext(shortLed.Groups[2].Value), today);
             }
-            else if (work.Take(ShortWeekdayLast) is { } shortLast)
+            else if (ShortDayLast(work, more: false) is { } shortLast)
             {
-                date = NextWeekday(WeekdayOf(shortLast.Groups[1].Value), false, today);
+                date = NextWeekday(shortLast, false, today);
             }
         }
 
@@ -387,6 +423,12 @@ public static class LocalCaptureParser
             {
                 evening = !period.Groups[1].Value.Equals("morning", StringComparison.OrdinalIgnoreCase);
             }
+        }
+
+        // "dentist fri 3pm": once the time is out, a short day name that ends the line is the day.
+        if (date is null && clock is not null && ShortDayLast(work, more: true) is { } dayBeforeTime)
+        {
+            date = NextWeekday(dayBeforeTime, false, today);
         }
 
         if (date is not null && work.Take(DueWord) is not null)
@@ -543,6 +585,33 @@ public static class LocalCaptureParser
 
     /// <summary>The given day of a month, or its last day when the month is shorter.</summary>
     private static DateOnly DayIn(int year, int month, int day) => new(year, month, Math.Min(day, DateTime.DaysInMonth(year, month)));
+
+    /// <summary>
+    /// A short day name ending the line, unless a word before it makes it a noun or a verb ("the sun", "we sat"), or
+    /// it's the only thing typed and nothing <paramref name="more"/>, such as a time, came with it.
+    /// </summary>
+    private static DayOfWeek? ShortDayLast(Work work, bool more) =>
+        work.Take(ShortWeekdayLast, (_, before, after) => !NotADayAfter.IsMatch(before) && (more || !string.IsNullOrWhiteSpace(before + after))) is { } match
+            ? WeekdayOf(match.Groups[1].Value)
+            : null;
+
+    /// <summary>"friday the 20th": the coming 20th (this month's, or the next month's that has one), which has to be a Friday.</summary>
+    private static DateOnly ComingDay(int day, DayOfWeek weekday, DateOnly today)
+    {
+        if (day is < 1 or > 31)
+        {
+            throw new HintException(DateHint);
+        }
+
+        var month = new DateOnly(today.Year, today.Month, 1);
+        while (day > DateTime.DaysInMonth(month.Year, month.Month) || new DateOnly(month.Year, month.Month, day) < today)
+        {
+            month = month.AddMonths(1);
+        }
+
+        var date = new DateOnly(month.Year, month.Month, day);
+        return date.DayOfWeek == weekday ? date : throw new HintException(DateHint);
+    }
 
     /// <summary>Weekday names mean the next one, and today's own name means today, as on the PC. "next friday" on a Friday is a week on.</summary>
     private static DateOnly NextWeekday(DayOfWeek day, bool next, DateOnly today)
