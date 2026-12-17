@@ -3,6 +3,7 @@ package io.github.dl4p1n.waypoint.data
 import android.content.Context
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.util.concurrent.Executor
 import io.github.dl4p1n.waypoint.data.sync.loadSyncSchema
 import io.github.dl4p1n.waypoint.data.sync.withSyncSql
 import io.github.dl4p1n.waypoint.sync.engine.RoomSyncStore
@@ -17,8 +18,12 @@ import io.github.dl4p1n.waypoint.sync.engine.SyncTriggers
 /** The app's database, in waypoint.db. */
 fun WaypointDatabase.Companion.open(context: Context): WaypointDatabase = waypointDatabaseBuilder(DatabasePlace(context)).setUp(context).build()
 
-/** A database that lives only in memory, for tests. It has the same triggers as the real one. */
-fun WaypointDatabase.Companion.inMemory(context: Context): WaypointDatabase = inMemoryWaypointDatabaseBuilder(DatabasePlace(context)).setUp(context).build()
+/**
+ * A database that lives only in memory, for tests. It has the same triggers as the real one. [queries], when given,
+ * runs its queries and transactions, so a test can wait until the database has nothing left to do.
+ */
+fun WaypointDatabase.Companion.inMemory(context: Context, queries: Executor? = null): WaypointDatabase =
+  inMemoryWaypointDatabaseBuilder(DatabasePlace(context)).setUp(context).apply { if (queries != null) setQueryExecutor(queries) }.build()
 
 private fun RoomDatabase.Builder<WaypointDatabase>.setUp(context: Context): RoomDatabase.Builder<WaypointDatabase> =
   addMigrations(*Migrations.ALL).addCallback(

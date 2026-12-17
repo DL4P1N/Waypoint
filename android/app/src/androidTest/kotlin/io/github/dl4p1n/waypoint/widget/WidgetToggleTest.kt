@@ -12,7 +12,12 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRoomTesting
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,5 +64,26 @@ class WidgetToggleTest {
     assertTrue(ToggleDone.toggle(todo, item.id))
     assertFalse(todo.find(item.id)!!.done)
     assertFalse(ToggleDone.toggle(todo, 999))
+  }
+
+  /** A widget that's showing reads its rows again after each tap, so a tick shows and a second tap isn't a reopen. */
+  @Test
+  fun the_rows_a_showing_widget_reads_follow_each_tap() = runBlocking {
+    val item = todo.add(Item(0, ItemKind.Task, "Water the made-up plants", today))
+    val rows = UpNextWidget.rows(todo, hideDone = { false })
+    fun done(lines: List<WidgetLine>) = lines.filterIsInstance<WidgetLine.Row>().single().item.done
+
+    assertFalse(done(rows.first()))
+    val seen = mutableListOf<Boolean>()
+    val showing = launch(Dispatchers.Default) { rows.collect { synchronized(seen) { seen += done(it) } } }
+    withTimeout(5_000) { while (synchronized(seen) { seen.isEmpty() }) delay(20) }
+
+    assertTrue(ToggleDone.toggle(todo, item.id))
+    withTimeout(5_000) { while (synchronized(seen) { seen.last() } != true) delay(20) }
+    assertTrue(ToggleDone.toggle(todo, item.id))
+    withTimeout(5_000) { while (synchronized(seen) { seen.last() } != false) delay(20) }
+    showing.cancel()
+
+    assertFalse(todo.find(item.id)!!.done)
   }
 }

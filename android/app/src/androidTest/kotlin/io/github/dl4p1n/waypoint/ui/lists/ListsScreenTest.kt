@@ -2,7 +2,6 @@ package io.github.dl4p1n.waypoint.ui.lists
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assert
@@ -21,7 +20,7 @@ import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
-import io.github.dl4p1n.waypoint.data.inMemory
+import io.github.dl4p1n.waypoint.data.DatabaseIdling
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
@@ -44,7 +43,8 @@ class ListsScreenTest {
 
   @Before
   fun open() {
-    db = WaypointDatabase.inMemory(ApplicationProvider.getApplicationContext())
+    // The rule waits for the database's queries, so the screen has what they read before it's looked at.
+    db = DatabaseIdling.inMemory(ApplicationProvider.getApplicationContext(), compose)
     val now = Now { LocalDate.of(2026, 11, 2).atTime(10, 0) }
     lists = ListsRepository(db, TodoRepository(db, now), now)
     viewModel = ListsViewModel(lists)
@@ -59,10 +59,20 @@ class ListsScreenTest {
   private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithText(text: String) =
     onAllNodes(androidx.compose.ui.test.hasText(text))
 
+  /** Opens a list, once the screen has read it. */
   private fun showList(name: String, onClose: () -> Unit = {}) {
     val id = list(name).id
     compose.setContent { WaypointTheme { ListRoute(viewModel, id, onClose) } }
+    compose.waitUntil(5_000) { viewModel.lists.value?.any { it.id == id } == true }
+    compose.waitForIdle()
   }
+
+  /** Waits for a check box to show ticked, or not. */
+  private fun waitForBox(entryId: Long, on: Boolean) =
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(androidx.compose.ui.test.hasTestTag(ListsTags.checkbox(entryId)) and androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState, if (on) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off))
+        .fetchSemanticsNodes().isNotEmpty()
+    }
 
   @Test
   fun the_lists_page_shows_shopping_first_and_whats_left_and_opens_a_list() {
@@ -105,7 +115,7 @@ class ListsScreenTest {
     runBlocking { lists.createList("Packing") }
     showList("Packing")
 
-    compose.onNodeWithText(Lists.emptyText("Packing")).assertExists()
+    waitFor(Lists.emptyText("Packing"))
     compose.onNodeWithTag(ListsTags.ADD_ITEM).performTextInput("Sunscreen")
     compose.onNodeWithTag(ListsTags.ADD_ITEM).performImeAction()
     waitFor("Sunscreen")
@@ -113,7 +123,7 @@ class ListsScreenTest {
     val entry = list("Packing").entries.single()
     compose.onNodeWithTag(ListsTags.checkbox(entry.id)).assertIsOff().performClick()
     compose.waitUntil(5_000) { list("Packing").entries.single().done }
-    compose.onNodeWithTag(ListsTags.checkbox(entry.id)).assertIsOn()
+    waitForBox(entry.id, on = true)
 
     compose.onNodeWithTag(ListsTags.START_OVER).performClick()
     waitFor("Packing is ready. Start with: Sunscreen")
@@ -207,7 +217,8 @@ class ListsScreenTest {
     compose.onNodeWithText(Lists.DELETE_LIST).performClick()
 
     compose.waitUntil(5_000) { closed }
-    assertEquals("Removed Packing", viewModel.message.value?.text)
+    // The list closes as soon as it's gone, which can be a moment before its message is said.
+    compose.waitUntil(5_000) { viewModel.message.value?.text == "Removed Packing" }
 
     viewModel.undo(viewModel.message.value!!)
     compose.waitUntil(5_000) { runBlocking { lists.observeOverview().first().any { it.name == "Packing" && it.entries.size == 1 } } }

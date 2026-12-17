@@ -19,7 +19,13 @@ import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.inMemory
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,7 +79,19 @@ class ReminderAlarmsTest {
     return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
   }
 
-  private fun alarmIsSet() = ReminderAlarms.fireIntent(context, PendingIntent.FLAG_NO_CREATE) != null
+  /**
+   * Whether the system has the alarm pending. Its PendingIntent stays made after the alarm is cleared, so this asks
+   * the alarm service itself, reading only its list of pending alarms ("48 pending alarms:", each line under it
+   * indented further), not the history of ones sent or removed after it.
+   */
+  private fun alarmIsSet(): Boolean {
+    val lines = shell("dumpsys alarm").lines()
+    val start = lines.indexOfFirst { it.trim().endsWith("pending alarms:") || it.trim().startsWith("Pending alarm batches:") }
+    if (start < 0) return false
+    val indent = lines[start].takeWhile { it == ' ' }.length
+    val pending = lines.drop(start + 1).takeWhile { it.isBlank() || it.takeWhile { c -> c == ' ' }.length > indent }
+    return pending.any { ReminderReceiver.ACTION_FIRE in it }
+  }
 
   @Test
   fun adding_a_reminder_sets_an_alarm_for_it_with_the_system() = runTest {
@@ -101,6 +119,38 @@ class ReminderAlarmsTest {
 
     assertNull(alarms.scheduled)
     assertFalse(alarmIsSet())
+  }
+
+  @Test
+  fun two_rearms_at_once_leave_the_alarm_for_the_one_that_read_last() = runBlocking {
+    val later = now.plusDays(1)
+    val reads = AtomicInteger()
+    val firstReading = CompletableDeferred<Unit>()
+    val letFirstFinish = CompletableDeferred<Unit>()
+    // The first rearm reads "nothing waiting", then is held up; meanwhile a reminder is added and a second rearm reads
+    // it. Whichever runs, the one that read last must have the last word.
+    val racing =
+      ReminderAlarms(context) {
+        if (reads.incrementAndGet() == 1) {
+          firstReading.complete(Unit)
+          letFirstFinish.await()
+          null
+        } else {
+          later
+        }
+      }
+
+    val stale = launch(Dispatchers.Default) { racing.rearm() }
+    firstReading.await()
+    val fresh = launch(Dispatchers.Default) { racing.rearm() }
+    // Without taking turns, the second one sets its alarm right here, and the first clears it after.
+    withTimeoutOrNull(500) { fresh.join() }
+    letFirstFinish.complete(Unit)
+    stale.join()
+    fresh.join()
+
+    assertEquals(later, racing.scheduled?.at)
+    assertTrue(alarmIsSet())
   }
 
   /**

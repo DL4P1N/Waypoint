@@ -46,7 +46,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.datetime.toKotlinLocalDate
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,7 +57,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -178,14 +177,23 @@ class CalendarHooks(
 /** The typed items, the calendar rows and their waits, with what To do knows of the calendars. */
 private data class Listed(val items: List<Item>, val waits: Map<Long, Waiting>, val standIns: Map<Long, StandIn>, val quietWeek: Boolean)
 
-/** Where every screen's messages go, so the one bar on To do shows them, such as after saving on the edit screen. */
+/**
+ * Messages from outside To do and Week's own rows, such as after saving on the edit screen, a suggestion or a sync.
+ * The newest waits here until a page showing a bar takes it, and only one page ever does: To do and Week both stay
+ * alive in the pager, so a message handed to both would show twice, or later on the page the user wasn't on.
+ */
 class MessageBus {
-  private val channel = Channel<UiMessage>(Channel.BUFFERED)
-  val messages: Flow<UiMessage> = channel.receiveAsFlow()
+  private val waiting = MutableStateFlow<UiMessage?>(null)
+
+  /** The message waiting, each time a new one is said. It stays until [take]n, and a newer one replaces it. */
+  val messages: Flow<UiMessage> = waiting.filterNotNull()
 
   fun say(message: UiMessage) {
-    channel.trySend(message)
+    waiting.value = message
   }
+
+  /** Takes [message] for one page's bar. False when another page took it first, or a newer one replaced it. */
+  fun take(message: UiMessage): Boolean = waiting.compareAndSet(message, null)
 }
 
 /** What only this screen knows: what's picked, typed and open. */
@@ -253,7 +261,6 @@ class TodoViewModel(
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodoUiState())
 
   init {
-    viewModelScope.launch { bus.messages.collect { message -> local.update { it.copy(bar = message) } } }
     // A dose whose day ended unanswered moves on, as the PC does whenever it looks.
     extras?.let { viewModelScope.launch { runCatching { it.doses.moveOnPast() } } }
     viewModelScope.launch {
@@ -311,8 +318,16 @@ class TodoViewModel(
 
   fun today(): LocalDate = repository.now().toLocalDate()
 
-  /** Shows a line on the bar, replacing what was there. */
-  fun say(message: UiMessage) = bus.say(message)
+  /** Shows a line on this page's bar, replacing what was there. */
+  fun say(message: UiMessage) = local.update { it.copy(bar = message) }
+
+  /**
+   * Shows the app's messages ([MessageBus]) on this page's bar, for as long as it runs: the page runs it only while
+   * it's the one showing, so a message lands on the page the user is looking at, and on no other.
+   */
+  suspend fun showMessagesFromElsewhere() {
+    bus.messages.collect { message -> if (bus.take(message)) say(message) }
+  }
 
   fun setHideDone(hide: Boolean) {
     prefs.hideDone = hide

@@ -8,6 +8,8 @@ import android.os.Build
 import io.github.dl4p1n.waypoint.data.ReminderSync
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** The alarm that's set, and whether it rings right on time or whenever the phone next wakes up nearby. */
 data class ScheduledAlarm(val at: LocalDateTime, val exact: Boolean)
@@ -41,12 +43,19 @@ class ReminderAlarms(
   /** Whether alarms can ring right on time. Before Android 12 they always can. */
   fun canRingOnTime(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
 
-  override suspend fun rearm() {
+  /**
+   * Sets the one alarm for what's next, or clears it. One at a time: two that overlapped could each read what's next,
+   * then set and clear in the wrong order, so the one that read an older answer had the last word.
+   */
+  override suspend fun rearm() = settingOne.withLock { rearmNow() }
+
+  private suspend fun rearmNow() {
     val next = nextReminder()
+    // The PendingIntent itself is never cancelled: it's the one every rearm sets, and a cancelled one set as an alarm
+    // never rings.
     val intent = fireIntent(context)!!
     if (next == null) {
       alarms.cancel(intent)
-      intent.cancel()
       scheduled = null
       return
     }
@@ -70,6 +79,9 @@ class ReminderAlarms(
   }
 
   companion object {
+    /** There's one alarm on the phone, so every rearm, from any instance, takes its turn. */
+    private val settingOne = Mutex()
+
     /** The one alarm's intent. Setting it again replaces the one before. */
     fun fireIntent(context: Context, flags: Int = PendingIntent.FLAG_UPDATE_CURRENT): PendingIntent? =
       PendingIntent.getBroadcast(
