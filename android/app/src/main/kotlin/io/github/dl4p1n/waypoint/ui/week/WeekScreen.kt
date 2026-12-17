@@ -6,6 +6,10 @@ import io.github.dl4p1n.waypoint.ui.common.PageSwap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -75,6 +79,8 @@ import io.github.dl4p1n.waypoint.week.WeekBlockKind
 import io.github.dl4p1n.waypoint.week.WeekLayout
 import io.github.dl4p1n.waypoint.week.WeekSources
 import io.github.dl4p1n.waypoint.week.WeekView
+import io.github.dl4p1n.waypoint.week.TapArea
+import io.github.dl4p1n.waypoint.week.WeekTouch
 import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
@@ -122,6 +128,9 @@ object WeekTags {
   fun filter(filter: TodoFilter?) = "week-filter-${filter?.id ?: "all"}"
 
   fun block(title: String) = "week-block-$title"
+
+  /** Where a block is drawn, inside its touch area, which can be taller. */
+  fun drawn(title: String) = "week-drawn-$title"
 
   fun strip(title: String) = "week-strip-$title"
 
@@ -391,12 +400,14 @@ private fun Grid(view: WeekView, now: LocalDateTime, actions: WeekActions) {
         val roomMinutes = (CHIP_ROOM / HOUR_HEIGHT * 60).toInt()
         val slotMinutes = (CHIP_HEIGHT / HOUR_HEIGHT * 60).toInt() + 1
         val chips = fitted.more.map { WeekLayout.placeChip(it, fitted.blocks, roomMinutes, slotMinutes) }
-        fitted.blocks.forEach { block ->
+        // Each block and chip takes taps over at least 48dp, past its drawn edges, without changing how it's drawn.
+        val taps = WeekTouch.day(fitted.blocks, chips, plan.firstHour, hours, HOUR_HEIGHT.value, width.value, CHIP_WIDTH.value, CHIP_HEIGHT.value)
+        fitted.blocks.forEachIndexed { index, block ->
           val reserve = if (chips.any { it.below && it.anchor == block }) CHIP_HEIGHT else 0.dp
           val trim = if (chips.any { block in it.trimmed }) CHIP_WIDTH else 0.dp
-          Block(block, plan.firstHour, width, today, actions, trimRight = trim, reserveBottom = reserve)
+          Block(block, taps.blocks[index], plan.firstHour, width, today, actions, trimRight = trim, reserveBottom = reserve)
         }
-        chips.forEach { placement -> More(placement, plan.firstHour, width, actions) }
+        chips.forEachIndexed { index, placement -> More(placement, taps.chips[index], plan.firstHour, width, actions) }
         if (day.date == today.toKotlinLocalDate()) {
           val minutes = now.hour * 60 + now.minute - plan.firstHour * 60
           if (minutes in 0..hours * 60) Box(Modifier.offset(y = HOUR_HEIGHT * (minutes / 60f)).fillMaxWidth().height(2.dp).background(colors.accent))
@@ -429,7 +440,7 @@ private fun Free(gap: FreeGap, firstHour: Int, width: Dp, labelAt: Int?) {
 }
 
 @Composable
-private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDate, actions: WeekActions, trimRight: Dp = 0.dp, reserveBottom: Dp = 0.dp) {
+private fun Block(block: PlacedBlock, touch: TapArea, firstHour: Int, width: Dp, today: LocalDate, actions: WeekActions, trimRight: Dp = 0.dp, reserveBottom: Dp = 0.dp) {
   val colors = WaypointTheme.colors
   val entry = block.entry
   val top = HOUR_HEIGHT * ((block.from - firstHour * 60) / 60f)
@@ -445,26 +456,33 @@ private fun Block(block: PlacedBlock, firstHour: Int, width: Dp, today: LocalDat
     }
   val textColor = if (done) colors.finished else colors.text
   val strike = if (done) TextDecoration.LineThrough else null
-  Box(Modifier.offset(x = columnWidth * block.column, y = top).width(columnWidth - trimRight).height(height)) {
+  // The block takes taps over its touch area, at least 48dp tall where there's room, but is drawn at its real time and
+  // length, and only the drawn part lights up when pressed.
+  val press = remember { MutableInteractionSource() }
+  Box(Modifier.offset(x = columnWidth * block.column, y = touch.top.dp).width(columnWidth - trimRight).height(touch.height.dp)) {
     WithMenu(entry.item?.toItem(), entry.occurrence, entry.entryId, actions) { open ->
-      val tap =
-        Modifier.clickable(role = Role.Button, onClick = open)
+      Box(
+        Modifier.fillMaxSize()
+          .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = open)
           .semantics(mergeDescendants = true) { contentDescription = WeekSources.describe(entry) }
           .testTag(WeekTags.block(entry.title))
-      if (entry.kind == WeekBlockKind.Marker) {
-        Column(tap.fillMaxWidth()) {
-          Box(Modifier.fillMaxWidth().height(2.dp).background(mark))
-          Text("${WeekLayout.clock(entry.start)} ${entry.title}", style = small(), color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textDecoration = strike)
-        }
-      } else {
-        Row(tap.fillMaxSize().padding(0.5.dp).background(colors.surfaceHover)) {
-          Box(Modifier.width(3.dp).fillMaxHeight().background(mark))
-          Column(Modifier.padding(start = 2.dp, end = 2.dp, top = 1.dp, bottom = maxOf(1.dp, reserveBottom))) {
-            val room = height - reserveBottom
-            BlockTitle(entry.title, small().copy(fontWeight = FontWeight.SemiBold), textColor, done, if (room >= 40.dp) 3 else 1)
-            if (room >= 28.dp && columnWidth - trimRight >= 44.dp) {
-              val detail = listOfNotNull(WeekLayout.clock(entry.start), entry.detail).joinToString("  ·  ")
-              Text(detail, style = small(), color = colors.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      ) {
+        val drawn = Modifier.offset(y = top - touch.top.dp).fillMaxWidth().height(height).indication(press, LocalIndication.current).testTag(WeekTags.drawn(entry.title))
+        if (entry.kind == WeekBlockKind.Marker) {
+          Column(drawn) {
+            Box(Modifier.fillMaxWidth().height(2.dp).background(mark))
+            Text("${WeekLayout.clock(entry.start)} ${entry.title}", style = small(), color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textDecoration = strike)
+          }
+        } else {
+          Row(drawn.padding(0.5.dp).background(colors.surfaceHover)) {
+            Box(Modifier.width(3.dp).fillMaxHeight().background(mark))
+            Column(Modifier.padding(start = 2.dp, end = 2.dp, top = 1.dp, bottom = maxOf(1.dp, reserveBottom))) {
+              val room = height - reserveBottom
+              BlockTitle(entry.title, small().copy(fontWeight = FontWeight.SemiBold), textColor, done, if (room >= 40.dp) 3 else 1)
+              if (room >= 28.dp && columnWidth - trimRight >= 44.dp) {
+                val detail = listOfNotNull(WeekLayout.clock(entry.start), entry.detail).joinToString("  ·  ")
+                Text(detail, style = small(), color = colors.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+              }
             }
           }
         }
@@ -497,25 +515,34 @@ private fun BlockTitle(text: String, style: TextStyle, color: Color, strike: Boo
  * and each opens its own menu, as its block would.
  */
 @Composable
-private fun More(placement: ChipPlacement, firstHour: Int, width: Dp, actions: WeekActions) {
+private fun More(placement: ChipPlacement, touch: TapArea, firstHour: Int, width: Dp, actions: WeekActions) {
   val chip = placement.chip
   val colors = WaypointTheme.colors
   var open by remember { mutableStateOf(false) }
   val below = placement.anchor?.takeIf { placement.below }
   val top = if (below != null) HOUR_HEIGHT * ((below.to - firstHour * 60) / 60f) - CHIP_HEIGHT - 1.dp else HOUR_HEIGHT * ((chip.from - firstHour * 60) / 60f)
+  val left = width - CHIP_WIDTH - (if (below != null) 1.dp else 0.dp)
   val shape = RoundedCornerShape(8.dp)
-  Box(Modifier.offset(x = width - CHIP_WIDTH - (if (below != null) 1.dp else 0.dp), y = top)) {
+  val press = remember { MutableInteractionSource() }
+  // The chip takes taps over its touch area, at least 48dp each way where there's room; only the chip lights up.
+  Box(Modifier.offset(x = touch.left.dp, y = touch.top.dp)) {
     Box(
-      Modifier.width(CHIP_WIDTH)
-        .clip(shape)
-        .background(colors.background)
-        .border(1.dp, colors.secondaryText, shape)
-        .clickable(role = Role.Button) { open = true }
+      Modifier.requiredSize(touch.width.dp, touch.height.dp)
+        .clickable(interactionSource = press, indication = null, role = Role.Button) { open = true }
         .semantics(mergeDescendants = true) { contentDescription = WeekLayout.moreDescription(chip) }
-        .testTag(WeekTags.more(chip.date)),
-      contentAlignment = Alignment.Center,
+        .testTag(WeekTags.more(chip.date))
     ) {
-      Text(chip.label, style = small(), fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1, modifier = Modifier.padding(vertical = 2.dp))
+      Box(
+        Modifier.offset(x = left - touch.left.dp, y = top - touch.top.dp)
+          .width(CHIP_WIDTH)
+          .clip(shape)
+          .background(colors.background)
+          .border(1.dp, colors.secondaryText, shape)
+          .indication(press, LocalIndication.current),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(chip.label, style = small(), fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1, modifier = Modifier.padding(vertical = 2.dp))
+      }
     }
     WaypointMenu(expanded = open, onDismissRequest = { open = false }) {
       chip.entries.forEach { entry ->
