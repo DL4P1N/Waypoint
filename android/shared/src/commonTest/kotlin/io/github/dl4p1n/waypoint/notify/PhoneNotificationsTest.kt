@@ -53,7 +53,9 @@ class PhoneNotificationsTest {
     assertEquals(TodoNotifications.REPEATS_AHEAD, list.size)
     assertEquals(LocalDateTime(2026, 12, 7, 12, 10), list.first().at)
     assertEquals(LocalDateTime(2026, 12, 7, 14, 40), list.last().at)
-    assertEquals(listOf("todo:20", "todo:20:1"), list.take(2).map { it.id })
+    // Numbered by rhythm steps from 11:40, so 12:10 is the first return and keeps that id on every refill.
+    assertEquals(listOf("todo:20:1", "todo:20:2"), list.take(2).map { it.id })
+    assertEquals(listOf("todo:20:1", "todo:20:2"), TodoNotifications.plan(listOf(ReminderEntity(id = 20, itemId = 3, remindAt = "2026-12-07T11:40:00")), mapOf(3L to laundry), now.plusMinutes(5)).take(2).map { it.id })
     assertEquals(PhoneActions.TODO_FINISHES, list.first().category)
     assertEquals(30, TodoNotifications.notNowMinutes(laundry))
     // Its follow-up keeps Not now: coming back is what it's for.

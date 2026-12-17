@@ -79,6 +79,9 @@ data class RefillReport(
  * 3. Sets the whole list again, under the same lasting ids, and takes away what's no longer on it.
  * 4. Takes To do's reminders out of the phone's list once their item is done or deleted (here, on another device, or
  *    with Done on the card), every return of one that kept reminding included, as Android cancels its card.
+ * 5. Keeps one card per reminder that keeps reminding: when a later return is in the phone's list, the older ones go.
+ *    The returns are separate requests set ahead, so the phone itself never replaces one with the next; this runs
+ *    whenever the app opens or comes back, on the background refresh, when a notification is shown or answered.
  *
  * Nothing is set until notifications are allowed. Bedtime stays gentle: notifications only, nothing is locked, and
  * every stage has Skip tonight. [answer] runs a notification's button.
@@ -176,10 +179,15 @@ class NotificationRefill(
       clearClosed(center.delivered(), TodoNotifications.openReminders(rows, items))
     }
 
-  /** The [delivered] To do notifications whose reminder isn't [open] any more leave the phone's list. */
+  /**
+   * The [delivered] To do notifications whose reminder isn't [open] any more leave the phone's list, and of one that
+   * keeps reminding and is still open only the latest return stays ([TodoNotifications.superseded]).
+   */
   private suspend fun clearClosed(delivered: List<String>, open: Set<Long>) {
     val closed = delivered.filter { id -> TodoNotifications.reminderOf(id)?.let { it !in open } == true }.distinct()
-    if (closed.isNotEmpty()) center.removeDelivered(closed)
+    val older = TodoNotifications.superseded(delivered.filter { it !in closed })
+    val gone = closed + older
+    if (gone.isNotEmpty()) center.removeDelivered(gone)
   }
 
   /**
@@ -189,6 +197,11 @@ class NotificationRefill(
   suspend fun shown(id: String) =
     lock.withLock {
       settle(id, evening.now())
+      // A return of a reminder that keeps reminding went out: the older cards of it leave the phone's list.
+      if (TodoNotifications.reminderOf(id) != null && center.access() == NotificationAccess.Allowed) {
+        val older = TodoNotifications.superseded(center.delivered() + id).filter { it != id }
+        if (older.isNotEmpty()) center.removeDelivered(older)
+      }
       if (LeavePhoneNotifications.isLeaveNow(id)) center.removeDelivered(listOf(LeavePhoneNotifications.headsUpFor(id)))
     }
 
@@ -203,7 +216,13 @@ class NotificationRefill(
     val reply =
       when (action) {
         PhoneActions.TODO_DONE -> item?.let { reminders.done(it) }
-        PhoneActions.TODO_NOT_NOW -> item?.let { reminders.notNow(it, extras[PhoneActions.REMINDER]?.toLongOrNull()) }
+        PhoneActions.TODO_NOT_NOW ->
+          item?.let { reminders.notNow(it, extras[PhoneActions.REMINDER]?.toLongOrNull()) }?.also {
+            // Not now answers the reminder: its cards go, and the one it moved comes back as a fresh one at its new time.
+            val reminder = extras[PhoneActions.REMINDER]?.toLongOrNull() ?: TodoNotifications.reminderOf(id)
+            val cards = center.delivered().filter { card -> TodoNotifications.reminderOf(card) == reminder }
+            if (reminder != null && cards.isNotEmpty() && center.access() == NotificationAccess.Allowed) center.removeDelivered(cards)
+          }
         PhoneActions.BEDTIME_DONE -> extras[PhoneActions.STEP]?.let { evening.markStep(it, true, morning).text }
         PhoneActions.BEDTIME_NOT_NOW -> evening.snooze().text
         PhoneActions.BEDTIME_SKIP -> evening.skip(morning).text
