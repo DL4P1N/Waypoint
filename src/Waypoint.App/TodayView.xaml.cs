@@ -626,7 +626,7 @@ public partial class TodayView : UserControl
         var shown = weekItems.Select(Timed).OfType<WeekEntry>().Concat(shownCalendar.Select(WeekLayout.CalendarEntry).OfType<WeekEntry>()).Concat(shownClasses).Concat(shownShifts).ToList();
         var busy = everything.Where(item => InWeek(item) && !FromCalendarWeek(item)).Select(Timed).OfType<WeekEntry>()
             .Concat(calendarWeek.Select(WeekLayout.CalendarEntry).OfType<WeekEntry>()).Concat(classes).Concat(shifts);
-        var plan = WeekLayout.Build(start, shown, weekItems.Where(WeekLayout.IsAllDay).Concat(shownCalendar.Where(item => item.DueAt is null)), busy, now);
+        var plan = WeekLayout.Build(start, shown, weekItems.Where(WeekLayout.IsAllDay).Concat(shownCalendar.Where(item => item.DueAt is null)), busy, now, new WeekOptions(MinimumBlockLength: WeekView.ShortestBlock));
 
         var undated = items.Count(item => item.ParentRef is null && ItemGroups.IsToDo(item) && item.DueDate is null);
         var signature = string.Join('\n', shown.Select(entry => $"{entry.Kind}\t{entry.Date}\t{entry.Start}\t{entry.End}\t{entry.Title}")

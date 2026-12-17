@@ -332,6 +332,21 @@ object WeekLayout {
   fun moreDescription(chip: MoreChip): String =
     "${chip.entries.size} more at ${clock(LocalTime(chip.from / 60 % 24, chip.from % 60))}: ${chip.entries.joinToString(", ") { it.title }}"
 
+  /**
+   * Where a free gap's label goes, in minutes from midnight: the earliest time in [gap] with [labelMinutes] clear of every
+   * [drawn] block (from, to) after it, still inside the gap. A marker takes no free time, so it can sit inside a gap, and
+   * the label moves below it rather than being written over it. Null when no spot is long enough, so the gap shows only
+   * its shade. The PC's WeekLayout.FreeLabelAt.
+   */
+  fun freeLabelAt(gap: FreeGap, drawn: List<Pair<Int, Int>>, labelMinutes: Int): Int? {
+    var at = gap.from
+    for ((from, to) in drawn.filter { it.second > gap.from && it.first < gap.to }.sortedBy { it.first }) {
+      if (from >= at + labelMinutes) break
+      if (to > at) at = to
+    }
+    return if (at + labelMinutes <= gap.to) at else null
+  }
+
   /** The gaps between busy stretches inside the window, leaving out any shorter than [minimum]. */
   fun freeGaps(date: LocalDate, busy: List<Pair<Int, Int>>, windowStart: Int, windowEnd: Int, minimum: Int): List<FreeGap> {
     val gaps = mutableListOf<FreeGap>()

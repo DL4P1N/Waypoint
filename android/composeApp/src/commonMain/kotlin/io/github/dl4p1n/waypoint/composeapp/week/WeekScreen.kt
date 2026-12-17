@@ -120,6 +120,9 @@ object WeekPicks {
 private val HOUR_HEIGHT = 48.dp
 private val TIME_COLUMN = 40.dp
 
+// A free label's line of small text with its padding, 16dp, as time in the grid, rounded up.
+private const val FREE_LABEL_MINUTES = 20
+
 /** The narrowest a block gets beside another: narrower and its title can't be read, so the rest go in a "+N" chip. */
 private val MIN_BLOCK_WIDTH = 48.dp
 private val CHIP_WIDTH = 22.dp
@@ -482,7 +485,9 @@ private fun Grid(view: WeekView, now: LocalDateTime, onPick: (Pick) -> Unit, onM
       BoxWithConstraints(Modifier.weight(1f).height(HOUR_HEIGHT * hours)) {
         val width = maxWidth
         for (hour in 0 until hours) Box(Modifier.offset(y = HOUR_HEIGHT * hour).fillMaxWidth().height(1.dp).background(colors.rule))
-        day.free.forEach { gap -> Free(gap, plan.firstHour, width) }
+        // A free label goes below a mark that sits just inside its gap, and is left out where no spot has room.
+        val drawn = day.blocks.map { it.from to it.to }
+        day.free.forEach { gap -> Free(gap, plan.firstHour, width, WeekLayout.freeLabelAt(gap, drawn, FREE_LABEL_MINUTES)) }
         val fitted = WeekLayout.fit(day.date, day.blocks, maxColumns = (width / MIN_BLOCK_WIDTH).toInt().coerceIn(1, 3))
         // A "+N" chip sits in a strip at the bottom of the block it belongs to, or in a slot at the right of a short one,
         // so it never covers a block's edge and a block keeps its full width wherever it can.
@@ -504,9 +509,9 @@ private fun Grid(view: WeekView, now: LocalDateTime, onPick: (Pick) -> Unit, onM
   }
 }
 
-/** Free time, lightly shaded, with its length when there's room. */
+/** Free time, lightly shaded, with its length at [labelAt] when the gap has room for it clear of the blocks. */
 @Composable
-private fun Free(gap: FreeGap, firstHour: Int, width: Dp) {
+private fun Free(gap: FreeGap, firstHour: Int, width: Dp, labelAt: Int?) {
   val colors = WaypointTheme.colors
   val top = HOUR_HEIGHT * ((gap.from - firstHour * 60) / 60f)
   val height = HOUR_HEIGHT * (gap.minutes / 60f)
@@ -518,7 +523,9 @@ private fun Free(gap: FreeGap, firstHour: Int, width: Dp) {
       .background(colors.text.copy(alpha = 0.06f))
       .semantics { contentDescription = WeekLayout.freeDescription(gap) }
   ) {
-    if (height >= 16.dp) Words(WeekLayout.length(gap.minutes), small(), Modifier.padding(2.dp), color = colors.secondaryText, maxLines = 1)
+    if (labelAt != null) {
+      Words(WeekLayout.length(gap.minutes), small(), Modifier.offset(y = HOUR_HEIGHT * ((labelAt - gap.from) / 60f)).padding(2.dp), color = colors.secondaryText, maxLines = 1)
+    }
   }
 }
 
