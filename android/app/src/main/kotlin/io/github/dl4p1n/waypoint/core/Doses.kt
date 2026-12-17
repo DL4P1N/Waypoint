@@ -143,6 +143,23 @@ object Doses {
   /** Only a repeating item can be marked, and only a top one, as on the PC. */
   fun canMark(item: Item): Boolean = !item.done && item.recurrence != null && item.parentItemId == null
 
+  /** How long after a dose's time a Took it with no day of its own can still be for that dose, once midnight has passed. */
+  const val LATE_HOURS = 6L
+
+  /**
+   * Yesterday, when a Took it with no day of its own (from To do) is likely for last night's dose: the dose is on
+   * today with today's time still ahead, and yesterday's time went by within the last [LATE_HOURS]. Midnight moves an
+   * untaken dose on to today, so without this, Took it at 12:40 AM would use up tonight's and its reminder would never
+   * come. The caller still checks that yesterday's went past untaken. Null otherwise.
+   */
+  fun lateDay(item: Item, now: LocalDateTime): LocalDate? {
+    val time = item.dueTime ?: return null
+    val today = now.toLocalDate()
+    if (item.dueDate != today || !today.atTime(time).isAfter(now)) return null
+    val missed = today.minusDays(1).atTime(time)
+    return if (missed.isBefore(now) && missed.plusHours(LATE_HOURS).isAfter(now)) today.minusDays(1) else null
+  }
+
   /** The oldest taken time still kept at [now]. */
   fun keptSince(now: LocalDateTime): LocalDateTime = now.minusDays(KEEP_DAYS.toLong())
 }

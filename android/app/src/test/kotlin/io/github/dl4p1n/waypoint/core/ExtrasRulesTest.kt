@@ -57,6 +57,22 @@ class DosesTest {
   }
 
   @Test
+  fun took_it_just_after_midnight_is_for_last_nights_dose() {
+    val tonight = dose.copy(dueTime = LocalTime.of(22, 0))
+    // Midnight moved last night's untaken one on to tonight's; at 12:40 AM it's last night's being taken.
+    assertEquals(today.minusDays(1), Doses.lateDay(tonight, today.atTime(0, 40)))
+    assertEquals(today.minusDays(1), Doses.lateDay(tonight, today.atTime(3, 59)))
+    // Too long after last night's time, or today's time has come: it's today's.
+    assertNull(Doses.lateDay(tonight, today.atTime(4, 0)))
+    assertNull(Doses.lateDay(tonight, today.atTime(22, 30)))
+    // A morning dose at 12:40 AM: yesterday's went past long ago.
+    assertNull(Doses.lateDay(dose, today.atTime(0, 40)))
+    // Not on today, or with no time to go by.
+    assertNull(Doses.lateDay(tonight.copy(dueDate = today.plusDays(1)), today.atTime(0, 40)))
+    assertNull(Doses.lateDay(tonight.copy(dueTime = null), today.atTime(0, 40)))
+  }
+
+  @Test
   fun a_doses_card_offers_took_it_not_now_once_and_skip() {
     val first = CardRules.plan(dose, null, followUp = false, dueOn = today, today = today, lastSpotSaved = null, now = now)
     assertEquals(listOf(CardButton.TookIt, CardButton.NotNow, CardButton.Skip), first.buttons)
