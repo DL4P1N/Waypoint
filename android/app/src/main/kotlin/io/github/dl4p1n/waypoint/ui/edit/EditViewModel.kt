@@ -28,6 +28,8 @@ data class EditUiState(
   val problem: String? = null,
   /** Set once saved or deleted, so the screen can close. */
   val closed: Boolean = false,
+  /** Set while Add or Save is being written, so a second tap doesn't make the item twice. */
+  val saving: Boolean = false,
 ) {
   val isNew: Boolean get() = original == null
 
@@ -89,6 +91,7 @@ class EditViewModel(private val repository: TodoRepository, private val bus: Mes
 
   fun save() {
     val current = mutableState.value
+    if (current.saving || current.closed) return
     val draft = current.draft
     val original = current.original
     val now = repository.now()
@@ -102,6 +105,8 @@ class EditViewModel(private val repository: TodoRepository, private val bus: Mes
       return
     }
 
+    // It stays set once saved: the screen is closing.
+    mutableState.update { it.copy(saving = true) }
     viewModelScope.launch {
       if (original == null) {
         val added = repository.add(ItemForm.toItem(draft, Item(0, draft.kind, ""), now.toLocalDate()))
