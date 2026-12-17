@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
+import io.github.dl4p1n.waypoint.look.CalmMotion
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -61,14 +63,18 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: M
       .heightIn(min = 44.dp)
       .focusOutline()
       .selectable(selected, interaction, indication = null, role = Role.RadioButton, onClick = onClick)
+      // The fill fades in quickly under a finger and out more slowly, and a pick fades its fill and frame in.
       .background(
-        when {
-          selected -> colors.surface
-          pressed -> colors.surfaceHover
-          else -> Color.Transparent
-        }
+        calmColor(
+          when {
+            selected -> colors.surface
+            pressed -> colors.surfaceHover
+            else -> colors.surfaceHover.copy(alpha = 0f)
+          },
+          if (pressed) CalmMotion.PRESS_IN_MS else CalmMotion.PRESS_OUT_MS,
+        )
       )
-      .border(1.dp, if (selected) colors.accent else colors.rule)
+      .border(1.dp, calmColor(if (selected) colors.accent else colors.rule))
       .padding(horizontal = 12.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -103,14 +109,14 @@ fun <T> Segmented(options: List<T>, selected: T?, onSelect: (T) -> Unit, label: 
           .heightIn(min = 44.dp)
           .focusOutline()
           .selectable(picked, role = Role.RadioButton, onClick = { onSelect(option) })
-          .background(if (picked) colors.accent else Color.Transparent)
+          .background(calmColor(if (picked) colors.accent else colors.accent.copy(alpha = 0f)))
           .padding(horizontal = 8.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
       ) {
         Words(
           label(option),
           WaypointTheme.type.labelLarge.copy(fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal),
-          color = if (picked) colors.onAccent else colors.text,
+          color = calmColor(if (picked) colors.onAccent else colors.text),
           align = TextAlign.Center,
           maxLines = 1,
         )
@@ -150,13 +156,16 @@ fun <T> RadioList(
 @Composable
 fun RadioMark(selected: Boolean, modifier: Modifier = Modifier, size: Dp = 20.dp) {
   val colors = WaypointTheme.colors
+  // The frame turns white and the square fades in as it's picked.
+  val frame = calmColor(if (selected) colors.text else colors.boxFrame)
+  val picked by animateFloatAsState(if (selected) 1f else 0f, Motion.calm(Motion.SHORT), label = "radio")
   Canvas(modifier.size(size).clearAndSetSemantics {}) {
     val line = 1.5.dp.toPx()
     val half = line / 2
-    drawRect(if (selected) colors.text else colors.boxFrame, topLeft = Offset(half, half), size = Size(this.size.width - line, this.size.height - line), style = Stroke(line))
-    if (selected) {
+    drawRect(frame, topLeft = Offset(half, half), size = Size(this.size.width - line, this.size.height - line), style = Stroke(line))
+    if (picked > 0f) {
       val inset = this.size.width * 0.28f
-      drawRect(colors.text, topLeft = Offset(inset, inset), size = Size(this.size.width - inset * 2, this.size.height - inset * 2))
+      drawRect(colors.text.copy(alpha = colors.text.alpha * picked), topLeft = Offset(inset, inset), size = Size(this.size.width - inset * 2, this.size.height - inset * 2))
     }
   }
 }
@@ -175,10 +184,10 @@ fun Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Mo
   Box(Modifier.heightIn(min = 44.dp).then(toggle).then(modifier), contentAlignment = Alignment.Center) {
     Box(
       Modifier.size(48.dp, 28.dp)
-        .background(if (checked) (if (enabled) colors.accent else colors.quiet) else Color.Transparent)
-        .border(1.dp, if (checked) Color.Transparent else colors.inputBorder)
+        .background(calmColor(if (checked) (if (enabled) colors.accent else colors.quiet) else colors.accent.copy(alpha = 0f)))
+        .border(1.dp, calmColor(if (checked) colors.inputBorder.copy(alpha = 0f) else colors.inputBorder))
     ) {
-      Box(Modifier.offset(x = knob, y = 4.dp).size(20.dp).background(if (checked) colors.onAccent else if (enabled) colors.secondaryText else colors.rule))
+      Box(Modifier.offset(x = knob, y = 4.dp).size(20.dp).background(calmColor(if (checked) colors.onAccent else if (enabled) colors.secondaryText else colors.rule)))
     }
   }
 }

@@ -1,7 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -83,6 +83,8 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
 import io.github.dl4p1n.waypoint.composeapp.week.WeekScreen
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
+import io.github.dl4p1n.waypoint.composeapp.ui.arrive
+import io.github.dl4p1n.waypoint.composeapp.ui.pageSlidePx
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTopBar
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
@@ -104,7 +106,7 @@ import io.github.dl4p1n.waypoint.week.WeekModel
 /**
  * The iPhone app, in the approved B layout: the page showing, the bottom bar (Home, To do, Week, Budget, More) under
  * it, and More's sheet over the page, above the bar. Home, To do, Week and Budget are one pager, swiped between with
- * the bar's underline following; More's pages crossfade in. The bar's highlighted icon lifts with its label for a
+ * the bar's underline following; More's pages fade up and slide a little in from the right. The bar's highlighted icon lifts with its label for a
  * moment; the sheet slides up over a fading scrim. An open list or note fills the screen with its own ← and the
  * bar steps aside for it, and for the keyboard. The home indicator's room stays under the bar (or under the page when
  * the bar is away), and the keyboard's room under whatever is at the bottom.
@@ -280,9 +282,11 @@ fun WaypointApp(
             commitments = commitments,
           )
         }
-        // Home, To do, Week and Budget are one pager, swiped between; a page from More crossfades in over it.
+        // Home, To do, Week and Budget are one pager, swiped between; a page from More fades up over it, sliding a
+        // little in from the right, and going back to the pager fades it away.
         CompositionLocalProvider(LocalOverlayCount provides overlays) {
-          Crossfade(targetState = page.takeIf { it !in TabPages }, modifier = Modifier.fillMaxSize(), animationSpec = Motion.calm(Motion.MEDIUM), label = "page") { shown ->
+          val slide = pageSlidePx()
+          AnimatedContent(targetState = page.takeIf { it !in TabPages }, modifier = Modifier.fillMaxSize(), transitionSpec = { arrive(slide) }, label = "page") { shown ->
             if (shown == null) {
               TabPager(pager, swipeable = !moreOpen && barShown && overlays.open == 0, content = pageContent)
             } else {

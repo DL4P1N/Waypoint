@@ -143,12 +143,16 @@ The same rules hold on the PC and both phones.
   folds up over 180 ms before the rows under it close the gap. A big change, such as a new filter, just redraws.
 - **Cards, bars and sections:** they fade and lift a few pixels in as they appear. A section's chevron turns as it
   opens. Windows and menus fade up from 98% size over 180 ms. A red dot fades in.
+- **Changes in place:** a figure, title or status line that changes crossfades, and a tick, a pick or a new look's
+  colours fade over 150 to 200 ms. A dragged row let go of eases into its place.
 - **Reduce motion:** when the system asks for less motion (Windows' "Animation effects" off, Android's "Remove
   animations", iOS's "Reduce Motion"), nothing moves and every change lands at once. On the PC that's
   `SystemParameters.ClientAreaAnimation`, read each time, and `Motion.Off` (or `WAYPOINT_REDUCE_MOTION=1`), which the
   UI tests set. Each movement ends exactly where the page would be without it.
 
-The PC's values and helpers are in `src/Waypoint.App/Motion.cs`.
+The PC's values and helpers are in `src/Waypoint.App/Motion.cs`. The iPhone's are in
+`android/composeApp/.../ui/Motion.kt`, with the numbers in `android/shared/.../look/CalmMotion.kt`; its menus slide up
+from the bottom as an action sheet does.
 
 ## Contrast
 

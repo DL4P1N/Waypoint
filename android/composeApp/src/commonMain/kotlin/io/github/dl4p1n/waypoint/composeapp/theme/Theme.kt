@@ -1,6 +1,10 @@
 package io.github.dl4p1n.waypoint.composeapp.theme
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.Composable
+import io.github.dl4p1n.waypoint.composeapp.ui.CalmPress
+import io.github.dl4p1n.waypoint.composeapp.ui.Motion
+import io.github.dl4p1n.waypoint.composeapp.ui.calmColor
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -159,14 +163,49 @@ private val LocalWaypointType = staticCompositionLocalOf { WaypointType() }
 
 /**
  * The look picked in Settings, Look ([look]'s background and accent), or the black page with gray when there's none.
- * Picking another recolours everything at once.
+ * Picking another fades every colour to the new look's. A press on anything tappable fades a faint fill of the words
+ * colour in and out ([CalmPress]).
  */
 @Composable
 fun WaypointTheme(look: LookChoice? = null, content: @Composable () -> Unit) {
   val background by (look?.background ?: remember { MutableStateFlow(Backgrounds.Default) }).collectAsState()
   val accent by (look?.accent ?: remember { MutableStateFlow(Accent.Default) }).collectAsState()
-  val colors = remember(background, accent) { WaypointColors.of(Look(background, accent)) }
-  CompositionLocalProvider(LocalWaypointColors provides colors, LocalWaypointType provides WaypointType().inFont(selawik()), content = content)
+  val colors = calm(remember(background, accent) { WaypointColors.of(Look(background, accent)) })
+  CompositionLocalProvider(
+    LocalWaypointColors provides colors,
+    LocalWaypointType provides WaypointType().inFont(selawik()),
+    LocalIndication provides CalmPress(colors.text.copy(alpha = PRESS_ALPHA)),
+    content = content,
+  )
+}
+
+/** How strong a press's fill is, of the words colour. */
+private const val PRESS_ALPHA = 0.08f
+
+/** [target], each colour fading from the look before. */
+@Composable
+private fun calm(target: WaypointColors): WaypointColors {
+  @Composable fun fade(color: Color) = calmColor(color, Motion.MEDIUM)
+  return target.copy(
+    background = fade(target.background),
+    surface = fade(target.surface),
+    surfaceHover = fade(target.surfaceHover),
+    rule = fade(target.rule),
+    inputBorder = fade(target.inputBorder),
+    text = fade(target.text),
+    secondaryText = fade(target.secondaryText),
+    accent = fade(target.accent),
+    onAccent = fade(target.onAccent),
+    urgent = fade(target.urgent),
+    soon = fade(target.soon),
+    school = fade(target.school),
+    money = fade(target.money),
+    quiet = fade(target.quiet),
+    finished = fade(target.finished),
+    boxFrame = fade(target.boxFrame),
+    focus = fade(target.focus),
+    scrim = fade(target.scrim),
+  )
 }
 
 /** `WaypointTheme.colors.urgent`, `WaypointTheme.type.bodyLarge`, as on Android. */

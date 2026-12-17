@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp.settings
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,5 +87,5 @@ private fun LeavePlaceRow(settings: LeaveSettings, place: LeavePlace, last: Bool
     },
     last = last,
   )
-  status?.let { text -> Column(Modifier.padding(start = PageMargins.Start, end = PageMargins.End)) { StatusWords(text) } }
+  Appearing(status) { text -> Column(Modifier.padding(start = PageMargins.Start, end = PageMargins.End)) { StatusWords(text) } }
 }

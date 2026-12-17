@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp.settings
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Changing
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -98,20 +100,24 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
   }
 
   GroupHeading("Work hours")
-  removed?.let { bar -> UndoBar(bar.text, "Undo", onAction = { run(bar.undo, bar.show) }, onClose = { removed = null }) }
-  if (weekly.isEmpty()) {
-    Note(Work.NO_WEEKLY, Modifier.padding(start = PageMargins.Start, end = PageMargins.End))
-  } else {
-    Panel(
-      rows =
-        weekly.map { hours ->
-          @Composable {
-            WorkRow(Work.weeklyRow(hours), Work.weeklyRemoveLabel(hours)) {
-              remove({ evening.removeWeekly(hours.day) }, { evening.putWeeklyBack(hours) }) { weeklyStatus = it }
+  Appearing(removed) { bar -> UndoBar(bar.text, "Undo", onAction = { run(bar.undo, bar.show) }, onClose = { removed = null }) }
+  // A row added opens in place and one removed folds away; the last one going crossfades to the note.
+  Changing(weekly.isEmpty()) { empty ->
+    if (empty) {
+      Note(Work.NO_WEEKLY, Modifier.padding(start = PageMargins.Start, end = PageMargins.End))
+    } else {
+      Panel(
+        rows =
+          weekly.map { hours ->
+            @Composable {
+              WorkRow(Work.weeklyRow(hours), Work.weeklyRemoveLabel(hours)) {
+                remove({ evening.removeWeekly(hours.day) }, { evening.putWeeklyBack(hours) }) { weeklyStatus = it }
+              }
             }
-          }
-        }
-    )
+          },
+        keys = weekly.map { it.day },
+      )
+    }
   }
 
   Column(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End)) {
@@ -141,25 +147,29 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
         description = "Save regular hours",
       )
     }
-    weeklyStatus?.let { StatusNote(it) }
+    Appearing(weeklyStatus?.takeIf { it.isNotEmpty() }) { StatusNote(it) }
 
     FieldLabel("One-off shifts and days off")
   }
-  if (dates.isEmpty()) {
-    Note(Work.NO_DATES, Modifier.padding(start = PageMargins.Start, end = PageMargins.End))
-  } else {
-    Panel(
-      rows =
-        dates.groupBy { it.date }.flatMap { (date, sameDay) ->
-          sameDay.map { entry ->
-            @Composable {
-              WorkRow(Work.dateRow(entry), Work.dateRemoveLabel(date)) {
-                remove({ evening.removeDate(date) }, { evening.putDatesBack(sameDay) }) { shiftStatus = it }
+  Changing(dates.isEmpty()) { empty ->
+    if (empty) {
+      Note(Work.NO_DATES, Modifier.padding(start = PageMargins.Start, end = PageMargins.End))
+    } else {
+      val days = dates.groupBy { it.date }
+      Panel(
+        rows =
+          days.flatMap { (date, sameDay) ->
+            sameDay.map { entry ->
+              @Composable {
+                WorkRow(Work.dateRow(entry), Work.dateRemoveLabel(date)) {
+                  remove({ evening.removeDate(date) }, { evening.putDatesBack(sameDay) }) { shiftStatus = it }
+                }
               }
             }
-          }
-        }
-    )
+          },
+        keys = days.values.flatten(),
+      )
+    }
   }
   Column(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End)) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +196,7 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
       )
       OutlinedButton("Day off", onClick = { run({ evening.setDayOff(shiftDate) }, { shiftStatus = it }) })
     }
-    shiftStatus?.let { StatusNote(it) }
+    Appearing(shiftStatus?.takeIf { it.isNotEmpty() }) { StatusNote(it) }
   }
 
   Column(Modifier.padding(top = 14.dp)) {
@@ -209,8 +219,8 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
         description = "Save hourly pay",
       )
     }
-    rateHint?.let { StatusNote(it) }
-    workStatus?.let { StatusNote(it) }
+    Appearing(rateHint?.takeIf { it.isNotEmpty() }) { StatusNote(it) }
+    Appearing(workStatus?.takeIf { it.isNotEmpty() }) { StatusNote(it) }
   }
 }
 

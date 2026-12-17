@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp.find
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Reveal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,7 +71,7 @@ fun FindScreen(model: FindModel, topBar: PageBar, onOpen: (FoundThing) -> Unit, 
         imeAction = ImeAction.Search,
         onAction = { model.first(onOpen) },
       )
-      if (state.text.isNotEmpty()) LinkButton("✕", { model.type("") }, Modifier.padding(start = 4.dp), description = "Clear search")
+      Reveal(state.text.isNotEmpty(), sideways = true) { LinkButton("✕", { model.type("") }, Modifier.padding(start = 4.dp), description = "Clear search") }
     }
     Words(
       state.hint,

@@ -1,5 +1,9 @@
 package io.github.dl4p1n.waypoint.composeapp.week
 
+import io.github.dl4p1n.waypoint.composeapp.ui.calmSize
+import io.github.dl4p1n.waypoint.composeapp.ui.Loaded
+import io.github.dl4p1n.waypoint.composeapp.ui.calmColor
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -269,24 +273,25 @@ fun WeekScreen(model: WeekModel, todo: TodoModel, prefs: KeyValues, topBar: Page
         onThisWeek = model::thisWeek,
         onNext = model::next,
       )
-      val view = state.view
-      if (view != null) {
-        FilterRow(view) { filter ->
-          WeekPicks.save(prefs, filter?.id)
-          model.pickFilter(filter)
+      // The week fades in once it's read.
+      Loaded(state.view != null, Modifier.fillMaxWidth().weight(1f)) {
+        val view = state.view ?: return@Loaded
+        Column(Modifier.fillMaxSize()) {
+          FilterRow(view) { filter ->
+            WeekPicks.save(prefs, filter?.id)
+            model.pickFilter(filter)
+          }
+          Appearing(view.undatedLine) { line -> UndatedLine(line, onOpenTodo) }
+          AnimatedContent(
+            view,
+            Modifier.fillMaxWidth().weight(1f),
+            contentKey = { it.plan.start to it.filter?.id },
+            transitionSpec = { turn(initialState.plan.start, targetState.plan.start) },
+            label = "week",
+          ) { shown ->
+            Days(shown, now, onPick = { menuFor = it }, onMore = { moreFor = it }, onNext = model::next, onPrevious = model::previous)
+          }
         }
-        view.undatedLine?.let { line -> UndatedLine(line, onOpenTodo) }
-        AnimatedContent(
-          view,
-          Modifier.fillMaxWidth().weight(1f),
-          contentKey = { it.plan.start to it.filter?.id },
-          transitionSpec = { turn(initialState.plan.start, targetState.plan.start) },
-          label = "week",
-        ) { shown ->
-          Days(shown, now, onPick = { menuFor = it }, onMore = { moreFor = it }, onNext = model::next, onPrevious = model::previous)
-        }
-      } else {
-        Spacer(Modifier.weight(1f))
       }
       val message =
         ownBar?.let { UndoMessage(it.text, if (it.undo != null) "Undo" else null, second = it.also?.label, id = it.id) }
@@ -326,7 +331,7 @@ private fun <S> AnimatedContentTransitionScope<S>.turn(from: LocalDate, to: Loca
   val forward = to > from
   val slide = Motion.calm<androidx.compose.ui.unit.IntOffset>(Motion.LONG)
   return (slideInHorizontally(slide) { if (forward) it / 4 else -it / 4 } + fadeIn(Motion.calm(Motion.MEDIUM))) togetherWith
-    (slideOutHorizontally(slide) { if (forward) -it / 4 else it / 4 } + fadeOut(Motion.calm(Motion.SHORT)))
+    (slideOutHorizontally(slide) { if (forward) -it / 4 else it / 4 } + fadeOut(Motion.calm(Motion.SHORT))) using calmSize()
 }
 
 /** Previous week, This week (only when another week shows) and Next week, as Android's link buttons. */
@@ -345,7 +350,7 @@ private fun WeekLink(text: String, onClick: () -> Unit, enabled: Boolean = true)
     Modifier.heightIn(min = 44.dp).focusOutline().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
     contentAlignment = Alignment.Center,
   ) {
-    Words(text, WaypointTheme.type.labelLarge, color = if (enabled) WaypointTheme.colors.text else WaypointTheme.colors.quiet, maxLines = 1)
+    Words(text, WaypointTheme.type.labelLarge, color = calmColor(if (enabled) WaypointTheme.colors.text else WaypointTheme.colors.quiet), maxLines = 1)
   }
 }
 

@@ -1,5 +1,9 @@
 package io.github.dl4p1n.waypoint.composeapp.budget
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Changing
+import io.github.dl4p1n.waypoint.composeapp.ui.Reveal
+import io.github.dl4p1n.waypoint.composeapp.ui.Motion
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -210,16 +214,21 @@ private fun BoxScope.EntrySheet(request: EntryRequest?, onClose: () -> Unit) {
   @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
   var shown by remember(request) { mutableStateOf<MenuEntry?>(null) }
   BottomSheet(request, onClose, heading = { asked -> shown?.label ?: asked.heading }) { asked ->
-    val list = shown?.children ?: asked.entries
-    list.forEach { entry ->
-      if (entry.deletes) Rule()
-      MenuOptionLine(MenuOption(if (entry.children.isNotEmpty()) "${entry.label}  ›" else entry.label, {}, danger = entry.deletes)) {
-        if (entry.children.isNotEmpty()) {
-          shown = entry
-        } else {
-          onClose()
-          entry.copy?.let { clipboard.setText(AnnotatedString(it)) }
-          entry.action()
+    // A line's children crossfade in, in its place.
+    Changing(shown) { opened ->
+      Column {
+        val list = opened?.children ?: asked.entries
+        list.forEach { entry ->
+          if (entry.deletes) Rule()
+          MenuOptionLine(MenuOption(if (entry.children.isNotEmpty()) "${entry.label}  ›" else entry.label, {}, danger = entry.deletes)) {
+            if (entry.children.isNotEmpty()) {
+              shown = entry
+            } else {
+              onClose()
+              entry.copy?.let { clipboard.setText(AnnotatedString(it)) }
+              entry.action()
+            }
+          }
         }
       }
     }
@@ -256,14 +265,16 @@ private fun MonthSwitcher(state: BudgetState, model: BudgetModel) {
       Modifier.padding(horizontal = 4.dp).semantics { heading() },
       maxLines = 1,
     )
-    if (state.canGoForward) LinkButton("›", model::nextMonth, description = "Next month")
+    Reveal(state.canGoForward, sideways = true) { LinkButton("›", model::nextMonth, description = "Next month") }
   }
 }
 
 /** A drawn chevron, pointing right at 0 degrees, so it keeps its size in every font. */
 @Composable
 internal fun Chevron(degrees: Float, color: Color, modifier: Modifier = Modifier.size(14.dp)) {
-  Canvas(modifier.rotate(degrees)) {
+  // It turns as its part opens or closes.
+  val turned by animateFloatAsState(degrees, Motion.calm(Motion.ROW), label = "chevron")
+  Canvas(modifier.rotate(turned)) {
     val path =
       Path().apply {
         moveTo(size.width * 0.32f, size.height * 0.12f)

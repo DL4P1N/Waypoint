@@ -82,8 +82,8 @@ fun Field(
         },
       decorationBox = { inner -> FieldFrame(focused, problem != null, hint.takeIf { value.isEmpty() }, prefix, inner) },
     )
-    if (problem != null) {
-      Words(problem, WaypointTheme.type.bodyMedium, Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.secondaryText)
+    Appearing(problem) { shown ->
+      Words(shown, WaypointTheme.type.bodyMedium, Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.secondaryText)
     }
   }
 }
@@ -167,12 +167,15 @@ object MoneyText {
 @Composable
 private fun FieldFrame(focused: Boolean, problem: Boolean, hint: String?, prefix: String?, inner: @Composable () -> Unit) {
   val colors = WaypointTheme.colors
-  val frame =
-    when {
-      problem -> Modifier.border(if (focused) 2.dp else 1.dp, colors.urgent)
-      focused -> Modifier.border(2.dp, colors.focus)
-      else -> Modifier.border(1.dp, colors.inputBorder)
-    }
+  val edge =
+    calmColor(
+      when {
+        problem -> colors.urgent
+        focused -> colors.focus
+        else -> colors.inputBorder
+      }
+    )
+  val frame = Modifier.border(if (focused) 2.dp else 1.dp, edge)
   Row(
     Modifier.fillMaxWidth().heightIn(min = 44.dp).background(colors.surface).then(frame).padding(horizontal = 12.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,11 @@
 package io.github.dl4p1n.waypoint.composeapp.lists
 
+import io.github.dl4p1n.waypoint.composeapp.ui.Loaded
+import io.github.dl4p1n.waypoint.composeapp.ui.calmColor
+import io.github.dl4p1n.waypoint.composeapp.ui.Reveal
+import io.github.dl4p1n.waypoint.composeapp.ui.CenterDialog
+import io.github.dl4p1n.waypoint.composeapp.ui.BottomSheet
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -160,7 +166,7 @@ private fun AllLists(model: ListsModel, topBar: PageBar, onOpen: (Long) -> Unit)
   Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
       topBar("Lists") { SquareButton(Lists.NEW_LIST, { naming = true }) { PlusGlyph() } }
-      if (state.loaded) {
+      Loaded(state.loaded) {
         val own = state.own
         val shown = order.shown(own.map { it.name })
         val all = listOfNotNull(state.shopping) + own
@@ -168,8 +174,8 @@ private fun AllLists(model: ListsModel, topBar: PageBar, onOpen: (Long) -> Unit)
         val rows = shown.mapNotNull { name -> own.firstOrNull { it.name == name } }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
           item(key = "title") { PageTitle("Lists") }
-          item(key = "summary") { SubLine(listsSummary(all)) }
-          item(key = "heading") { GroupHeading("Your lists") }
+          item(key = "summary") { SubLine(listsSummary(all), calmItem()) }
+          item(key = "heading") { Box(calmItem()) { GroupHeading("Your lists") } }
           if (shopping != null) item(key = "list-${shopping.id}") { ListRow(shopping, last = rows.isEmpty(), onOpen = { onOpen(shopping.id) }, modifier = calmItem()) }
           itemsIndexed(rows, key = { _, list -> "list-${list.id}" }) { at, list ->
             ListRow(
@@ -185,58 +191,52 @@ private fun AllLists(model: ListsModel, topBar: PageBar, onOpen: (Long) -> Unit)
       }
     }
 
-    menuFor?.let { name ->
+    Sheet(menuFor, { it }, onClose = { menuFor = null }) { name ->
       val names = state.own.map { it.name }
       val at = names.indexOf(name)
-      Sheet(name, onClose = { menuFor = null }) {
-        MenuLine(Lists.RENAME) {
-          menuFor = null
-          renaming = name
-        }
-        if (at > 0) {
-          MenuLine(Lists.MOVE_UP) {
-            menuFor = null
-            model.moveList(name, -1)
-          }
-        }
-        if (at in 0 until names.lastIndex) {
-          MenuLine(Lists.MOVE_DOWN) {
-            menuFor = null
-            model.moveList(name, 1)
-          }
-        }
-        MenuLine(Lists.DELETE_LIST) {
-          menuFor = null
-          model.deleteList(name)
-        }
-        MenuLine(Lists.CANCEL) { menuFor = null }
+      MenuLine(Lists.RENAME) {
+        menuFor = null
+        renaming = name
       }
+      if (at > 0) {
+        MenuLine(Lists.MOVE_UP) {
+          menuFor = null
+          model.moveList(name, -1)
+        }
+      }
+      if (at in 0 until names.lastIndex) {
+        MenuLine(Lists.MOVE_DOWN) {
+          menuFor = null
+          model.moveList(name, 1)
+        }
+      }
+      MenuLine(Lists.DELETE_LIST) {
+        menuFor = null
+        model.deleteList(name)
+      }
+      MenuLine(Lists.CANCEL) { menuFor = null }
     }
-    if (naming) {
-      NameSheet(
-        heading = Lists.NEW_LIST,
-        initial = "",
-        label = Lists.NEW_LIST_HINT,
-        confirm = Lists.ADD,
-        onSave = { model.createList(it) },
-        onDone = { made ->
-          naming = false
-          scope.launch { onOpen(model.idOf(made.name)) }
-        },
-        onClose = { naming = false },
-      )
-    }
-    renaming?.let { name ->
-      NameSheet(
-        heading = Lists.RENAME,
-        initial = name,
-        label = Lists.LIST_NAME,
-        confirm = Lists.RENAME,
-        onSave = { model.renameList(name, it) },
-        onDone = { renaming = null },
-        onClose = { renaming = null },
-      )
-    }
+    NameSheet(
+      if (naming) "" else null,
+      heading = Lists.NEW_LIST,
+      label = Lists.NEW_LIST_HINT,
+      confirm = Lists.ADD,
+      onSave = { _, typed -> model.createList(typed) },
+      onDone = { made ->
+        naming = false
+        scope.launch { onOpen(model.idOf(made.name)) }
+      },
+      onClose = { naming = false },
+    )
+    NameSheet(
+      renaming,
+      heading = Lists.RENAME,
+      label = Lists.LIST_NAME,
+      confirm = Lists.RENAME,
+      onSave = { name, typed -> model.renameList(name, typed) },
+      onDone = { renaming = null },
+      onClose = { renaming = null },
+    )
   }
 }
 
@@ -255,7 +255,7 @@ private fun ListRow(list: ListOverview, last: Boolean, onOpen: () -> Unit, modif
   PanelRow(
     last = last,
     modifier = modifier,
-    fill = if (dragging) colors.surfaceHover else colors.surface,
+    fill = calmColor(if (dragging) colors.surfaceHover else colors.surface),
     onClick = onOpen,
     onClickLabel = "Open",
     padding = PaddingValues(start = 14.dp, end = if (onMenu != null) 0.dp else 14.dp, top = 10.dp, bottom = 10.dp),
@@ -297,56 +297,50 @@ private fun OpenList(model: ListsModel, listId: Long, onClose: () -> Unit) {
       }
     }
 
-    if (options && list != null) {
-      Sheet(list.name, onClose = { options = false }) {
-        MenuLine(Lists.RENAME) {
-          options = false
-          renaming = true
-        }
-        MenuLine(Lists.DELETE_LIST) {
-          options = false
-          model.deleteList(list.name)
-        }
-        MenuLine(Lists.CANCEL) { options = false }
+    Sheet(list?.takeIf { options }, { it.name }, onClose = { options = false }) { shown ->
+      MenuLine(Lists.RENAME) {
+        options = false
+        renaming = true
       }
+      MenuLine(Lists.DELETE_LIST) {
+        options = false
+        model.deleteList(shown.name)
+      }
+      MenuLine(Lists.CANCEL) { options = false }
     }
-    menuFor?.let { entry ->
-      if (list != null) {
-        val at = list.entries.indexOfFirst { it.id == entry.id }
-        val canUp = !list.isShopping && at > 0 && list.entries[at - 1].done == entry.done
-        val canDown = !list.isShopping && at in 0 until list.entries.lastIndex && list.entries[at + 1].done == entry.done
-        Sheet(entry.text, onClose = { menuFor = null }) {
-          if (canUp) {
-            MenuLine(Lists.MOVE_UP) {
-              menuFor = null
-              model.moveEntry(list, entry, -1)
-            }
-          }
-          if (canDown) {
-            MenuLine(Lists.MOVE_DOWN) {
-              menuFor = null
-              model.moveEntry(list, entry, 1)
-            }
-          }
-          MenuLine(Lists.DELETE) {
-            menuFor = null
-            model.delete(entry)
-          }
-          MenuLine(Lists.CANCEL) { menuFor = null }
+    Sheet(menuFor?.takeIf { list != null }, { it.text }, onClose = { menuFor = null }) { entry ->
+      val entries = list?.entries.orEmpty()
+      val shopping = list?.isShopping ?: true
+      val at = entries.indexOfFirst { it.id == entry.id }
+      val canUp = !shopping && at > 0 && entries[at - 1].done == entry.done
+      val canDown = !shopping && at in 0 until entries.lastIndex && entries[at + 1].done == entry.done
+      if (canUp && list != null) {
+        MenuLine(Lists.MOVE_UP) {
+          menuFor = null
+          model.moveEntry(list, entry, -1)
         }
       }
+      if (canDown && list != null) {
+        MenuLine(Lists.MOVE_DOWN) {
+          menuFor = null
+          model.moveEntry(list, entry, 1)
+        }
+      }
+      MenuLine(Lists.DELETE) {
+        menuFor = null
+        model.delete(entry)
+      }
+      MenuLine(Lists.CANCEL) { menuFor = null }
     }
-    if (renaming && list != null) {
-      NameSheet(
-        heading = Lists.RENAME,
-        initial = list.name,
-        label = Lists.LIST_NAME,
-        confirm = Lists.RENAME,
-        onSave = { model.renameList(list.name, it) },
-        onDone = { renaming = false },
-        onClose = { renaming = false },
-      )
-    }
+    NameSheet(
+      list?.name?.takeIf { renaming },
+      heading = Lists.RENAME,
+      label = Lists.LIST_NAME,
+      confirm = Lists.RENAME,
+      onSave = { name, typed -> model.renameList(name, typed) },
+      onDone = { renaming = false },
+      onClose = { renaming = false },
+    )
   }
 }
 
@@ -354,7 +348,7 @@ private fun OpenList(model: ListsModel, listId: Long, onClose: () -> Unit) {
 @Composable
 private fun ListTopBar(onBack: () -> Unit, canStartOver: Boolean, onStartOver: () -> Unit, onOptions: (() -> Unit)?) {
   BackTopBar("All lists", onBack, description = "Back to all lists") {
-    if (canStartOver) OutlinedButton(Lists.START_OVER, onStartOver, small = true, description = Lists.START_OVER_TIP)
+    Reveal(canStartOver, sideways = true) { OutlinedButton(Lists.START_OVER, onStartOver, small = true, description = Lists.START_OVER_TIP) }
     if (onOptions != null) MoreSquare(Lists.LIST_OPTIONS, onOptions)
   }
 }
@@ -420,7 +414,7 @@ private fun EntryRow(
   PanelRow(
     last = last,
     modifier = modifier.animateContentSize(Motion.calm(Motion.MEDIUM)),
-    fill = if (dragging) colors.surfaceHover else colors.surface,
+    fill = calmColor(if (dragging) colors.surfaceHover else colors.surface),
     padding = PaddingValues(start = 4.dp),
   ) {
     Box(
@@ -442,7 +436,7 @@ private fun EntryRow(
         entry.text,
         WaypointTheme.type.bodyLarge,
         Modifier.weight(1f).focusOutline().clickable(onClickLabel = "Change it", role = Role.Button, onClick = onEdit).padding(start = 8.dp, top = 12.dp, bottom = 12.dp),
-        color = if (entry.done) colors.quiet else colors.text,
+        color = calmColor(if (entry.done) colors.quiet else colors.text),
         strike = entry.done,
       )
     }
@@ -470,19 +464,25 @@ private fun EditBox(text: String, onEdited: (String) -> Unit, modifier: Modifier
 }
 
 /**
- * The PC's name form (New list, Rename): a heading, one box, then Cancel and the action. A name that can't be used
- * says why under the box, and the form stays open to fix it.
+ * The PC's name form (New list, Rename) while [name] isn't null, starting with [name] in the box: a heading, one box,
+ * then Cancel and the action. It fades up over the scrim and back down. A name that can't be used says why under the
+ * box, and the form stays open to fix it.
  */
 @Composable
-private fun NameSheet(
+private fun BoxScope.NameSheet(
+  name: String?,
   heading: String,
-  initial: String,
   label: String,
   confirm: String,
-  onSave: suspend (String) -> ListEdit,
+  onSave: suspend (name: String, typed: String) -> ListEdit,
   onDone: (ListEdit) -> Unit,
   onClose: () -> Unit,
 ) {
+  CenterDialog(name, onClose) { initial -> NameForm(initial, heading, label, confirm, onSave = { onSave(initial, it) }, onDone, onClose) }
+}
+
+@Composable
+private fun NameForm(initial: String, heading: String, label: String, confirm: String, onSave: suspend (String) -> ListEdit, onDone: (ListEdit) -> Unit, onClose: () -> Unit) {
   val colors = WaypointTheme.colors
   var name by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
   var problem by remember { mutableStateOf<String?>(null) }
@@ -495,46 +495,33 @@ private fun NameSheet(
     }
   }
   LaunchedEffect(Unit) { focus.requestFocus() }
-  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.Center) {
-    Column(
-      Modifier.padding(horizontal = 24.dp).fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(20.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Words(heading, WaypointTheme.type.headline, Modifier.semantics { heading() })
-      Words(label, WaypointTheme.type.labelMedium, color = colors.secondaryText)
-      Input(
-        name,
-        {
-          name = it
-          problem = null
-        },
-        Modifier.fillMaxWidth().focusRequester(focus),
-        description = label,
-        problem = problem != null,
-        onAction = { save() },
-      )
-      problem?.let { Words(it, WaypointTheme.type.bodyMedium, color = colors.urgent) }
-      Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-        FlatButton(Lists.CANCEL, onClose)
-        FlatButton(confirm, save, main = true)
-      }
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Words(heading, WaypointTheme.type.headline, Modifier.semantics { heading() })
+    Words(label, WaypointTheme.type.labelMedium, color = colors.secondaryText)
+    Input(
+      name,
+      {
+        name = it
+        problem = null
+      },
+      Modifier.fillMaxWidth().focusRequester(focus),
+      description = label,
+      problem = problem != null,
+      onAction = { save() },
+    )
+    Appearing(problem) { Words(it, WaypointTheme.type.bodyMedium, color = colors.urgent) }
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+      FlatButton(Lists.CANCEL, onClose)
+      FlatButton(confirm, save, main = true)
     }
   }
 }
 
-/** A ⋯ menu: a sheet at the bottom, under the name of what it's for. */
+/** A ⋯ menu for [value] while it isn't null: a sheet sliding up from the bottom, under the name of what it's for. */
 @Composable
-private fun Sheet(title: String, onClose: () -> Unit, lines: @Composable () -> Unit) {
-  val colors = WaypointTheme.colors
-  Box(Modifier.fillMaxSize().background(colors.scrim).scrimCloses(onClose), contentAlignment = Alignment.BottomCenter) {
-    Column(Modifier.fillMaxWidth().background(colors.surface).border(1.dp, colors.rule).swallowTaps().padding(vertical = 8.dp)) {
-      Words(title, WaypointTheme.type.bodyMedium, Modifier.padding(horizontal = PageMargins.Start, vertical = 10.dp).semantics { heading() }, color = colors.secondaryText)
-      lines()
-      Spacer(Modifier.height(8.dp))
-    }
+private fun <T : Any> BoxScope.Sheet(value: T?, title: (T) -> String, onClose: () -> Unit, lines: @Composable (T) -> Unit) {
+  BottomSheet(value, onClose, heading = title) { shown ->
+    lines(shown)
+    Spacer(Modifier.height(8.dp))
   }
 }
-
-/** Keeps a tap on a sheet from reaching the scrim behind it, which closes the sheet. */
-@Composable
-private fun Modifier.swallowTaps(): Modifier = blockTaps()
