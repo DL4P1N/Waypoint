@@ -28,6 +28,14 @@ public partial class WeekView : UserControl
     private const double MinimumDayWidth = 44;
     private const double MinimumTextHeight = 16;
 
+    // A free label: one line of 12 pixel text, with a little room above and below.
+    private const double FreeLabelHeight = 20;
+
+    /// <summary>The shortest a block is drawn, as time, so the layout can put the block after a short one beside it rather than under it.</summary>
+    public static TimeSpan ShortestBlock { get; } = TimeSpan.FromHours(MinimumTextHeight / HourHeight);
+
+    private static TimeSpan FreeLabelLength { get; } = TimeSpan.FromHours(FreeLabelHeight / HourHeight);
+
     private Action<FrameworkElement, PlacementMode, StoredItem>? _openMenu;
     private bool _scrolledOnce;
 
@@ -210,9 +218,10 @@ public partial class WeekView : UserControl
             column.Children.Add(line);
         }
 
+        var drawn = day.Blocks.Select(block => WeekLayout.Drawn(block, ShortestBlock)).ToList();
         foreach (var gap in day.Free)
         {
-            column.Children.Add(FreeBlock(plan, gap));
+            column.Children.Add(FreeBlock(plan, gap, WeekLayout.FreeLabelAt(gap, drawn, FreeLabelLength)));
         }
 
         foreach (var block in day.Blocks)
@@ -238,7 +247,8 @@ public partial class WeekView : UserControl
 
     private static double Top(WeekPlan plan, TimeSpan at) => (at.TotalHours - plan.FirstHour) * HourHeight;
 
-    private static FrameworkElement FreeBlock(WeekPlan plan, FreeGap gap)
+    /// <summary>A free gap's shade, with its label at <paramref name="labelAt"/>, clear of the blocks, or none when nowhere in the gap has room.</summary>
+    private static FrameworkElement FreeBlock(WeekPlan plan, FreeGap gap, TimeSpan? labelAt)
     {
         var top = Top(plan, gap.From);
         var height = Math.Max(0, Top(plan, gap.To) - top);
@@ -252,15 +262,17 @@ public partial class WeekView : UserControl
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(3, top + 1, 2, 0),
             ToolTip = $"Free {WeekLayout.Length(gap.Length)}, {Clock(TimeOnly.FromTimeSpan(gap.From))} to {Clock(EndClock(gap.To))}",
+            ClipToBounds = true,
         };
         cell.Children.Add(shade);
-        if (height >= MinimumTextHeight)
+        if (labelAt is { } at)
         {
             var label = new TextBlock
             {
                 Text = "Free " + WeekLayout.Length(gap.Length),
                 FontSize = 12,
-                Margin = new Thickness(6, 2, 4, 0),
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(6, Top(plan, at) - top + 2, 4, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
             label.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryText");

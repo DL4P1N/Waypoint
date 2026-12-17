@@ -100,6 +100,55 @@ public sealed class WeekLayoutTests
     }
 
     [Fact]
+    public void A_free_label_moves_below_an_exam_that_sits_just_inside_its_gap()
+    {
+        // The class ends at 9:50 and the exam mark is at 10. The exam takes no free time, so the gap runs on from 9:50,
+        // and a label at the top of the gap would be written over the exam's mark ten minutes down.
+        var friday = Monday.AddDays(4);
+        var chem = new WeekEntry(friday, new TimeOnly(9, 0), new TimeOnly(9, 50), "CHEM 110", WeekBlockKind.Class);
+        var exam = new WeekEntry(friday, new TimeOnly(10, 0), null, "Calculus midterm", WeekBlockKind.Marker);
+        var options = new WeekOptions(MinimumBlockLength: TimeSpan.FromMinutes(22));
+        var day = WeekLayout.Build(Monday, [chem, exam], [], [chem, exam], Monday.ToDateTime(TimeOnly.MinValue), options).Days[4];
+        var label = TimeSpan.FromMinutes(28);
+
+        var gap = day.Free.Single(gap => gap.From == At(9, 50));
+        var drawn = day.Blocks.Select(block => WeekLayout.Drawn(block, options.ShortestBlock)).ToList();
+        var at = WeekLayout.FreeLabelAt(gap, drawn, label);
+
+        Assert.Equal(At(10, 30), at);
+        Assert.All(drawn, span => Assert.False(span.From < at + label && at < span.To, $"The label at {at} overlaps a block from {span.From} to {span.To}"));
+    }
+
+    [Fact]
+    public void A_free_label_with_no_room_clear_of_the_blocks_is_left_out()
+    {
+        var gap = new FreeGap(Monday, At(9, 50), At(10, 40));
+        var label = TimeSpan.FromMinutes(28);
+
+        Assert.Null(WeekLayout.FreeLabelAt(gap, [(At(10), At(10, 30))], label));
+        Assert.Null(WeekLayout.FreeLabelAt(new FreeGap(Monday, At(9), At(9, 20)), [], label));
+        Assert.Equal(At(9, 50), WeekLayout.FreeLabelAt(gap, [(At(10, 20), At(10, 30))], TimeSpan.FromMinutes(20)));
+        Assert.Equal(At(9), WeekLayout.FreeLabelAt(new FreeGap(Monday, At(9), At(9, 30)), [], label));
+    }
+
+    [Fact]
+    public void A_block_drawn_taller_than_it_lasts_shares_the_width_with_the_next_one()
+    {
+        // Ten minutes is drawn as tall as 22, so the 10:10 block would start under it; they go side by side instead.
+        var placed = WeekLayout.Place([Block("call", 10, 0, 10, 10), Block("lab", 10, 10, 11, 0)], TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(22));
+
+        var call = placed.Single(block => block.Entry.Title == "call");
+        var lab = placed.Single(block => block.Entry.Title == "lab");
+        Assert.Equal((0, 2), (call.Column, call.Columns));
+        Assert.Equal((1, 2), (lab.Column, lab.Columns));
+        Assert.Equal((At(10), At(10, 10)), (call.From, call.To));
+        Assert.Equal((At(10), At(10, 22)), WeekLayout.Drawn(call, TimeSpan.FromMinutes(22)));
+
+        // With no minimum they don't touch, and each has the whole width.
+        Assert.All(WeekLayout.Place([Block("call", 10, 0, 10, 10), Block("lab", 10, 10, 11, 0)], TimeSpan.FromMinutes(30)), block => Assert.Equal(1, block.Columns));
+    }
+
+    [Fact]
     public void Busy_time_outside_the_window_is_clipped_and_an_empty_day_is_all_free()
     {
         Assert.Equal([(At(10), At(22))], WeekLayout.FreeGaps(Monday, [(At(6), At(10))], At(8), At(22), TimeSpan.FromMinutes(30)).Select(gap => (gap.From, gap.To)));

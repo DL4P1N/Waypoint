@@ -90,6 +90,27 @@ class WeekLayoutTest {
   }
 
   @Test
+  fun aFreeLabelMovesBelowAMarkerJustInsideItsGapAndIsLeftOutWithNoRoom() {
+    // The class ends at 9:50 and the exam mark is at 10. The exam takes no free time, so the gap runs on from 9:50, and a
+    // label at the top of the gap would be written over the exam ten minutes down.
+    val now = LocalDateTime(sunday, LocalTime(0, 0))
+    val friday = sunday.days(5)
+    val entries = listOf(entry(friday, "09:00", "09:50", "CHEM 110", WeekBlockKind.Regular), entry(friday, "10:00", null, "Calculus midterm", WeekBlockKind.Marker))
+    val day = WeekLayout.build(sunday, entries, emptyList(), entries, now).days[5]
+    val gap = day.free.single { it.from == 9 * 60 + 50 }
+    val drawn = day.blocks.map { it.from to it.to }
+    val at = checkNotNull(WeekLayout.freeLabelAt(gap, drawn, 20))
+    assertEquals(10 * 60 + 30, at)
+    assertTrue(drawn.none { (from, to) -> from < at + 20 && at < to })
+
+    // No room clear of the mark, or a gap too short for the label: no label.
+    assertNull(WeekLayout.freeLabelAt(FreeGap(friday, 9 * 60 + 50, 10 * 60 + 40), listOf(10 * 60 to 10 * 60 + 30), 20))
+    assertNull(WeekLayout.freeLabelAt(FreeGap(friday, 9 * 60, 9 * 60 + 15), emptyList(), 20))
+    // A mark far enough down leaves the label at the top.
+    assertEquals(9 * 60 + 50, WeekLayout.freeLabelAt(FreeGap(friday, 9 * 60 + 50, 12 * 60), listOf(10 * 60 + 10 to 10 * 60 + 40), 20))
+  }
+
+  @Test
   fun pastDaysGetNoFreeTimeAndTodayStartsFromNowRoundedUp() {
     val now = LocalDateTime(sunday.days(2), LocalTime(10, 7))
     val plan = WeekLayout.build(sunday, emptyList(), emptyList(), emptyList(), now)

@@ -39,6 +39,8 @@ public sealed record WeekPlan(DateOnly Start, IReadOnlyList<WeekDay> Days, int F
 /// <summary>
 /// Free time only counts inside the waking window, and only stretches of at least MinimumFree.
 /// A marker is drawn as if it took MarkerLength, so two close ones sit side by side instead of on top of each other.
+/// A block is never drawn shorter than MinimumBlockLength, so one that is drawn taller than it lasts shares the width
+/// with the next one instead of covering it.
 /// </summary>
 public sealed record WeekOptions(
     int FirstHour = 8,
@@ -46,7 +48,8 @@ public sealed record WeekOptions(
     TimeSpan? FreeFrom = null,
     TimeSpan? FreeUntil = null,
     TimeSpan? MinimumFree = null,
-    TimeSpan? MarkerLength = null)
+    TimeSpan? MarkerLength = null,
+    TimeSpan? MinimumBlockLength = null)
 {
     public TimeSpan FreeStart => FreeFrom ?? TimeSpan.FromHours(8);
 
@@ -55,6 +58,8 @@ public sealed record WeekOptions(
     public TimeSpan ShortestFree => MinimumFree ?? TimeSpan.FromMinutes(30);
 
     public TimeSpan MarkerSpan => MarkerLength ?? TimeSpan.FromMinutes(30);
+
+    public TimeSpan ShortestBlock => MinimumBlockLength ?? TimeSpan.Zero;
 }
 
 /// <summary>The week view's math: which day an entry is on, how overlapping ones share the width, and where the free time is.</summary>
@@ -156,9 +161,11 @@ public static class WeekLayout
 
     /// <summary>
     /// Lays out one day's entries. Entries that overlap, directly or through a chain of others, form a cluster
-    /// and share its width: each takes the leftmost column that's free when it starts.
+    /// and share its width: each takes the leftmost column that's free when it starts. A block shorter than
+    /// <paramref name="minimumLength"/> is drawn that tall, so it counts as that long here: a block starting under it
+    /// goes beside it rather than beneath it. From and To stay the block's real times.
     /// </summary>
-    public static IReadOnlyList<PlacedBlock> Place(IEnumerable<WeekEntry> entries, TimeSpan markerLength)
+    public static IReadOnlyList<PlacedBlock> Place(IEnumerable<WeekEntry> entries, TimeSpan markerLength, TimeSpan minimumLength = default)
     {
         var spans = entries
             .Select(entry => (Entry: entry, Span: Span(entry, markerLength)))
@@ -181,6 +188,7 @@ public static class WeekLayout
 
         foreach (var (entry, (from, to)) in spans)
         {
+            var drawnTo = DrawnEnd(from, to, minimumLength);
             if (cluster.Count > 0 && from >= clusterEnd)
             {
                 Flush();
@@ -190,19 +198,49 @@ public static class WeekLayout
             if (column < 0)
             {
                 column = columnEnds.Count;
-                columnEnds.Add(to);
+                columnEnds.Add(drawnTo);
             }
             else
             {
-                columnEnds[column] = to;
+                columnEnds[column] = drawnTo;
             }
 
             cluster.Add((entry, from, to, column));
-            clusterEnd = cluster.Count == 1 || to > clusterEnd ? to : clusterEnd;
+            clusterEnd = cluster.Count == 1 || drawnTo > clusterEnd ? drawnTo : clusterEnd;
         }
 
         Flush();
         return placed;
+    }
+
+    /// <summary>The stretch a placed block covers on screen: its own times, or longer when it is drawn at least <paramref name="minimumLength"/> tall.</summary>
+    public static (TimeSpan From, TimeSpan To) Drawn(PlacedBlock block, TimeSpan minimumLength) => (block.From, DrawnEnd(block.From, block.To, minimumLength));
+
+    private static TimeSpan DrawnEnd(TimeSpan from, TimeSpan to, TimeSpan minimumLength) => to - from < minimumLength ? from + minimumLength : to;
+
+    /// <summary>
+    /// Where a free gap's label goes: the earliest time in the gap with <paramref name="labelLength"/> clear of every
+    /// <paramref name="drawn"/> block after it, still inside the gap. A reminder or exam takes no free time, so it can sit
+    /// inside a gap, and the label moves below it rather than being written over it. Null when no spot is long enough,
+    /// so a short gap, or one a mark fills, shows only its shade.
+    /// </summary>
+    public static TimeSpan? FreeLabelAt(FreeGap gap, IEnumerable<(TimeSpan From, TimeSpan To)> drawn, TimeSpan labelLength)
+    {
+        var at = gap.From;
+        foreach (var (from, to) in drawn.Where(span => span.To > gap.From && span.From < gap.To).OrderBy(span => span.From))
+        {
+            if (from >= at + labelLength)
+            {
+                break;
+            }
+
+            if (to > at)
+            {
+                at = to;
+            }
+        }
+
+        return at + labelLength <= gap.To ? at : null;
     }
 
     /// <summary>The gaps between busy stretches inside the window, leaving out any shorter than the minimum.</summary>
@@ -251,7 +289,7 @@ public static class WeekLayout
         var days = Enumerable.Range(0, 7).Select(offset =>
         {
             var date = start.AddDays(offset);
-            var blocks = Place(shownList.Where(entry => entry.Date == date), options.MarkerSpan);
+            var blocks = Place(shownList.Where(entry => entry.Date == date), options.MarkerSpan, options.ShortestBlock);
             var strip = allDayList.Where(item => item.DueDate == date).ToList();
 
             var windowStart = options.FreeStart;
