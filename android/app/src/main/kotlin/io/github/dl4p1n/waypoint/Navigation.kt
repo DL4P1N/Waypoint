@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,12 +60,31 @@ import io.github.dl4p1n.waypoint.ui.nav.MoreSheet
 import io.github.dl4p1n.waypoint.ui.settings.SyncPair
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.ui.todo.showWaitingOn
+import io.github.dl4p1n.waypoint.nav.BarGlide
+import io.github.dl4p1n.waypoint.ui.common.reducedMotion
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 
 object NavTags {
   const val BOTTOM_BAR = "bottom-bar"
   const val MORE_SHEET = "more-sheet"
   const val SCRIM = "more-scrim"
   const val BUDGET_DOT = "budget-dot"
+  const val BAR_TRACK = "bar-track"
+  const val PAGES = "tab-pages"
 
   fun tab(tab: Tab) = "tab-${tab.name}"
 
@@ -85,17 +105,22 @@ private enum class Move {
 
 private class MoveHolder(var move: Move = Move.Switch)
 
+private class BooleanHolder(var value: Boolean)
+
 /**
  * The app's frame: the page showing, and the bottom bar under it with Home, To do, Week, Budget and More. More lifts
  * a sheet over the page with the rest, grouped as Plan (Waiting on, Bedtime) and Keep (Lists, Notes, History), then
- * Settings, with Find at its top. Home is always at the bottom of the stack, so Back from any page comes Home, and
- * Back from Home leaves the app. A screen opened over a page (Edit, an open list, a note) has the whole screen, and
- * the bar slides away while it's open.
+ * Settings, with Find at its top. Home, To do, Week and Budget are one pager: a sideways swipe moves between them,
+ * with the bar's underline following. Back from any page comes Home, and Back from Home leaves the app. A screen
+ * opened over a page (Edit, an open list, a note) has the whole screen, never swipes, and the bar slides away while
+ * it's open.
  */
 @Composable
 fun MainNavigation() {
   val app = WaypointApp.of(LocalContext.current)
   val backStack = rememberNavBackStack(Route.Home)
+  // A stack saved by an older version had Home under To do, Week or Budget: they're one page now, so Home goes.
+  remember(backStack) { if (backStack.size > 1 && backStack[0] == Route.Home && backStack[1] in TabRoutes) backStack.removeAt(0) }
   var moreOpen by rememberSaveable { mutableStateOf(false) }
   val moves = remember { MoveHolder() }
   val top = backStack.lastOrNull()
@@ -103,17 +128,30 @@ fun MainNavigation() {
   val shell = viewModel { ShellViewModel(HomeSources(app)) }
   val glance by shell.state.collectAsStateWithLifecycle()
 
+  // Home, To do, Week and Budget are one pager, swiped between; the page at the bottom of the stack is its page.
+  val base = backStack.firstOrNull() as? Route ?: Route.Home
+  val baseIndex = TabRoutes.indexOf(base).coerceAtLeast(0)
+  val pager = rememberPagerState(initialPage = baseIndex) { TabRoutes.size }
+  val stores = remember { PageStores(TabRoutes.size) }
+  DisposableEffect(stores) { onDispose { stores.clear() } }
+  val reduce = reducedMotion()
+
   val nav =
     remember(backStack) {
       object : AppNav {
         override fun open(key: NavKey) {
+          // A page from the bar is shown as one, never stacked over another.
+          if (key is Route && key in TabRoutes) return goTo(key)
           moreOpen = false
           moves.move = Move.Push
           backStack.add(key)
         }
 
         override fun back() {
-          if (backStack.size <= 1) return
+          if (backStack.size <= 1) {
+            if (backStack.lastOrNull() != Route.Home) goTo(Route.Home)
+            return
+          }
           moves.move = if (backStack.last() is Route) Move.Switch else Move.Pop
           backStack.removeAt(backStack.lastIndex)
         }
@@ -138,8 +176,38 @@ fun MainNavigation() {
   val captureDraft by CaptureActivity.pending.collectAsStateWithLifecycle()
   LaunchedEffect(captureDraft) { if (captureDraft != null) nav.goTo(Route.Todo) }
 
+  // The pages swiped: the underline follows the swipe, and where it settles becomes the page showing.
+  val dragged by pager.interactionSource.collectIsDraggedAsState()
+  var swiping by remember { mutableStateOf(false) }
+  LaunchedEffect(pager) {
+    snapshotFlow { dragged to pager.isScrollInProgress }
+      .collect { (held, moving) ->
+        if (held) {
+          swiping = true
+        } else if (!moving && swiping) {
+          swiping = false
+          val settled = TabRoutes[pager.currentPage]
+          if (settled != (backStack.firstOrNull() as? Route)) nav.goTo(settled)
+        }
+      }
+  }
+  // A page picked another way (the bar, a link): the pager slides there, or is simply there when it comes back from
+  // a page or screen over it. It's left alone while hidden, so a page fading out doesn't turn as it goes.
+  val pagerShown = top in TabRoutes
+  val wasShown = remember { BooleanHolder(pagerShown) }
+  LaunchedEffect(baseIndex, pagerShown) {
+    val slide = wasShown.value
+    wasShown.value = pagerShown
+    if (!pagerShown || swiping || pager.currentPage == baseIndex) return@LaunchedEffect
+    if (reduce || !slide) pager.scrollToPage(baseIndex)
+    else pager.animateScrollToPage(baseIndex, animationSpec = tween(BarGlide.GLIDE_MS, easing = Motion.Standard))
+  }
+
   val colors = WaypointTheme.colors
   CompositionLocalProvider(LocalAppNav provides nav) {
+    // Back from To do, Week or Budget comes Home, as when Home was under them. Registered before the pages, so a
+    // page's own Back (closing its search) is asked first.
+    BackHandler(enabled = backStack.size == 1 && top != Route.Home) { nav.goTo(Route.Home) }
     Scaffold(
       containerColor = colors.background,
       contentColor = colors.text,
@@ -153,6 +221,8 @@ fun MainNavigation() {
         ) {
           BottomBar(
             active = if (moreOpen) Tab.More else Tab.of(current),
+            current = Tab.of(current),
+            swipe = if (swiping) ({ BarGlide.pagerPosition(pager.currentPage, pager.currentPageOffsetFraction, TabRoutes.size) }) else null,
             budgetAlert = glance.paymentsToSort > 0,
             onPick = { tab ->
               val route = tab.route
@@ -179,7 +249,14 @@ fun MainNavigation() {
           entryProvider =
             entryProvider {
               Pages.forEach { page ->
-                addEntryProvider(page.route) { page.content() }
+                if (page.route in TabRoutes) {
+                  // All four are the one pager, so moving between them keeps it (and swipes) in place.
+                  addEntryProvider(page.route, contentKey = TAB_PAGES) {
+                    TabPages(pager, stores, swipeable = !moreOpen)
+                  }
+                } else {
+                  addEntryProvider(page.route) { page.content() }
+                }
                 page.entries(this)
               }
               // Screens any page can open.
@@ -233,13 +310,67 @@ private fun AnimatedContentTransitionScope<Scene<NavKey>>.popOut(): ContentTrans
       (slideOutHorizontally(Motion.exit(Motion.MEDIUM)) { it / 5 } + fadeOut(Motion.exit(Motion.MEDIUM))))
     .apply { targetContentZIndex = -1f }
 
-/** Shows [page] with Home under it, so Back comes home. Picking Home clears everything over it. */
+/** The pages on the bar, in its order: one pager, swiped between. */
+internal val TabRoutes: List<Route> = Tab.entries.mapNotNull { it.route }
+
+/** The content key the bar's pages share, so they're one entry: the pager. */
+private const val TAB_PAGES = "tab-pages"
+
+/**
+ * Shows [page]. A page on the bar is the stack's only page (the pager's page), and Back from it comes Home. Any other
+ * page goes over Home, so Back comes home. Either way everything over it is cleared.
+ */
 internal fun showPage(backStack: NavBackStack<NavKey>, page: NavKey) {
-  if (backStack.lastOrNull() == page) return
-  while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-  if (backStack.firstOrNull() != Route.Home) {
-    backStack.clear()
-    backStack.add(Route.Home)
+  if (backStack.size == 1 && backStack.first() == page) return
+  val bottom = if (page in TabRoutes) page else Route.Home
+  if (backStack.firstOrNull() != bottom) {
+    if (backStack.isEmpty()) backStack.add(bottom) else backStack[0] = bottom
   }
-  if (page != Route.Home) backStack.add(page)
+  while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+  if (page != bottom) backStack.add(page)
+}
+
+/**
+ * Home, To do, Week and Budget side by side, swiped between. Each keeps its own ViewModels in [stores] (To do and Week
+ * both have a To do model, with different settings). A sideways scroll inside a page (a row of chips) keeps to the page
+ * and never turns it; screens opened over a page are their own entries, so they never swipe. [swipeable] is off while
+ * More's sheet is over the page.
+ */
+@Composable
+private fun TabPages(pager: PagerState, stores: PageStores, swipeable: Boolean) {
+  HorizontalPager(
+    pager,
+    Modifier.fillMaxSize().testTag(NavTags.PAGES),
+    userScrollEnabled = swipeable,
+    key = { TabRoutes[it].toString() },
+  ) { index ->
+    val page = Pages.first { it.route == TabRoutes[index] }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides stores[index]) {
+      // Only the page showing is read out; a neighbour composed ahead of a swipe stays silent.
+      val shown = index == pager.currentPage
+      Box(Modifier.fillMaxSize().then(if (shown) Modifier else Modifier.clearAndSetSemantics {}).nestedScroll(KeepSidewaysInPage)) { page.content() }
+    }
+  }
+}
+
+/** Takes what's left of a sideways scroll or fling inside a page, so it never reaches the pager. */
+private val KeepSidewaysInPage =
+  object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = Offset(available.x, 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity(available.x, 0f)
+  }
+
+/** A ViewModel store for each of the pager's pages, kept while the app's frame is. */
+private class PageStores(count: Int) {
+  private val owners =
+    List(count) {
+      object : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
+      }
+    }
+
+  operator fun get(index: Int): ViewModelStoreOwner = owners[index]
+
+  fun clear() = owners.forEach { it.viewModelStore.clear() }
 }

@@ -16,6 +16,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 
@@ -39,6 +40,12 @@ object Motion {
 
   fun <T> calm(millis: Int = MEDIUM): FiniteAnimationSpec<T> = tween(millis, easing = Easing)
 }
+
+/**
+ * True when the phone asks for less motion (Settings > Accessibility > Motion > Reduce Motion), set by the app's
+ * screen. The bottom bar's underline and label then switch instead of gliding and fading.
+ */
+val LocalReduceMotion = staticCompositionLocalOf { false }
 
 /**
  * A lazy row that fades in when it's added, slides to its new place when rows around it change (checked off,

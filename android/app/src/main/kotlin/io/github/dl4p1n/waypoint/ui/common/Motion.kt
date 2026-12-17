@@ -1,9 +1,13 @@
 package io.github.dl4p1n.waypoint.ui.common
 
+import android.provider.Settings
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 
@@ -38,4 +42,17 @@ object Motion {
 
   /** For animateContentSize: a section opening or closing. */
   val resize: FiniteAnimationSpec<IntSize> = tween(MEDIUM, easing = Standard)
+}
+
+/**
+ * True when the phone's animations are off (Settings > Accessibility > Remove animations, or an animator duration
+ * scale of 0). Compose already skips its animations then; this is for what isn't an animation, such as the bottom
+ * bar's label that would otherwise fade away after a while.
+ */
+@Composable
+fun reducedMotion(): Boolean {
+  val context = LocalContext.current
+  return remember(context) {
+    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+  }
 }

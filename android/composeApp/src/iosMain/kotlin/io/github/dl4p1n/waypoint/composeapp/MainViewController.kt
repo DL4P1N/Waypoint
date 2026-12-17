@@ -1,11 +1,14 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
+import io.github.dl4p1n.waypoint.composeapp.ui.LocalReduceMotion
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIUserInterfaceStyle
 import platform.UIKit.UIViewController
 
@@ -55,26 +58,29 @@ fun MainViewController(): UIViewController {
         screen?.view?.window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
       }
     }
-    WaypointApp(
-      phone.todo,
-      phone.lists,
-      phone.notes,
-      phone.waiting,
-      phone.history,
-      phone.find,
-      phone.week,
-      phone.budget,
-      phone.prefs,
-      startPage = launch.startPage,
-      startWithMore = launch.more,
-      openList = launch.list,
-      bedtime = phone.bedtime,
-      permission = phone.permission,
-      pageRequests = phone.pages,
-      settings = phone.settings,
-      statementPicker = picker,
-      corrections = phone.corrections,
-      commitments = phone::commitmentsFrom,
-    )
+    // Settings > Accessibility > Motion > Reduce Motion: the bottom bar switches instead of gliding.
+    CompositionLocalProvider(LocalReduceMotion provides UIAccessibilityIsReduceMotionEnabled()) {
+      WaypointApp(
+        phone.todo,
+        phone.lists,
+        phone.notes,
+        phone.waiting,
+        phone.history,
+        phone.find,
+        phone.week,
+        phone.budget,
+        phone.prefs,
+        startPage = launch.startPage,
+        startWithMore = launch.more,
+        openList = launch.list,
+        bedtime = phone.bedtime,
+        permission = phone.permission,
+        pageRequests = phone.pages,
+        settings = phone.settings,
+        statementPicker = picker,
+        corrections = phone.corrections,
+        commitments = phone::commitmentsFrom,
+      )
+    }
   }.also { screen = it }
 }
