@@ -94,6 +94,7 @@ import io.github.dl4p1n.waypoint.ui.todo.TodoTags
 import io.github.dl4p1n.waypoint.ui.todo.WhatIsThisLines
 import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.ui.todo.TodoViewModel
+import io.github.dl4p1n.waypoint.ui.todo.ShowsMessagesFromElsewhere
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -190,6 +191,7 @@ fun WeekScreen() {
     }
   val view by week.state.collectAsStateWithLifecycle()
   val todoState by todo.state.collectAsStateWithLifecycle()
+  ShowsMessagesFromElsewhere(todo)
   LaunchedEffect(Unit) { app.schedule.refresh() }
   WeekContent(
     view = view,

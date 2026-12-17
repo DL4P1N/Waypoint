@@ -55,7 +55,15 @@ import io.github.dl4p1n.waypoint.core.WidgetLine
 import io.github.dl4p1n.waypoint.core.WidgetRows
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.ui.theme.WaypointColors
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 
 /**
  * To do's Up next on the home screen, built with Jetpack Glance in the app's look: its background and accent. Each box
@@ -65,17 +73,33 @@ import kotlinx.coroutines.flow.first
 class UpNextWidget : GlanceAppWidget() {
   override val sizeMode: SizeMode = SizeMode.Exact
 
+  /**
+   * The rows are read inside the content, not once before it: while the widget's session lives, an update only
+   * recomposes, so rows read once would keep showing a box as it was before a tap, and a second tap would undo it.
+   */
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     val app = WaypointApp.of(context)
-    val now = app.repository.now()
-    val lines = WidgetRows.lines(app.repository.observeList().first(), now.toLocalDate(), app.settings.hideDone)
-    val colors = app.look.accent.value.colors(app.look.background.value)
-    provideContent { UpNext(lines, colors) }
+    val rows = rows(app.repository, hideDone = { app.settings.hideDone }, redraws)
+    val first = rows.first()
+    provideContent {
+      val lines by rows.collectAsState(first)
+      val accent by app.look.accent.collectAsState()
+      val background by app.look.background.collectAsState()
+      UpNext(lines, accent.colors(background))
+    }
   }
 
   companion object {
+    /** Bumped on each redraw, so a widget showing reads the day and Hide done again, not only a change to the items. */
+    private val redraws = MutableStateFlow(0L)
+
+    /** The widget's rows, read again each time the items change or [redraws] says to. */
+    fun rows(repository: TodoRepository, hideDone: () -> Boolean, redraws: Flow<Any> = flowOf(Unit)): Flow<List<WidgetLine>> =
+      combine(repository.observeList(), redraws) { items, _ -> WidgetRows.lines(items, repository.now().toLocalDate(), hideDone()) }.distinctUntilChanged()
+
     /** Redraws every Up next widget, after a change to the items from anywhere: the app, a reminder, or a sync. */
     suspend fun refresh(context: Context) {
+      redraws.update { it + 1 }
       if (GlanceAppWidgetManager(context).getGlanceIds(UpNextWidget::class.java).isNotEmpty()) UpNextWidget().updateAll(context)
     }
   }

@@ -25,6 +25,13 @@ import io.github.dl4p1n.waypoint.budget.BudgetSection
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.MainNavigation
+import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.capture.CaptureActivity
+import io.github.dl4p1n.waypoint.ui.edit.EditTags
+import io.github.dl4p1n.waypoint.ui.todo.TodoTags
+import io.github.dl4p1n.waypoint.ui.todo.UiMessage
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onNodeWithContentDescription
 import io.github.dl4p1n.waypoint.NavTags
 import io.github.dl4p1n.waypoint.Pages
 import io.github.dl4p1n.waypoint.MoreItem
@@ -215,5 +222,96 @@ class NavigationTest {
     compose.onNodeWithTag(AboutTags.FONT_LICENSE).performClick()
     compose.onNodeWithTag(AboutTags.LICENSE_TEXT).assertExists()
     compose.onNodeWithText("SIL OPEN FONT LICENSE", substring = true).assertExists()
+  }
+
+  @Test
+  fun a_message_from_elsewhere_shows_on_the_page_showing_and_on_no_other() {
+    show()
+    // To do and Week both have a To do model, kept alive by the pager.
+    tab(Tab.Todo)
+    tab(Tab.Week)
+    val words = "Made up message for the page showing"
+    WaypointApp.of(compose.activity).messages.say(UiMessage(words))
+
+    compose.waitUntil(5_000) { compose.onAllNodes(hasText(words)).fetchSemanticsNodes().size == 1 }
+    tab(Tab.Todo)
+    compose.onNodeWithText(words).assertDoesNotExist()
+    tab(Tab.Week)
+    compose.onNodeWithText(words).assertExists()
+  }
+
+  @Test
+  fun a_page_picked_on_the_bar_during_a_swipe_wins() {
+    show()
+    val pages = compose.onNodeWithTag(NavTags.PAGES)
+    // Every touch goes through the pages' node, so the fingers are one gesture; the bar is found from there.
+    val budget = compose.onNodeWithTag(NavTags.tab(Tab.Budget)).fetchSemanticsNode().boundsInRoot.center - pages.fetchSemanticsNode().boundsInRoot.topLeft
+    // A finger drags Home toward To do and stays down...
+    pages.performTouchInput {
+      down(0, center)
+      moveBy(0, Offset(-width / 4f, 0f))
+    }
+    compose.waitForIdle()
+    // ...while another taps Budget on the bar...
+    pages.performTouchInput {
+      down(1, budget)
+      up(1)
+    }
+    compose.waitForIdle()
+    // ...then the first lets go, flinging on toward To do.
+    pages.performTouchInput {
+      moveBy(0, Offset(-width / 4f, 0f))
+      up(0)
+    }
+    compose.waitForIdle()
+
+    compose.onNodeWithTag(NavTags.tab(Tab.Budget)).assertIsSelected()
+    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Budget")
+  }
+
+  @Test
+  fun something_shared_while_editing_keeps_the_edit_and_waits_in_to_dos_box() {
+    show()
+    tab(Tab.Week)
+    tab(Tab.Todo)
+    compose.onNodeWithTag(TodoTags.ADD).performClick()
+    compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(EditTags.TITLE)).fetchSemanticsNodes().isNotEmpty() }
+    compose.onNodeWithTag(EditTags.TITLE).performTextInput("Made up half-typed title")
+    try {
+      CaptureActivity.pending.value = "Made up shared line"
+      compose.waitForIdle()
+
+      // The edit stays, with what was typed.
+      compose.onNodeWithTag(EditTags.TITLE).assert(hasText("Made up half-typed title"))
+      compose.onNodeWithContentDescription("Back").performClick()
+      compose.waitForIdle()
+
+      // Back from it is To do, with the shared line in its box.
+      compose.onNodeWithTag(NavTags.tab(Tab.Todo)).assertIsSelected()
+      compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(TodoTags.CAPTURE) and hasText("Made up shared line")).fetchSemanticsNodes().isNotEmpty() }
+    } finally {
+      CaptureActivity.pending.value = null
+    }
+  }
+
+  @Test
+  fun something_shared_with_a_list_open_keeps_the_list_and_to_do_is_under_it() {
+    show()
+    more(MoreItem.Lists)
+    compose.onNodeWithText("Shopping").performClick()
+    compose.waitForIdle()
+    try {
+      CaptureActivity.pending.value = "Made up shared line"
+      compose.waitForIdle()
+
+      // The list stays open, over To do.
+      compose.onNodeWithTag(NavTags.BOTTOM_BAR).assertDoesNotExist()
+      Espresso.pressBack()
+      compose.waitForIdle()
+      compose.onNodeWithTag(NavTags.tab(Tab.Todo)).assertIsSelected()
+      compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("To do")
+    } finally {
+      CaptureActivity.pending.value = null
+    }
   }
 }

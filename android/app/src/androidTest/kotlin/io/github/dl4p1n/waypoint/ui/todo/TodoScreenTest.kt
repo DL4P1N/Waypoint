@@ -5,7 +5,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -29,7 +28,8 @@ import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
-import io.github.dl4p1n.waypoint.data.inMemory
+import io.github.dl4p1n.waypoint.data.DatabaseIdling
+import androidx.compose.ui.state.ToggleableState
 import io.github.dl4p1n.waypoint.data.toItem
 import io.github.dl4p1n.waypoint.ui.common.PageTags
 import io.github.dl4p1n.waypoint.ui.common.UndoBarTags
@@ -68,7 +68,8 @@ class TodoScreenTest {
 
   @Before
   fun open() {
-    db = WaypointDatabase.inMemory(ApplicationProvider.getApplicationContext())
+    // The rule waits for the database's queries, so the screen has what they read before it's looked at.
+    db = DatabaseIdling.inMemory(ApplicationProvider.getApplicationContext(), compose)
     val now = Now { today.atTime(10, 0) }
     repo = TodoRepository(db, now)
     filters = FilterRepository(db, now)
@@ -77,11 +78,24 @@ class TodoScreenTest {
   // The in-memory database isn't closed here: the screen and its ViewModel outlive @After until the rule tears the
   // activity down, and closing it under them fails their last reads. It goes away with the test.
 
+  /** Shows To do, once it has read the list. */
   private fun show(withFilters: Boolean = false): TodoViewModel {
     val viewModel = TodoViewModel(repo, prefs, MessageBus(), filters.takeIf { withFilters })
     compose.setContent { WaypointTheme { TodoRoute(viewModel, onOpen = {}, bottomBar = { CaptureBar(onAdd = viewModel::capture) }) } }
+    compose.waitUntil(5_000) { viewModel.state.value.loaded }
+    compose.waitForIdle()
     return viewModel
   }
+
+  /** Waits for [text] to show, as it does a moment after a change is saved. */
+  private fun waitFor(text: String) = compose.waitUntil(5_000) { count(text) >= 1 }
+
+  /** Waits for a row's box to show ticked, or not. */
+  private fun waitForBox(id: Long, on: Boolean) =
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(androidx.compose.ui.test.hasTestTag(TodoTags.checkbox(id)) and SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, if (on) ToggleableState.On else ToggleableState.Off))
+        .fetchSemanticsNodes().isNotEmpty()
+    }
 
   private fun add(item: Item) = runBlocking { repo.add(item) }
 
@@ -124,14 +138,14 @@ class TodoScreenTest {
     compose.onNodeWithTag(TodoTags.checkbox(item.id)).assertIsOff().performClick()
 
     compose.waitUntil(5_000) { find(item.id).done }
-    compose.onNodeWithTag(TodoTags.checkbox(item.id)).assertIsOn()
-    compose.onNodeWithText("Marked Made up errand done").assertExists()
-    compose.onNodeWithText("Hide 1 done").assertExists()
+    waitForBox(item.id, on = true)
+    waitFor("Marked Made up errand done")
+    waitFor("Hide 1 done")
 
     compose.onNodeWithText("Undo").performClick()
 
     compose.waitUntil(5_000) { !find(item.id).done }
-    compose.onNodeWithTag(TodoTags.checkbox(item.id)).assertIsOff()
+    waitForBox(item.id, on = false)
     compose.onNodeWithTag(UndoBarTags.BAR).assertDoesNotExist()
   }
 
@@ -225,7 +239,7 @@ class TodoScreenTest {
     compose.onNodeWithText("Mark 2 done").performClick()
 
     compose.waitUntil(5_000) { find(a.id).done && find(b.id).done }
-    compose.onNodeWithText("Marked 2 done.").assertExists()
+    waitFor("Marked 2 done.")
     compose.onNodeWithTag(TodoTags.SELECTION_BAR).assertDoesNotExist()
 
     compose.onNodeWithText("Undo").performClick()
@@ -245,7 +259,7 @@ class TodoScreenTest {
     compose.onNodeWithText("Tomorrow").performClick()
 
     compose.waitUntil(5_000) { find(a.id).dueDate == today.plusDays(1) && find(b.id).dueDate == today.plusDays(1) }
-    compose.onNodeWithText("Moved 2 to Tuesday, Nov 3.").assertExists()
+    waitFor("Moved 2 to Tuesday, Nov 3.")
 
     compose.onNodeWithTag(TodoTags.row(a.id)).performTouchInput { longClick() }
     compose.onNodeWithTag(TodoTags.SELECTION_MENU).performClick()
@@ -340,7 +354,7 @@ class TodoScreenTest {
     compose.onNodeWithText("Tomorrow").assertExists()
     compose.onNodeWithText("Reminder").assertExists()
     compose.onNodeWithText("3:00 PM").assertExists()
-    compose.onNodeWithText("Added Call the made up dentist to To do, for Tue, Nov 3 at 3:00 PM").assertExists()
+    waitFor("Added Call the made up dentist to To do, for Tue, Nov 3 at 3:00 PM")
     compose.onNodeWithTag(TodoTags.CAPTURE).assert(typed(""))
     val added = runBlocking { db.items().find(1)!!.toItem() }
     assertEquals(ItemKind.Reminder, added.kind)
@@ -365,7 +379,7 @@ class TodoScreenTest {
     compose.onNodeWithTag(TodoTags.CAPTURE).performTextInput("buy stamps")
     pressSend()
     compose.waitUntil(5_000) { count("Buy stamps") == 1 }
-    compose.onNodeWithText("Added Buy stamps to To do, with no date").assertExists()
+    waitFor("Added Buy stamps to To do, with no date")
 
     compose.onNodeWithText("Undo").performClick()
 

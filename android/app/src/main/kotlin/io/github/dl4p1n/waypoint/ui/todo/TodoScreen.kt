@@ -44,6 +44,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,6 +98,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.LocalAppNav
+import io.github.dl4p1n.waypoint.ui.common.LocalPageShown
 import io.github.dl4p1n.waypoint.ui.common.MarkBar
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.Motion
@@ -181,6 +183,7 @@ fun TodoRoute(
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   var newFilter by remember { mutableStateOf(false) }
+  ShowsMessagesFromElsewhere(viewModel)
 
   TodoScreen(
     state = state,
@@ -207,6 +210,13 @@ fun TodoRoute(
     subLine = if (state.loaded) TodoFigures.subLine(state) else null,
   )
   if (newFilter) NewFilterDialog(viewModel, onDismiss = { newFilter = false })
+}
+
+/** While this page is the one showing, the app's messages (from Edit, a suggestion, a sync) land on its bar. */
+@Composable
+fun ShowsMessagesFromElsewhere(viewModel: TodoViewModel) {
+  val shown = LocalPageShown.current
+  LaunchedEffect(viewModel, shown) { if (shown) viewModel.showMessagesFromElsewhere() }
 }
 
 @Composable

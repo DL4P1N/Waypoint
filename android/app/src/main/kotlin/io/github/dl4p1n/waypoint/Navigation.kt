@@ -67,8 +67,11 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.ViewModel
+import io.github.dl4p1n.waypoint.ui.common.LocalPageShown
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -132,9 +135,10 @@ fun MainNavigation() {
   val base = backStack.firstOrNull() as? Route ?: Route.Home
   val baseIndex = TabRoutes.indexOf(base).coerceAtLeast(0)
   val pager = rememberPagerState(initialPage = baseIndex) { TabRoutes.size }
-  val stores = remember { PageStores(TabRoutes.size) }
-  DisposableEffect(stores) { onDispose { stores.clear() } }
-  val reduce = reducedMotion()
+  // Kept by the activity, not the composition, so turning the phone (or any other change that recreates it) keeps
+  // each page's ViewModels.
+  val stores = viewModel { PageStores(TabRoutes.size) }
+  val reduce by rememberUpdatedState(reducedMotion())
 
   val nav =
     remember(backStack) {
@@ -172,22 +176,47 @@ fun MainNavigation() {
   val pairLink by app.pairLink.collectAsStateWithLifecycle()
   LaunchedEffect(pairLink) { if (pairLink != null && backStack.lastOrNull() != SyncPair) nav.open(SyncPair) }
 
-  // Something shared to Waypoint, or the Quick Settings tile: To do comes forward, where its capture box takes it.
+  // Something shared to Waypoint, or the Quick Settings tile: To do comes forward, where its capture box takes it. A
+  // screen open over the page stays open, with To do under it (see showTodoForCapture).
   val captureDraft by CaptureActivity.pending.collectAsStateWithLifecycle()
-  LaunchedEffect(captureDraft) { if (captureDraft != null) nav.goTo(Route.Todo) }
+  LaunchedEffect(captureDraft) {
+    if (captureDraft == null) return@LaunchedEffect
+    moreOpen = false
+    moves.move = Move.Switch
+    showTodoForCapture(backStack)
+  }
 
   // The pages swiped: the underline follows the swipe, and where it settles becomes the page showing.
+  // A page picked on the bar while a swipe is under way wins: once the swipe lets go, the pager goes to the pick
+  // rather than making the page it settled on the one showing.
   val dragged by pager.interactionSource.collectIsDraggedAsState()
   var swiping by remember { mutableStateOf(false) }
+  var pickedMidSwipe by remember { mutableStateOf(false) }
+  fun swipeUnderWay() = dragged || (swiping && pager.isScrollInProgress)
   LaunchedEffect(pager) {
-    snapshotFlow { dragged to pager.isScrollInProgress }
-      .collect { (held, moving) ->
+    // Settled means resting on a page: when the finger lifts, there's a frame before the fling starts in which
+    // nothing moves, half way between two pages.
+    snapshotFlow { Triple(dragged, pager.isScrollInProgress, pager.currentPageOffsetFraction == 0f) }
+      .collect { (held, moving, onAPage) ->
         if (held) {
           swiping = true
-        } else if (!moving && swiping) {
+        } else if (!moving && onAPage && swiping) {
           swiping = false
-          val settled = TabRoutes[pager.currentPage]
-          if (settled != (backStack.firstOrNull() as? Route)) nav.goTo(settled)
+          val base = backStack.firstOrNull() as? Route
+          if (pickedMidSwipe) {
+            pickedMidSwipe = false
+            val picked = TabRoutes.indexOf(base)
+            if (picked >= 0 && picked != pager.currentPage && backStack.lastOrNull() in TabRoutes) {
+              // Its own coroutine: a new swipe that interrupts the slide mustn't stop this watching.
+              launch {
+                if (reduce) pager.scrollToPage(picked)
+                else pager.animateScrollToPage(picked, animationSpec = tween(BarGlide.GLIDE_MS, easing = Motion.Standard))
+              }
+            }
+          } else {
+            val settled = TabRoutes[pager.currentPage]
+            if (settled != base) nav.goTo(settled)
+          }
         }
       }
   }
@@ -198,7 +227,14 @@ fun MainNavigation() {
   LaunchedEffect(baseIndex, pagerShown) {
     val slide = wasShown.value
     wasShown.value = pagerShown
-    if (!pagerShown || swiping || pager.currentPage == baseIndex) return@LaunchedEffect
+    if (!pagerShown) return@LaunchedEffect
+    // A finger on the pages, or the fling after it, holds the pager, so the pick waits for the swipe to settle.
+    if (swipeUnderWay()) {
+      pickedMidSwipe = true
+      return@LaunchedEffect
+    }
+    swiping = false
+    if (pager.currentPage == baseIndex) return@LaunchedEffect
     if (reduce || !slide) pager.scrollToPage(baseIndex)
     else pager.animateScrollToPage(baseIndex, animationSpec = tween(BarGlide.GLIDE_MS, easing = Motion.Standard))
   }
@@ -222,14 +258,18 @@ fun MainNavigation() {
           BottomBar(
             active = if (moreOpen) Tab.More else Tab.of(current),
             current = Tab.of(current),
-            swipe = if (swiping) ({ BarGlide.pagerPosition(pager.currentPage, pager.currentPageOffsetFraction, TabRoutes.size) }) else null,
+            // The underline follows a swipe, until a pick on the bar takes over.
+            swipe = if (swiping && !pickedMidSwipe) ({ BarGlide.pagerPosition(pager.currentPage, pager.currentPageOffsetFraction, TabRoutes.size) }) else null,
             budgetAlert = glance.paymentsToSort > 0,
             onPick = { tab ->
               val route = tab.route
               when {
                 route == null -> moreOpen = !moreOpen
                 route == current && moreOpen -> moreOpen = false
-                else -> nav.goTo(route)
+                else -> {
+                  if (swipeUnderWay()) pickedMidSwipe = true
+                  nav.goTo(route)
+                }
               }
             },
           )
@@ -331,6 +371,21 @@ internal fun showPage(backStack: NavBackStack<NavKey>, page: NavKey) {
 }
 
 /**
+ * Something shared to Waypoint, or the Quick Settings tile: To do becomes the page, where its capture box takes the
+ * draft. A screen open over the page (a half-filled Edit, an open list or note) stays open on top, with To do under
+ * it, so nothing typed there is lost and Back from it lands on To do with the draft in the box. With only pages open,
+ * To do simply shows.
+ */
+internal fun showTodoForCapture(backStack: NavBackStack<NavKey>) {
+  val screens = backStack.takeLastWhile { it !is Route }
+  if (screens.isEmpty() || screens.size == backStack.size) return showPage(backStack, Route.Todo)
+  val keep = backStack.size - screens.size
+  // The pages under the screens go, and To do takes their place.
+  if (keep > 1) repeat(keep - 1) { backStack.removeAt(1) }
+  if (backStack[0] != Route.Todo) backStack[0] = Route.Todo
+}
+
+/**
  * Home, To do, Week and Budget side by side, swiped between. Each keeps its own ViewModels in [stores] (To do and Week
  * both have a To do model, with different settings). A sideways scroll inside a page (a row of chips) keeps to the page
  * and never turns it; screens opened over a page are their own entries, so they never swipe. [swipeable] is off while
@@ -345,9 +400,10 @@ private fun TabPages(pager: PagerState, stores: PageStores, swipeable: Boolean) 
     key = { TabRoutes[it].toString() },
   ) { index ->
     val page = Pages.first { it.route == TabRoutes[index] }
-    CompositionLocalProvider(LocalViewModelStoreOwner provides stores[index]) {
-      // Only the page showing is read out; a neighbour composed ahead of a swipe stays silent.
-      val shown = index == pager.currentPage
+    // Only the page showing is read out, and only it takes the app's messages; a neighbour composed ahead of a swipe
+    // stays silent.
+    val shown = index == pager.currentPage
+    CompositionLocalProvider(LocalViewModelStoreOwner provides stores[index], LocalPageShown provides shown) {
       Box(Modifier.fillMaxSize().then(if (shown) Modifier else Modifier.clearAndSetSemantics {}).nestedScroll(KeepSidewaysInPage)) { page.content() }
     }
   }
@@ -361,8 +417,11 @@ private val KeepSidewaysInPage =
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity(available.x, 0f)
   }
 
-/** A ViewModel store for each of the pager's pages, kept while the app's frame is. */
-private class PageStores(count: Int) {
+/**
+ * A ViewModel store for each of the pager's pages. It's a ViewModel of the activity's, so the pages' ViewModels outlive
+ * the phone turning, and go when the activity is finished for good.
+ */
+internal class PageStores(count: Int) : ViewModel() {
   private val owners =
     List(count) {
       object : ViewModelStoreOwner {
@@ -372,5 +431,5 @@ private class PageStores(count: Int) {
 
   operator fun get(index: Int): ViewModelStoreOwner = owners[index]
 
-  fun clear() = owners.forEach { it.viewModelStore.clear() }
+  override fun onCleared() = owners.forEach { it.viewModelStore.clear() }
 }

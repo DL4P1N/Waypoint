@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -51,6 +52,12 @@ interface AppNav {
 
 /** The app's navigation, or null outside the shell (a test that shows one screen on its own). */
 val LocalAppNav = staticCompositionLocalOf<AppNav?> { null }
+
+/**
+ * Whether this page is the one showing. False for a neighbour the pager composes ahead of a swipe; true outside the
+ * pager (a page on its own, or a test of one screen).
+ */
+val LocalPageShown = compositionLocalOf { true }
 
 object PageTags {
   const val TITLE = "page-title"
