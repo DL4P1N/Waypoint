@@ -97,8 +97,42 @@ public sealed record OpReply(string Text, bool IsAnswer = false, long? ItemId = 
 public static partial class AssistantOps
 {
     /// <summary>The op names as a JSON array, for the sorter's schema.</summary>
-    public static string SchemaNames =>
-        JsonSerializer.Serialize(Enum.GetNames<AssistantOpKind>().Select(name => SnakeBoundary().Replace(name, "_$1").ToLowerInvariant()));
+    public static string SchemaNames => SchemaNamesWithout(new HashSet<AssistantOpKind>());
+
+    /// <summary>The op names as a JSON array, leaving out <paramref name="left"/>.</summary>
+    public static string SchemaNamesWithout(IReadOnlySet<AssistantOpKind> left) =>
+        JsonSerializer.Serialize(Enum.GetValues<AssistantOpKind>().Where(kind => !left.Contains(kind)).Select(kind => SnakeBoundary().Replace(kind.ToString(), "_$1").ToLowerInvariant()));
+
+    /// <summary>
+    /// The ops about money: pay, bills, savings, spending, credit scores, repayments, and whether something is
+    /// affordable. They're left out while Money by text isn't ticked.
+    /// </summary>
+    public static readonly IReadOnlySet<AssistantOpKind> MoneyOps = new HashSet<AssistantOpKind>
+    {
+        AssistantOpKind.PayScheduleSet,
+        AssistantOpKind.PayAmountSet,
+        AssistantOpKind.PayExpected,
+        AssistantOpKind.PayReceived,
+        AssistantOpKind.PayShow,
+        AssistantOpKind.PayDates,
+        AssistantOpKind.PayRateSet,
+        AssistantOpKind.AffordCheck,
+        AssistantOpKind.BillSet,
+        AssistantOpKind.BillRemove,
+        AssistantOpKind.BillShow,
+        AssistantOpKind.SavingsGoalSet,
+        AssistantOpKind.SavingsGoalClear,
+        AssistantOpKind.SavingsGoalShow,
+        AssistantOpKind.MonthlySummary,
+        AssistantOpKind.CreditScoreAdd,
+        AssistantOpKind.CreditScoreShow,
+        AssistantOpKind.EmailCheck,
+        AssistantOpKind.WaitHoursSet,
+        AssistantOpKind.SpendingPatterns,
+        AssistantOpKind.SpendingHelped,
+        AssistantOpKind.RepaymentMatch,
+        AssistantOpKind.RepaymentClear,
+    };
 
     public static bool TryParseKind(string? text, out AssistantOpKind kind) =>
         Enum.TryParse(text?.Replace("_", ""), ignoreCase: true, out kind) && Enum.IsDefined(kind);

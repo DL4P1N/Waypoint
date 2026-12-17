@@ -20,11 +20,38 @@ public sealed record WaypointSettings(
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public static WaypointSettings Load(string path) =>
-        File.Exists(path) ? Parse(File.ReadAllText(path)) : new WaypointSettings();
+    public static WaypointSettings Load(string path) => Load(path, out _);
+
+    /// <summary>
+    /// The file's settings, or the defaults when it can't be read, with <paramref name="problem"/> saying plainly
+    /// where it went wrong. The file itself is never changed, so nothing typed in it is lost.
+    /// </summary>
+    public static WaypointSettings Load(string path, out string? problem)
+    {
+        problem = null;
+        try
+        {
+            return File.Exists(path) ? Parse(File.ReadAllText(path)) : new WaypointSettings();
+        }
+        catch (JsonException exception)
+        {
+            var where = exception.LineNumber is { } line
+                ? $" near line {line + 1}, position {(exception.BytePositionInLine ?? 0) + 1}"
+                : "";
+            problem = $"settings.json couldn't be read{where}, so Waypoint started without it. The file wasn't changed: fix it at {path} and restart Waypoint.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            problem = $"settings.json couldn't be opened ({exception.Message}), so Waypoint started without it. The file wasn't changed: check {path} and restart Waypoint.";
+        }
+
+        return new WaypointSettings();
+    }
 
     public static WaypointSettings Parse(string json) =>
         JsonSerializer.Deserialize<WaypointSettings>(json, Options) ?? new WaypointSettings();

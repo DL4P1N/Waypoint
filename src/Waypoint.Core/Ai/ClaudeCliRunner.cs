@@ -93,18 +93,17 @@ public sealed class ClaudeCliRunner(string workingDirectory, string? quickModel 
 
     public ProcessStartInfo CreateStartInfo(string systemPrompt, string schema, string model)
     {
-        var startInfo = new ProcessStartInfo(Platform.ClaudeCliPath.Find())
-        {
-            WorkingDirectory = workingDirectory,
-            CreateNoWindow = true,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
+        // npm's claude.cmd is started through node, so the arguments below reach Claude Code whole.
+        var startInfo = Platform.ClaudeCliPath.Command().StartInfo();
+        startInfo.WorkingDirectory = workingDirectory;
+        startInfo.CreateNoWindow = true;
+        startInfo.UseShellExecute = false;
+        startInfo.RedirectStandardInput = true;
+        startInfo.RedirectStandardOutput = true;
+        startInfo.RedirectStandardError = true;
+        startInfo.StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        startInfo.StandardOutputEncoding = Encoding.UTF8;
+        startInfo.StandardErrorEncoding = Encoding.UTF8;
 
         foreach (var argument in new[]
         {

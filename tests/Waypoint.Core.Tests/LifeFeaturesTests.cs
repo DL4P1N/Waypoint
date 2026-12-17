@@ -449,22 +449,22 @@ public sealed class LifeFeaturesTests : IDisposable
     }
 
     [Fact]
-    public async Task Discord_reads_reactions_and_the_owners_replies()
+    public async Task Discord_reads_the_owners_replies()
     {
+        // Whose reactions count is in DiscordTests, where each request gets its own answer.
         _database.SetPreference("discord_last_alert", "5");
         var fake = new FakeDiscord("""
             [{"id":"8","content":"done","author":{"id":"stranger"}},
              {"id":"7","content":"Snooze","author":{"id":"owner"},"message_reference":{"message_id":"3"}},
              {"id":"6","content":"Done!","author":{"id":"owner"}},
              {"id":"4","content":"done","author":{"id":"owner"}},
-             {"id":"2","content":"call","author":{"id":"bot"},"reactions":[{"emoji":{"name":"\u2705"}},{"emoji":{"name":"\uD83D\uDE00"}}]}]
+             {"id":"2","content":"call","author":{"id":"bot"}}]
             """);
 
         var actions = await Bridge(fake).ReadAlertActionsAsync();
 
         Assert.Equal(
             [
-                new AlertAction("2", AlertActionKind.Done),
                 new AlertAction(null, AlertActionKind.Done, "6"),
                 new AlertAction("3", AlertActionKind.Snooze, "7"),
             ],

@@ -699,4 +699,62 @@ public sealed class NoteFilesTests : IDisposable
             }
         }
     }
+
+    [Fact]
+    public void A_note_whose_title_starts_with_a_dot_is_kept_and_written_without_the_dot()
+    {
+        _database.CreateNote("Groceries", "milk", Now);
+        _database.CreateNote("Chores", "sweep", Now);
+        var id = _database.CreateNote(".env notes", "port 5000", Now);
+
+        SyncPastGrace(_files);
+
+        Assert.NotNull(_database.GetNote(id));
+        Assert.Equal("port 5000", Text("env notes.md"));
+        Assert.Equal(3, _database.GetNotes().Count);
+    }
+
+    [Fact]
+    public void A_folder_whose_name_starts_with_a_dot_keeps_its_notes()
+    {
+        _database.CreateNote("Groceries", "milk", Now);
+        _database.CreateNote("Chores", "sweep", Now);
+        var folder = _database.CreateNoteFolder(".config", null, Now).Id;
+        var id = _database.CreateNote("Ports", "5000", Now, folder);
+
+        SyncPastGrace(_files);
+
+        Assert.NotNull(_database.GetNote(id));
+        Assert.Equal("5000", Text(@"config\Ports.md"));
+    }
+
+    [Fact]
+    public void A_note_already_kept_under_a_dot_name_is_moved_to_its_new_name_and_never_deleted()
+    {
+        _database.CreateNote("Groceries", "milk", Now);
+        _database.CreateNote("Chores", "sweep", Now);
+        var folder = _database.CreateNoteFolder(".config", null, Now).Id;
+        var inFolder = _database.CreateNote("Ports", "5000", Now, folder);
+        var dotted = _database.CreateNote(".env notes", "port 5000", Now);
+        _files.Sync(Now);
+
+        // As an older Waypoint left them: the files, and their records, under the dot names.
+        Directory.CreateDirectory(File_(".config"));
+        File.Move(File_(@"config\Ports.md"), File_(@".config\Ports.md"));
+        Directory.Delete(File_("config"));
+        File.Move(File_("env notes.md"), File_(".env notes.md"));
+        foreach (var record in _database.GetNoteFileRecords().Where(record => record.NoteId == inFolder || record.NoteId == dotted))
+        {
+            _database.SetNoteFileRecord(record with { Path = record.NoteId == dotted ? ".env notes.md" : @".config\Ports.md" });
+        }
+
+        SyncPastGrace(_files);
+
+        Assert.Equal("port 5000", _database.GetNote(dotted)!.Body);
+        Assert.Equal("5000", _database.GetNote(inFolder)!.Body);
+        Assert.Equal("port 5000", Text("env notes.md"));
+        Assert.Equal("5000", Text(@"config\Ports.md"));
+        Assert.False(File.Exists(File_(".env notes.md")));
+        Assert.False(Directory.Exists(File_(".config")));
+    }
 }

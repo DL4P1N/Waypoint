@@ -81,12 +81,15 @@ public sealed partial class WaypointWorker
             id = search.MessageId;
         }
 
+        // One nonce for every try, so a try that went through but whose answer was lost, such as to a timeout or a
+        // server error, isn't posted a second time by the next.
+        var nonce = send?.Nonce ?? DiscordBridge.NewNonce();
         var sent = id is not null || await AlertRetry.RunAsync(
             async () =>
             {
-                var delivery = send is not null ? await discord.DeliverOnceAsync(send.Channel, card, send.Nonce)
-                    : toCaptureChannel ? await discord.DeliverToCaptureAsync(card)
-                    : await discord.DeliverAsync(card, toBudgetChannel);
+                var delivery = send is not null ? await discord.DeliverOnceAsync(send.Channel, card, nonce)
+                    : toCaptureChannel ? await discord.DeliverToCaptureAsync(card, nonce)
+                    : await discord.DeliverAsync(card, toBudgetChannel, nonce);
                 id = delivery.MessageId;
                 return delivery.Sent;
             },

@@ -179,7 +179,22 @@ public sealed partial class DiscordPhoneTests : IDisposable
             }
 
             var id = request.Method == HttpMethod.Post ? Make(url, body) : "x";
+            if (request.Method == HttpMethod.Post && Interlocked.Decrement(ref _loseAnswers) >= 0)
+            {
+                // Made, but the answer never arrives, the way a timeout looks.
+                throw new TaskCanceledException("Made up timeout");
+            }
+
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($$"""{"id":"{{id}}"}""") };
+        }
+
+        private int _loseAnswers;
+
+        /// <summary>How many posts are made but answered with a timeout, the way a slow connection loses the answer.</summary>
+        public int LoseAnswers
+        {
+            get => Math.Max(0, Volatile.Read(ref _loseAnswers));
+            set => Volatile.Write(ref _loseAnswers, value);
         }
 
         /// <summary>Each message made, by channel, with what was sent. A post sent again with its nonce isn't made twice.</summary>

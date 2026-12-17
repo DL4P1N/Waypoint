@@ -523,6 +523,29 @@ public sealed class DiscordTests : IDisposable
     }
 
     [Fact]
+    public async Task Polling_acts_only_on_the_owners_reactions_and_looks_each_up_once()
+    {
+        var fake = new FakeDiscord(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/v10/channels/200/messages" => (HttpStatusCode.OK, """
+                [{"id":"701","content":"call","author":{"id":"bot"},"reactions":[{"emoji":{"name":"✅"},"count":1}]},
+                 {"id":"702","content":"pay","author":{"id":"bot"},"reactions":[{"emoji":{"name":"⏰"},"count":2}]}]
+                """),
+            var path when path.EndsWith("/messages/701/reactions/" + Uri.EscapeDataString("✅"), StringComparison.Ordinal) => (HttpStatusCode.OK, """[{"id":"stranger"}]"""),
+            var path when path.EndsWith("/messages/702/reactions/" + Uri.EscapeDataString("⏰"), StringComparison.Ordinal) => (HttpStatusCode.OK, """[{"id":"stranger"},{"id":"owner"}]"""),
+            _ => (HttpStatusCode.NotFound, "{}"),
+        });
+        var bridge = Bridge(fake);
+
+        var first = await bridge.ReadAlertActionsAsync();
+        var second = await bridge.ReadAlertActionsAsync();
+
+        Assert.Equal([new AlertAction("702", AlertActionKind.Snooze)], first);
+        Assert.Equal(first, second);
+        Assert.Equal(2, fake.Requests.Count(request => request.Url.Contains("/reactions/", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task A_handled_alert_with_no_card_known_gets_a_short_note()
     {
         var fake = new FakeDiscord();

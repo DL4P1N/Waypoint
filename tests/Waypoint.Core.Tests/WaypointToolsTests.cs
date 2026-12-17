@@ -120,6 +120,44 @@ public sealed class WaypointToolsTests : IDisposable
         Assert.Equal("That was already undone.", _database.UndoAppChange(row.Change.Id, Now));
     }
 
+    [Theory]
+    [InlineData("renamed")]
+    [InlineData("moved")]
+    [InlineData("steps")]
+    [InlineData("done")]
+    public void Undoing_an_add_leaves_an_item_worked_on_since(string how)
+    {
+        Json(Call(WaypointTools.AddItem, new { text = "dentist", title = "Dentist", kind = "task", date = "2026-11-03" }));
+        var item = _database.GetOpenItems().Single();
+        switch (how)
+        {
+            case "renamed":
+                _database.ChangeItem(new ItemChange(item.Source, item.Id, ChangeAction.Update, Title: "Dentist at the new office"), Now);
+                break;
+            case "moved":
+                _database.ChangeItem(new ItemChange(item.Source, item.Id, ChangeAction.Update, DueDate: new DateOnly(2026, 11, 5)), Now);
+                break;
+            case "steps":
+                _database.CompleteCapture(_database.AddCapture("break down dentist"), [], [new ItemChange(item.Source, item.Id, ChangeAction.BreakDown, Steps: [new PlannedStep("Find the insurance card", null)])]);
+                break;
+            default:
+                _database.SetDone(item, true);
+                break;
+        }
+
+        var row = Latest();
+        Assert.False(row.CanUndo);
+        Assert.Contains("changed since", _database.UndoAppChange(row.Change.Id, Now));
+
+        // Still there: a finished one comes back when it's opened again, which a deleted one wouldn't.
+        if (how == "done")
+        {
+            _database.SetDone(item, false);
+        }
+
+        Assert.Contains(_database.GetOpenItems(), found => found.Id == item.Id);
+    }
+
     [Fact]
     public void Add_item_with_only_text_and_no_date_words_keeps_it_as_the_title()
     {

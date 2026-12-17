@@ -41,6 +41,17 @@ public sealed class BudgetViewTests
     public void Typed_amounts_round_half_cents_up_like_money_does(string typed, long cents) =>
         Assert.Equal(cents, BudgetFormWindow.ParseCents(typed));
 
+    [Theory]
+    [InlineData("99999999999999999")]
+    [InlineData("$1,000,000,000,000.01")]
+    [InlineData("12345678901234567890.5")]
+    public void An_amount_past_a_trillion_dollars_is_turned_away_instead_of_crashing(string typed) =>
+        Assert.Null(BudgetFormWindow.ParseCents(typed));
+
+    [Fact]
+    public void A_trillion_dollars_is_still_an_amount() =>
+        Assert.Equal(100_000_000_000_000L, BudgetFormWindow.ParseCents("1,000,000,000,000"));
+
     [Fact]
     public void The_expense_date_has_today_and_yesterday_one_click_away() => Ui.Run(ui =>
     {

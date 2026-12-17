@@ -220,11 +220,17 @@ public partial class SettingsView
         }
 
         var key = AiKey.Password;
-        AiKey.Clear();
         var reply = await Work.Run(() => setup.Save(form, key));
         ShowAi(reply);
         if (reply.StartsWith("Saved", StringComparison.Ordinal))
         {
+            // Cleared only once it's saved, so a key turned away is still there to fix and save again. One typed
+            // over while it saved is left too.
+            if (AiKey.Password == key)
+            {
+                AiKey.Clear();
+            }
+
             _aiEdits?.Filled();
         }
 

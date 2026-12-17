@@ -107,6 +107,12 @@ public static class Motion
             return;
         }
 
+        // What it clipped before is kept, so putting it back restores that rather than leaving it clipped.
+        if (element.ReadLocalValue(ClippedBeforeProperty) == DependencyProperty.UnsetValue)
+        {
+            element.SetValue(ClippedBeforeProperty, element.ReadLocalValue(UIElement.ClipToBoundsProperty) is bool own ? own : NotSetHere);
+        }
+
         element.ClipToBounds = true;
         var height = new DoubleAnimation(element.ActualHeight, 0, Medium) { EasingFunction = Ease, FillBehavior = FillBehavior.HoldEnd };
         height.Completed += (_, _) => done();
@@ -590,13 +596,19 @@ public static class Motion
                 var then = state.After;
                 state.Waiting = null;
                 state.After = null;
-                waiting?.Invoke();
-                state.Quiet &= state.Pending;
-
-                // The folded rows are let go, so if the list kept one, or reuses it, it's back at full size.
-                foreach (var folded in leaving)
+                try
                 {
-                    Unfold(folded);
+                    waiting?.Invoke();
+                    state.Quiet &= state.Pending;
+                }
+                finally
+                {
+                    // The folded rows are let go, so if the list kept one, or reuses it, it's back at full size. That
+                    // holds even when the change failed and the rows stay.
+                    foreach (var folded in leaving)
+                    {
+                        Unfold(folded);
+                    }
                 }
 
                 then?.Invoke();
@@ -675,12 +687,34 @@ public static class Motion
         return null;
     }
 
-    /// <summary>Puts a folded row back as it was laid out.</summary>
+    /// <summary>Puts a folded row back as it was laid out, clipping only what it clipped before.</summary>
     private static void Unfold(FrameworkElement row)
     {
         row.BeginAnimation(FrameworkElement.HeightProperty, null);
         row.BeginAnimation(UIElement.OpacityProperty, null);
+        var before = row.ReadLocalValue(ClippedBeforeProperty);
+        if (before == DependencyProperty.UnsetValue)
+        {
+            return;
+        }
+
+        if (before is bool own)
+        {
+            row.ClipToBounds = own;
+        }
+        else
+        {
+            row.ClearValue(UIElement.ClipToBoundsProperty);
+        }
+
+        row.ClearValue(ClippedBeforeProperty);
     }
+
+    /// <summary>Whether a row being folded clipped what it holds before, or <see cref="NotSetHere"/> when that wasn't set on it.</summary>
+    private static readonly DependencyProperty ClippedBeforeProperty = DependencyProperty.RegisterAttached(
+        "ClippedBefore", typeof(object), typeof(Motion), new PropertyMetadata(null));
+
+    private static readonly object NotSetHere = new();
 
     private static readonly object NoRow = new();
 

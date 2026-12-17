@@ -33,6 +33,12 @@ public static partial class Doses
     /// <summary>How long taken times are kept.</summary>
     public const int KeepDays = 30;
 
+    /// <summary>
+    /// How long after a dose went by untaken a Took it with no day given still counts for it, while the next one is
+    /// still ahead, such as last night's 10 PM dose marked just after midnight.
+    /// </summary>
+    public static readonly TimeSpan LateTakeWindow = TimeSpan.FromHours(6);
+
     public const string NoneYet = "No reminders are marked as doses yet, so there are no times to go by.";
 
     private static readonly HashSet<string> Generic = new(StringComparer.OrdinalIgnoreCase)

@@ -13,43 +13,55 @@ public sealed partial class WaypointDatabase
 {
     private const string AppChangeColumns = "id, happened_at, action, client, source, item_id, title, list, from_date, from_time, from_feed_date, to_date, undone_at";
 
-    private void CreateAppChanges() => Execute("""
-        CREATE TABLE IF NOT EXISTS app_changes (
-            id INTEGER PRIMARY KEY,
-            happened_at TEXT NOT NULL,
-            action TEXT NOT NULL,
-            client TEXT,
-            source TEXT NOT NULL,
-            item_id INTEGER NOT NULL,
-            title TEXT NOT NULL,
-            list TEXT,
-            from_date TEXT,
-            from_time TEXT,
-            from_feed_date INTEGER NOT NULL DEFAULT 0,
-            to_date TEXT,
-            history_id INTEGER,
-            undone_at TEXT
-        );
-        """);
+    private void CreateAppChanges()
+    {
+        Execute("""
+            CREATE TABLE IF NOT EXISTS app_changes (
+                id INTEGER PRIMARY KEY,
+                happened_at TEXT NOT NULL,
+                action TEXT NOT NULL,
+                client TEXT,
+                source TEXT NOT NULL,
+                item_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                list TEXT,
+                from_date TEXT,
+                from_time TEXT,
+                from_feed_date INTEGER NOT NULL DEFAULT 0,
+                to_date TEXT,
+                history_id INTEGER,
+                undone_at TEXT
+            );
+            """);
+
+        // What an added item was as the AI app left it, so undoing the add never deletes an item worked on since.
+        AddColumnIfMissing("app_changes", "added_state", "TEXT");
+    }
 
     /// <summary>
     /// Keeps one change. A check-off also keeps which History row it made, so undoing it puts back exactly that one,
-    /// and only while it's still the item's latest.
+    /// and only while it's still the item's latest. An add keeps what the item was, so it's only undone while it still is.
     /// </summary>
     public void RecordAppChange(AppChange change)
     {
         using var lease = ConnectForWrite(out var connection);
         long? historyId = null;
+        string? addedState = null;
         if (change.Action == AppChangeAction.Done && FindItem(connection, change.Source, change.ItemId) is { } item)
         {
             historyId = LatestClose(connection, item)?.Id;
         }
+        else if (change.Action == AppChangeAction.Added && FindItem(connection, change.Source, change.ItemId) is { } added)
+        {
+            addedState = ItemState(connection, added);
+        }
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO app_changes (happened_at, action, client, source, item_id, title, list, from_date, from_time, from_feed_date, to_date, history_id)
-            VALUES ($at, $action, $client, $source, $itemId, $title, $list, $fromDate, $fromTime, $fromFeed, $toDate, $historyId)
+            INSERT INTO app_changes (happened_at, action, client, source, item_id, title, list, from_date, from_time, from_feed_date, to_date, history_id, added_state)
+            VALUES ($at, $action, $client, $source, $itemId, $title, $list, $fromDate, $fromTime, $fromFeed, $toDate, $historyId, $addedState)
             """;
+        command.Parameters.AddWithValue("$addedState", (object?)addedState ?? DBNull.Value);
         command.Parameters.AddWithValue("$at", FormatReminder(change.At));
         command.Parameters.AddWithValue("$action", change.Action.ToString());
         command.Parameters.AddWithValue("$client", (object?)change.Client ?? DBNull.Value);
@@ -69,19 +81,19 @@ public sealed partial class WaypointDatabase
     public IReadOnlyList<AppChangeRow> GetAppChanges(int limit)
     {
         using var lease = Connect(out var connection);
-        var rows = new List<(AppChange Change, long? HistoryId)>();
+        var rows = new List<(AppChange Change, long? HistoryId, string? AddedState)>();
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = $"SELECT {AppChangeColumns}, history_id FROM app_changes ORDER BY id DESC LIMIT $limit";
+            command.CommandText = $"SELECT {AppChangeColumns}, history_id, added_state FROM app_changes ORDER BY id DESC LIMIT $limit";
             command.Parameters.AddWithValue("$limit", limit);
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                rows.Add((ReadAppChange(reader), reader.IsDBNull(13) ? null : reader.GetInt64(13)));
+                rows.Add((ReadAppChange(reader), reader.IsDBNull(13) ? null : reader.GetInt64(13), reader.IsDBNull(14) ? null : reader.GetString(14)));
             }
         }
 
-        return rows.Select(row => new AppChangeRow(row.Change, CanUndo(connection, row.Change, row.HistoryId) is null)).ToList();
+        return rows.Select(row => new AppChangeRow(row.Change, CanUndo(connection, row.Change, row.HistoryId, row.AddedState) is null)).ToList();
     }
 
     /// <summary>
@@ -95,9 +107,10 @@ public sealed partial class WaypointDatabase
         using var lease = Connect(out var connection);
         AppChange change;
         long? historyId;
+        string? addedState;
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = $"SELECT {AppChangeColumns}, history_id FROM app_changes WHERE id = $id";
+            command.CommandText = $"SELECT {AppChangeColumns}, history_id, added_state FROM app_changes WHERE id = $id";
             command.Parameters.AddWithValue("$id", id);
             using var reader = command.ExecuteReader();
             if (!reader.Read())
@@ -107,9 +120,10 @@ public sealed partial class WaypointDatabase
 
             change = ReadAppChange(reader);
             historyId = reader.IsDBNull(13) ? null : reader.GetInt64(13);
+            addedState = reader.IsDBNull(14) ? null : reader.GetString(14);
         }
 
-        if (CanUndo(connection, change, historyId) is { } problem)
+        if (CanUndo(connection, change, historyId, addedState) is { } problem)
         {
             return problem;
         }
@@ -118,7 +132,11 @@ public sealed partial class WaypointDatabase
         switch (change.Action)
         {
             case AppChangeAction.Added:
-                DeleteItem(item!, now);
+                if (DeleteItem(item!, now) is null)
+                {
+                    return $"{change.Title} isn't there anymore.";
+                }
+
                 break;
             case AppChangeAction.Done:
                 if (!ReopenEntry(ReadHistoryEntry(connection, historyId!.Value)!))
@@ -176,8 +194,49 @@ public sealed partial class WaypointDatabase
         command.ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// What an item is, in one string: its kind, title, day and time, whether it's done, its amount, repeat, text, and
+    /// how many steps it has. An add is undone only while this is what the AI app left.
+    /// </summary>
+    private static string ItemState(SqliteConnection connection, StoredItem item)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = item.Source == ItemSource.Calendar
+            ? "SELECT (SELECT COUNT(*) FROM items WHERE parent_event_id = $id), NULL"
+            : $"SELECT (SELECT COUNT(*) FROM items WHERE parent_item_id = $id), {ItemBody} FROM items WHERE id = $id";
+        command.Parameters.AddWithValue("$id", item.Id);
+        using var reader = command.ExecuteReader();
+        var (steps, body) = reader.Read() ? (reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetString(1)) : (0L, null);
+        return string.Join('\u001f',
+            item.Kind,
+            item.Title,
+            item.DueDate?.ToString("O", CultureInfo.InvariantCulture),
+            item.DueAt?.ToString("HH:mm", CultureInfo.InvariantCulture),
+            item.Done,
+            item.AmountCents?.ToString(CultureInfo.InvariantCulture),
+            item.Recurs?.Format(),
+            body,
+            steps.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Whether an added item still is as the AI app left it. One added before that was kept is checked as far as it can be.</summary>
+    private static bool StillAsAdded(SqliteConnection connection, AppChange change, StoredItem item, string? addedState)
+    {
+        if (addedState is not null)
+        {
+            return ItemState(connection, item) == addedState;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = item.Source == ItemSource.Calendar
+            ? "SELECT COUNT(*) FROM items WHERE parent_event_id = $id"
+            : "SELECT COUNT(*) FROM items WHERE parent_item_id = $id";
+        command.Parameters.AddWithValue("$id", item.Id);
+        return !item.Done && item.Title == change.Title && (long)command.ExecuteScalar()! == 0;
+    }
+
     /// <summary>Null when the change can be undone, or why not.</summary>
-    private static string? CanUndo(SqliteConnection connection, AppChange change, long? historyId)
+    private static string? CanUndo(SqliteConnection connection, AppChange change, long? historyId, string? addedState = null)
     {
         if (change.UndoneAt is not null)
         {
@@ -200,7 +259,8 @@ public sealed partial class WaypointDatabase
 
                 return change.Action switch
                 {
-                    AppChangeAction.Added => null,
+                    // Deleting an item worked on since would take that work with it, so it's left.
+                    AppChangeAction.Added => StillAsAdded(connection, change, item, addedState) ? null : changedSince,
                     AppChangeAction.Done => historyId is { } history && (item.Done || ReadHistoryEntry(connection, history)?.NextDueDate is not null) && LatestClose(connection, item)?.Id == history ? null : changedSince,
                     _ => !item.Done && item.DueDate == change.ToDate ? null : changedSince,
                 };

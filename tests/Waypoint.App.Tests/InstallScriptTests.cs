@@ -82,6 +82,26 @@ public sealed class InstallScriptTests : IDisposable
     }
 
     [Fact]
+    public void Another_copy_running_from_elsewhere_stops_the_install_before_anything_is_switched()
+    {
+        MakeInstalled(current: "20300101-000002-b", previous: "20300101-000001-a", "20300101-000001-a");
+
+        // A copy on the same data folder but not from this install, such as one run from a build folder, holds the
+        // single-instance lock, so a new version started now would close at once and look broken.
+        using var elsewhere = new Mutex(true, Waypoint.Core.Mcp.McpPipe.InstanceName(Path.Combine(_folder, "data")));
+        var (exitCode, output) = RunInstall("-PublishedFolder", MakeBuild("three"));
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("running from somewhere else", output);
+        Assert.DoesNotContain("put back", output);
+        Assert.Equal("20300101-000002-b", File.ReadAllText(Path.Combine(_root, "current.txt")).Trim());
+        Assert.Equal("made-up build 20300101-000002-b", File.ReadAllText(Path.Combine(_root, "Waypoint.exe")));
+        Assert.Equal(["20300101-000001-a", "20300101-000002-b"], Versions().Order());
+        Assert.Empty(Directory.GetFiles(_root, "*.new"));
+        elsewhere.ReleaseMutex();
+    }
+
+    [Fact]
     public void Rollback_with_nothing_noted_goes_to_the_newest_older_version()
     {
         MakeInstalled(current: "20300101-000002-b", previous: null, "20300101-000001-a", "20300101-000003-c");

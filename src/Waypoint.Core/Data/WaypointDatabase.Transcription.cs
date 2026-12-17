@@ -61,6 +61,10 @@ public sealed partial class WaypointDatabase
     public IReadOnlyList<TranscriptionJob> GetActiveTranscriptionJobs() =>
         ReadJobs($"WHERE status IN ('{TranscriptionStatus.Queued}', '{TranscriptionStatus.Converting}', '{TranscriptionStatus.Transcribing}', '{TranscriptionStatus.Writing}') ORDER BY id", null);
 
+    /// <summary>Every job still to run, or failed and waiting to be tried again, oldest first.</summary>
+    public IReadOnlyList<TranscriptionJob> GetUnfinishedTranscriptionJobs() =>
+        ReadJobs($"WHERE status NOT IN ('{TranscriptionStatus.Done}', '{TranscriptionStatus.Canceled}') ORDER BY id", null);
+
     /// <summary>The latest job for each note that is still running or failed, for the note list and the note's status line.</summary>
     public IReadOnlyDictionary<long, TranscriptionJob> GetOpenTranscriptionJobsByNote() =>
         ReadJobs($"WHERE status NOT IN ('{TranscriptionStatus.Done}', '{TranscriptionStatus.Canceled}') ORDER BY id", null)

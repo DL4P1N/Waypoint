@@ -164,15 +164,23 @@ public sealed partial class DiscordBridge(HttpClient http, WaypointDatabase data
     /// <summary>Returns the sent message's ID, or null if it wasn't sent.</summary>
     public Task<string?> SendAlertAsync(DiscordCard card) => SendAsync(settings.AlertsChannelId, card);
 
-    /// <summary>One try at an alert. This reports its own failure, since polling can clear LastError at any moment.</summary>
-    public Task<DiscordDelivery> DeliverAsync(DiscordCard card, bool toBudgetChannel = false) =>
-        TrySendAsync(toBudgetChannel ? settings.BudgetChannelId : settings.AlertsChannelId, card);
+    /// <summary>
+    /// One try at an alert. This reports its own failure, since polling can clear LastError at any moment. Every try
+    /// at one alert carries the same <paramref name="nonce"/>, so a try whose answer was lost, such as to a timeout,
+    /// isn't posted again by the next.
+    /// </summary>
+    public Task<DiscordDelivery> DeliverAsync(DiscordCard card, bool toBudgetChannel = false, string? nonce = null) =>
+        TrySendAsync(toBudgetChannel ? settings.BudgetChannelId : settings.AlertsChannelId, card, nonce: nonce);
 
     /// <summary>
     /// One try at a card that asks for a typed answer, so it goes where typing is read. Without a capture channel
-    /// it goes to alerts instead.
+    /// it goes to alerts instead. The nonce works as for <see cref="DeliverAsync"/>.
     /// </summary>
-    public Task<DiscordDelivery> DeliverToCaptureAsync(DiscordCard card) => TrySendAsync(settings.CaptureChannelId ?? settings.AlertsChannelId, card);
+    public Task<DiscordDelivery> DeliverToCaptureAsync(DiscordCard card, string? nonce = null) =>
+        TrySendAsync(settings.CaptureChannelId ?? settings.AlertsChannelId, card, nonce: nonce);
+
+    /// <summary>A nonce for one post, the same on every try at it. Discord takes up to 25 characters.</summary>
+    public static string NewNonce() => Guid.NewGuid().ToString("N")[..24];
 
     public Task<string?> SendCaptureReplyAsync(DiscordCard card) => SendAsync(settings.CaptureChannelId, card);
 

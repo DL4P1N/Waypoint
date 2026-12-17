@@ -51,7 +51,8 @@ public static class PaymentAppImport
                 continue;
             }
 
-            var cents = (long)Math.Round(value * 100);
+            // Read by CsvImport.TryReadAmount, so it's within a trillion dollars.
+            var cents = Cents.Of(value, MidpointRounding.ToEven)!.Value;
             if (cents <= 0)
             {
                 continue;

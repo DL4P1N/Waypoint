@@ -30,7 +30,7 @@ Run it again after changing the code. To try changes without installing, use `do
 An update can't leave a half-copied install behind:
 
 - Each build is copied whole into `versions\<time>-<commit>` and checked byte for byte before anything is stopped.
-- The running app is asked to close the usual way, so drafts are saved and a recording finishes. It gets up to 2 minutes (`-CloseLimitSeconds`) once it says it's closing; if it's still saving then, the install stops with nothing switched. It's only stopped by force if it never answers within 20 seconds.
+- The running app is asked to close the usual way, so drafts are saved and a recording finishes. It gets up to 2 minutes (`-CloseLimitSeconds`) once it says it's closing; if it's still saving then, the install stops with nothing switched. It's only stopped by force if it never answers within 20 seconds. If another copy is open from somewhere else on the same data, such as one from `dotnet run`, the install stops with nothing switched and asks you to close it.
 - The new `Waypoint.exe` is switched in by rename, keeping the old one as `Waypoint.previous.exe`. If anything fails partway, the old files are put back and the old version is started again.
 - If the new version isn't still running after 8 seconds (`-StartCheckSeconds`), the previous one is put back and started.
 - The current version and the one before it are kept. To go back to the other one:
@@ -102,7 +102,7 @@ Start, 10 more minutes and Save my spot are only on tasks, deadlines and exams. 
 
 Type "take my meds at 8am every day" or "allergy pill at 10pm daily" and it becomes a repeating reminder marked as a dose. To mark one you already have, right-click it on To do and choose **Mark as a dose** (or **Not a dose**).
 
-Its card reads **Took it**, **Not now**, and **Skip**. Took it keeps the time and moves the reminder on, like Done. Each day counts once: marking it again, from any card, the To do row, `/took`, or typing "I took my vitamin D", says "Already marked taken at 8:12 AM".
+Its card reads **Took it**, **Not now**, and **Skip**. Took it keeps the time and moves the reminder on, like Done. Each day counts once: marking it again, from any card, the To do row, `/took`, or typing "I took my vitamin D", says "Already marked taken at 8:12 AM". Marked just after midnight, within six hours of last night's dose going by untaken and before tonight's, it counts for last night's.
 
 Ask "did I take my meds?" or "when did I last take my allergy pill?" and the answer comes straight from what was marked, without AI: "Yes, at 8:12 AM today." It only says what was marked, never whether to take one. A missed day is simply gone; only the taken times are kept, for 30 days.
 

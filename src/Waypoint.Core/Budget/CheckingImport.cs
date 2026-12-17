@@ -49,7 +49,7 @@ public static class CheckingImport
             switch (CsvImport.ReadRow(record, 0, 2, 1, out var day, out var value))
             {
                 case CsvImport.RowRead.Transaction:
-                    rows.Add(Classify(day, record.Cells[1].Trim(), (long)Math.Round(value * 100)));
+                    rows.Add(Classify(day, record.Cells[1].Trim(), Cents.Of(value, MidpointRounding.ToEven)!.Value));
                     break;
                 case CsvImport.RowRead.Unreadable:
                     unreadable++;

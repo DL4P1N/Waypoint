@@ -209,6 +209,49 @@ public sealed class AiCoreTests : IDisposable
     }
 
     [Fact]
+    public async Task With_money_unticked_no_money_is_sent_and_none_in_the_reply_is_kept()
+    {
+        TurnOn(AiFeature.Ask);
+        // Expenses and money ops are out of the schema, so a reply can't hold them. The parts it still can are dropped.
+        var runner = new ScriptedRunner("""
+            {"items":[{"kind":"task","title":"call mom","due_date":null,"amount_cents":null}],
+             "changes":[],"answer":null,"monthly_budget_cents":50000,
+             "budget_ops":[{"op":"set_cap","name":"Food","amount_cents":20000,"category":null,"hours":null,"reason":null}],
+             "ops":[{"op":"list_add","name":"Shopping","text":null,"next":null,"account":null,"entries":["milk"],"amount_cents":null,"at":null,"until":null}]}
+            """);
+        var sorter = new AiSorter(Gate(runner));
+        var context = new AssistantContext(Now, [], [], SafeToSpendCents: 4000, Categories: ["Food", "Wants"], MoneyNotes: ["Made up note about money"]);
+
+        var result = await sorter.SortAsync("$12 lunch, call mom, add milk", Now, context);
+
+        var request = Assert.Single(runner.Requests);
+        Assert.Equal(AiFeature.Ask, request.Feature);
+        Assert.DoesNotContain("Budget categories", request.Input);
+        Assert.DoesNotContain("Made up note about money", request.Input);
+        Assert.DoesNotContain("Safe to spend", request.Input);
+        Assert.DoesNotContain("\"expense\"", request.Schema);
+        Assert.DoesNotContain("\"bill_set\"", request.Schema);
+        Assert.Contains("\"list_add\"", request.Schema);
+        Assert.Equal(["call mom"], result!.Items.Select(item => item.Title));
+        Assert.Null(result.MonthlyBudgetCents);
+        Assert.Empty(result.BudgetOps ?? []);
+        Assert.Equal([AssistantOpKind.ListAdd], (result.Ops ?? []).Select(op => op.Kind));
+
+        // Anything about money that came some other way is dropped too.
+        var leftover = AiSorter.WithoutMoney(new CaptureResult(
+            [new SortedItem(ItemKind.Expense, "lunch", null, 1200), new SortedItem(ItemKind.Task, "call mom", null, null)],
+            Ops: [new AssistantOp(AssistantOpKind.BillSet, "Rent", AmountCents: 90000), new AssistantOp(AssistantOpKind.ListAdd, "Shopping", Entries: ["milk"])]));
+        Assert.Equal(["call mom"], leftover.Items.Select(item => item.Title));
+        Assert.Equal([AssistantOpKind.ListAdd], leftover.Ops!.Select(op => op.Kind));
+
+        // Ticked, money goes as before.
+        TurnOn(AiFeature.Ask, AiFeature.Money);
+        await sorter.SortAsync("$12 lunch", Now, context);
+        Assert.Equal(AiSorter.Schema, runner.Requests[^1].Schema);
+        Assert.Contains("Budget categories: Food, Wants", runner.Requests[^1].Input);
+    }
+
+    [Fact]
     public async Task Nudges_are_planned_only_when_ticked()
     {
         TurnOn();
