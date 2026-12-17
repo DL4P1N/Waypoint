@@ -183,7 +183,7 @@ public partial class BudgetFormWindow : Window
     {
         var clean = text.Trim().Replace("$", "", StringComparison.Ordinal).Replace(",", "", StringComparison.Ordinal);
         return decimal.TryParse(clean, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var dollars) && dollars >= 0
-            ? (long)Math.Round(dollars * 100m, MidpointRounding.AwayFromZero)
+            ? Waypoint.Core.Budget.Cents.Of(dollars, MidpointRounding.AwayFromZero)
             : null;
     }
 

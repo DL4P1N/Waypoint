@@ -108,8 +108,8 @@ public static partial class TellerMapping
         var transfers = new List<BankTransferRow>();
         foreach (var transaction in transactions)
         {
-            var cents = (long)Math.Round(transaction.Amount * 100, MidpointRounding.AwayFromZero);
-            if (cents == 0)
+            // One too big to be real is left out rather than overflowing.
+            if (Cents.Of(transaction.Amount, MidpointRounding.AwayFromZero) is not { } cents || cents == 0)
             {
                 continue;
             }
@@ -185,6 +185,6 @@ public static partial class TellerMapping
             AccountKind.Checking => balance.Available ?? balance.Ledger,
             _ => balance.Ledger ?? balance.Available,
         };
-        return amount is { } value ? (long)Math.Round(value * 100, MidpointRounding.AwayFromZero) : null;
+        return amount is { } value ? Cents.Of(value, MidpointRounding.AwayFromZero) : null;
     }
 }

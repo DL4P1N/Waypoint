@@ -326,12 +326,14 @@ public sealed partial class WaypointWorker
 
                 return new CommandReply(StartFromDiscord(starting));
             case "spent":
-                if (!decimal.TryParse(Option("amount"), NumberStyles.Float, CultureInfo.InvariantCulture, out var amount) || amount <= 0)
+                // An amount past a trillion dollars is turned away like a negative one.
+                if (!Budget.Cents.TryParse(Option("amount") ?? "", NumberStyles.Float, out var amount) || amount <= 0
+                    || Budget.Cents.Of(amount, MidpointRounding.AwayFromZero) is not { } spentCents)
                 {
                     return Problem("Try an amount like 12.50.");
                 }
 
-                var spent = _database.AddExpense(Option("what") ?? "", (long)Math.Round(amount * 100, MidpointRounding.AwayFromZero), Option("category"), today, now);
+                var spent = _database.AddExpense(Option("what") ?? "", spentCents, Option("category"), today, now);
                 return spent.IsAnswer ? Problem(spent.Text) : Done(spent.Text, CardTone.Money);
             case "lists":
                 return new CommandReply(DiscordViews.ListsCard(_database.GetListOverview()));

@@ -33,7 +33,7 @@ public static class PayEstimate
 
     /// <summary>Take-home pay for these hours, in cents, or null with no hours to go on.</summary>
     public static long? Cents(decimal hours, decimal rate) =>
-        hours > 0 && rate > 0 ? (long)Math.Round(hours * rate * TakeHomeShare * 100m, MidpointRounding.AwayFromZero) : null;
+        hours > 0 && rate > 0 && hours * TakeHomeShare <= 1_000_000m && rate <= 1_000_000_000_000m ? global::Waypoint.Core.Budget.Cents.Of(hours * rate * TakeHomeShare, MidpointRounding.AwayFromZero) : null;
 
     /// <summary>
     /// The work days a payday pays for: from the day after the previous payday's period closed through this one's

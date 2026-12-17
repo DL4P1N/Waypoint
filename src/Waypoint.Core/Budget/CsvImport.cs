@@ -185,7 +185,8 @@ public static partial class CsvImport
 
             var cells = record.Cells;
             var text = cells[description].Trim();
-            var cents = (long)Math.Round(value * 100);
+            // Read whole by TryReadAmount, so it's within a trillion dollars.
+            var cents = Cents.Of(value, MidpointRounding.ToEven)!.Value;
 
             // Payment wording only counts on money coming in, in the file's own sign convention: a type column file
             // shows purchases as negative and the others show them as positive. A purchase whose name happens to say
@@ -246,8 +247,9 @@ public static partial class CsvImport
     }
 
     /// <summary>An amount as exports write it, with or without a dollar sign and thousands commas.</summary>
+    /// <summary>A cell's amount in dollars. One past a trillion dollars, or with an exponent past 28, can't be read.</summary>
     internal static bool TryReadAmount(string cell, out decimal value) =>
-        decimal.TryParse(cell.Replace("$", "").Replace(",", ""), NumberStyles.Any, CultureInfo.InvariantCulture, out value);
+        Cents.TryParse(cell.Replace("$", "").Replace(",", ""), NumberStyles.Any, out value) && Cents.Of(value, MidpointRounding.ToEven) is not null;
 
     /// <summary>A file's data rows split into cells, without its header.</summary>
     public static IEnumerable<List<string>> Rows(string csv) => DataRecords(csv).Select(record => record.Cells);

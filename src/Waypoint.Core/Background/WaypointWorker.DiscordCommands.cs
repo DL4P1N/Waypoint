@@ -85,8 +85,10 @@ public sealed partial class WaypointWorker
                 reply = new CommandReply(BudgetWithPurchases(today));
                 break;
             case "afford":
-                reply = decimal.TryParse(command.Options.GetValueOrDefault("amount"), NumberStyles.Float, CultureInfo.InvariantCulture, out var amount) && amount > 0
-                    ? new CommandReply(DiscordText.Notice("Can I afford it?", _database.CheckAffordable((long)Math.Round(amount * 100, MidpointRounding.AwayFromZero), null, today).Text, CardTone.Money))
+                // An amount past a trillion dollars is turned away like any other that can't be used.
+                reply = Budget.Cents.TryParse(command.Options.GetValueOrDefault("amount") ?? "", NumberStyles.Float, out var amount) && amount > 0
+                    && Budget.Cents.Of(amount, MidpointRounding.AwayFromZero) is { } affordCents
+                    ? new CommandReply(DiscordText.Notice("Can I afford it?", _database.CheckAffordable(affordCents, null, today).Text, CardTone.Money))
                     : new CommandReply(DiscordText.Notice("Can I afford it?", "Try an amount like 65 or 12.50."), true);
                 break;
             case "snooze":
