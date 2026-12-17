@@ -98,8 +98,8 @@ class ReminderPlanTest {
   }
 
   @Test
-  fun not_now_waits_fifteen_minutes_or_the_items_repeat() {
-    assertEquals(15, ReminderPlan.notNowMinutes(Item(1, ItemKind.Reminder, "a")))
+  fun not_now_waits_ten_minutes_or_the_items_repeat() {
+    assertEquals(10, ReminderPlan.notNowMinutes(Item(1, ItemKind.Reminder, "a")))
     assertEquals(30, ReminderPlan.notNowMinutes(Item(1, ItemKind.Reminder, "a", repeatMinutes = 30)))
   }
 
@@ -123,7 +123,7 @@ class ReminderPlanTest {
     assertEquals("Water the made up plants", card.title)
     assertEquals("Today 3:00 PM  ·  Every week", card.detail)
     assertTrue(card.hasDone)
-    assertEquals(15, card.notNowMinutes)
+    assertEquals(10, card.notNowMinutes)
   }
 
   @Test

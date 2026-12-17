@@ -83,6 +83,7 @@ The pages work like the PC's, with the same words.
 ## Reminders and notifications
 
 - **Android**: reminders are real notifications with **Done** and **Not now** (and **Took it** for a dose). They're set with exact alarms when allowed, come back after a restart or a time zone change, and a missed one still goes out.
+- **Not now**, on both: a plain reminder comes back once, ten minutes later, with no Not now the second time. One set to keep reminding comes back at its own rhythm.
 - **iPhone**: reminders, calendar events, bedtime, and the morning and Sunday summaries are local notifications with the same buttons, which work without opening the app. To do asks once whether to allow them. iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens or in background refresh.
 - **Time to leave**, on both: for a class, exam, or appointment with minutes to get there, a heads-up 15 minutes before it's time to leave, then "Time to leave". Work shifts never get one.
 

@@ -21,8 +21,8 @@ object ReminderPlan {
   /** What "keep reminding me" sets: every half hour until it's done. */
   const val KEEP_REMINDING_MINUTES = SharedPlan.KEEP_REMINDING_MINUTES
 
-  /** How long Not now waits when the item doesn't keep reminding. */
-  const val NOT_NOW_MINUTES = 15
+  /** How long Not now waits when the item doesn't keep reminding: back once, ten minutes later. */
+  const val NOT_NOW_MINUTES = SharedPlan.NOT_NOW_MINUTES
 
   val DEFAULT_TIME: LocalTime = LocalTime.of(SharedPlan.DEFAULT_TIME.hour, SharedPlan.DEFAULT_TIME.minute)
 
@@ -44,6 +44,9 @@ object ReminderPlan {
 
   fun repeatMinutes(minutes: Int?): Int? = SharedPlan.repeatMinutes(minutes)
 
-  /** How long Not now waits: the item's own repeat when it keeps reminding, or 15 minutes. */
-  fun notNowMinutes(item: Item): Int = repeatMinutes(item.repeatMinutes) ?: NOT_NOW_MINUTES
+  /** How long Not now waits: the item's own repeat when it keeps reminding, or 10 minutes, once. */
+  fun notNowMinutes(item: Item): Int = SharedPlan.notNowMinutes(item.repeatMinutes)
+
+  /** Whether a card offers Not now: not the follow-up of a plain reminder, so it comes back only once. */
+  fun offersNotNow(item: Item, followUp: Boolean): Boolean = SharedPlan.offersNotNow(item.repeatMinutes, followUp)
 }

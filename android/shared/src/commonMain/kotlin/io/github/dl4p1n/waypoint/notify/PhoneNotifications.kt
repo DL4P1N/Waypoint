@@ -106,6 +106,10 @@ object PhoneActions {
   /** A reminder for an exam or an event: Got it and Not now. */
   const val TODO_PLAIN = "todo-plain"
 
+  /** The one Not now brought back, so it comes back only once: Done alone, or Got it alone. */
+  const val TODO_ONCE = "todo-once"
+  const val TODO_PLAIN_ONCE = "todo-plain-once"
+
   /** A calendar event's reminder for an exam, an appointment or one the user asked for: Got it. */
   const val CALENDAR = "calendar"
 
@@ -131,6 +135,8 @@ object PhoneActions {
     return listOf(
       PhoneCategory(TODO_FINISHES, listOf(PhoneAction(TODO_DONE, DONE), PhoneAction(TODO_NOT_NOW, NOT_NOW))),
       PhoneCategory(TODO_PLAIN, listOf(PhoneAction(TODO_GOT_IT, GOT_IT), PhoneAction(TODO_NOT_NOW, NOT_NOW))),
+      PhoneCategory(TODO_ONCE, listOf(PhoneAction(TODO_DONE, DONE))),
+      PhoneCategory(TODO_PLAIN_ONCE, listOf(PhoneAction(TODO_GOT_IT, GOT_IT))),
       PhoneCategory(CALENDAR, listOf(PhoneAction(CALENDAR_GOT_IT, GOT_IT))),
       PhoneCategory(BEDTIME, listOf(skip)),
       PhoneCategory(BEDTIME_BED, listOf(PhoneAction(BEDTIME_NOT_NOW, NOT_NOW), skip)),
@@ -147,8 +153,8 @@ object PhoneActions {
  * [REPEATS_AHEAD] of them within [REPEAT_HOURS] hours, and Done stops the rest.
  */
 object TodoNotifications {
-  /** Not now's wait, as Android's ReminderPlan.NOT_NOW_MINUTES: 15 minutes, or the item's own repeat. */
-  const val NOT_NOW_MINUTES = 15
+  /** Not now's wait on a plain reminder: back once, in 10 minutes ([ReminderPlan.NOT_NOW_MINUTES]). */
+  const val NOT_NOW_MINUTES = ReminderPlan.NOT_NOW_MINUTES
 
   const val REPEATS_AHEAD = 6
   const val REPEAT_HOURS = 24L
@@ -176,8 +182,8 @@ object TodoNotifications {
   fun finishes(item: ItemEntity): Boolean =
     item.repeatMinutes != null || kind(item).let { it == ItemKind.Reminder || it == ItemKind.Task || it == ItemKind.Deadline }
 
-  /** Not now waits for the item's own repeat when it keeps reminding, or 15 minutes. */
-  fun notNowMinutes(item: ItemEntity): Int = ReminderPlan.repeatMinutes(item.repeatMinutes) ?: NOT_NOW_MINUTES
+  /** Not now waits for the item's own repeat when it keeps reminding, or 10 minutes, once. */
+  fun notNowMinutes(item: ItemEntity): Int = ReminderPlan.notNowMinutes(item.repeatMinutes)
 
   /**
    * The notifications for [reminders] (open items' rows, from ReminderDao.open) strictly after [now], soonest first.
@@ -217,11 +223,13 @@ object TodoNotifications {
   private fun minutesBetween(from: LocalDateTime, to: LocalDateTime): Long = (to.toInstant(TimeZone.UTC) - from.toInstant(TimeZone.UTC)).inWholeMinutes
 
   private fun notification(row: ReminderEntity, item: ItemEntity, at: LocalDateTime, repeat: Int): PhoneNotification {
+    // The card Not now brought back has no Not now, unless the item keeps reminding.
+    val notNow = ReminderPlan.offersNotNow(item.repeatMinutes, row.followUp)
     val category =
       when {
         item.dose -> null
-        finishes(item) -> PhoneActions.TODO_FINISHES
-        else -> PhoneActions.TODO_PLAIN
+        finishes(item) -> if (notNow) PhoneActions.TODO_FINISHES else PhoneActions.TODO_ONCE
+        else -> if (notNow) PhoneActions.TODO_PLAIN else PhoneActions.TODO_PLAIN_ONCE
       }
     val message = row.message?.trim()?.takeIf { it.isNotEmpty() && it != item.title }
     return PhoneNotification(

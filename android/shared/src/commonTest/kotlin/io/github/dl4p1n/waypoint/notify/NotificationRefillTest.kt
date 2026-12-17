@@ -97,12 +97,15 @@ class NotificationRefillTest {
     center.access = NotificationAccess.Allowed
     refill.refill()
 
-    // Not now on the reminder: back in 15 minutes, under the same id.
+    // Not now on the reminder: back once, in 10 minutes, under the same id, as the follow-up with no Not now.
     now = LocalDateTime(2026, 12, 7, 15, 0)
     val row = db.reminders().forItem(dentist).single()
     center.tick()
-    assertEquals("Back in 15 minutes: Made-up dentist", refill.answer(PhoneActions.TODO_NOT_NOW, "todo:${row.id}", mapOf(PhoneActions.ITEM to "$dentist", PhoneActions.REMINDER to "${row.id}")))
-    assertEquals(LocalDateTime(2026, 12, 7, 15, 15), center.pending.getValue("todo:${row.id}").at)
+    assertEquals("Back in 10 minutes: Made-up dentist", refill.answer(PhoneActions.TODO_NOT_NOW, "todo:${row.id}", mapOf(PhoneActions.ITEM to "$dentist", PhoneActions.REMINDER to "${row.id}")))
+    assertEquals(LocalDateTime(2026, 12, 7, 15, 10), center.pending.getValue("todo:${row.id}").at)
+    assertTrue(db.reminders().forItem(dentist).single().followUp)
+    assertEquals(PhoneActions.TODO_ONCE, center.pending.getValue("todo:${row.id}").category)
+    assertTrue(center.categories.single { it.id == PhoneActions.TODO_ONCE }.actions.none { it.id == PhoneActions.TODO_NOT_NOW })
 
     // Done on it: To do's Done, and nothing more is set for it.
     assertEquals("Done: Made-up dentist", refill.answer(PhoneActions.TODO_DONE, "todo:${row.id}", mapOf(PhoneActions.ITEM to "$dentist")))

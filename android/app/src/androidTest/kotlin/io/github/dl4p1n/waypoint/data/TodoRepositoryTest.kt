@@ -208,17 +208,29 @@ class TodoRepositoryTest {
   }
 
   @Test
-  fun not_now_brings_it_back_in_fifteen_minutes() = runTest {
+  fun not_now_brings_it_back_once_in_ten_minutes() = runTest {
     val item = repo.add(Item(0, ItemKind.Reminder, "Made up call", today, LocalTime.of(9, 0)))
     val fired = repo.fireDue().single()
 
-    assertEquals("Back in 15 minutes: Made up call", repo.notNow(item.id, fired.reminder.id))
+    assertEquals("Back in 10 minutes: Made up call", repo.notNow(item.id, fired.reminder.id))
 
-    assertEquals(now.plusMinutes(15), repo.nextReminderAt())
-    now = now.plusMinutes(15)
+    assertEquals(now.plusMinutes(10), repo.nextReminderAt())
+    now = now.plusMinutes(10)
     val again = repo.fireDue().single()
     assertTrue(again.reminder.followUp)
     assertNull(repo.nextReminderAt())
+  }
+
+  @Test
+  fun not_now_moving_a_plain_reminder_marks_it_as_the_one_follow_up() = runTest {
+    val item = repo.add(Item(0, ItemKind.Reminder, "Made up call", today.plusDays(1), LocalTime.of(9, 0)))
+    val row = repo.remindersFor(item.id).single()
+
+    repo.notNow(item.id, row.id)
+
+    val moved = repo.remindersFor(item.id).single()
+    assertEquals(now.plusMinutes(10), moved.at)
+    assertTrue("The card it brings back has no Not now", moved.followUp)
   }
 
   @Test
@@ -238,7 +250,7 @@ class TodoRepositoryTest {
     val fired = repo.fireDue().single()
     repo.notNow(item.id, fired.reminder.id)
 
-    now = now.plusMinutes(15)
+    now = now.plusMinutes(10)
     repo.fireDue()
 
     assertEquals(today.plusDays(1), repo.find(item.id)!!.dueDate)

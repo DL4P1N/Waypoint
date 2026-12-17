@@ -67,6 +67,15 @@ class CardRulesTest {
   }
 
   @Test
+  fun the_card_not_now_brought_back_has_no_not_now_so_it_comes_back_once() {
+    assertEquals(listOf(Done), plan(item(ItemKind.Reminder, "Water the made up plants"), followUp = true).buttons)
+    assertEquals(listOf(GotIt), plan(item(ItemKind.Event, "Made up study group"), followUp = true).buttons)
+    assertEquals(10, plan(item(ItemKind.Reminder)).snoozeMinutes)
+    // One set to keep reminding keeps its own rhythm, every time.
+    assertEquals(listOf(Start, Done, NotNow), plan(item(ItemKind.Task, repeatMinutes = 30), followUp = true).buttons)
+  }
+
+  @Test
   fun an_event_says_got_it_and_not_now() {
     assertEquals(listOf(GotIt, NotNow), plan(item(ItemKind.Event, "Made up study group")).buttons)
   }
@@ -128,7 +137,7 @@ class CardRulesTest {
 
     assertTrue(CardRules.comesBack(task, cameBack = false))
     assertFalse(CardRules.comesBack(task, cameBack = true))
-    assertEquals(now.plusMinutes(15), CardRules.comeBackAt(task, now))
+    assertEquals(now.plusMinutes(10), CardRules.comeBackAt(task, now))
     // One that keeps reminding comes back anyway, and one that's done has nothing to ask.
     assertFalse(CardRules.comesBack(item(ItemKind.Task, repeatMinutes = 30), cameBack = false))
     assertFalse(CardRules.comesBack(task.copy(done = true), cameBack = false))

@@ -268,7 +268,10 @@ class TodoRepository(
     return reply
   }
 
-  /** A notification's Not now: it comes back after 15 minutes, or after the item's own repeat. */
+  /**
+   * A notification's Not now: a plain reminder comes back once, after 10 minutes, as the follow-up (whose card has no
+   * Not now); one that keeps reminding comes back after its own repeat.
+   */
   suspend fun notNow(itemId: Long, reminderId: Long?): String? {
     val now = clock.now()
     val reply =
@@ -278,7 +281,7 @@ class TodoRepository(
         val at = Formats.storeMoment(now.plusMinutes(minutes.toLong()))!!
         val existing = reminderId?.let { reminders.find(it) }?.takeIf { it.itemId == itemId }
         if (existing != null) {
-          reminders.move(existing.id, at)
+          if (item.repeatMinutes == null) reminders.moveAsFollowUp(existing.id, at) else reminders.move(existing.id, at)
         } else {
           reminders.insert(ReminderEntity(itemId = itemId, remindAt = at, followUp = true))
         }

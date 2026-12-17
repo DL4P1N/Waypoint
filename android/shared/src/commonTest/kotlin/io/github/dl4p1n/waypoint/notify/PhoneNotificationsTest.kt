@@ -56,6 +56,8 @@ class PhoneNotificationsTest {
     assertEquals(listOf("todo:20", "todo:20:1"), list.take(2).map { it.id })
     assertEquals(PhoneActions.TODO_FINISHES, list.first().category)
     assertEquals(30, TodoNotifications.notNowMinutes(laundry))
+    // Its follow-up keeps Not now: coming back is what it's for.
+    assertEquals(PhoneActions.TODO_FINISHES, TodoNotifications.plan(listOf(ReminderEntity(id = 23, itemId = 3, remindAt = "2026-12-07T13:00:00", followUp = true)), mapOf(3L to laundry), now).first().category)
     // A dose gets no buttons, and done items nothing.
     val dose = ItemEntity(id = 4, kind = "Reminder", title = "Made-up pill", dose = true, recurrence = "Day/1/")
     val done = ItemEntity(id = 5, kind = "Task", title = "Made-up done", done = true)
@@ -154,5 +156,22 @@ class PhoneNotificationsTest {
     val todo = TodoNotifications.plan(listOf(ReminderEntity(id = 3, itemId = 1, remindAt = "2026-12-08T09:00:00")), mapOf(1L to item), LocalDateTime(2026, 12, 8, 6, 0)).single()
     assertNull(todo.exact)
     assertEquals(PhoneTrigger(LocalDateTime(2026, 12, 8, 9, 0), utc = false), PhoneTimes.trigger(todo, chicago))
+  }
+
+  @Test
+  fun not_now_on_a_plain_reminder_brings_it_back_once_with_no_not_now() {
+    val call = ItemEntity(id = 6, kind = "Reminder", title = "Made-up call")
+    val talk = ItemEntity(id = 7, kind = "Event", title = "Made-up talk")
+    assertEquals(10, TodoNotifications.notNowMinutes(call))
+    val back =
+      TodoNotifications.plan(
+        listOf(ReminderEntity(id = 30, itemId = 6, remindAt = "2026-12-07T12:10:00", followUp = true), ReminderEntity(id = 31, itemId = 7, remindAt = "2026-12-07T12:10:00", followUp = true)),
+        mapOf(6L to call, 7L to talk),
+        now,
+      )
+    assertEquals(listOf(PhoneActions.TODO_ONCE, PhoneActions.TODO_PLAIN_ONCE), back.map { it.category })
+    val categories = PhoneActions.categories(BedtimeSettings()).associateBy { it.id }
+    assertEquals(listOf(PhoneActions.TODO_DONE), categories.getValue(PhoneActions.TODO_ONCE).actions.map { it.id })
+    assertEquals(listOf(PhoneActions.TODO_GOT_IT), categories.getValue(PhoneActions.TODO_PLAIN_ONCE).actions.map { it.id })
   }
 }
