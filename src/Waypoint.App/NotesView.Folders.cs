@@ -97,14 +97,23 @@ public partial class NotesView
                 ListsPanel.Open(name, Column.SearchText);
             }
 
+            var switched = ListsPanel.Visibility != Visibility.Visible;
             ListsPanel.Visibility = Visibility.Visible;
             NoteSide.Visibility = Visibility.Collapsed;
+            if (switched && IsVisible)
+            {
+                Motion.PageIn(ListsPanel);
+            }
         }
         else if (ListShown)
         {
             ListsPanel.Close();
             ListsPanel.Visibility = Visibility.Collapsed;
             NoteSide.Visibility = Visibility.Visible;
+            if (IsVisible)
+            {
+                Motion.PageIn(NoteSide);
+            }
         }
 
         Column.SearchHint = ListShown ? ListSearchHint : NotesSearchHint;

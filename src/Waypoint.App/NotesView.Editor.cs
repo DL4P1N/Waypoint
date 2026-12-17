@@ -19,6 +19,7 @@ public partial class NotesView
     /// <summary>Every note opens ready to type in, formatted. Show Markdown (Ctrl+E) swaps in the raw text.</summary>
     private void Open(NoteDetail? note, bool keepMode = false)
     {
+        var another = note?.Id != _draft.Id && Editor.Visibility == Visibility.Visible;
         if (note?.Id != _draft.Id)
         {
             _opens++;
@@ -54,6 +55,12 @@ public partial class NotesView
         ShowNoteExtras();
         ShowPane(Editor);
 
+        // Another note opened over the one showing comes in like a page too.
+        if (another && IsVisible)
+        {
+            Motion.PageIn(Editor);
+        }
+
         // A note opened from elsewhere, such as Find anywhere or a new recording, takes the page back from a list.
         if (note is not null && !keepMode && (ListPicked is not null || ListShown))
         {
@@ -76,10 +83,16 @@ public partial class NotesView
 
     private void ShowPane(UIElement pane)
     {
+        // The note, a saved spot, or the "nothing open" words come in like a page when they take over.
+        var switched = pane.Visibility != Visibility.Visible;
         Editor.Visibility = pane == Editor ? Visibility.Visible : Visibility.Collapsed;
         SpotView.Visibility = pane == SpotView ? Visibility.Visible : Visibility.Collapsed;
         NothingOpen.Visibility = pane == NothingOpen ? Visibility.Visible : Visibility.Collapsed;
         FitList();
+        if (switched && IsVisible)
+        {
+            Motion.PageIn(pane);
+        }
     }
 
     /// <summary>The narrowest a note is written in before the notes list steps aside, so its toolbar keeps to one line.</summary>

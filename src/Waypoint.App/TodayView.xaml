@@ -11,40 +11,56 @@
             <Setter Property="IsTabStop" Value="False" />
             <Setter Property="VerticalAlignment" Value="Top" />
             <Setter Property="Margin" Value="8,0,0,0" />
-            <Setter Property="Opacity" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
+            <!-- Fades in while the row is pointed at or has the keyboard. -->
+            <Setter Property="local:Motion.Lit">
+                <Setter.Value>
+                    <MultiBinding Converter="{x:Static local:AnyTrue.Instance}">
+                        <Binding Path="IsMouseOver" RelativeSource="{RelativeSource AncestorType=Border}" />
+                        <Binding Path="IsKeyboardFocusWithin" RelativeSource="{RelativeSource AncestorType=Border}" />
+                    </MultiBinding>
+                </Setter.Value>
+            </Setter>
             <Setter Property="ToolTip" Value="More" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Back" Width="32" Height="28" Background="Transparent">
+                        <Grid Width="32" Height="28" Background="Transparent">
+                            <Border x:Name="Back" Background="{DynamicResource SurfaceHover}" Opacity="0" />
                             <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Text="⋯" Foreground="{TemplateBinding Foreground}" />
-                        </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource SurfaceHover}" />
                                 <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Back" Storyboard.TargetProperty="Opacity" To="1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <local:Fade Storyboard.TargetName="Back" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
-                    <Setter Property="Opacity" Value="1" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
-                    <Setter Property="Opacity" Value="1" />
-                </DataTrigger>
-            </Style.Triggers>
         </Style>
         <!-- A row in its group's panel. The rule above it is the divider, and the first row's sits on the panel's own
              border. A marked row (due today, late, or an exam soon) has a 3 px bar on its left and a SemiBold title;
              every other row is plain (docs/design/look.md). -->
         <DataTemplate x:Key="RowTemplate">
-            <Border Margin="0,-1,0,0" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0" Background="{Binding SelectedBrush}" local:Motion.Enters="{Binding Enters}">
+            <Border Margin="0,-1,0,0" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0" local:Motion.Enters="{Binding Enters}">
             <Grid>
+                <!-- The selected row's tint fades in and out. -->
+                <Border Background="{Binding SelectionFill}" IsHitTestVisible="False" local:Motion.Lit="{Binding IsSelected}" />
                 <Rectangle Width="3" HorizontalAlignment="Left" Fill="{Binding Mark}" />
                 <!-- Wider than the bar, so its tip can be found with the mouse. -->
                 <Border Width="11" HorizontalAlignment="Left" Background="Transparent" ToolTip="{Binding MarkTip}" />
@@ -70,13 +86,16 @@
                                        TextWrapping="Wrap"
                                        Text="{Binding FullText}"
                                        Foreground="{Binding DetailBrush}"
-                                       Visibility="{Binding FullTextVisibility}" />
+                                       Visibility="{Binding FullTextVisibility}"
+                                       local:Motion.FadeOnShow="True" />
                         </StackPanel>
                     </CheckBox>
                     <ItemsControl Margin="26,8,0,0" Focusable="False" ItemsSource="{Binding Steps}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Margin="-4,0,0,2" Padding="4,2,0,2" Background="{Binding SelectedBrush}">
+                                <Border Margin="-4,0,0,2" Padding="4,2,0,2">
+                                <Grid>
+                                <Border Background="{Binding SelectionFill}" Margin="-4,-2,0,-2" IsHitTestVisible="False" local:Motion.Lit="{Binding IsSelected}" />
                                 <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource RowMoreButton}" AutomationProperties.Name="{Binding MoreName}" Click="OnRowMoreClicked" />
                                 <CheckBox Style="{StaticResource DoneBox}" AutomationProperties.Name="{Binding SpokenName}" IsChecked="{Binding Done, Mode=OneWay}" Checked="OnItemChecked" Unchecked="OnItemChecked" ContextMenuOpening="OnRowMenuOpening" PreviewMouseLeftButtonDown="OnRowPressed">
@@ -87,6 +106,7 @@
                                                Foreground="{Binding TitleBrush}" />
                                 </CheckBox>
                                 </DockPanel>
+                                </Grid>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -95,7 +115,8 @@
                                FontSize="13"
                                Text="{Binding MoreSteps}"
                                Foreground="{DynamicResource QuietText}"
-                               Visibility="{Binding MoreStepsVisibility}" />
+                               Visibility="{Binding MoreStepsVisibility}"
+                       local:Motion.FadeOnShow="True" />
                 </StackPanel>
             </DockPanel>
             </Grid>
@@ -170,7 +191,7 @@
             <!-- The row menu's This didn't help opens its optional line here. -->
             <local:FeedbackPrompt x:Name="RowFeedback" DockPanel.Dock="Top" Margin="28,0,24,12" ShowLink="False" MaxWidth="480" HorizontalAlignment="Left" />
             <!-- Kept short in the week, which needs the height for its hours. In the list the cards are moved into its scroll area, above the rows. -->
-            <ScrollViewer x:Name="WeekCards" DockPanel.Dock="Top" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed" />
+            <ScrollViewer x:Name="WeekCards" DockPanel.Dock="Top" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed" local:Motion.FadeOnShow="True" />
             <Grid>
                 <local:WeekView x:Name="WeekPage" Visibility="Collapsed" />
                 <ScrollViewer x:Name="ItemsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -196,9 +217,10 @@
                                 BorderThickness="1"
                                 Visibility="Collapsed">
                             <DockPanel>
-                                <StackPanel x:Name="SuggestionButtons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel x:Name="SuggestionButtons" local:Motion.FadeOnShow="True" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                     <!-- For an exam's study window, practice questions from its notes are one click away too. -->
                                     <Button x:Name="PracticeButton"
+                                            local:Motion.FadeOnShow="True"
                                             Margin="12,0,0,0"
                                             VerticalAlignment="Center"
                                             Style="{StaticResource SmallButton}"
@@ -229,11 +251,12 @@
                                                TextWrapping="Wrap"
                                                Foreground="{DynamicResource PrimaryText}" />
                                     <TextBlock x:Name="SuggestionReason"
+                                               local:Motion.FadeOnShow="True"
                                                Margin="0,2,0,0"
                                                FontSize="13"
                                                TextWrapping="Wrap"
                                                Foreground="{DynamicResource SecondaryText}" />
-                                    <local:FeedbackPrompt x:Name="SuggestionFeedback" />
+                                    <local:FeedbackPrompt x:Name="SuggestionFeedback" local:Motion.FadeOnShow="True" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -283,6 +306,7 @@
                         </WrapPanel>
                         <StackPanel Margin="28,0,24,14" MaxWidth="{x:Static local:TodayView.RowsMaxWidth}" HorizontalAlignment="Left">
                             <TextBlock x:Name="CalendarQuiet"
+                                       local:Motion.FadeOnShow="True"
                                        FontSize="13"
                                        TextWrapping="Wrap"
                                        Foreground="{DynamicResource SecondaryText}"
@@ -293,6 +317,7 @@
                         </Border>
                         <StackPanel x:Name="RowsPanel" Grid.Row="1" Margin="28,0,24,24" LostKeyboardFocus="OnRowsLeft" PreviewKeyDown="OnRowsKeyDown">
                             <TextBlock x:Name="Empty"
+                                       local:Motion.FadeOnShow="True"
                                        FontSize="14"
                                        Text="Nothing on To do yet. Type anything in Ask on the right, or press +."
                                        TextWrapping="Wrap"

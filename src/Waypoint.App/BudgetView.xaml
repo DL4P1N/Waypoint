@@ -9,6 +9,7 @@
         </Style>
         <Style x:Key="Heading" TargetType="TextBlock" BasedOn="{StaticResource SectionHeading}" />
         <Style x:Key="EmptyText" TargetType="TextBlock">
+            <Setter Property="local:Motion.FadeOnShow" Value="True" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
@@ -308,6 +309,7 @@
                                                                 ToolTip="More for this purchase"
                                                                 AutomationProperties.Name="More for this purchase"
                                                                 Visibility="Hidden"
+                                                                local:Motion.Appears="True"
                                                                 Click="OnPurchaseMoreClicked" />
                                                     </Grid>
                                                     <DataTemplate.Triggers>

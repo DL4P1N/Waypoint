@@ -54,7 +54,15 @@ public partial class HistoryView : UserControl
     /// </summary>
     private (int Index, DateTime At)? _focusAfter;
 
-    public HistoryView() => InitializeComponent();
+    public HistoryView()
+    {
+        InitializeComponent();
+        Motion.SetFadeOnShow(Empty, true);
+    }
+
+    /// <summary>The view and search last shown, so another view slides in and a new search just draws.</summary>
+    private string? _shownView;
+    private string? _shownSearch;
 
     private PageWork _work = PageWork.Local;
 
@@ -160,14 +168,28 @@ public partial class HistoryView : UserControl
             return;
         }
 
-        Entries.ItemsSource = rows;
-        if (_focusAfter is { } after)
+        // An entry deleted folds away and a new one fades in. Another view comes in like a page, and a new search
+        // just draws.
+        var view = aiApps ? AiAppsKey : filter.ToString();
+        var search = Column.SearchText.Trim();
+        var moved = _shownView is not null && _shownView != view;
+        var sameView = view == _shownView && search == _shownSearch;
+        _shownView = view;
+        _shownSearch = search;
+        Motion.Show(Entries, rows, animate: sameView, after: () =>
         {
-            _focusAfter = null;
-            if (DateTime.UtcNow - after.At < FocusAfterFor)
+            if (_focusAfter is { } after)
             {
-                Dispatcher.BeginInvoke(() => FocusRowAt(after.Index), DispatcherPriority.Loaded);
+                _focusAfter = null;
+                if (DateTime.UtcNow - after.At < FocusAfterFor)
+                {
+                    Dispatcher.BeginInvoke(() => FocusRowAt(after.Index), DispatcherPriority.Loaded);
+                }
             }
+        });
+        if (moved && IsVisible)
+        {
+            Motion.PageIn(Entries);
         }
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = aiApps && Column.SearchText.Trim().Length == 0

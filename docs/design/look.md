@@ -136,15 +136,19 @@ The same rules hold on the PC and both phones.
 
 - **Calm and short.** Everything moves in 120 to 250 ms and eases out (quintic, or cubic where that's what's to hand):
   fast at the start and settling gently. Nothing bounces, overshoots, or loops.
-- **Hover and press:** fills fade in over 120 ms and out over 200 ms. A press darkens the fill a touch.
-- **Pages:** a page coming in fades up and slides about 10 px in from the right, over 240 ms. The side list's bar
-  slides to the picked page over 180 ms.
+- **Hover and press:** fills fade in over 120 ms and out over 200 ms. A press darkens the fill a touch. A picked
+  row's fill and bar, a checked box's fill and tick, and a focused box's frame fade the same way.
+- **Pages:** a page coming in fades up and slides about 10 px in from the right, over 240 ms. So do a page's own
+  sections and views (Budget's, Settings', a note opened, the list or week, Ask opening). An earlier week or month
+  comes in from the left. The side list's bar slides to the picked page over 180 ms.
 - **Rows:** a new row fades in and settles 6 px into place, and a row done (with Hide done on) or deleted fades and
   folds up over 180 ms before the rows under it close the gap. A big change, such as a new filter, just redraws.
 - **Cards, bars and sections:** they fade and lift a few pixels in as they appear. A section's chevron turns as it
-  opens. Windows and menus fade up from 98% size over 180 ms. A red dot fades in.
-- **Changes in place:** a figure, title or status line that changes crossfades, and a tick, a pick or a new look's
-  colours fade over 150 to 200 ms. A dragged row let go of eases into its place.
+  opens. Windows and menus fade up from 98% size over 180 ms, each time they're shown. A red dot fades in. The
+  undo bar fades out as it goes.
+- **Changes in place:** a figure, title or status line that changes crossfades its new value in, and a progress bar
+  glides to its new length. A tick or a pick fades over 150 to 200 ms. A dragged row let go of eases into its place.
+- **The whole look:** a new background or accent fades over the old one (200 to 240 ms) rather than snapping.
 - **Reduce motion:** when the system asks for less motion (Windows' "Animation effects" off, Android's "Remove
   animations", iOS's "Reduce Motion"), nothing moves and every change lands at once. On the PC that's
   `SystemParameters.ClientAreaAnimation`, read each time, and `Motion.Off` (or `WAYPOINT_REDUCE_MOTION=1`), which the

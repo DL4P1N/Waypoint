@@ -76,8 +76,9 @@
             <local:UndoBar x:Name="Bar" Margin="0,12,0,0" />
 
             <!-- Left today, what's next, money left this week and bedtime, each only when there's something behind it. -->
-            <Border x:Name="Figures" Margin="0,16,0,0" Style="{StaticResource FigureStrip}" Visibility="Collapsed">
-                <ItemsControl x:Name="FigureCells" Focusable="False" AutomationProperties.Name="Today in figures">
+            <!-- The strip fades in when it comes, and a figure that changed fades its new value in (Motion.RowsEnter). -->
+            <Border x:Name="Figures" Margin="0,16,0,0" Style="{StaticResource FigureStrip}" Visibility="Collapsed" local:Motion.FadeOnShow="True">
+                <ItemsControl x:Name="FigureCells" Focusable="False" AutomationProperties.Name="Today in figures" local:Motion.RowsEnter="True" local:Motion.RowRise="0">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <UniformGrid Rows="1" />
@@ -140,7 +141,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock x:Name="UpNextEmpty" Margin="14,10" Style="{StaticResource QuietLine}" FontSize="14" Text="Nothing in the next 7 days." Visibility="Collapsed" />
+                            <TextBlock x:Name="UpNextEmpty" Margin="14,10" Style="{StaticResource QuietLine}" FontSize="14" Text="Nothing in the next 7 days." Visibility="Collapsed" local:Motion.FadeOnShow="True" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -165,6 +166,7 @@
                             <ContentControl x:Name="TonightLine" Focusable="False" ContentTemplate="{StaticResource LineTemplate}" />
                             <!-- During the wind-down: tonight's steps, to check off by hand, and the bedtime buttons. -->
                             <Border x:Name="TonightCard"
+                                    local:Motion.FadeOnShow="True"
                                     Margin="0,-1,0,0"
                                     Padding="14,11"
                                     BorderBrush="{DynamicResource Rule}"
@@ -225,15 +227,15 @@
                     </Border>
                 </StackPanel>
 
-                <StackPanel x:Name="ShoppingPanel">
+                <StackPanel x:Name="ShoppingPanel" local:Motion.FadeOnShow="True">
                     <DockPanel Style="{StaticResource PanelHead}">
                         <Button Style="{StaticResource PanelLink}" Content="Lists ›" AutomationProperties.Name="Open the Shopping list" Click="OnShoppingClicked" />
                         <TextBlock Style="{StaticResource SectionHeading}" Text="Shopping" />
                     </DockPanel>
                     <Border Style="{StaticResource GroupPanel}">
                         <StackPanel>
-                            <ContentControl x:Name="ShoppingLine" Focusable="False" ContentTemplate="{StaticResource LineTemplate}" />
-                            <TextBlock x:Name="ShoppingEmpty" Margin="14,10" Style="{StaticResource QuietLine}" FontSize="14" Text="Nothing on the list." Visibility="Collapsed" />
+                            <ContentControl x:Name="ShoppingLine" Focusable="False" ContentTemplate="{StaticResource LineTemplate}" local:Motion.FadeOnShow="True" />
+                            <TextBlock x:Name="ShoppingEmpty" Margin="14,10" Style="{StaticResource QuietLine}" FontSize="14" Text="Nothing on the list." Visibility="Collapsed" local:Motion.FadeOnShow="True" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

@@ -340,8 +340,16 @@ public partial class TodayView : UserControl
     {
         WeekShownChanged?.Invoke();
         ViewToggle.Content = _weekShown ? "List view" : "Week view";
+        var switched = (_weekShown ? (UIElement)WeekPage : ItemsScroll).Visibility != Visibility.Visible;
         WeekPage.Visibility = _weekShown ? Visibility.Visible : Visibility.Collapsed;
         ItemsScroll.Visibility = _weekShown ? Visibility.Collapsed : Visibility.Visible;
+
+        // The week and the list come in like pages when switched between.
+        if (switched && IsVisible)
+        {
+            Motion.PageIn(_weekShown ? (UIElement)WeekPage : ItemsScroll);
+        }
+
         PlaceCards();
         if (_weekShown)
         {
@@ -784,7 +792,7 @@ public partial class TodayView : UserControl
                 if (_selected != value)
                 {
                     _selected = value;
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedBrush)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FullTextVisibility)));
                 }
             }
@@ -810,8 +818,11 @@ public partial class TodayView : UserControl
         /// <summary>Shown under the title while the row is selected or opened, so the list stays short otherwise.</summary>
         public Visibility FullTextVisibility => (_selected || _expanded) && FullText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        /// <summary>The accent, faint enough that the row's own colors still read on it, in either theme.</summary>
-        public Brush SelectedBrush => _selected && Resource("Accent") is SolidColorBrush accent
+        /// <summary>
+        /// The selected row's tint: the accent, faint enough that the row's own colors still read on it, in either
+        /// theme. It fades in under the row while it's selected (Motion.Lit).
+        /// </summary>
+        public Brush SelectionFill => Resource("Accent") is SolidColorBrush accent
             ? new SolidColorBrush(Color.FromArgb(0x38, accent.Color.R, accent.Color.G, accent.Color.B))
             : Brushes.Transparent;
 

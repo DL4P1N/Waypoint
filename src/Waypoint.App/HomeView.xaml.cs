@@ -59,6 +59,10 @@ public partial class HomeView : UserControl
     {
         InitializeComponent();
         Place(3);
+
+        // A line is the same line while its words change, such as a wait's days or a total.
+        Motion.SetRowKey(WaitingRows, row => ((HomeLine)row).Title);
+        Motion.SetRowKey(MoneyRows, row => ((HomeLine)row).Title);
     }
 
     internal PageWork Work { get; set; } = PageWork.Local;
@@ -117,7 +121,11 @@ public partial class HomeView : UserControl
 
         var plan = Bedtime?.GetPlan(now);
         var figures = UpNextFigures.For(items, now, money.LeftThisWeek, plan?.Bedtime);
-        FigureCells.ItemsSource = figures;
+        if (FigureCells.ItemsSource is not IEnumerable<UpNextFigure> shownFigures || !shownFigures.SequenceEqual(figures))
+        {
+            FigureCells.ItemsSource = figures;
+        }
+
         Figures.Visibility = figures.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         ShowUpNext(items, now, force);
@@ -161,7 +169,8 @@ public partial class HomeView : UserControl
             .ToList();
         if (WaitingRows.ItemsSource is not IReadOnlyList<HomeLine> shown || !shown.SequenceEqual(waiting))
         {
-            WaitingRows.ItemsSource = waiting;
+            // A wait that's over folds away, and a new one fades in.
+            Motion.Show(WaitingRows, waiting);
         }
 
         WaitingPanel.Visibility = waiting.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -205,7 +214,7 @@ public partial class HomeView : UserControl
         var lines = HomeSummary.Money(money.SafeToSpend, money.SafeToSpendReason, categories, toSortOut);
         if (MoneyRows.ItemsSource is not IReadOnlyList<HomeLine> shown || !shown.SequenceEqual(lines))
         {
-            MoneyRows.ItemsSource = lines;
+            Motion.Show(MoneyRows, lines);
         }
 
         MoneyPanel.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

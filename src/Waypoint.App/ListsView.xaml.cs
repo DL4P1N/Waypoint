@@ -31,7 +31,22 @@ public partial class ListsView : UserControl
     private string _search = "";
     private EntryRow? _editing;
 
-    public ListsView() => InitializeComponent();
+    public ListsView()
+    {
+        InitializeComponent();
+        foreach (var part in new FrameworkElement[] { Empty, StartOver, ListActions })
+        {
+            Motion.SetFadeOnShow(part, true);
+        }
+
+        foreach (var part in new FrameworkElement[] { RenameBox, ListTitle })
+        {
+            Motion.SetAppears(part, true);
+        }
+    }
+
+    /// <summary>The list and search the entries last showed, so another list slides in and a search just draws.</summary>
+    private string? _entriesView;
 
     /// <summary>How the page changes its data: straight away on this PC's database.</summary>
     internal PageWork Work { get; set; } = PageWork.Local;
@@ -216,7 +231,19 @@ public partial class ListsView : UserControl
 
         ListTitle.Text = _selected;
         ListActions.Visibility = _selected == WaypointDatabase.ShoppingList ? Visibility.Collapsed : Visibility.Visible;
-        Entries.ItemsSource = entries.Select(entry => new EntryRow(entry)).ToList();
+
+        // An entry deleted, or checked off Shopping, folds away and a new one fades in. Another list comes in like a
+        // page, and a new search just draws.
+        var view = $"{_selected}\t{search}";
+        var otherList = _entriesView is { } was && !was.StartsWith(_selected + "\t", StringComparison.Ordinal);
+        var sameView = view == _entriesView;
+        _entriesView = view;
+        Motion.Show(Entries, entries.Select(entry => new EntryRow(entry)).ToList(), animate: sameView);
+        if (otherList && IsVisible)
+        {
+            Motion.PageIn(this);
+        }
+
         Empty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = search.Length > 0 ? "Nothing matches that." : EmptyText(_selected);
     }
@@ -728,6 +755,9 @@ public partial class ListsView : UserControl
         public event PropertyChangedEventHandler? PropertyChanged;
 
         public ListEntry Entry => entry;
+
+        /// <summary>The same entry from one drawing to the next, so a new one fades in and one deleted folds away.</summary>
+        public long Key => entry.Id;
 
         public string Text
         {

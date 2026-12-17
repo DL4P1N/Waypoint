@@ -155,6 +155,7 @@
                                Foreground="{DynamicResource PrimaryText}" />
                 </StackPanel>
                 <StackPanel x:Name="NextClassPanel"
+                            local:Motion.FadeOnShow="True"
                             Margin="0,0,64,0"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
@@ -171,6 +172,7 @@
                 </StackPanel>
                 <!-- Shown the whole time a lecture records, on every page, so recording is never hidden. -->
                 <StackPanel x:Name="RecordingBar"
+                            local:Motion.FadeOnShow="True"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Visibility="Collapsed"
@@ -403,21 +405,13 @@
                         </StackPanel>
                     </Border>
 
-                    <Border DockPanel.Dock="Bottom"
-                            Margin="24,8,24,22"
+                    <Grid DockPanel.Dock="Bottom" Margin="24,8,24,22">
+                    <!-- The focus frame fades in over the resting one while typing, as a FieldBox's does. -->
+                    <Border x:Name="AskBox"
                             Padding="14,11"
-                            BorderThickness="1">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Background" Value="{DynamicResource Surface}" />
-                                <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource FocusOutline}" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
+                            BorderThickness="1"
+                            Background="{DynamicResource Surface}"
+                            BorderBrush="{DynamicResource InputBorder}">
                         <Grid>
                             <TextBlock x:Name="Placeholder"
                                        FontSize="14"
@@ -442,9 +436,15 @@
                                      PreviewKeyDown="OnInputKeyDown" />
                         </Grid>
                     </Border>
+                    <Border BorderThickness="1"
+                            BorderBrush="{DynamicResource FocusOutline}"
+                            IsHitTestVisible="False"
+                            local:Motion.Lit="{Binding IsKeyboardFocusWithin, ElementName=AskBox}" />
+                    </Grid>
 
                     <!-- The examples again, once the chat has moved past them. Shown only while the box is empty. -->
                     <Button x:Name="ThingsToTry"
+                            local:Motion.FadeOnShow="True"
                             DockPanel.Dock="Bottom"
                             Margin="24,8,24,0"
                             Padding="0,2"
@@ -481,6 +481,7 @@
                                            TextWrapping="Wrap"
                                            Foreground="{DynamicResource SecondaryText}" />
                                 <Button x:Name="SortRetry"
+                                        local:Motion.FadeOnShow="True"
                                         Margin="0,4,0,0"
                                         Padding="0,2"
                                         Style="{StaticResource LinkButton}"
@@ -495,7 +496,8 @@
 
                     <Grid>
                         <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl x:Name="Chat" Margin="24,0,24,8">
+                            <!-- Each new line of the chat fades in and settles (Motion.RowsEnter). -->
+                            <ItemsControl x:Name="Chat" Margin="24,0,24,8" local:Motion.RowsEnter="True">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Margin="0,0,0,10"
@@ -581,6 +583,7 @@
                             </TextBlock.LayoutTransform>
                         </TextBlock>
                         <Ellipse x:Name="AskNews"
+                                 local:Motion.Appears="True"
                                  Width="8"
                                  Height="8"
                                  Margin="0,10,0,0"

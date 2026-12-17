@@ -53,9 +53,10 @@ public partial class UndoBar : UserControl
         _stale = false;
         _fresh = true;
         Dispatcher.BeginInvoke(() => _fresh = false, DispatcherPriority.Background);
-        Message.Text = message;
+        // A new message over one still showing fades in, and the bar comes back if it was on its way out.
+        Motion.Retext(Message, message);
         UndoButton.Visibility = undo is null ? Visibility.Collapsed : Visibility.Visible;
-        Visibility = Visibility.Visible;
+        Motion.Reveal(this);
         LiveRegion.Announce(Message);
     }
 
@@ -79,7 +80,9 @@ public partial class UndoBar : UserControl
         _about = null;
         _stale = false;
         _fresh = false;
-        Visibility = Visibility.Collapsed;
+
+        // It fades out rather than vanishing (docs/design/look.md, Motion).
+        Motion.Hide(this);
     }
 
     /// <summary>
