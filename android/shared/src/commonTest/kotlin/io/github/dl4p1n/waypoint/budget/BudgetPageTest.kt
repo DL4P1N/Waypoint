@@ -32,13 +32,25 @@ class BudgetPageTest {
 
   // ---- Pay ----
 
+  private val rate20 = mapOf("hourly_rate" to "20.00")
+
   @Test
   fun the_pay_line_leads_with_the_next_paycheck_and_where_its_amount_comes_from() {
-    val line = read(BudgetData(schedule = listOf(paycheck), workHours = shifts)).payLine
+    val line = read(BudgetData(schedule = listOf(paycheck), workHours = shifts, preferences = rate20)).payLine
 
     assertTrue(line.startsWith("Next pay: about \$688 on Tue, Nov 10."), line)
     assertTrue(line.contains("How this is worked out: from your shifts at \$20.00 an hour."), line)
     assertTrue(line.contains("Paid on the 10th and 25th of each month."), line)
+  }
+
+  @Test
+  fun without_an_hourly_rate_the_pay_line_keeps_the_flat_amount_even_with_shifts() {
+    // No made-up rate: until one is set under Work hours, each paycheck is the amount given (as the PC).
+    val page = read(BudgetData(schedule = listOf(paycheck), workHours = shifts))
+
+    assertTrue(page.payLine.startsWith("Next pay: about \$850.00 on Tue, Nov 10."), page.payLine)
+    assertFalse(page.payLine.contains("How this is worked out"))
+    assertNull(page.payForm!!.hourlyRate)
   }
 
   @Test
@@ -59,7 +71,7 @@ class BudgetPageTest {
 
   @Test
   fun the_pay_schedule_form_starts_on_the_saved_schedule() {
-    val form = read(BudgetData(schedule = listOf(paycheck), workHours = shifts)).payForm!!
+    val form = read(BudgetData(schedule = listOf(paycheck), workHours = shifts, preferences = rate20)).payForm!!
 
     assertEquals("twice_monthly", form.pattern)
     assertEquals(listOf(10, 25), form.days)
@@ -89,11 +101,15 @@ class BudgetPageTest {
   }
 
   @Test
-  fun an_hourly_rate_from_preferences_is_used_and_a_bad_one_falls_back() {
+  fun an_hourly_rate_from_preferences_is_used_and_a_bad_one_counts_as_none() {
     val data = BudgetData(schedule = listOf(paycheck), workHours = shifts)
 
     assertTrue(read(data.copy(preferences = mapOf("hourly_rate" to "15.50"))).payLine.contains("from your shifts at \$15.50 an hour"))
-    assertTrue(read(data.copy(preferences = mapOf("hourly_rate" to "lots"))).payLine.contains("from your shifts at \$20.00 an hour"))
+    for (bad in listOf("lots", "0", "-3")) {
+      val line = read(data.copy(preferences = mapOf("hourly_rate" to bad))).payLine
+      assertTrue(line.startsWith("Next pay: about \$850.00 on Tue, Nov 10."), line)
+      assertFalse(line.contains("How this is worked out"), line)
+    }
   }
 
   // ---- Safe to spend ----

@@ -131,7 +131,8 @@ fun WorkSection() {
     weekly = weekly,
     dates = dates,
     remote = (Work.readCommute(commute) ?: WorkShift.DEFAULT_COMMUTE_MINUTES) == 0,
-    rateCents = Work.readRate(rate) ?: Work.DEFAULT_RATE_CENTS,
+    // Empty until a rate is set; the box's hint shows an example.
+    rateCents = Work.readRate(rate),
     today = today,
     actions = actions,
   )
@@ -141,7 +142,7 @@ fun WorkSection() {
 private class Removed(val text: String, val undo: suspend () -> EveningReply, val show: (String) -> Unit)
 
 @Composable
-fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote: Boolean, rateCents: Long, today: LocalDate, actions: WorkActions) {
+fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote: Boolean, rateCents: Long?, today: LocalDate, actions: WorkActions) {
   val scope = rememberCoroutineScope()
   val picked = remember { mutableStateListOf<DayOfWeek>() }
   var weeklyStart by remember { mutableStateOf("") }

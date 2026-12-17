@@ -50,13 +50,14 @@ import platform.UIKit.UIDevice
  * changes is one sync, and what a sync merged in doesn't start another; a change made during a sync or just after it
  * is sent once that sync's quiet is over), and in the app's background refresh, as a
  * job on WaypointPhone's one BGAppRefreshTask ([syncIfPaired]). [afterSync] runs after a sync merged something in, so
- * the notifications are set again from what came over. [pairingChanged] runs once paired and after Stop syncing, so
+ * the notifications are set again from what came over, and those of To do items the merge finished or deleted
+ * ([MergeSummary.itemsClosed]) leave the phone's list, as Android cancels them. [pairingChanged] runs once paired and after Stop syncing, so
  * the background refresh can be asked for sooner or later.
  */
 class IosSync(
   private val db: WaypointDatabase,
   private val scope: CoroutineScope,
-  private val afterSync: suspend () -> Unit,
+  private val afterSync: suspend (MergeSummary) -> Unit,
   private val pairingChanged: () -> Unit = {},
 ) {
   private val folder = iosSyncFolder()
@@ -106,6 +107,8 @@ class IosSync(
         override suspend fun clockDevice(): String? = store.clockDevice()
 
         override suspend fun localChangeSeq(): Long = store.localChangeSeq()
+
+        override suspend fun fixClockAhead(now: Instant): Boolean = store.fixClockAhead(now)
       }
     SyncEngine(
       identity = identity,
@@ -140,8 +143,8 @@ class IosSync(
   /** The pairing screens' steps, run in the app's scope so pairing finishes even if the screen is left. */
   val pairFlow: PairFlow by lazy { PairFlow(engine::pair, engine::pairTyped, scope) { Clock.System.now().epochSeconds } }
 
-  private suspend fun merged(@Suppress("UNUSED_PARAMETER") summary: MergeSummary) {
-    runCatching { afterSync() }
+  private suspend fun merged(summary: MergeSummary) {
+    runCatching { afterSync(summary) }
   }
 
   /** Whether the phone was paired when it last looked (no file is read for it). */

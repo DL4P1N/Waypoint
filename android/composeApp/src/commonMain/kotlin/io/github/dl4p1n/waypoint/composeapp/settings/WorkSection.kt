@@ -56,7 +56,8 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
   val commute by remember(evening) { evening.observePreference(Work.COMMUTE_KEY) }.collectAsState(null)
   val rate by remember(evening) { evening.observePreference(Work.HOURLY_RATE_KEY) }.collectAsState(null)
   val remote = (Work.readCommute(commute) ?: WorkShift.DEFAULT_COMMUTE_MINUTES) == 0
-  val rateCents = Work.readRate(rate) ?: Work.DEFAULT_RATE_CENTS
+  // Empty until a rate is set; the box's hint shows an example.
+  val rateCents = Work.readRate(rate)
 
   var picked by remember { mutableStateOf(emptySet<DayOfWeek>()) }
   var weeklyStart by remember { mutableStateOf("") }

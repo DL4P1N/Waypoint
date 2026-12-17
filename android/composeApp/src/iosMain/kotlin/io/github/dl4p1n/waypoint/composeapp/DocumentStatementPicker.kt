@@ -81,6 +81,8 @@ class DocumentStatementPicker(private val host: () -> UIViewController?) : State
         return StatementFile.read(name, data.toByteArray())
       } finally {
         if (scoped) url.stopAccessingSecurityScopedResource()
+        // The picker's copy is read whole into memory, so it goes now rather than sitting in the app's Inbox.
+        url.path?.let { DocumentBackupFiles.forgetCopy(it) }
       }
     }
 

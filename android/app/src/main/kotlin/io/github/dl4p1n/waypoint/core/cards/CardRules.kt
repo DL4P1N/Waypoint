@@ -113,7 +113,7 @@ object CardRules {
   /** "Task", "Exam": the small line over the title, in sentence case. */
   fun kindLabel(kind: ItemKind): String = kind.name
 
-  /** Not now waits for the item's own repeat when it keeps reminding, or 15 minutes. */
+  /** Not now waits for the item's own repeat when it keeps reminding, or 10 minutes, once. */
   fun snoozeMinutes(item: Item): Int = ReminderPlan.notNowMinutes(item)
 
   /**
@@ -147,7 +147,8 @@ object CardRules {
     val buttons = buildList {
       if (cardOffersStart(item)) add(CardButton.Start)
       if (!transition || finishes) add(if (finishes) CardButton.Done else CardButton.GotIt)
-      if (!transition) add(CardButton.NotNow) else if (TransitionAssist.offersMoreTime(item, followUp)) add(CardButton.MoreTime)
+      // Not now on a plain card brings it back once, so the card it brings back has none.
+      if (!transition) { if (ReminderPlan.offersNotNow(item, followUp)) add(CardButton.NotNow) } else if (TransitionAssist.offersMoreTime(item, followUp)) add(CardButton.MoreTime)
       if (transition) add(CardButton.Skip)
     }
     return CardPlan(

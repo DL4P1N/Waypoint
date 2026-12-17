@@ -15,8 +15,6 @@ data class WorkShift(val date: LocalDate, val start: LocalTime, val end: LocalTi
  * PayEstimate. About 14% of gross pay is assumed to be withheld, which is a rough guess, not a tax calculation.
  */
 object PayEstimate {
-  val DEFAULT_RATE: Decimal = Decimal.parse("20.00")
-
   /** What's left of gross pay after withholding, as a rough share. */
   val TAKE_HOME_SHARE: Decimal = Decimal.parse("0.86")
 

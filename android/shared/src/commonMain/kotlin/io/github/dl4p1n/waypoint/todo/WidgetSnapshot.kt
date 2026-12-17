@@ -4,7 +4,10 @@ import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.look.Look
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -50,20 +53,33 @@ data class WidgetSnapshot(
     fun of(items: List<ItemEntity>, today: LocalDate, look: Look): WidgetSnapshot {
       val open = TodoRows.byDay(TodoRows.visible(items, today, hideDone = true), today).flatMap { group -> group.rows.map { group.label to it } }
       val rows =
-        open.take(MAX_ROWS).map { (day, item) ->
-          val mark = TodoRows.mark(item, today)
-          val time = item.dueAt?.let(TodoWords::time)
+        open.take(MAX_ROWS).map { (_, item) ->
+          val now = later(item, today)
+          val due = item.dueOn
           WidgetSnapshotRow(
             title = item.title,
-            day = day,
-            time = time,
-            due = item.dueOn?.toString(),
-            mark = markName(mark),
-            // "Overdue" is said once, by the mark.
-            spoken = TodoRows.spokenName(item.title, null, listOfNotNull(day.takeIf { mark != TodoMark.Overdue }, time).joinToString(", "), mark),
+            day = now.day,
+            time = item.dueAt?.let(TodoWords::time),
+            due = due?.toString(),
+            mark = now.mark,
+            spoken = now.spoken,
+            // Only the days still to come: a row that's overdue already stays as it is.
+            tomorrow = due?.minus(1, DateTimeUnit.DAY)?.takeIf { it > today }?.let { later(item, it) },
+            dueDay = due?.takeIf { it > today }?.let { later(item, it) },
+            pastDue = due?.plus(1, DateTimeUnit.DAY)?.takeIf { it > today }?.let { later(item, it) },
           )
         }
       return WidgetSnapshot(today = today.toString(), colors = WidgetColors.of(look), rows = rows, more = open.size - rows.size)
+    }
+
+    /** How To do shows [item] on [day]: its day's label, its bar (TodoRows.mark) and what VoiceOver says. */
+    fun later(item: ItemEntity, day: LocalDate): WidgetRowLater {
+      val label = TodoRows.dayLabel(item.dueOn, day)
+      val mark = TodoRows.mark(item, day)
+      val time = item.dueAt?.let(TodoWords::time)
+      // "Overdue" is said once, by the mark.
+      val spoken = TodoRows.spokenName(item.title, null, listOfNotNull(label.takeIf { mark != TodoMark.Overdue }, time).joinToString(", "), mark)
+      return WidgetRowLater(label, markName(mark), spoken)
     }
 
     /** "overdue", "today" (the red bar), "soon" (the exam bar), or null for no bar. */
@@ -91,6 +107,22 @@ data class WidgetSnapshotRow(
   val due: String? = null,
   val mark: String? = null,
   /** What VoiceOver says for the row. */
+  val spoken: String,
+  /**
+   * How the row reads once the widget's day moves on without the app writing again: the day before it's due, its due
+   * day, and the day after, worked out as To do would (no Overdue for a repeating item's today bar, and so on). Null
+   * for a row with no date, or a day already past. An older snapshot has none, and the widget guesses as it did.
+   */
+  val tomorrow: WidgetRowLater? = null,
+  val dueDay: WidgetRowLater? = null,
+  val pastDue: WidgetRowLater? = null,
+)
+
+/** A row as it reads on a later day: "Tomorrow", "Today" or "Overdue", its bar, and what VoiceOver says. */
+@Serializable
+data class WidgetRowLater(
+  val day: String,
+  val mark: String? = null,
   val spoken: String,
 )
 

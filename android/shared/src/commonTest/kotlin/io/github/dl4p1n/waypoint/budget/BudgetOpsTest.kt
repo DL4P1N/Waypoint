@@ -277,6 +277,16 @@ class BudgetOpsTest {
   }
 
   @Test
+  fun i_got_paid_without_an_hourly_rate_counts_the_flat_amount_even_with_shifts() {
+    val pay = ScheduleRow(3, "Paycheck", 85000, "", pattern = "Biweekly", anchor = "2026-11-03")
+    val shifts = listOf(WorkHourRow("Monday", "09:00", "17:00"))
+    assertEquals("Got it, \$850.00 paycheck counted", ops(BudgetData(schedule = listOf(pay), workHours = shifts)).confirmPayTyped(null).reply.text)
+    // With a rate, the shifts in the period make the amount instead.
+    val estimated = ops(BudgetData(schedule = listOf(pay), workHours = shifts, preferences = mapOf("hourly_rate" to "20.00"))).confirmPayTyped(null).reply.text
+    assertFalse(estimated.contains("\$850.00"), estimated)
+  }
+
+  @Test
   fun i_got_paid_counts_the_paycheck_due_around_today_once() {
     val pay = ScheduleRow(3, "Paycheck", 85000, "", pattern = "Biweekly", anchor = "2026-11-03")
     val data = BudgetData(schedule = listOf(pay))

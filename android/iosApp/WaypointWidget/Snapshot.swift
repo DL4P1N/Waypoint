@@ -41,6 +41,18 @@ struct SnapshotRow: Codable, Equatable, Hashable {
     var mark: String?
     /// What VoiceOver says.
     var spoken: String
+    /// How the row reads once the day moves on without the app writing again: the day before it's due, its due day,
+    /// and the day after, as To do would show it then. Missing in an older snapshot, or for a day already past.
+    var tomorrow: SnapshotLater?
+    var dueDay: SnapshotLater?
+    var pastDue: SnapshotLater?
+}
+
+/// A row as it reads on a later day: "Tomorrow", "Today" or "Overdue", its bar and what VoiceOver says.
+struct SnapshotLater: Codable, Equatable, Hashable {
+    var day: String
+    var mark: String?
+    var spoken: String
 }
 
 /// What the widget has to show.
@@ -64,7 +76,8 @@ enum SnapshotStore {
     }
 }
 
-/// A row as drawn on [date]: past midnight, a row from an earlier day's snapshot moves to Today or Overdue.
+/// A row as drawn on [date]: past midnight, a row from an earlier day's snapshot moves to Tomorrow, Today or Overdue,
+/// with the bar and the words the app wrote for that day. An older snapshot without them is guessed at as before.
 struct ShownRow: Hashable {
     var title: String
     var when: String
@@ -74,12 +87,18 @@ struct ShownRow: Hashable {
     static func of(_ row: SnapshotRow, in snapshot: UpNextSnapshot, on date: Date) -> ShownRow {
         var day = row.day
         var mark = row.mark
+        var spoken = row.spoken
         if let due = row.due.flatMap(SnapshotDays.parse),
            let written = SnapshotDays.parse(snapshot.today) {
             let shownDay = Calendar.current.startOfDay(for: date)
             if shownDay != written {
                 let days = Calendar.current.dateComponents([.day], from: shownDay, to: due).day ?? 0
-                if days < 0 {
+                let later: SnapshotLater? = days < 0 ? row.pastDue : days == 0 ? row.dueDay : days == 1 ? row.tomorrow : nil
+                if let later = later {
+                    day = later.day
+                    mark = later.mark
+                    spoken = later.spoken
+                } else if days < 0 {
                     day = "Overdue"
                     mark = "overdue"
                 } else if days == 0 {
@@ -90,7 +109,7 @@ struct ShownRow: Hashable {
             }
         }
         let when = [day == "No date" ? nil : day, row.time].compactMap { $0 }.joined(separator: " · ")
-        return ShownRow(title: row.title, when: when, mark: mark, spoken: row.spoken)
+        return ShownRow(title: row.title, when: when, mark: mark, spoken: spoken)
     }
 }
 

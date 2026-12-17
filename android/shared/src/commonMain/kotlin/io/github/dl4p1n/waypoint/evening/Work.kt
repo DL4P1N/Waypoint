@@ -49,9 +49,6 @@ object Work {
   const val COMMUTE_KEY = "work_commute_minutes"
   const val MAX_HOURLY_RATE_CENTS = 100_000L
 
-  /** Used until a rate is saved, as on the PC (PayEstimate.DefaultRate). */
-  const val DEFAULT_RATE_CENTS = 2_000L
-
   /** Monday first, as the PC's Settings lists the days. */
   val WEEK: List<DayOfWeek> =
     listOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
@@ -138,8 +135,8 @@ object Work {
   fun readRate(text: String?): Long? =
     text?.trim()?.let { Decimal.parseOrNull(it) }?.takeIf { it.signum() > 0 }?.multiply(HUNDRED)?.setScale(0, RoundingMode.HALF_UP)?.toLong()
 
-  /** The rate's box, "20.00". */
-  fun rateText(cents: Long): String = Decimal.of(cents, 2).toPlainString()
+  /** The rate's box, "20.00", or empty until a rate is set (the box's hint shows an example). */
+  fun rateText(cents: Long?): String = cents?.let { Decimal.of(it, 2).toPlainString() } ?: ""
 
   fun readCommute(text: String?): Int? = text?.trim()?.toIntOrNull()?.takeIf { it >= 0 }
 

@@ -304,7 +304,11 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
   fun payDeposits(): List<PayDeposit> = data.payDeposits.sortedBy { it.receivedOn }
     .map { PayDeposit(it.label, LocalDate.parse(it.dueOn.take(10)), LocalDate.parse(it.receivedOn.take(10)), it.cents, it.typedKey != null) }
 
-  fun hourlyRate(): Decimal = BudgetText.parseDecimal(data.preferences[HOURLY_RATE_KEY])?.takeIf { it.signum() > 0 } ?: PayEstimate.DEFAULT_RATE
+  /**
+   * Dollars an hour, which paychecks are estimated from when there are shifts to go on, or null until the user sets
+   * one under Work hours: a made-up rate would be a made-up paycheck (the PC's GetHourlyRate).
+   */
+  fun hourlyRate(): Decimal? = BudgetText.parseDecimal(data.preferences[HOURLY_RATE_KEY])?.takeIf { it.signum() > 0 }
 
   /** The shifts on a date: that date's own hours when it has any, or else that weekday's usual hours. */
   fun shifts(date: LocalDate): List<WorkShift> {
@@ -322,13 +326,14 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
 
   /**
    * The schedule plus any open repeating to-do that carries an amount, at its next date. A to-do named like a bill
-   * on the schedule is that bill. The main paycheck is estimated from the shifts in each pay period.
+   * on the schedule is that bill. Once an hourly rate is set, the main paycheck is estimated from the shifts in each
+   * pay period; without one it keeps its flat amount.
    */
   fun forecastSchedule(today: LocalDate): List<ScheduledItem> {
     val saved = schedule()
     val main = mainPaycheck(saved)
     val rate = hourlyRate()
-    val schedule = saved.map { if (main != null && it.id == main.id) PayEstimate.withEstimates(it, today, BudgetMath.FORECAST_DAYS, rate, ::shifts) else it }
+    val schedule = saved.map { if (main != null && it.id == main.id && rate != null) PayEstimate.withEstimates(it, today, BudgetMath.FORECAST_DAYS, rate, ::shifts) else it }
     val billNames = schedule.filter { it.isBill }.map { it.label }
     val open = data.openItems.sortedBy { it.id }.sortedWith(
       compareBy<OpenItemRow> { BudgetText.date(it.dueDate) == null }
@@ -349,11 +354,12 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
     val estimated = forecastSchedule(today).firstOrNull { it.id == pay.id } ?: pay
     val date = BudgetMath.nextOccurrence(pay, today.plusDays(1), deposits)
     var how = ""
+    val rate = hourlyRate()
     val next = when {
       date == null -> "${pay.label}: about ${BudgetText.money(pay.amountCents)}."
-      estimated.amounts?.containsKey(date) == true -> {
-        how = "How this is worked out: from your shifts at ${BudgetText.money(BudgetText.multiply(hourlyRate(), Decimal.of(100)).toLong())} an hour." +
-          (PayEstimate.explain(pay, date, hourlyRate(), ::shifts)?.let { " $it" } ?: "") + " "
+      estimated.amounts?.containsKey(date) == true && rate != null -> {
+        how = "How this is worked out: from your shifts at ${BudgetText.money(BudgetText.multiply(rate, Decimal.of(100)).toLong())} an hour." +
+          (PayEstimate.explain(pay, date, rate, ::shifts)?.let { " $it" } ?: "") + " "
         "Next pay: about ${BudgetText.wholeDollars(estimated.amountOn(date))} on ${BudgetText.dayAndDate(date)}."
       }
       else -> "Next pay: about ${BudgetText.money(pay.amountCents)} on ${BudgetText.dayAndDate(date)}."

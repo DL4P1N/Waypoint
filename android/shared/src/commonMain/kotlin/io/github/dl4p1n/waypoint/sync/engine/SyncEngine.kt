@@ -58,6 +58,12 @@ interface SyncData {
    * wrote carries the peer's via and doesn't move it.
    */
   suspend fun localChangeSeq(): Long? = null
+
+  /**
+   * Puts a clock row more than a day past [now] back to now and stamps this phone's changes made meanwhile again
+   * (docs/design/sync-design.md 2.8, [RoomSyncStore.fixClockAhead]). Returns whether it did.
+   */
+  suspend fun fixClockAhead(now: Instant): Boolean = false
 }
 
 /**
@@ -155,6 +161,9 @@ class SyncEngine(
     // A key that can't be read right now: skip this sync quietly, the next one tries again.
     val credentials = credentialsNow() ?: return false
     if (data.clockDevice() == null) data.turnOn(now())
+    // A clock that was set ahead and has been put right: the changes made meanwhile are stamped again, once, and the
+    // phone says so after the sync.
+    val clockFixed = data.fixClockAhead(now())
     val members = identity.members ?: return false
     val listeners = members.listeners.sortedBy { if (it.id == identity.peer) 0 else 1 }
     var reachedAny = false
@@ -183,7 +192,7 @@ class SyncEngine(
         val channel = tries.attempt { connector.open(next, pins) {} } ?: continue
         reachedAny = true
         val result = channel.use { client.sync(it, credentials, listener.id, members.version) }
-        return handle(result, listener, next)
+        return handle(result, listener, next, clockFixed)
       }
     }
     if (!reachedAny) identity.setProblem(if (tries.denied) "local_network" else "not_near")
@@ -191,12 +200,13 @@ class SyncEngine(
   }
 
   /** Keeps what a session's [result] says. Returns true when it forgot the key: the caller calls [onStopped] after refresh. */
-  private fun handle(result: SessionResult, listener: Member, endpoint: Endpoint): Boolean {
+  private fun handle(result: SessionResult, listener: Member, endpoint: Endpoint, clockFixed: Boolean = false): Boolean {
     when (result) {
       is SessionResult.Synced -> {
         if (listener.id == identity.peer) identity.setLastGood(endpoint)
         result.members?.let { if (it.version > (identity.members?.version ?: 0)) identity.setMembers(it) }
         identity.synced(now().toEpochMilliseconds(), listener.id, result.clockApartMinutes)
+        if (clockFixed) identity.setProblem(SyncProblems.CLOCK_FIXED)
       }
       is SessionResult.Refused ->
         if (SyncProblems.forgetsKey(result.reason)) {

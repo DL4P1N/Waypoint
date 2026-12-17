@@ -1,0 +1,123 @@
+package io.github.dl4p1n.waypoint.sync.engine
+
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.sync.Hlc
+import io.github.dl4p1n.waypoint.data.sync.Stamp
+import io.github.dl4p1n.waypoint.data.sync.SyncCursor
+import io.github.dl4p1n.waypoint.data.sync.SyncRecord
+import io.github.dl4p1n.waypoint.sync.NetworkReach
+import io.github.dl4p1n.waypoint.sync.PairCrypto
+import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.exec
+import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.one
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * A phone whose clock was set 3 days ahead and then put right (docs/design/sync-design.md 2.8): the changes it made
+ * meanwhile are stamped again to now, once, and then the PC takes them. The change log's triggers read SQLite's own
+ * clock, so these tests run on the real time.
+ */
+class ClockAheadTest {
+  private val phone = "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+  private val pc = "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+  private val day = 24L * 60 * 60 * 1000
+
+  private suspend fun WaypointDatabase.item(uid: String, title: String) =
+    exec("INSERT INTO items (kind, title, done, canceled, uid, changed_at) VALUES ('Task', ?, 0, 0, ?, '')", title, uid)
+
+  private fun stamps(r: SyncRecord): List<String> = listOfNotNull(r.born, r.gone) + r.groups.values.flatMap { listOfNotNull(it.stamp, it.base) }
+
+  private fun title(r: SyncRecord) = (r.groups.getValue("text").value["title"] as JsonPrimitive).content
+
+  @Test
+  fun a_clock_put_right_stamps_the_changes_made_meanwhile_again_once() = SyncDbTesting.withDatabase { db ->
+    val store = RoomSyncStore(db, VectorSchema.schema, MemorySyncIdentity(phone), zone = { TimeZone.UTC })
+    val real = Clock.System.now()
+    db.item("7a000000-0000-4000-8000-000000000041", "Made up before")
+    store.turnOn(real)
+    val bornBefore = db.one("SELECT born FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000041'")!!
+    // A record from the PC, stamped by its clock, is left as it is.
+    db.exec("INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES ('items', 'made-up-pc-row', ?, ?, NULL, 1, ?)", "1700000000000-0000-3f2a9c1b", "1700000060000-0000-3f2a9c1b", pc)
+
+    // The phone's clock ran 3 days ahead: what it changed then carries its stamps.
+    db.exec("UPDATE sync_clock SET wall = ?, counter = 0", real.toEpochMilliseconds() + 3 * day)
+    db.item("7a000000-0000-4000-8000-000000000042", "Made up while ahead")
+    db.exec("UPDATE items SET title = 'Made up before, changed' WHERE uid = '7a000000-0000-4000-8000-000000000041'")
+    val sentFrom = db.one("SELECT max(seq) FROM sync_rows")!!.toLong()
+    val ahead = store.readFeed(pc, SyncCursor(store.epoch(), 0), 100, 1_000_000).records
+    assertTrue(ahead.flatMap(::stamps).any { Hlc.ahead(it, real.toEpochMilliseconds()) }, "Stamped days ahead")
+
+    // The clock is right again: the next sync puts the clock row back and stamps them again.
+    val now = Clock.System.now()
+    assertTrue(store.fixClockAhead(now))
+    assertTrue(db.one("SELECT wall FROM sync_clock")!!.toLong() - now.toEpochMilliseconds() < 60_000, "The clock row is back to now")
+    val records = store.readFeed(pc, SyncCursor(store.epoch(), 0), 100, 1_000_000).records
+    assertEquals(setOf("Made up before, changed", "Made up while ahead"), records.map(::title).toSet())
+    assertTrue(records.flatMap(::stamps).none { Stamp.wallOf(it) > now.toEpochMilliseconds() + 60_000 }, "Nothing is stamped ahead any more")
+    val changed = records.first { title(it) == "Made up before, changed" }
+    assertEquals(bornBefore, changed.born, "A stamp from before the clock went wrong stays")
+    assertTrue(changed.groups.getValue("text").stamp > bornBefore, "The change still stamps after its birth")
+    assertEquals("1700000060000-0000-3f2a9c1b", db.one("SELECT hlc FROM sync_rows WHERE uid = 'made-up-pc-row'"), "The PC's stamps aren't touched")
+    assertTrue(db.one("SELECT min(seq) FROM sync_rows WHERE via IS NULL AND uid LIKE '7a%04_'")!!.toLong() > sentFrom, "They're sent again, with new change numbers")
+
+    // Once: the clock isn't ahead now, and a change made after stamps past the ones made again.
+    assertFalse(store.fixClockAhead(Clock.System.now()))
+    db.exec("UPDATE items SET title = 'Made up while ahead, changed' WHERE uid = '7a000000-0000-4000-8000-000000000042'")
+    val newest = db.one("SELECT hlc FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000042'")!!
+    assertTrue(records.flatMap(::stamps).all { it < newest })
+  }
+
+  @Test
+  fun a_phone_whose_clock_was_ahead_syncs_once_it_is_right_and_says_so() = SyncDbTesting.withDatabase { db ->
+    val network = FakeNetwork()
+    val listener = FakeListener(FakeListener.fingerprintOf("desk")).also(network::add)
+    val identity = SyncIdentityFile(MemoryTextStorage(), MemoryBox())
+    val store = RoomSyncStore(db, VectorSchema.schema, identity, zone = { TimeZone.UTC })
+    var fix = true
+    val engine =
+      SyncEngine(
+        identity = identity,
+        data =
+          object : SyncData {
+            override val store = store
+
+            override suspend fun turnOn(now: Instant) = store.turnOn(now)
+
+            override suspend fun clockDevice() = store.clockDevice()
+
+            override suspend fun fixClockAhead(now: Instant) = fix && store.fixClockAhead(now)
+          },
+        connector = network.connector,
+        finder = { Finder { _, _, _ -> emptyList() } },
+        reach = { NetworkReach(lan = true, vpn = false) },
+        now = { Clock.System.now() },
+        phoneName = { "Test phone" },
+        app = "1.0",
+        findMs = 100,
+      )
+    assertTrue(engine.pair(listener.invite(PairCrypto.random(8), PairCrypto.random(32))) is PairOutcome.Paired)
+
+    db.exec("UPDATE sync_clock SET wall = ?, counter = 0", Clock.System.now().toEpochMilliseconds() + 3 * day)
+    db.item("7a000000-0000-4000-8000-000000000051", "Made up while ahead")
+
+    // Without the fix, the PC refuses every change until real time catches up.
+    fix = false
+    assertEquals("clocks", engine.syncNow().problem)
+    assertTrue(listener.merged.none { it.uid == "7a000000-0000-4000-8000-000000000051" })
+
+    fix = true
+    val status = engine.syncNow()
+    assertEquals(SyncProblems.CLOCK_FIXED, status.problem)
+    assertEquals(SyncWords.CLOCK_FIXED, SyncProblems.words(status.problem!!, "Desk PC"))
+    assertEquals(listOf("Made up while ahead"), listener.merged.filter { it.uid == "7a000000-0000-4000-8000-000000000051" }.map(::title))
+
+    // The next sync has nothing to say about the clock.
+    assertEquals(null, engine.syncNow().problem)
+  }
+}

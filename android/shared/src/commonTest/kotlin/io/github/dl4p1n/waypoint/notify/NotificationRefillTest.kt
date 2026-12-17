@@ -10,6 +10,7 @@ import io.github.dl4p1n.waypoint.evening.BedtimeRoutine
 import io.github.dl4p1n.waypoint.evening.BedtimeTask
 import io.github.dl4p1n.waypoint.evening.EveningLocal
 import io.github.dl4p1n.waypoint.evening.EveningStore
+import io.github.dl4p1n.waypoint.todo.TodoStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -96,12 +97,15 @@ class NotificationRefillTest {
     center.access = NotificationAccess.Allowed
     refill.refill()
 
-    // Not now on the reminder: back in 15 minutes, under the same id.
+    // Not now on the reminder: back once, in 10 minutes, under the same id, as the follow-up with no Not now.
     now = LocalDateTime(2026, 12, 7, 15, 0)
     val row = db.reminders().forItem(dentist).single()
     center.tick()
-    assertEquals("Back in 15 minutes: Made-up dentist", refill.answer(PhoneActions.TODO_NOT_NOW, "todo:${row.id}", mapOf(PhoneActions.ITEM to "$dentist", PhoneActions.REMINDER to "${row.id}")))
-    assertEquals(LocalDateTime(2026, 12, 7, 15, 15), center.pending.getValue("todo:${row.id}").at)
+    assertEquals("Back in 10 minutes: Made-up dentist", refill.answer(PhoneActions.TODO_NOT_NOW, "todo:${row.id}", mapOf(PhoneActions.ITEM to "$dentist", PhoneActions.REMINDER to "${row.id}")))
+    assertEquals(LocalDateTime(2026, 12, 7, 15, 10), center.pending.getValue("todo:${row.id}").at)
+    assertTrue(db.reminders().forItem(dentist).single().followUp)
+    assertEquals(PhoneActions.TODO_ONCE, center.pending.getValue("todo:${row.id}").category)
+    assertTrue(center.categories.single { it.id == PhoneActions.TODO_ONCE }.actions.none { it.id == PhoneActions.TODO_NOT_NOW })
 
     // Done on it: To do's Done, and nothing more is set for it.
     assertEquals("Done: Made-up dentist", refill.answer(PhoneActions.TODO_DONE, "todo:${row.id}", mapOf(PhoneActions.ITEM to "$dentist")))
@@ -136,6 +140,58 @@ class NotificationRefillTest {
     assertTrue(report.cut)
     assertEquals(64, report.pending)
     assertEquals(NotificationSchedule.MORE_TEXT, center.pending.values.maxBy { it.at }.body)
+  }
+
+  @Test
+  fun reminders_of_an_item_done_or_deleted_leave_the_phones_list() = withRefill { db, center, refill, _ ->
+    val dentist = fill(db)
+    val chores = db.items().insert(ItemEntity(kind = "Task", title = "Made-up chores", repeatMinutes = 30))
+    db.reminders().insert(ReminderEntity(itemId = chores, remindAt = "2026-12-07T14:45:00"))
+    val dentistRow = db.reminders().forItem(dentist).single().id
+    val choresRow = db.reminders().forItem(chores).single().id
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+
+    // By 3:20 the dentist's card and two of the chores' went out, and stay in the phone's list while they're open.
+    now = LocalDateTime(2026, 12, 7, 15, 20)
+    refill.refill()
+    assertEquals(listOf("todo:$choresRow", "todo:$dentistRow", "todo:$choresRow:1"), center.delivered.filter { it.startsWith("todo:") })
+    assertTrue(center.removedDelivered.isEmpty())
+
+    // Done in To do: every card of the chores goes, the dentist's stays.
+    TodoStore(db) { now }.finish(chores)
+    refill.refill()
+    assertEquals(listOf("todo:$dentistRow"), center.delivered.filter { it.startsWith("todo:") })
+    assertEquals(setOf("todo:$choresRow", "todo:$choresRow:1"), center.removedDelivered.toSet())
+
+    // Deleted on another device and merged in: the sync's clear takes the dentist's card at once.
+    TodoStore(db) { now }.delete(dentist)
+    refill.clearClosed()
+    assertTrue(center.delivered.none { it.startsWith("todo:") })
+  }
+
+  @Test
+  fun done_on_the_card_takes_the_cards_returns_away_too() = withRefill { db, center, refill, _ ->
+    fill(db)
+    val chores = db.items().insert(ItemEntity(kind = "Task", title = "Made-up chores", repeatMinutes = 30))
+    db.reminders().insert(ReminderEntity(itemId = chores, remindAt = "2026-12-07T14:45:00"))
+    val choresRow = db.reminders().forItem(chores).single().id
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    now = LocalDateTime(2026, 12, 7, 15, 20)
+    center.tick()
+    refill.answer(PhoneActions.TODO_DONE, "todo:$choresRow:1", mapOf(PhoneActions.ITEM to "$chores"))
+    assertTrue(center.delivered.none { it.startsWith("todo:$choresRow") })
+    assertTrue(center.pending.keys.none { it.startsWith("todo:$choresRow") })
+  }
+
+  @Test
+  fun only_to_dos_own_ids_name_a_reminder() {
+    assertEquals(12L, TodoNotifications.reminderOf("todo:12"))
+    assertEquals(12L, TodoNotifications.reminderOf("todo:12:3"))
+    assertEquals(null, TodoNotifications.reminderOf("todo:12:x"))
+    assertEquals(null, TodoNotifications.reminderOf("bedtime:2026-12-08:Bed"))
+    assertEquals(null, TodoNotifications.reminderOf("remind:12"))
   }
 
   /** The made-up week: the Tuesday shift from home, a reminder at 3 PM, and no Sunday summary. Returns the reminder's item. */
@@ -209,8 +265,12 @@ class NotificationRefillTest {
     }
 
     override suspend fun removeDelivered(ids: List<String>) {
+      removedDelivered += ids
       delivered.removeAll(ids.toSet())
     }
+
+    /** Every id [removeDelivered] was asked to take out, in order. */
+    val removedDelivered = ArrayList<String>()
 
     /** What's come due goes out: off the waiting list, into the phone's list. */
     fun tick() {

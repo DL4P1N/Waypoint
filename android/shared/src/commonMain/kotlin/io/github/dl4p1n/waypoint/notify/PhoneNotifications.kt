@@ -52,6 +52,10 @@ enum class PhoneKind {
  * One notification to set: its lasting [id] (the same each time the list is made, so setting it again replaces it),
  * its local wall time [at], the words, and its [category] of buttons. [extras] carry what a button needs (the item,
  * the reminder, the night's morning, the step) and the page a tap opens.
+ *
+ * [exact] is set for one that belongs to a real moment (a calendar event's reminder, Time to leave): the phone sets
+ * it for that moment, so it still goes off on time after the phone changes time zone, and in the hour the clocks go
+ * back. Without it, [at] is a floating wall time (To do's 9:00 stays 9:00 wherever the phone is, and the evening's).
  */
 data class PhoneNotification(
   val id: String,
@@ -64,6 +68,8 @@ data class PhoneNotification(
   val extras: Map<String, String> = emptyMap(),
   /** Which ones group together in the phone's list: where they're from ("todo", "bedtime"), or one commitment's Time to leave. */
   val thread: String = id.substringBefore(':'),
+  /** The moment it's for, whatever the zone, or null to go off at [at] on the phone's clock. */
+  val exact: Instant? = null,
 )
 
 /** A button on a notification. */
@@ -100,6 +106,10 @@ object PhoneActions {
   /** A reminder for an exam or an event: Got it and Not now. */
   const val TODO_PLAIN = "todo-plain"
 
+  /** The one Not now brought back, so it comes back only once: Done alone, or Got it alone. */
+  const val TODO_ONCE = "todo-once"
+  const val TODO_PLAIN_ONCE = "todo-plain-once"
+
   /** A calendar event's reminder for an exam, an appointment or one the user asked for: Got it. */
   const val CALENDAR = "calendar"
 
@@ -125,6 +135,8 @@ object PhoneActions {
     return listOf(
       PhoneCategory(TODO_FINISHES, listOf(PhoneAction(TODO_DONE, DONE), PhoneAction(TODO_NOT_NOW, NOT_NOW))),
       PhoneCategory(TODO_PLAIN, listOf(PhoneAction(TODO_GOT_IT, GOT_IT), PhoneAction(TODO_NOT_NOW, NOT_NOW))),
+      PhoneCategory(TODO_ONCE, listOf(PhoneAction(TODO_DONE, DONE))),
+      PhoneCategory(TODO_PLAIN_ONCE, listOf(PhoneAction(TODO_GOT_IT, GOT_IT))),
       PhoneCategory(CALENDAR, listOf(PhoneAction(CALENDAR_GOT_IT, GOT_IT))),
       PhoneCategory(BEDTIME, listOf(skip)),
       PhoneCategory(BEDTIME_BED, listOf(PhoneAction(BEDTIME_NOT_NOW, NOT_NOW), skip)),
@@ -141,8 +153,8 @@ object PhoneActions {
  * [REPEATS_AHEAD] of them within [REPEAT_HOURS] hours, and Done stops the rest.
  */
 object TodoNotifications {
-  /** Not now's wait, as Android's ReminderPlan.NOT_NOW_MINUTES: 15 minutes, or the item's own repeat. */
-  const val NOT_NOW_MINUTES = 15
+  /** Not now's wait on a plain reminder: back once, in 10 minutes ([ReminderPlan.NOT_NOW_MINUTES]). */
+  const val NOT_NOW_MINUTES = ReminderPlan.NOT_NOW_MINUTES
 
   const val REPEATS_AHEAD = 6
   const val REPEAT_HOURS = 24L
@@ -151,6 +163,18 @@ object TodoNotifications {
 
   fun id(reminderId: Long, repeat: Int = 0) = if (repeat == 0) "todo:$reminderId" else "todo:$reminderId:$repeat"
 
+  /** The reminder a To do notification's id names ("todo:12" or a return, "todo:12:3"), or null for another kind. */
+  fun reminderOf(id: String): Long? {
+    val parts = id.split(':')
+    if (parts.size !in 2..3 || parts[0] != "todo") return null
+    if (parts.size == 3 && parts[2].toIntOrNull() == null) return null
+    return parts[1].toLongOrNull()
+  }
+
+  /** The reminders whose item is still open: their notifications may stay in the phone's list. */
+  fun openReminders(reminders: List<ReminderEntity>, items: Map<Long, ItemEntity>): Set<Long> =
+    reminders.filter { row -> items[row.itemId]?.let { !it.done && !it.canceled } == true }.map { it.id }.toSet()
+
   /** The item's kind, or null for one this phone doesn't know. */
   fun kind(item: ItemEntity): ItemKind? = ItemKind.entries.firstOrNull { it.name == item.kind }
 
@@ -158,8 +182,8 @@ object TodoNotifications {
   fun finishes(item: ItemEntity): Boolean =
     item.repeatMinutes != null || kind(item).let { it == ItemKind.Reminder || it == ItemKind.Task || it == ItemKind.Deadline }
 
-  /** Not now waits for the item's own repeat when it keeps reminding, or 15 minutes. */
-  fun notNowMinutes(item: ItemEntity): Int = ReminderPlan.repeatMinutes(item.repeatMinutes) ?: NOT_NOW_MINUTES
+  /** Not now waits for the item's own repeat when it keeps reminding, or 10 minutes, once. */
+  fun notNowMinutes(item: ItemEntity): Int = ReminderPlan.notNowMinutes(item.repeatMinutes)
 
   /**
    * The notifications for [reminders] (open items' rows, from ReminderDao.open) strictly after [now], soonest first.
@@ -199,11 +223,13 @@ object TodoNotifications {
   private fun minutesBetween(from: LocalDateTime, to: LocalDateTime): Long = (to.toInstant(TimeZone.UTC) - from.toInstant(TimeZone.UTC)).inWholeMinutes
 
   private fun notification(row: ReminderEntity, item: ItemEntity, at: LocalDateTime, repeat: Int): PhoneNotification {
+    // The card Not now brought back has no Not now, unless the item keeps reminding.
+    val notNow = ReminderPlan.offersNotNow(item.repeatMinutes, row.followUp)
     val category =
       when {
         item.dose -> null
-        finishes(item) -> PhoneActions.TODO_FINISHES
-        else -> PhoneActions.TODO_PLAIN
+        finishes(item) -> if (notNow) PhoneActions.TODO_FINISHES else PhoneActions.TODO_ONCE
+        else -> if (notNow) PhoneActions.TODO_PLAIN else PhoneActions.TODO_PLAIN_ONCE
       }
     val message = row.message?.trim()?.takeIf { it.isNotEmpty() && it != item.title }
     return PhoneNotification(
@@ -251,6 +277,7 @@ object CalendarPhoneNotifications {
           kind = PhoneKind.Calendar,
           category = if (r.gotIt) PhoneActions.CALENDAR else null,
           extras = mapOf(PhoneActions.PAGE to PAGE),
+          exact = r.at,
         )
       }
       .sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
@@ -318,6 +345,7 @@ object LeavePhoneNotifications {
           kind = PhoneKind.Leave,
           extras = mapOf(PhoneActions.PAGE to PAGE),
           thread = thread(id(m)),
+          exact = m.at,
         )
       }
       .sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
@@ -376,8 +404,22 @@ object NotificationSchedule {
   }
 }
 
+/**
+ * What a phone's calendar trigger matches: [at] as a wall time, read in UTC when [utc] (the trigger's zone is set to
+ * UTC, so it goes off at one moment) or on the phone's clock when not (floating).
+ */
+data class PhoneTrigger(val at: LocalDateTime, val utc: Boolean)
+
 /** The wall time a notification is set for on the phone's calendar. */
 object PhoneTimes {
+  /**
+   * The trigger for [notification] on a phone in [zone]: its [PhoneNotification.exact] moment in UTC, so a calendar
+   * reminder or Time to leave goes off on time after a change of time zone or in the hour the clocks go back, or else
+   * its floating wall time ([firesAt]).
+   */
+  fun trigger(notification: PhoneNotification, zone: TimeZone): PhoneTrigger =
+    notification.exact?.let { PhoneTrigger(it.toLocalDateTime(TimeZone.UTC), utc = true) } ?: PhoneTrigger(firesAt(notification.at, zone), utc = false)
+
   /**
    * [at] as a wall time that happens in [zone]. One in the hour the clocks skip in spring (2:30 AM when 2:00 jumps to
    * 3:00) would never match the calendar, so it moves on by the gap (3:30 AM); every other time stays as it is.

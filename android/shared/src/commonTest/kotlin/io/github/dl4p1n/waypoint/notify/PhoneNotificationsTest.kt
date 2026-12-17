@@ -1,5 +1,9 @@
 package io.github.dl4p1n.waypoint.notify
 
+import io.github.dl4p1n.waypoint.calendar.CalendarReminder
+import io.github.dl4p1n.waypoint.calendar.Commitment
+import io.github.dl4p1n.waypoint.calendar.CommitmentSource
+import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.time.plusMinutes
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.ReminderEntity
@@ -52,6 +56,8 @@ class PhoneNotificationsTest {
     assertEquals(listOf("todo:20", "todo:20:1"), list.take(2).map { it.id })
     assertEquals(PhoneActions.TODO_FINISHES, list.first().category)
     assertEquals(30, TodoNotifications.notNowMinutes(laundry))
+    // Its follow-up keeps Not now: coming back is what it's for.
+    assertEquals(PhoneActions.TODO_FINISHES, TodoNotifications.plan(listOf(ReminderEntity(id = 23, itemId = 3, remindAt = "2026-12-07T13:00:00", followUp = true)), mapOf(3L to laundry), now).first().category)
     // A dose gets no buttons, and done items nothing.
     val dose = ItemEntity(id = 4, kind = "Reminder", title = "Made-up pill", dose = true, recurrence = "Day/1/")
     val done = ItemEntity(id = 5, kind = "Task", title = "Made-up done", done = true)
@@ -114,5 +120,58 @@ class PhoneNotificationsTest {
     // Nov 7 2027: 1:30 AM happens twice; it stays 1:30.
     assertEquals(LocalDateTime(2027, 11, 7, 1, 30), PhoneTimes.firesAt(LocalDateTime(2027, 11, 7, 1, 30), denver))
     assertEquals(LocalDateTime(2026, 12, 8, 9, 0), PhoneTimes.firesAt(LocalDateTime(2026, 12, 8, 9, 0), denver))
+  }
+
+  @Test
+  fun calendar_reminders_and_time_to_leave_go_off_at_their_moment_and_to_do_floats() {
+    val chicago = kotlinx.datetime.TimeZone.of("America/Chicago")
+    // Nov 1 2026: 1:30 AM happens twice in Chicago, at 6:30 and 7:30 UTC.
+    val first = kotlin.time.Instant.parse("2026-11-01T06:30:00Z")
+    val second = kotlin.time.Instant.parse("2026-11-01T07:30:00Z")
+    val until = kotlin.time.Instant.parse("2026-11-01T09:00:00Z")
+    val reminders =
+      listOf(
+        CalendarReminder(1, "made-up/a", first, until, "Made-up early class", "Starts at 2:00 AM", gotIt = false),
+        CalendarReminder(2, "made-up/b", second, until, "Made-up later class", "Starts at 2:00 AM", gotIt = false),
+      )
+    val planned = CalendarPhoneNotifications.plan(reminders, LocalDateTime(2026, 10, 31, 12, 0), chicago)
+    assertEquals(listOf(first, second), planned.map { it.exact })
+    // The same wall time twice, but two moments an hour apart.
+    assertEquals(listOf(LocalDateTime(2026, 11, 1, 1, 30), LocalDateTime(2026, 11, 1, 1, 30)), planned.map { it.at })
+    assertEquals(
+      listOf(PhoneTrigger(LocalDateTime(2026, 11, 1, 6, 30), utc = true), PhoneTrigger(LocalDateTime(2026, 11, 1, 7, 30), utc = true)),
+      planned.map { PhoneTimes.trigger(it, chicago) },
+    )
+    // Set in Chicago, the phone flies to Denver: the trigger is the same moment.
+    assertEquals(PhoneTimes.trigger(planned[0], chicago), PhoneTimes.trigger(planned[0], kotlinx.datetime.TimeZone.of("America/Denver")))
+
+    val start = kotlin.time.Instant.parse("2026-12-08T16:00:00Z")
+    val class101 = Commitment(start, start + kotlin.time.Duration.parse("1h"), "CS 101", EventType.Class, CommitmentSource.Regular, "1", travelMinutes = 20, leaveAlerts = true)
+    val leave = LeavePhoneNotifications.plan(listOf(class101), LocalDateTime(2026, 12, 8, 6, 0), chicago)
+    assertEquals(listOf(kotlin.time.Instant.parse("2026-12-08T15:25:00Z"), kotlin.time.Instant.parse("2026-12-08T15:40:00Z")), leave.map { it.exact })
+    assertTrue(leave.all { PhoneTimes.trigger(it, chicago).utc })
+
+    // To do's 9:00 stays 9:00 wherever the phone is.
+    val item = ItemEntity(id = 1, kind = "Reminder", title = "Made-up call")
+    val todo = TodoNotifications.plan(listOf(ReminderEntity(id = 3, itemId = 1, remindAt = "2026-12-08T09:00:00")), mapOf(1L to item), LocalDateTime(2026, 12, 8, 6, 0)).single()
+    assertNull(todo.exact)
+    assertEquals(PhoneTrigger(LocalDateTime(2026, 12, 8, 9, 0), utc = false), PhoneTimes.trigger(todo, chicago))
+  }
+
+  @Test
+  fun not_now_on_a_plain_reminder_brings_it_back_once_with_no_not_now() {
+    val call = ItemEntity(id = 6, kind = "Reminder", title = "Made-up call")
+    val talk = ItemEntity(id = 7, kind = "Event", title = "Made-up talk")
+    assertEquals(10, TodoNotifications.notNowMinutes(call))
+    val back =
+      TodoNotifications.plan(
+        listOf(ReminderEntity(id = 30, itemId = 6, remindAt = "2026-12-07T12:10:00", followUp = true), ReminderEntity(id = 31, itemId = 7, remindAt = "2026-12-07T12:10:00", followUp = true)),
+        mapOf(6L to call, 7L to talk),
+        now,
+      )
+    assertEquals(listOf(PhoneActions.TODO_ONCE, PhoneActions.TODO_PLAIN_ONCE), back.map { it.category })
+    val categories = PhoneActions.categories(BedtimeSettings()).associateBy { it.id }
+    assertEquals(listOf(PhoneActions.TODO_DONE), categories.getValue(PhoneActions.TODO_ONCE).actions.map { it.id })
+    assertEquals(listOf(PhoneActions.TODO_GOT_IT), categories.getValue(PhoneActions.TODO_PLAIN_ONCE).actions.map { it.id })
   }
 }

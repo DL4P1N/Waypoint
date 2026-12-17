@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.notify
 
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
+import io.github.dl4p1n.waypoint.core.plan.ReminderPlan
 import io.github.dl4p1n.waypoint.core.time.plusMinutes
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.ReminderEntity
@@ -13,7 +14,7 @@ import kotlinx.datetime.LocalDateTime
 /**
  * To do's side of the notifications a phone sets ahead: the reminders to set, and a reminder's buttons, writing what
  * the Android app's TodoRepository writes for them. Done is To do's own Done ([TodoStore.finish]: History, and a
- * repeating item moves on to its next date), and Not now brings the reminder back after 15 minutes, or after the
+ * repeating item moves on to its next date), and Not now brings the reminder back once after 10 minutes, or after the
  * item's own repeat, by moving the reminder that went off (or adding a follow-up when it's gone), as notNow does.
  */
 class PhoneReminders(private val db: WaypointDatabase, private val clock: () -> LocalDateTime, private val todo: TodoStore = TodoStore(db, clock)) {
@@ -41,7 +42,12 @@ class PhoneReminders(private val db: WaypointDatabase, private val clock: () -> 
         val minutes = TodoNotifications.notNowMinutes(item)
         val at = StoredForms.storeMoment(clock().plusMinutes(minutes.toLong()))!!
         val existing = reminderId?.let { id -> db.reminders().find(id) }?.takeIf { row -> row.itemId == itemId }
-        if (existing != null) db.reminders().move(existing.id, at) else db.reminders().insert(ReminderEntity(itemId = itemId, remindAt = at, followUp = true))
+        // A plain reminder comes back once, as the follow-up with no Not now; one that keeps reminding keeps its rhythm.
+        when {
+          existing == null -> db.reminders().insert(ReminderEntity(itemId = itemId, remindAt = at, followUp = true))
+          ReminderPlan.notNowFollowsUp(item.repeatMinutes) -> db.reminders().moveAsFollowUp(existing.id, at)
+          else -> db.reminders().move(existing.id, at)
+        }
         backIn(minutes, item.title)
       }
     }

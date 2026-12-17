@@ -33,8 +33,8 @@ class PayEstimateTest {
   fun take_home_pay_is_hours_times_the_rate_times_the_share() {
     // 40 hours at $20.00 is $800.00 before withholding, and 86% of that is $688.00.
     assertEquals(68800L, PayEstimate.cents(Decimal.of(40), twenty))
-    assertEquals(21500L, PayEstimate.cents(Decimal.parse("12.5"), PayEstimate.DEFAULT_RATE))
-    assertNull(PayEstimate.cents(Decimal.ZERO, PayEstimate.DEFAULT_RATE))
+    assertEquals(21500L, PayEstimate.cents(Decimal.parse("12.5"), twenty))
+    assertNull(PayEstimate.cents(Decimal.ZERO, twenty))
   }
 
   @Test

@@ -77,6 +77,8 @@ data class RefillReport(
  *    past and gone), so nothing is sent twice ([EveningStore.delivered]).
  * 2. Shows what's due right now and wasn't set ahead ([EveningStore.checkDue]), as Android does when it wakes.
  * 3. Sets the whole list again, under the same lasting ids, and takes away what's no longer on it.
+ * 4. Takes To do's reminders out of the phone's list once their item is done or deleted (here, on another device, or
+ *    with Done on the card), every return of one that kept reminding included, as Android cancels its card.
  *
  * Nothing is set until notifications are allowed. Bedtime stays gentle: notifications only, nothing is locked, and
  * every stage has Skip tonight. [answer] runs a notification's button.
@@ -122,7 +124,9 @@ class NotificationRefill(
         }
       }
 
-      val todo = reminders.planned(now)
+      val (rows, items) = reminders.open()
+      val todo = TodoNotifications.plan(rows, items, now)
+      if (access == NotificationAccess.Allowed) clearClosed(delivered, TodoNotifications.openReminders(rows, items))
       val eveningList = evening.notifications(nights).map(EveningPhoneNotifications::of)
       val calendarList = calendar?.planned(now).orEmpty()
       val leaveList = leave?.planned(now).orEmpty()
@@ -160,6 +164,23 @@ class NotificationRefill(
       last = report
       report
     }
+
+  /**
+   * Takes the reminders of items that are done or gone out of the phone's list straight away, as after a sync that
+   * finished some on another device. A refill does it too.
+   */
+  suspend fun clearClosed() =
+    lock.withLock {
+      if (center.access() != NotificationAccess.Allowed) return@withLock
+      val (rows, items) = reminders.open()
+      clearClosed(center.delivered(), TodoNotifications.openReminders(rows, items))
+    }
+
+  /** The [delivered] To do notifications whose reminder isn't [open] any more leave the phone's list. */
+  private suspend fun clearClosed(delivered: List<String>, open: Set<Long>) {
+    val closed = delivered.filter { id -> TodoNotifications.reminderOf(id)?.let { it !in open } == true }.distinct()
+    if (closed.isNotEmpty()) center.removeDelivered(closed)
+  }
 
   /**
    * A notification went out while the app was open, or was tapped: an evening one isn't sent again, and Time to leave

@@ -483,7 +483,7 @@ class BudgetOps(
     val main = mainPaycheck()
     val rate = book.hourlyRate()
     val income = book.schedule().filter { it.amountCents > 0 }.map { item ->
-      if (main != null && item.id == main.id) PayEstimate.withEstimates(item, today.minusDays(BudgetMath.PAY_MATCH_DAYS.toLong()), BudgetMath.PAY_MATCH_DAYS * 2, rate, book::shifts) else item
+      if (main != null && item.id == main.id && rate != null) PayEstimate.withEstimates(item, today.minusDays(BudgetMath.PAY_MATCH_DAYS.toLong()), BudgetMath.PAY_MATCH_DAYS * 2, rate, book::shifts) else item
     }
     val match = income.mapNotNull { item -> BudgetMath.expectedNear(item, today, null)?.let { item to it } }
       .minByOrNull { (_, due) -> kotlin.math.abs(due.toEpochDay() - today.toEpochDay()) }

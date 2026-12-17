@@ -54,7 +54,8 @@ data class EveningSnapshot(
   /** One-off shifts and days off from today on. */
   val dates: List<WorkDate>,
   val commuteMinutes: Int,
-  val hourlyRateCents: Long,
+  /** Null until a rate is set: paychecks keep their flat amount until then. */
+  val hourlyRateCents: Long?,
   val briefingOn: Boolean,
   val weekOn: Boolean,
 ) {
@@ -165,8 +166,8 @@ class EveningStore(
     return EveningReply(Work.commuteSaved(minutes))
   }
 
-  /** Dollars an hour, in cents, else the PC's default. */
-  suspend fun hourlyRateCents(): Long = Work.readRate(preference(Work.HOURLY_RATE_KEY)) ?: Work.DEFAULT_RATE_CENTS
+  /** Dollars an hour, in cents, or null until one is set (no made-up rate, as on the PC). */
+  suspend fun hourlyRateCents(): Long? = Work.readRate(preference(Work.HOURLY_RATE_KEY))
 
   suspend fun setHourlyRate(cents: Long?): EveningReply {
     if (Work.rateProblem(cents)) return EveningReply(Work.RATE_HINT, true)

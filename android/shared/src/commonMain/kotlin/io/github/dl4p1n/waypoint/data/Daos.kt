@@ -46,6 +46,9 @@ interface ReminderDao {
 
   @Query("UPDATE reminders SET remind_at = :at WHERE id = :id") suspend fun move(id: Long, at: String)
 
+  /** Moves a reminder and makes it the one follow-up, as Not now on a plain reminder does. */
+  @Query("UPDATE reminders SET remind_at = :at, follow_up = 1 WHERE id = :id") suspend fun moveAsFollowUp(id: Long, at: String)
+
   @Query("DELETE FROM reminders WHERE id = :id") suspend fun delete(id: Long)
 
   @Query("DELETE FROM reminders WHERE item_id = :itemId") suspend fun deleteForItem(itemId: Long)

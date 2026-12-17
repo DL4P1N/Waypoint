@@ -15,9 +15,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import platform.Foundation.NSCalendar
+import platform.Foundation.NSCalendarIdentifierGregorian
 import platform.Foundation.NSDateComponents
+import platform.Foundation.NSTimeZone
+import platform.Foundation.timeZoneForSecondsFromGMT
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionSound
 import platform.UserNotifications.UNAuthorizationStatusAuthorized
@@ -36,7 +39,7 @@ import platform.UserNotifications.UNUserNotificationCenter
 /**
  * The iPhone's notification center (UNUserNotificationCenter) as the shared NotificationRefill uses it. A notification
  * is set for its local wall time with a calendar trigger that has no time zone, so 9:00 stays 9:00 wherever the phone
- * is, as on Android. Its id is the request's identifier, so setting it again replaces it; [PhoneNotification.extras]
+ * is, as on Android; a calendar reminder or Time to leave is set for its exact moment ([PhoneNotification.exact]). Its id is the request's identifier, so setting it again replaces it; [PhoneNotification.extras]
  * go in userInfo, with the id, for the buttons.
  */
 class IosNotificationCenter : PhoneNotificationCenter {
@@ -98,7 +101,7 @@ class IosNotificationCenter : PhoneNotificationCenter {
     // to leave with its heads-up.
     content.setThreadIdentifier(notification.thread)
     content.setUserInfo(userInfo(notification))
-    val trigger = if (now) null else UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(components(notification.at), repeats = false)
+    val trigger = if (now) null else UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(components(notification), repeats = false)
     val request = UNNotificationRequest.requestWithIdentifier(notification.id, content, trigger)
     return suspendCancellableCoroutine { done -> center.addNotificationRequest(request) { error -> done.resume(error?.localizedDescription) } }
   }
@@ -130,12 +133,23 @@ class IosNotificationCenter : PhoneNotificationCenter {
       userInfo.entries.mapNotNull { (key, value) -> if (key is String && value is String) key to value else null }.toMap()
 
     /**
-     * A local wall time, with no zone, so it goes off at that time wherever the phone is. One the clocks skip here in
+     * When it goes off ([PhoneTimes.trigger]). A calendar reminder or Time to leave is for one moment: its UTC wall time,
+     * with the zone set to UTC, so a change of time zone or the hour the clocks go back doesn't move it. The rest are a
+     * local wall time with no zone, so they go off at that time wherever the phone is; one the clocks skip here in
      * spring would never come, so it's moved just past the change first ([PhoneTimes.firesAt]).
      */
-    private fun components(wall: LocalDateTime): NSDateComponents {
-      val at = PhoneTimes.firesAt(wall, TimeZone.currentSystemDefault())
+    private fun components(notification: PhoneNotification): NSDateComponents {
+      val trigger = PhoneTimes.trigger(notification, TimeZone.currentSystemDefault())
+      val at = trigger.at
       val parts = NSDateComponents()
+      if (trigger.utc) {
+        val utc = NSTimeZone.timeZoneForSecondsFromGMT(0)
+        NSCalendar.calendarWithIdentifier(NSCalendarIdentifierGregorian)?.let { calendar ->
+          calendar.setTimeZone(utc)
+          parts.setCalendar(calendar)
+        }
+        parts.setTimeZone(utc)
+      }
       parts.setYear(at.year.toLong())
       parts.setMonth((at.month.ordinal + 1).toLong())
       parts.setDay(at.day.toLong())

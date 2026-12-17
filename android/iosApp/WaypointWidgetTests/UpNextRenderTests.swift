@@ -32,6 +32,26 @@ final class UpNextRenderTests: XCTestCase {
         XCTAssertEqual(sameDay.when, "Tomorrow · 9:00 AM")
     }
 
+    /// The app's JSON with the later days written out, as the shared WidgetSnapshot writes it now.
+    private let laterJson = """
+    {"version":1,"today":"2026-12-08","title":"Up next","colors":{"background":"#000000","text":"#FFFFFF","secondaryText":"#B8B8B8","rule":"#2A2A2A","urgent":"#FF7A70","soon":"#FFFFFF","dark":true},"rows":[{"title":"Made-up lecture","day":"Tomorrow","time":"9:00 AM","due":"2026-12-09","mark":null,"spoken":"Made-up lecture, Tomorrow, 9:00 AM","tomorrow":null,"dueDay":{"day":"Today","mark":null,"spoken":"Made-up lecture, Today, 9:00 AM"},"pastDue":{"day":"Overdue","mark":"overdue","spoken":"Made-up lecture, 9:00 AM, Overdue"}},{"title":"Lab report","day":"Tomorrow","time":null,"due":"2026-12-09","mark":null,"spoken":"Lab report, Tomorrow","tomorrow":null,"dueDay":{"day":"Today","mark":"today","spoken":"Lab report, Today, Due today"},"pastDue":{"day":"Overdue","mark":"overdue","spoken":"Lab report, Overdue"}}],"more":0,"empty":"Nothing up next."}
+    """
+
+    func testTheLaterDaysAreTheAppsNotGuesses() throws {
+        let snapshot = try JSONDecoder().decode(UpNextSnapshot.self, from: Data(laterJson.utf8))
+        let dueDay = try XCTUnwrap(SnapshotDays.parse("2026-12-09"))
+        let lecture = ShownRow.of(snapshot.rows[0], in: snapshot, on: dueDay)
+        XCTAssertEqual(lecture.when, "Today · 9:00 AM")
+        XCTAssertNil(lecture.mark)
+        XCTAssertEqual(lecture.spoken, "Made-up lecture, Today, 9:00 AM")
+        let report = ShownRow.of(snapshot.rows[1], in: snapshot, on: dueDay)
+        XCTAssertEqual(report.mark, "today")
+        XCTAssertEqual(report.spoken, "Lab report, Today, Due today")
+        let after = try XCTUnwrap(SnapshotDays.parse("2026-12-10"))
+        XCTAssertEqual(ShownRow.of(snapshot.rows[0], in: snapshot, on: after).spoken, "Made-up lecture, 9:00 AM, Overdue")
+        XCTAssertEqual(ShownRow.of(snapshot.rows[1], in: snapshot, on: after).mark, "overdue")
+    }
+
     @MainActor
     func testRendersTheWidget() throws {
         let folder: URL

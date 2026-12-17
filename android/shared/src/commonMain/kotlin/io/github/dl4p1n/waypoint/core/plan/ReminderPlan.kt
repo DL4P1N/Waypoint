@@ -60,6 +60,21 @@ object ReminderPlan {
 
   fun repeatMinutes(minutes: Int?): Int? = minutes?.coerceAtLeast(MIN_REPEAT_MINUTES)
 
+  /** Not now on a plain reminder brings it back once, ten minutes later (the PC's TransitionAssist.NotNowMinutes). */
+  const val NOT_NOW_MINUTES = 10
+
+  /** How long Not now waits: the item's own repeat when it keeps reminding, or [NOT_NOW_MINUTES]. */
+  fun notNowMinutes(repeatMinutes: Int?): Int = repeatMinutes(repeatMinutes) ?: NOT_NOW_MINUTES
+
+  /** Whether Not now marks the reminder it brings back as the follow-up: only on one that doesn't keep reminding. */
+  fun notNowFollowsUp(repeatMinutes: Int?): Boolean = repeatMinutes == null
+
+  /**
+   * Whether a card offers Not now. The one Not now brought back doesn't, so it never turns into a chain; one set to
+   * keep reminding always does, since coming back is what it's for (the PC's TransitionAssist.OffersNotNow).
+   */
+  fun offersNotNow(repeatMinutes: Int?, followUp: Boolean): Boolean = repeatMinutes != null || !followUp
+
   private fun fixed(kind: ItemKind, date: LocalDate?, time: LocalTime?, now: LocalDateTime): List<PlannedReminder> {
     if (date == null) return emptyList()
     val due = dueMoment(date, time)
