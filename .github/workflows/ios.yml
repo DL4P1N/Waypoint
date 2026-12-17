@@ -718,9 +718,15 @@ jobs:
           cat "$REPORT" | tee -a leave.txt
           cp leave.txt screenshots/
           LEAVE="$(head -n 1 "$REPORT" | sed -n 's/.* leave=\([0-9]*\).*/\1/p')"
-          if [ "$LEAVE" != "2" ]; then
-            echo "::error::Expected the made-up class's two Time to leave notifications to be planned, got leave=$LEAVE"
+          # Two: the heads-up and Time to leave. The heads-up is left out on purpose when something else is going on
+          # at its time (LeavePhoneNotifications' busy rule, as on Android), and the made-up class's time follows the
+          # clock, so on some runs it lands on an earlier step's made-up event. Time to leave itself is always set.
+          if [ "$LEAVE" != "2" ] && [ "$LEAVE" != "1" ]; then
+            echo "::error::Expected the made-up class's Time to leave (and usually its heads-up) to be planned, got leave=$LEAVE"
             exit 1
+          fi
+          if [ "$LEAVE" = "1" ]; then
+            echo "::notice::Only Time to leave was planned: the heads-up's time was busy with another made-up event this run."
           fi
       # --- Time to leave screenshot (end) ---
 
