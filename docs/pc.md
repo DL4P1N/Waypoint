@@ -30,7 +30,7 @@ Run it again after changing the code. To try changes without installing, use `do
 An update can't leave a half-copied install behind:
 
 - Each build is copied whole into `versions\<time>-<commit>` and checked byte for byte before anything is stopped.
-- The running app is asked to close the usual way, so drafts are saved and a recording finishes. It gets up to 2 minutes (`-CloseLimitSeconds`) once it says it's closing; if it's still saving then, the install stops with nothing switched. It's only stopped by force if it never answers within 20 seconds.
+- The running app is asked to close the usual way, so drafts are saved and a recording finishes. It gets up to 2 minutes (`-CloseLimitSeconds`) once it says it's closing; if it's still saving then, the install stops with nothing switched. It's only stopped by force if it never answers within 20 seconds. If another copy is open from somewhere else on the same data, such as one from `dotnet run`, the install stops with nothing switched and asks you to close it.
 - The new `Waypoint.exe` is switched in by rename, keeping the old one as `Waypoint.previous.exe`. If anything fails partway, the old files are put back and the old version is started again.
 - If the new version isn't still running after 8 seconds (`-StartCheckSeconds`), the previous one is put back and started.
 - The current version and the one before it are kept. To go back to the other one:

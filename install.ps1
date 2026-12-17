@@ -143,6 +143,23 @@ function Stop-Installed {
     }
 }
 
+# With this install's copy closed, its single-instance lock is still held only by a copy running from somewhere else,
+# such as one started from a build folder on the same data folder. A version started now would see that copy, hand
+# over to it and close at once, which would look like a broken build, so nothing is switched until it's closed.
+# A copy that has only just closed is given a few seconds to let go of it.
+function Assert-NoOtherCopy {
+    $deadline = (Get-Date).AddSeconds(5)
+    while ($true) {
+        $other = $null
+        if (-not [Threading.Mutex]::TryOpenExisting((Get-InstanceName), [ref]$other)) { return }
+        $other.Dispose()
+        if ((Get-Date) -ge $deadline) { break }
+        Start-Sleep -Milliseconds 250
+    }
+    $script:closeRefused = $true
+    throw "Waypoint is running from somewhere else, not from $InstallRoot, on the same data folder. Close that copy (from its tray icon), then run this again. Nothing was switched."
+}
+
 function Get-Current {
     if (Test-Path -LiteralPath $currentFile) { (Get-Content -LiteralPath $currentFile -Raw).Trim() } else { $null }
 }
@@ -192,6 +209,7 @@ function Switch-To([string]$name, [bool]$restartAfterUndo = $true) {
 
     try {
         Stop-Installed
+        Assert-NoOtherCopy
     } catch {
         # Nothing was switched, so the copies made beside the running files go and it's left as it was.
         foreach ($relative in $files) { Remove-Item -LiteralPath ((Join-Path $InstallRoot $relative) + '.new') -Force -ErrorAction SilentlyContinue }
