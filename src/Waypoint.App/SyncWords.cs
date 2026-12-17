@@ -67,9 +67,14 @@ internal static class SyncWords
         "update" => $"Update Waypoint on this PC or on {name} so they can sync again.",
         "removed" => $"{name} was removed, so it doesn't sync with this PC.",
         not null => null,
+        null when seen.ClockFixed => ClockFixed(name),
         null when seen.ClockApartMinutes is { } minutes => $"This PC's clock and {name}'s are {Minutes(minutes)} apart. Sync still works, but which change is newest may come out wrong until they agree. Turn on Set time automatically on both.",
         _ => null,
     };
+
+    /// <summary>After this PC's clock, more than a day ahead, was put right (docs/design/sync-design.md 2.8), said once.</summary>
+    public static string ClockFixed(string name) =>
+        $"This PC's clock was more than a day ahead. Changes made while it was wrong now count as made just now, so {name} takes them.";
 
     /// <summary>"9:41 left." for the pairing code.</summary>
     public static string Left(TimeSpan left) =>

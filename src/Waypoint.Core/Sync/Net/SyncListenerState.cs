@@ -6,7 +6,8 @@ namespace Waypoint.Core.Sync.Net;
 /// <param name="Sent">Records sent to it.</param>
 /// <param name="ClockApartMinutes">Set when the two clocks are more than 2 minutes apart.</param>
 /// <param name="Refused">Why it was turned away, or null.</param>
-public sealed record SyncSessionReport(string? Device, int Merged, int Sent, long? ClockApartMinutes, string? Refused);
+/// <param name="ClockFixed">This PC's clock had been more than a day ahead, and its changes were stamped again (2.8).</param>
+public sealed record SyncSessionReport(string? Device, int Merged, int Sent, long? ClockApartMinutes, string? Refused, bool ClockFixed = false);
 
 /// <summary>
 /// What every session on one listener shares: this device's identity and member list, the live pairing codes, the

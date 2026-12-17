@@ -64,6 +64,13 @@ public interface ISyncStore
     SyncMergeResult MergeStaged(string peer, SyncCursor through, DateTimeOffset now);
 
     /// <summary>
+    /// At the start of a sync (docs/design/sync-design.md 2.8): when this device's clock row is more than a day past
+    /// <paramref name="now"/>, its clock was wrong and has been put right, so the clock goes back to now and its own
+    /// changes stamped past now are stamped again, once. Returns whether it did, for the one-time note.
+    /// </summary>
+    bool FixClockAhead(DateTimeOffset now) => false;
+
+    /// <summary>
     /// How far this device has merged the peer's feed, or null before the first merge. Cursors live beside the
     /// database, not in it (sync.json, docs/design/sync-design.md 1.5), so a restore can't move them back.
     /// </summary>

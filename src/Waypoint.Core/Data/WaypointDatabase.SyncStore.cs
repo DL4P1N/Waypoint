@@ -39,6 +39,9 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
+
+        // A clock still days ahead would stamp what the merge decides days ahead too.
+        RestampAhead(connection, nowMs);
         var outcome = new SyncMerger(MergeProfile.Pc(Sync), new PcMergeSource(connection), peer, deviceKind) { Log = log }
             .Merge(incoming, ReadSyncClock(connection).Clock, nowMs);
         if (outcome.Refused is not null)
