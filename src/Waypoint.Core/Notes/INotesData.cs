@@ -80,6 +80,12 @@ public interface INotesData : INoteFileStore, IPreferences
     /// <summary>False when there's nothing to write practice questions with.</summary>
     bool CanStudy { get; }
 
+    /// <summary>False while AI is off or not ticked for notes, so they're made from the text as it is (<see cref="PlainNotes"/>).</summary>
+    bool NotesUseAi { get; }
+
+    /// <summary>False while AI is off or not ticked for practice questions, so they're made from headings (<see cref="SelfTest"/>).</summary>
+    bool StudyUsesAi { get; }
+
     IReadOnlyList<NoteDetail> GetNotes(string? filter = null);
 
     void RestoreNote(long id, DateTime now);
@@ -188,13 +194,18 @@ public interface INotesData : INoteFileStore, IPreferences
 /// <summary>
 /// Today's behavior: every call goes to the database on this PC, and notes are written here with Haiku.
 /// </summary>
-public sealed class LocalNotesData(WaypointDatabase database, NoteMaker? maker = null, IAiRunner? studyRunner = null) : INotesData
+/// <param name="studyUsesAi">Asked each time practice questions are made. Null means always.</param>
+public sealed class LocalNotesData(WaypointDatabase database, NoteMaker? maker = null, IAiRunner? studyRunner = null, Func<bool>? studyUsesAi = null) : INotesData
 {
-    private readonly StudyMaker _study = new(database, studyRunner ?? new NoRunner());
+    private readonly StudyMaker _study = new(database, studyRunner ?? new NoRunner(), studyUsesAi);
 
     public bool CanMakeNotes => maker is not null;
 
     public bool CanStudy => studyRunner is not null;
+
+    public bool NotesUseAi => maker?.UsesAi ?? true;
+
+    public bool StudyUsesAi => _study.UsesAi;
 
     private NoteMaker Maker => maker ?? throw new InvalidOperationException("Making notes from files isn't available right now.");
 

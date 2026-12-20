@@ -311,6 +311,13 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
             return null;
         }
 
+        // Ask's tick is what lets the whole list go. Without it, only what this tick says goes.
+        var itemOnly = feature == AiFeature.Sessions && !gate.Allows(AiFeature.Ask);
+        if (itemOnly)
+        {
+            context = ForSession(text, context);
+        }
+
         // Unticked, Money by text works as if AI were off: no budget names or money figures go, the reply can't hold
         // money, and any that comes anyway is dropped.
         var money = gate.For(AiFeature.Money) is not null;
@@ -318,7 +325,51 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
         var rules = numbers ? SystemPrompt : money ? SystemPromptWithoutNumbers : SystemPromptWithoutMoney;
         var request = new AiRequest(feature, rules, BuildPrompt(text, writtenAt, context, money, numbers), money ? Schema : SchemaWithoutMoney, AiSize.Quick);
         var result = await AiJson.RunAsync(runner, request, SortedItemParser.ParseResult, cancellationToken);
+        if (itemOnly && result?.Changes is { Count: > 0 } changes)
+        {
+            // A change can only be to something it was shown.
+            var shown = context.OpenItems.Concat(context.RecentlyFinished).Select(ItemRef.Format).ToHashSet();
+            result = result with { Changes = changes.Where(change => shown.Contains(ItemRef.Format(change.Source, change.ItemId))).ToList() };
+        }
+
         return money || result is null ? result : WithoutMoney(result);
+    }
+
+    /// <summary>
+    /// Only the item a session is about and what's being worked on, which is all the Break down, Make it smaller and Start
+    /// with me tick says is sent. The item is the one named, the session's own, or the one that would be started on.
+    /// </summary>
+    internal static AssistantContext ForSession(string text, AssistantContext context)
+    {
+        var able = context.OpenItems.Where(item => item.Kind is not (ItemKind.Note or ItemKind.Expense)).ToList();
+        var working = able.FirstOrDefault(item => context.Activation?.TaskRef == ItemRef.Format(item));
+        StoredItem? about = null;
+        if (Activation.AsksToStart(text))
+        {
+            var quiet = (context.Waiting ?? []).Where(waiting => !waiting.IsDue(DateOnly.FromDateTime(context.Now))).Select(waiting => waiting.ItemId).ToHashSet();
+            about = Activation.PickTask(able.Where(item => item.Source != ItemSource.Capture || !quiet.Contains(item.Id)).ToList(), text);
+        }
+        else if (text.TrimStart().StartsWith(BreakDownWords, StringComparison.OrdinalIgnoreCase))
+        {
+            // A step can't be broken down further.
+            var whole = able.Where(item => item.ParentRef is null).ToList();
+            about = LocalCaptureExtras.BreaksDown(text, whole) ?? Named(text.TrimStart()[BreakDownWords.Length..], whole);
+        }
+
+        return new AssistantContext(context.Now, new[] { about, working }.OfType<StoredItem>().DistinctBy(ItemRef.Format).ToList(), [], Activation: context.Activation);
+    }
+
+    private const string BreakDownWords = "break down";
+
+    /// <summary>The one item whose title has the most of those words, or null when none has any.</summary>
+    private static StoredItem? Named(string words, IReadOnlyList<StoredItem> items)
+    {
+        var wanted = SearchIndex.Words(words);
+        return items.Select(item => (Item: item, Score: wanted.Count(word => item.Title.Contains(word, StringComparison.OrdinalIgnoreCase))))
+            .Where(found => found.Score > 0)
+            .OrderByDescending(found => found.Score)
+            .Select(found => found.Item)
+            .FirstOrDefault();
     }
 
     /// <summary>A reply with its expenses, budget, budget ops and money ops taken out.</summary>
@@ -350,7 +401,7 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
     public static AiFeature FeatureFor(string text, AssistantContext context)
     {
         var smaller = context.Activation is not null && Activation.ParseWord(text) == SessionWord.Smaller;
-        var breakDown = text.TrimStart().StartsWith("break down", StringComparison.OrdinalIgnoreCase);
+        var breakDown = text.TrimStart().StartsWith(BreakDownWords, StringComparison.OrdinalIgnoreCase);
         return smaller || breakDown || Activation.AsksToStart(text) ? AiFeature.Sessions : AiFeature.Ask;
     }
 

@@ -323,7 +323,7 @@ public sealed class TranscriptionQueue : IDisposable
                 var doing = left is { } time ? $"Transcribing, {WhisperProgress.Words(time)}." : $"Transcribing, {job.Progress}% done.";
                 return $"{doing} This happens on this PC, so you can keep working. You can type your own notes here meanwhile.";
             case TranscriptionStatus.Writing:
-                return "Transcribed. Writing notes from the transcript with Claude.";
+                return _notes.NotesUseAi ? "Transcribed. Writing notes from the transcript with Claude." : "Transcribed. Putting the transcript in the note.";
             case TranscriptionStatus.Queued when !IsReady:
                 return Setup switch
                 {

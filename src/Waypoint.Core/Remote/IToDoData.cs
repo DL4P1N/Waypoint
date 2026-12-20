@@ -100,6 +100,12 @@ public interface IToDoData : IPreferences
 
     AppliedChange ChangeItem(ItemChange change, DateTime now);
 
+    /// <summary>Steps typed by hand for an item, after any it has.</summary>
+    StepsAdded AddSteps(StoredItem item, IReadOnlyList<string> titles, DateTime now);
+
+    /// <summary>Takes those steps away again. False, with nothing changed, when any has changed since.</summary>
+    bool UndoAddSteps(StepsAdded added, DateTime now);
+
     IReadOnlyList<WaitingItem> GetWaiting();
 
     /// <summary>Takes out waits whose follow-up day hasn't come, for anything that picks what to do next.</summary>
@@ -192,6 +198,10 @@ public sealed class LocalToDoData(WaypointDatabase database) : IToDoData
     public AppliedChange RescheduleItem(StoredItem item, DateOnly date, TimeOnly? time, DateTime now) => database.RescheduleItem(item, date, time, now);
 
     public AppliedChange ChangeItem(ItemChange change, DateTime now) => database.ChangeItem(change, now);
+
+    public StepsAdded AddSteps(StoredItem item, IReadOnlyList<string> titles, DateTime now) => database.AddSteps(item, titles, now);
+
+    public bool UndoAddSteps(StepsAdded added, DateTime now) => database.UndoAddSteps(added, now);
 
     public IReadOnlyList<WaitingItem> GetWaiting() => database.GetWaiting();
 

@@ -170,6 +170,7 @@ public static partial class ItemGroups
             ChangeAction.Reopen => $"{applied.Title} is back on the list",
             ChangeAction.StopReminders => $"No more reminders for {applied.Title}",
             ChangeAction.UseFeedDate => $"{applied.Title} is back on its calendar date",
+            ChangeAction.BreakDown when change.KeepSteps => $"Added {(change.Steps!.Count == 1 ? "1 step" : $"{change.Steps.Count} steps")} to {applied.Title}",
             ChangeAction.BreakDown => $"Broke {applied.Title} into {change.Steps!.Count} steps. Start with: {change.Steps[0].Title}",
             _ when change.DueDate is { } date => $"Moved {applied.Title} to {date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)}{TimeSuffix(change.DueTime)}",
             _ when change.DueTime is not null => $"Moved {applied.Title} to{TimeSuffix(change.DueTime)}",

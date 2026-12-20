@@ -47,7 +47,7 @@ public partial class NotesView
         }
 
         var needsDownload = !queue.IsReady;
-        var ask = new AudioImportWindow(Window.GetWindow(this), paths.Select(path => System.IO.Path.GetFileName(path)).ToList(), needsDownload ? queue.DownloadBytes : null);
+        var ask = new AudioImportWindow(Window.GetWindow(this), paths.Select(path => System.IO.Path.GetFileName(path)).ToList(), needsDownload ? queue.DownloadBytes : null, _notes.NotesUseAi);
         if (ask.ShowDialog() != true)
         {
             Bar.Show(needsDownload ? "Nothing was downloaded or transcribed." : "Nothing was transcribed.");

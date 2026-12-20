@@ -8,7 +8,7 @@ namespace Waypoint.Core.Data;
 /// <summary>Changes to an item, typed or made on its row: moving, renaming, breaking down, and inserting or updating the item.</summary>
 public sealed partial class WaypointDatabase
 {
-    /// <summary>A change made on a row rather than typed. Breaking down needs the sorter, so it isn't one.</summary>
+    /// <summary>A change made on a row rather than typed. Steps typed by hand go through <see cref="AddSteps"/> instead.</summary>
     public AppliedChange ChangeItem(ItemChange change, DateTime now)
     {
         if (change.Action == ChangeAction.BreakDown)
@@ -22,6 +22,60 @@ public sealed partial class WaypointDatabase
         transaction.Commit();
         return applied;
     }
+
+    /// <summary>
+    /// Steps typed by hand, saved through the same change as breaking something down, after any steps it already has.
+    /// Not applied, with nothing saved, when the item is gone, is a step itself, or no step has any words.
+    /// </summary>
+    public StepsAdded AddSteps(StoredItem item, IReadOnlyList<string> titles, DateTime now)
+    {
+        var steps = titles.Select(title => title.Trim()).Where(title => title.Length > 0).Select(title => new PlannedStep(title, null)).ToList();
+        var change = new ItemChange(item.Source, item.Id, ChangeAction.BreakDown, Steps: steps, KeepSteps: true);
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        if (steps.Count == 0 || FindItem(connection, item.Source, item.Id) is not { Done: false, ParentRef: null })
+        {
+            return new StepsAdded(new AppliedChange(change, item.Title, false), []);
+        }
+
+        var captureId = InsertHandTyped(connection, $"Steps for {item.Title}", now);
+        var applied = ApplyChange(connection, captureId, change, now);
+        var ids = new List<long>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT id FROM items WHERE capture_id = $capture ORDER BY id";
+            command.Parameters.AddWithValue("$capture", captureId);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                ids.Add(reader.GetInt64(0));
+            }
+        }
+
+        var added = ids.Select(id => FindItem(connection, ItemSource.Capture, id)).OfType<StoredItem>().ToList();
+        transaction.Commit();
+        return new StepsAdded(applied, added);
+    }
+
+    /// <summary>
+    /// Takes typed steps away again. False, with nothing changed, when any of them has been finished, renamed, moved or
+    /// deleted since, so an undo never throws away something done after it.
+    /// </summary>
+    public bool UndoAddSteps(StepsAdded added, DateTime now) => InOneWrite(write =>
+    {
+        var open = write.GetOpenItems().ToDictionary(ItemRef.Format);
+        if (!added.Steps.All(step => open.TryGetValue(ItemRef.Format(step), out var current) && !current.Done && current.Title == step.Title && current.DueDate == step.DueDate))
+        {
+            return false;
+        }
+
+        foreach (var step in added.Steps)
+        {
+            write.DeleteItem(step, now);
+        }
+
+        return true;
+    });
 
     /// <summary>
     /// Moves an item to a new day. A recurring one moves this time only, so it keeps its usual
@@ -96,7 +150,10 @@ public sealed partial class WaypointDatabase
 
         var (parentItem, parentEvent) = item.Source == ItemSource.Calendar ? ((long?)null, (long?)item.Id) : (item.Id, null);
 
-        CloseSteps(connection, parentItem, parentEvent, now);
+        if (!change.KeepSteps)
+        {
+            CloseSteps(connection, parentItem, parentEvent, now);
+        }
 
         var due = item.DueAt?.LocalDateTime ?? item.DueDate?.ToDateTime(EndOfDay);
         var stepItems = ReminderPlan.StepItems(steps, due);

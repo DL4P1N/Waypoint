@@ -106,7 +106,7 @@ public sealed partial class WaypointDatabase
         while (reader.Read())
         {
             var body = reader.GetString(2);
-            if (!reader.IsDBNull(3) && reader.GetString(3) == BodyHash(body))
+            if (!reader.IsDBNull(3) && IsAsWritten(reader.GetString(3), body))
             {
                 continue;
             }

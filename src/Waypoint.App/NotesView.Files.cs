@@ -144,7 +144,7 @@ public partial class NotesView
         var lines = (await Work.Read(() => made.Select(started => $"Made {started.Title} in {PlaceName(started.FolderId)}.").ToList())).Concat(problems).ToList();
         if (made.Count > 0)
         {
-            lines.Add("The notes are being written now.");
+            lines.Add(maker.NotesUseAi ? "The notes are being written now." : PlainNotes.MadeLine);
         }
 
         Bar.Show(string.Join(" ", lines));
@@ -182,7 +182,9 @@ public partial class NotesView
         var generation = await Work.Read(() => _notes.GetNoteGeneration(noteId));
         if (generation is { SourceCount: > 0 } && lines.Any(line => line.StartsWith("Added", StringComparison.Ordinal)))
         {
-            lines.Add(generation.WasGenerated ? "Choose Write again to use it in the notes." : "Choose Write notes to make notes from it.");
+            lines.Add(!generation.WasGenerated ? "Choose Write notes to make notes from it."
+                : maker.NotesUseAi ? "Choose Write again to use it in the notes."
+                : $"Choose {AddToNote} to put its text in the note.");
         }
 
         Bar.Show(string.Join(" ", lines));
@@ -204,6 +206,12 @@ public partial class NotesView
     /// </summary>
     private async Task<bool> ConfirmReplace(long noteId)
     {
+        // Without AI the files' text goes under what the note has, and nothing in it is replaced.
+        if (!_notes.NotesUseAi)
+        {
+            return true;
+        }
+
         if (await Work.Read(() => _notes.GetNoteGeneration(noteId)) is not { EditedSince: true } generation)
         {
             return true;

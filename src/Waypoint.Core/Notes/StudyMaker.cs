@@ -28,9 +28,14 @@ public sealed record StudyOutcome(StudyStatus Status, string Message, long? Note
 /// Makes "Study: exam" notes of practice questions from a class folder's notes. The note is saved in the class
 /// folder as generated text, with the same protection as written notes: making it again never replaces changes
 /// the user made without a yes, and text typed while Haiku was working is never replaced at all.
+/// With AI off, or practice questions not ticked, they're made from the notes' own headings (<see cref="SelfTest"/>).
 /// </summary>
-public sealed class StudyMaker(WaypointDatabase database, IAiRunner runner)
+/// <param name="usesAi">Asked each time questions are made. Null means always.</param>
+public sealed class StudyMaker(WaypointDatabase database, IAiRunner runner, Func<bool>? usesAi = null)
 {
+    /// <summary>False while practice questions are made from headings, without AI.</summary>
+    public bool UsesAi => usesAi?.Invoke() ?? true;
+
     private const string FolderLinksKey = "study_folder_links";
 
     /// <summary>
@@ -120,6 +125,11 @@ public sealed class StudyMaker(WaypointDatabase database, IAiRunner runner)
 
         var title = StudyGuide.Title(exam.Title);
         var existing = FindStudyNote(folderId, exam.Title);
+        if (!UsesAi && existing is { } written && KeepsAiQuestions(written))
+        {
+            return new StudyOutcome(StudyStatus.Made, $"{title} still has the questions AI wrote. AI can write new ones (Settings > AI).", written);
+        }
+
         var expectedBody = "";
         if (existing is { } id)
         {
@@ -131,6 +141,11 @@ public sealed class StudyMaker(WaypointDatabase database, IAiRunner runner)
             }
 
             expectedBody = database.GetNote(id)?.Body ?? "";
+        }
+
+        if (!UsesAi)
+        {
+            return MakePlain(exam, folder, existing, expectedBody, now);
         }
 
         var material = StudyGuide.Gather(database, folderId, existing);
@@ -146,6 +161,11 @@ public sealed class StudyMaker(WaypointDatabase database, IAiRunner runner)
         {
             questions = await AskAsync(input, cancellationToken);
         }
+        catch (AiOffException) when (!UsesAi)
+        {
+            // AI was turned off while these were being written.
+            return await MakeAsync(exam, folderId, replaceEdits, now, cancellationToken);
+        }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             var failed = exception is OperationCanceledException ? NoteJobText.StudyStopped() : NoteJobText.StudyFailed(PlainProblem.Report(exception));
@@ -156,7 +176,7 @@ public sealed class StudyMaker(WaypointDatabase database, IAiRunner runner)
 
         var markdown = StudyGuide.ToMarkdown(exam, material, questions, folder.Name);
         var noteId = existing ?? database.CreateNote(title, "", now, folderId);
-        var outcome = Save(noteId, markdown, expectedBody, now);
+        var outcome = Save(database, noteId, markdown, expectedBody, now);
         if (outcome.Status == StudyStatus.Made)
         {
             var count = questions.Questions.Count;
@@ -175,6 +195,45 @@ public sealed class StudyMaker(WaypointDatabase database, IAiRunner runner)
         }
 
         return outcome;
+    }
+
+    /// <summary>Questions AI wrote are never swapped for ones made from headings. Only AI can write more like them.</summary>
+    private bool KeepsAiQuestions(long noteId) =>
+        database.GetNoteGeneration(noteId) is { WasGenerated: true, Plain: false } && !string.IsNullOrWhiteSpace(database.GetNote(noteId)?.Body);
+
+    /// <summary>
+    /// The study note without AI, from every heading and "On the exam" line in the folder's notes. A note with nothing
+    /// written yet goes by its sources' text, the way its notes would be made.
+    /// </summary>
+    private StudyOutcome MakePlain(StudyExam exam, NoteFolder folder, long? existing, string expectedBody, DateTime now)
+    {
+        var notes = database.GetNotesInFolder(folder.Id, includeSubfolders: true)
+            .Where(note => note.Id != existing && !StudyGuide.IsStudyTitle(note.Title))
+            .OrderBy(note => note.Id)
+            .Select(note => (note.Title, Prompts: SelfTest.Prompts(note.Title, string.IsNullOrWhiteSpace(note.Body)
+                ? PlainNotes.Write(database, database.GetNoteSources(note.Id), database.GetRecordingMarksForNote(note.Id))
+                : note.Body)))
+            .Where(note => note.Prompts.Count > 0)
+            .ToList();
+        if (notes.Count == 0)
+        {
+            return new StudyOutcome(StudyStatus.NothingToStudy, $"There are no notes in {folder.Name} to study from yet.", existing);
+        }
+
+        // What's on the exam comes first, whichever note says so, and something two notes flag is asked once.
+        var prompts = notes.SelectMany(note => note.Prompts.Where(prompt => prompt.OnExam)).DistinctBy(prompt => prompt.Topic.ToLowerInvariant())
+            .Concat(notes.SelectMany(note => note.Prompts.Where(prompt => !prompt.OnExam)))
+            .ToList();
+        var title = StudyGuide.Title(exam.Title);
+        var markdown = SelfTest.ToMarkdown(exam, prompts, notes.Select(note => note.Title).ToList(), folder.Name);
+        return database.InOneWrite(write =>
+        {
+            var noteId = existing ?? write.CreateNote(title, "", now, folder.Id);
+            var outcome = Save(write, noteId, markdown, expectedBody, now, plain: true);
+            return outcome.Status == StudyStatus.Made
+                ? outcome with { Message = $"Made {title} with {(prompts.Count == 1 ? "1 practice question" : $"{prompts.Count} practice questions")}. {SelfTest.MadeLine}" }
+                : outcome;
+        });
     }
 
     /// <summary>
@@ -203,11 +262,11 @@ public sealed class StudyMaker(WaypointDatabase database, IAiRunner runner)
 
     /// <summary>Saves questions written while the study note was being typed in, after the user said to replace it.</summary>
     public StudyOutcome SaveAnyway(long noteId, string markdown, DateTime now) =>
-        database.GetNote(noteId) is { } note ? Save(noteId, markdown, note.Body, now) : new StudyOutcome(StudyStatus.Gone, "That note is gone.");
+        database.GetNote(noteId) is { } note ? Save(database, noteId, markdown, note.Body, now, plain: !UsesAi) : new StudyOutcome(StudyStatus.Gone, "That note is gone.");
 
-    private StudyOutcome Save(long noteId, string markdown, string expectedBody, DateTime now)
+    private static StudyOutcome Save(WaypointDatabase database, long noteId, string markdown, string expectedBody, DateTime now, bool plain = false)
     {
-        var saved = database.SaveGeneratedNotes(noteId, markdown, expectedBody, now);
+        var saved = database.SaveGeneratedNotes(noteId, markdown, expectedBody, now, plain);
         return saved.Result switch
         {
             GeneratedSaveResult.Gone => new StudyOutcome(StudyStatus.Gone, "That note is gone."),

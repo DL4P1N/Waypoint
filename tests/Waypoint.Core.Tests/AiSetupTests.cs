@@ -311,6 +311,21 @@ public sealed class AiSetupTests : IDisposable
     }
 
     [Fact]
+    public void Morning_plan_and_weekly_review_have_no_tick_yet_and_what_was_saved_for_them_stays()
+    {
+        Assert.DoesNotContain(AiChoices.Features, choice => choice.Feature is AiFeature.MorningPlan or AiFeature.WeeklyReview);
+
+        _database.SetPreference(AiSettingsStore.FeatureKey(AiFeature.MorningPlan), "true");
+        _database.SetPreference(AiSettingsStore.FeatureKey(AiFeature.WeeklyReview), "false");
+        var setup = Setup();
+        setup.SetFeature(AiFeature.Nudges, true);
+        setup.SetEnabled(true);
+
+        Assert.Equal("true", _database.GetPreference(AiSettingsStore.FeatureKey(AiFeature.MorningPlan)));
+        Assert.Equal("false", _database.GetPreference(AiSettingsStore.FeatureKey(AiFeature.WeeklyReview)));
+    }
+
+    [Fact]
     public void The_words_have_no_em_dashes_and_the_presets_are_where_the_plan_says()
     {
         var words = new List<string> { AiChoices.Intro, AiChoices.ClaudePlanTerms, AiChoices.ClaudePlanPersonal, AiChoices.AnthropicTerms, AiChoices.CloudTerms, AiChoices.LocalTerms, AiChoices.ShareBudgetSends };
