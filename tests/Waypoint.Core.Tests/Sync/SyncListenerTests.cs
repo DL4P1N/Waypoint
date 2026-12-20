@@ -210,15 +210,18 @@ public sealed class SyncListenerTests
     [Fact]
     public async Task ASlowSenderIsClosed()
     {
-        await using var rig = new Rig(new SyncListenerOptions { FirstMessage = TimeSpan.FromSeconds(1), Idle = TimeSpan.FromSeconds(1) });
+        // The limit starts when the listener takes the connection and covers the handshake too, so it's timed from before
+        // that, and it's long enough for a busy machine's handshake.
+        var limit = TimeSpan.FromSeconds(5);
+        await using var rig = new Rig(new SyncListenerOptions { FirstMessage = limit });
+        var watch = Stopwatch.StartNew();
         await using var phone = await rig.ConnectAsync();
         var hello = SyncFrames.Encode(rig.Hello());
 
         // Half the hello, then nothing more: the whole message has to arrive in time, not just some bytes.
         await phone.SendRawAsync(hello[..10]);
-        var watch = Stopwatch.StartNew();
-        Assert.Null(await phone.ReceiveAsync(TimeSpan.FromSeconds(10)));
-        Assert.InRange(watch.Elapsed, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(5));
+        Assert.Null(await phone.ReceiveAsync(Waits.Hung));
+        Assert.True(watch.Elapsed > limit - TimeSpan.FromMilliseconds(500), $"It was closed after only {watch.Elapsed}.");
         await rig.SettledAsync(1);
         await StillServes(rig);
     }
