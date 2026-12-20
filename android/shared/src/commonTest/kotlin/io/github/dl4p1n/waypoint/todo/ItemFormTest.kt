@@ -220,7 +220,8 @@ class ItemFormTest {
 
     // A title typed in the form wins, and a kind this phone doesn't know stays when the kind wasn't touched.
     val unknown = stored.copy(kind = "Madeup")
-    val renamed = ItemForm.applyEdit(ItemForm.draftOf(opened).copy(title = "Made up go club"), opened.copy(kind = "Madeup"), unknown, today)
+    val openedUnknown = opened.copy(kind = "Madeup")
+    val renamed = ItemForm.applyEdit(ItemForm.draftOf(openedUnknown).copy(title = "Made up go club"), openedUnknown, unknown, today)
     assertEquals("Madeup" to "Made up go club", renamed.kind to renamed.title)
     assertNull(renamed.body)
   }
