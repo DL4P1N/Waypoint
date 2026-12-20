@@ -62,7 +62,7 @@ The bottom bar has icons for **Home**, **To do**, **Week**, **Budget**, and **Mo
 
 **Look**: five backgrounds (Black, Graphite, Midnight, Light, and Sepia) and five accents, under Settings, Look. The pick syncs with the PC and the other phone.
 
-Both apps work with TalkBack or VoiceOver and larger text. The iPhone also follows Reduce Motion.
+Both apps work with TalkBack or VoiceOver and larger text. Both also follow the system's reduced-motion setting.
 
 ## The pages
 
@@ -93,7 +93,7 @@ When a phone is paired and you're at the PC, a reminder that comes due shows on 
 
 ## Widgets and shortcuts
 
-- **Up next widget**, on both: the next few open items with their day and time, marked like To do. Tapping it opens Waypoint. On the iPhone it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
+- **Up next widget**, on both: the next few open items with their day and time, marked like To do. On Android, its boxes check items off. On the iPhone, tapping it opens Waypoint. On the iPhone it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
 - **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box.
 
 ## Sync with the PC

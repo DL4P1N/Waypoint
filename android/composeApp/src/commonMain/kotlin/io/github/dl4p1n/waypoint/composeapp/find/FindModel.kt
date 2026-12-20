@@ -21,7 +21,7 @@ data class FindState(val text: String = "", val found: List<FoundThing> = emptyL
 /**
  * Find anywhere's search for the iPhone, as the Android app's FindViewModel: it runs once typing pauses for a
  * moment, every page read as it is now through the shared [FindStore], and a search for words typed over since is
- * dropped. The phone has no Budget yet, so purchases aren't searched.
+ * dropped. Purchases are searched too, read from the phone's Budget.
  */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class FindModel(private val store: FindStore, private val scope: CoroutineScope) {

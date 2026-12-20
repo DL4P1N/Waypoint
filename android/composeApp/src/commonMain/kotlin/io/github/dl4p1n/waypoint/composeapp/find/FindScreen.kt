@@ -47,7 +47,7 @@ import io.github.dl4p1n.waypoint.todo.TodoModel
  * Find anywhere on the iPhone, as the Android app's and the PC's FindView: one box that looks through To do, Lists,
  * Notes and History at once, the results grouped by page, each a panel row with where it is under its title, and a
  * tap opens it ([onOpen]: a To do item's Edit form, the list, the note, or History searched for it). The keyboard's search key opens the
- * first one. The phone has no Budget yet, so purchases aren't searched. The logic is the shared FindAnywhere and
+ * first one. Purchases are searched too, read from the phone's Budget. The logic is the shared FindAnywhere and
  * FindStore, through [FindModel]. With [todo], what the Edit form did to an item found here is said at the bottom,
  * with Undo, and the results are looked up again.
  */

@@ -51,7 +51,7 @@ Phase 3 is budget.
 | `lists`, `list_entries` | lists branch | Yes | 2 | A list name is unique, so two lists made with one name join (2.7). Shopping is `items` kind Shopping on the PC. |
 | `note_folders` | notes branch | Yes | 2 | |
 | `items` kind Note | notes branch | Yes | 2 | Recommend the phone keeps notes as `items` kind Note, as the PC does. |
-| `todo_filters` | not yet | Yes | 2 | |
+| `todo_filters` | `todo_filters` | Yes | 2 | |
 | `activation_sessions`, `handoffs` | cards branch | Yes | 2 | The PC's `task_ref` text (`item:12`, `feed:4`) becomes a uid on the wire. |
 | `waiting_on` | `waiting_on` | Inside its item | 2 | One per item, so it's the item's `waiting` group. |
 | `dose_taken` | `dose_taken` | Yes | 2 | One per item and day: same item and day join (2.7). |
@@ -60,7 +60,7 @@ Phase 3 is budget.
 | `work_hours`, `work_dates` | `work_hours`, `work_dates` | Yes | 2 | Settings, Work hours on both. |
 | `bedtime_marks` | `bedtime_marks` | Yes | 2 | One per morning and step: same pair joins. |
 | `preferences` (listed keys) | `preferences` | Yes, per key | 2 | Only the keys in 1.8. The phone's table holds only those, each row's uid is `pref:<key>`, and its own device settings stay in SharedPreferences. |
-| Budget tables (1.9) | not yet | Yes | 3 | |
+| Budget tables (1.9) | budget tables | Yes | 3 | |
 | `captures`, `capture_progress` | | No | | Where typing came from on this PC. An item from another device gets a capture made here, already sorted, with origin `Sync`. |
 | `conversation` | | No | | Ask's chat on this PC. |
 | `sent_reminders`, `discord_*` (7 tables), `sent_once`, `undelivered_notices`, `held_notices` | | No | | The sender's own delivery records. |
@@ -321,7 +321,7 @@ again later merges cleanly.
   savings; only the PC writes it, and the phone's transfer check, savings and cushion read it), and `theme` and
   `theme_background` (the accent and background picked in Settings, Look on any device). Each key is a whole value, newest wins.
 - **Device preferences** (never sync): the reminder card sound, the notes folder roots, every `discord_*`
-  key, `pc_last_mode`, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
+  key, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the Discord token, the alert email
   sign-in, Teller tokens and certificate, the sync device key and TLS key, and pairing codes.
 
@@ -844,12 +844,8 @@ notes queue, server backups, pairing with a server, the idle reports and the onc
 ### 4.1 What a PC that was in server mode does
 
 A PC whose `settings.json` still says `"server": { "mode": "Server" }` starts in Local mode on its own `waypoint.db`,
-like any other PC. The first time, it says once, in the tray and in Ask: "Server mode has been retired; Waypoint now
-keeps your data on this PC. Pair your phone from Settings to sync." (`RetiredServerMode`, kept in the PC's
-preferences as `server_mode_retired_notice`). A PC that last ran in server mode (`pc_last_mode` = `server`) also moves
-Discord's reading place to now, so captures the server already handled aren't taken again. The `"server"` part of
-`settings.json` is otherwise ignored, and nothing in the data folder is deleted. There is no server-mode key in
-`schema.json` or the vectors: settings.json and these preferences never sync (1.8).
+like any other PC. The `"server"` part of `settings.json` is ignored, and nothing in the data folder is deleted. There
+is no server-mode key in `schema.json` or the vectors: settings.json never syncs (1.8).
 
 ### 4.2 Roles
 

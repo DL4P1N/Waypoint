@@ -69,9 +69,9 @@ Where it's wired:
 
 - The OpenAI-compatible key is saved with its host. `OpenAiKeyFor(baseUrl)` gives it back only for that host, and only over https or to this PC.
 - `SaveOpenAiKey` refuses a URL the key could never be sent to.
-- There is no host-change clearing yet. T3 clears the key when the host changes by calling `RemoveOpenAiKey`.
+- `AiSetup` clears the saved key when the address changes to another host, and tells the user to paste the key for the new address.
 
-`AiSwitchOn.RunOnce(database)` runs in the worker's constructor, on the PC and the server. It looks only once and records `ai.switch_on_checked`.
+`AiSwitchOn.RunOnce(database)` runs in the worker's constructor. It looks only once and records `ai.switch_on_checked`.
 
 - If `ai.enabled` is unset and the database has a capture that went through the sorting queue, it writes:
   - `ai.enabled=true` and `ai.provider=claude-cli`;
@@ -82,9 +82,9 @@ Where it's wired:
 ## Where the parallel tasks plug in
 
 - **T1, the API providers:**
-  - Return the new runners from `AiRunners.Create`, in the two `null` arms marked there. Read keys through `AiRunners.Keys`, and make clients with `AiRunners.Http`.
+  - The runners are returned from `AiRunners.Create`. Keys are read through `AiRunners.Keys`, and clients are made with `AiRunners.Http`.
   - Use `AiTimeouts.For(size, local)` and `AiTimeouts.IsLocal(baseUrl)` for the time limits.
-  - Put the schema subset checker in `AiJson.Check`. It checks only "is an object" today.
+  - The schema subset checker is `AiSchema`, and `AiJson.Check` calls it.
   - `SchemaLowering` and the ladder sit inside the OpenAI runner. Store the rung with `AiSettingsStore.SetRung`.
 - **T2, the local parser:** call it where `AiSorter.SortAsync` returns null, which is the closed gate. That's in `CaptureService`, or in a sorter wrapper around `AiSorter`. `AiGate.For(AiFeature.Ask)` says which way to go.
 - **T3, Settings > AI:**
