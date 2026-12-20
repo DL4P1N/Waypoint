@@ -27,6 +27,7 @@ import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.data.DatabasePlace
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.waypointDatabaseBuilder
+import io.github.dl4p1n.waypoint.doses.DoseStore
 import io.github.dl4p1n.waypoint.evening.EveningLocal
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.StoredEveningCalendar
@@ -132,7 +133,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   /** Small choices kept on the phone (NSUserDefaults): Week's filter, the evening's sent stages and switches. */
   val prefs: KeyValues = KeyValues()
   val todoStore = TodoStore(db, ::localNow)
-  val todo = TodoModel(todoStore, scope) { localNow().date }
+  private val doseStore = DoseStore(db, ::localNow, todoStore)
+  val todo = TodoModel(todoStore, doseStore, scope) { localNow().date }
   val listsStore = ListsStore(db, ::localNow)
   val lists = ListsModel(listsStore, scope)
   // Week reads the calendar rules shared with the PC (CalendarRulesFile, written from
@@ -213,7 +215,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   private val refill =
     NotificationRefill(
       center,
-      PhoneReminders(db, ::localNow, todoStore),
+      PhoneReminders(db, ::localNow, todoStore, doseStore),
       evening,
       prefs,
       calendar = CalendarPhoneReminders(db, calendarRules, leaveAlerts = true, zone = TimeZone::currentSystemDefault),
@@ -250,6 +252,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       requestRefill(checkDue = true)
       scope.launch { NotificationRefill.changes(db).collect { requestRefill() } }
       scope.launch { step("the widget's rows") { watchWidget() } }
+      scope.launch { watchMidnight() }
       for (ignored in refills) {
         // Many changes in a row (a sync, a demo) set the list once.
         delay(REFILL_PAUSE_MILLIS)
@@ -295,6 +298,17 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     }
   }
 
+  /** With the app open past midnight, a dose whose day just ended moves on then, as Android's does (NotificationRefill). */
+  private suspend fun watchMidnight() {
+    var day = localNow().date
+    while (true) {
+      delay(MIDNIGHT_LOOK_MILLIS)
+      val today = localNow().date
+      if (today != day) requestRefill()
+      day = today
+    }
+  }
+
   private val appStateObservers = ArrayList<Any>()
 
   /** One part of starting up; one that fails is written down and the rest still starts. */
@@ -312,7 +326,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
 
   /** A test launch's made-up rows and picks (see [LaunchOptions]). */
   private suspend fun seedTestLaunch() {
-    if (launch.demo || launch.add != null) launch.applyTo(todoStore, todo)
+    if (launch.demo || launch.add != null || launch.doseDemo || launch.edit != null) launch.applyTo(todoStore, todo)
     if (launch.listsDemo) launch.applyTo(listsStore)
     if (launch.notesDemo || launch.notesPlace != null || launch.note != null) launch.applyTo(noteStore, notes)
     // Week reads the database as it changes, so the made-up week shows as soon as it's in.
@@ -474,6 +488,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     private const val REFRESH_EVERY_SECONDS = 4.0 * 60 * 60
     private const val SYNC_EVERY_SECONDS = 15.0 * 60
     private const val REFILL_PAUSE_MILLIS = 400L
+    private const val MIDNIGHT_LOOK_MILLIS = 60_000L
     const val REPORT_FILE = "notifications.txt"
 
     private var made: WaypointPhone? = null

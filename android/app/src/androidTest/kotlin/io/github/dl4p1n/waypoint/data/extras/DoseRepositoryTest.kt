@@ -15,8 +15,10 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.toKotlinLocalDate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -35,7 +37,7 @@ class DoseRepositoryTest {
   fun open() {
     db = WaypointDatabase.inMemory(ApplicationProvider.getApplicationContext())
     todo = TodoRepository(db, Now { now })
-    doses = DoseRepository(db, Now { now }, todo)
+    doses = DoseRepository(db, Now { now })
   }
 
   @After fun close() = db.close()
@@ -54,10 +56,28 @@ class DoseRepositoryTest {
     val reply = doses.take(item.id)!!
 
     assertTrue(reply.recorded)
-    assertEquals(listOf(today.minusDays(1)), doses.taken(item.id).map { it.dueOn })
+    assertEquals(listOf(today.minusDays(1).toKotlinLocalDate()), doses.taken(item.id).map { it.dueOn })
     // Tonight's is still to come, and last night's now reads Done in History.
     assertEquals(today, todo.find(item.id)!!.dueDate)
     assertEquals(HistoryAction.DONE, db.history().forItem(item.id).last { it.dueDate == today.minusDays(1).toString() }.action)
+  }
+
+  @Test
+  fun a_second_took_it_just_after_midnight_leaves_tonights_alone() = runTest {
+    val item = todo.add(Item(0, ItemKind.Reminder, "Made up vitamin", today.minusDays(1), LocalTime.of(22, 0), recurrence = Recurrence(RecurrenceUnit.Day)))
+    doses.setDose(item.id, true)
+    now = today.atTime(0, 2)
+    doses.moveOnPast()
+
+    now = today.atTime(0, 40)
+    assertTrue(doses.take(item.id)!!.recorded)
+    now = today.atTime(0, 41)
+    val again = doses.take(item.id)!!
+
+    assertFalse(again.recorded)
+    assertEquals("Already marked taken at 12:40 AM.", again.text)
+    assertEquals(today, todo.find(item.id)!!.dueDate)
+    assertEquals(listOf(today.atTime(22, 0)), todo.remindersFor(item.id).map { it.at })
   }
 
   @Test
@@ -70,7 +90,7 @@ class DoseRepositoryTest {
     now = today.atTime(15, 0)
     doses.take(item.id)
 
-    assertEquals(listOf(today), doses.taken(item.id).map { it.dueOn })
+    assertEquals(listOf(today.toKotlinLocalDate()), doses.taken(item.id).map { it.dueOn })
     assertEquals(today.plusDays(1), todo.find(item.id)!!.dueDate)
   }
 }

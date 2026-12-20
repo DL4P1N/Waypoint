@@ -80,9 +80,11 @@ import io.github.dl4p1n.waypoint.composeapp.settings.SettingsDeps
 import io.github.dl4p1n.waypoint.composeapp.settings.SettingsScreen
 import io.github.dl4p1n.waypoint.composeapp.pages.BedtimePage
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.todo.EditScreen
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
 import io.github.dl4p1n.waypoint.composeapp.week.WeekScreen
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
+import io.github.dl4p1n.waypoint.composeapp.ui.OpenedOver
 import io.github.dl4p1n.waypoint.composeapp.ui.arrive
 import io.github.dl4p1n.waypoint.composeapp.ui.pageSlidePx
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
@@ -154,11 +156,13 @@ fun WaypointApp(
     val editor by notes.editor.collectAsState()
     val listsState by lists.state.collectAsState()
     val notesState by notes.state.collectAsState()
+    // The add and edit form, over whichever page opened it, with the bar stepping aside as for an open note.
+    val editing by todo.edit.collectAsState()
     val bedtimeState by (bedtime?.state ?: remember { MutableStateFlow(BedtimeUi()) }).collectAsState()
 
     val reduceMotion = LocalReduceMotion.current
     val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val detailOpen = (page == Page.Lists && openListId != null) || (page == Page.Notes && editor != null)
+    val detailOpen = (page == Page.Lists && openListId != null) || (page == Page.Notes && editor != null) || editing != null
     val barShown = !detailOpen && !keyboardUp
 
     val go: (Page) -> Unit = {
@@ -219,7 +223,7 @@ fun WaypointApp(
     val money = remember(budgetState) { MoneyGlance.of(budgetState) }
     val openFound: (FoundThing) -> Unit = { thing ->
       when (val target = thing.target) {
-        is FoundTarget.TodoItem -> go(Page.Todo)
+        is FoundTarget.TodoItem -> todo.openEdit(target.itemId)
         is FoundTarget.ListEntry -> links.openList(target.listId)
         is FoundTarget.Note -> links.openNote(target.noteId)
         is FoundTarget.HistoryEntry -> {
@@ -286,7 +290,7 @@ fun WaypointApp(
         // little in from the right, and going back to the pager fades it away.
         CompositionLocalProvider(LocalOverlayCount provides overlays) {
           val slide = pageSlidePx()
-          AnimatedContent(targetState = page.takeIf { it !in TabPages }, modifier = Modifier.fillMaxSize(), transitionSpec = { arrive(slide) }, label = "page") { shown ->
+          AnimatedContent(targetState = page.takeIf { it !in TabPages }, modifier = Modifier.fillMaxSize().then(if (editing != null) Modifier.clearAndSetSemantics {} else Modifier), transitionSpec = { arrive(slide) }, label = "page") { shown ->
             if (shown == null) {
               TabPager(pager, swipeable = !moreOpen && barShown && overlays.open == 0, content = pageContent)
             } else {
@@ -295,6 +299,7 @@ fun WaypointApp(
           }
         }
 
+        OpenedOver(editing) { EditScreen(it) }
         MoreOverlay(moreOpen, onClose = { moreOpen = false }) { MoreSheet(current = page, counts = counts, onPick = go) }
       }
 
@@ -433,7 +438,7 @@ private fun PageContent(
     Page.Lists -> ListsScreen(lists, topBar, openId = openListId, onOpen = onOpenList, openFirst = listAskedFor)
     Page.Notes -> NotesScreen(notes, topBar)
     Page.History -> HistoryScreen(history, topBar)
-    Page.Find -> FindScreen(find, topBar, openFound)
+    Page.Find -> FindScreen(find, topBar, openFound, todo = todo)
     Page.Settings -> SettingsScreen(settings, topBar, openPage)
   }
 }

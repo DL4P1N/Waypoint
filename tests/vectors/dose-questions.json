@@ -1,6 +1,6 @@
 {
   "about": [
-    "Shared cases for \"did I take my meds?\" typed in the capture box, read with no sorter. The phone (core/Doses.kt) and the PC (Capture/Doses.cs) both run every case and must agree. A change on either side adds or changes a case here first.",
+    "Shared cases for \"did I take my meds?\" typed in the capture box, read with no sorter. The phones (the shared doses/Doses.kt) and the PC (Capture/Doses.cs) both run every case and must agree. A change on either side adds or changes a case here first.",
     "Each case reads 'in' at 'now', the local wall clock, against 'doses' (the file's, unless the case gives its own): each a repeating reminder marked as a dose, with the times Took it kept, newest first.",
     "A case expects 'question': null when it isn't a did-I-take-it question at all. Otherwise 'subject' and 'asks_when' are what was asked, and 'reply' is the answer, or null when it's left to be read like anything else typed. 'why' is for people and is not checked. All names are made up."
   ],

@@ -13,63 +13,17 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Doses, Waiting on and This didn't help, the PC's rules and words. All the data is made up. */
+/** A dose's card, row menu and reminder on Android. Its rules are tested in the shared doses package. All the data is made up. */
 class DosesTest {
   private val today = LocalDate.of(2026, 12, 9)
   private val now = today.atTime(15, 0)
   private val dose = Item(1, ItemKind.Reminder, "Made up vitamin", today, LocalTime.of(8, 0), recurrence = Recurrence(RecurrenceUnit.Day), dose = true)
 
   @Test
-  fun answers_say_only_what_was_marked() {
-    val record = DoseRecord(dose, listOf(DoseTaken(today, today.atTime(8, 12))))
-    assertEquals("Yes, at 8:12 AM today.", Doses.answer(record, false, now))
-    assertEquals("Not marked today. Nothing marked in the last 30 days.", Doses.answer(DoseRecord(dose, emptyList()), false, now))
-    assertEquals("Already marked taken at 8:12 AM.", Doses.alreadyTaken(today.atTime(8, 12), now))
-    assertEquals("Already marked taken yesterday at 8:12 AM.", Doses.alreadyTaken(today.minusDays(1).atTime(8, 12), now))
-    assertEquals("Made up vitamin: marked taken at 3:00 PM.", Doses.marked("Made up vitamin", now))
-  }
-
-  @Test
-  fun only_a_repeating_top_item_can_be_a_dose() {
-    assertTrue(Doses.canMark(dose.copy(dose = false)))
-    assertFalse(Doses.canMark(dose.copy(recurrence = null)))
-    assertFalse(Doses.canMark(dose.copy(parentItemId = 4)))
-    assertTrue(Doses.isDose(dose))
-    assertFalse(Doses.isDose(dose.copy(recurrence = null)))
-    assertEquals("Made up vitamin is now a dose. Its reminder says Took it.", Doses.nowADose("Made up vitamin"))
-    assertEquals("Made up vitamin is a plain reminder again.", Doses.plainAgain("Made up vitamin"))
-  }
-
-  @Test
   fun a_dose_stays_on_its_day_when_its_reminder_goes_out() {
     val reminder = StoredReminder(1, 1, today.atTime(8, 0))
     assertEquals(AfterFired.Dismiss, ItemRules.afterFired(dose, reminder, today.atTime(8, 0)))
     assertTrue(ItemRules.afterFired(dose.copy(dose = false), reminder, today.atTime(8, 0)) is AfterFired.MoveOn)
-  }
-
-  @Test
-  fun a_dose_whose_day_ended_moves_on_to_today_even_after_todays_time() {
-    val yesterdays = dose.copy(dueDate = today.minusDays(1))
-    val kept = ItemRules.finish(yesterdays, today.atTime(9, 30), keepToday = true) as FinishOutcome.MovedOn
-    assertEquals(today, kept.next)
-    val plain = ItemRules.finish(yesterdays, today.atTime(9, 30)) as FinishOutcome.MovedOn
-    assertEquals(today.plusDays(1), plain.next)
-  }
-
-  @Test
-  fun took_it_just_after_midnight_is_for_last_nights_dose() {
-    val tonight = dose.copy(dueTime = LocalTime.of(22, 0))
-    // Midnight moved last night's untaken one on to tonight's; at 12:40 AM it's last night's being taken.
-    assertEquals(today.minusDays(1), Doses.lateDay(tonight, today.atTime(0, 40)))
-    assertEquals(today.minusDays(1), Doses.lateDay(tonight, today.atTime(3, 59)))
-    // Too long after last night's time, or today's time has come: it's today's.
-    assertNull(Doses.lateDay(tonight, today.atTime(4, 0)))
-    assertNull(Doses.lateDay(tonight, today.atTime(22, 30)))
-    // A morning dose at 12:40 AM: yesterday's went past long ago.
-    assertNull(Doses.lateDay(dose, today.atTime(0, 40)))
-    // Not on today, or with no time to go by.
-    assertNull(Doses.lateDay(tonight.copy(dueDate = today.plusDays(1)), today.atTime(0, 40)))
-    assertNull(Doses.lateDay(tonight.copy(dueTime = null), today.atTime(0, 40)))
   }
 
   @Test
