@@ -55,4 +55,9 @@ object TodoWords {
   fun deleted(title: String) = "Deleted $title"
 
   fun renamed(title: String) = "Renamed to $title"
+
+  /** After the Edit form saves an item. */
+  fun saved(title: String) = "Saved $title"
+
+  fun noMoreReminders(title: String) = "No more reminders for $title"
 }

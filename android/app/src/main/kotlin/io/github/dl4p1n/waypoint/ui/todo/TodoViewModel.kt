@@ -3,7 +3,6 @@ package io.github.dl4p1n.waypoint.ui.todo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.core.CaptureResult
-import io.github.dl4p1n.waypoint.core.Doses
 import io.github.dl4p1n.waypoint.core.Feedback
 import io.github.dl4p1n.waypoint.waiting.Waiting
 import io.github.dl4p1n.waypoint.waiting.WaitingOn
@@ -42,6 +41,8 @@ import io.github.dl4p1n.waypoint.data.DeletedItem
 import io.github.dl4p1n.waypoint.data.FilterRepository
 import io.github.dl4p1n.waypoint.data.Snapshot
 import io.github.dl4p1n.waypoint.data.TodoRepository
+import io.github.dl4p1n.waypoint.data.extras.isDose
+import io.github.dl4p1n.waypoint.doses.Doses
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.datetime.toKotlinLocalDate

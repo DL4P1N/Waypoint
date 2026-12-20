@@ -13,8 +13,10 @@ public sealed partial class WaypointDatabase
     // A date the user set wins over the feed's, which keeps updating underneath it.
     private const string EventDueDate = "COALESCE(due_override, due_date)";
     private const string EventDueAt = "CASE WHEN due_override IS NULL THEN due_at ELSE due_override_at END";
+    // The last day an event covers. end_date is the day after it, as in iCalendar. One the user moved is on that one day.
+    private const string EventLastDay = "CASE WHEN due_override IS NULL AND due_at IS NULL AND end_date > due_date THEN date(end_date, '-1 day') ELSE COALESCE(due_override, due_date) END";
     // The type is always sixth, so a reader of these columns finds it by name whatever comes after.
-    private const string EventColumns = $"id, title, course, {EventDueDate}, {EventDueAt}, done, type, CASE WHEN due_override IS NULL THEN ends_at END AS ends_at";
+    private const string EventColumns = $"id, title, course, {EventDueDate}, {EventDueAt}, done, type, CASE WHEN due_override IS NULL THEN ends_at END AS ends_at, {EventLastDay} AS last_day";
     private const string NudgesPlanned = "planned";
     private const string NudgesSkipped = "skipped";
     private const string MonthlyBudgetKey = "monthly_budget_cents";
@@ -23,7 +25,7 @@ public sealed partial class WaypointDatabase
     // A step stays out of sight once its parent is closed or past, and comes back if the parent reopens.
     private const string StepIsLive = $"""
         (parent_item_id IS NULL OR parent_item_id IN (SELECT id FROM items WHERE done = 0))
-        AND (parent_event_id IS NULL OR parent_event_id IN (SELECT id FROM calendar_events WHERE done = 0 AND {EventDueDate} >= $today))
+        AND (parent_event_id IS NULL OR parent_event_id IN (SELECT id FROM calendar_events WHERE done = 0 AND {EventLastDay} >= $today))
         """;
 
     private static readonly TimeOnly EndOfDay = new(23, 59);
@@ -89,7 +91,7 @@ public sealed partial class WaypointDatabase
             var today = DateOnly.FromDateTime(DateTime.Now);
             command.CommandText = $"""
                 SELECT {EventColumns} FROM calendar_events
-                WHERE done = 0 AND {EventDueDate} >= $today AND {EventOnToDo("calendar_events")} AND {EventShows("calendar_events")}
+                WHERE done = 0 AND {EventLastDay} >= $today AND {EventOnToDo("calendar_events")} AND {EventShows("calendar_events")}
                 """;
             command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$examLast", today.AddDays(ExamShowsDaysAhead).ToString("O", CultureInfo.InvariantCulture));
@@ -97,7 +99,7 @@ public sealed partial class WaypointDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                items.Add(ReadEvent(reader));
+                items.Add(OnItsDay(ReadEvent(reader), today));
             }
         }
 
@@ -136,7 +138,7 @@ public sealed partial class WaypointDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                finished.Add((reader.GetString(8), ReadEvent(reader)));
+                finished.Add((reader.GetString(9), ReadEvent(reader)));
             }
         }
 
@@ -181,8 +183,8 @@ public sealed partial class WaypointDatabase
         {
             command.CommandText = $"""
                 SELECT {EventColumns} FROM calendar_events
-                WHERE ((done = 1 AND canceled = 0 AND ({EventDueDate} >= $today OR done_at >= $since))
-                   OR (done = 0 AND reopened = 1 AND {EventDueDate} < $today))
+                WHERE ((done = 1 AND canceled = 0 AND ({EventLastDay} >= $today OR done_at >= $since))
+                   OR (done = 0 AND reopened = 1 AND {EventLastDay} < $today))
                   AND {EventShows("calendar_events")}
                 ORDER BY id
                 """;
@@ -191,12 +193,19 @@ public sealed partial class WaypointDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                items.Add(ReadEvent(reader));
+                items.Add(OnItsDay(ReadEvent(reader), today));
             }
         }
 
         return items;
     }
+
+    /// <summary>
+    /// To do lists an event of several days once, on the day it's on: today while it goes on, and its last day once it's
+    /// over. Its own first day stays in the database, so nothing is changed by showing it.
+    /// </summary>
+    private static StoredItem OnItsDay(StoredItem item, DateOnly today) =>
+        item.LastDay is { } last && item.DueDate < today ? item with { DueDate = last < today ? last : today } : item;
 
     /// <summary>Checks an item off or back on. The change and its History entry are one write.</summary>
     public void SetDone(StoredItem item, bool done)
@@ -345,18 +354,21 @@ public sealed partial class WaypointDatabase
             ? read
             : Calendar.EventType.Deadline;
         var ends = Column("ends_at");
+        var last = Column("last_day");
+        var date = DateOnly.Parse(reader.GetString(3), CultureInfo.InvariantCulture);
         return new(
             reader.GetInt64(0),
             type switch { Calendar.EventType.Deadline => ItemKind.Deadline, Calendar.EventType.Exam => ItemKind.Exam, _ => ItemKind.Event },
             reader.GetString(1),
-            DateOnly.Parse(reader.GetString(3), CultureInfo.InvariantCulture),
+            date,
             null,
             reader.GetInt64(5) != 0,
             ItemSource.Calendar,
             reader.IsDBNull(2) ? null : reader.GetString(2),
             reader.IsDBNull(4) ? null : DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
             EventType: type,
-            EndsAt: ends >= 0 && !reader.IsDBNull(ends) ? DateTimeOffset.Parse(reader.GetString(ends), CultureInfo.InvariantCulture) : null);
+            EndsAt: ends >= 0 && !reader.IsDBNull(ends) ? DateTimeOffset.Parse(reader.GetString(ends), CultureInfo.InvariantCulture) : null,
+            LastDay: last >= 0 && DateOnly.Parse(reader.GetString(last), CultureInfo.InvariantCulture) is var through && through > date ? through : null);
     }
 
     private static StoredItem ReadItem(SqliteDataReader reader)

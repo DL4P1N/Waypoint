@@ -274,4 +274,74 @@ public sealed class ListsPanelTests : IDisposable
 
         Assert.Equal("Checked off milk. Which list? Added eggs", ItemGroups.OutcomeSummary(outcome));
     }
+
+    [Fact]
+    public void Adding_something_already_checked_off_puts_it_back_and_says_so()
+    {
+        Add("Costco", "eggs", "bread");
+        _database.SetEntryDone("Costco", "eggs", true, Now);
+        var capture = _database.AddCapture("add eggs");
+
+        Assert.Equal("eggs is back on Costco", _database.AddToList("Costco", ["Eggs"], capture, Now));
+        Assert.Equal([("eggs", false), ("bread", false)], _database.GetListEntries("Costco").Select(entry => (entry.Text, entry.Done)));
+        Assert.Empty(_database.GetHistory(10));
+
+        _database.SetEntryDone("Costco", "eggs", true, Now);
+        _database.SetEntryDone("Costco", "bread", true, Now);
+        Assert.Equal("Added milk to Costco. eggs, bread are back on Costco", _database.AddToList("Costco", ["milk", "eggs", "bread", "EGGS"], capture, Now));
+        Assert.Equal(3, _database.GetListEntries("Costco").Count(entry => !entry.Done));
+        Assert.Equal("Costco is ready", _database.AddToList("Costco", ["eggs"], capture, Now));
+    }
+
+    [Fact]
+    public void A_list_can_take_a_deleted_lists_name_and_its_own_entries_stay()
+    {
+        Add("Camping", "tent");
+        Add("Trip", "charger");
+        _database.DeleteList("Camping", Now);
+
+        Assert.Equal(new ListEdit("camping"), _database.RenameList("Trip", "camping", Now));
+
+        Assert.Equal(["camping"], _database.GetListNames());
+        Assert.Equal(["charger"], _database.GetListEntries("camping").Select(entry => entry.Text));
+
+        // The name can be taken again after another delete, so the deleted ones never get in each other's way.
+        _database.DeleteList("camping", Now);
+        Add("Third", "map");
+        Assert.Null(_database.RenameList("Third", "Camping", Now).Problem);
+        Assert.Equal(["map"], _database.GetListEntries("Camping").Select(entry => entry.Text));
+    }
+
+    [Fact]
+    public void Renaming_a_list_that_is_gone_says_so_and_changes_nothing()
+    {
+        Add("Camping", "tent");
+        Add("Trip", "charger");
+        _database.DeleteList("Camping", Now);
+        _database.DeleteList("Trip", Now);
+
+        Assert.Equal("There's no list called Trip.", _database.RenameList("Trip", "Camping", Now).Problem);
+
+        _database.CreateList("Camping", Now);
+        Assert.Equal(["tent"], _database.GetListEntries("Camping").Select(entry => entry.Text));
+    }
+
+    [Fact]
+    public void History_only_offers_an_entry_back_while_its_list_is_there()
+    {
+        Add("packing", "socks");
+        _database.SetEntryDone("packing", "socks", true, Now);
+        var history = _database.GetHistory(10).Single();
+        Assert.Contains(history.Id, _database.ReopenableEntries([history]));
+
+        _database.DeleteList("packing", Now);
+        Assert.Empty(_database.ReopenableEntries([history]));
+        Assert.False(_database.CanReopen(history));
+        Assert.False(_database.ReopenEntry(history));
+
+        // Bringing the list back brings the offer back.
+        _database.CreateList("packing", Now);
+        Assert.Contains(history.Id, _database.ReopenableEntries([history]));
+        Assert.True(_database.ReopenEntry(history));
+    }
 }

@@ -120,8 +120,13 @@ public sealed partial class WaypointWorker
 
         // The regular schedule is the only source once the classes of settings.json and the Settings page move into it,
         // the first time this version starts. Saving there, or the phone's changes, change this one in place.
+        // A file that couldn't be read holds classes this can't see, so the move waits for a start that can read it.
         FileSchedule = settings.Schedule;
-        database.ImportClasses(FileSchedule, _clock());
+        if (!settings.CouldNotBeRead)
+        {
+            database.ImportClasses(FileSchedule, _clock());
+        }
+
         Schedule = RegularSchedule.ToSchedule(database.GetRegularSchedule(), FileSchedule);
         _briefingTime = settings.BriefingTime ?? DefaultBriefingTime;
         _weeklyResetTime = settings.WeeklyResetTime ?? DefaultWeeklyResetTime;
@@ -131,7 +136,12 @@ public sealed partial class WaypointWorker
         // Always on, since typed work hours can set a morning with no class schedule at all.
         // The Settings page's bedtime choices live in preferences and sit on top of settings.json, which is never rewritten.
         FileBedtime = settings.Bedtime ?? new BedtimeSettings();
-        database.UpgradeWindDownSteps(FileBedtime);
+        if (!settings.CouldNotBeRead)
+        {
+            database.UpgradeWindDownSteps(FileBedtime);
+            Sync.SyncSettingsCopy.CopyIfWaiting(database, FileBedtime);
+        }
+
         BedtimeSchedule = new BedtimeSchedule(database.GetBedtimeChoices().ApplyTo(FileBedtime), Schedule, database.GetFirstShift, database.GetFirstCalendarCommitment);
 
         // AI is off on a new install. One from before AI was optional is switched to the Claude plan once, as it was.
@@ -178,6 +188,9 @@ public sealed partial class WaypointWorker
     public ClassSchedule? FileSchedule { get; }
 
     public BedtimeSettings FileBedtime { get; }
+
+    /// <summary>settings.json couldn't be read, so what came from it here is only the defaults and isn't to be stored.</summary>
+    public bool SettingsCouldNotBeRead => _settings.CouldNotBeRead;
 
     public BedtimeSchedule BedtimeSchedule { get; }
 

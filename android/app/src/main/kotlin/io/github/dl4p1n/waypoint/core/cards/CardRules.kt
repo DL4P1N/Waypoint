@@ -1,10 +1,11 @@
 package io.github.dl4p1n.waypoint.core.cards
 
-import io.github.dl4p1n.waypoint.core.Doses
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ReminderCards
 import io.github.dl4p1n.waypoint.core.ReminderPlan
+import io.github.dl4p1n.waypoint.data.extras.isDose
+import io.github.dl4p1n.waypoint.doses.Doses
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime

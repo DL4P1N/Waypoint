@@ -730,6 +730,50 @@ jobs:
           fi
       # --- Time to leave screenshot (end) ---
 
+      # --- Edit form and doses (start) ---
+      # To do with a made-up daily dose (-waypointDoseDemo, into the database the launches above left), whose reminders
+      # must be planned for today and the week ahead, then the Edit form open on a made-up weekly item (-waypointEdit).
+      - name: "Edit form and doses: take screenshots and check the dose's reminders were planned"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          shoot_edit() {
+            local name="$1"; shift
+            touch launch-marker
+            xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile "$@"
+            sleep 15
+            xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+            if ! grep -q "$BUNDLE_ID" running.txt; then
+              echo "::error::Waypoint isn't running after launching with: $*"
+              bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name" stopped
+              exit 1
+            fi
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" "$name"
+            xcrun simctl io booted screenshot "screenshots/$name.png"
+            xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+            sleep 2
+          }
+
+          shoot_edit dose-1-todo -waypointDoseDemo -waypointPage Todo -waypointNotificationsReport
+          DATA="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)"
+          sqlite3 "$DATA/Documents/waypoint.db" "SELECT kind, title, due_time, recurrence, dose FROM items WHERE dose = 1" | tee dose.txt
+          cat "$DATA/Documents/notifications.txt" | tee -a dose.txt
+          cp dose.txt screenshots/
+          grep -q "Reminder|Made-up vitamin|20:00|Day/1/|1" dose.txt
+          # Today's (until 8 PM) and the next seven days'. Others may take some of the phone's 64 places, so a few are enough.
+          TODO="$(head -n 1 "$DATA/Documents/notifications.txt" | sed -n 's/.* todo=\([0-9]*\).*/\1/p')"
+          if [ -z "$TODO" ] || [ "$TODO" -lt 4 ]; then
+            echo "::error::Expected the made-up dose's reminders for the days ahead to be planned, got todo=$TODO"
+            exit 1
+          fi
+
+          shoot_edit edit-1-form -waypointPage Todo -waypointEdit "Water the plants"
+          ls -l screenshots
+      # --- Edit form and doses (end) ---
+
       # --- Backgrounds screenshots (start) ---
       # Home with the made-up items on the Light and Sepia backgrounds (-waypointBackground shows one for that launch
       # without saving it). Last, as -waypointDemo starts the database again.

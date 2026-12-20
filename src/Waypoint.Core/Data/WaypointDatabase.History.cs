@@ -110,7 +110,7 @@ public sealed partial class WaypointDatabase
     /// <summary>
     /// The ids of those rows that can be put back, worked out for all of them in one read, by the same rules as
     /// <see cref="CanReopen(HistoryEntry)"/>: an item's latest close that's still in force, while the item is there
-    /// and still closed or moved on to its next date, or a list entry's latest check-off while it's still checked.
+    /// and still closed or moved on to its next date, or a list entry's latest check-off while it's still checked and its list wasn't deleted.
     /// </summary>
     public IReadOnlySet<long> ReopenableEntries(IEnumerable<HistoryEntry> entries)
     {
@@ -126,7 +126,7 @@ public sealed partial class WaypointDatabase
             SELECT h.id FROM item_history h
             WHERE h.id IN ({string.Join(", ", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))})
               AND CASE h.source
-                    WHEN 'List' THEN EXISTS (SELECT 1 FROM list_entries e WHERE e.id = h.item_id AND e.removed_at IS NULL AND e.done <> 0)
+                    WHEN 'List' THEN EXISTS (SELECT 1 FROM list_entries e JOIN lists l ON l.id = e.list_id AND l.archived_at IS NULL WHERE e.id = h.item_id AND e.removed_at IS NULL AND e.done <> 0)
                     WHEN 'Calendar' THEN EXISTS (SELECT 1 FROM calendar_events e WHERE e.id = h.item_id AND (e.done <> 0 OR h.next_due_date IS NOT NULL))
                     ELSE EXISTS (SELECT 1 FROM items e WHERE e.id = h.item_id AND (e.done <> 0 OR h.next_due_date IS NOT NULL))
                   END
@@ -276,7 +276,7 @@ public sealed partial class WaypointDatabase
     /// <summary>The list drops past feed events, so one that was just unchecked is marked to stay.</summary>
     private static void KeepPastEventListed(SqliteConnection connection, StoredItem item, DateTime now)
     {
-        if (item.Source == ItemSource.Calendar && item.DueDate < DateOnly.FromDateTime(now))
+        if (item.Source == ItemSource.Calendar && (item.LastDay ?? item.DueDate) < DateOnly.FromDateTime(now))
         {
             using var command = connection.CreateCommand();
             command.CommandText = "UPDATE calendar_events SET reopened = 1 WHERE id = $id";

@@ -11,6 +11,22 @@ namespace Waypoint.Core.Sync;
 /// </summary>
 public static class SyncSettingsCopy
 {
+    /// <summary>Set when sync was turned on while settings.json couldn't be read, so the copy is still to come. Never synced.</summary>
+    private const string WaitingKey = "sync_bedtime_copy_waiting";
+
+    /// <summary>Puts the copy off until a start that can read settings.json, so defaults are never stored as its values.</summary>
+    public static void Wait(WaypointDatabase database) => database.SetPreference(WaitingKey, "1");
+
+    /// <summary>Makes a copy put off by <see cref="Wait"/>, once settings.json can be read again.</summary>
+    public static void CopyIfWaiting(WaypointDatabase database, BedtimeSettings fileBedtime)
+    {
+        if (database.GetPreference(WaitingKey) == "1")
+        {
+            Copy(database, fileBedtime);
+            database.SetPreference(WaitingKey, "");
+        }
+    }
+
     /// <summary>
     /// Fills every bedtime value the page left to the file. What the page already saved is kept as it is. Returns
     /// whether anything was written.

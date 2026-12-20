@@ -159,6 +159,9 @@ public static class WeekLayout
     /// <summary>True for a dated item that goes in the top strip rather than the grid.</summary>
     public static bool IsAllDay(StoredItem item) => item.DueDate is not null && ItemEntry(item, null) is null;
 
+    /// <summary>True when an item is on this day: its own, or any day of an all-day event that covers several.</summary>
+    public static bool IsOn(StoredItem item, DateOnly date) => item.DueDate is { } first && first <= date && date <= (item.LastDay ?? first);
+
     /// <summary>
     /// Lays out one day's entries. Entries that overlap, directly or through a chain of others, form a cluster
     /// and share its width: each takes the leftmost column that's free when it starts. A block shorter than
@@ -290,7 +293,9 @@ public static class WeekLayout
         {
             var date = start.AddDays(offset);
             var blocks = Place(shownList.Where(entry => entry.Date == date), options.MarkerSpan, options.ShortestBlock);
-            var strip = allDayList.Where(item => item.DueDate == date).ToList();
+
+            // An event of several days is in the strip on each of them, dated that day.
+            var strip = allDayList.Where(item => IsOn(item, date)).Select(item => item.DueDate == date ? item : item with { DueDate = date }).ToList();
 
             var windowStart = options.FreeStart;
             if (date == today)

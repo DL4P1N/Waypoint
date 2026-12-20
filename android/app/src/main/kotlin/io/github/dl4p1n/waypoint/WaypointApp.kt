@@ -99,7 +99,7 @@ class WaypointApp : Application() {
   val suggestion: SuggestionStore by lazy { SuggestionStore(database.suggestion(), SuggestionMemory.Prefs(getSharedPreferences("settings", MODE_PRIVATE))) }
 
   /** Doses: Mark as a dose, Took it, and "did I take my meds?". */
-  val doses: DoseRepository by lazy { DoseRepository(database, TodoRepository.systemNow, repository, alarms) }
+  val doses: DoseRepository by lazy { DoseRepository(database, TodoRepository.systemNow, alarms) }
 
   /** Waiting on someone, with its one follow-up nudge. */
   val waiting: WaitingStore by lazy { WaitingStore(database, { TodoRepository.systemNow.now().toKotlinLocalDateTime() }) { alarms.rearm() } }

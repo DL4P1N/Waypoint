@@ -10,7 +10,7 @@ namespace Waypoint.Core.Capture;
 /// Saves captures first and sorts them afterwards, so nothing is lost if sorting
 /// is unavailable. Unsorted captures stay pending and are retried later.
 /// </summary>
-public sealed class CaptureService(
+public sealed partial class CaptureService(
     WaypointDatabase database,
     ICaptureSorter? sorter,
     ClassSchedule? schedule = null,
@@ -117,8 +117,9 @@ public sealed class CaptureService(
             }
 
             LastError = null;
-            var round = new SortRound();
-            foreach (var capture in InTurn(database.GetPendingCaptures()))
+            var pending = database.GetPendingCaptures();
+            var round = new SortRound { Crowded = CrowdedBy(pending) };
+            foreach (var capture in InTurn(pending))
             {
                 // One that kept failing is let go as a note, so it can't hold up the ones after it round after round.
                 if (_failures.GetValueOrDefault(capture.Id) >= MaxFailures)
@@ -147,6 +148,7 @@ public sealed class CaptureService(
                 }
             }
 
+            TellEarlier(round);
             _startAfter = round.LastFailed;
 
             if (LastError is not null)
@@ -207,6 +209,12 @@ public sealed class CaptureService(
 
         /// <summary>Set while what the sorter is shown is read, so a failure there isn't held against the capture.</summary>
         public bool BuildingContext { get; set; }
+
+        /// <summary>Where several captures from an earlier run are waiting, so their answers go out as one.</summary>
+        public IReadOnlySet<CaptureOrigin> Crowded { get; init; } = new HashSet<CaptureOrigin>();
+
+        /// <summary>What came of each of those, by where it was typed.</summary>
+        public Dictionary<CaptureOrigin, List<string>> Earlier { get; } = [];
     }
 
     private void RecordError(string message)
@@ -305,6 +313,14 @@ public sealed class CaptureService(
         round.BuildingContext = false;
         var wantsSmaller = context.Activation is not null && Activation.ParseWord(capture.Text) == SessionWord.Smaller;
         var wantsStart = !wantsSmaller && Activation.AsksToStart(capture.Text);
+
+        // With AI off for it, it's read the plain way now. Waiting would be for nothing.
+        if (!wantsSmaller && !wantsStart && sorter?.CanSort(capture.Text, context) == false)
+        {
+            ReadPlainly(capture, round);
+            return;
+        }
+
         var result = wantsSmaller || wantsStart
             ? await SortWithLimitAsync(capture, context, cancellationToken)
             : await SortAsync(capture, capture.Text, context, round, cancellationToken);
@@ -600,7 +616,15 @@ public sealed class CaptureService(
         round.BuildingContext = true;
         var context = BuildContext(now, fileName);
         round.BuildingContext = false;
-        var result = await SortAsync(capture, FileNote.Wrap(fileName, capture.Text), context, round, cancellationToken);
+        var wrapped = FileNote.Wrap(fileName, capture.Text);
+        if (!sorter.CanSort(wrapped, context))
+        {
+            // The note reads its text from the capture, so all of it is kept.
+            FinishFile(capture, [note], $"Kept {fileName} in Notes with its text.", round: round);
+            return;
+        }
+
+        var result = await SortAsync(capture, wrapped, context, round, cancellationToken);
         if (result is null)
         {
             return;
@@ -615,7 +639,7 @@ public sealed class CaptureService(
     }
 
     /// <summary>The reply that's kept is a plain one, since words from a file must never be what a later yes answers.</summary>
-    private void FinishFile(PendingCapture capture, IReadOnlyList<SortedItem> items, string answer, bool asked = false)
+    private void FinishFile(PendingCapture capture, IReadOnlyList<SortedItem> items, string answer, bool asked = false, SortRound? round = null)
     {
         var added = items.Count(item => item.Kind != ItemKind.Note);
         var outcome = new CaptureOutcome(items.Where(item => item.Kind != ItemKind.Note).ToList(), [], answer.Length > 0 ? answer : null, Origin: capture.Origin);
@@ -625,7 +649,14 @@ public sealed class CaptureService(
             Keep(write, capture, outcome, kept: asked ? PayCalendar.AskedNote : $"Read the file and added {added}.");
         });
         _failures.Remove(capture.Id);
-        Announce(capture, outcome);
+        if (round is null)
+        {
+            Announce(capture, outcome);
+        }
+        else
+        {
+            AnnouncePlain(capture, outcome, round);
+        }
     }
 
     /// <summary>A yes or no to waiting pay dates, if that's what was just asked.</summary>

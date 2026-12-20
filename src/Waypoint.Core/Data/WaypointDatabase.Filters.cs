@@ -121,7 +121,7 @@ public sealed partial class WaypointDatabase
         {
             command.CommandText = $"""
                 SELECT e.calendar_id, e.course FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL
-                WHERE e.course IS NOT NULL AND e.canceled = 0 AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} >= $today
+                WHERE e.course IS NOT NULL AND e.canceled = 0 AND {EventLastDayOfE} >= $today
                   AND ({EventShows("e")} OR (e.match_source = '{MatchAuto}' AND e.hidden = 0))
                 ORDER BY c.position, c.id
                 """;
@@ -327,7 +327,7 @@ public sealed partial class WaypointDatabase
     {
         using var command = connection.CreateCommand();
         command.CommandText = $"""
-            SELECT course FROM calendar_events WHERE course IS NOT NULL AND {EventDueDate} >= $today
+            SELECT course FROM calendar_events WHERE course IS NOT NULL AND {EventLastDay} >= $today
             UNION SELECT course FROM items WHERE course IS NOT NULL AND done = 0
             """;
         command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(DateTime.Now).ToString("O", CultureInfo.InvariantCulture));

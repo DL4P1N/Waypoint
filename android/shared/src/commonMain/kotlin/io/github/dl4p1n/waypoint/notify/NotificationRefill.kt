@@ -4,6 +4,7 @@ import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.core.time.isAfter
 import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.doses.DoseAnswer
 import io.github.dl4p1n.waypoint.evening.EveningNotice
 import io.github.dl4p1n.waypoint.evening.EveningNotifications
 import io.github.dl4p1n.waypoint.evening.EveningStore
@@ -79,6 +80,7 @@ data class RefillReport(
  * 3. Sets the whole list again, under the same lasting ids, and takes away what's no longer on it.
  * 4. Takes To do's reminders out of the phone's list once their item is done or deleted (here, on another device, or
  *    with Done on the card), every return of one that kept reminding included, as Android cancels its card.
+ *    A dose's card goes the same way once its day is answered ([PhoneReminders.doseCardsToClear]).
  * 5. Keeps one card per reminder that keeps reminding: when a later return is in the phone's list, the older ones go.
  *    The returns are separate requests set ahead, so the phone itself never replaces one with the next; this runs
  *    whenever the app opens or comes back, on the background refresh, when a notification is shown or answered.
@@ -104,6 +106,8 @@ class NotificationRefill(
   suspend fun refill(checkDue: Boolean = true): RefillReport =
     lock.withLock {
       val now = evening.now()
+      // A dose whose day ended moves on first, so today's is there to be set. Nothing here may stop the rest.
+      val caughtUp = runCatching { reminders.catchUp() }.exceptionOrNull()
       val access = center.access()
       val pending = center.pending()
       val delivered = center.delivered()
@@ -116,6 +120,7 @@ class NotificationRefill(
       }
 
       val problems = ArrayList<String>()
+      caughtUp?.let { problems += "doses didn't move on: $it" }
       var shownNow = 0
       val immediate = if (checkDue) evening.checkDue().map { notice(it, now) } else emptyList()
       if (access == NotificationAccess.Allowed) {
@@ -128,7 +133,7 @@ class NotificationRefill(
       }
 
       val (rows, items) = reminders.open()
-      val todo = TodoNotifications.plan(rows, items, now)
+      val todo = reminders.planned(now)
       if (access == NotificationAccess.Allowed) clearClosed(delivered, TodoNotifications.openReminders(rows, items))
       val eveningList = evening.notifications(nights).map(EveningPhoneNotifications::of)
       val calendarList = calendar?.planned(now).orEmpty()
@@ -186,7 +191,7 @@ class NotificationRefill(
   private suspend fun clearClosed(delivered: List<String>, open: Set<Long>) {
     val closed = delivered.filter { id -> TodoNotifications.reminderOf(id)?.let { it !in open } == true }.distinct()
     val older = TodoNotifications.superseded(delivered.filter { it !in closed })
-    val gone = closed + older
+    val gone = closed + older + reminders.doseCardsToClear(delivered)
     if (gone.isNotEmpty()) center.removeDelivered(gone)
   }
 
@@ -202,11 +207,16 @@ class NotificationRefill(
         val older = TodoNotifications.superseded(center.delivered() + id).filter { it != id }
         if (older.isNotEmpty()) center.removeDelivered(older)
       }
+      // A dose's next card takes the one before it away.
+      if (DoseNotifications.cardOf(id) != null && center.access() == NotificationAccess.Allowed) {
+        val older = DoseNotifications.superseded(center.delivered() + id)
+        if (older.isNotEmpty()) center.removeDelivered(older)
+      }
       if (LeavePhoneNotifications.isLeaveNow(id)) center.removeDelivered(listOf(LeavePhoneNotifications.headsUpFor(id)))
     }
 
   /**
-   * A notification's button ([PhoneActions]): Done or Not now on a reminder, Done: <step>, Not now or Skip tonight on a
+   * A notification's button ([PhoneActions]): Done or Not now on a reminder, Took it, Not now or Skip on a dose, Done: <step>, Not now or Skip tonight on a
    * bedtime stage. Then the list is set again. Returns what to say, as Android's reply, or null.
    */
   suspend fun answer(action: String, id: String, extras: Map<String, String>): String? {
@@ -223,12 +233,23 @@ class NotificationRefill(
             val cards = center.delivered().filter { card -> TodoNotifications.reminderOf(card) == reminder }
             if (reminder != null && cards.isNotEmpty() && center.access() == NotificationAccess.Allowed) center.removeDelivered(cards)
           }
+        PhoneActions.DOSE_TOOK -> answerDose(id, DoseAnswer.Took, extras)
+        PhoneActions.DOSE_NOT_NOW -> answerDose(id, DoseAnswer.NotNow, extras)
+        PhoneActions.DOSE_SKIP -> answerDose(id, DoseAnswer.Skip, extras)
         PhoneActions.BEDTIME_DONE -> extras[PhoneActions.STEP]?.let { evening.markStep(it, true, morning).text }
         PhoneActions.BEDTIME_NOT_NOW -> evening.snooze().text
         PhoneActions.BEDTIME_SKIP -> evening.skip(morning).text
         else -> null
       }
     refill(checkDue = false)
+    return reply
+  }
+
+  /** A button on a dose's card, for the day it was for. The card is answered, so it leaves the phone's list. */
+  private suspend fun answerDose(id: String, answer: DoseAnswer, extras: Map<String, String>): String? {
+    val card = DoseNotifications.cardOf(id) ?: return null
+    val reply = reminders.answerDose(card.itemId, card.day, answer, followUp = extras[PhoneActions.FOLLOW_UP] == "true")
+    if (center.access() == NotificationAccess.Allowed) center.removeDelivered(listOf(id))
     return reply
   }
 
@@ -311,11 +332,12 @@ class NotificationRefill(
     private const val WEEK = "week:"
     private const val BEDTIME = "bedtime:"
 
-    /** The tables whose changes can change the list: To do's items and reminders, the evening's, and the schedule. */
+    /** The tables whose changes can change the list: To do's items, reminders and doses taken, the evening's, and the schedule. */
     val TABLES =
       arrayOf(
         "items",
         "reminders",
+        "dose_taken",
         "work_hours",
         "work_dates",
         "bedtime_marks",

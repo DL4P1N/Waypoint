@@ -40,6 +40,24 @@ public sealed partial class WaypointDatabase
         return captures;
     }
 
+    /// <summary>
+    /// Whether an item was already here at <paramref name="at"/>, so "done paper" read days late can't finish a paper
+    /// added since. A calendar event, whose arrival isn't kept, counts as here.
+    /// </summary>
+    public bool WasHere(StoredItem item, DateTimeOffset at)
+    {
+        if (item.Source != ItemSource.Capture)
+        {
+            return true;
+        }
+
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT c.created_at FROM items i JOIN captures c ON c.id = i.capture_id WHERE i.id = $id";
+        command.Parameters.AddWithValue("$id", item.Id);
+        return command.ExecuteScalar() is not string added || DateTimeOffset.Parse(added, CultureInfo.InvariantCulture) <= at;
+    }
+
     /// <summary>Stores a capture's items and applies its changes together, so a retry can't repeat them.</summary>
     public IReadOnlyList<AppliedChange> CompleteCapture(long captureId, IReadOnlyList<SortedItem> items, IReadOnlyList<ItemChange>? changes = null)
     {
@@ -67,6 +85,9 @@ public sealed partial class WaypointDatabase
             {
                 item = item with { Title = title };
             }
+
+            // The local parser titles a long capture itself, and hands over its whole text.
+            full ??= item.Body;
 
             var itemId = InsertItem(connection, captureId, item, null, null);
             if (full is not null)

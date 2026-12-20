@@ -28,6 +28,16 @@ public partial class ListsView : UserControl
     private readonly RefreshGate _entriesGate = new();
     private IListsData _lists = null!;
     private string _selected = WaypointDatabase.ShoppingList;
+
+    /// <summary>The open list's id, which a rename doesn't change. Null for Shopping, and until the list has been read.</summary>
+    private long? _selectedId;
+
+    /// <summary>The open list was deleted, here or on another device, so nothing can be added to it.</summary>
+    private bool _gone;
+
+    /// <summary>The name the rename box opened with, so one left alone changes nothing.</summary>
+    private string _renamingFrom = "";
+
     private string _search = "";
     private EntryRow? _editing;
 
@@ -74,6 +84,36 @@ public partial class ListsView : UserControl
     /// <summary>The list on show, or the one that shows when this page is next opened.</summary>
     public string Selected => _selected;
 
+    /// <summary>The open list is gone, and something is being typed for it, so the page stays on it.</summary>
+    public bool HoldsGoneList => _gone && (AddItem.Text.Trim().Length > 0 || AddItem.IsKeyboardFocusWithin);
+
+    /// <summary>Finds the open list among the ones there are now, under whatever name it has.</summary>
+    public void Follow(IReadOnlyList<ListOverview> lists)
+    {
+        if (_selected == WaypointDatabase.ShoppingList)
+        {
+            return;
+        }
+
+        var open = (_selectedId is { } id ? lists.FirstOrDefault(list => list.Id == id) : null) ?? lists.FirstOrDefault(list => list.Name == _selected);
+        _gone = open is null;
+        if (open is not null)
+        {
+            (_selected, _selectedId) = (open.Name, open.Id);
+        }
+    }
+
+    /// <summary>Turns to another list by name. Its id comes with the next read.</summary>
+    private void TurnTo(string name)
+    {
+        if (name != _selected)
+        {
+            (_selected, _selectedId, _gone) = (name, null, false);
+        }
+    }
+
+    private string GoneText => $"{_selected} was deleted, so nothing can be added to it.";
+
     /// <summary>
     /// Opens a list with the column's search. Moving to another list finishes an edit or rename first, the way
     /// picking another folder saves a note.
@@ -86,7 +126,7 @@ public partial class ListsView : UserControl
             Close();
         }
 
-        _selected = name;
+        TurnTo(name);
         _search = search;
         Work.Show(() => Refresh(force: changed), () => Refresh());
     }
@@ -119,7 +159,7 @@ public partial class ListsView : UserControl
         }
 
         FinishRename();
-        _selected = entry.List;
+        TurnTo(entry.List);
         _search = "";
         _revealing = entry.Id;
 
@@ -206,7 +246,7 @@ public partial class ListsView : UserControl
     /// <summary>Opens another list from here and tells the column, so it picks the same one.</summary>
     private void Pick(string name)
     {
-        _selected = name;
+        TurnTo(name);
         ListOpened?.Invoke(name);
     }
 
@@ -218,24 +258,26 @@ public partial class ListsView : UserControl
             _entriesGate.Invalidate();
         }
 
+        Follow(lists);
         var search = _search.Trim();
         var list = lists.FirstOrDefault(found => found.Name == _selected);
         var entries = (list?.Entries ?? []).Where(entry => search.Length == 0 || entry.Text.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
         // Shopping drops what's checked, so only the other lists can be run again.
         StartOver.Visibility = _selected != WaypointDatabase.ShoppingList && (list?.Entries ?? []).Any(entry => entry.Done) ? Visibility.Visible : Visibility.Collapsed;
-        var signature = string.Join('\n', entries.Select(entry => $"{entry.Id}\t{entry.Text}\t{entry.Done}").Prepend(search).Prepend(_selected));
+        var signature = string.Join('\n', entries.Select(entry => $"{entry.Id}\t{entry.Text}\t{entry.Done}").Prepend(search).Prepend($"{_selected}\t{_gone}"));
         if (!_entriesGate.ShouldRebuild(signature, busy))
         {
             return;
         }
 
         ListTitle.Text = _selected;
-        ListActions.Visibility = _selected == WaypointDatabase.ShoppingList ? Visibility.Collapsed : Visibility.Visible;
+        ListActions.Visibility = _selected == WaypointDatabase.ShoppingList || _gone ? Visibility.Collapsed : Visibility.Visible;
 
         // An entry deleted, or checked off Shopping, folds away and a new one fades in. Another list comes in like a
-        // page, and a new search just draws.
-        var view = $"{_selected}\t{search}";
-        var otherList = _entriesView is { } was && !was.StartsWith(_selected + "\t", StringComparison.Ordinal);
+        // page, and a new search just draws. A renamed list is the same one.
+        var which = _selectedId is { } shown ? $"#{shown}" : _selected;
+        var view = $"{which}\t{search}";
+        var otherList = _entriesView is { } was && !was.StartsWith(which + "\t", StringComparison.Ordinal);
         var sameView = view == _entriesView;
         _entriesView = view;
         Motion.Show(Entries, entries.Select(entry => new EntryRow(entry)).ToList(), animate: sameView);
@@ -245,7 +287,7 @@ public partial class ListsView : UserControl
         }
 
         Empty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Text = search.Length > 0 ? "Nothing matches that." : EmptyText(_selected);
+        Empty.Text = _gone ? GoneText : search.Length > 0 ? "Nothing matches that." : EmptyText(_selected);
     }
 
     /// <summary>What an empty list says: where to type, and the same thing said to Ask.</summary>
@@ -272,7 +314,7 @@ public partial class ListsView : UserControl
         // The Notes page picks the new list in its column and redraws it, so only the entries redraw here.
         Close();
         Bar.Clear();
-        _selected = made.Name;
+        TurnTo(made.Name);
         _search = "";
         Refresh(force: true);
         return (made.Name, null);
@@ -319,6 +361,26 @@ public partial class ListsView : UserControl
         return null;
     }
 
+    /// <summary>
+    /// Looks the open list up again right before something is added, since it can have been renamed or deleted a moment
+    /// ago. Adding goes by name, and a name that's gone would make a new list, or bring the deleted one back.
+    /// </summary>
+    private bool StillThere()
+    {
+        var was = _selected;
+        Follow(_lists.GetListOverview());
+        if (_gone)
+        {
+            Redraw();
+        }
+        else if (_selected != was)
+        {
+            ListOpened?.Invoke(_selected);
+        }
+
+        return !_gone;
+    }
+
     private async void OnAddItemKey(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter)
@@ -327,6 +389,11 @@ public partial class ListsView : UserControl
         }
 
         e.Handled = true;
+        if (!StillThere())
+        {
+            Bar.Show(GoneText);
+            return;
+        }
 
         // Cleared at once, so the next entry can be typed while this one is on its way. If it can't be added, what was
         // typed goes back, unless more was typed meanwhile.
@@ -582,7 +649,7 @@ public partial class ListsView : UserControl
 
     private IEnumerable<RowMenuEntry> ListMenu(string name, bool inColumn, UndoBar? bar = null)
     {
-        if (name == WaypointDatabase.ShoppingList)
+        if (name == WaypointDatabase.ShoppingList || (_gone && name == _selected))
         {
             yield break;
         }
@@ -597,7 +664,7 @@ public partial class ListsView : UserControl
 
     private void BeginRename()
     {
-        RenameBox.Text = _selected;
+        RenameBox.Text = _renamingFrom = _selected;
         RenameBox.Visibility = Visibility.Visible;
         ListTitle.Visibility = Visibility.Hidden;
         RenameBox.Dispatcher.BeginInvoke(() =>
@@ -638,7 +705,7 @@ public partial class ListsView : UserControl
 
         var text = RenameBox.Text;
         HideRename();
-        if (text.Trim() == _selected)
+        if (text.Trim() == _renamingFrom)
         {
             return;
         }

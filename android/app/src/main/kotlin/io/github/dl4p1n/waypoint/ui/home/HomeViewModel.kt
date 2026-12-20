@@ -3,7 +3,6 @@ package io.github.dl4p1n.waypoint.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.core.Doses
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Messages
@@ -16,6 +15,8 @@ import io.github.dl4p1n.waypoint.core.home.NightAhead
 import io.github.dl4p1n.waypoint.core.home.PaymentToSort
 import io.github.dl4p1n.waypoint.data.NoteRowData
 import io.github.dl4p1n.waypoint.data.evening.nightAhead
+import io.github.dl4p1n.waypoint.data.extras.isDose
+import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.ui.notes.NotesData
 import io.github.dl4p1n.waypoint.ui.todo.UiMessage
 import java.time.LocalDate

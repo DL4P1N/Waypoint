@@ -15,17 +15,22 @@ public sealed partial class WaypointDatabase
     public IReadOnlyList<string> GetListNames()
     {
         using var lease = Connect(out var connection);
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT name FROM lists WHERE archived_at IS NULL ORDER BY position IS NULL, position, name";
+        return ReadLists(connection).Select(list => list.Name).ToList();
+    }
 
-        var names = new List<string>();
+    private static List<(long Id, string Name)> ReadLists(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, name FROM lists WHERE archived_at IS NULL ORDER BY position IS NULL, position, name";
+
+        var lists = new List<(long, string)>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            names.Add(reader.GetString(0));
+            lists.Add((reader.GetInt64(0), reader.GetString(1)));
         }
 
-        return names;
+        return lists;
     }
 
     public IReadOnlyList<ListEntry> GetListEntries(string name)
@@ -37,9 +42,10 @@ public sealed partial class WaypointDatabase
     /// <summary>Every list, Shopping first, then in their order. Shopping is left out when it's empty, unless asked for.</summary>
     public IReadOnlyList<ListOverview> GetListOverview(bool includeEmptyShopping = false)
     {
+        using var lease = Connect(out var connection);
         var shopping = GetListEntries(ShoppingList);
-        var others = GetListNames()
-            .Select(name => new ListOverview(name, GetListEntries(name).OrderBy(entry => entry.Done).ToList()));
+        var others = ReadLists(connection)
+            .Select(list => new ListOverview(list.Name, GetListEntries(list.Name).OrderBy(entry => entry.Done).ToList(), list.Id));
 
         return shopping.Count > 0 || includeEmptyShopping ? others.Prepend(new ListOverview(ShoppingList, shopping)).ToList() : others.ToList();
     }
@@ -71,7 +77,10 @@ public sealed partial class WaypointDatabase
         return notes;
     }
 
-    /// <summary>Adds to a list, making it first if it's new. Anything already on it is left alone.</summary>
+    /// <summary>
+    /// Adds to a list, making it first if it's new. Anything already on it is left alone, except that what was checked
+    /// off goes back on, and the reply says so.
+    /// </summary>
     public string AddToList(string? name, IReadOnlyList<string> entries, long captureId, DateTime now)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -99,8 +108,17 @@ public sealed partial class WaypointDatabase
 
         var clean = CleanName(name);
         var shopping = IsShopping(clean);
-        var existing = (shopping ? ReadShopping(connection) : ReadEntries(connection, clean)).Select(entry => entry.Text).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var added = entries.Select(entry => entry.Trim()).Where(entry => entry.Length > 0 && existing.Add(entry)).ToList();
+        var current = shopping ? ReadShopping(connection) : ReadEntries(connection, clean);
+        var wanted = entries.Select(entry => entry.Trim()).Where(entry => entry.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var added = wanted.Where(text => !current.Any(entry => Same(entry.Text, text))).ToList();
+
+        // One that's there both open and checked off is on the list already.
+        var back = wanted.Where(text => current.Any(entry => Same(entry.Text, text)) && !current.Any(entry => !entry.Done && Same(entry.Text, text)))
+            .Select(text => current.First(entry => Same(entry.Text, text))).ToList();
+        foreach (var finished in back)
+        {
+            SetEntryDone(connection, finished, false, now);
+        }
 
         var listId = shopping ? 0 : EnsureList(connection, clean, now);
         var shoppingCapture = shopping && added.Count > 0 ? captureId ?? InsertHandTyped(connection, string.Join(", ", added), now) : 0;
@@ -117,7 +135,18 @@ public sealed partial class WaypointDatabase
         }
 
         var label = shopping ? ShoppingList : clean;
-        return added.Count > 0 ? $"Added {string.Join(", ", added)} to {label}" : $"{label} is ready";
+        var said = new List<string>();
+        if (added.Count > 0)
+        {
+            said.Add($"Added {string.Join(", ", added)} to {label}");
+        }
+
+        if (back.Count > 0)
+        {
+            said.Add($"{string.Join(", ", back.Select(entry => entry.Text))} {(back.Count == 1 ? "is" : "are")} back on {label}");
+        }
+
+        return said.Count > 0 ? string.Join(". ", said) : $"{label} is ready";
     }
 
     public string DescribeList(string? name)
@@ -205,11 +234,11 @@ public sealed partial class WaypointDatabase
         return done ? $"Checked off {entry.Text}" : $"{entry.Text} is back on {entry.List}";
     }
 
-    /// <summary>Null when the entry is gone or taken off its list.</summary>
+    /// <summary>Null when the entry is gone or taken off its list, or its list was deleted.</summary>
     private static bool? IsEntryDone(SqliteConnection connection, long id)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT done FROM list_entries WHERE id = $id AND removed_at IS NULL";
+        command.CommandText = "SELECT e.done FROM list_entries e JOIN lists l ON l.id = e.list_id AND l.archived_at IS NULL WHERE e.id = $id AND e.removed_at IS NULL";
         command.Parameters.AddWithValue("$id", id);
         return command.ExecuteScalar() is long done ? done != 0 : null;
     }
@@ -379,23 +408,48 @@ public sealed partial class WaypointDatabase
         // The list and the Discord posts that show it are renamed together.
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
-        using var taken = connection.CreateCommand();
-        taken.CommandText = "SELECT COUNT(*) FROM lists WHERE name = $name COLLATE NOCASE AND id <> (SELECT id FROM lists WHERE name = $old COLLATE NOCASE)";
-        taken.Parameters.AddWithValue("$name", clean);
-        taken.Parameters.AddWithValue("$old", CleanName(name));
-        if ((long)taken.ExecuteScalar()! > 0)
+        var id = ScalarLong(connection, "SELECT id FROM lists WHERE name = $v COLLATE NOCASE AND archived_at IS NULL", CleanName(name));
+        if (id == 0)
         {
-            return new ListEdit(name, $"The name {clean} is already used.");
+            return new ListEdit(name, $"There's no list called {CleanName(name)}.");
         }
 
-        using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE lists SET name = $name WHERE name = $old COLLATE NOCASE";
-        command.Parameters.AddWithValue("$name", clean);
-        command.Parameters.AddWithValue("$old", CleanName(name));
-        command.ExecuteNonQuery();
+        var holder = ScalarLong(connection, "SELECT id FROM lists WHERE name = $v COLLATE NOCASE", clean);
+        if (holder != 0 && holder != id)
+        {
+            if (ScalarLong(connection, "SELECT archived_at IS NULL FROM lists WHERE id = $v", holder) != 0)
+            {
+                return new ListEdit(name, $"The name {clean} is already used.");
+            }
+
+            MoveNameAside(connection, holder, clean);
+        }
+
+        SetListName(connection, id, clean);
         RenameListPosts(connection, CleanName(name), clean);
         transaction.Commit();
         return new ListEdit(clean);
+    }
+
+    /// <summary>
+    /// A deleted list keeps its row and its entries, and names are unique, so it gives up its name to a list that takes
+    /// it. The new name ends in its sync uid, the same on every device, so no two deleted lists ever join over it.
+    /// </summary>
+    private static void MoveNameAside(SqliteConnection connection, long id, string name)
+    {
+        var uid = ColumnExists(connection, "lists", "uid") ? ScalarText(connection, "SELECT uid FROM lists WHERE id = $id", id) : null;
+        var aside = $"{name} (deleted {(uid is { Length: > 8 } ? uid[^8..] : id.ToString(CultureInfo.InvariantCulture))})";
+        SetListName(connection, id, aside);
+        RenameListPosts(connection, name, aside);
+    }
+
+    private static void SetListName(SqliteConnection connection, long id, string name)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE lists SET name = $name WHERE id = $id";
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$id", id);
+        command.ExecuteNonQuery();
     }
 
     private static void RemoveEntry(SqliteConnection connection, ListEntry entry, DateTime now)

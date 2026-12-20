@@ -22,11 +22,11 @@ Keep the token private. A token typed in Settings is kept encrypted to your Wind
 
 ## Capture channel
 
-Anything you type there arrives right away while the PC is on, and gets its answer as a reply. Questions like "what do I do now?" or "can I spend $40?" work too. Messages sent while the PC was off are picked up when it's back. Pictures, PDFs, Office files, and text files up to 10 MB are read like a [dropped file](pc.md#dropping-files), and a bank CSV goes through the import.
+Anything you type there arrives right away while the PC is on, and gets its answer as a reply. "What do I do now?" works too. [Without AI](pc.md#ask) the same plain rules as Ask apply, and most questions show what Find has. "Can I spend $40?" is answered either way. Messages sent while the PC was off are picked up when it's back. Pictures, PDFs, Office files, and text files up to 10 MB are read like a [dropped file](pc.md#dropping-files), and a bank CSV goes through the import.
 
 A voice message, or an audio file up to 5 minutes, is turned into text on the PC with the same Whisper used for lectures, then taken exactly as if you'd typed it. The reply shows what was heard. Until speech to text is set up (the first **Import audio...** on Notes asks), the voice note is kept and read later, and the reply says so once. The audio is deleted once its words are saved. Anything longer is a recording: add it on the Notes page.
 
-On alerts, reacting ✅ or ⏰, or replying `done` or `snooze`, works like the buttons. Only your own reactions and replies count. A handled alert turns gray.
+On alerts, reacting ✅ or ⏰, or replying `done` or `snooze`, works like the buttons. Only your own reactions and replies count. A handled alert turns gray. A reminder set to keep reminding stays on its own rhythm after Not now, and the reply says when it next comes. `/snooze` with minutes moves it.
 
 ## Slash commands
 

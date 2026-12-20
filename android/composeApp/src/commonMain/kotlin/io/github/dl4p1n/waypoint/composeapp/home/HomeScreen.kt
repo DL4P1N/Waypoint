@@ -256,18 +256,16 @@ private fun RowScope.HeadingLink(page: String, onClick: () -> Unit) {
   }
 }
 
-/** An Up next row, as To do draws it: the mark, the done box, the title and detail line, and when. A tap opens To do. */
+/** An Up next row, as To do draws it: the mark, the done box (a dose's is its Took it), the title and detail line, and when. A tap opens To do. */
 @Composable
 private fun UpNextRow(item: ItemEntity, today: LocalDate?, last: Boolean, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
   val colors = WaypointTheme.colors
   val mark = markColor(item, today, colors)
-  // A dose's box stays greyed out, as on To do: Took it is Android-only.
-  val canTick = TodoRows.canFinishHere(item)
   PanelRow(last = last, modifier = modifier.animateContentSize(Motion.calm(Motion.MEDIUM)), mark = mark, onClick = onOpen, onClickLabel = "Open To do", padding = PaddingValues(start = 4.dp, end = 14.dp)) {
     Box(
       Modifier.size(44.dp)
         .focusOutline()
-        .toggleable(value = item.done, enabled = canTick, role = Role.Checkbox, onValueChange = { onToggle() })
+        .toggleable(value = item.done, role = Role.Checkbox, onValueChange = { onToggle() })
         .semantics {
           // The whole row, and what its bar means ("Overdue", "Due today"), since the bar is only seen.
           contentDescription = TodoRows.spokenName(item.title, detailLine(item), whenText(item, today), today?.let { TodoRows.mark(item, it) })
@@ -275,7 +273,7 @@ private fun UpNextRow(item: ItemEntity, today: LocalDate?, last: Boolean, onTogg
         },
       contentAlignment = Alignment.Center,
     ) {
-      DoneBox(done = item.done, frame = if (canTick) colors.boxFrame else colors.rule)
+      DoneBox(done = item.done)
     }
     TitleAndDetail(
       item.title,

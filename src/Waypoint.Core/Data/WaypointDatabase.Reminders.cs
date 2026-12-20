@@ -206,21 +206,27 @@ public sealed partial class WaypointDatabase
             return null;
         }
 
-        var reply = AlertActionOn(connection, source, itemId, dueOn, action.Kind, now, snoozeMinutes, followUp && !minutesAsked);
+        var reply = AlertActionOn(connection, source, itemId, dueOn, action.Kind, now, snoozeMinutes, followUp, minutesAsked);
         transaction.Commit();
         return reply;
     }
 
-    /// <param name="cameBack">The card is the one the reminder already came back as, so a snooze doesn't bring it back again.</param>
-    private static string? AlertActionOn(SqliteConnection connection, ItemSource source, long itemId, DateOnly? dueOn, AlertActionKind kind, DateTime now, int snoozeMinutes, bool cameBack)
+    /// <param name="cameBack">The card is the one the reminder already came back as, so a snooze with no minutes of its own doesn't bring it back again.</param>
+    private static string? AlertActionOn(SqliteConnection connection, ItemSource source, long itemId, DateOnly? dueOn, AlertActionKind kind, DateTime now, int snoozeMinutes, bool cameBack, bool minutesAsked)
     {
         if (FindItem(connection, source, itemId) is not { Done: false } item)
         {
             return null;
         }
 
+        // One set to keep reminding already has its next reminder, so a snooze never adds another beside it.
+        if (kind == AlertActionKind.Snooze && item is not { Dose: true, Recurs: not null } && source == ItemSource.Capture && ReadRepeatMinutes(connection, itemId) is { } repeat)
+        {
+            return SnoozeRepeating(connection, item, now, repeat, minutesAsked ? snoozeMinutes : null);
+        }
+
         // Not now brings a reminder back once, and the card that comes back never turns into a chain.
-        if (kind == AlertActionKind.Snooze && cameBack)
+        if (kind == AlertActionKind.Snooze && cameBack && !minutesAsked)
         {
             return $"{item.Title} already came back once, so it won't again. It's still on your list.";
         }
@@ -240,6 +246,45 @@ public sealed partial class WaypointDatabase
         // Marked as the follow-up, so the card it brings back doesn't offer more time again.
         AddFollowUp(connection, item, now.AddMinutes(snoozeMinutes));
         return $"Back in {snoozeMinutes} minutes: {item.Title}";
+    }
+
+    /// <summary>
+    /// A snooze on a reminder set to keep reminding. Its next reminder was set when its card went out, so it keeps its
+    /// own rhythm, as on the PC's card, and only minutes asked for move it.
+    /// </summary>
+    private static string SnoozeRepeating(SqliteConnection connection, StoredItem item, DateTime now, int repeatMinutes, int? minutesAsked)
+    {
+        ForgetAfterThis(connection, item.Source, item.Id);
+        (long Id, DateTime At)? next = null;
+        using (var read = connection.CreateCommand())
+        {
+            read.CommandText = "SELECT id, remind_at FROM reminders WHERE item_id = $item ORDER BY remind_at, id LIMIT 1";
+            read.Parameters.AddWithValue("$item", item.Id);
+            using var reader = read.ExecuteReader();
+            if (reader.Read())
+            {
+                next = (reader.GetInt64(0), DateTime.Parse(reader.GetString(1), CultureInfo.InvariantCulture));
+            }
+        }
+
+        if (minutesAsked is null && next is { } coming && coming.At > now)
+        {
+            var day = coming.At.Date == now.Date ? "" : $"{Doses.When(coming.At, now)} ";
+            return $"Back {day}at {Doses.Time(coming.At)}: {item.Title}";
+        }
+
+        // Asked for, or due again at this very moment, or left with none: the one there is moves, or it gets its one back.
+        var minutes = minutesAsked ?? repeatMinutes;
+        if (next is { } existing)
+        {
+            MoveReminder(connection, existing.Id, now.AddMinutes(minutes), now);
+        }
+        else
+        {
+            AddReminder(connection, item.Id, new PlannedReminder(now.AddMinutes(minutes), null));
+        }
+
+        return $"Back in {minutes} minutes: {item.Title}";
     }
 
     /// <summary>
