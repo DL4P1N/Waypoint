@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Waypoint.Core.Ai;
 using Waypoint.Core.Schedule;
+using Waypoint.Core.Files;
 
 namespace Waypoint.Core.Capture;
 
@@ -397,9 +398,15 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
     /// <summary>
     /// Which tick a capture falls under. Break down, Make it smaller and Start with me are sessions. Everything else is
     /// Ask, since one call reads it all. Money by text is a tick of its own on top: without it the call carries no money.
+    /// A dropped file is always Ask's: "cannot start" in a syllabus isn't someone asking to be started.
     /// </summary>
     public static AiFeature FeatureFor(string text, AssistantContext context)
     {
+        if (FileNote.IsWrapped(text))
+        {
+            return AiFeature.Ask;
+        }
+
         var smaller = context.Activation is not null && Activation.ParseWord(text) == SessionWord.Smaller;
         var breakDown = text.TrimStart().StartsWith(BreakDownWords, StringComparison.OrdinalIgnoreCase);
         return smaller || breakDown || Activation.AsksToStart(text) ? AiFeature.Sessions : AiFeature.Ask;

@@ -280,10 +280,13 @@ public sealed partial class WaypointDatabase
 
         using (var command = connection.CreateCommand())
         {
+            // A dose whose day is simply over keeps the one Not now is still bringing back, for the night it was set.
             command.CommandText = """
                 UPDATE items SET due_date = $dueDate, usual_date = NULL WHERE id = $id;
-                DELETE FROM reminders WHERE item_id = $id;
+                DELETE FROM reminders WHERE item_id = $id AND NOT ($keepNotNow AND follow_up = 1 AND remind_at > $now);
                 """;
+            command.Parameters.AddWithValue("$keepNotNow", item.Dose && keepToday && action == HistoryAction.Past ? 1 : 0);
+            command.Parameters.AddWithValue("$now", FormatReminder(now));
             command.Parameters.AddWithValue("$dueDate", next.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$id", item.Id);
             command.ExecuteNonQuery();

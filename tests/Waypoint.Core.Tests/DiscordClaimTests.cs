@@ -334,6 +334,42 @@ public sealed class DiscordClaimTests : IDisposable
         Assert.Null(worker.DiscordRunsOn);
     }
 
+    /// <summary>Holds every request until it's let go, as a slow connection right after starting does.</summary>
+    private sealed class Held(HttpMessageHandler inner, Task open) : DelegatingHandler(inner)
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await open.WaitAsync(cancellationToken);
+            return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task An_answer_ready_before_Discord_has_connected_waits_for_it()
+    {
+        var channel = new FakeChannel();
+        var open = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var worker = new WaypointWorker(_database, new WaypointSettings(Discord: Settings), _folder, new Host(), exception => throw exception, new WorkerParts(
+            _ => new NoTokens(), Clock: () => _now.LocalDateTime, Http: () => new HttpClient(new Held(channel, open.Task)), CaptureSorter: new NullSorter(),
+            ConnectGateway: false, Runner: DiscordRunner.Pc, HostName: "DESK"));
+        worker.RetryWait = _ =>
+        {
+            open.TrySetResult();
+            return Task.Delay(10);
+        };
+        worker.StartDiscord();
+        Assert.Null(worker.Discord);
+
+        worker.ReplyInDiscord(new CaptureOutcome([], [], "2 messages from earlier were still waiting", Origin: CaptureOrigin.Discord), "2 messages from earlier were still waiting");
+
+        for (var tries = 0; channel.OtherPosts == 0 && tries < 1500; tries++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(1, channel.OtherPosts);
+    }
+
     [Fact]
     public async Task Without_the_check_turned_on_Discord_connects_straight_away_as_before()
     {

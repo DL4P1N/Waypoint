@@ -89,6 +89,17 @@ public sealed class MultiDayEventTests : IDisposable
     }
 
     [Fact]
+    public async Task A_reminder_put_off_while_the_event_goes_on_still_comes()
+    {
+        await Trip(-1, 1);
+        Run("INSERT INTO calendar_reminders (event_id, remind_at) SELECT id, '2020-01-01T09:00:00' FROM calendar_events");
+        Assert.Single(_database.GetDueReminders(DateTime.Now), due => due.Item.Title == "Made up trip");
+
+        Run($"UPDATE calendar_events SET due_date = '{_today.AddDays(-3):yyyy-MM-dd}', end_date = '{_today:yyyy-MM-dd}'");
+        Assert.DoesNotContain(_database.GetDueReminders(DateTime.Now), due => due.Item.Title == "Made up trip");
+    }
+
+    [Fact]
     public async Task Week_has_an_event_in_every_week_it_touches_and_not_on_its_exclusive_end()
     {
         await Trip(1, 4);

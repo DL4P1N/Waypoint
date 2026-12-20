@@ -37,7 +37,7 @@ public partial class App
         ReminderCardHold? holdLater = null;
 
         // A dose gets Took it, Not now (once), and Skip, each kept for the day the card is for, whichever card answers first.
-        if (reminder.Item is { Dose: true, Recurs: not null, DueDate: { } dueOn })
+        if (reminder.DoseDay is { } dueOn)
         {
             string Answer(DoseAnswer answer)
             {

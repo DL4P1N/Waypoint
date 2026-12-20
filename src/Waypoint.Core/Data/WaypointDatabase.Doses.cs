@@ -174,10 +174,26 @@ public sealed partial class WaypointDatabase
             command.Parameters.AddWithValue("$dueOn", day.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$at", FormatReminder(now));
             command.ExecuteNonQuery();
+            DropLateNotNow(connection, item);
         }
 
         PruneDoses(connection, now);
         return new DoseReply(Doses.Marked(item.Title, now), true);
+    }
+
+    /// <summary>The one Not now was bringing back for a day that's over goes once that day is answered. The next dose's stay.</summary>
+    private static void DropLateNotNow(SqliteConnection connection, StoredItem item)
+    {
+        if (item.DueAt is not { } due)
+        {
+            return;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM reminders WHERE item_id = $item AND follow_up = 1 AND remind_at < $due";
+        command.Parameters.AddWithValue("$item", item.Id);
+        command.Parameters.AddWithValue("$due", FormatReminder(due.DateTime));
+        command.ExecuteNonQuery();
     }
 
     /// <summary>
@@ -238,6 +254,7 @@ public sealed partial class WaypointDatabase
         // Answered some other way already, such as Skip on another card.
         if (item.DueDate != dueOn)
         {
+            DropLateNotNow(connection, item);
             return $"{item.Title} has already moved on to its next time.";
         }
 

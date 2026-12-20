@@ -341,6 +341,9 @@ public sealed class PlainCaptureTests : IDisposable
     [Theory]
     [InlineData("can I afford $65", 6500L, null)]
     [InlineData("Can I spend 40 on lunch?", 4000L, null)]
+    [InlineData("can I spend $30 on chem supplies?", 3000L, null)]
+    [InlineData("can I spend any money this week?", null, null)]
+    [InlineData("can I still spend?", null, null)]
     [InlineData("can I afford 2 tickets at $40?", 4000L, null)]
     [InlineData("can I afford 2 tickets?", null, null)]
     [InlineData("can I afford $65 on my Lantern card?", 6500L, "Lantern")]
@@ -352,7 +355,19 @@ public sealed class PlainCaptureTests : IDisposable
     [InlineData("what's due friday?")]
     [InlineData("how much reading is left?")]
     [InlineData("balance the made up books")]
+    [InlineData("How much time can I spend on the essay tonight?")]
+    [InlineData("how much more time can I spend on this?")]
+    [InlineData("Can I spend 30 minutes on chem before bed?")]
+    [InlineData("can I spend the weekend at home?")]
+    [InlineData("how many hours can I spend on the lab?")]
     public void Anything_else_is_not_a_budget_question(string text) => Assert.Null(LocalCaptureExtras.ReadFigureQuestion(text));
+
+    [Theory]
+    [InlineData("how much can I spend this week?")]
+    [InlineData("how much money do I have?")]
+    [InlineData("what's my checking balance?")]
+    [InlineData("what's safe to spend today?")]
+    public void A_question_about_money_still_is(string text) => Assert.Equal(new FigureQuestion(false), LocalCaptureExtras.ReadFigureQuestion(text));
 
     // 6. Files
 

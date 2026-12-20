@@ -426,6 +426,9 @@ public sealed partial class WaypointDatabase
             removeStale.ExecuteNonQuery();
         }
 
+        // The types were worked out before this write began. A pick made since then wins, rather than being written over.
+        ApplyTypeRules(connection, calendarId);
+
         var follows = FollowMovedEvents(connection, calendarId, following);
         MatchTypedItems(connection, window.Today);
         transaction.Commit();

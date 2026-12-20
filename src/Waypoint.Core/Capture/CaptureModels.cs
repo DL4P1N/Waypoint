@@ -48,7 +48,18 @@ public sealed record PlannedReminder(DateTime At, string? Message);
 /// A pop-up that's ready to show. RepeatMinutes is set if it keeps coming back until the item is done.
 /// IsFollowUp is set on the one that comes back after "10 more minutes", which doesn't offer more time again.
 /// </summary>
-public sealed record DueReminder(long Id, StoredItem Item, string? Message, int? RepeatMinutes, bool IsFollowUp = false, string? RemindAt = null);
+public sealed record DueReminder(long Id, StoredItem Item, string? Message, int? RepeatMinutes, bool IsFollowUp = false, string? RemindAt = null)
+{
+    /// <summary>
+    /// The day a dose's card is for, or null when it isn't a dose. One that Not now brings back just after midnight is
+    /// for the night before, though the dose itself has moved on to its next day.
+    /// </summary>
+    public DateOnly? DoseDay =>
+        Item is not { Dose: true, Recurs: not null, DueDate: { } day } ? null
+        : IsFollowUp && Item.DueAt is { } due && DateTime.TryParse(RemindAt, System.Globalization.CultureInfo.InvariantCulture, out var at) && at < due.DateTime
+            ? DateOnly.FromDateTime(at).AddDays(-1)
+            : day;
+}
 
 public enum ItemSource
 {

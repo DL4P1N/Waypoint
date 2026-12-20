@@ -265,6 +265,59 @@ public sealed class DoseTests : IDisposable
         Assert.Equal(Today.AddDays(1), Reload(skipped).DueDate);
     }
 
+    /// <summary>A 11:50 PM dose whose card got Not now at 11:53, after midnight has moved the dose on to the next night.</summary>
+    private StoredItem NotNowAcrossMidnight()
+    {
+        var item = StoreDose("Made up night pill", Today, new TimeOnly(23, 50));
+        var card = Assert.Single(_database.GetDueReminders(At(Today, 23, 50)), due => due.Item.Id == item.Id);
+        Assert.Equal("Back once in 10 minutes: Made up night pill", _database.AnswerDose(item.Id, card.DoseDay!.Value, DoseAnswer.NotNow, At(Today, 23, 53), card));
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 0, 0));
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        return item;
+    }
+
+    [Fact]
+    public void Not_now_just_before_midnight_still_comes_back_and_answers_for_that_night()
+    {
+        var item = NotNowAcrossMidnight();
+
+        var back = Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 0, 3)), due => due.Item.Id == item.Id);
+        Assert.True(back.IsFollowUp);
+        Assert.Equal(Today, back.DoseDay);
+
+        _database.AnswerDose(item.Id, back.DoseDay!.Value, DoseAnswer.Took, At(Today.AddDays(1), 0, 4), back);
+
+        // It's kept for the night it was set, tonight's is untouched, and the card doesn't come again.
+        Assert.Equal(Today, Assert.Single(_database.GetDoses().Single(dose => dose.Item.Id == item.Id).Taken).DueOn);
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today.AddDays(1), 12, 0)), due => due.Item.Id == item.Id);
+        Assert.Equal(Today.AddDays(1), Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 23, 50)), due => due.Item.Id == item.Id).DoseDay);
+    }
+
+    [Fact]
+    public void Taking_it_from_the_list_before_the_late_card_comes_back_calls_the_card_off()
+    {
+        var item = NotNowAcrossMidnight();
+
+        Assert.True(_database.TakeDose(Reload(item), At(Today.AddDays(1), 0, 1)).Recorded);
+
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today.AddDays(1), 12, 0)), due => due.Item.Id == item.Id);
+        Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 23, 50)), due => due.Item.Id == item.Id);
+    }
+
+    [Fact]
+    public void Skip_on_the_late_card_leaves_tonights_dose_and_ends_it()
+    {
+        var item = NotNowAcrossMidnight();
+        var back = Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 0, 3)), due => due.Item.Id == item.Id);
+
+        _database.AnswerDose(item.Id, back.DoseDay!.Value, DoseAnswer.Skip, At(Today.AddDays(1), 0, 4), back);
+
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today.AddDays(1), 12, 0)), due => due.Item.Id == item.Id);
+        Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 23, 50)), due => due.Item.Id == item.Id);
+    }
+
     [Fact]
     public void A_day_left_unanswered_is_simply_gone_and_today_still_comes()
     {

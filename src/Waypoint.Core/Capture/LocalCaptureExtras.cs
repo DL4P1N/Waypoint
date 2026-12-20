@@ -116,6 +116,13 @@ public static partial class LocalCaptureExtras
 
         var rest = match.Groups["rest"].Value;
         var price = Price().Match(rest);
+
+        // Time is spent too: "can I spend 30 minutes on chem" isn't about money unless it says so.
+        if (match.Groups["verb"].Value.Equals("spend", StringComparison.OrdinalIgnoreCase) && !price.Success && !MoneyWord().IsMatch(rest))
+        {
+            return null;
+        }
+
         long? cents = price.Success && Cents.TryParse(price.Groups["amount"].Value, NumberStyles.AllowThousands | NumberStyles.AllowDecimalPoint, out var dollars)
             ? Cents.Of(dollars, MidpointRounding.AwayFromZero)
             : null;
@@ -243,8 +250,11 @@ public static partial class LocalCaptureExtras
     [GeneratedRegex(@"^(?:\$\s?" + Amount + @"|(?<amount>[0-9][0-9,]*\.[0-9]{2}))\s+(?:(?:on|for|at)\s+)?(?![ap]\.?\s?m\b)(?<what>.*\p{L}.*)$", RegexOptions.IgnoreCase)]
     private static partial Regex Paid();
 
-    [GeneratedRegex(@"^(?:can|could)\s+(?:i|we)\s+(?:still\s+)?(?:afford|spend)\b(?<rest>.*)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:can|could)\s+(?:i|we)\s+(?:still\s+)?(?<verb>afford|spend)\b(?<rest>.*)$", RegexOptions.IgnoreCase)]
     private static partial Regex Afford();
+
+    [GeneratedRegex(@"^\s*[?.!]*$|\$|\b(?:money|dollars?|bucks|cash)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex MoneyWord();
 
     /// <summary>A price with "$" anywhere, or a number right after the verb with nothing counted by it, so "2 tickets" isn't $2.</summary>
     [GeneratedRegex(@"\$\s?" + Amount + @"|^\s+(?<amount>[0-9][0-9,]*(?:\.[0-9]{1,2})?)(?=\s*(?:[?.!]*$|\s(?:dollars|bucks|on|for|at|today|tonight|now|right|this)\b))", RegexOptions.IgnoreCase)]
@@ -253,7 +263,7 @@ public static partial class LocalCaptureExtras
     [GeneratedRegex(@"\bon\s+(?:my|the)\s+(?<card>.+?)(?:\s+card)?\s*[?.!]*$", RegexOptions.IgnoreCase)]
     private static partial Regex OnCard();
 
-    [GeneratedRegex(@"^(?:what(?:['’]?s|\s+is|\s+are)|how\s+much)\b.*\b(?:balances?|safe\s+to\s+spend|money\s+(?:do|have)|can\s+(?:i|we)\s+(?:still\s+)?spend|left\s+to\s+spend|(?:in|on)\s+(?:my\s+)?(?:checking|savings|bank\s+account|card))\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?!how\s+much\s+(?:more\s+|free\s+|study\s+)*(?:time|energy|effort|sleep)\b)(?!.*\b(?:minutes?|mins|hours?|hrs)\b)(?:what(?:['’]?s|\s+is|\s+are)|how\s+much)\b.*\b(?:balances?|safe\s+to\s+spend|money\s+(?:do|have)|can\s+(?:i|we)\s+(?:still\s+)?spend|left\s+to\s+spend|(?:in|on)\s+(?:my\s+)?(?:checking|savings|bank\s+account|card))\b", RegexOptions.IgnoreCase)]
     private static partial Regex Figures();
 
     [GeneratedRegex(@"^(?:what|when|where|which|who|whose|why|how|whats|whens|wheres|whos)\b|^(?:do|did|am|was|can|could|should|will|would|have)\s+(?:i|we)\b|^(?:is|are|was|were|does|did)\s+(?:he|she|they|it|there|any|that|this|my|the)\b.*\?$", RegexOptions.IgnoreCase)]

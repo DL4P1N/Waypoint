@@ -162,8 +162,21 @@ public sealed partial class WaypointWorker
             card = card with { Fields = [.. card.Fields, DiscordText.HeardField(heard)] };
         }
 
+        // Right after starting, Discord may still be connecting, and what was waiting from earlier is read before it has.
+        var waits = WaitingForDiscord;
+        var step = TimeSpan.FromSeconds(1);
+        for (var waited = TimeSpan.Zero; WaitingForDiscord && waited < DiscordConnectGrace; waited += step)
+        {
+            await Pause(step);
+        }
+
         if (Discord is not { } discord)
         {
+            if (waits)
+            {
+                _host.ShowNotice("From Discord", reply.Length > 0 ? reply : "Saved.");
+            }
+
             return;
         }
 

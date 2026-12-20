@@ -195,7 +195,10 @@ public sealed class CalendarLinkSync(
             {
                 var (read, typed) = await WorkOutAsync(fetch.Body!, now, _ => calendar.ForGuesser(), database.GetTypeRules(calendarId), cancellationToken);
                 await StoreAsync(calendarId, typed, now);
-                database.SaveCalendarRead(calendarId, fetch.State, now, typed.Count, read.Notes, today);
+
+                // Usually changed while this was worked out, so the next read still takes the whole calendar again.
+                var sameUsually = database.GetCalendar(calendarId)?.Usually == calendar.Usually;
+                database.SaveCalendarRead(calendarId, fetch.State, now, typed.Count, read.Notes, sameUsually ? today : null);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

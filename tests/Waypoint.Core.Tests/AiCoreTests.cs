@@ -5,6 +5,7 @@ using Waypoint.Core.Budget;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Email;
+using Waypoint.Core.Files;
 using Waypoint.Core.Notes;
 
 namespace Waypoint.Core.Tests;
@@ -204,6 +205,11 @@ public sealed class AiCoreTests : IDisposable
         Assert.Equal(AiFeature.Sessions, AiSorter.FeatureFor("break down Paper #2", context));
         Assert.Equal(AiFeature.Sessions, AiSorter.FeatureFor("I can't start", context));
         Assert.Equal(AiFeature.Ask, AiSorter.FeatureFor("$12 lunch", context));
+
+        // A file's own words never say what to do, so it's Ask's tick that lets one go, and not Start with me's.
+        var syllabus = FileNote.Wrap("made-up syllabus.txt", "Students cannot start the exam late. Help me start.");
+        Assert.Equal(AiFeature.Ask, AiSorter.FeatureFor(syllabus, context));
+        Assert.Equal(AiFeature.Sessions, AiSorter.FeatureFor("A file named x is open and I can't start", context));
 
         Assert.Null(await sorter.SortAsync("break down Paper #2", Now, context));
         Assert.NotNull(await sorter.SortAsync("buy milk", Now, context));

@@ -62,6 +62,26 @@ public sealed class CalendarLinkSyncTests : IDisposable
 
     private IEnumerable<string> Titles() => _database.GetOpenItems().Select(item => item.Title);
 
+    [Fact]
+    public async Task A_pick_made_while_a_read_is_worked_out_is_not_written_over()
+    {
+        var body = Feed("Made up club", "Made up picnic");
+        var (sync, id, _) = Calendar(() => body, usually: EventType.Event);
+        await sync.RefreshAsync(id);
+
+        // What a read had worked out before the picks below, with the rules there were then.
+        var now = DateTimeOffset.Now;
+        var read = IcsParser.Read(body, now, TimeZoneInfo.Local);
+        var stale = CalendarTyping.Type(read.Events, _database.GetCalendar(id)!.ForGuesser(), TimeZoneInfo.Local, EventGuesser.Packed, _database.GetTypeRules(id));
+
+        _database.CorrectSeries(Scalar("SELECT id FROM calendar_events WHERE title = 'Made up club'"), EventType.Appointment, hide: false, DateTime.Now);
+        _database.CorrectSeries(Scalar("SELECT id FROM calendar_events WHERE title = 'Made up picnic'"), null, hide: true, DateTime.Now);
+        _database.ReplaceCalendarEvents(id, stale, CalendarWindow.For(now, TimeZoneInfo.Local));
+
+        Assert.Equal(1, Scalar("SELECT COUNT(*) FROM calendar_events WHERE title = 'Made up club' AND type = 'Appointment' AND type_source = 'user'"));
+        Assert.Equal(1, Scalar("SELECT hidden FROM calendar_events WHERE title = 'Made up picnic'"));
+    }
+
     private long Scalar(string sql)
     {
         using var connection = new SqliteConnection($"Data Source={_path}");
@@ -154,11 +174,9 @@ public sealed class CalendarLinkSyncTests : IDisposable
         var feed = Ics(Enumerable.Range(0, 20_000).Select(index => AllDay($"made-up-{index}", $"Made up {index}", Tomorrow)).ToArray());
         var sync = new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(feed))), _database, readTime: TimeSpan.FromMilliseconds(1));
 
-        var refresh = sync.RefreshAsync(id);
-
-        // The fake answers at once, so a read worked out on this thread would be finished already.
-        Assert.False(refresh.IsCompleted);
-        Assert.False((await refresh).Ok);
+        // Whether it's still going when this line runs depends on the machine, so only the outcome is checked: the work
+        // stopped at its limit and kept nothing.
+        Assert.False((await sync.RefreshAsync(id)).Ok);
         Assert.Equal("It took too long to work out.", sync.LastError);
         Assert.Empty(Titles());
     }

@@ -222,7 +222,7 @@ public sealed partial class WaypointWorker
                 // A waiting nudge's buttons carry its item, so there's nothing to look up later.
                 if (waiting is null && (canFinish || canStart) && messageId is not null)
                 {
-                    write.TrackSentReminder(messageId, reminder.Item.Id, reminder.Item.Source, startOnly: !canFinish, sentAt: _clock(), dueOn: dose ? reminder.Item.DueDate : null,
+                    write.TrackSentReminder(messageId, reminder.Item.Id, reminder.Item.Source, startOnly: !canFinish, sentAt: _clock(), dueOn: dose ? reminder.DoseDay : null,
                         followUp: !TransitionAssist.OffersNotNow(reminder));
                 }
 
