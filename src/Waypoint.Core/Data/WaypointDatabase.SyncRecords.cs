@@ -1048,6 +1048,13 @@ public sealed partial class WaypointDatabase
                 continue;
             }
 
+            // A preference an older version took in from a phone isn't passed on.
+            if (!Sync.Syncs(reader.GetString(0), reader.GetString(1)))
+            {
+                through = seq;
+                continue;
+            }
+
             if (ReadSyncRecord(connection, reader.GetString(0), reader.GetString(1)) is not { } record)
             {
                 through = seq;

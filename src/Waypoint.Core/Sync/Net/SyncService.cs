@@ -148,9 +148,12 @@ public sealed class SyncService : IAsyncDisposable
         return (TypedCode.Format(code), secrets.Find);
     }
 
-    /// <summary>Remove on the PC: the device stops syncing at once.</summary>
-    public void Remove(string device) =>
+    /// <summary>Remove on the PC: the device stops syncing at once, and any session it has open is closed.</summary>
+    public void Remove(string device)
+    {
         State.Update(identity => device == identity.Device ? identity : identity with { Members = identity.Members.Without(device) });
+        _listener?.EndSessionsOf(device);
+    }
 
     /// <summary>
     /// Start over: a new group id and a new certificate, and every other member removed, so every device pairs again.

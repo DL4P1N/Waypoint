@@ -160,7 +160,7 @@ class LiveInteropTest {
   }
 
   private suspend fun run(pc: PcHost, phone: Phone, second: Phone) {
-    // Made-up rows on the phone before it pairs: an errand, a synced setting, and the three that never leave.
+    // Made-up rows on the phone before it pairs: an errand, a synced setting, and those that never leave.
     phone.item(PHONE_ITEM, "Made up phone errand")
     phone.pref("wait_hours", "36")
     for (key in NEVER_KEYS) phone.pref(key, "made-up-phone-$key")
@@ -227,6 +227,6 @@ class LiveInteropTest {
 
   companion object {
     private const val PHONE_ITEM = "1a000000-0000-4000-8000-0000000000c1"
-    private val NEVER_KEYS = listOf("teller_setup", "pay_proposal", "bank_profiles_copied")
+    private val NEVER_KEYS = listOf("teller_setup", "pay_proposal", "bank_profiles_copied", "ai.base_url")
   }
 }

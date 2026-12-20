@@ -47,10 +47,12 @@ enum class SyncApp {
 class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, private val kindOf: (String) -> String?) {
 
   fun merge(peer: String, now: Long, clock: HlcClock, local: Map<String, KnownRecord>, held: Map<String, HeldRecord>, incoming: List<SyncRecord>): MergeOutcome {
-    val stamps = incoming.flatMap(SyncJson::stamps)
+    // A preference that doesn't sync is refused before anything reads it, deletes and stamps too, so it can't stop the rest.
+    val taken = incoming.filter { schema.syncs(it.table, it.uid) }
+    val stamps = taken.flatMap(SyncJson::stamps)
     if (stamps.any { Hlc.ahead(it, now) }) return MergeOutcome(local, held, emptySet(), emptySet(), clock, refused = "clocks")
     val run = Run(peer, local, held)
-    run.mergeAll(incoming)
+    run.mergeAll(taken)
     return run.outcome(clock.mergeReceive(stamps, now))
   }
 
@@ -66,8 +68,8 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     private val copies = ArrayList<SyncRecord>()
 
     fun mergeAll(incoming: List<SyncRecord>) {
-      // Records that were waiting for a parent are tried again with this set.
-      val released = heldBefore.values.filter { it.waitingFor != null }.map { it.record }
+      // Records that were waiting for a parent are tried again with this set. One that doesn't sync is dropped.
+      val released = heldBefore.values.filter { it.waitingFor != null }.map { it.record }.filter { schema.syncs(it.table, it.uid) }
       for (r in (released + incoming).sortedBy { schema.order(it.table) }) {
         val k = key(r)
         sent[k] = sent[k]?.let { combine(it, r, collect = false) } ?: r

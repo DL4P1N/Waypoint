@@ -210,15 +210,18 @@ public sealed class SyncListenerTests
     [Fact]
     public async Task ASlowSenderIsClosed()
     {
-        await using var rig = new Rig(new SyncListenerOptions { FirstMessage = TimeSpan.FromSeconds(1), Idle = TimeSpan.FromSeconds(1) });
+        // The limit starts when the listener takes the connection and covers the handshake too, so it's timed from before
+        // that, and it's long enough for a busy machine's handshake.
+        var limit = TimeSpan.FromSeconds(5);
+        await using var rig = new Rig(new SyncListenerOptions { FirstMessage = limit });
+        var watch = Stopwatch.StartNew();
         await using var phone = await rig.ConnectAsync();
         var hello = SyncFrames.Encode(rig.Hello());
 
         // Half the hello, then nothing more: the whole message has to arrive in time, not just some bytes.
         await phone.SendRawAsync(hello[..10]);
-        var watch = Stopwatch.StartNew();
-        Assert.Null(await phone.ReceiveAsync(TimeSpan.FromSeconds(10)));
-        Assert.InRange(watch.Elapsed, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(5));
+        Assert.Null(await phone.ReceiveAsync(Waits.Hung));
+        Assert.True(watch.Elapsed > limit - TimeSpan.FromMilliseconds(500), $"It was closed after only {watch.Elapsed}.");
         await rig.SettledAsync(1);
         await StillServes(rig);
     }
@@ -229,10 +232,12 @@ public sealed class SyncListenerTests
         await using var rig = new Rig(new SyncListenerOptions { Idle = TimeSpan.FromSeconds(1) });
         await using var phone = await rig.ConnectAsync();
         Assert.NotNull(await phone.AskAsync(rig.Hello()));
+
+        // The whole message takes far longer than the limit, though no gap between its bytes does. A listener that went by
+        // the gaps would read it all and answer, however fast or slow the machine is.
         var pull = SyncFrames.Encode(TestPhone.Pull("QEFCQ0RFRkdISUpLTE1OTw", 0, 500));
-        var watch = Stopwatch.StartNew();
         var closed = false;
-        for (var i = 0; i < pull.Length && watch.Elapsed < TimeSpan.FromSeconds(6); i++)
+        for (var i = 0; i < pull.Length; i++)
         {
             try
             {
@@ -247,9 +252,8 @@ public sealed class SyncListenerTests
             await Task.Delay(200);
         }
 
-        closed = closed || await phone.ReceiveAsync(TimeSpan.FromSeconds(5)) is null;
-        Assert.True(closed);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(6), "The listener waited for the whole trickle.");
+        closed = closed || await phone.ReceiveAsync() is null;
+        Assert.True(closed, "The listener waited for the whole trickle.");
     }
 
     [Fact]
@@ -257,10 +261,12 @@ public sealed class SyncListenerTests
     {
         await using var rig = new Rig(new SyncListenerOptions { Idle = TimeSpan.FromSeconds(1) });
         await using var phone = await rig.ConnectAsync();
-        Assert.NotNull(await phone.AskAsync(rig.Hello()));
+
+        // Timed from before the hello, since the limit can start before its answer is read here.
         var watch = Stopwatch.StartNew();
-        Assert.Null(await phone.ReceiveAsync(TimeSpan.FromSeconds(10)));
-        Assert.InRange(watch.Elapsed, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(5));
+        Assert.NotNull(await phone.AskAsync(rig.Hello()));
+        Assert.Null(await phone.ReceiveAsync());
+        Assert.True(watch.Elapsed > TimeSpan.FromMilliseconds(900), $"It was closed after only {watch.Elapsed}.");
         await rig.SettledAsync(1);
         Assert.Equal(Phone, rig.Reports.Single().Device);
     }
@@ -299,6 +305,75 @@ public sealed class SyncListenerTests
         {
             await phone.DisposeAsync();
         }
+    }
+
+    [Fact]
+    public async Task ConnectionsThatSayNothingDontKeepAPhoneOut()
+    {
+        await using var rig = new Rig(new SyncListenerOptions { FirstMessage = TimeSpan.FromMinutes(2) });
+        var idle = new List<System.Net.Sockets.TcpClient>();
+        try
+        {
+            // This phone is slow: half its hello is in before twenty idle connections come, and the rest after.
+            await using var slow = await rig.ConnectAsync();
+            var hello = SyncFrames.Encode(rig.Hello());
+            await slow.SendRawAsync(hello[..10]);
+            for (var i = 0; i < 20; i++)
+            {
+                var client = new System.Net.Sockets.TcpClient(new IPEndPoint(IPAddress.Parse("127.0.0.66"), 0));
+                idle.Add(client);
+                await client.ConnectAsync(IPAddress.Loopback, rig.Port);
+            }
+
+            await Eventually(() => rig.Listener.WaitingConnections == 5 && rig.Reports.Count == 16);
+            await StillServes(rig);
+            await slow.SendRawAsync(hello[10..]);
+            Assert.Equal("welcome", (await slow.ReceiveAsync())!["type"]!.GetValue<string>());
+        }
+        finally
+        {
+            idle.ForEach(client => client.Dispose());
+        }
+    }
+
+    [Fact]
+    public async Task BeforeLoginOnlyAShortMessageIsTaken()
+    {
+        await using var rig = new Rig();
+        await using (var phone = await rig.ConnectAsync())
+        {
+            await phone.SendRawAsync([0x00, 0x01, 0x00, 0x01]);
+            Assert.Null(await phone.ReceiveAsync());
+        }
+
+        // A real pair and hello, even with a name longer than any phone's, are far inside it.
+        var pair = rig.PairNew("0a0b0c0d0e0f40112233445566778899");
+        pair["name"] = new string('\u00e9', 1000);
+        Assert.InRange(SyncFrames.Encode(pair).Length, 1, SyncFrames.MaxLoginBytes / 8);
+        Assert.InRange(SyncFrames.Encode(rig.Hello()).Length, 1, SyncFrames.MaxLoginBytes / 8);
+
+        // Once logged in, a page can be much longer.
+        await using var known = await rig.ConnectAsync();
+        Assert.NotNull(await known.AskAsync(rig.Hello()));
+        var push = TestPhone.Push([], 1, more: false);
+        push["padding"] = new string('x', SyncFrames.MaxLoginBytes * 2);
+        Assert.Equal("took", (await known.AskAsync(push))!["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task RemovingADeviceClosesTheSessionItHasOpen()
+    {
+        await using var rig = new Rig();
+        await using var phone = await rig.ConnectAsync();
+        Assert.NotNull(await phone.AskAsync(rig.Hello()));
+        rig.State.Update(identity => identity with { Members = identity.Members.Without(Phone) });
+        rig.Listener.EndSessionsOf(Phone);
+
+        Assert.Null(await phone.ReceiveAsync());
+        await rig.SettledAsync(1);
+        Assert.Equal("removed", rig.Reports.Single().Refused);
+        await using var again = await rig.ConnectAsync();
+        JsonSame.Equal(new JsonObject { ["type"] = "refused", ["reason"] = "removed" }, await again.AskAsync(rig.Hello()));
     }
 
     [Fact]

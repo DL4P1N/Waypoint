@@ -1,0 +1,942 @@
+{
+  "about": [
+    "Preferences that don't sync (docs/design/sync-design.md 1.8), in the same form as the other merge files.",
+    "A preferences record is taken only when its uid is pref:<key> for a key in sync/schema.json's only_keys. Any other, live or deleted, incoming or already in sync_held, is dropped before anything reads it, on both sides.",
+    "Its stamps don't count: it can't have the merge refused for its clock, and it doesn't move this device's clock.",
+    "Every value is made up."
+  ],
+  "cases": [
+    {
+      "name": "a setting that stays on each device is refused and the rest lands, on the pc",
+      "rule": "only_keys",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:ai.base_url",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "https://made-up.invalid/v1"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:teller_setup",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "made up setup"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:monthly_budget_cents",
+            "born": "1796754610000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754610000-0000-77d0e1aa",
+                "v": {
+                  "value": "150000"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:monthly_budget_cents"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "ai.base_url is in neither list and teller_setup is in never_keys: only a key in only_keys is taken. Nothing is kept of the others, and they are not sent back."
+    },
+    {
+      "name": "a delete of a setting that stays on each device is refused, on the pc",
+      "rule": "only_keys",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:notes_files_root",
+          "born": "1796754600000-0000-77d0e1aa",
+          "gone": "1796754610000-0000-77d0e1aa"
+        },
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:monthly_budget_cents",
+            "born": "1796754610000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754610000-0000-77d0e1aa",
+                "v": {
+                  "value": "150000"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:monthly_budget_cents"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "A delete is a change too, so it is refused by the same list and leaves no trace."
+    },
+    {
+      "name": "only the exact uid of a listed key is taken, on the pc",
+      "rule": "only_keys",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "theme",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:Theme",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:pref:theme",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:monthly_budget_cents",
+            "born": "1796754610000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754610000-0000-77d0e1aa",
+                "v": {
+                  "value": "150000"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:monthly_budget_cents"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "A preference's uid is pref:<key> exactly. Without the prefix, or in other letters, it is not a listed key."
+    },
+    {
+      "name": "a refused setting stamped days ahead neither stops the merge nor moves the clock, on the pc",
+      "rule": "only_keys",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:ai.mcp.enabled",
+          "born": "1797013860000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1797013860000-0000-77d0e1aa",
+              "v": {
+                "value": "1"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:ai.base_url",
+          "born": "1796758260000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796758260000-0000-77d0e1aa",
+              "v": {
+                "value": "https://made-up.invalid/v1"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:monthly_budget_cents",
+            "born": "1796754610000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754610000-0000-77d0e1aa",
+                "v": {
+                  "value": "150000"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:monthly_budget_cents"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "A record stamped more than a day ahead refuses the whole merge, but a refused setting is out before the stamps are read. The clock goes to now, not an hour ahead, so a later change still wins by its own time."
+    },
+    {
+      "name": "a refused setting already waiting in sync_held is dropped, on the pc",
+      "rule": "only_keys",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "local_held": [
+        {
+          "t": "preferences",
+          "u": "pref:ai.base_url",
+          "waiting_for": "value:value",
+          "record": {
+            "t": "preferences",
+            "u": "pref:ai.base_url",
+            "born": "1796754605000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754605000-0000-77d0e1aa",
+                "v": {}
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:discord_owner_id",
+          "waiting_for": "write:19",
+          "record": {
+            "t": "preferences",
+            "u": "pref:discord_owner_id",
+            "born": "1796754605000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754605000-0000-77d0e1aa",
+                "v": {
+                  "value": "made up"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:ai.base_url",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "https://made-up.invalid/v1"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796754610000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-77d0e1aa",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:monthly_budget_cents",
+            "born": "1796754610000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754610000-0000-77d0e1aa",
+                "v": {
+                  "value": "150000"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:monthly_budget_cents"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "Both were kept by a version that did not check. Neither is tried again, not even with the value one of them waited for."
+    },
+    {
+      "name": "a setting that stays on each device is refused and the rest lands, on the phone",
+      "rule": "only_keys",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:ai.base_url",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "https://made-up.invalid/v1"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:teller_setup",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "made up setup"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:monthly_budget_cents",
+            "born": "1796754610000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754610000-0000-3f2a9c1b",
+                "v": {
+                  "value": "150000"
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:monthly_budget_cents"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "ai.base_url is in neither list and teller_setup is in never_keys: only a key in only_keys is taken. Nothing is kept of the others, and they are not sent back."
+    },
+    {
+      "name": "a delete of a setting that stays on each device is refused, on the phone",
+      "rule": "only_keys",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:notes_files_root",
+          "born": "1796754600000-0000-3f2a9c1b",
+          "gone": "1796754610000-0000-3f2a9c1b"
+        },
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:monthly_budget_cents",
+            "born": "1796754610000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754610000-0000-3f2a9c1b",
+                "v": {
+                  "value": "150000"
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:monthly_budget_cents"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "A delete is a change too, so it is refused by the same list and leaves no trace."
+    },
+    {
+      "name": "only the exact uid of a listed key is taken, on the phone",
+      "rule": "only_keys",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "theme",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:Theme",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:pref:theme",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:monthly_budget_cents",
+            "born": "1796754610000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754610000-0000-3f2a9c1b",
+                "v": {
+                  "value": "150000"
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:monthly_budget_cents"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "A preference's uid is pref:<key> exactly. Without the prefix, or in other letters, it is not a listed key."
+    },
+    {
+      "name": "a refused setting stamped days ahead neither stops the merge nor moves the clock, on the phone",
+      "rule": "only_keys",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:ai.mcp.enabled",
+          "born": "1797013860000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1797013860000-0000-3f2a9c1b",
+              "v": {
+                "value": "1"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:ai.base_url",
+          "born": "1796758260000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796758260000-0000-3f2a9c1b",
+              "v": {
+                "value": "https://made-up.invalid/v1"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:monthly_budget_cents",
+            "born": "1796754610000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754610000-0000-3f2a9c1b",
+                "v": {
+                  "value": "150000"
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:monthly_budget_cents"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "A record stamped more than a day ahead refuses the whole merge, but a refused setting is out before the stamps are read. The clock goes to now, not an hour ahead, so a later change still wins by its own time."
+    },
+    {
+      "name": "a refused setting already waiting in sync_held is dropped, on the phone",
+      "rule": "only_keys",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone"
+      },
+      "now": 1796754660000,
+      "clock": {
+        "wall": 1796754600000,
+        "counter": 0
+      },
+      "local": [],
+      "local_held": [
+        {
+          "t": "preferences",
+          "u": "pref:ai.base_url",
+          "waiting_for": "value:value",
+          "record": {
+            "t": "preferences",
+            "u": "pref:ai.base_url",
+            "born": "1796754605000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754605000-0000-3f2a9c1b",
+                "v": {}
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:discord_owner_id",
+          "waiting_for": "write:19",
+          "record": {
+            "t": "preferences",
+            "u": "pref:discord_owner_id",
+            "born": "1796754605000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754605000-0000-3f2a9c1b",
+                "v": {
+                  "value": "made up"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:ai.base_url",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "https://made-up.invalid/v1"
+              }
+            }
+          }
+        },
+        {
+          "t": "preferences",
+          "u": "pref:monthly_budget_cents",
+          "born": "1796754610000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796754610000-0000-3f2a9c1b",
+              "v": {
+                "value": "150000"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:monthly_budget_cents",
+            "born": "1796754610000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796754610000-0000-3f2a9c1b",
+                "v": {
+                  "value": "150000"
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:monthly_budget_cents"
+        ],
+        "clock": {
+          "wall": 1796754660000,
+          "counter": 0
+        }
+      },
+      "why": "Both were kept by a version that did not check. Neither is tried again, not even with the value one of them waited for."
+    }
+  ]
+}

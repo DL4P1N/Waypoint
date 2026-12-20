@@ -9,8 +9,14 @@ namespace Waypoint.Core.Sync.Net;
 /// <summary>The listener's limits (docs/design/sync-design.md 2.1). Tests shorten them.</summary>
 public sealed record SyncListenerOptions
 {
-    /// <summary>Sessions at once. One more is turned away at the door.</summary>
+    /// <summary>Logged-in sessions at once. One more is closed when it logs in.</summary>
     public int MaxSessions { get; init; } = 4;
+
+    /// <summary>Connections at once that haven't sent their first message yet. They take no logged-in session's place.</summary>
+    public int MaxWaiting { get; init; } = 16;
+
+    /// <summary>Of those, how many one address may have.</summary>
+    public int MaxWaitingPerAddress { get; init; } = 4;
 
     /// <summary>Time to finish the TLS handshake and send the first message.</summary>
     public TimeSpan FirstMessage { get; init; } = TimeSpan.FromSeconds(10);
@@ -24,8 +30,8 @@ public sealed record SyncListenerOptions
 
 /// <summary>
 /// Takes sync sessions on one TCP port, over TLS 1.2 or 1.3 with this device's certificate, asking for no client
-/// certificate (docs/design/sync-design.md 2.1, 2.4). Each connection runs a <see cref="SyncSession"/>. Nothing listens until
-/// <see cref="Start"/>.
+/// certificate (docs/design/sync-design.md 2.1, 2.4). Each connection runs a <see cref="SyncSession"/>, and <see cref="SyncDoor"/>
+/// keeps those that haven't logged in apart from those that have. Nothing listens until <see cref="Start"/>.
 /// </summary>
 public sealed class SyncListener(SyncListenerState state, X509Certificate2 certificate, SyncListenerOptions? options = null, Action<string>? log = null)
     : IAsyncDisposable
@@ -36,7 +42,7 @@ public sealed class SyncListener(SyncListenerState state, X509Certificate2 certi
     private TcpListener? _listener;
     private SslStreamCertificateContext? _context;
     private Task? _accepting;
-    private int _active;
+    private readonly SyncDoor _door = new(options ?? new SyncListenerOptions());
 
     public SyncListenerState State => state;
 
@@ -45,7 +51,14 @@ public sealed class SyncListener(SyncListenerState state, X509Certificate2 certi
     /// <summary>The port in use, once started. When the one asked for is taken, any free port.</summary>
     public int Port { get; private set; }
 
-    public int ActiveSessions => Volatile.Read(ref _active);
+    /// <summary>Sessions that have logged in.</summary>
+    public int ActiveSessions => _door.LoggedIn;
+
+    /// <summary>Connections that haven't sent their first message yet.</summary>
+    public int WaitingConnections => _door.Waiting;
+
+    /// <summary>Closes every session <paramref name="device"/> has open, for when it's removed.</summary>
+    public void EndSessionsOf(string device) => _door.End(device);
 
     public bool IsListening => _listener is not null;
 
@@ -152,15 +165,8 @@ public sealed class SyncListener(SyncListenerState state, X509Certificate2 certi
                 continue;
             }
 
-            if (Interlocked.Increment(ref _active) > _options.MaxSessions)
-            {
-                Interlocked.Decrement(ref _active);
-                client.Dispose();
-                log?.Invoke("A sync session was turned away: 4 are already running.");
-                continue;
-            }
-
-            var session = Task.Run(() => RunAsync(client, remote));
+            var visit = _door.Enter(remote, _stopping.Token);
+            var session = Task.Run(() => RunAsync(client, visit));
             lock (_sessions)
             {
                 _sessions.RemoveAll(task => task.IsCompleted);
@@ -169,10 +175,19 @@ public sealed class SyncListener(SyncListenerState state, X509Certificate2 certi
         }
     }
 
-    private async Task RunAsync(TcpClient client, IPAddress remote)
+    private async Task RunAsync(TcpClient client, SyncDoor.Visit visit)
     {
-        var session = new SyncSession(state);
-        using var whole = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
+        var session = new SyncSession(state, device =>
+        {
+            var room = _door.LogIn(visit, device);
+            if (!room)
+            {
+                log?.Invoke($"A sync session was turned away: {_options.MaxSessions} are already running.");
+            }
+
+            return room;
+        });
+        var whole = visit.Cancel;
         whole.CancelAfter(_options.SessionLimit);
         var stream = new SslStream(client.GetStream(), leaveInnerStreamOpen: false);
         try
@@ -200,7 +215,13 @@ public sealed class SyncListener(SyncListenerState state, X509Certificate2 certi
                     return;
                 }
 
-                frame = await SyncFrames.ReadAsync(stream, first.Token).ConfigureAwait(false);
+                frame = await SyncFrames.ReadAsync(stream, first.Token, SyncFrames.MaxLoginBytes).ConfigureAwait(false);
+            }
+
+            // Its first message is in, so from here on a newer connection can't take its place.
+            if (!_door.Received(visit))
+            {
+                return;
             }
 
             while (frame.End == FrameEnd.Message)
@@ -208,7 +229,7 @@ public sealed class SyncListener(SyncListenerState state, X509Certificate2 certi
                 var step = session.Handle(frame.Message!);
                 if (step.FailedLogin)
                 {
-                    Waits.Failed(remote);
+                    Waits.Failed(visit.Address);
                 }
 
                 if (step.Answer is not null)
@@ -225,7 +246,7 @@ public sealed class SyncListener(SyncListenerState state, X509Certificate2 certi
 
                 using var idle = CancellationTokenSource.CreateLinkedTokenSource(whole.Token);
                 idle.CancelAfter(_options.Idle);
-                frame = await SyncFrames.ReadAsync(stream, idle.Token).ConfigureAwait(false);
+                frame = await SyncFrames.ReadAsync(stream, idle.Token, session.Device is null ? SyncFrames.MaxLoginBytes : SyncFrames.MaxBytes).ConfigureAwait(false);
             }
 
             if (frame.End is not (FrameEnd.Clean or FrameEnd.Incomplete))
@@ -235,7 +256,9 @@ public sealed class SyncListener(SyncListenerState state, X509Certificate2 certi
         }
         catch (OperationCanceledException)
         {
-            log?.Invoke(_stopping.IsCancellationRequested ? "A sync session was closed: sync stopped." : "A sync session was closed: it went quiet or ran too long.");
+            log?.Invoke(_stopping.IsCancellationRequested ? "A sync session was closed: sync stopped."
+                : visit.Removed ? "A sync session was closed: its device was removed."
+                : "A sync session was closed: it went quiet or ran too long.");
         }
         catch (IOException)
         {
@@ -250,7 +273,7 @@ public sealed class SyncListener(SyncListenerState state, X509Certificate2 certi
             session.End();
             await stream.DisposeAsync().ConfigureAwait(false);
             client.Dispose();
-            Interlocked.Decrement(ref _active);
+            _door.Leave(visit);
         }
     }
 }

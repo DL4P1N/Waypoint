@@ -29,6 +29,7 @@ object SyncRestore {
    * caller resets the peers' cursors once it's committed.
    */
   suspend fun after(sql: SyncSql, schema: SyncSchema, before: Before?, nowMs: Long) {
+    dropUnsynced(sql, schema)
     if (before == null) {
       for (table in listOf("sync_clock", "sync_rows", "sync_fields", "sync_held")) sql.exec("DELETE FROM `$table`")
       SyncTriggers.drop(sql)
@@ -50,12 +51,29 @@ object SyncRestore {
     val live = stampAll(sql, schema, stamp)
     var next = RoomSyncStore.clock(sql)!!.seq
     for ((key, born) in before.live) {
-      if (key in live) continue
+      if (key in live || !schema.syncs(key.first, key.second)) continue
       sql.exec("INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)", key.first, key.second, born, stamp, stamp, ++next)
       sql.exec("DELETE FROM sync_fields WHERE table_name = ? AND uid = ?", key.first, key.second)
     }
     sql.exec("UPDATE sync_clock SET seq = ?, applying = 0", next)
     SyncTriggers.install(sql, schema)
+  }
+
+  /**
+   * Takes out what a backup file holds that doesn't sync (SyncSchema.syncs), such as a preference the phone never
+   * keeps: its row, its stamps, and any copy in sync_held, under whichever name it was put there.
+   */
+  private suspend fun dropUnsynced(sql: SyncSql, schema: SyncSchema) {
+    for (table in schema.tables) {
+      val uids = table.onlyUids?.toTypedArray() ?: continue
+      val unlisted = "uid NOT IN (${uids.joinToString(", ") { "?" }})"
+      table.android?.let { sql.exec("DELETE FROM `$it` WHERE $unlisted", *uids) }
+      for (log in listOf("sync_rows", "sync_fields", "sync_held")) sql.exec("DELETE FROM $log WHERE table_name = ? AND $unlisted", table.name, *uids)
+    }
+    for (row in sql.rows("SELECT table_name, uid, record FROM sync_held")) {
+      val record = runCatching { SyncJson.parse(row["record"] as String) }.getOrNull() ?: continue
+      if (!schema.syncs(record.table, record.uid)) sql.exec("DELETE FROM sync_held WHERE table_name = ? AND uid = ?", row["table_name"], row["uid"])
+    }
   }
 
   /**

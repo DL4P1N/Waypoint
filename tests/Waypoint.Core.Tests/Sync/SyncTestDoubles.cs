@@ -57,6 +57,9 @@ internal sealed class MemoryFeedStore(string device, string epoch) : ISyncStore
     public Dictionary<string, SyncCursor> Cursors { get; } = [];
     public List<SyncRecord> Merged { get; } = [];
 
+    /// <summary>Runs after each page is staged, for something that happens between that and the merge.</summary>
+    public Action? Staged { get; set; }
+
     public SyncPage ReadFeed(string peer, SyncCursor since, int maxRecords, int maxBytes)
     {
         lock (_gate)
@@ -94,6 +97,8 @@ internal sealed class MemoryFeedStore(string device, string epoch) : ISyncStore
 
             list.AddRange(records);
         }
+
+        Staged?.Invoke();
     }
 
     public void DropStaged(string peer)

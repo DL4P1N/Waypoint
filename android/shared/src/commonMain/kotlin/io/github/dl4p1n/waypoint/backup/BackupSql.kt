@@ -97,7 +97,7 @@ object BackupSql {
    * caller's write transaction: anything that fails leaves everything as it was. Each row keeps its id, uid and
    * changed_at. Rows that aren't in the backup leave tombstones, as any delete does, and the backup's own tombstones
    * come back with it. Then sync's restore rule (docs/design/sync-design.md 2.9): this phone keeps its sync identity, takes a
-   * new epoch, and what the backup holds wins on every device. The caller resets the peers' cursors once it's committed.
+   * new epoch, and what the backup holds wins on every device, except a preference that doesn't sync, which it drops. The caller resets the peers' cursors once it's committed.
    */
   suspend fun replace(target: SyncSql, backup: SQLiteConnection, syncSchema: SyncSchema?, nowMs: Long) {
     val syncBefore = SyncRestore.before(target)

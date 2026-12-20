@@ -163,7 +163,7 @@ public sealed class SyncTableSpec
     /// <summary>For preferences: the column the uid is made from, as pref:&lt;key&gt;.</summary>
     public string? PcUidFrom { get; init; }
 
-    /// <summary>Preferences: the only keys that sync.</summary>
+    /// <summary>Preferences: the only keys that sync, out or in (see <see cref="SyncSchema.Syncs"/>).</summary>
     public IReadOnlyList<string> OnlyKeys { get; init; } = [];
 
     /// <summary>Kinds (items) or sources (item_history) the phone shows; any other is held whole there.</summary>
@@ -204,6 +204,18 @@ public sealed class SyncSchema
     public required IReadOnlyList<string> AndroidKinds { get; init; }
 
     public SyncTableSpec? Table(string name) => Tables.FirstOrDefault(table => table.Name == name);
+
+    /// <summary>
+    /// Whether the record <paramref name="table"/>/<paramref name="uid"/> is one that syncs, as far as its table's
+    /// only_keys says: a preference syncs only when its uid is pref:&lt;key&gt; for a listed key. Any other is this
+    /// device's own, so it's never sent, and never taken from another device (docs/design/sync-design.md 1.8).
+    /// </summary>
+    public bool Syncs(string table, string uid) =>
+        Table(table) is not { OnlyKeys.Count: > 0 } spec
+        || (uid.StartsWith(PreferenceUid, StringComparison.Ordinal) && spec.OnlyKeys.Contains(uid[PreferenceUid.Length..], StringComparer.Ordinal));
+
+    /// <summary>The start of a preference's uid, before its key.</summary>
+    private const string PreferenceUid = "pref:";
 
     /// <summary>The table's place in merge order: parents first.</summary>
     public int Order(string table)

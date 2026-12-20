@@ -28,8 +28,8 @@ import kotlinx.serialization.json.booleanOrNull
  * Everything goes through Room's writer connection as plain androidx.sqlite statements ([SyncSql]), so it runs on any
  * SQLite driver. [afterMerge] runs once it's committed: the app sets its reminder alarms again and takes down
  * notifications for items that are done or gone. Rows schema.json keeps out of the database (the PC's bank profiles)
- * go to [privateRows], written once the transaction has committed. Preferences that never leave their device
- * ([NeverSent]) are neither sent nor taken in. [schema] is sync/schema.json, as each app packs it.
+ * go to [privateRows], written once the transaction has committed. Only the preferences sync/schema.json lists
+ * ([SyncSchema.syncs]) are sent or taken in. [schema] is that file, as each app packs it.
  */
 class RoomSyncStore(
   private val db: RoomDatabase,
@@ -112,8 +112,8 @@ class RoomSyncStore(
         break
       }
       through = seq
-      if (row["via"] == peer || NeverSent.holdsBack(row["table_name"] as String, row["uid"] as String)) continue
-      val record = codec.read(row["table_name"] as String, row["uid"] as String) ?: continue
+      if (row["via"] == peer || !schema.syncs(row["table_name"] as String, row["uid"] as String)) continue
+      val record = codec.read(row["table_name"] as String, row["uid"] as String)?.takeIf { schema.syncs(it.table, it.uid) } ?: continue
       bytes += SyncJson.text(record).encodeToByteArray().size
       records += record
     }
@@ -121,7 +121,7 @@ class RoomSyncStore(
   }
 
   override suspend fun stage(peer: String, records: List<SyncRecord>) {
-    val taken = records.filterNot { NeverSent.holdsBack(it.table, it.uid) }
+    val taken = records.filter { schema.syncs(it.table, it.uid) }
     stagedLock.locked { staged.getOrPut(peer) { ArrayList() } += taken }
   }
 

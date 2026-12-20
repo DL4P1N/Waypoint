@@ -26,11 +26,11 @@ try
     var database = new WaypointDatabase(dbPath);
     AddItem(database, "Made up PC errand");
     AddItem(database, "Made up PC library book");
-    // Synced preferences (a pay rate and the look), and the three that must never leave the PC (sync/schema.json never_keys).
+    // Synced preferences (a pay rate and the look), and some that must never leave the PC: sync/schema.json's never_keys, and one in no list.
     database.SetPreference("hourly_rate", "11.25");
     database.SetTheme("amber");
     database.SetTheme("sepia");
-    foreach (var key in new[] { "teller_setup", "pay_proposal", "bank_profiles_copied" })
+    foreach (var key in new[] { "teller_setup", "pay_proposal", "bank_profiles_copied", "ai.base_url" })
     {
         database.SetPreference(key, $"made-up-pc-{key}");
     }

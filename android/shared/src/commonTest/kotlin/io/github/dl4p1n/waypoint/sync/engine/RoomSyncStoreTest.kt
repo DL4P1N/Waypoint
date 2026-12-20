@@ -3,6 +3,7 @@ package io.github.dl4p1n.waypoint.sync.engine
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.sync.SyncCursor
 import io.github.dl4p1n.waypoint.data.sync.SyncGroup
+import io.github.dl4p1n.waypoint.data.sync.SyncJson
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
 import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.exec
 import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.one
@@ -172,6 +173,34 @@ class RoomSyncStoreTest {
     store.stage(pc, listOf(planted))
     assertEquals(0, store.mergeStaged(pc, SyncCursor("pc-epoch", 1), now).merged)
     assertNull(db.one("SELECT uid FROM preferences WHERE uid = 'pref:pay_proposal'"))
+  }
+
+  @Test
+  fun a_setting_in_no_list_is_refused_and_one_already_held_is_dropped() = SyncDbTesting.withDatabase { db ->
+    val store = store(db)
+    db.exec("INSERT INTO preferences (value, uid, changed_at) VALUES ('mine', 'pref:ai.base_url', '')")
+    store.turnOn(now)
+    val stamp = "1796745960000-0000-3f2a9c1b"
+    fun pref(uid: String, value: String, at: String = stamp) = SyncRecord("preferences", uid, at, null, mapOf("value" to SyncGroup(at, null, JsonObject(mapOf("value" to JsonPrimitive(value))))))
+    // Kept by a version that didn't check: one waiting, one held whole, and one held whole under another record's name.
+    db.exec("INSERT INTO sync_held (table_name, uid, record, waiting_for) VALUES ('preferences', 'pref:ai.mcp.enabled', ?, 'write:19')", SyncJson.text(pref("pref:ai.mcp.enabled", "1")))
+    db.exec("INSERT INTO sync_held (table_name, uid, record, waiting_for) VALUES ('preferences', 'pref:teller_setup', ?, NULL)", SyncJson.text(pref("pref:teller_setup", "planted")))
+    val inDisguise = "7a000000-0000-4000-8000-000000000041"
+    db.exec("INSERT INTO sync_held (table_name, uid, record, waiting_for) VALUES ('items', ?, ?, NULL)", inDisguise, SyncJson.text(pref("pref:ai.base_url", "planted")))
+    db.exec("INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES ('items', ?, ?, ?, NULL, 900, NULL)", inDisguise, stamp, stamp)
+    assertEquals(emptyList(), store.readFeed(pc, SyncCursor("x", 0), 10, 1_000_000).records)
+    db.exec("DELETE FROM sync_held WHERE table_name = 'items'")
+    db.exec("DELETE FROM sync_rows WHERE table_name = 'items'")
+
+    val delete = SyncRecord("preferences", "pref:ai.base_url", stamp, "1796745961000-0000-3f2a9c1b", emptyMap())
+    store.stage(pc, listOf(pref("pref:ai.base_url", "planted", "1797745960000-0000-3f2a9c1b"), delete, pref("pref:wait_hours", "36")))
+    val result = store.mergeStaged(pc, SyncCursor("pc-epoch", 1), now)
+    assertNull(result.refused, "A refused setting's stamp doesn't stop the rest")
+    assertEquals(listOf("preferences/pref:wait_hours"), result.written)
+    assertEquals("mine", db.one("SELECT value FROM preferences WHERE uid = 'pref:ai.base_url'"))
+    assertEquals("2", db.one("SELECT count(*) FROM preferences"), "Only the one that was there and the synced one")
+    assertEquals("0", db.one("SELECT count(*) FROM sync_held"))
+    assertEquals(SyncCursor("pc-epoch", 1), store.cursorFor(pc), "The PC isn't asked for them again")
   }
 
   @Test
