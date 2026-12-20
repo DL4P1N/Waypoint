@@ -267,11 +267,21 @@ public partial class TodayView : UserControl
 
     /// <summary>
     /// Shows one item, for a link in a reply: an event on its week in the week view, anything else selected in the
-    /// list and scrolled to. A filter or search that would hide it goes back to All.
+    /// list and scrolled to. A filter or search that would hide it goes back to All, and a wait that isn't due yet,
+    /// which All leaves out, opens under Waiting on.
     /// </summary>
     public void Reveal(StoredItem item)
     {
-        if (SelectedFilter is not null || ShowingWaiting)
+        Work.Peek(LoadWaiting);
+
+        // Its steps show with it, so a step goes where its wait is.
+        var wait = WaitingFor(item)
+            ?? (ItemRef.TryParse(item.ParentRef, out var source, out var parent) && source == ItemSource.Capture ? _waiting.GetValueOrDefault(parent) : null);
+        if (wait is not null && !wait.IsDue(DateOnly.FromDateTime(DateTime.Now)))
+        {
+            Column.Select(WaitingKey);
+        }
+        else if (SelectedFilter is not null || ShowingWaiting)
         {
             Column.Select(AllKey);
         }
@@ -617,7 +627,7 @@ public partial class TodayView : UserControl
         var now = DateTime.Now;
         var start = WeekPage.Start;
         var last = start.AddDays(6);
-        bool InWeek(StoredItem item) => item.ParentRef is null && ItemGroups.IsToDo(item) && item.DueDate is { } date && date >= start && date <= last;
+        bool InWeek(StoredItem item) => item.ParentRef is null && ItemGroups.IsToDo(item) && item.DueDate is { } date && date <= last && (item.LastDay ?? date) >= start;
         WeekEntry? Timed(StoredItem item) => WeekLayout.ItemEntry(item, Placement(item)?.EndTime);
 
         var classes = WeekLayout.ClassEntries(_classes, start);
@@ -634,10 +644,12 @@ public partial class TodayView : UserControl
         var shown = weekItems.Select(Timed).OfType<WeekEntry>().Concat(shownCalendar.Select(WeekLayout.CalendarEntry).OfType<WeekEntry>()).Concat(shownClasses).Concat(shownShifts).ToList();
         var busy = everything.Where(item => InWeek(item) && !FromCalendarWeek(item)).Select(Timed).OfType<WeekEntry>()
             .Concat(calendarWeek.Select(WeekLayout.CalendarEntry).OfType<WeekEntry>()).Concat(classes).Concat(shifts);
-        var plan = WeekLayout.Build(start, shown, weekItems.Where(WeekLayout.IsAllDay).Concat(shownCalendar.Where(item => item.DueAt is null)), busy, now, new WeekOptions(MinimumBlockLength: WeekView.ShortestBlock));
+        var strip = weekItems.Where(WeekLayout.IsAllDay).Concat(shownCalendar.Where(item => item.DueAt is null)).ToList();
+        var plan = WeekLayout.Build(start, shown, strip, busy, now, new WeekOptions(MinimumBlockLength: WeekView.ShortestBlock));
 
         var undated = items.Count(item => item.ParentRef is null && ItemGroups.IsToDo(item) && item.DueDate is null);
         var signature = string.Join('\n', shown.Select(entry => $"{entry.Kind}\t{entry.Date}\t{entry.Start}\t{entry.End}\t{entry.Title}")
+            .Concat(strip.Select(item => $"{ItemRef.Format(item)}\t{item.DueDate}\t{item.LastDay}\t{item.Title}"))
             .Prepend($"week\t{start}\t{now:yyyy-MM-dd HH}:{now.Minute / 15}\t{undated}\t{itemSignature}"));
         if (!_rowsGate.ShouldRebuild(signature, busy: false))
         {

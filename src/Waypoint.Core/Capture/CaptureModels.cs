@@ -58,6 +58,7 @@ public enum ItemSource
 /// <summary>
 /// An item saved in the database. Body is the whole text of a long capture whose title was shortened, read for the
 /// To do list only, and null everywhere else. Dose marks a repeating reminder for taking medicine, answered with Took it.
+/// LastDay is the last day of an all-day calendar event that covers several, and null for anything on one day.
 /// </summary>
 public sealed record StoredItem(
     long Id,
@@ -75,7 +76,8 @@ public sealed record StoredItem(
     string? Body = null,
     bool Dose = false,
     Calendar.EventType? EventType = null,
-    DateTimeOffset? EndsAt = null);
+    DateTimeOffset? EndsAt = null,
+    DateOnly? LastDay = null);
 
 /// <summary>Raw text that has been saved but not sorted yet.</summary>
 public sealed record PendingCapture(long Id, string Text, DateTimeOffset CreatedAt, CaptureOrigin Origin = CaptureOrigin.App, string? FileName = null);
@@ -186,8 +188,8 @@ public sealed record HistoryEntry(
 /// <summary>One thing on a named list.</summary>
 public sealed record ListEntry(long Id, string List, string Text, bool Done, DateTime AddedAt);
 
-/// <summary>One list as the window shows it, with what's left first.</summary>
-public sealed record ListOverview(string Name, IReadOnlyList<ListEntry> Entries)
+/// <summary>One list as the window shows it, with what's left first. Id stays the same through a rename, and Shopping has none.</summary>
+public sealed record ListOverview(string Name, IReadOnlyList<ListEntry> Entries, long? Id = null)
 {
     public int OpenCount => Entries.Count(entry => !entry.Done);
 }

@@ -211,7 +211,7 @@ public sealed partial class WaypointDatabase
             SELECT MIN(e.id), e.calendar_id, c.name, e.event_uid, e.title, e.guess, e.type
             FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL
             WHERE e.type_source = 'guess' AND COALESCE(e.confidence, 0) < {GuessRules.Packed.Threshold} AND e.hidden = 0 AND e.canceled = 0
-              AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} >= $today
+              AND {EventLastDayOfE} >= $today
             GROUP BY e.calendar_id, e.event_uid
             ORDER BY c.position, c.id, MIN({EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)}), e.title
             """;
