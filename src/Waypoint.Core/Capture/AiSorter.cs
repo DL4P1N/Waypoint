@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Waypoint.Core.Ai;
 using Waypoint.Core.Schedule;
 
@@ -7,9 +8,9 @@ namespace Waypoint.Core.Capture;
 
 /// <summary>
 /// Sorts captures and plans assignment nudges with whichever AI provider is chosen, through <see cref="AiGate"/>.
-/// When the gate is closed for a feature, it declines, which leaves the capture pending or the events for later.
+/// When AI is off for a capture, <see cref="CanSort"/> says so and it's read the plain way instead.
 /// </summary>
-public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
+public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
 {
     public const string SystemPrompt = """
         You sort quick notes that a student jots down into a personal assistant.
@@ -273,6 +274,35 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
         {"type":"object","additionalProperties":false,"required":["plans"],"properties":{"plans":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["ref","reminders"],"properties":{"ref":{"type":"string"},"reminders":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["at","message"],"properties":{"at":{"type":"string","description":"YYYY-MM-DDTHH:mm"},"message":{"type":"string"}}}}}}}}}
         """;
 
+    /// <summary>
+    /// Said after the rules while budget numbers aren't shared. The app works out what can be afforded itself, so that
+    /// can still be asked.
+    /// </summary>
+    private const string NoNumbersRule = """
+
+        Budget numbers aren't shared with you, so balances, accounts, safe to spend, and amounts are left out, and only
+        purchases typed in the last day are listed. Asked for a figure you weren't given, say in answer that it's on the
+        Budget page, or that AI can answer once Share budget numbers is ticked in Settings. Never guess or work out one.
+        afford_check and the other ops the app answers still work, because it has the figures.
+        """;
+
+    /// <summary>The rules while budget numbers aren't shared.</summary>
+    public static readonly string SystemPromptWithoutNumbers = SystemPrompt + NoNumbersRule;
+
+    /// <summary>
+    /// By the ticks alone, so a provider that can't be reached, or whose key is missing, still leaves the capture waiting
+    /// for it. Money by text has a tick of its own, so without it a purchase is read the plain way. While budget numbers
+    /// aren't shared, a question about them is answered here from the figures themselves instead.
+    /// </summary>
+    public bool CanSort(string text, AssistantContext context)
+    {
+        var settings = gate.Settings;
+        var money = settings.Allows(AiFeature.Money);
+        return settings.Allows(FeatureFor(text, context))
+            && (money || LocalCaptureExtras.ReadExpense(text, context.Now) is null)
+            && ((money && settings.ShareBudgetNumbers) || LocalCaptureExtras.ReadFigureQuestion(text) is null);
+    }
+
     public async Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default)
     {
         var feature = FeatureFor(text, context);
@@ -284,7 +314,9 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
         // Unticked, Money by text works as if AI were off: no budget names or money figures go, the reply can't hold
         // money, and any that comes anyway is dropped.
         var money = gate.For(AiFeature.Money) is not null;
-        var request = new AiRequest(feature, money ? SystemPrompt : SystemPromptWithoutMoney, BuildPrompt(text, writtenAt, context, money), money ? Schema : SchemaWithoutMoney, AiSize.Quick);
+        var numbers = money && gate.SharesBudgetNumbers;
+        var rules = numbers ? SystemPrompt : money ? SystemPromptWithoutNumbers : SystemPromptWithoutMoney;
+        var request = new AiRequest(feature, rules, BuildPrompt(text, writtenAt, context, money, numbers), money ? Schema : SchemaWithoutMoney, AiSize.Quick);
         var result = await AiJson.RunAsync(runner, request, SortedItemParser.ParseResult, cancellationToken);
         return money || result is null ? result : WithoutMoney(result);
     }
@@ -322,12 +354,16 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
         return smaller || breakDown || Activation.AsksToStart(text) ? AiFeature.Sessions : AiFeature.Ask;
     }
 
-    /// <param name="withMoney">False while Money by text isn't ticked, which leaves out budget names, figures and repayments.</param>
-    public static string BuildPrompt(string text, DateTime writtenAt, AssistantContext context, bool withMoney = true)
+    /// <param name="withMoney">False while Money by text isn't ticked, which leaves out everything about money.</param>
+    /// <param name="withNumbers">
+    /// False while budget numbers aren't shared, which leaves out all of it but the category names, and the names of
+    /// purchases typed in the last day, so "that was lunch, not groceries" still has something to mean.
+    /// </param>
+    public static string BuildPrompt(string text, DateTime writtenAt, AssistantContext context, bool withMoney = true, bool withNumbers = true)
     {
-        if (!withMoney)
+        if (!withMoney || !withNumbers)
         {
-            context = context with { SafeToSpendCents = null, Categories = null, Accounts = null, Balances = null, MoneyNotes = null, WaitingRepayments = null };
+            context = WithoutNumbers(context, withCategories: withMoney);
         }
 
         var prompt = new StringBuilder();
@@ -417,6 +453,56 @@ public sealed class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanner
         prompt.Append($"\n<note>\n{text}\n</note>");
         return prompt.ToString();
     }
+
+    /// <summary>
+    /// What the sorter is shown with every figure, account, purchase and repayment taken out, and every earlier exchange
+    /// about money. A whole exchange goes rather than its figures, so a merchant or an account can't be left behind in it.
+    /// </summary>
+    private static AssistantContext WithoutNumbers(AssistantContext context, bool withCategories)
+    {
+        var purchases = context.OpenItems.Concat(context.RecentlyFinished).Where(item => item.Kind == ItemKind.Expense).ToList();
+        var refs = purchases.Select(ItemRef.Format).ToHashSet();
+        var names = purchases.Select(item => item.Title)
+            .Concat(purchases.Select(item => item.Account).OfType<string>())
+            .Concat(context.Accounts ?? [])
+            .Concat((context.WaitingRepayments ?? []).Select(repayment => repayment.Payer))
+            .Concat(withCategories ? [] : context.Categories ?? [])
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToList();
+
+        return context with
+        {
+            SafeToSpendCents = null,
+            Categories = withCategories ? context.Categories : null,
+            Accounts = null,
+            Balances = null,
+            MoneyNotes = null,
+            WaitingRepayments = null,
+            OpenItems = context.OpenItems
+                .Where(item => item.Kind != ItemKind.Expense || (withCategories && JustTyped(item)))
+                .Select(item => item with { AmountCents = null, Account = null })
+                .ToList(),
+            RecentlyFinished = context.RecentlyFinished
+                .Where(item => item.Kind != ItemKind.Expense)
+                .Select(item => item with { AmountCents = null, Account = null })
+                .ToList(),
+            Conversation = context.Conversation?.Where(exchange => !IsAboutMoney(exchange)).ToList(),
+        };
+
+        // A purchase typed in stays open with no account. One from a bank or card is stored finished, and never goes.
+        bool JustTyped(StoredItem item) =>
+            item is { Done: false, Account: null, DueDate: { } day } && day >= DateOnly.FromDateTime(context.Now).AddDays(-1);
+
+        bool IsAboutMoney(Exchange exchange)
+        {
+            var said = $"{exchange.Note}\n{exchange.Reply}";
+            return MoneyWords().IsMatch(said) || exchange.Refs.Any(refs.Contains) || names.Any(name => said.Contains(name, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    /// <summary>An amount, or a word that's about money. Too wide on purpose: an exchange left out only costs a little context.</summary>
+    [GeneratedRegex(@"[$€£]|\b\d[\d,]*\.\d{2}\b|\b(?:budget\w*|balance\w*|spen[dt]\w*|afford\w*|pay|pays|paid|payments?|paychecks?|paydays?|income|earn\w*|savings?|cushion|repa(?:y|id)\w*|reimburs\w*|refund\w*|owe[ds]?|owing|purchase\w*|expense\w*|bought|cost\w*|price\w*|bills?|rent|subscription\w*|bucks|dollars?|cents|categor\w*|checking|credit|debit|bank\w*|venmo|net worth|money|cash)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex MoneyWords();
 
     public static string BuildNudgePrompt(IReadOnlyList<StoredItem> events, DateTime now, ClassSchedule? schedule)
     {

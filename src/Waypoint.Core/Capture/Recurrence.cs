@@ -58,7 +58,7 @@ public sealed record Recurrence(RecurrenceUnit Unit, int Interval = 1, int? DayO
         {
             Kind = ItemKind.Reminder,
             DueDate = date,
-            Recurs = recurs with { Interval = Math.Max(recurs.Interval, 1), DayOfMonth = recurs.Unit == RecurrenceUnit.Month ? date.Day : null },
+            Recurs = recurs with { Interval = Math.Max(recurs.Interval, 1), DayOfMonth = recurs.Unit == RecurrenceUnit.Month ? recurs.DayOfMonth ?? date.Day : null },
         };
     }
 

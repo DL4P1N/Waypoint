@@ -118,6 +118,28 @@ public sealed partial class DiscordPhoneTests
         Assert.Contains(_database.GetOpenItems(), item => item.Title == "Buy stamps");
     }
 
+    /// <summary>Waypoint's own sorter, with AI off as on a new install.</summary>
+    private static AiSorter AiOff => new(Waypoint.Core.Ai.AiGate.Closed);
+
+    [Fact]
+    public async Task With_ai_off_a_typed_message_and_a_voice_note_are_answered_and_never_said_to_be_waiting()
+    {
+        var worker = VoiceWorker(new FakeVoice(), AiOff);
+        worker.Captures.Sorted += outcome => worker.ReplyInDiscord(outcome, string.Join("\n", new[] { ItemGroups.OutcomeSummary(outcome), outcome.Answer }.OfType<string>()));
+
+        worker.OnDiscordMessage(new DiscordMessage("t1", "call the made up shop", SentFromPhone, []));
+        worker.OnDiscordMessage(VoiceMessage("v9"));
+        await Eventually(() => RepliesTo("t1").Count == 1 && RepliesTo("v9").Count == 1);
+        await Quiet(worker);
+
+        Assert.Empty(_database.GetPendingCaptures());
+        Assert.Contains("Added Call the made up shop to To do", Assert.Single(RepliesTo("t1")));
+        var spoken = Assert.Single(RepliesTo("v9"));
+        Assert.Contains("Added", spoken);
+        Assert.Contains("\"name\":\"Heard\"", spoken);
+        Assert.DoesNotContain(_discord.Of(HttpMethod.Post), post => post.Body.Contains("Sorting isn"));
+    }
+
     [Fact]
     public async Task Before_speech_to_text_is_set_up_a_voice_note_is_kept_said_once_and_read_once_it_is()
     {

@@ -63,7 +63,20 @@ Animations are short and calm, and follow Windows' Animation effects setting.
 
 Type whatever is on your mind into the Ask box on the right of the window, or choose **Ask Waypoint...** in the tray, and press Enter. Ask stays open on every page, and its example prompts can be clicked to fill the box.
 
-Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words; anything unsorted is retried at the next capture or app start. Without AI, Waypoint reads what it can on its own.
+Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words, and anything it couldn't sort is tried again at the next capture or app start. Without AI, Waypoint reads what you type on its own, straight away:
+
+| Type | Without AI |
+| --- | --- |
+| "dentist tomorrow at 3", "paper due friday", "water the plants every day at 9" | Adds one item with its date, time, or repeat |
+| "$12 lunch", "12.50 gas", "spent 12 on lunch" | Adds a purchase with no category |
+| "buy milk", "note: the wifi name" | Adds it to Shopping, or to Notes |
+| "done paper", "I finished the paper" | Checks the item off when exactly one open item's title has those words. History can undo it. |
+| "when is the recital?" | Shows up to five matches from **Find** |
+| "can I afford $65?", "what's my balance?" | Answers from your [budget](budget.md) |
+
+Anything else is added as a new item, so nothing typed is lost. A date that can't be, such as 13/45, or a repeat on several days is kept as typed, and the reply says how to write it. Messages an earlier version left waiting are read when Waypoint starts, as of the day they were written, with one reply for all of them.
+
+Most of these need AI:
 
 | Want to | Type |
 | --- | --- |
@@ -124,6 +137,8 @@ Drag a file onto Ask: PDFs, Word, Excel, PowerPoint, text files, and pictures wi
 - A **card or bank CSV** goes through the [import](budget.md#importing).
 - A **pay calendar** shows the dates it found; **Use these** makes the forecast use them.
 - **Anything else** is kept as a searchable note.
+
+Without AI, a syllabus is kept as a note with its text too. Bank files and pay calendars work the same either way.
 
 Files are only read, never run. Account numbers and Social Security numbers are taken out first. A file can add things but can't change or finish what's already there.
 
