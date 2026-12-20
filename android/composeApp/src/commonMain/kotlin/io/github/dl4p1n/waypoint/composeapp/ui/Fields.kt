@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 
@@ -59,6 +60,7 @@ fun Field(
   capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
   enabled: Boolean = true,
   autoCorrect: Boolean = true,
+  minHeight: Dp = 44.dp,
   onAction: () -> Unit = {},
 ) {
   val colors = WaypointTheme.colors
@@ -80,7 +82,7 @@ fun Field(
           if (description != null) contentDescription = description
           if (problem != null) error(problem)
         },
-      decorationBox = { inner -> FieldFrame(focused, problem != null, hint.takeIf { value.isEmpty() }, prefix, inner) },
+      decorationBox = { inner -> FieldFrame(focused, problem != null, hint.takeIf { value.isEmpty() }, prefix, minHeight, inner) },
     )
     Appearing(problem) { shown ->
       Words(shown, WaypointTheme.type.bodyMedium, Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.secondaryText)
@@ -165,7 +167,7 @@ object MoneyText {
 }
 
 @Composable
-private fun FieldFrame(focused: Boolean, problem: Boolean, hint: String?, prefix: String?, inner: @Composable () -> Unit) {
+private fun FieldFrame(focused: Boolean, problem: Boolean, hint: String?, prefix: String?, minHeight: Dp, inner: @Composable () -> Unit) {
   val colors = WaypointTheme.colors
   val edge =
     calmColor(
@@ -177,7 +179,7 @@ private fun FieldFrame(focused: Boolean, problem: Boolean, hint: String?, prefix
     )
   val frame = Modifier.border(if (focused) 2.dp else 1.dp, edge)
   Row(
-    Modifier.fillMaxWidth().heightIn(min = 44.dp).background(colors.surface).then(frame).padding(horizontal = 12.dp, vertical = 10.dp),
+    Modifier.fillMaxWidth().heightIn(min = minHeight).background(colors.surface).then(frame).padding(horizontal = 12.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (prefix != null) Words(prefix, WaypointTheme.type.bodyLarge, Modifier.padding(end = 4.dp), color = colors.secondaryText)

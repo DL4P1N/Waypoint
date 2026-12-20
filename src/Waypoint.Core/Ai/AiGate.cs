@@ -27,6 +27,12 @@ public sealed class AiGate(IPreferences preferences, IAiRunnerFactory runners, F
 
     public bool IsOn(AiFeature feature) => For(feature) is not null;
 
+    /// <summary>
+    /// Whether AI is on and the feature ticked, whatever state the provider is in. Notes, practice questions and Break
+    /// down go by this to pick their way without AI, so a missing key says what's wrong and can be tried again.
+    /// </summary>
+    public bool Allows(AiFeature feature) => Settings.Allows(feature);
+
     /// <summary>Whether balances, accounts, safe to spend and recent spending may go to AI. Off unless ticked.</summary>
     public bool SharesBudgetNumbers => Settings is { Enabled: true, ShareBudgetNumbers: true };
 

@@ -1,6 +1,6 @@
 # Waypoint on your phone
 
-There's an Android app and an iPhone app. Both have every page, keep everything on the phone in a local SQLite database with no account and no AI, and sync straight with the PC over your Wi-Fi.
+There's an Android app and an iPhone app. Both have every page, keep everything on the phone in a local SQLite database with no Waypoint account and no AI, and sync straight with the PC over your Wi-Fi.
 
 - [Installing on Android](#installing-on-android)
 - [Installing on iPhone](#installing-on-iphone)
@@ -10,6 +10,7 @@ There's an Android app and an iPhone app. Both have every page, keep everything 
 - [Widgets and shortcuts](#widgets-and-shortcuts)
 - [Sync with the PC](#sync-with-the-pc)
 - [Backups](#backups)
+  - [Google and Apple backups](#google-and-apple-backups)
 - [iPhone limits](#iphone-limits)
 
 ## Installing on Android
@@ -21,6 +22,8 @@ JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew installDebug
 ```
 
 Or run `assembleDebug` and copy `app/build/outputs/apk/debug/app-debug.apk` to the phone. Android 8.0 or newer is needed. More in [development.md](development.md#android).
+
+The debug build is the quick way to try the app. To use it every day, make a [signed release build](development.md#a-signed-release-build) with a key of your own: it has none of the debug build's test parts, and any of your computers with the key can update it.
 
 ## Installing on iPhone
 
@@ -62,43 +65,45 @@ The bottom bar has icons for **Home**, **To do**, **Week**, **Budget**, and **Mo
 
 **Look**: five backgrounds (Black, Graphite, Midnight, Light, and Sepia) and five accents, under Settings, Look. The pick syncs with the PC and the other phone.
 
-Both apps work with TalkBack or VoiceOver and larger text. The iPhone also follows Reduce Motion.
+Both apps work with TalkBack or VoiceOver and larger text. Both also follow the system's reduced-motion setting.
 
 ## The pages
 
 The pages work like the PC's, with the same words.
 
-- **To do** groups items by day: Overdue, Today, Tomorrow, the weekdays, later dates, and No date. The box beside a row checks it off, done items stay crossed out until **Hide done**, and every change has Undo. Checking off something that repeats moves it to its next date. A wait stays off the list until its follow-up day.
+- **To do** groups items by day: Overdue, Today, Tomorrow, the weekdays, later dates, and No date. The box beside a row checks it off, done items stay crossed out until **Hide done**, and every change has Undo. Checking off something that repeats moves it to its next date. A wait stays off the list until its follow-up day. **+** adds an item with every choice on one form: type, date, time (and end, for an event), repeat and how often, Remind me, and Keep reminding me until done. **Edit** in a row's ⋯ opens the same form for an item you have, with its steps.
+- **Medicine**: **Mark as a dose** in a repeating row's ⋯ makes it a dose, and checking its box is **Took it**, kept once for its day. Just after midnight, with tonight's dose still ahead, Took it counts for last night's, and pressing it again changes nothing. It has no Undo on the bar; unchecking it in History takes it back. A missed day goes to History as Past. Ask "did I take my meds?" in the box at the bottom for what was marked. The PC's rules are in [pc.md](pc.md#medicine-reminders).
 - **Quick capture** at the bottom reads the day, time, kind, and repeat on the phone: "call mom at 4", "Dentist Friday at 3pm", "11/14", "every monday", "daily at 8", "1st of each month", "in 20 minutes", "keep reminding me".
-- **Week** shows the week as time blocks, with the same filters as To do. Swipe to change week. Tap a block to mark it done, or, on a calendar event, set **What is this?**, **Hide this series**, or **Remind me before**, which sync to every device.
+- **Week** shows the week as time blocks, with the same filters as To do. Swipe to change week. Tap a block to mark it done or edit it, or, on a calendar event, set **What is this?**, **Hide this series**, or **Remind me before**, which sync to every device.
 - **Budget** has the PC's sections (Overview, Balances, Purchases, Until payday, Spending review, Monthly summary, and Waiting purchases), the **+** forms, "Can I afford this?", the [payment app questions](budget.md#payment-app-money), and **Import card or bank CSV...** for a file on the phone. The phones never talk to a bank: bank rows come from the PC through sync.
 - **Waiting on** lists every wait, follow-ups first, with Copy follow-up draft, Still waiting, and Not waiting anymore.
 - **Lists** has Shopping first, then your lists in their order. Check off, edit, drag to reorder, and **Start over**.
 - **Notes** has folders (nested), search, and an editor with the same Markdown formatting as the PC. Notes save as you type.
 - **History**, with its views and search; unchecking a row puts the item back.
-- **Find** searches To do, lists, notes, History, and purchases at once.
+- **Find** searches To do, lists, notes, History, and purchases at once. A To do item opens in Edit.
 - **Bedtime** shows tonight's bed time and wind-down list, with Not now and Skip tonight, and holds the bedtime settings. It only ever sends notifications; nothing is locked.
 - **Settings** has Look, Work hours, Bedtime, Morning and Sunday summaries, Sync, Backup, and About. Android adds the regular schedule and calendar links (each with its Time to leave) and Feedback. The iPhone gets its calendars and classes from the PC through sync, and has a Time to leave section for them.
 
 ## Reminders and notifications
 
-- **Android**: reminders are real notifications with **Done** and **Not now** (and **Took it** for a dose). They're set with exact alarms when allowed, come back after a restart or a time zone change, and a missed one still goes out.
+- **Android**: reminders are real notifications with **Done** and **Not now**. They're set with exact alarms when allowed, come back after a restart or a time zone change, and a missed one still goes out.
+- **Doses**, on both: **Took it**, **Not now** (back once, ten minutes later), and **Skip**, which lets that day go.
 - **Not now**, on both: a plain reminder comes back once, ten minutes later, with no Not now the second time. One set to keep reminding comes back at its own rhythm.
-- **iPhone**: reminders, calendar events, bedtime, and the morning and Sunday summaries are local notifications with the same buttons, which work without opening the app. To do asks once whether to allow them. iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens or in background refresh.
+- **iPhone**: reminders, calendar events, bedtime, and the morning and Sunday summaries are local notifications with the same buttons, which work without opening the app. To do asks once whether to allow them. iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens or in background refresh. A dose's next seven days are set ahead, so a missed day, or a few days without opening Waypoint, doesn't stop the next one.
 - **Time to leave**, on both: for a class, exam, or appointment with minutes to get there, a heads-up 15 minutes before it's time to leave, then "Time to leave". Work shifts never get one.
 
 When a phone is paired and you're at the PC, a reminder that comes due shows on the PC and the phone stays quiet.
 
 ## Widgets and shortcuts
 
-- **Up next widget**, on both: the next few open items with their day and time, marked like To do. Tapping it opens Waypoint. On the iPhone it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
+- **Up next widget**, on both: the next few open items with their day and time, marked like To do. On Android, its boxes check items off. On the iPhone, tapping it opens Waypoint. On the iPhone it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
 - **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box.
 
 ## Sync with the PC
 
 On the PC, open **Pair a phone** (Settings, Sync). On the phone, open **Settings, Sync with your PC**, then scan the QR code or type the code shown. The phone then finds the PC on your Wi-Fi and trusts only that PC's certificate.
 
-- The phone and PC talk only to each other, encrypted. Nothing goes to an account or anyone else's server.
+- The phone and PC talk only to each other, encrypted. Sync never goes through an account or anyone else's server. The phone's own backup is separate: see [Google and Apple backups](#google-and-apple-backups).
 - The PC needs Waypoint open and reachable: the same Wi-Fi, or a private network you set up yourself.
 - The phone syncs when the app opens or comes back, a few seconds after a change, and in the background (on the iPhone, when iOS allows).
 - **Stop syncing** asks first and keeps everything on both devices. On the PC, **Start over** under Sync makes every phone pair again, without deleting anything.
@@ -117,10 +122,28 @@ How sync works is in [design/sync-design.md](design/sync-design.md).
 
 Both phones write the same file, so a backup moves between Android and iPhone. A PC backup can't be restored on a phone yet. The file format is in [android/docs/backup-format.md](../android/docs/backup-format.md).
 
+### Google and Apple backups
+
+Waypoint doesn't send your data to an account, but the phone's own backup can include it, so a lost phone doesn't mean lost lists.
+
+**Android.** If Google's backup is on, Android copies Waypoint's data to your Google account by itself, up to 25 MB.
+
+- **What goes**: the database (To do, lists, notes, Budget, bedtime, and calendar events), the app's settings, and the daily copies kept on the phone.
+- **What never goes**: calendar links, the PC's bank profiles, and the keys that pair the phone with the PC. A restored phone asks for the links again and has to be paired again.
+- **Only encrypted with your screen lock**: without a PIN, pattern, or password on the phone, nothing is sent. Android 8 can't promise that, so nothing is sent there either.
+- **To turn it off**: in the phone's Settings, search for **Backup** (usually under **System** or **Google**) and turn off backup to Google. This is for the whole phone. Your Google account's backups can be deleted in Google Drive, under **Storage, Backups**.
+
+Copying straight from an old phone to a new one while setting it up takes the same things, with or without Google's backup.
+
+**iPhone.** An iCloud or computer backup of the iPhone includes the same data as on Android, again without the pairing keys and bank profiles.
+
+- **iCloud**: Apple encrypts the backup, but holds a key to it unless you turn on **Advanced Data Protection**. To leave Waypoint out, open iPhone **Settings, your name, iCloud, Storage, Backups**, pick this iPhone, and turn Waypoint off. To stop all of it, turn off **iCloud Backup**.
+- **A computer** (iTunes, Finder, or Apple Devices): the backup stays on that computer. Tick **Encrypt local backup** to protect it with a password.
+
 ## iPhone limits
 
 - **7-day signing.** Apps signed with a free Apple ID stop opening after 7 days. SideStore refreshes them before then; open it now and then with LocalDevVPN on and tap **Refresh All**. If the app does expire, refresh it; your data stays.
 - **3 apps per free Apple ID**, SideStore included. The widget is a second App ID, and a free Apple ID can register 10 App IDs a week.
 - **No push notifications or iCloud**, which need a paid developer account. Notifications are set ahead on the phone instead.
-- **Background timing is iOS's.** A change made on the PC may wait until the app is next opened. With Background App Refresh off (or Low Power Mode), notifications are only refilled when the app opens. A repeating item moves to its next date when it's checked off, not when its reminder goes off.
-- **Not on the iPhone yet**: Took it for doses, This didn't help, Save my spot, editing a regular schedule entry, and the Lists and Saved spots rows on Notes.
+- **Background timing is iOS's.** A change made on the PC may wait until the app is next opened. With Background App Refresh off (or Low Power Mode), notifications are only refilled when the app opens. A repeating item moves to its next date when it's checked off, not when its reminder goes off. A dose moves on when its day is over.
+- **Not on the iPhone yet**: This didn't help, Save my spot, editing a regular schedule entry, and the Lists and Saved spots rows on Notes.

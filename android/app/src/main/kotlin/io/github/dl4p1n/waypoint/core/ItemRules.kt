@@ -1,6 +1,8 @@
 package io.github.dl4p1n.waypoint.core
 
 import io.github.dl4p1n.waypoint.core.plan.RepeatRules
+import io.github.dl4p1n.waypoint.data.extras.isDose
+import io.github.dl4p1n.waypoint.doses.Doses
 import java.time.LocalDateTime
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toKotlinLocalDate
@@ -32,11 +34,10 @@ sealed interface AfterFired {
 object ItemRules {
   /**
    * Closes an item, or sends a repeating one on to its next date. Its next date counts from the usual date when it
-   * was moved, and finishing yesterday's late doesn't use up today's if today's time hasn't come yet. [keepToday]
-   * moves an earlier day's on to today's, if today has one, even once today's time has passed (a dose whose day ended).
+   * was moved, and finishing yesterday's late doesn't use up today's if today's time hasn't come yet.
    * The next date comes from the shared RepeatRules, which the iPhone runs too.
    */
-  fun finish(item: Item, now: LocalDateTime, keepToday: Boolean = false): FinishOutcome {
+  fun finish(item: Item, now: LocalDateTime): FinishOutcome {
     val recurs = item.recurrence ?: return FinishOutcome.Closed(now)
     val next =
       RepeatRules.nextDate(
@@ -45,7 +46,6 @@ object ItemRules {
           item.usualDate?.toKotlinLocalDate(),
           item.dueTime?.toKotlinLocalTime(),
           now.toKotlinLocalDateTime(),
-          keepToday,
         )
         .toJavaLocalDate()
     val reminders = ReminderPlan.build(item.kind, next, item.dueTime, item.remindBeforeMinutes, null, now)

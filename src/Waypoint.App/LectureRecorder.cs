@@ -75,7 +75,7 @@ public sealed class LectureRecorder : IDisposable
         }
 
         _window.ShowNotes();
-        var ask = new RecordWindow(_window, _core.ClassTitleFor(DateTime.Now), LastInput, _database.GetPreference(KeepAudioPreference) == "yes");
+        var ask = new RecordWindow(_window, _core.ClassTitleFor(DateTime.Now), LastInput, _database.GetPreference(KeepAudioPreference) == "yes", _window.NotesPage.NotesUseAi);
         if (ask.ShowDialog() == true)
         {
             _database.SetPreference(InputPreference, ask.Input.ToString());
@@ -237,7 +237,7 @@ public sealed class LectureRecorder : IDisposable
         if (!_queue.IsReady && !_queue.AgreedToDownload)
         {
             _window.ShowNotes();
-            var ask = new AudioImportWindow(_window, [recording.Title], _queue.DownloadBytes);
+            var ask = new AudioImportWindow(_window, [recording.Title], _queue.DownloadBytes, _window.NotesPage.NotesUseAi);
             ask.KeepAudio.IsChecked = keep;
             if (ask.ShowDialog() != true)
             {

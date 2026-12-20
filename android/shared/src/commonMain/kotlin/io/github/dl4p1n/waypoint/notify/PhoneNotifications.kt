@@ -7,19 +7,28 @@ import io.github.dl4p1n.waypoint.calendar.LeaveMoment
 import io.github.dl4p1n.waypoint.calendar.LeaveStage
 import io.github.dl4p1n.waypoint.calendar.TimeToLeave
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.plan.ReminderPlan
 import io.github.dl4p1n.waypoint.core.time.isAfter
+import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.core.time.plusMinutes
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.ReminderEntity
 import io.github.dl4p1n.waypoint.data.StoredForms
+import io.github.dl4p1n.waypoint.data.dueAt
+import io.github.dl4p1n.waypoint.data.dueOn
+import io.github.dl4p1n.waypoint.data.itemKind
+import io.github.dl4p1n.waypoint.data.usualOn
+import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.evening.BedtimeSettings
 import io.github.dl4p1n.waypoint.evening.BedtimeTask
 import io.github.dl4p1n.waypoint.evening.NotificationKind
 import io.github.dl4p1n.waypoint.evening.PlannedNotification
 import io.github.dl4p1n.waypoint.todo.TodoWords
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -80,7 +89,7 @@ data class PhoneCategory(val id: String, val actions: List<PhoneAction>)
 
 /**
  * The buttons, with the Android app's words: Done and Not now on a reminder (Got it on one that can't be finished),
- * and on a bedtime stage "Done: <step>" for a wind-down step, Not now on the bedtime stage itself, and Skip tonight on
+ * Took it, Not now and Skip on a dose, and on a bedtime stage "Done: <step>" for a wind-down step, Not now on the bedtime stage itself, and Skip tonight on
  * every one. Save my spot is Android's only, as the iPhone has no sessions yet.
  */
 object PhoneActions {
@@ -95,6 +104,9 @@ object PhoneActions {
   const val TODO_DONE = "todo.done"
   const val TODO_NOT_NOW = "todo.notnow"
   const val TODO_GOT_IT = "todo.gotit"
+  const val DOSE_TOOK = "dose.took"
+  const val DOSE_NOT_NOW = "dose.notnow"
+  const val DOSE_SKIP = "dose.skip"
   const val BEDTIME_DONE = "bedtime.done"
   const val BEDTIME_NOT_NOW = "bedtime.notnow"
   const val BEDTIME_SKIP = "bedtime.skip"
@@ -109,6 +121,12 @@ object PhoneActions {
   /** The one Not now brought back, so it comes back only once: Done alone, or Got it alone. */
   const val TODO_ONCE = "todo-once"
   const val TODO_PLAIN_ONCE = "todo-plain-once"
+
+  /** A dose: Took it, Not now and Skip. */
+  const val DOSE = "dose"
+
+  /** The dose's card Not now brought back, which comes back only once: Took it and Skip. */
+  const val DOSE_ONCE = "dose-once"
 
   /** A calendar event's reminder for an exam, an appointment or one the user asked for: Got it. */
   const val CALENDAR = "calendar"
@@ -125,6 +143,9 @@ object PhoneActions {
   /** The extras' keys. */
   const val ITEM = "item"
   const val REMINDER = "reminder"
+  /** The day a dose's card is for, and whether it's the one Not now brought back. */
+  const val DAY = "day"
+  const val FOLLOW_UP = "followup"
   const val MORNING = "morning"
   const val STEP = "step"
   const val PAGE = "page"
@@ -132,11 +153,15 @@ object PhoneActions {
   /** Every category, with the wind-down steps named as [settings] name them. */
   fun categories(settings: BedtimeSettings): List<PhoneCategory> {
     val skip = PhoneAction(BEDTIME_SKIP, SKIP_TONIGHT)
+    val took = PhoneAction(DOSE_TOOK, Doses.TOOK_IT)
+    val skipDose = PhoneAction(DOSE_SKIP, Doses.SKIP)
     return listOf(
       PhoneCategory(TODO_FINISHES, listOf(PhoneAction(TODO_DONE, DONE), PhoneAction(TODO_NOT_NOW, NOT_NOW))),
       PhoneCategory(TODO_PLAIN, listOf(PhoneAction(TODO_GOT_IT, GOT_IT), PhoneAction(TODO_NOT_NOW, NOT_NOW))),
       PhoneCategory(TODO_ONCE, listOf(PhoneAction(TODO_DONE, DONE))),
       PhoneCategory(TODO_PLAIN_ONCE, listOf(PhoneAction(TODO_GOT_IT, GOT_IT))),
+      PhoneCategory(DOSE, listOf(took, PhoneAction(DOSE_NOT_NOW, NOT_NOW), skipDose)),
+      PhoneCategory(DOSE_ONCE, listOf(took, skipDose)),
       PhoneCategory(CALENDAR, listOf(PhoneAction(CALENDAR_GOT_IT, GOT_IT))),
       PhoneCategory(BEDTIME, listOf(skip)),
       PhoneCategory(BEDTIME_BED, listOf(PhoneAction(BEDTIME_NOT_NOW, NOT_NOW), skip)),
@@ -207,16 +232,16 @@ object TodoNotifications {
 
   /**
    * The notifications for [reminders] (open items' rows, from ReminderDao.open) strictly after [now], soonest first.
-   * [items] holds their items by id; a row whose item isn't there is left out. A dose gets no buttons, since Took it is
-   * Android's only.
+   * [items] holds their items by id; a row whose item isn't there is left out, and so is a dose's, which
+   * [DoseNotifications] plans.
    */
   fun plan(reminders: List<ReminderEntity>, items: Map<Long, ItemEntity>, now: LocalDateTime): List<PhoneNotification> {
     val out = ArrayList<PhoneNotification>()
     val seen = HashSet<Pair<Long, LocalDateTime>>()
     for (row in reminders) {
-      val item = items[row.itemId]?.takeIf { !it.done && !it.canceled } ?: continue
+      val item = items[row.itemId]?.takeIf { !it.done && !it.canceled && !Doses.isDose(it) } ?: continue
       val at = runCatching { StoredForms.readMoment(row.remindAt) }.getOrNull() ?: continue
-      val repeat = ReminderPlan.repeatMinutes(item.repeatMinutes)?.takeIf { !row.cameBack && !item.dose }
+      val repeat = ReminderPlan.repeatMinutes(item.repeatMinutes)?.takeIf { !row.cameBack }
       for (time in times(at, repeat, now)) {
         if (!seen.add(item.id to time)) continue
         // Numbered by rhythm steps from the row's time, not from now, so a return keeps its number (and id) on every refill.
@@ -249,16 +274,14 @@ object TodoNotifications {
     val notNow = ReminderPlan.offersNotNow(item.repeatMinutes, row.followUp)
     val category =
       when {
-        item.dose -> null
         finishes(item) -> if (notNow) PhoneActions.TODO_FINISHES else PhoneActions.TODO_ONCE
         else -> if (notNow) PhoneActions.TODO_PLAIN else PhoneActions.TODO_PLAIN_ONCE
       }
-    val message = row.message?.trim()?.takeIf { it.isNotEmpty() && it != item.title }
     return PhoneNotification(
       id = id(row.id, repeat),
       at = at,
       title = item.title,
-      body = message ?: whenLine(item).orEmpty(),
+      body = body(item, row.message),
       kind = PhoneKind.Todo,
       subtitle = kind(item)?.name ?: item.kind,
       category = category,
@@ -266,12 +289,100 @@ object TodoNotifications {
     )
   }
 
+  /** The line under the title: the reminder's own message, or when the item is due. */
+  fun body(item: ItemEntity, message: String?): String =
+    message?.trim()?.takeIf { it.isNotEmpty() && it != item.title } ?: whenLine(item).orEmpty()
+
   /** When the item is due, as a reminder says it: "Due Fri, Dec 18 at 3:00 PM", or null with no date. */
   fun whenLine(item: ItemEntity): String? {
     val date = runCatching { StoredForms.readDate(item.dueDate) }.getOrNull() ?: return null
     val time = runCatching { StoredForms.readTime(item.dueTime) }.getOrNull()
     return "Due ${TodoWords.day(date)}" + (time?.let { " at ${TodoWords.time(it)}" } ?: "")
   }
+}
+
+/** One dose's card, as its notification's id names it: the dose, the day it's for, and when it goes off. */
+data class DoseCard(val itemId: Long, val day: LocalDate, val at: LocalDateTime)
+
+/**
+ * Doses as notifications set ahead, with Android's Took it, Not now and Skip. On Android an untaken dose moves on to
+ * its next day when an alarm wakes the app at midnight. Nothing wakes the iPhone app then, so besides the current
+ * day's reminders, each dose's next [DAYS_AHEAD] days are set too: a missed day, or a phone left alone for a few days,
+ * never stops the next one. When the dose is taken or moved, the list is set again from its new day.
+ *
+ * Each id is the dose, the day and the time ([id]), so it's the same on every refill whatever row it came from, and a
+ * button's answer is for the day its card was for ([PhoneActions.DAY]).
+ */
+object DoseNotifications {
+  const val DAYS_AHEAD = 7L
+
+  private const val PREFIX = "dose:"
+
+  fun id(card: DoseCard) = "$PREFIX${card.itemId}@${card.day}/${StoredForms.storeMoment(card.at)}"
+
+  /** The card an id names, or null for another kind of notification. */
+  fun cardOf(id: String): DoseCard? {
+    if (!id.startsWith(PREFIX)) return null
+    val item = id.removePrefix(PREFIX).substringBefore('@').toLongOrNull() ?: return null
+    return runCatching { DoseCard(item, LocalDate.parse(id.substringAfter('@').substringBefore('/')), StoredForms.readMoment(id.substringAfter('/'))!!) }.getOrNull()
+  }
+
+  /**
+   * The notifications for [doses] (open ones, from DoseStore.open) strictly after [now], soonest first: those of their
+   * [reminders], then the days after, as if each went by untaken.
+   */
+  fun plan(doses: List<ItemEntity>, reminders: List<ReminderEntity>, now: LocalDateTime): List<PhoneNotification> {
+    val rows = reminders.groupBy { it.itemId }
+    val out = ArrayList<PhoneNotification>()
+    for (dose in doses) {
+      val due = dose.dueOn ?: continue
+      for (row in rows[dose.id].orEmpty()) {
+        val at = runCatching { StoredForms.readMoment(row.remindAt) }.getOrNull() ?: continue
+        out += notification(dose, StoredForms.readDate(row.dueOn) ?: due, at, row.message, row.followUp)
+      }
+      val recurrence = Recurrence.parse(dose.recurrence) ?: continue
+      val until = maxOf(due, now.date).plusDays(DAYS_AHEAD)
+      var last = due
+      var next = recurrence.next(dose.usualOn ?: due, last)
+      while (next <= until) {
+        // What it would get by moving on at the midnight after the day before went by.
+        val midnight = LocalDateTime(last.plusDays(1), LocalTime(0, 0))
+        ReminderPlan.build(dose.itemKind ?: ItemKind.Task, next, dose.dueAt, dose.remindBefore, null, midnight).forEach {
+          out += notification(dose, next, it.at, it.message, followUp = false)
+        }
+        last = next
+        next = recurrence.next(next, next)
+      }
+    }
+    return out.filter { it.at.isAfter(now) }.distinctBy { it.id }.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
+  }
+
+  /** The [delivered] cards that a later card of the same dose replaces, as Android's one card per item does. */
+  fun superseded(delivered: Collection<String>): List<String> {
+    val cards = delivered.distinct().mapNotNull { id -> cardOf(id)?.let { id to it } }
+    val newest = cards.groupBy { it.second.itemId }.mapValues { (_, all) -> all.maxOf { it.second.at } }
+    return cards.filter { (_, card) -> card.at < newest.getValue(card.itemId) }.map { it.first }
+  }
+
+  private fun notification(dose: ItemEntity, day: LocalDate, at: LocalDateTime, message: String?, followUp: Boolean) =
+    PhoneNotification(
+      id = id(DoseCard(dose.id, day, at)),
+      at = at,
+      title = dose.title,
+      body = TodoNotifications.body(dose.copy(dueDate = day.toString()), message),
+      kind = PhoneKind.Todo,
+      subtitle = TodoNotifications.kind(dose)?.name ?: dose.kind,
+      category = if (followUp) PhoneActions.DOSE_ONCE else PhoneActions.DOSE,
+      extras =
+        buildMap {
+          put(PhoneActions.ITEM, dose.id.toString())
+          put(PhoneActions.DAY, day.toString())
+          if (followUp) put(PhoneActions.FOLLOW_UP, "true")
+          put(PhoneActions.PAGE, TodoNotifications.PAGE)
+        },
+      // Grouped with To do's other reminders.
+      thread = "todo",
+    )
 }
 
 /**

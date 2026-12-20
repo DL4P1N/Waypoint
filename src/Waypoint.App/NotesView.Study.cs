@@ -240,7 +240,8 @@ public partial class NotesView
                 return;
             }
 
-            if (found is { EditedSince: true } generation)
+            // Without AI, questions AI wrote are kept, so there's nothing to ask about.
+            if (found is { EditedSince: true } generation && (study.StudyUsesAi || generation.Plain || !generation.WasGenerated))
             {
                 var ask = new NoteConfirmWindow(
                     Window.GetWindow(this),
@@ -259,7 +260,9 @@ public partial class NotesView
                 replaceEdits = true;
             }
 
-            Bar.Show($"Writing practice questions for {exam.Title} with Claude. This can take a minute, and you can keep using Waypoint.");
+            Bar.Show(study.StudyUsesAi
+                ? $"Writing practice questions for {exam.Title} with Claude. This can take a minute, and you can keep using Waypoint."
+                : $"Making practice questions for {exam.Title} from your notes.");
             ShowStatus();
             var allowed = replaceEdits;
             outcome = await Task.Run(() => NoteJobText.GuardStudy(() => study.MakeStudyAsync(exam, folderId, allowed, DateTime.Now, CancellationToken.None)));
@@ -364,20 +367,25 @@ public partial class NotesView
         StopButton.Visibility = Visibility.Collapsed;
         if (_studying.Contains(StudyKey(folderId, exam.Title)))
         {
-            StatusText.Text = "Writing new practice questions with Claude. This can take a minute.";
+            StatusText.Text = _notes.StudyUsesAi ? "Writing new practice questions with Claude. This can take a minute." : "Making practice questions from your notes.";
             StatusButton.Visibility = Visibility.Collapsed;
         }
         else
         {
-            var text = $"Practice questions written by Claude from the notes in this folder on {at.ToString("MMM d 'at' h:mm tt", CultureInfo.CurrentCulture)}. Check the answers against your notes.";
+            var when = at.ToString("MMM d 'at' h:mm tt", CultureInfo.CurrentCulture);
+            var text = generation.Plain
+                ? $"Practice questions made from the headings in this folder's notes on {when}."
+                : $"Practice questions written by Claude from the notes in this folder on {when}. Check the answers against your notes.";
             if (generation.EditedSince)
             {
                 text += " You've changed it since.";
             }
 
             StatusText.Text = text;
-            StatusButton.Content = "Make new questions";
-            StatusButton.Visibility = Visibility.Visible;
+            StatusButton.Content = _notes.StudyUsesAi ? "Make new questions" : "Make them again";
+
+            // Questions AI wrote are kept while it's off, so there's nothing for the button to do.
+            StatusButton.Visibility = _notes.StudyUsesAi || generation.Plain ? Visibility.Visible : Visibility.Collapsed;
         }
 
         StatusPanel.Visibility = Visibility.Visible;

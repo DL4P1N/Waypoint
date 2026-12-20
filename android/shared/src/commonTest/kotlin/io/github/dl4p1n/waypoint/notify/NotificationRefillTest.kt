@@ -6,6 +6,7 @@ import io.github.dl4p1n.waypoint.data.ReminderEntity
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.databaseTestPlace
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
+import io.github.dl4p1n.waypoint.doses.DoseStore
 import io.github.dl4p1n.waypoint.evening.BedtimeRoutine
 import io.github.dl4p1n.waypoint.evening.BedtimeTask
 import io.github.dl4p1n.waypoint.evening.EveningLocal
@@ -258,6 +259,94 @@ class NotificationRefillTest {
     assertEquals("Done: Made-up chores", refill.answer(PhoneActions.TODO_DONE, back, mapOf(PhoneActions.ITEM to "$chores")))
     assertTrue(center.delivered.none { it.startsWith("todo:$row") })
     assertTrue(center.pending.keys.none { it.startsWith("todo:$row") })
+  }
+
+  /** A made-up 8 PM pill, every day, with its reminder for today. */
+  private suspend fun pill(db: WaypointDatabase): Long =
+    TodoStore(db) { now }.add(ItemEntity(kind = "Reminder", title = "Made-up pill", dueDate = "2026-12-07", dueTime = "20:00", recurrence = "Day/1/", dose = true)).id
+
+  /** The id of the pill's card for a December [day], going off that day at [time]. */
+  private fun card(id: Long, day: String, time: String = "20:00") = "dose:$id@2026-12-$day/2026-12-${day}T$time:00"
+
+  private fun doseCards(center: FakeCenter) = center.delivered.filter { it.startsWith("dose:") }
+
+  @Test
+  fun took_it_on_a_doses_card_keeps_the_time_and_moves_it_on() = withRefill { db, center, refill, _ ->
+    val pill = pill(db)
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    val extras = center.pending.getValue(card(pill, "07")).extras
+
+    now = LocalDateTime(2026, 12, 7, 20, 5)
+    center.tick()
+    assertEquals("Made-up pill: marked taken at 8:05 PM.", refill.answer(PhoneActions.DOSE_TOOK, card(pill, "07"), extras))
+    assertEquals("2026-12-08", db.items().find(pill)!!.dueDate)
+    assertEquals(listOf("2026-12-07"), db.doses().forItem(pill).map { it.dueOn })
+    assertEquals(listOf("Done"), db.history().forItem(pill).map { it.action })
+    assertTrue(doseCards(center).isEmpty())
+    assertEquals(card(pill, "08"), center.pending().first { it.startsWith("dose:") })
+  }
+
+  @Test
+  fun not_now_brings_a_dose_back_once_and_skip_lets_the_day_go() = withRefill { db, center, refill, _ ->
+    val pill = pill(db)
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    now = LocalDateTime(2026, 12, 7, 20, 5)
+    center.tick()
+    assertEquals("Back once in 10 minutes: Made-up pill", refill.answer(PhoneActions.DOSE_NOT_NOW, card(pill, "07"), emptyMap()))
+    val back = center.pending.getValue(card(pill, "07", "20:15"))
+    assertEquals(PhoneActions.DOSE_ONCE, back.category)
+    // Only the one coming back is left for today.
+    assertEquals(listOf("2026-12-07T20:15:00"), db.reminders().forItem(pill).map { it.remindAt })
+
+    now = LocalDateTime(2026, 12, 7, 20, 16)
+    center.tick()
+    assertEquals("Skipped: Made-up pill", refill.answer(PhoneActions.DOSE_SKIP, back.id, back.extras))
+    assertEquals("2026-12-08", db.items().find(pill)!!.dueDate)
+    assertEquals(listOf("Past"), db.history().forItem(pill).map { it.action })
+    assertTrue(db.doses().forItem(pill).isEmpty() && doseCards(center).isEmpty())
+  }
+
+  @Test
+  fun a_doses_card_for_a_later_day_works_though_the_app_never_woke() = withRefill { db, center, refill, _ ->
+    val pill = pill(db)
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+
+    // Nobody opened the app for two days; Dec 9's card is answered after midnight, on Dec 10.
+    now = LocalDateTime(2026, 12, 10, 0, 30)
+    center.tick()
+    assertTrue(card(pill, "09") in center.delivered)
+    assertEquals("Made-up pill: marked taken at 12:30 AM.", refill.answer(PhoneActions.DOSE_TOOK, card(pill, "09"), emptyMap()))
+    assertEquals("2026-12-10", db.items().find(pill)!!.dueDate)
+    assertEquals(listOf("2026-12-09"), db.doses().forItem(pill).map { it.dueOn })
+    // History has each day: two gone past, and the last one done.
+    assertEquals(listOf("2026-12-07" to "Past", "2026-12-08" to "Past", "2026-12-09" to "Done"), db.history().forItem(pill).map { it.dueDate to it.action })
+    // Tonight's is still to come, and the older cards went with the answered one.
+    assertTrue(card(pill, "10") in center.pending.keys)
+    assertTrue(doseCards(center).isEmpty())
+  }
+
+  @Test
+  fun a_missed_doses_card_stays_until_the_next_one_and_goes_once_taken() = withRefill { db, center, refill, _ ->
+    val pill = pill(db)
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    // Past midnight, last night's can still be answered, so its card stays.
+    now = LocalDateTime(2026, 12, 8, 0, 10)
+    refill.refill()
+    assertEquals(listOf(card(pill, "07")), doseCards(center))
+
+    // Tonight's goes out and takes its place.
+    now = LocalDateTime(2026, 12, 8, 20, 1)
+    refill.refill()
+    assertEquals(listOf(card(pill, "08")), doseCards(center))
+
+    // Taken from To do: the card goes.
+    DoseStore(db, { now }).take(pill)
+    refill.refill()
+    assertTrue(doseCards(center).isEmpty())
   }
 
   @Test

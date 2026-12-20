@@ -66,7 +66,32 @@ JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew connectedDebug
 
 [android/CONTRIBUTING-android.md](../android/CONTRIBUTING-android.md) says what lives where, how the pages are routed, and which tests run where. Put logic in `android/shared` when both phones need it, keeping it free of java.time and Android classes. A new page follows the same pattern: logic in `shared`, drawn in Jetpack Compose in `app` and in Compose Multiplatform in `composeApp`.
 
-The debug build has a demo seeder for made-up data, which the instrumented screenshot test uses.
+The debug build has a demo seeder for made-up data, which the instrumented screenshot test uses. It and the other debug receivers can only be reached by adb and the app itself.
+
+### A signed release build
+
+Give people a signed release build, not the debug one. The debug build has test parts that can replace the app's data, lets anyone with the phone unlocked and USB debugging on read that data, and is signed with a throwaway key that differs on every computer, so a copy built elsewhere can't update it.
+
+1. Make a key once, outside the repo. `keytool` comes with Android Studio's JDK, in `jbr/bin`, and asks for the passwords:
+
+   ```bash
+   keytool -genkeypair -keystore ~/waypoint-release.jks -alias waypoint -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+2. Put these in your own `~/.gradle/gradle.properties` (`C:\Users\you\.gradle\gradle.properties`), never in the repo's:
+
+   ```properties
+   waypoint.release.storeFile=C:/Users/you/waypoint-release.jks
+   waypoint.release.storePassword=...
+   waypoint.release.keyAlias=waypoint
+   waypoint.release.keyPassword=...
+   ```
+
+3. Run `./gradlew assembleRelease` from `android/`. The app to share is `app/build/outputs/apk/release/app-release.apk`.
+
+Without all four properties the release build comes out unsigned, as `app-release-unsigned.apk`, which phones won't install. Debug builds never need them.
+
+**Back up the key and its passwords.** Android only updates an app from the same key, so if it's lost, everyone has to uninstall and start over. For the same reason, moving from the debug build to this one means uninstalling it, which deletes its data: use **Settings, Backup, Back up now** first, save the file outside the app, and restore it after. Raise `versionCode` in `android/app/build.gradle.kts` for each build you share.
 
 ## iPhone
 

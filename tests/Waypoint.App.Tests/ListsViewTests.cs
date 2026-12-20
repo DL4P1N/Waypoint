@@ -634,4 +634,113 @@ public sealed class ListsViewTests
         Assert.Equal("all", page.Column.SelectedKey);
         Assert.Equal("Groceries plan", UiTest.Named<TextBox>(page.Notes, "TitleBox").Text);
     });
+
+    private static string ListTitle(Page page) => UiTest.Named<TextBlock>(page.View, "ListTitle").Text;
+
+    private static string ListBar(Page page) => UiTest.Named<TextBlock>(UiTest.Named<UndoBar>(page.View, "Bar"), "Message").Text;
+
+    [Fact]
+    public void A_list_renamed_elsewhere_while_typing_stays_open_and_gets_what_was_typed() => Ui.Run(ui =>
+    {
+        ui.Database.AddToList("packing", ["charger"], 0, DateTime.Now);
+        var page = Make(ui, open: "packing");
+        ui.Focus(page.AddItem);
+        page.AddItem.Text = "socks";
+
+        ui.Database.RenameList("packing", "Trip bag", DateTime.Now);
+        page.Notes.Refresh();
+        ui.Pump();
+
+        Assert.Equal(ListKey("Trip bag"), page.Column.SelectedKey);
+        Assert.Equal("Trip bag", ListTitle(page));
+        Assert.Equal("socks", page.AddItem.Text);
+        Assert.True(ui.Press(page.AddItem, Key.Enter));
+        Assert.Equal(["charger", "socks"], ui.Database.GetListEntries("Trip bag").Select(entry => entry.Text));
+        Assert.Empty(ui.Database.GetListEntries(Shopping));
+    });
+
+    [Fact]
+    public void A_list_renamed_elsewhere_gets_what_was_typed_even_before_the_page_hears_of_it() => Ui.Run(ui =>
+    {
+        ui.Database.AddToList("packing", ["charger"], 0, DateTime.Now);
+        var page = Make(ui, open: "packing");
+        ui.Focus(page.AddItem);
+        page.AddItem.Text = "socks";
+        ui.Database.RenameList("packing", "Trip bag", DateTime.Now);
+
+        ui.Press(page.AddItem, Key.Enter);
+
+        Assert.Equal(["Trip bag"], ui.Database.GetListNames());
+        Assert.Equal(["charger", "socks"], ui.Database.GetListEntries("Trip bag").Select(entry => entry.Text));
+        Assert.Equal(ListKey("Trip bag"), page.Column.SelectedKey);
+        Assert.Equal("", page.AddItem.Text);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_list_deleted_elsewhere_while_typing_keeps_the_text_and_adds_it_nowhere(bool refreshed) => Ui.Run(ui =>
+    {
+        ui.Database.AddToList("packing", ["charger"], 0, DateTime.Now);
+        ui.Database.AddListEntry("Errands", "stamps", DateTime.Now);
+        var page = Make(ui, open: "packing");
+        ui.Focus(page.AddItem);
+        page.AddItem.Text = "socks";
+
+        ui.Database.DeleteList("packing", DateTime.Now);
+        if (refreshed)
+        {
+            page.Notes.Refresh();
+            ui.Pump();
+            Assert.Equal("packing", ListTitle(page));
+        }
+
+        ui.Press(page.AddItem, Key.Enter);
+
+        Assert.Equal("packing was deleted, so nothing can be added to it.", ListBar(page));
+        Assert.Equal("socks", page.AddItem.Text);
+        Assert.Equal("packing", ListTitle(page));
+        Assert.Empty(ui.Database.GetListEntries(Shopping));
+        Assert.Equal(["Errands"], ui.Database.GetListNames());
+
+        // Another list can be picked, and the deleted one leaves the column once it has been left.
+        page.Pick(ui, ListKey("Errands"));
+        page.Notes.Refresh();
+        ui.Pump();
+        Assert.DoesNotContain(ListKey("packing"), page.Keys);
+        Assert.Equal("Errands", ListTitle(page));
+        ui.Press(page.AddItem, Key.Enter);
+        Assert.Equal(["stamps", "socks"], ui.Database.GetListEntries("Errands").Select(entry => entry.Text));
+    });
+
+    [Fact]
+    public void A_list_deleted_elsewhere_with_nothing_typed_gives_way_to_shopping() => Ui.Run(ui =>
+    {
+        ui.Database.AddToList("packing", ["charger"], 0, DateTime.Now);
+        var page = Make(ui, open: "packing");
+
+        ui.Database.DeleteList("packing", DateTime.Now);
+        page.Notes.Refresh();
+        ui.Pump();
+
+        Assert.Equal(ListKey(Shopping), page.Column.SelectedKey);
+        Assert.Equal(Shopping, ListTitle(page));
+    });
+
+    [Fact]
+    public void A_rename_box_left_alone_never_undoes_a_rename_made_elsewhere() => Ui.Run(ui =>
+    {
+        ui.Database.AddToList("packing", ["charger"], 0, DateTime.Now);
+        var page = Make(ui, open: "packing");
+        UiTest.Call(page.View, "BeginRename");
+        ui.Pump();
+
+        ui.Database.RenameList("packing", "Trip bag", DateTime.Now);
+        page.Notes.Refresh();
+        ui.Pump();
+        UiTest.Call(page.View, "FinishRename");
+        ui.Pump();
+
+        Assert.Equal(["Trip bag"], ui.Database.GetListNames());
+    });
 }

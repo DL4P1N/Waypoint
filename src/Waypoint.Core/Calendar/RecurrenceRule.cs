@@ -132,12 +132,12 @@ internal sealed partial record RecurrenceRule(
             }
         }
 
-        var byMonthDay = Numbers("BYMONTHDAY").Where(day => day != 0 && day is >= -31 and <= 31).ToList();
-        var byMonth = Numbers("BYMONTH").Where(month => month is >= 1 and <= 12).ToList();
+        var byMonthDay = Numbers("BYMONTHDAY").Where(day => day != 0 && day is >= -31 and <= 31).Distinct().ToList();
+        var byMonth = Numbers("BYMONTH").Where(month => month is >= 1 and <= 12).Distinct().ToList();
         var interval = Integer(parts.GetValueOrDefault("INTERVAL")) is { } step && step > 0 ? step : 1;
         var count = Integer(parts.GetValueOrDefault("COUNT")) is { } times && times > 0 ? times : (int?)null;
         var weekStart = Weekdays.TryGetValue(parts.GetValueOrDefault("WKST")?.ToUpperInvariant() ?? "", out var first) ? first : DayOfWeek.Monday;
-        return new RecurrenceRule(freq, interval, count, parts.GetValueOrDefault("UNTIL"), weekStart, byDay, byMonthDay, byMonth, supported);
+        return new RecurrenceRule(freq, interval, count, parts.GetValueOrDefault("UNTIL"), weekStart, byDay.Distinct().ToList(), byMonthDay, byMonth, supported);
     }
 
     /// <summary>An integer as Kotlin's toIntOrNull reads it: an optional sign, then digits only.</summary>
@@ -153,8 +153,9 @@ internal sealed partial record RecurrenceRule(
     /// from years ago isn't walked week by week. Those dates would be outside the window anyway, and UNTIL only ever
     /// stops a rule later, so the dates given from there on are the same.
     /// </para>
+    /// <paramref name="spend"/> hears how much work each period takes before it's done, and may throw to stop.
     /// </summary>
-    public void Dates(DateOnly start, DateOnly lastDate, Func<DateOnly, bool> accept, DateOnly? skipTo = null)
+    public void Dates(DateOnly start, DateOnly lastDate, Func<DateOnly, bool> accept, DateOnly? skipTo = null, Action<long>? spend = null)
     {
         var firstPeriod = Count is null && skipTo is { } skip ? FirstPeriod(start, skip) : 0;
         if (firstPeriod == 0 && !accept(start))
@@ -169,8 +170,12 @@ internal sealed partial record RecurrenceRule(
 
         var weekZero = start.AddDays(-(((int)start.DayOfWeek - (int)WeekStart + 7) % 7));
         long step = Math.Max(1, Interval);
+
+        // A year tries each BYDAY or BYMONTHDAY entry about 50 times.
+        var cost = 1 + ((ByDay.Count + ByMonthDay.Count) * (Frequency == RecurrenceFrequency.Yearly ? 50L : 1L));
         for (var period = firstPeriod; period < firstPeriod + MostPeriods; period++)
         {
+            spend?.Invoke(cost);
             DateOnly first;
             IEnumerable<DateOnly> candidates;
             try

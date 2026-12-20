@@ -126,6 +126,40 @@ public sealed class DoseTests : IDisposable
         Assert.Equal(Today.AddDays(1), Reload(dose).DueDate);
     }
 
+    [Fact]
+    public void A_second_Took_it_just_after_midnight_changes_nothing_and_leaves_tonights_dose()
+    {
+        var yesterday = Today.AddDays(-1);
+        var dose = StoreDose("Made up allergy pill", yesterday, new TimeOnly(22, 0));
+        _database.MoveOnPastDoses(At(Today, 0, 20));
+        Assert.True(_database.TakeDose(Reload(dose), At(Today, 0, 40)).Recorded);
+
+        var again = _database.TakeDose(Reload(dose), At(Today, 0, 41));
+
+        Assert.False(again.Recorded);
+        Assert.Equal("Already marked taken at 12:40 AM.", again.Text);
+        Assert.Equal(new DoseTaken(yesterday, At(Today, 0, 40)), Assert.Single(Assert.Single(_database.GetDoses()).Taken));
+        Assert.Equal(Today, Reload(dose).DueDate);
+        Assert.Contains(_database.GetDueReminders(At(Today, 22, 0)), due => due.Item.Id == dose.Id);
+        Assert.True(_database.TakeDose(Reload(dose), At(Today, 22, 5)).Recorded);
+    }
+
+    [Fact]
+    public void Took_it_just_after_midnight_when_last_nights_was_taken_on_time_leaves_tonights_dose()
+    {
+        var yesterday = Today.AddDays(-1);
+        var dose = StoreDose("Made up allergy pill", yesterday, new TimeOnly(22, 0));
+        Assert.True(_database.TakeDose(dose, At(yesterday, 22, 5)).Recorded);
+        Assert.Equal(Today, Reload(dose).DueDate);
+
+        var again = _database.TakeDose(Reload(dose), At(Today, 0, 40));
+
+        Assert.False(again.Recorded);
+        Assert.Equal(new DoseTaken(yesterday, At(yesterday, 22, 5)), Assert.Single(Assert.Single(_database.GetDoses()).Taken));
+        Assert.Equal(Today, Reload(dose).DueDate);
+        Assert.Contains(_database.GetDueReminders(At(Today, 22, 0)), due => due.Item.Id == dose.Id);
+    }
+
     [Theory]
     [InlineData(3, 59, true)]
     [InlineData(4, 0, false)]

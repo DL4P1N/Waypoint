@@ -38,6 +38,12 @@ public sealed partial class WaypointDatabase
     /// <summary>A typed item from this many days back can still be matched to a calendar event (plan 2.5).</summary>
     private const int MatchDaysBack = 30;
 
+    /// <summary>The preference holding the highest id a calendar event has had here.</summary>
+    private const string LastEventIdKey = "calendar_event_last_id";
+
+    /// <summary><see cref="EventLastDay"/> for a query that calls calendar_events e.</summary>
+    private static readonly string EventLastDayOfE = EventLastDay.Replace("due_", "e.due_", StringComparison.Ordinal).Replace("end_date", "e.end_date", StringComparison.Ordinal);
+
     private const string MatchAuto = "auto";
     private const string MatchRefused = "refused";
 
@@ -72,7 +78,8 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Which calendar events To do shows, by type (plan 2.6): a deadline from its day on, an exam within
-    /// <see cref="ExamShowsDaysAhead"/> days, an appointment or event today and tomorrow, and never a class or shift.
+    /// <see cref="ExamShowsDaysAhead"/> days, an appointment or event today and tomorrow, and never a class or shift. One
+    /// that covers several days shows until its last, which the query checks with <see cref="EventLastDay"/>.
     /// The query must set $today, $examLast and $tomorrow.
     /// </summary>
     private static string EventOnToDo(string e) => $"""
@@ -308,12 +315,15 @@ public sealed partial class WaypointDatabase
             CREATE TEMP TABLE current_events (event_uid TEXT NOT NULL, occurrence TEXT NOT NULL, PRIMARY KEY (event_uid, occurrence));
             """);
 
+        var firstId = NextEventId(connection);
+        var nextId = firstId;
         using (var upsert = connection.CreateCommand())
         {
             upsert.CommandText = """
-                INSERT INTO calendar_events (calendar_id, event_uid, occurrence, title, course, due_date, due_at, ends_at, end_date, location,
+                INSERT OR IGNORE INTO current_events (event_uid, occurrence) VALUES ($uid, $occurrence);
+                INSERT INTO calendar_events (id, calendar_id, event_uid, occurrence, title, course, due_date, due_at, ends_at, end_date, location,
                     repeats, type, guess, confidence, type_source, hidden)
-                VALUES ($calendar, $uid, $occurrence, $title, $course, $dueDate, $dueAt, $endsAt, $endDate, $location,
+                VALUES ($id, $calendar, $uid, $occurrence, $title, $course, $dueDate, $dueAt, $endsAt, $endDate, $location,
                     $repeats, $type, $guess, $confidence, $source, $hidden)
                 ON CONFLICT (calendar_id, event_uid, occurrence) DO UPDATE SET
                     title = excluded.title,
@@ -333,9 +343,10 @@ public sealed partial class WaypointDatabase
                     guess = excluded.guess,
                     confidence = excluded.confidence,
                     type_source = excluded.type_source,
-                    hidden = excluded.hidden;
-                INSERT OR IGNORE INTO current_events (event_uid, occurrence) VALUES ($uid, $occurrence);
+                    hidden = excluded.hidden
+                RETURNING id;
                 """;
+            var newId = upsert.Parameters.Add("$id", SqliteType.Integer);
             var parameters = new[] { "$calendar", "$uid", "$occurrence", "$title", "$course", "$dueDate", "$dueAt", "$endsAt", "$endDate", "$location", "$repeats", "$type", "$guess", "$confidence", "$source", "$hidden" }
                 .ToDictionary(name => name, name => upsert.Parameters.Add(name, SqliteType.Text));
             foreach (var typed in events)
@@ -364,11 +375,21 @@ public sealed partial class WaypointDatabase
                 parameters["$confidence"].Value = typed.Confidence;
                 parameters["$source"].Value = typed.Source.ToString().ToLowerInvariant();
                 parameters["$hidden"].Value = typed.Hidden ? 1 : 0;
-                upsert.ExecuteNonQuery();
+                newId.Value = nextId;
+                if (upsert.ExecuteScalar() is long id && id == nextId)
+                {
+                    nextId++;
+                }
             }
         }
 
-        // Only rows that start inside the window can have left the read. A whole day starts at midnight in the zone.
+        if (nextId > firstId)
+        {
+            WritePreference(connection, LastEventIdKey, (nextId - 1).ToString(CultureInfo.InvariantCulture));
+        }
+
+        // Only rows that start inside the window can have left the read. A whole day starts at midnight in the zone, so
+        // the day the window opens partway through is outside it, as it is for the parser, which no longer gives it.
         var inWindow = """
             (CASE WHEN due_at IS NULL THEN due_date >= $startDate AND due_date < $endDate
                   ELSE julianday(due_at) >= julianday($start) AND julianday(due_at) < julianday($end) END)
@@ -387,18 +408,18 @@ public sealed partial class WaypointDatabase
                 INSERT INTO item_history (happened_at, action, source, item_id, kind, title, course, due_date)
                 SELECT {EventDueDate} || 'T00:00:00', 'Past', 'Calendar', id, CASE type WHEN 'Exam' THEN 'Exam' ELSE 'Deadline' END, title, course, {EventDueDate}
                 FROM calendar_events
-                WHERE id IN (SELECT id FROM gone_events) AND done = 0 AND type IN ('Deadline', 'Exam') AND {EventDueDate} < $today;
+                WHERE id IN (SELECT id FROM gone_events) AND done = 0 AND type IN ('Deadline', 'Exam') AND {EventLastDay} < $today;
                 DELETE FROM calendar_reminders WHERE event_id IN (
                     SELECT id FROM calendar_events WHERE calendar_id = $calendar AND (nudges IS NULL OR id IN (SELECT id FROM gone_events)));
                 DELETE FROM calendar_events WHERE id IN (SELECT id FROM gone_events);
                 DROP TABLE gone_events;
                 DROP TABLE current_events;
                 """;
-            var zoneStart = window.Start == DateTimeOffset.MinValue ? DateOnly.MinValue : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(window.Start, window.Zone).DateTime);
-            var zoneEnd = window.End == DateTimeOffset.MaxValue ? DateOnly.MaxValue : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(window.End, window.Zone).DateTime);
+            var zoneStart = window.Start == DateTimeOffset.MinValue ? DateOnly.MinValue : FirstDayFrom(window.Start, window.Zone);
+            var zoneEnd = window.End == DateTimeOffset.MaxValue ? DateOnly.MaxValue : FirstDayFrom(window.End, window.Zone);
             removeStale.Parameters.AddWithValue("$calendar", calendarId);
-            removeStale.Parameters.AddWithValue("$start", window.Start.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
-            removeStale.Parameters.AddWithValue("$end", window.End.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+            removeStale.Parameters.AddWithValue("$start", window.Start.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
+            removeStale.Parameters.AddWithValue("$end", window.End.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
             removeStale.Parameters.AddWithValue("$startDate", zoneStart.ToString("O", CultureInfo.InvariantCulture));
             removeStale.Parameters.AddWithValue("$endDate", zoneEnd.ToString("O", CultureInfo.InvariantCulture));
             removeStale.Parameters.AddWithValue("$today", window.Today.ToString("O", CultureInfo.InvariantCulture));
@@ -414,6 +435,47 @@ public sealed partial class WaypointDatabase
             {
                 _root._calendarFollows.AddRange(follows);
             }
+        }
+    }
+
+    /// <summary>The first day whose midnight in the zone is at or after a moment, which is how the parser places whole days.</summary>
+    private static DateOnly FirstDayFrom(DateTimeOffset moment, TimeZoneInfo zone)
+    {
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
+        return IcsZones.ToInstant(day.ToDateTime(TimeOnly.MinValue), zone) >= moment ? day : day.AddDays(1);
+    }
+
+    /// <summary>
+    /// The id for the next new calendar event, above every one used before. SQLite would give a deleted event's id to
+    /// the next one added, and the old one's History rows and steps still hold it, so they'd become the new one's.
+    /// </summary>
+    private static long NextEventId(SqliteConnection connection) =>
+        Math.Max(LastEventId(connection), ScalarLong(connection, "SELECT COALESCE(MAX(id), 0) FROM calendar_events")) + 1;
+
+    /// <summary>The same, remembered as used, for a caller that adds one event at a time.</summary>
+    private static long TakeEventId(SqliteConnection connection)
+    {
+        var id = NextEventId(connection);
+        WritePreference(connection, LastEventIdKey, id.ToString(CultureInfo.InvariantCulture));
+        return id;
+    }
+
+    private static long LastEventId(SqliteConnection connection) =>
+        long.TryParse(ReadPreference(connection, LastEventIdKey), CultureInfo.InvariantCulture, out var id) ? id : 0;
+
+    /// <summary>As the database opens: counts every id in use, or still pointed at by History or a step, as used.</summary>
+    private void KeepEventIdsUsed()
+    {
+        using var lease = Connect(out var connection);
+        var highest = ScalarLong(connection, """
+            SELECT MAX(
+                (SELECT COALESCE(MAX(id), 0) FROM calendar_events),
+                (SELECT COALESCE(MAX(item_id), 0) FROM item_history WHERE source = 'Calendar'),
+                (SELECT COALESCE(MAX(parent_event_id), 0) FROM items))
+            """);
+        if (highest > LastEventId(connection))
+        {
+            WritePreference(connection, LastEventIdKey, highest.ToString(CultureInfo.InvariantCulture));
         }
     }
 
@@ -553,7 +615,7 @@ public sealed partial class WaypointDatabase
         var day = EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal);
         command.CommandText = $"""
             SELECT EXISTS (SELECT 1 FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL
-            WHERE e.hidden = 0 AND e.canceled = 0 AND {day} <= $last AND MAX({day}, COALESCE(e.end_date, {day})) >= $today)
+            WHERE e.hidden = 0 AND e.canceled = 0 AND {day} <= $last AND {EventLastDayOfE} >= $today)
             """;
         command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$last", today.AddDays(CalendarFollows.QuietWeekDays - 1).ToString("O", CultureInfo.InvariantCulture));
@@ -807,7 +869,8 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Calendar occurrences from <paramref name="first"/> to <paramref name="last"/> that aren't deadlines, for Week:
-    /// classes, shifts, appointments, events and exams, each once, as rows with their type.
+    /// classes, shifts, appointments, events and exams, each once, as rows with their type. An all-day event that
+    /// covers any of those days is one of them, even when it started before the first.
     /// </summary>
     public IReadOnlyList<StoredItem> GetCalendarWeek(DateOnly first, DateOnly last)
     {
@@ -815,7 +878,7 @@ public sealed partial class WaypointDatabase
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT {EventColumns} FROM calendar_events
-            WHERE type <> 'Deadline' AND canceled = 0 AND {EventDueDate} >= $first AND {EventDueDate} <= $last AND {EventShows("calendar_events")}
+            WHERE type <> 'Deadline' AND canceled = 0 AND {EventLastDay} >= $first AND {EventDueDate} <= $last AND {EventShows("calendar_events")}
             ORDER BY {EventDueDate}, {EventDueAt}, id
             """;
         command.Parameters.AddWithValue("$first", first.ToString("O", CultureInfo.InvariantCulture));

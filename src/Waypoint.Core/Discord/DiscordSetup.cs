@@ -1,11 +1,13 @@
 using Waypoint.Core.Data;
+using Waypoint.Core.Email;
 
 namespace Waypoint.Core.Discord;
 
 /// <summary>
 /// Discord can be set up in settings.json or on the Settings page. What's saved on the page sits on top of the file,
 /// the same way bedtime choices do, so settings.json keeps working and is never rewritten. The token entered on the
-/// page is kept encrypted beside the database, never in preferences.
+/// page is kept encrypted beside the database, never in preferences. One an older settings.json has is taken in there
+/// once (<see cref="TakeInFileToken"/>), so the file doesn't need it anymore.
 /// </summary>
 public static class DiscordSetup
 {
@@ -16,6 +18,47 @@ public static class DiscordSetup
     public const string NotesForumKey = "discord_notes_forum";
     public const string ListsForumKey = "discord_lists_forum";
     public const string TokenFile = "discord.token";
+
+    /// <summary>Set once the user has been told the token in settings.json can go.</summary>
+    public const string FileTokenToldKey = "discord_file_token_told";
+
+    public const string FileTokenTakenIn =
+        "The Discord bot token in settings.json is now saved encrypted, as one typed in Settings is. You can delete the botToken line from settings.json: Waypoint doesn't need it anymore. To change the token later, use Settings, Discord.";
+
+    public const string FileTokenUnused =
+        "settings.json has a Discord bot token in plain text. Waypoint uses the one saved in Settings, Discord, so you can delete the botToken line from settings.json.";
+
+    /// <summary>
+    /// Saves settings.json's token encrypted when none is saved yet. A saved one is never replaced, and the file is never
+    /// changed. Returns what to tell the user, or null when the file has no token or it couldn't be saved, since then the
+    /// file's copy is still the one in use. The token itself is never in the text or an error.
+    /// </summary>
+    public static string? TakeInFileToken(DiscordSettings? file, ITokenStore store, Action<Exception> logError)
+    {
+        // Words with spaces are an example left in the file, not a token.
+        if (Clean(file?.BotToken) is not { } token || token.Any(char.IsWhiteSpace))
+        {
+            return null;
+        }
+
+        if (Clean(store.Load()) is { } saved)
+        {
+            return saved == token ? FileTokenTakenIn : FileTokenUnused;
+        }
+
+        try
+        {
+            store.Save(token);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            logError(exception);
+            return null;
+        }
+
+        // Only once it reads back is it safe to say the line can go.
+        return Clean(store.Load()) == token ? FileTokenTakenIn : null;
+    }
 
     /// <summary>Null when there's no token or owner, since nothing would work without both.</summary>
     public static DiscordSettings? Combine(DiscordSettings? file, string? savedToken, WaypointDatabase database)

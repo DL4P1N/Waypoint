@@ -8,7 +8,12 @@ import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.ReminderEntity
 import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.dueOn
+import io.github.dl4p1n.waypoint.doses.DoseAnswer
+import io.github.dl4p1n.waypoint.doses.DoseStore
+import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.todo.TodoStore
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -16,8 +21,17 @@ import kotlinx.datetime.LocalDateTime
  * the Android app's TodoRepository writes for them. Done is To do's own Done ([TodoStore.finish]: History, and a
  * repeating item moves on to its next date), and Not now brings the reminder back once after 10 minutes, or after the
  * item's own repeat, by moving the reminder that went off (or adding a follow-up when it's gone), as notNow does.
+ * A dose's Took it, Not now and Skip are [DoseStore]'s.
  */
-class PhoneReminders(private val db: WaypointDatabase, private val clock: () -> LocalDateTime, private val todo: TodoStore = TodoStore(db, clock)) {
+class PhoneReminders(
+  private val db: WaypointDatabase,
+  private val clock: () -> LocalDateTime,
+  private val todo: TodoStore = TodoStore(db, clock),
+  private val doses: DoseStore = DoseStore(db, clock, todo),
+) {
+  /** Doses whose day went by move on first, since nothing wakes the app at midnight to do it ([DoseStore.catchUp]). */
+  suspend fun catchUp() = doses.catchUp()
+
   /** Open items' reminders, soonest first, and their items by id. */
   suspend fun open(): Pair<List<ReminderEntity>, Map<Long, ItemEntity>> {
     val rows = db.reminders().open()
@@ -25,14 +39,50 @@ class PhoneReminders(private val db: WaypointDatabase, private val clock: () -> 
     return rows to items
   }
 
-  /** The notifications for those reminders after now. */
+  /** The notifications for those reminders, and the doses' (their next days too), after now. */
   suspend fun planned(now: LocalDateTime = clock()): List<PhoneNotification> {
     val (rows, items) = open()
-    return TodoNotifications.plan(rows, items, now)
+    return TodoNotifications.plan(rows, items, now) + DoseNotifications.plan(doses.open(), rows, now)
   }
 
-  /** A reminder's Done. Returns what to say, or null when the item was already done, gone, or a dose. */
-  suspend fun done(itemId: Long): String? = todo.finish(itemId)?.let { if (it.recurrence != null) DONE_THIS_TIME else "Done: ${it.title}" }
+  /**
+   * A reminder's Done. Returns what to say, or null when the item was already done or gone. On a card that went out
+   * before its item was marked as a dose, it's Took it.
+   */
+  suspend fun done(itemId: Long): String? {
+    if (db.items().find(itemId)?.let(Doses::isDose) == true) {
+      doses.catchUp()
+      doses.take(itemId)?.let { return it.text }
+    }
+    return todo.finish(itemId)?.let { if (it.recurrence != null) DONE_THIS_TIME else "Done: ${it.title}" }
+  }
+
+  /**
+   * An answer on a dose's card, for the day the card was for. After Not now, the reminder that went off is gone, as
+   * Android drops it when it goes out, so only the one coming back is left. Returns what to say.
+   */
+  suspend fun answerDose(itemId: Long, day: LocalDate, answer: DoseAnswer, followUp: Boolean): String {
+    doses.catchUp()
+    val reply = doses.answer(itemId, day, answer, followUp)
+    if (answer == DoseAnswer.NotNow && db.items().find(itemId)?.dueOn == day) {
+      val now = clock()
+      db.reminders().forItem(itemId).filter { row -> StoredForms.readMoment(row.remindAt)?.let { it <= now } == true }.forEach { db.reminders().delete(it.id) }
+    }
+    return reply
+  }
+
+  /**
+   * Which [delivered] dose cards leave the phone's list: those with nothing left to answer (taken, skipped, or the
+   * item done, deleted or no longer a dose, here or on another device), and those a later card of the same dose
+   * replaces. One whose day went by untaken stays until the next one comes, as on Android.
+   */
+  suspend fun doseCardsToClear(delivered: Collection<String>): List<String> {
+    val cards = delivered.distinct().mapNotNull { id -> DoseNotifications.cardOf(id)?.let { id to it } }
+    if (cards.isEmpty()) return emptyList()
+    val open = doses.open().associateBy { it.id }
+    val answered = cards.filter { (_, card) -> open[card.itemId]?.let { doses.settled(it, card.day) } != false }.map { it.first }
+    return (answered + DoseNotifications.superseded(delivered)).distinct()
+  }
 
   /** A reminder's Not now. Returns what to say, or null when the item is done or gone. */
   suspend fun notNow(itemId: Long, reminderId: Long?): String? =

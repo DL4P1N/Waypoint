@@ -648,7 +648,7 @@ public partial class TodayView
         ]),
         RowAction.UseFeedDate => new("Use feed date", () => Change(item, ChangeAction.UseFeedDate)),
         RowAction.Rename => new("Rename", () => Rename(item)),
-        RowAction.BreakDown => new("Break down", () => _submit($"break down {item.Title}")),
+        RowAction.BreakDown => new("Break down", () => BreakDown(item)),
         RowAction.File => new("Move to filter", Children: FileChoices(item).ToList()),
         RowAction.StopReminders => new("Stop reminders", () => Change(item, ChangeAction.StopReminders)),
         RowAction.Dose => new(item.Dose ? "Not a dose" : "Mark as a dose", () => MarkDose(item, !item.Dose)),
@@ -867,6 +867,39 @@ public partial class TodayView
         {
             Move(item, picker.Date, picker.Time, moved);
         }
+    }
+
+    private void BreakDown(StoredItem item)
+    {
+        if (BreaksDownWithAi())
+        {
+            _submit($"break down {item.Title}");
+        }
+        else
+        {
+            AddSteps(item);
+        }
+    }
+
+    /// <summary>
+    /// Break down without AI: a box to type the steps in, saved after any the item already has, with Undo on the bar. If
+    /// they can't be saved, such as when the item was deleted meanwhile, the box stays open with what was typed.
+    /// </summary>
+    internal void AddSteps(StoredItem item)
+    {
+        StepsAdded? added = null;
+        var form = new AddStepsWindow(Window.GetWindow(this), item.Title, async steps =>
+        {
+            added = await Work.Run(() => _database.AddSteps(item, steps, DateTime.Now), nameof(AddSteps));
+            return added.Change.Applied ? null : $"{item.Title} isn't on To do any more, so the steps weren't added.";
+        });
+        if (form.ShowDialog() != true || added is not { } saved)
+        {
+            return;
+        }
+
+        Bar.Forget(About(item));
+        Report(saved.Change, () => _database.UndoAddSteps(saved, DateTime.Now) ? null : ChangedSince(item.Title));
     }
 
     private void Rename(StoredItem item)

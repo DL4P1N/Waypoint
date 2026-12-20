@@ -34,7 +34,10 @@ public partial class App
         _presence = new PcPresence(PcIdle) { ShowCards = requests => Dispatcher.BeginInvoke(() => Guarded(() => ShowRingCards(requests))) };
         _openCards = new OpenReminderCards(_database, _presence, () => _phoneSync?.IsOn == true, () => _phoneSync?.HasPhone == true);
         var advertiser = Trial.Listens ? (ISyncAdvertiser)new DnsServiceAdvertiser(LogText) : new SilentAdvertiser();
-        _phoneSync = new PcSync(dataDirectory, _database, Trial.Listens, _presence, advertiser, action => Dispatcher.BeginInvoke(() => Guarded(action)), LogText);
+        _phoneSync = new PcSync(dataDirectory, _database, Trial.Listens, _presence, advertiser, action => Dispatcher.BeginInvoke(() => Guarded(action)), LogText)
+        {
+            SettingsCouldNotBeRead = _worker.SettingsCouldNotBeRead,
+        };
         _phoneSync.Merged += OnSyncMerged;
         _phoneSync.Paired += OnPhonePaired;
         try

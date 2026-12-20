@@ -269,9 +269,7 @@ public sealed class TranscriptionQueue : IDisposable
         await _turn.WaitAsync(cancellationToken);
         try
         {
-            LetGoOfDeletedNotes();
-            while (!cancellationToken.IsCancellationRequested
-                && _database.GetActiveTranscriptionJobs().FirstOrDefault(job => job.Status == TranscriptionStatus.Writing || IsReady) is { } job)
+            while (!cancellationToken.IsCancellationRequested && NextJob() is { } job)
             {
                 await RunJobAsync(job, cancellationToken);
             }
@@ -282,11 +280,18 @@ public sealed class TranscriptionQueue : IDisposable
         }
     }
 
+    /// <summary>The oldest job that can run now. Notes deleted while the one before it ran are let go of first.</summary>
+    private TranscriptionJob? NextJob()
+    {
+        LetGoOfDeletedNotes();
+        return _database.GetActiveTranscriptionJobs().FirstOrDefault(job => job.Status == TranscriptionStatus.Writing || IsReady);
+    }
+
     /// <summary>
     /// A job whose note was deleted has nowhere to put what it makes. One waiting is canceled before it runs, and one
     /// that failed lets go of its converted audio, which nothing would ever delete otherwise. A transcript already saved
     /// is done with. The recording itself stays, offered again like any whose transcribing stopped. Runs with no job
-    /// running, on each round.
+    /// running, before each one starts.
     /// </summary>
     private void LetGoOfDeletedNotes()
     {
@@ -318,7 +323,7 @@ public sealed class TranscriptionQueue : IDisposable
                 var doing = left is { } time ? $"Transcribing, {WhisperProgress.Words(time)}." : $"Transcribing, {job.Progress}% done.";
                 return $"{doing} This happens on this PC, so you can keep working. You can type your own notes here meanwhile.";
             case TranscriptionStatus.Writing:
-                return "Transcribed. Writing notes from the transcript with Claude.";
+                return _notes.NotesUseAi ? "Transcribed. Writing notes from the transcript with Claude." : "Transcribed. Putting the transcript in the note.";
             case TranscriptionStatus.Queued when !IsReady:
                 return Setup switch
                 {

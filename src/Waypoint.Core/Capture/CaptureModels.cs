@@ -16,7 +16,10 @@ public enum ItemKind
     Event,
 }
 
-/// <summary>An item the sorter pulled out of a capture, not yet stored.</summary>
+/// <summary>
+/// An item the sorter pulled out of a capture, not yet stored. Body is the whole text when the title is only part of
+/// it, which only the local parser fills in.
+/// </summary>
 public sealed record SortedItem(
     ItemKind Kind,
     string Title,
@@ -32,7 +35,8 @@ public sealed record SortedItem(
     string? About = null,
     TimeOnly? EndTime = null,
     string? Course = null,
-    bool Dose = false);
+    bool Dose = false,
+    string? Body = null);
 
 /// <summary>One small step of a bigger item. At is when to be reminded, if at all.</summary>
 public sealed record PlannedStep(string Title, DateTime? At);
@@ -58,6 +62,7 @@ public enum ItemSource
 /// <summary>
 /// An item saved in the database. Body is the whole text of a long capture whose title was shortened, read for the
 /// To do list only, and null everywhere else. Dose marks a repeating reminder for taking medicine, answered with Took it.
+/// LastDay is the last day of an all-day calendar event that covers several, and null for anything on one day.
 /// </summary>
 public sealed record StoredItem(
     long Id,
@@ -75,7 +80,8 @@ public sealed record StoredItem(
     string? Body = null,
     bool Dose = false,
     Calendar.EventType? EventType = null,
-    DateTimeOffset? EndsAt = null);
+    DateTimeOffset? EndsAt = null,
+    DateOnly? LastDay = null);
 
 /// <summary>Raw text that has been saved but not sorted yet.</summary>
 public sealed record PendingCapture(long Id, string Text, DateTimeOffset CreatedAt, CaptureOrigin Origin = CaptureOrigin.App, string? FileName = null);
@@ -98,7 +104,10 @@ public enum ChangeAction
     UseFeedDate,
 }
 
-/// <summary>A change to an existing item. Null fields on an update keep their current value.</summary>
+/// <summary>
+/// A change to an existing item. Null fields on an update keep their current value. Breaking down swaps the open steps
+/// for the new ones, unless KeepSteps says to add to them, as steps typed by hand do.
+/// </summary>
 public sealed record ItemChange(
     ItemSource Source,
     long ItemId,
@@ -106,7 +115,11 @@ public sealed record ItemChange(
     string? Title = null,
     DateOnly? DueDate = null,
     TimeOnly? DueTime = null,
-    IReadOnlyList<PlannedStep>? Steps = null);
+    IReadOnlyList<PlannedStep>? Steps = null,
+    bool KeepSteps = false);
+
+/// <summary>The steps typed for an item, as they were added, for undo. Change says whether they could be.</summary>
+public sealed record StepsAdded(AppliedChange Change, IReadOnlyList<StoredItem> Steps);
 
 /// <summary>
 /// A change after it was tried. Applied is false if the item can't be changed that way. Note is said in place of the
@@ -186,8 +199,8 @@ public sealed record HistoryEntry(
 /// <summary>One thing on a named list.</summary>
 public sealed record ListEntry(long Id, string List, string Text, bool Done, DateTime AddedAt);
 
-/// <summary>One list as the window shows it, with what's left first.</summary>
-public sealed record ListOverview(string Name, IReadOnlyList<ListEntry> Entries)
+/// <summary>One list as the window shows it, with what's left first. Id stays the same through a rename, and Shopping has none.</summary>
+public sealed record ListOverview(string Name, IReadOnlyList<ListEntry> Entries, long? Id = null)
 {
     public int OpenCount => Entries.Count(entry => !entry.Done);
 }

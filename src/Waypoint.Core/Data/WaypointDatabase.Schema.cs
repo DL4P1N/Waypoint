@@ -255,6 +255,7 @@ public sealed partial class WaypointDatabase
             CREATE INDEX IF NOT EXISTS item_history_undoes ON item_history (undoes_id);
             """);
         BackfillHistory();
+        KeepEventIdsUsed();
         SeparateBudgetPeriods();
         // After the other one-time moves, so a failure in one of them leaves this one to the next start too.
         UpgradeOldRepayments(DateTime.Now);

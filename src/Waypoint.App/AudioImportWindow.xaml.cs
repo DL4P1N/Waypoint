@@ -11,14 +11,15 @@ namespace Waypoint.App;
 /// </summary>
 public partial class AudioImportWindow : Window
 {
-    public AudioImportWindow(Window owner, IReadOnlyList<string> names, long? downloadBytes)
+    /// <param name="withAi">False while notes are made without AI, so the text isn't sent anywhere.</param>
+    public AudioImportWindow(Window owner, IReadOnlyList<string> names, long? downloadBytes, bool withAi = true)
     {
         InitializeComponent();
         WindowStyling.Apply(this);
         Owner = owner;
         Question.Text = names.Count == 1 ? $"Make notes from {names[0]}?" : $"Make notes from these {names.Count} recordings?";
         Detail.Text = "Waypoint turns the recording into text on this PC. An hour of audio takes about 10 minutes, and you can keep working meanwhile. "
-            + "The audio never leaves this PC. Only the text is sent to Claude to write the notes.";
+            + (withAi ? "The audio never leaves this PC. Only the text is sent to Claude to write the notes." : "The text is the note, and nothing leaves this PC.");
 
         if (downloadBytes is { } bytes)
         {

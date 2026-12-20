@@ -1,4 +1,5 @@
 using Waypoint.Core.Capture;
+using Waypoint.Core.Files;
 
 namespace Waypoint.Core.Notes;
 
@@ -44,14 +45,18 @@ public static class NoteSourceKind
     };
 }
 
-/// <summary>One source on a note. Text is exactly what was read from it, after redaction, and is never edited.</summary>
-public sealed record NoteSource(long Id, long NoteId, string Kind, string Name, string Text, string? FilePath, DateTime CreatedAt);
+/// <summary>
+/// One source on a note. Text is exactly what was read from it, after redaction, and is never edited. Parts is where its
+/// pages or slides start, when it has them and they were known.
+/// </summary>
+public sealed record NoteSource(long Id, long NoteId, string Kind, string Name, string Text, string? FilePath, DateTime CreatedAt, IReadOnlyList<FilePart>? Parts = null);
 
 /// <summary>
 /// Whether a note's text was written from its sources. EditedSince is true when the text no longer matches what
-/// was written, or when it was typed by hand and never written at all, so replacing it needs a yes first.
+/// was written, or when it was typed by hand and never written at all, so replacing it needs a yes first. Plain is true
+/// when it was last made without AI, from the sources' own text or a folder's headings.
 /// </summary>
-public sealed record NoteGeneration(DateTime? GeneratedAt, bool EditedSince, int SourceCount)
+public sealed record NoteGeneration(DateTime? GeneratedAt, bool EditedSince, int SourceCount, bool Plain = false)
 {
     public bool WasGenerated => GeneratedAt is not null;
 }

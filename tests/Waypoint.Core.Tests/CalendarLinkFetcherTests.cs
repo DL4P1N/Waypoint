@@ -335,4 +335,32 @@ public class CalendarLinkFetcherTests
         Assert.False((failing with { Failures = 0 }).FailingTooLong(Now, added));
         Assert.True(new CalendarFetchState(Failures: 3).FailingTooLong(Now, Now.AddDays(-8)));
     }
+
+    [Theory]
+    [InlineData("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20261218\r\nSUMMARY:Made-up\r\nEND:VEVENT\r\n")]
+    [InlineData("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20261218\r\nSUMMARY:Made-up\r\nDESCRIPTION:END:VCALENDAR\r\n")]
+    [InlineData("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\nBEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n")]
+    public async Task A_calendar_cut_off_partway_is_a_failed_read(string body)
+    {
+        var (fetch, _) = await Fetch(CalendarFetchState.New, _ => Ok(body, "\"cut\""));
+
+        Assert.Equal(CalendarFetchOutcome.Failed, fetch.Outcome);
+        Assert.Null(fetch.Body);
+        Assert.Null(fetch.State.ETag);
+        Assert.Null(fetch.State.BodyHash);
+        Assert.Equal("only part of the calendar came through", fetch.State.LastError);
+        Assert.Throws<FormatException>(() => IcsParser.Read(body, Now, TimeZoneInfo.Utc));
+    }
+
+    [Theory]
+    [InlineData("begin:vcalendar\nend:vcalendar")]
+    [InlineData("BEGIN:VCALENDAR\r\nEND:VCALENDAR \r\n\r\n")]
+    [InlineData("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")]
+    public async Task A_whole_calendar_is_read_however_its_end_is_written(string body)
+    {
+        var (fetch, _) = await Fetch(CalendarFetchState.New, _ => Ok(body));
+
+        Assert.Equal(CalendarFetchOutcome.Changed, fetch.Outcome);
+        Assert.Empty(IcsParser.Read(body, Now, TimeZoneInfo.Utc).Events);
+    }
 }

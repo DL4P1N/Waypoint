@@ -10,7 +10,8 @@ namespace Waypoint.App;
 public partial class RecordWindow : Window
 {
     /// <param name="classTitle">The class on now and its date, or null when no class is on.</param>
-    public RecordWindow(Window owner, string? classTitle, AudioInput input, bool keepAudio)
+    /// <param name="withAi">False while notes are made without AI, so the text isn't sent anywhere.</param>
+    public RecordWindow(Window owner, string? classTitle, AudioInput input, bool keepAudio, bool withAi = true)
     {
         InitializeComponent();
         WindowStyling.Apply(this);
@@ -20,6 +21,11 @@ public partial class RecordWindow : Window
         FromComputer.IsChecked = input == AudioInput.ComputerAudio;
         FromBoth.IsChecked = input == AudioInput.Both;
         KeepAudio.IsChecked = keepAudio;
+        if (!withAi)
+        {
+            Privacy.Text = "The recording stays on this PC. When you stop, Waypoint turns it into text here, and that text is the note. Nothing is sent anywhere.";
+        }
+
         Loaded += (_, _) => GoButton.Focus();
     }
 

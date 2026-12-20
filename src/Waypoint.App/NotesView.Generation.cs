@@ -98,6 +98,9 @@ public partial class NotesView
         }
     }
 
+    /// <summary>The status button while AI is off for notes and a file was added: its text goes under what's there.</summary>
+    private const string AddToNote = "Add to the note";
+
     /// <summary>Said when undo of written notes is refused because the note changed after they were written.</summary>
     internal const string NotUndone = "The note changed after the notes were written, so it was left as it is to keep those changes.";
 
@@ -197,6 +200,7 @@ public partial class NotesView
 
     private void DrawNoteExtras()
     {
+        _aiShown = (_notes.NotesUseAi, _notes.StudyUsesAi);
         var id = _draft.Id;
         var opened = id != _extrasFor;
         _extrasFor = id;
@@ -223,7 +227,7 @@ public partial class NotesView
         AttachButton.IsEnabled = !writing;
 
         DrawStatus();
-        ChangePanel.Visibility = sources.Count > 0 && !writing && _notes.GetNoteGeneration(noteId)?.WasGenerated == true ? Visibility.Visible : Visibility.Collapsed;
+        ChangePanel.Visibility = _notes.NotesUseAi && sources.Count > 0 && !writing && _notes.GetNoteGeneration(noteId)?.WasGenerated == true ? Visibility.Visible : Visibility.Collapsed;
 
         List<SuggestionRow> suggestions = writing ? [] : _notes.GetNoteSuggestions(noteId).Select(found => new SuggestionRow(found)).ToList();
         SuggestionsList.ItemsSource = suggestions;
@@ -287,7 +291,7 @@ public partial class NotesView
             {
                 var waited = DateTime.Now - started;
                 var doing = job.Request is { } request ? $"Rewriting the notes ({request})" : $"Writing notes from {files}";
-                StatusText.Text = $"{doing} with Claude. {(int)waited.TotalMinutes}:{waited.Seconds:00} so far. Long files can take a few minutes. You can read the note, and editing opens again when this is done.";
+                StatusText.Text = !_notes.NotesUseAi ? $"Putting the text of {files} in the note." : $"{doing} with Claude. {(int)waited.TotalMinutes}:{waited.Seconds:00} so far. Long files can take a few minutes. You can read the note, and editing opens again when this is done.";
             }
 
             StatusPanel.Visibility = Visibility.Visible;
@@ -312,7 +316,10 @@ public partial class NotesView
         else if (generation is { GeneratedAt: { } at })
         {
             var newer = _notes.GetNoteSources(noteId).Any(source => source.CreatedAt > at);
-            var text = $"Written by Claude from {files} in Sources on {at.ToString("MMM d 'at' h:mm tt", CultureInfo.CurrentCulture)}. Check anything important against them.";
+            var when = at.ToString("MMM d 'at' h:mm tt", CultureInfo.CurrentCulture);
+            var text = generation.Plain
+                ? $"Text from Sources was put in as is on {when}."
+                : $"Written by Claude from {files} in Sources on {when}. Check anything important against them.";
             if (generation.EditedSince)
             {
                 text += " You've changed it since.";
@@ -324,8 +331,10 @@ public partial class NotesView
             }
 
             StatusText.Text = text;
-            StatusButton.Content = "Write again";
-            StatusButton.Visibility = newer ? Visibility.Visible : Visibility.Collapsed;
+            // With AI on, a note made without it can be written properly, from the same sources.
+            var canWrite = generation.Plain && _notes.NotesUseAi;
+            StatusButton.Content = !_notes.NotesUseAi ? AddToNote : canWrite ? "Write notes" : "Write again";
+            StatusButton.Visibility = newer || canWrite ? Visibility.Visible : Visibility.Collapsed;
         }
         else
         {

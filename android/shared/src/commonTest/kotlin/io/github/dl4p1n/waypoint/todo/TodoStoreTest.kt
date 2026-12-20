@@ -138,10 +138,41 @@ class TodoStoreTest {
   }
 
   @Test
-  fun aDoseIsLeftForAndroid() = withStore { _, store ->
-    val id = store.insert(ItemEntity(kind = ItemKind.Reminder.name, title = "Made-up vitamin", dueDate = "2026-12-08", recurrence = "Day/1/", dose = true))
-    assertNull(store.finish(id))
-    assertEquals("2026-12-08", store.find(id)!!.dueDate)
+  fun theEditFormsSavePlansTheRemindersAfreshAndUndoPutsThemBack() = withStore { db, store ->
+    val added = store.add(ItemEntity(kind = "Task", title = "Made-up errand", dueDate = "2026-12-10", dueTime = "15:00", remindBefore = 60))
+    assertEquals(listOf("2026-12-10T14:00:00"), db.reminders().forItem(added.id).map { it.remindAt })
+    // A Not now still waiting is kept, and one that was swiped away and would come back isn't.
+    db.reminders().insert(ReminderEntity(itemId = added.id, remindAt = "2026-12-08T09:40:00", followUp = true))
+    db.reminders().insert(ReminderEntity(itemId = added.id, remindAt = "2026-12-08T09:45:00", followUp = true, cameBack = true))
+
+    val before = assertNotNull(store.snapshot(added.id))
+    val saved = assertNotNull(store.update(before.item.copy(title = "Made-up chore", dueTime = "16:00")))
+    assertEquals("2026-12-08T09:30:00", saved.editedAt)
+    assertEquals(added.uid, saved.uid)
+    assertEquals(listOf("2026-12-08T09:40:00", "2026-12-10T15:00:00"), db.reminders().forItem(added.id).map { it.remindAt })
+
+    store.restore(before)
+    assertEquals("Made-up errand", store.find(added.id)!!.title)
+    assertEquals("15:00", store.find(added.id)!!.dueTime)
+    assertEquals(listOf("2026-12-08T09:40:00", "2026-12-08T09:45:00", "2026-12-10T14:00:00"), db.reminders().forItem(added.id).map { it.remindAt })
+    assertNull(store.update(before.item.copy(id = 999)))
+  }
+
+  @Test
+  fun stopRemindersStopsTheStepsTooAndKeepReminding() = withStore { db, store ->
+    val added = store.add(ItemEntity(kind = "Task", title = "Made-up errand", repeatMinutes = 30))
+    val step = store.add(ItemEntity(kind = "Reminder", title = "Made-up step", dueDate = "2026-12-09", parentItemId = added.id))
+    assertEquals(1, db.reminders().forItem(added.id).size)
+    assertNull(assertNotNull(store.stopReminders(added.id)).repeatMinutes)
+    assertTrue(db.reminders().forItem(added.id).isEmpty() && db.reminders().forItem(step.id).isEmpty())
+  }
+
+  @Test
+  fun onlyARepeatingItemStaysADose() = withStore { _, store ->
+    val dose = store.add(ItemEntity(kind = "Reminder", title = "Made-up vitamin", dueDate = "2026-12-09", recurrence = "Day/1/", dose = true))
+    // A dose comes back once after Not now, so it never keeps reminding.
+    assertNull(store.update(dose.copy(repeatMinutes = 30))!!.repeatMinutes)
+    assertFalse(store.update(dose.copy(recurrence = null))!!.dose)
   }
 
   @Test

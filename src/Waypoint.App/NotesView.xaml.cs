@@ -136,6 +136,12 @@ public partial class NotesView : UserControl
     /// <summary>Notes from files and class linking. Without them the page still works for typed notes.</summary>
     private INotesData? _maker => _notes is { CanMakeNotes: true } notes ? notes : null;
 
+    /// <summary>False while AI is off or not ticked for notes, so they're the files' own text.</summary>
+    internal bool NotesUseAi => _notes.NotesUseAi;
+
+    /// <summary>What AI could be used for when the open note's parts were last drawn, so a change in Settings redraws them.</summary>
+    private (bool Notes, bool Study) _aiShown = (true, true);
+
     /// <summary>Turns on making notes from recordings. Changes come from the background, so they're shown on the page's thread.</summary>
     public void ConnectTranscription(TranscriptionQueue queue)
     {
@@ -212,6 +218,12 @@ public partial class NotesView : UserControl
                     Open(stored, keepMode: true);
                 }
             }
+        }
+
+        // AI turned on or off in Settings changes what the open note offers.
+        if (_aiShown != (_notes.NotesUseAi, _notes.StudyUsesAi))
+        {
+            ShowNoteExtras();
         }
 
         ShowFolders(force);

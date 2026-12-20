@@ -62,11 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.core.Formats
-import io.github.dl4p1n.waypoint.core.ItemDraft
-import io.github.dl4p1n.waypoint.core.ItemForm
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ItemRules
-import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.RecurrenceUnit
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
 import io.github.dl4p1n.waypoint.ui.common.BackButton
@@ -81,7 +78,17 @@ import io.github.dl4p1n.waypoint.core.PickDate
 import io.github.dl4p1n.waypoint.core.RescheduleChoice
 import io.github.dl4p1n.waypoint.core.RowActions
 import io.github.dl4p1n.waypoint.ui.common.PickTimeDialog
-import java.time.LocalDate
+import io.github.dl4p1n.waypoint.todo.EditWords
+import io.github.dl4p1n.waypoint.todo.ItemDraft
+import io.github.dl4p1n.waypoint.todo.ItemForm
+import java.time.LocalTime
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toJavaLocalTime
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalTime
 
 object EditTags {
   const val TITLE = "edit-title"
@@ -107,7 +114,7 @@ private fun EditScreen(state: EditUiState, viewModel: EditViewModel, onClose: ()
   Scaffold(
     topBar = {
       TopAppBar(
-        title = { Text(if (state.isNew) "Add to To do" else "Edit", modifier = Modifier.semantics { heading() }) },
+        title = { Text(if (state.isNew) EditWords.ADD_TITLE else EditWords.EDIT_TITLE, modifier = Modifier.semantics { heading() }) },
         navigationIcon = { BackButton("Back", Modifier.padding(start = PageMargins.Start - 4.dp, end = 4.dp), onBack = onClose) },
         actions = { if (!state.isNew) EditMenu(state, viewModel) },
       )
@@ -119,7 +126,7 @@ private fun EditScreen(state: EditUiState, viewModel: EditViewModel, onClose: ()
           enabled = !state.saving,
           modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp).heightIn(min = 56.dp).testTag(EditTags.SAVE),
         ) {
-          Text(if (state.isNew) "Add" else "Save", style = MaterialTheme.typography.titleMedium)
+          Text(if (state.isNew) EditWords.ADD else EditWords.SAVE, style = MaterialTheme.typography.titleMedium)
         }
       }
     },
@@ -131,32 +138,32 @@ private fun EditScreen(state: EditUiState, viewModel: EditViewModel, onClose: ()
       OutlinedTextField(
         value = draft.title,
         onValueChange = { title -> viewModel.edit { it.copy(title = title) } },
-        label = { Text("Title") },
+        label = { Text(EditWords.TITLE) },
         minLines = 1,
         maxLines = 6,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth().testTag(EditTags.TITLE),
       )
 
-      Section("Type")
+      Section(EditWords.TYPE)
       Chips(ItemForm.kinds, selected = draft.kind, label = { it.name }, onPick = viewModel::setKind)
 
-      Section("Date")
+      Section(EditWords.DATE)
       DateChoices(draft, viewModel)
 
-      Section(if (draft.kind == ItemKind.Event) "Starts" else "Time")
-      TimeChoice(draft.time, onPick = { time -> viewModel.edit { it.copy(time = time) } }, empty = "Add a time")
+      Section(if (draft.kind == ItemKind.Event) EditWords.STARTS else EditWords.TIME)
+      TimeChoice(draft.time?.toJavaLocalTime(), onPick = { time -> viewModel.edit { it.copy(time = time?.toKotlinLocalTime()) } }, empty = EditWords.ADD_A_TIME)
       Appear(ItemForm.hasEnd(draft.kind)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Section("Ends")
-          TimeChoice(draft.endTime, onPick = { time -> viewModel.edit { it.copy(endTime = time) } }, empty = "Add an end time")
+          Section(EditWords.ENDS)
+          TimeChoice(draft.endTime?.toJavaLocalTime(), onPick = { time -> viewModel.edit { it.copy(endTime = time?.toKotlinLocalTime()) } }, empty = EditWords.ADD_AN_END_TIME)
         }
       }
 
-      Section("Repeat")
+      Section(EditWords.REPEAT)
       RepeatChoices(draft, viewModel)
 
-      Section("Remind me")
+      Section(EditWords.REMIND_ME)
       Chips(
         ItemForm.remindChoices(draft.kind),
         selected = ItemForm.remindChoices(draft.kind).first { it.minutesBefore == draft.remindBeforeMinutes },
@@ -170,7 +177,7 @@ private fun EditScreen(state: EditUiState, viewModel: EditViewModel, onClose: ()
           .toggleable(value = draft.keepReminding, role = Role.Switch, onValueChange = { on -> viewModel.edit { it.copy(keepReminding = on) } }),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text("Keep reminding me until done", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(EditWords.KEEP_REMINDING, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = draft.keepReminding, onCheckedChange = null)
       }
 
@@ -220,11 +227,11 @@ private fun DateChoices(draft: ItemDraft, viewModel: EditViewModel) {
   var picking by remember { mutableStateOf(false) }
   val today = viewModel.today()
   val quick = listOfNotNull<Pair<String, LocalDate?>>(
-    if (draft.kind == ItemKind.Task) "No date" to null else null,
-    "Today" to today,
-    "Tomorrow" to today.plusDays(1),
+    if (draft.kind == ItemKind.Task) EditWords.NO_DATE to null else null,
+    EditWords.TODAY to today,
+    EditWords.TOMORROW to today.plus(1, DateTimeUnit.DAY),
   )
-  val other = draft.date?.takeIf { date -> quick.none { it.second == date } }
+  val other = draft.date?.takeIf { date -> quick.none { it.second == date } }?.toJavaLocalDate()
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     quick.forEach { (label, date) ->
       FilterChip(selected = draft.date == date, onClick = { viewModel.setDate(date) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
@@ -236,11 +243,11 @@ private fun DateChoices(draft: ItemDraft, viewModel: EditViewModel) {
       modifier = Modifier.heightIn(min = 48.dp).semantics { if (other != null) contentDescription = "${Formats.day(other)}, pick another date" },
     )
   }
-  if (picking) PickDayDialog(title = draft.title, initial = draft.date ?: today, today = today, asksForTime = false, confirm = PickDate.CHOOSE, onPicked = { date, _ -> viewModel.setDate(date) }, onDismiss = { picking = false })
+  if (picking) PickDayDialog(title = draft.title, initial = (draft.date ?: today).toJavaLocalDate(), today = today.toJavaLocalDate(), asksForTime = false, confirm = PickDate.CHOOSE, onPicked = { date, _ -> viewModel.setDate(date.toKotlinLocalDate()) }, onDismiss = { picking = false })
 }
 
 @Composable
-private fun TimeChoice(time: java.time.LocalTime?, onPick: (java.time.LocalTime?) -> Unit, empty: String) {
+private fun TimeChoice(time: LocalTime?, onPick: (LocalTime?) -> Unit, empty: String) {
   var picking by remember { mutableStateOf(false) }
   Row(verticalAlignment = Alignment.CenterVertically) {
     OutlinedButton(onClick = { picking = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(time?.let(Formats::time) ?: empty) }
@@ -254,11 +261,10 @@ private fun TimeChoice(time: java.time.LocalTime?, onPick: (java.time.LocalTime?
 /** None, or every so many days, weeks or months. */
 @Composable
 private fun RepeatChoices(draft: ItemDraft, viewModel: EditViewModel) {
-  val units = listOf<RecurrenceUnit?>(null, RecurrenceUnit.Day, RecurrenceUnit.Week, RecurrenceUnit.Month)
   Chips(
-    units,
+    ItemForm.repeats,
     selected = draft.repeatUnit,
-    label = { unit -> unit?.let { "${it.name}s" } ?: "None" },
+    label = EditWords::repeatLabel,
     onPick = { unit -> viewModel.edit { it.copy(repeatUnit = unit) } },
   )
   AppearWith(draft.repeatUnit) { unit -> RepeatEvery(draft, unit, viewModel) }
@@ -269,7 +275,7 @@ private fun RepeatChoices(draft: ItemDraft, viewModel: EditViewModel) {
 private fun RepeatEvery(draft: ItemDraft, unit: RecurrenceUnit, viewModel: EditViewModel) {
   var typed by remember(draft.repeatInterval) { mutableStateOf(draft.repeatInterval.toString()) }
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    Text("Every", style = MaterialTheme.typography.bodyLarge)
+    Text(EditWords.EVERY, style = MaterialTheme.typography.bodyLarge)
     OutlinedTextField(
       value = typed,
       onValueChange = { text ->
@@ -278,9 +284,9 @@ private fun RepeatEvery(draft: ItemDraft, unit: RecurrenceUnit, viewModel: EditV
       },
       singleLine = true,
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-      modifier = Modifier.width(80.dp).testTag(EditTags.INTERVAL).semantics { contentDescription = "How many ${unit.name.lowercase()}s" },
+      modifier = Modifier.width(80.dp).testTag(EditTags.INTERVAL).semantics { contentDescription = EditWords.howMany(unit) },
     )
-    Text(Recurrence(unit, draft.repeatInterval).label.substringAfter("Every ").substringAfter("${draft.repeatInterval} "), style = MaterialTheme.typography.bodyLarge)
+    Text(EditWords.repeatWord(unit, draft.repeatInterval), style = MaterialTheme.typography.bodyLarge)
   }
 }
 
@@ -333,7 +339,7 @@ private fun Steps(viewModel: EditViewModel) {
       typed = ""
     }
   }
-  Section(StepWords.STEPS)
+  Section(EditWords.STEPS)
   // A step added fades and lifts in; the ones already there stay still.
   CalmRows(steps, key = { it.id }) { step ->
     Text(
@@ -348,17 +354,11 @@ private fun Steps(viewModel: EditViewModel) {
     WaypointField(
       value = typed,
       onValueChange = { typed = it },
-      placeholder = StepWords.ADD_A_STEP,
+      placeholder = EditWords.ADD_A_STEP,
       keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
       keyboardActions = KeyboardActions(onDone = { add() }),
       modifier = Modifier.weight(1f).testTag(EditTags.STEP),
     )
-    SecondaryButton(StepWords.ADD, onClick = add, enabled = typed.isNotBlank(), modifier = Modifier.testTag(EditTags.ADD_STEP))
+    SecondaryButton(EditWords.ADD, onClick = add, enabled = typed.isNotBlank(), modifier = Modifier.testTag(EditTags.ADD_STEP))
   }
-}
-
-object StepWords {
-  const val STEPS = "Steps"
-  const val ADD_A_STEP = "Add a step"
-  const val ADD = "Add"
 }

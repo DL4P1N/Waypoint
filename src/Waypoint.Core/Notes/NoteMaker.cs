@@ -32,9 +32,14 @@ public sealed record StartedNote(long NoteId, string Title, long? FolderId, stri
 /// anything, so a failed or slow call loses nothing and can be tried again. Notes are always written from the
 /// sources, never from the note's own text, and text the user changed is only replaced after they say yes.
 /// Dates and tasks found are stored as suggestions and never added on their own.
+/// With AI off, or notes not ticked, the sources' own text becomes the note instead (<see cref="PlainNotes"/>).
 /// </summary>
-public sealed class NoteMaker(WaypointDatabase database, INoteWriter writer, ClassSchedule? schedule)
+/// <param name="usesAi">Asked each time notes are written. Null means always.</param>
+public sealed class NoteMaker(WaypointDatabase database, INoteWriter writer, ClassSchedule? schedule, Func<bool>? usesAi = null)
 {
+    /// <summary>False while notes are made from the text as it is, without AI.</summary>
+    public bool UsesAi => usesAi?.Invoke() ?? true;
+
     /// <summary>
     /// Where a new typed note goes. A folder the user picked wins, and Unfiled counts as picked. Otherwise a note
     /// started during class goes in that class's folder, titled with the course and date. A note started during class
@@ -82,7 +87,7 @@ public sealed class NoteMaker(WaypointDatabase database, INoteWriter writer, Cla
             id = database.InOneWrite(write =>
             {
                 var made = write.CreateNote(title, "", now, folder);
-                write.AddNoteSource(made, NoteSourceKind.ForFile(file.Name), file.Name, file.Text!, now, keptPath);
+                write.AddNoteSource(made, NoteSourceKind.ForFile(file.Name), file.Name, file.Text!, now, keptPath, file.Parts);
                 return made;
             });
         }
@@ -92,7 +97,7 @@ public sealed class NoteMaker(WaypointDatabase database, INoteWriter writer, Cla
             id = database.CreateNoteOnce(onceKey, title, "", now, folder);
             if (database.GetNoteSources(id).Count == 0)
             {
-                database.AddNoteSource(id, NoteSourceKind.ForFile(file.Name), file.Name, file.Text!, now, keptPath);
+                database.AddNoteSource(id, NoteSourceKind.ForFile(file.Name), file.Name, file.Text!, now, keptPath, file.Parts);
             }
         }
 
@@ -159,7 +164,7 @@ public sealed class NoteMaker(WaypointDatabase database, INoteWriter writer, Cla
             return new StartedNote(noteId, file.Name, null, null, "That note is gone.");
         }
 
-        database.AddNoteSource(noteId, NoteSourceKind.ForFile(file.Name), file.Name, file.Text!, now, keptPath);
+        database.AddNoteSource(noteId, NoteSourceKind.ForFile(file.Name), file.Name, file.Text!, now, keptPath, file.Parts);
         return new StartedNote(noteId, note.Title, note.FolderId, database.GetNoteCourse(noteId));
     }
 
@@ -168,6 +173,7 @@ public sealed class NoteMaker(WaypointDatabase database, INoteWriter writer, Cla
     /// user has text of their own in the note, nothing happens until <paramref name="replaceEdits"/> says yes. Text
     /// typed by hand before any notes were written is kept as a source first, so it's used and never lost.
     /// <paramref name="marks"/> are the moments marked while recording, when they were kept on another machine.
+    /// Without AI nothing in the note is ever replaced, so nothing is asked: see <see cref="WritePlain"/>.
     /// </summary>
     public async Task<NoteWriteOutcome> WriteAsync(long noteId, string? request, bool replaceEdits, DateTime now, CancellationToken cancellationToken = default, IReadOnlyList<Recording.RecordingMark>? marks = null)
     {
@@ -179,6 +185,11 @@ public sealed class NoteMaker(WaypointDatabase database, INoteWriter writer, Cla
         if (generation.SourceCount == 0)
         {
             return new NoteWriteOutcome(NoteWriteStatus.NothingToWriteFrom, "This note has no files to write from. Add one first.");
+        }
+
+        if (!UsesAi)
+        {
+            return WritePlain(noteId, request, now, marks);
         }
 
         if (generation.EditedSince && !replaceEdits)
@@ -201,12 +212,58 @@ public sealed class NoteMaker(WaypointDatabase database, INoteWriter writer, Cla
         {
             written = await writer.WriteAsync(sources, new NoteWriteContext(database.GetNoteCourse(noteId), request, now, MarksFor(noteId, sources, marks)), cancellationToken);
         }
+        catch (Ai.AiOffException) when (!UsesAi)
+        {
+            // AI was turned off while this was being written.
+            return WritePlain(noteId, request, now, marks);
+        }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return exception is OperationCanceledException ? NoteJobText.NotesStopped() : NoteJobText.NotesFailed(PlainProblem.Report(exception));
         }
 
         return Save(noteId, written, note.Body, now);
+    }
+
+    /// <summary>
+    /// Notes without AI. An empty note gets all of its sources' text. One with text keeps every word of it, whoever
+    /// wrote it, and only sources added since it was last made go under it, so nothing is replaced and nothing is said
+    /// twice. Text of the user's own is also kept as a source, so writing with AI later uses it rather than losing it.
+    /// </summary>
+    private NoteWriteOutcome WritePlain(long noteId, string? request, DateTime now, IReadOnlyList<Recording.RecordingMark>? sent)
+    {
+        if (!string.IsNullOrWhiteSpace(request))
+        {
+            return new NoteWriteOutcome(NoteWriteStatus.NothingToWriteFrom, PlainNotes.RewriteNeedsAi);
+        }
+
+        return database.InOneWrite(write =>
+        {
+            if (write.GetNoteGeneration(noteId) is not { } generation || write.GetNote(noteId) is not { } note)
+            {
+                return new NoteWriteOutcome(NoteWriteStatus.Gone, "That note is gone.");
+            }
+
+            var empty = string.IsNullOrWhiteSpace(note.Body);
+            var sources = write.GetNoteSources(noteId);
+            var missing = sources.Where(source => empty || (source.Kind != NoteSourceKind.Typed && !(source.CreatedAt <= generation.GeneratedAt))).ToList();
+            if (missing.Count == 0)
+            {
+                return new NoteWriteOutcome(NoteWriteStatus.NothingToWriteFrom, PlainNotes.NothingNew);
+            }
+
+            if (generation.EditedSince && !empty && !sources.Any(source => source.Kind == NoteSourceKind.Typed && source.Text == note.Body.Trim()))
+            {
+                write.AddNoteSource(noteId, NoteSourceKind.Typed, $"Typed notes, {now:MMM d}", note.Body.Trim(), now);
+            }
+
+            var marks = sent is { Count: > 0 } ? sent : write.GetRecordingMarksForNote(noteId);
+            var text = PlainNotes.Write(write, missing, marks);
+            var saved = write.SaveGeneratedNotes(noteId, empty ? text : $"{note.Body.TrimEnd()}\n\n{text}", note.Body, now, plain: true);
+            return saved.Result == GeneratedSaveResult.Saved
+                ? new NoteWriteOutcome(NoteWriteStatus.Written, generation.WasGenerated ? PlainNotes.AddedLine : PlainNotes.MadeLine, Before: saved.Before)
+                : new NoteWriteOutcome(NoteWriteStatus.Gone, "That note is gone.");
+        });
     }
 
     /// <summary>The moments marked while this note's lecture was recorded, with what was said around each, or null.</summary>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Backup on Android 9 to 11. The database and settings are backed up, so a new phone gets the user's lists, but
+     only when the backup is encrypted with the user's own screen lock (clientSideEncryption), or goes straight to the
+     new phone (deviceToDeviceTransfer). Each path is named once for each, since flags on one line must all hold.
+     Sync's identity (the device id, its sealed key, the member list) lives in the no-backup folder, which is never
+     backed up, and its Keystore key never leaves the phone. So a restored phone starts unpaired and asks to pair again
+     (docs/design/sync-design.md 1.5 and 2.9). Calendar links are secrets: they live in calendar_links.xml, which is left
+     out, so a restored phone keeps the calendars' names and asks for their links again
+     (docs/design/general-calendar-plan.md 2.8). The PC's bank profiles (sync_private.xml) never go either: a
+     restored phone gets them again at its next sync (docs/design/sync-design.md 1.9). -->
+<full-backup-content>
+    <include domain="database" path="." requireFlags="clientSideEncryption" />
+    <include domain="database" path="." requireFlags="deviceToDeviceTransfer" />
+    <include domain="sharedpref" path="." requireFlags="clientSideEncryption" />
+    <include domain="sharedpref" path="." requireFlags="deviceToDeviceTransfer" />
+    <include domain="file" path="." requireFlags="clientSideEncryption" />
+    <include domain="file" path="." requireFlags="deviceToDeviceTransfer" />
+    <exclude domain="sharedpref" path="calendar_links.xml" />
+    <exclude domain="sharedpref" path="sync_private.xml" />
+</full-backup-content>

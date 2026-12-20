@@ -17,7 +17,8 @@
                    FontSize="14"
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource PrimaryText}" />
-        <TextBlock Margin="0,6,0,0"
+        <TextBlock x:Name="Privacy"
+                   Margin="0,6,0,0"
                    FontSize="13"
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource SecondaryText}"

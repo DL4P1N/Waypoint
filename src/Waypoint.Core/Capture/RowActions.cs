@@ -51,7 +51,7 @@ public static class RowActions
         var actions = new List<RowAction> { RowAction.Done };
 
         // A past feed item that was unchecked stays on the page, but it isn't an open item to start on.
-        if (!isFeed || item.DueDate >= today)
+        if (!isFeed || (item.LastDay ?? item.DueDate) >= today)
         {
             actions.Add(RowAction.Start);
             actions.Add(RowAction.SmallerStep);
@@ -132,7 +132,7 @@ public static class RowActions
     };
 
     /// <summary>An open item from an earlier day, which is when the menu offers catching up: move it, a smaller step, or drop it.</summary>
-    public static bool IsBehind(StoredItem item, DateOnly today) => !item.Done && item.DueDate is { } due && due < today;
+    public static bool IsBehind(StoredItem item, DateOnly today) => !item.Done && (item.LastDay ?? item.DueDate) is { } due && due < today;
 }
 
 /// <summary>The parts of a row's menu, top to bottom.</summary>
@@ -206,15 +206,25 @@ public static class SeveralRows
         });
     }
 
-    /// <summary>Keeps each item's own time. There's no undo if any of them had no date, since a move can't take a date away.</summary>
+    /// <summary>
+    /// Keeps each item's own time. There's no undo if any of them had no date, since a move can't take a date away. A
+    /// calendar event that was on its calendar's dates goes back to following them.
+    /// </summary>
     public static SeveralChanged Move(IToDoData database, IReadOnlyList<StoredItem> items, DateOnly date, DateTime now)
     {
+        var onFeed = items.Where(item => item.Source == ItemSource.Calendar && !database.IsMovedFromFeed(item)).Select(item => item.Id).ToHashSet();
         var moved = items.Where(item => database.RescheduleItem(item, date, null, now).Applied).ToList();
         Action? undo = moved.Count > 0 && RowActions.CanUndoMove(moved)
             ? () =>
             {
                 foreach (var item in moved)
                 {
+                    if (item.Source == ItemSource.Calendar && onFeed.Contains(item.Id))
+                    {
+                        database.ChangeItem(new ItemChange(item.Source, item.Id, ChangeAction.UseFeedDate), DateTime.Now);
+                        continue;
+                    }
+
                     database.RescheduleItem(item with { DueDate = date }, item.DueDate!.Value, null, DateTime.Now);
                 }
             }

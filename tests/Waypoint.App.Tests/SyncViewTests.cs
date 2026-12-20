@@ -654,4 +654,22 @@ public sealed class SyncViewTests : IDisposable
         var merged = store.MergeStaged(PhoneId, new SyncCursor(PhoneEpoch, 1), DateTimeOffset.UtcNow);
         Assert.Null(merged.Refused);
     }
+
+    [Fact]
+    public void Turning_sync_on_while_the_settings_file_cant_be_read_stores_no_defaults_as_bedtime() => Ui.Run(ui =>
+    {
+        var sync = new PcSync(_folder, ui.Database, false, new PcPresence(new FakeIdle(), watchLock: false), new SilentAdvertiser(), action => action(),
+            keys: () => new SyncKeyFile(Path.Combine(_folder, SyncKeyFile.FileName), null))
+        {
+            SettingsCouldNotBeRead = true,
+        };
+
+        sync.TurnOn("Made up desk", new BedtimeSettings());
+        Assert.Null(ui.Database.GetBedtimeChoices().SleepHours);
+
+        // The next start that can read the file makes the copy, with sync already on.
+        Waypoint.Core.Sync.SyncSettingsCopy.CopyIfWaiting(ui.Database, new BedtimeSettings(SleepHours: 7.5));
+        Assert.Equal(7.5, ui.Database.GetBedtimeChoices().SleepHours);
+        Wait(ui, sync.StopAsync());
+    });
 }

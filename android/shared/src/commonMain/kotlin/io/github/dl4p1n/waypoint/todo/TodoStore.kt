@@ -20,6 +20,7 @@ import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.data.itemKind
 import io.github.dl4p1n.waypoint.data.usualOn
+import io.github.dl4p1n.waypoint.doses.Doses
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -30,6 +31,9 @@ import kotlinx.datetime.minus
 /** A deleted item, with what Undo needs to bring it back. */
 data class DeletedTodo(val item: ItemEntity, val wasOpen: Boolean, val wasFinished: Boolean, val hiddenHistory: List<Long>)
 
+/** An item and its reminders as they were, so Undo can put them back. */
+data class TodoSnapshot(val item: ItemEntity, val reminders: List<ReminderEntity>)
+
 /**
  * To do's writes on the shared database, each as one transaction, for a phone that uses the shared code (the iPhone
  * so far). They write exactly what the Android app's TodoRepository writes for the same action, History rows and
@@ -39,10 +43,11 @@ data class DeletedTodo(val item: ItemEntity, val wasOpen: Boolean, val wasFinish
  * - [finish] and [reopen]: Done, logged in History, and its undo, logged as Reopened. A repeating item moves on to its
  *   next date instead (the shared RepeatRules), and History keeps the date and reminders it had so Undo puts them back.
  * - [rename], and [delete] (an open item is canceled; a done one only leaves the list), with [undoDelete].
+ * - The Edit form's [add] and [update], and [stopReminders], with [snapshot] and [restore] for their Undo.
  *
- * A dose's box is its Took it on Android, which this phone doesn't have yet, so [finish] leaves a dose alone (see
- * TodoRows.canFinishHere). [reopen] takes any close back, a dose's Took it from Android included, as Android's
- * TodoRepository.reopen does: the dose gets back the date and reminders it had, and the Took it record goes.
+ * A dose's box is its Took it, kept by DoseStore, which moves the dose on through [finishIn]. [reopen] takes any close
+ * back, a dose's Took it included, as Android's TodoRepository.reopen does: the dose gets back the date and reminders
+ * it had, and the Took it record goes.
  *
  * [clock] is the phone's local time, passed in so nothing here reads the clock on its own.
  */
@@ -85,23 +90,23 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
     items.find(id)!!
   }
 
+  /** Adds the Edit form's item, or a step under one, with the reminders its kind and choices call for. */
+  suspend fun add(item: ItemEntity): ItemEntity = write {
+    val id = items.insert(item.copy(id = 0))
+    reminders.insertAll(planFor(item, now()).map { reminderRow(id, it) })
+    items.find(id)!!
+  }
+
   /** Puts a whole row in as given, for the demo items a test launch shows. */
   suspend fun insert(item: ItemEntity): Long = items.insert(item.copy(id = 0))
 
   /**
    * Checks an open item off. A repeating one moves on to its next date instead, with fresh reminders. Null when it's
-   * gone, already closed, or a dose (see the class notes).
+   * gone or already closed.
    */
   suspend fun finish(id: Long): ItemEntity? = write {
-    val item = items.find(id)?.takeIf { !it.done && !it.canceled && TodoRows.canFinishHere(it) } ?: return@write null
-    val at = now()
-    val recurrence = Recurrence.parse(item.recurrence)
-    if (recurrence == null) {
-      items.update(item.copy(done = true, doneAt = StoredForms.storeMoment(at)))
-      log(HistoryAction.DONE, item, at)
-    } else {
-      moveOn(item, recurrence, at)
-    }
+    val item = items.find(id)?.takeIf { !it.done && !it.canceled } ?: return@write null
+    finishIn(item, now(), HistoryAction.DONE)
     item
   }
 
@@ -129,6 +134,38 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
   /** Puts a row back as it was before a change (a rename's Undo), body and all. */
   suspend fun restore(item: ItemEntity) {
     write { items.update(item) }
+  }
+
+  /** An item and its reminders as they are now, for Undo after the Edit form's Save or Stop reminders. */
+  suspend fun snapshot(id: Long): TodoSnapshot? = items.find(id)?.let { TodoSnapshot(it, reminders.forItem(id)) }
+
+  /** Puts an item and its reminders back the way a snapshot saw them. */
+  suspend fun restore(snapshot: TodoSnapshot) {
+    write {
+      items.update(snapshot.item.copy(uid = "", changedAt = ""))
+      reminders.deleteForItem(snapshot.item.id)
+      reminders.insertAll(snapshot.reminders.map { it.copy(id = 0, uid = "", changedAt = "") })
+    }
+  }
+
+  /** Saves the Edit form's changes, planning the item's reminders afresh. Null when the item is gone. */
+  suspend fun update(changed: ItemEntity): ItemEntity? = write {
+    if (items.find(changed.id) == null) return@write null
+    val at = now()
+    // Only a repeating item can be a dose, and a dose comes back once after Not now rather than over and over.
+    val dose = Doses.isDose(changed)
+    val saved = changed.copy(editedAt = StoredForms.storeMoment(at), dose = dose, repeatMinutes = if (dose) null else changed.repeatMinutes, uid = "", changedAt = "")
+    items.update(saved)
+    replanReminders(saved, at)
+    items.find(changed.id)
+  }
+
+  /** Stops every reminder for the item, and for keep reminding me too. Null when the item is gone. */
+  suspend fun stopReminders(id: Long): ItemEntity? = write {
+    val item = items.find(id) ?: return@write null
+    reminders.stopForItem(id)
+    items.update(item.copy(repeatMinutes = null, remindBefore = null))
+    items.find(id)
   }
 
   /**
@@ -161,17 +198,52 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
     }
   }
 
-  /** A repeating item's next date, with History keeping the date and reminders it had so Undo can put them back. */
-  private suspend fun moveOn(item: ItemEntity, recurrence: Recurrence, at: LocalDateTime) {
-    val next = RepeatRules.nextDate(recurrence, item.dueOn, item.usualOn, item.dueAt, at)
-    // A kind this phone doesn't know gets no reminders of its own, as a Task.
-    val fresh = ReminderPlan.build(item.itemKind ?: ItemKind.Task, next, item.dueAt, item.remindBefore, null, at)
+  /**
+   * Done inside a transaction that's already open, or a repeating item on to its next date, logged in History as
+   * [action]. Doses use it for Took it, Skip and a day gone past: [keepToday] as in RepeatRules.nextDate, whose next
+   * date counts from [asOf] when the move is for an earlier day than [at].
+   */
+  internal suspend fun finishIn(item: ItemEntity, at: LocalDateTime, action: String, keepToday: Boolean = false, asOf: LocalDateTime = at) {
+    val recurrence = Recurrence.parse(item.recurrence)
+    if (recurrence == null) {
+      items.update(item.copy(done = true, doneAt = StoredForms.storeMoment(at)))
+      log(action, item, at)
+      return
+    }
+    // History keeps the date and reminders it had, so Undo can put them back.
+    val next = RepeatRules.nextDate(recurrence, item.dueOn, item.usualOn, item.dueAt, asOf, keepToday)
+    log(action, item, at, next = next, reminders = HistoryReminders.encode(reminders.forItem(item.id)))
+    moveTo(item, next, at)
+  }
+
+  /** A repeating item on to its next date with nothing new in History, for one that was already closed elsewhere. */
+  internal suspend fun moveOnQuietly(item: ItemEntity, at: LocalDateTime) {
+    val recurrence = Recurrence.parse(item.recurrence) ?: return
+    moveTo(item, RepeatRules.nextDate(recurrence, item.dueOn, item.usualOn, item.dueAt, at), at)
+  }
+
+  /** A repeating item on [next], with fresh reminders and its steps done. */
+  private suspend fun moveTo(item: ItemEntity, next: LocalDate, at: LocalDateTime) {
+    val moved = item.copy(dueDate = StoredForms.storeDate(next), usualDate = null)
     items.closeSteps(item.id, StoredForms.storeMoment(at)!!)
-    val had = reminders.forItem(item.id)
-    log(HistoryAction.DONE, item, at, next = next, reminders = HistoryReminders.encode(had))
-    items.update(item.copy(dueDate = StoredForms.storeDate(next), usualDate = null))
+    items.update(moved)
     reminders.deleteForItem(item.id)
-    reminders.insertAll(fresh.map { reminderRow(item.id, it) })
+    reminders.insertAll(planFor(moved.copy(repeatMinutes = null), at).map { reminderRow(item.id, it) })
+  }
+
+  /** The reminders an item's kind and choices call for. A kind this phone doesn't know gets none of its own, as a Task. */
+  private fun planFor(item: ItemEntity, at: LocalDateTime): List<PlannedReminder> =
+    ReminderPlan.build(item.itemKind ?: ItemKind.Task, item.dueOn, item.dueAt, item.remindBefore, item.repeatMinutes, at)
+
+  /**
+   * New reminders for an item's new date or choices. A Not now that's still waiting is kept. A card that was swiped
+   * away and would come back once doesn't: the change answered it.
+   */
+  private suspend fun replanReminders(item: ItemEntity, at: LocalDateTime) {
+    val kept = reminders.forItem(item.id).filter { it.followUp && !it.cameBack && StoredForms.readMoment(it.remindAt)!! > at }
+    reminders.deleteForItem(item.id)
+    reminders.insertAll(kept.map { it.copy(id = 0) })
+    reminders.insertAll(planFor(item, at).map { reminderRow(item.id, it) })
   }
 
   /**

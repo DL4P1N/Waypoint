@@ -3,10 +3,13 @@ package io.github.dl4p1n.waypoint.todo
 import io.github.dl4p1n.waypoint.core.capture.CaptureResult
 import io.github.dl4p1n.waypoint.core.capture.QuickCapture
 import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.doses.DoseStore
+import io.github.dl4p1n.waypoint.doses.Doses
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,11 +35,16 @@ data class TodoState(
 /**
  * To do's screen logic with no UI in it, for any Compose screen to draw: the rows by day from [TodoStore], Hide done,
  * and add, Done and its undo, rename and delete, each followed by the bar that says what happened (with Undo), as on
- * the Android app and the PC. Work runs in [scope], which the screen's owner keeps for as long as the screen lives.
+ * the Android app and the PC. A dose's box is its Took it ([doses]), and [edit] is the add and edit form while it's
+ * open. Work runs in [scope], which the screen's owner keeps for as long as the screen lives.
  */
-class TodoModel(private val store: TodoStore, private val scope: CoroutineScope, private val today: () -> LocalDate) {
+class TodoModel(private val store: TodoStore, private val doses: DoseStore, private val scope: CoroutineScope, private val today: () -> LocalDate) {
   private val hideDone = MutableStateFlow(false)
   private val bar = MutableStateFlow<TodoBar?>(null)
+  private val editing = MutableStateFlow<EditModel?>(null)
+
+  /** The add and edit form, while it's open. */
+  val edit: StateFlow<EditModel?> = editing.asStateFlow()
 
   val state: StateFlow<TodoState> =
     combine(store.observe(), hideDone, bar) { rows, hide, bar ->
@@ -55,9 +63,19 @@ class TodoModel(private val store: TodoStore, private val scope: CoroutineScope,
   /**
    * Adds a typed line, read for its day, time and repeat as the Android app reads it, and says what it made ("Added
    * Dentist to To do, for Fri, Dec 18 at 3:00 PM") with Undo. False for a blank line, or one that only gets a hint
-   * ("Try a time like 3pm or 15:30."), which leaves the box as it is to fix.
+   * ("Try a time like 3pm or 15:30."), which leaves the box as it is to fix. "Did I take my meds?" is answered from
+   * the taken times kept; one that names nothing marked as a dose is read like anything else typed.
    */
-  fun add(text: String): Boolean =
+  fun add(text: String): Boolean {
+    if (Doses.parseQuestion(text) == null) return addLine(text)
+    scope.launch {
+      val answer = doses.reply(text)
+      if (answer != null) say(answer) else addLine(text)
+    }
+    return true
+  }
+
+  private fun addLine(text: String): Boolean =
     when (val result = QuickCapture.parse(text, store.now())) {
       CaptureResult.Empty -> false
       is CaptureResult.Hint -> {
@@ -73,17 +91,36 @@ class TodoModel(private val store: TodoStore, private val scope: CoroutineScope,
       }
     }
 
-  /** The box: Done for an open row, and the box again takes Done back. */
+  /**
+   * The box: Done for an open row, and the box again takes Done back. A dose's box is its Took it, kept once for its
+   * day, with no Undo, as on the PC; a second one says when it was already marked.
+   */
   fun toggleDone(item: ItemEntity) {
-    scope.launch {
-      if (item.done) {
-        val reopened = store.reopen(item.id) ?: return@launch
-        say(TodoWords.reopened(reopened.title))
-      } else {
-        val done = store.finish(item.id) ?: return@launch
-        say(TodoWords.markedDone(done.title)) { store.reopen(done.id) }
-      }
+    scope.launch { toggle(item) }
+  }
+
+  internal suspend fun toggle(item: ItemEntity) {
+    if (item.done) {
+      val reopened = store.reopen(item.id) ?: return
+      say(TodoWords.reopened(reopened.title))
+      return
     }
+    if (Doses.isDose(item)) {
+      doses.catchUp()
+      doses.take(item.id)?.let { return say(it.text) }
+    }
+    val done = store.finish(item.id) ?: return
+    say(TodoWords.markedDone(done.title)) { store.reopen(done.id) }
+  }
+
+  /** Mark as a dose, or Not a dose. */
+  fun setDose(item: ItemEntity, dose: Boolean) {
+    scope.launch { say(doses.setDose(item.id, dose)) }
+  }
+
+  /** Opens the add form, or the Edit form for the item with [id]. */
+  fun openEdit(id: Long = 0) {
+    editing.value = EditModel(store, this, scope, id) { closed -> editing.compareAndSet(closed, null) }
   }
 
   fun rename(item: ItemEntity, title: String) {
@@ -119,7 +156,7 @@ class TodoModel(private val store: TodoStore, private val scope: CoroutineScope,
     bar.value = null
   }
 
-  private fun say(text: String, undo: (suspend () -> Unit)? = null) {
+  internal fun say(text: String, undo: (suspend () -> Unit)? = null) {
     bar.value = TodoBar(text, undo)
   }
 }

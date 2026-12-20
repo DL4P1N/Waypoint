@@ -1,0 +1,48 @@
+<Window x:Class="Waypoint.App.AddStepsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add steps"
+        SizeToContent="Height"
+        Width="440"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBackground}"
+        BorderBrush="{DynamicResource Rule}"
+        BorderThickness="1"
+        Style="{StaticResource AppWindow}">
+    <StackPanel Margin="18">
+        <TextBlock FontSize="16" FontWeight="Light" Text="Add steps" Foreground="{DynamicResource PrimaryText}" />
+        <TextBlock x:Name="ItemTitle"
+                   Margin="0,4,0,0"
+                   FontSize="13"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource SecondaryText}" />
+
+        <!-- Three to start with, and + adds another. Lines left empty are passed over. -->
+        <StackPanel x:Name="Lines" Margin="0,6,0,0" />
+        <Button x:Name="MoreButton"
+                Margin="0,8,0,0"
+                MinWidth="44"
+                MinHeight="36"
+                HorizontalAlignment="Left"
+                FontSize="16"
+                Content="+"
+                ToolTip="Add another step"
+                AutomationProperties.Name="Add another step"
+                Click="OnMoreClicked" />
+
+        <TextBlock x:Name="Problem"
+                   AutomationProperties.LiveSetting="Polite"
+                   Margin="0,6,0,0"
+                   FontSize="13"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource SecondaryText}"
+                   Visibility="Collapsed" />
+        <StackPanel Margin="0,14,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Padding="14,6" Margin="0,0,8,0" Content="Cancel" IsCancel="True" />
+            <Button x:Name="Save" Padding="14,6" Content="Add steps" IsDefault="True" Click="OnSaveClicked" />
+        </StackPanel>
+    </StackPanel>
+</Window>

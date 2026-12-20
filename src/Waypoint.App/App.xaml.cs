@@ -145,11 +145,11 @@ public partial class App : System.Windows.Application
         _captures = _worker.Captures;
         _captureWindow = new CaptureWindow(OnCaptureSubmitted, OnFilesDropped);
 
-        // Notes are written by the chosen AI. Each call asks the AI gate, so with AI off or Notes and Study unticked
-        // they say AI is off instead.
+        // Notes are written by the chosen AI. Each is asked for as it's made, so with AI off, or Notes or Practice
+        // questions unticked, they're made from the files' own text and the notes' headings instead.
         var noteMaker = new Waypoint.Core.Notes.NoteMaker(
-            _database, new Waypoint.Core.Notes.NoteWriter(_worker.Ai.Runner), _schedule);
-        Waypoint.Core.Notes.INotesData notes = new Waypoint.Core.Notes.LocalNotesData(_database, noteMaker, _worker.Ai.Runner);
+            _database, new Waypoint.Core.Notes.NoteWriter(_worker.Ai.Runner), _schedule, () => _worker.Ai.Allows(Waypoint.Core.Ai.AiFeature.Notes));
+        Waypoint.Core.Notes.INotesData notes = new Waypoint.Core.Notes.LocalNotesData(_database, noteMaker, _worker.Ai.Runner, () => _worker.Ai.Allows(Waypoint.Core.Ai.AiFeature.Study));
 
         // Files sent in Discord's notes channel make notes the same way.
         _worker.NoteFiles = notes;
@@ -163,6 +163,12 @@ public partial class App : System.Windows.Application
         {
             LogText(settingsProblem);
             _itemsWindow.ShowNotice(settingsProblem);
+        }
+
+        // A bot token in settings.json is kept encrypted now, so Ask says once that its line can go.
+        if (_worker.TakeFileTokenNotice() is { } tokenNotice)
+        {
+            _itemsWindow.ShowNotice(tokenNotice);
         }
 
         // Notes whose typed headings and lists were saved as text are repaired when the database opens. Ask says so once.

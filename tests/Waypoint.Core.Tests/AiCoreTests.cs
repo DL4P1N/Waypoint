@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Ai;
+using Waypoint.Core.Budget;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Email;
@@ -158,7 +159,7 @@ public sealed class AiCoreTests : IDisposable
     }
 
     [Fact]
-    public async Task With_ai_off_the_sorter_declines_without_a_call_so_the_capture_stays_pending()
+    public async Task With_ai_off_a_capture_is_read_the_plain_way_without_a_call()
     {
         var runner = new ScriptedRunner("""{"items":[]}""");
         var service = new CaptureService(_database, new AiSorter(Gate(runner)));
@@ -167,7 +168,8 @@ public sealed class AiCoreTests : IDisposable
         await service.ProcessPendingAsync();
 
         Assert.Empty(runner.Requests);
-        Assert.Equal("dentist tomorrow at 3", _database.GetPendingCaptures().Single().Text);
+        Assert.Empty(_database.GetPendingCaptures());
+        Assert.Equal("Dentist", _database.GetOpenItems().Single().Title);
         Assert.Null(service.LastError);
     }
 
@@ -184,7 +186,7 @@ public sealed class AiCoreTests : IDisposable
         var request = Assert.Single(runner.Requests);
         Assert.Equal(AiFeature.Ask, request.Feature);
         Assert.Equal(AiSize.Quick, request.Size);
-        Assert.Equal(AiSorter.SystemPrompt, request.SystemPrompt);
+        Assert.Equal(AiSorter.SystemPromptWithoutNumbers, request.SystemPrompt);
         Assert.Equal(AiSorter.Schema, request.Schema);
         Assert.EndsWith("<note>\nbuy shampoo\n</note>", request.Input);
         Assert.Empty(_database.GetPendingCaptures());
@@ -208,6 +210,66 @@ public sealed class AiCoreTests : IDisposable
         Assert.Single(runner.Requests);
     }
 
+    private static AssistantContext FullContext() => MoneyContext() with
+    {
+        OpenItems =
+        [
+            new StoredItem(1, ItemKind.Task, "Water the ferns", null, null, false),
+            new StoredItem(8, ItemKind.Deadline, "Kite essay", new DateOnly(2026, 11, 9), null, false),
+            new StoredItem(9, ItemKind.Task, "Outline the essay", null, null, false, ParentRef: "item:8"),
+            new StoredItem(5, ItemKind.Expense, "Typed Noodles", new DateOnly(2026, 11, 2), 4321, false),
+        ],
+        Lists = ["Packing"],
+        EditedNotes = [new NoteDetail(20, "Private thoughts", "Nobody else's business", null, Now)],
+        Activation = new ActivationSession(1, "item:1", "Water the ferns", "Fill the can", SessionStatus.Active, Now, null, null, null, "typed", null, [], null, 0),
+    };
+
+    [Theory]
+    [InlineData("break down Kite essay", "Kite essay")]
+    [InlineData("break down my essay about kites", "Kite essay")]
+    [InlineData("smaller", null)]
+    [InlineData("I can't start the essay", "Kite essay")]
+    public async Task With_ask_unticked_a_session_sends_only_its_item_and_what_is_being_worked_on(string text, string? about)
+    {
+        TurnOn(AiFeature.Sessions, AiFeature.Money);
+        var runner = new ScriptedRunner("""{"items":[],"changes":[{"ref":"item:9","action":"done"},{"ref":"item:1","action":"done"}]}""");
+        var context = FullContext();
+
+        var result = await new AiSorter(Gate(runner)).SortAsync(text, Now, context);
+
+        var input = Assert.Single(runner.Requests).Input;
+        Assert.Contains("Water the ferns", input);
+        Assert.Contains("Fill the can", input);
+        if (about is not null)
+        {
+            Assert.Contains($"\"title\":\"{about}\"", input);
+        }
+        else
+        {
+            Assert.DoesNotContain("Kite essay", input);
+        }
+
+        foreach (var other in new[] { "Outline the essay", "Typed Noodles", "Fold the kite", "Packing", "Private thoughts", "Budget categories", "Safe to spend", "remind me about the ferns", "Lantern" })
+        {
+            Assert.DoesNotContain(other, input);
+        }
+
+        // It can't change something it wasn't shown.
+        Assert.DoesNotContain(result!.Changes ?? [], change => change.ItemId == 9);
+    }
+
+    [Fact]
+    public async Task With_ask_ticked_a_session_is_sent_the_list_as_before()
+    {
+        TurnOn(AiFeature.Sessions, AiFeature.Ask);
+        var runner = new ScriptedRunner("""{"items":[]}""");
+        var context = FullContext();
+
+        await new AiSorter(Gate(runner)).SortAsync("break down Kite essay", Now, context);
+
+        Assert.Equal(AiSorter.BuildPrompt("break down Kite essay", Now, context, withMoney: false, withNumbers: false), Assert.Single(runner.Requests).Input);
+    }
+
     [Fact]
     public async Task With_money_unticked_no_money_is_sent_and_none_in_the_reply_is_kept()
     {
@@ -220,11 +282,14 @@ public sealed class AiCoreTests : IDisposable
              "ops":[{"op":"list_add","name":"Shopping","text":null,"next":null,"account":null,"entries":["milk"],"amount_cents":null,"at":null,"until":null}]}
             """);
         var sorter = new AiSorter(Gate(runner));
-        var context = new AssistantContext(Now, [], [], SafeToSpendCents: 4000, Categories: ["Food", "Wants"], MoneyNotes: ["Made up note about money"]);
+        var context = MoneyContext();
 
         var result = await sorter.SortAsync("$12 lunch, call mom, add milk", Now, context);
 
         var request = Assert.Single(runner.Requests);
+        AssertNoNumbers(request.Input);
+        Assert.DoesNotContain("Wants", request.Input);
+        Assert.DoesNotContain("Typed Noodles", request.Input);
         Assert.Equal(AiFeature.Ask, request.Feature);
         Assert.DoesNotContain("Budget categories", request.Input);
         Assert.DoesNotContain("Made up note about money", request.Input);
@@ -249,6 +314,143 @@ public sealed class AiCoreTests : IDisposable
         await sorter.SortAsync("$12 lunch", Now, context);
         Assert.Equal(AiSorter.Schema, runner.Requests[^1].Schema);
         Assert.Contains("Budget categories: Food, Wants", runner.Requests[^1].Input);
+    }
+
+    /// <summary>Everything about money the sorter can be shown, all made up, beside a task and a chat that aren't.</summary>
+    private static AssistantContext MoneyContext() => new(
+        Now,
+        [
+            new StoredItem(1, ItemKind.Task, "Water the ferns", null, null, false),
+            new StoredItem(2, ItemKind.Expense, "Made Up Diner", new DateOnly(2026, 11, 1), 1234, false, Account: "Lantern Card"),
+            new StoredItem(5, ItemKind.Expense, "Typed Noodles", new DateOnly(2026, 11, 2), 4321, false),
+            new StoredItem(6, ItemKind.Expense, "Old Kiosk", new DateOnly(2026, 10, 1), 8765, false),
+            new StoredItem(7, ItemKind.Reminder, "Call the landlord", null, 9999, false, Account: "Lantern Card"),
+        ],
+        [
+            new StoredItem(3, ItemKind.Task, "Fold the kite", null, null, true),
+            new StoredItem(4, ItemKind.Expense, "Pretend Grocer", new DateOnly(2026, 11, 2), 5678, true, Account: "Lantern Card"),
+        ],
+        SafeToSpendCents: 4000,
+        Categories: ["Food", "Wants"],
+        Accounts: ["Lantern Card"],
+        MoneyNotes: ["Made up note about money"],
+        Conversation:
+        [
+            new Exchange(Now, "what is lantern card at", "Lantern Card: $321.45 as of Nov 1", []),
+            new Exchange(Now, "that one was a gift", "Marked it one time", ["item:4"]),
+            new Exchange(Now, "pretend grocer again", "Noted", []),
+            new Exchange(Now, "remind me about the ferns", "Added Water the ferns to To do", ["item:1"]),
+        ],
+        WaitingRepayments: [new PaymentAppRepayment("made-up-1", "Invented Friend", 2200, "tacos", DateOnly.FromDateTime(Now))],
+        Balances: ["Lantern Card: $321.45"]);
+
+    private static void AssertNoNumbers(string input)
+    {
+        foreach (var leak in new[] { "Made Up Diner", "Pretend Grocer", "pretend grocer", "12.34", "56.78", "Lantern", "lantern", "321", "Made up note about money", "Safe to spend", "that one was a gift", "Invented Friend", "22.00", "43.21", "4321", "Old Kiosk", "99.99", "9999" })
+        {
+            Assert.DoesNotContain(leak, input);
+        }
+
+        Assert.Contains("Water the ferns", input);
+        Assert.Contains("Fold the kite", input);
+        Assert.Contains("remind me about the ferns", input);
+    }
+
+    [Fact]
+    public async Task With_budget_numbers_not_shared_only_category_names_go_and_shared_everything_does()
+    {
+        TurnOn(AiFeature.Ask, AiFeature.Money);
+        var runner = new ScriptedRunner("""{"items":[],"changes":[],"answer":null}""");
+        var sorter = new AiSorter(Gate(runner));
+
+        await sorter.SortAsync("call mom", Now, MoneyContext());
+
+        AssertNoNumbers(runner.Requests[^1].Input);
+        Assert.Contains("Budget categories: Food, Wants", runner.Requests[^1].Input);
+        Assert.Contains("Typed Noodles", runner.Requests[^1].Input);
+        Assert.Equal(AiSorter.SystemPromptWithoutNumbers, runner.Requests[^1].SystemPrompt);
+
+        AiSettingsStore.Save(_database, AiSettingsStore.Load(_database) with { ShareBudgetNumbers = true });
+        await sorter.SortAsync("call mom", Now, MoneyContext());
+
+        var shared = runner.Requests[^1];
+        Assert.Equal(AiSorter.SystemPrompt, shared.SystemPrompt);
+        Assert.Equal(AiSorter.BuildPrompt("call mom", Now, MoneyContext()), shared.Input);
+        Assert.Contains("Safe to spend", shared.Input);
+        Assert.Contains("Made Up Diner", shared.Input);
+        Assert.Contains("Pretend Grocer", shared.Input);
+        Assert.Contains("Lantern Card: $321.45 as of Nov 1", shared.Input);
+        Assert.Contains("Invented Friend", shared.Input);
+    }
+
+    /// <summary>
+    /// A field added to what the sorter is shown fails here until it's put in one of these lists, and, if it's about
+    /// money, filled in <see cref="MoneyContext"/> and left out by AiSorter.WithoutNumbers.
+    /// </summary>
+    [Fact]
+    public void Every_field_the_sorter_is_shown_is_known_to_be_about_money_or_not()
+    {
+        string[] money = ["SafeToSpendCents", "Categories", "Accounts", "MoneyNotes", "WaitingRepayments", "Balances"];
+        string[] mixed = ["OpenItems", "RecentlyFinished", "Conversation"];
+        string[] other = ["Now", "NextClass", "Bedtime", "Lists", "Activation", "WaitingHandoff", "NextShift", "EditedNotes", "Waiting"];
+
+        var fields = typeof(AssistantContext).GetProperties().ToDictionary(field => field.Name);
+
+        Assert.Equal(money.Concat(mixed).Concat(other).Order(), fields.Keys.Order());
+        Assert.All(money, name => Assert.NotNull(fields[name].GetValue(MoneyContext())));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task With_numbers_not_shared_a_question_about_them_is_answered_here_without_a_call(bool money, bool share)
+    {
+        TurnOn(money ? [AiFeature.Ask, AiFeature.Money] : [AiFeature.Ask]);
+        AiSettingsStore.Save(_database, AiSettingsStore.Load(_database) with { ShareBudgetNumbers = share });
+        var runner = new ScriptedRunner("""{"items":[],"changes":[],"answer":"Made up by AI"}""");
+        var service = new CaptureService(_database, new AiSorter(Gate(runner)), clock: () => Now);
+        var answers = new List<string?>();
+        service.Sorted += outcome => answers.Add(outcome.Answer);
+
+        service.Capture("can I afford this?");
+        service.Capture("can I afford $65?");
+        service.Capture("what's my checking balance?");
+        await service.ProcessPendingAsync();
+
+        Assert.Empty(runner.Requests);
+        Assert.Equal([CaptureService.AskWithPrice, CaptureService.NoBalance, CaptureService.NoBalance], answers);
+        Assert.Empty(_database.GetOpenItems());
+    }
+
+    [Fact]
+    public async Task With_numbers_shared_a_question_about_them_goes_to_ai_as_before()
+    {
+        TurnOn(AiFeature.Ask, AiFeature.Money);
+        AiSettingsStore.Save(_database, AiSettingsStore.Load(_database) with { ShareBudgetNumbers = true });
+        var runner = new ScriptedRunner("""{"items":[],"changes":[],"answer":"From AI"}""");
+        var service = new CaptureService(_database, new AiSorter(Gate(runner)), clock: () => Now);
+
+        service.Capture("can I afford $65?");
+        await service.ProcessPendingAsync();
+
+        Assert.Single(runner.Requests);
+    }
+
+    [Fact]
+    public async Task With_money_unticked_a_purchase_is_read_the_plain_way_and_the_rest_still_goes_to_ai()
+    {
+        TurnOn(AiFeature.Ask);
+        var runner = new ScriptedRunner("""{"items":[{"kind":"task","title":"call mom","due_date":null,"amount_cents":null}],"changes":[],"answer":null}""");
+        var service = new CaptureService(_database, new AiSorter(Gate(runner)));
+
+        service.Capture("$12 lunch");
+        await service.ProcessPendingAsync();
+        Assert.Empty(runner.Requests);
+        Assert.Contains(_database.GetOpenItems(), item => item is { Kind: ItemKind.Expense, AmountCents: 1200 });
+
+        service.Capture("call mom");
+        await service.ProcessPendingAsync();
+        Assert.DoesNotContain("Lunch", Assert.Single(runner.Requests).Input);
     }
 
     [Fact]
