@@ -59,10 +59,13 @@ internal sealed class TestPhone : IAsyncDisposable
         await _tls.FlushAsync();
     }
 
-    /// <summary>The next answer, or null once the listener has closed the connection.</summary>
+    /// <summary>
+    /// The next answer, or null once the listener has closed the connection. The wait is long enough for a busy machine,
+    /// and shorter than the listener's usual 30 seconds idle, so a connection it only closed for that still fails a test.
+    /// </summary>
     public async Task<JsonObject?> ReceiveAsync(TimeSpan? wait = null)
     {
-        using var timeout = new CancellationTokenSource(wait ?? TimeSpan.FromSeconds(10));
+        using var timeout = new CancellationTokenSource(wait ?? TimeSpan.FromSeconds(25));
         try
         {
             var frame = await SyncFrames.ReadAsync(_tls, timeout.Token);

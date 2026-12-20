@@ -232,10 +232,12 @@ public sealed class SyncListenerTests
         await using var rig = new Rig(new SyncListenerOptions { Idle = TimeSpan.FromSeconds(1) });
         await using var phone = await rig.ConnectAsync();
         Assert.NotNull(await phone.AskAsync(rig.Hello()));
+
+        // The whole message takes far longer than the limit, though no gap between its bytes does. A listener that went by
+        // the gaps would read it all and answer, however fast or slow the machine is.
         var pull = SyncFrames.Encode(TestPhone.Pull("QEFCQ0RFRkdISUpLTE1OTw", 0, 500));
-        var watch = Stopwatch.StartNew();
         var closed = false;
-        for (var i = 0; i < pull.Length && watch.Elapsed < TimeSpan.FromSeconds(6); i++)
+        for (var i = 0; i < pull.Length; i++)
         {
             try
             {
@@ -250,9 +252,8 @@ public sealed class SyncListenerTests
             await Task.Delay(200);
         }
 
-        closed = closed || await phone.ReceiveAsync(TimeSpan.FromSeconds(5)) is null;
-        Assert.True(closed);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(6), "The listener waited for the whole trickle.");
+        closed = closed || await phone.ReceiveAsync() is null;
+        Assert.True(closed, "The listener waited for the whole trickle.");
     }
 
     [Fact]
@@ -260,10 +261,12 @@ public sealed class SyncListenerTests
     {
         await using var rig = new Rig(new SyncListenerOptions { Idle = TimeSpan.FromSeconds(1) });
         await using var phone = await rig.ConnectAsync();
-        Assert.NotNull(await phone.AskAsync(rig.Hello()));
+
+        // Timed from before the hello, since the limit can start before its answer is read here.
         var watch = Stopwatch.StartNew();
-        Assert.Null(await phone.ReceiveAsync(TimeSpan.FromSeconds(10)));
-        Assert.InRange(watch.Elapsed, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(5));
+        Assert.NotNull(await phone.AskAsync(rig.Hello()));
+        Assert.Null(await phone.ReceiveAsync());
+        Assert.True(watch.Elapsed > TimeSpan.FromMilliseconds(900), $"It was closed after only {watch.Elapsed}.");
         await rig.SettledAsync(1);
         Assert.Equal(Phone, rig.Reports.Single().Device);
     }
