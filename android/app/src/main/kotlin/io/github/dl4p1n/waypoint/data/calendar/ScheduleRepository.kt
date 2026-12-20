@@ -17,6 +17,7 @@ import io.github.dl4p1n.waypoint.core.calendar.FollowItemState
 import io.github.dl4p1n.waypoint.core.calendar.FollowedItem
 import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.core.calendar.CalendarLinks
+import io.github.dl4p1n.waypoint.core.calendar.CalendarTooBigException
 import io.github.dl4p1n.waypoint.core.calendar.CalendarReminder
 import io.github.dl4p1n.waypoint.core.calendar.CalendarReminders
 import io.github.dl4p1n.waypoint.core.calendar.EventType
@@ -31,6 +32,7 @@ import io.github.dl4p1n.waypoint.core.calendar.FetchOutcome
 import io.github.dl4p1n.waypoint.core.calendar.FetchState
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
 import io.github.dl4p1n.waypoint.core.calendar.IcsParser
+import io.github.dl4p1n.waypoint.core.calendar.IcsRead
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleDraft
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleForm
 import io.github.dl4p1n.waypoint.core.calendar.WindowsZones
@@ -213,7 +215,11 @@ class ScheduleRepository(
     if (fetched.outcome == FetchOutcome.Failed || body == null) {
       return ScheduleReply("Couldn't read that link: ${fetched.state.lastError ?: "it didn't answer"}. Check it and try again.", ok = false)
     }
-    val read = parser.read(body, zone().toKotlinTimeZone(), now.toKotlinInstant())
+    val read =
+      when (val parsed = parse(body, now)) {
+        is Parsed.Failed -> return ScheduleReply("Couldn't read that link: ${parsed.reason}.", ok = false)
+        is Parsed.Read -> parsed.read
+      }
     val host = CalendarLinks.host(link)
     val uid = Sync.newUid()
     val name = CalendarLinks.defaultName(read.calendarName, host)
@@ -234,6 +240,28 @@ class ScheduleRepository(
     matchTypedItems()
     return ScheduleReply(added(name, found))
   }
+
+  private sealed interface Parsed {
+    class Read(val read: IcsRead) : Parsed
+
+    /** [reason] fits after "Couldn't read it at 10:42 AM:". */
+    class Failed(val reason: String) : Parsed
+  }
+
+  /**
+   * Works out a downloaded calendar, off the main thread. One that's too big, or that trips the reader, is a failed
+   * read: the events already stored stay, and a bad calendar can't take the app down each time it opens.
+   */
+  private suspend fun parse(body: String, now: Instant): Parsed =
+    withContext(Dispatchers.Default) {
+      try {
+        Parsed.Read(parser.read(body, zone().toKotlinTimeZone(), now.toKotlinInstant()))
+      } catch (tooBig: CalendarTooBigException) {
+        Parsed.Failed(tooBig.message!!)
+      } catch (_: RuntimeException) {
+        Parsed.Failed("what it sent isn't a calendar Waypoint can read")
+      }
+    }
 
   private fun added(name: String, found: Int) =
     "Added $name with ${if (found == 1) "1 event" else "$found events"}. Waypoint reads it again every hour."
@@ -265,12 +293,18 @@ class ScheduleRepository(
         count++
         var found = previous?.found ?: 0
         var partial = previous?.partial ?: false
+        var outcome = fetched.state
         if (fetched.outcome == FetchOutcome.Changed && fetched.body != null) {
-          val read = parser.read(fetched.body, zone().toKotlinTimeZone(), now.toKotlinInstant())
-          found = store(calendar.toInfo(), read, changes)
-          partial = read.partialRepeats
+          when (val parsed = parse(fetched.body, now)) {
+            // Nothing was stored, so the next read mustn't take the same body as already handled.
+            is Parsed.Failed -> outcome = state.failed(now, parsed.reason)
+            is Parsed.Read -> {
+              found = store(calendar.toInfo(), parsed.read, changes)
+              partial = parsed.read.partialRepeats
+            }
+          }
         }
-        db.calendars().saveRead(CalendarReadEntity.of(calendar.id, fetched.state, found, partial, now))
+        db.calendars().saveRead(CalendarReadEntity.of(calendar.id, outcome, found, partial, now))
       }
       follow(changes)
       if (count > 0) matchTypedItems()
@@ -282,9 +316,9 @@ class ScheduleRepository(
    * are added, and ones in the read's window that are gone are deleted. Rows before the window stay, so done
    * history isn't rewritten. Returns how many there are now.
    */
-  private suspend fun store(calendar: CalendarInfo, read: io.github.dl4p1n.waypoint.core.calendar.IcsRead, changes: MutableList<DateChange> = mutableListOf()): Int {
+  private suspend fun store(calendar: CalendarInfo, read: IcsRead, changes: MutableList<DateChange> = mutableListOf()): Int {
     val userRules = db.typeRules().liveFor(calendar.id).mapNotNull { it.toRule() }
-    val typed = CalendarTyping.type(read.occurrences, calendar.forGuesser(), zone(), guesser, userRules)
+    val typed = withContext(Dispatchers.Default) { CalendarTyping.type(read.occurrences, calendar.forGuesser(), zone(), guesser, userRules) }
     val windowStart = LocalDate.ofInstant(clock().minus(Duration.ofDays(IcsParser.WINDOW_DAYS_BEFORE)), zone())
     db.withTransaction {
       val dao = db.calendars()

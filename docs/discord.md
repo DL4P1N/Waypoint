@@ -18,7 +18,7 @@ If a phone is paired and you're at the PC when a reminder comes due, it shows on
 4. Turn on Developer Mode in Discord, then right-click to copy your user ID and each channel ID.
 5. Enter them under **Discord** in Settings (the two forum IDs go in the optional **Forum channel IDs** boxes), choose **Save**, then **Send test message**.
 
-Keep the token private. A token typed in Settings is kept encrypted to your Windows user. Only your user ID is listened to.
+Keep the token private. A token typed in Settings is kept encrypted to your Windows user, so don't put it in `settings.json`. Only your user ID is listened to.
 
 ## Capture channel
 
