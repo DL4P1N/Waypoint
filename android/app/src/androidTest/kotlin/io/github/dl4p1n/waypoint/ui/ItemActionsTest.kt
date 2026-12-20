@@ -35,6 +35,12 @@ import io.github.dl4p1n.waypoint.ui.todo.TodoViewModel
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
+import io.github.dl4p1n.waypoint.core.Recurrence
+import io.github.dl4p1n.waypoint.core.RecurrenceUnit
+import io.github.dl4p1n.waypoint.data.extras.FeedbackRepository
+import io.github.dl4p1n.waypoint.ui.todo.TodoExtras
+import io.github.dl4p1n.waypoint.waiting.WaitingStore
+import kotlinx.datetime.toKotlinLocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -263,5 +269,35 @@ class ItemActionsTest {
 
     compose.waitUntil(5_000) { runBlocking { repo.observeList().first() }.any { it.parentItemId == item.id && it.title == "Make an outline" } }
     compose.waitUntil(5_000) { count("Make an outline") == 1 }
+  }
+
+  @Test
+  fun marking_several_rows_done_keeps_a_dose_as_taken_and_undo_leaves_it() {
+    val (dose, errand) =
+      runBlocking {
+        val dose = repo.add(Item(0, ItemKind.Reminder, "Made up vitamin", today, LocalTime.of(8, 0), recurrence = Recurrence(RecurrenceUnit.Day)))
+        doses.setDose(dose.id, true)
+        dose to repo.add(Item(0, ItemKind.Task, "Made up errand", today))
+      }
+    val clock = Now { today.atTime(10, 0) }
+    val extras = TodoExtras(doses, WaitingStore(db, { clock.now().toKotlinLocalDateTime() }) {}, FeedbackRepository(db, clock))
+    val viewModel = TodoViewModel(repo, MemoryPrefs, bus, extras = extras)
+    compose.setContent { WaypointTheme { TodoRoute(viewModel, onOpen = {}, menu = { ItemMenu(it, viewModel) }) } }
+    compose.waitUntil(5_000) { viewModel.state.value.loaded }
+
+    compose.runOnIdle {
+      viewModel.longPressRow(find(dose.id))
+      viewModel.longPressRow(find(errand.id))
+    }
+    compose.waitUntil(5_000) { viewModel.state.value.selectedItems.size == 2 }
+    compose.runOnIdle { viewModel.finishSeveral() }
+
+    compose.waitUntil(5_000) { count("Marked 2 done.") == 1 }
+    assertTrue(find(errand.id).done)
+    assertEquals(1, runBlocking { doses.taken(dose.id) }.size)
+
+    compose.onNodeWithText("Undo").performClick()
+    compose.waitUntil(5_000) { !find(errand.id).done }
+    assertEquals("the dose stays taken", 1, runBlocking { doses.taken(dose.id) }.size)
   }
 }

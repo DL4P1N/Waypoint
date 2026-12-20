@@ -48,6 +48,9 @@ import androidx.glance.unit.ColorProvider
 import io.github.dl4p1n.waypoint.MainActivity
 import io.github.dl4p1n.waypoint.R
 import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.data.extras.DoseRepository
+import io.github.dl4p1n.waypoint.data.extras.isDose
+import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.capture.CaptureActivity
 import io.github.dl4p1n.waypoint.core.ItemMark
 import io.github.dl4p1n.waypoint.core.ItemMarks
@@ -113,7 +116,8 @@ class UpNextWidgetReceiver : GlanceAppWidgetReceiver() {
 class ToggleDone : ActionCallback {
   override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
     val id = parameters[ITEM] ?: return
-    toggle(WaypointApp.of(context).repository, id)
+    val app = WaypointApp.of(context)
+    toggle(app.repository, id, app.doses)
     UpNextWidget().update(context, glanceId)
   }
 
@@ -122,11 +126,13 @@ class ToggleDone : ActionCallback {
 
     /**
      * The box's change, through To do's own finish and reopen, so History, reminders, a repeat's next date and sync
-     * all follow as they do in the app. False when the item is gone.
+     * all follow as they do in the app. A dose's box is its Took it, so it's kept as taken. False when the item is gone.
      */
-    suspend fun toggle(repository: TodoRepository, id: Long): Boolean {
+    suspend fun toggle(repository: TodoRepository, id: Long, doses: DoseRepository? = null): Boolean {
       val item = repository.find(id) ?: return false
-      return if (item.done) repository.reopen(id) else repository.finish(id) != null
+      if (item.done) return repository.reopen(id)
+      if (doses != null && Doses.isDose(item) && doses.take(id) != null) return true
+      return repository.finish(id) != null
     }
   }
 }

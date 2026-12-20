@@ -18,6 +18,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import io.github.dl4p1n.waypoint.core.Recurrence
+import io.github.dl4p1n.waypoint.core.RecurrenceUnit
+import io.github.dl4p1n.waypoint.data.extras.DoseRepository
+import java.time.LocalTime
+import kotlinx.datetime.toKotlinLocalDate
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,6 +69,18 @@ class WidgetToggleTest {
     assertTrue(ToggleDone.toggle(todo, item.id))
     assertFalse(todo.find(item.id)!!.done)
     assertFalse(ToggleDone.toggle(todo, 999))
+  }
+
+  @Test
+  fun the_box_of_a_dose_is_its_took_it() = runTest {
+    val doses = DoseRepository(db, Now { now })
+    val item = todo.add(Item(0, ItemKind.Reminder, "Made up vitamin", today, LocalTime.of(8, 0), recurrence = Recurrence(RecurrenceUnit.Day)))
+    doses.setDose(item.id, true)
+
+    assertTrue(ToggleDone.toggle(todo, item.id, doses))
+
+    assertEquals(listOf(today.toKotlinLocalDate()), doses.taken(item.id).map { it.dueOn })
+    assertEquals("on to tomorrow's", today.plusDays(1), todo.find(item.id)!!.dueDate)
   }
 
   /** A widget that's showing reads its rows again after each tap, so a tick shows and a second tap isn't a reopen. */

@@ -562,13 +562,20 @@ class TodoViewModel(
 
   // Several rows, each through the same path as its own menu, with one Undo for all of them.
 
+  /** A dose among them is its Took it, kept as taken with no Undo, so Undo puts back only the others. */
   fun finishSeveral() {
     val items = state.value.selectedItems.filter { !it.done }
     clearSelection()
     viewModelScope.launch {
-      val finished = items.filter { repository.finish(it.id) != null }
-      if (finished.isEmpty()) return@launch
-      say(UiMessage(RowActions.markedSeveral(finished.size)) { finished.forEach { repository.reopen(it.id) } })
+      val (doses, others) = items.partition { Doses.isDose(it) && extras != null }
+      val replies = doses.mapNotNull { extras?.doses?.take(it.id) }
+      val finished = others.filter { repository.finish(it.id) != null }
+      val count = finished.size + replies.count { it.recorded }
+      when {
+        count == 0 -> replies.lastOrNull()?.let { say(UiMessage(it.text)) }
+        finished.isEmpty() -> say(UiMessage(RowActions.markedSeveral(count)))
+        else -> say(UiMessage(RowActions.markedSeveral(count)) { finished.forEach { repository.reopen(it.id) } })
+      }
     }
   }
 
