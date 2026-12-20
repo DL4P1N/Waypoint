@@ -19,6 +19,10 @@ public sealed partial class CaptureService
     public const string NoBalance = "There's no checking balance to go by yet. Add one on the Budget page.";
     public const string NothingToAnswer = "Nothing is waiting for that reply right now, so nothing changed.";
 
+    /// <summary>Said where there's no Add steps box to open, such as on Discord. Typed in Ask on the PC, the box opens instead.</summary>
+    public static string StepsByHand(string title) =>
+        $"To break {title} down, right-click it in To do on the PC, pick Break down and type its steps. AI can write them (Settings > AI).";
+
     private const int MaxMatches = 5;
     private const int MaxEarlierLines = 10;
 
@@ -63,7 +67,7 @@ public sealed partial class CaptureService
 
         if (LocalCaptureExtras.BreaksDown(capture.Text, open) is { } whole)
         {
-            FinishPlain(capture, round, [], [], $"Breaking {whole.Title} into steps needs AI (Settings > AI).");
+            FinishPlain(capture, round, [], [], StepsByHand(whole.Title));
             return;
         }
 

@@ -250,8 +250,36 @@ public partial class ItemsWindow : Window
     /// <summary>Settings, Sync: this PC's sync with a phone.</summary>
     internal void ConnectSync(PcSync sync) => SettingsPage.ConnectSync(sync);
 
-    /// <summary>Settings, AI: this PC's setup.</summary>
-    public void ConnectAi(Waypoint.Core.Ai.AiSetup setup) => SettingsPage.ConnectAi(setup);
+    /// <summary>Settings, AI: this PC's setup, which also says whether Break down and Make it smaller use it.</summary>
+    public void ConnectAi(Waypoint.Core.Ai.AiSetup setup)
+    {
+        SettingsPage.ConnectAi(setup);
+        TodayPage.BreaksDownWithAi = () => setup.Load().Allows(Waypoint.Core.Ai.AiFeature.Sessions);
+    }
+
+    /// <summary>
+    /// "break down Paper #2" typed while AI is off for it: opens To do with the Add steps box for that item. False when
+    /// the text isn't that, or names nothing that can be broken down, so it's read like anything else.
+    /// </summary>
+    public bool AddStepsFor(string text)
+    {
+        if (Activation.WorkingLine(text, sessionGoing: false) != Activation.BreakDownWorking
+            || LocalCaptureExtras.BreaksDown(text, _toDo.GetOpenItems().Where(item => item.ParentRef is null)) is not { } item)
+        {
+            return false;
+        }
+
+        ShowPrompt(text);
+        ShowReply($"Type the steps for {item.Title} in the box.");
+        Open(Page.ToDo);
+        ShowPage(Page.ToDo);
+        TodayPage.AddSteps(item);
+        return true;
+    }
+
+    /// <summary>What Make it smaller's tip says while AI writes the step, and while it's one of the ready ones.</summary>
+    private const string SmallerWithAi = "Asks Claude for a smaller step. If that takes too long, a ready one is used.";
+    private const string SmallerWithoutAi = "Gives a smaller step.";
 
     /// <summary>For the cards above Ask, which read the session after a page changed something.</summary>
     private readonly PageWork _askWork;
@@ -1148,6 +1176,7 @@ public partial class ItemsWindow : Window
         {
             SessionTask.Text = session.TaskTitle;
             SessionAction.Text = session.Action;
+            SmallerButton.ToolTip = TodayPage.BreaksDownWithAi() ? SmallerWithAi : SmallerWithoutAi;
             TrialButton.Visibility = session.CanTrial ? Visibility.Visible : Visibility.Collapsed;
             OpenWorkButton.Visibility = SafeResource.Check(session.Resource) is null ? Visibility.Collapsed : Visibility.Visible;
         }

@@ -232,11 +232,11 @@ public sealed class PlainCaptureTests : IDisposable
     }
 
     [Fact]
-    public async Task Break_down_on_a_row_says_it_needs_ai_and_adds_nothing()
+    public async Task Break_down_where_no_box_can_open_says_where_to_type_the_steps_and_adds_nothing()
     {
         Add("Paper #2");
 
-        Assert.Equal("Breaking Paper #2 into steps needs AI (Settings > AI).", (await Say("break down Paper #2")).Answer);
+        Assert.Equal(CaptureService.StepsByHand("Paper #2"), (await Say("break down Paper #2")).Answer);
         Assert.Single(_database.GetOpenItems());
     }
 

@@ -122,6 +122,9 @@ public partial class TodayView : UserControl
     /// <summary>The setup card's pay line: Budget with its pay schedule form open, the same form as + then Pay schedule.</summary>
     public event Action? PayScheduleRequested;
 
+    /// <summary>Whether Break down asks AI for the steps. While it doesn't, the row opens the Add steps box instead.</summary>
+    internal Func<bool> BreaksDownWithAi { get; set; } = () => true;
+
     /// <summary>The class schedule for the week view, handed in from the settings the app loaded at startup.</summary>
     public ClassSchedule? Classes
     {

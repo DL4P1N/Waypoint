@@ -140,7 +140,8 @@ public sealed class AiSettingsTests
         Assert.True(ticks["Ask and Discord: sorting, changes and answers"]);
         Assert.True(ticks["Practice questions"]);
         Assert.False(ticks["Assignment nudges"]);
-        Assert.False(ticks["Morning plan"]);
+        Assert.DoesNotContain("Morning plan", ticks.Keys);
+        Assert.DoesNotContain("Weekly review", ticks.Keys);
         Assert.False(ticks[AiChoices.ShareBudgetName]);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "AiClaudePane").Visibility);
         Assert.Equal("Nothing sent yet this month.", UiTest.Named<TextBlock>(view, "AiUsage").Text);

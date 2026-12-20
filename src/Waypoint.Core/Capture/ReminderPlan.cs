@@ -7,7 +7,8 @@ public static class ReminderPlan
 
     private const int MaxPlannedReminders = 14;
     private const int MaxAssignmentNudges = 3;
-    private const int MaxSteps = 8;
+    /// <summary>The most steps one thing is broken into at a time.</summary>
+    public const int MaxSteps = 8;
 
     /// <summary>Study sessions for an exam start this many days before it, as the sorter's prompt asks.</summary>
     public const int StudyLeadDays = 10;

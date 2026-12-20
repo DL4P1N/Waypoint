@@ -85,7 +85,10 @@ public static class AiChoices
         ]),
     ];
 
-    /// <summary>The ticks, in the order the page lists them. Budget sharing is its own tick, apart from these.</summary>
+    /// <summary>
+    /// The ticks, in the order the page lists them. Budget sharing is its own tick, apart from these. Morning plan and
+    /// Weekly review aren't listed until they're built (docs/design/ai-plan.md section 8). What was saved for them stays.
+    /// </summary>
     public static readonly IReadOnlyList<AiFeatureChoice> Features =
     [
         new(AiFeature.Ask, "Ask and Discord: sorting, changes and answers",
@@ -100,10 +103,6 @@ public static class AiChoices
             "Sends the notes and their sources in that class folder."),
         new(AiFeature.Nudges, "Assignment nudges",
             "Sends your upcoming assignments' titles, courses and due dates, and your class times. Runs on its own after a calendar sync."),
-        new(AiFeature.MorningPlan, "Morning plan",
-            "Sends today's items and times."),
-        new(AiFeature.WeeklyReview, "Weekly review",
-            "Sends this week's items and times."),
     ];
 
     public const string ShareBudgetName = "Share budget numbers with AI (balances, accounts, safe to spend)";
