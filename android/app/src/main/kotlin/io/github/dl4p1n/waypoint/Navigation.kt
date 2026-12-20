@@ -60,7 +60,9 @@ import io.github.dl4p1n.waypoint.ui.nav.MoreSheet
 import io.github.dl4p1n.waypoint.ui.settings.SyncPair
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.ui.todo.showWaitingOn
+import io.github.dl4p1n.waypoint.nav.AfterSwipe
 import io.github.dl4p1n.waypoint.nav.BarGlide
+import io.github.dl4p1n.waypoint.nav.PageSwipe
 import io.github.dl4p1n.waypoint.ui.common.reducedMotion
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -188,34 +190,34 @@ fun MainNavigation() {
 
   // The pages swiped: the underline follows the swipe, and where it settles becomes the page showing.
   // A page picked on the bar while a swipe is under way wins: once the swipe lets go, the pager goes to the pick
-  // rather than making the page it settled on the one showing.
+  // rather than making the page it settled on the one showing. The rules are PageSwipe's, the same as the iPhone's.
   val dragged by pager.interactionSource.collectIsDraggedAsState()
   var swiping by remember { mutableStateOf(false) }
   var pickedMidSwipe by remember { mutableStateOf(false) }
-  fun swipeUnderWay() = dragged || (swiping && pager.isScrollInProgress)
+  fun swipeUnderWay() = PageSwipe.underWay(dragged, swiping, pager.isScrollInProgress)
+  suspend fun slideTo(index: Int) {
+    if (reduce) pager.scrollToPage(index)
+    else pager.animateScrollToPage(index, animationSpec = tween(BarGlide.GLIDE_MS, easing = Motion.Standard))
+  }
   LaunchedEffect(pager) {
-    // Settled means resting on a page: when the finger lifts, there's a frame before the fling starts in which
-    // nothing moves, half way between two pages.
-    snapshotFlow { Triple(dragged, pager.isScrollInProgress, pager.currentPageOffsetFraction == 0f) }
-      .collect { (held, moving, onAPage) ->
+    snapshotFlow { dragged to PageSwipe.atRest(dragged, pager.isScrollInProgress, pager.currentPageOffsetFraction) }
+      .collect { (held, atRest) ->
+        val showing = TabRoutes.indexOf(backStack.lastOrNull())
         if (held) {
-          swiping = true
-        } else if (!moving && onAPage && swiping) {
+          swiping = showing >= 0
+        } else if (atRest && swiping) {
+          val picked = pickedMidSwipe
           swiping = false
-          val base = backStack.firstOrNull() as? Route
-          if (pickedMidSwipe) {
-            pickedMidSwipe = false
-            val picked = TabRoutes.indexOf(base)
-            if (picked >= 0 && picked != pager.currentPage && backStack.lastOrNull() in TabRoutes) {
-              // Its own coroutine: a new swipe that interrupts the slide mustn't stop this watching.
-              launch {
-                if (reduce) pager.scrollToPage(picked)
-                else pager.animateScrollToPage(picked, animationSpec = tween(BarGlide.GLIDE_MS, easing = Motion.Standard))
-              }
+          pickedMidSwipe = false
+          when (PageSwipe.whenSettled(pager.currentPage, showing, picked)) {
+            AfterSwipe.Stay -> {}
+            // Only the page: More, opened while the swipe was settling, stays open over it.
+            AfterSwipe.ShowSettled -> {
+              moves.move = Move.Switch
+              showPage(backStack, TabRoutes[pager.currentPage])
             }
-          } else {
-            val settled = TabRoutes[pager.currentPage]
-            if (settled != base) nav.goTo(settled)
+            // Its own coroutine: a new swipe that interrupts the slide mustn't stop this watching.
+            AfterSwipe.SlideToPick -> launch { slideTo(showing) }
           }
         }
       }
@@ -227,16 +229,21 @@ fun MainNavigation() {
   LaunchedEffect(baseIndex, pagerShown) {
     val slide = wasShown.value
     wasShown.value = pagerShown
-    if (!pagerShown) return@LaunchedEffect
+    if (!pagerShown) {
+      // A page or screen covers the pager, and any swipe still settling is over.
+      swiping = false
+      pickedMidSwipe = false
+      return@LaunchedEffect
+    }
     // A finger on the pages, or the fling after it, holds the pager, so the pick waits for the swipe to settle.
     if (swipeUnderWay()) {
+      swiping = true
       pickedMidSwipe = true
       return@LaunchedEffect
     }
     swiping = false
-    if (pager.currentPage == baseIndex) return@LaunchedEffect
-    if (reduce || !slide) pager.scrollToPage(baseIndex)
-    else pager.animateScrollToPage(baseIndex, animationSpec = tween(BarGlide.GLIDE_MS, easing = Motion.Standard))
+    if (PageSwipe.isOn(baseIndex, pager.currentPage, pager.currentPageOffsetFraction)) return@LaunchedEffect
+    if (slide) slideTo(baseIndex) else pager.scrollToPage(baseIndex)
   }
 
   val colors = WaypointTheme.colors
@@ -263,13 +270,11 @@ fun MainNavigation() {
             budgetAlert = glance.paymentsToSort > 0,
             onPick = { tab ->
               val route = tab.route
+              if (route != null && swipeUnderWay()) pickedMidSwipe = true
               when {
                 route == null -> moreOpen = !moreOpen
                 route == current && moreOpen -> moreOpen = false
-                else -> {
-                  if (swipeUnderWay()) pickedMidSwipe = true
-                  nav.goTo(route)
-                }
+                else -> nav.goTo(route)
               }
             },
           )
@@ -292,7 +297,7 @@ fun MainNavigation() {
                 if (page.route in TabRoutes) {
                   // All four are the one pager, so moving between them keeps it (and swipes) in place.
                   addEntryProvider(page.route, contentKey = TAB_PAGES) {
-                    TabPages(pager, stores, swipeable = !moreOpen)
+                    TabPages(pager, stores, swipeable = PageSwipe.allowed(free = !moreOpen, swiping))
                   }
                 } else {
                   addEntryProvider(page.route) { page.content() }
@@ -389,7 +394,7 @@ internal fun showTodoForCapture(backStack: NavBackStack<NavKey>) {
  * Home, To do, Week and Budget side by side, swiped between. Each keeps its own ViewModels in [stores] (To do and Week
  * both have a To do model, with different settings). A sideways scroll inside a page (a row of chips) keeps to the page
  * and never turns it; screens opened over a page are their own entries, so they never swipe. [swipeable] is off while
- * More's sheet is over the page.
+ * More's sheet is over the page, once any swipe under way is done.
  */
 @Composable
 private fun TabPages(pager: PagerState, stores: PageStores, swipeable: Boolean) {

@@ -31,6 +31,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -40,7 +41,9 @@ import androidx.compose.ui.unit.Velocity
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalOverlayCount
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalReduceMotion
 import io.github.dl4p1n.waypoint.composeapp.ui.OverlayCount
+import io.github.dl4p1n.waypoint.nav.AfterSwipe
 import io.github.dl4p1n.waypoint.nav.BarGlide
+import io.github.dl4p1n.waypoint.nav.PageSwipe
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,6 +87,7 @@ import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
 import io.github.dl4p1n.waypoint.composeapp.week.WeekScreen
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
 import io.github.dl4p1n.waypoint.composeapp.ui.arrive
+import io.github.dl4p1n.waypoint.composeapp.ui.ignoringTaps
 import io.github.dl4p1n.waypoint.composeapp.ui.pageSlidePx
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTopBar
@@ -101,6 +105,7 @@ import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoWords
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import io.github.dl4p1n.waypoint.week.WeekModel
 
 /**
@@ -166,20 +171,36 @@ fun WaypointApp(
       page = it
     }
 
-    // The pages swiped: the bar's underline follows the swipe, and where it settles becomes the page showing.
+    // The pages swiped: the bar's underline follows the swipe, and where it settles becomes the page showing. A page
+    // picked on the bar while a swipe is under way wins. The rules are PageSwipe's, the same as Android's.
     val pager = rememberPagerState(initialPage = TabPages.indexOf(startPage).coerceAtLeast(0)) { TabPages.size }
     val overlays = remember { OverlayCount() }
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     var swiping by remember { mutableStateOf(false) }
+    var pickedMidSwipe by remember { mutableStateOf(false) }
+    fun swipeUnderWay() = PageSwipe.underWay(dragged, swiping, pager.isScrollInProgress)
+    val reduce by rememberUpdatedState(reduceMotion)
+    suspend fun slideTo(index: Int) {
+      if (reduce) pager.scrollToPage(index)
+      else pager.animateScrollToPage(index, animationSpec = tween(BarGlide.GLIDE_MS, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+    }
     LaunchedEffect(pager) {
-      snapshotFlow { dragged to pager.isScrollInProgress }
-        .collect { (held, moving) ->
+      snapshotFlow { dragged to PageSwipe.atRest(dragged, pager.isScrollInProgress, pager.currentPageOffsetFraction) }
+        .collect { (held, atRest) ->
+          val showing = TabPages.indexOf(page)
           if (held) {
-            swiping = true
-          } else if (!moving && swiping) {
+            swiping = showing >= 0
+          } else if (atRest && swiping) {
+            val picked = pickedMidSwipe
             swiping = false
-            val settled = TabPages[pager.currentPage]
-            if (settled != page) go(settled)
+            pickedMidSwipe = false
+            when (PageSwipe.whenSettled(pager.currentPage, showing, picked)) {
+              AfterSwipe.Stay -> {}
+              // Only the page: More, opened while the swipe was settling, stays open over it.
+              AfterSwipe.ShowSettled -> page = TabPages[pager.currentPage]
+              // Its own coroutine: a new swipe that interrupts the slide mustn't stop this watching.
+              AfterSwipe.SlideToPick -> launch { slideTo(showing) }
+            }
           }
         }
     }
@@ -189,9 +210,21 @@ fun WaypointApp(
       val from = lastPage.page
       lastPage.page = page
       val index = TabPages.indexOf(page)
-      if (index < 0 || swiping || pager.currentPage == index) return@LaunchedEffect
-      if (from !in TabPages || reduceMotion) pager.scrollToPage(index)
-      else pager.animateScrollToPage(index, animationSpec = tween(BarGlide.GLIDE_MS, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+      if (index < 0) {
+        // One of More's pages covers the pager, and any swipe still settling is over.
+        swiping = false
+        pickedMidSwipe = false
+        return@LaunchedEffect
+      }
+      // A finger on the pages, or the fling after it, holds the pager, so the pick waits for the swipe to settle.
+      if (swipeUnderWay()) {
+        swiping = true
+        pickedMidSwipe = true
+        return@LaunchedEffect
+      }
+      swiping = false
+      if (PageSwipe.isOn(index, pager.currentPage, pager.currentPageOffsetFraction)) return@LaunchedEffect
+      if (from !in TabPages) pager.scrollToPage(index) else slideTo(index)
     }
     if (pageRequests != null) LaunchedEffect(pageRequests) { pageRequests.collect { go(it) } }
     val links =
@@ -288,7 +321,7 @@ fun WaypointApp(
           val slide = pageSlidePx()
           AnimatedContent(targetState = page.takeIf { it !in TabPages }, modifier = Modifier.fillMaxSize(), transitionSpec = { arrive(slide) }, label = "page") { shown ->
             if (shown == null) {
-              TabPager(pager, swipeable = !moreOpen && barShown && overlays.open == 0, content = pageContent)
+              TabPager(pager, swipeable = PageSwipe.allowed(free = !moreOpen && barShown && overlays.open == 0, swiping), content = pageContent)
             } else {
               pageContent(shown)
             }
@@ -302,10 +335,16 @@ fun WaypointApp(
         BottomBar(
           active = if (moreOpen) Tab.More else page.tab,
           current = page.tab,
-          swipe = if (swiping) ({ BarGlide.pagerPosition(pager.currentPage, pager.currentPageOffsetFraction, TabPages.size) }) else null,
+          // The underline follows a swipe, until a pick on the bar takes over.
+          swipe = if (swiping && !pickedMidSwipe) ({ BarGlide.pagerPosition(pager.currentPage, pager.currentPageOffsetFraction, TabPages.size) }) else null,
           onPick = { tab ->
             val target = tab.page
-            if (target == null) moreOpen = !moreOpen else go(target)
+            if (target == null) {
+              moreOpen = !moreOpen
+            } else {
+              if (swipeUnderWay()) pickedMidSwipe = true
+              go(target)
+            }
           },
           // A payment from the payment app that still asks what it was.
           budgetAlert = money.needsAnswer,
@@ -326,7 +365,7 @@ private class LastPage(var page: Page)
 /**
  * The bar's four pages side by side. A sideways scroll inside a page (Budget's tab chips, Week's filters) keeps to the
  * page and never turns it, and Week's own sideways swipe to the next week is the page's; [swipeable] is off while More,
- * a sheet or dialog, or the keyboard is up, or an open list or note has the screen.
+ * a sheet or dialog, or the keyboard is up, or an open list or note has the screen, once any swipe under way is done.
  */
 @Composable
 private fun TabPager(pager: PagerState, swipeable: Boolean, content: @Composable (Page) -> Unit) {
@@ -345,11 +384,14 @@ private val KeepSidewaysInPage =
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity(available.x, 0f)
   }
 
-/** More's sheet at the bottom of the page area, sliding up over a scrim that fades in; a tap on the scrim closes it. */
+/**
+ * More's sheet at the bottom of the page area, sliding up over a scrim that fades in; a tap on the scrim closes it. On
+ * its way out it takes no taps, so a second one can't open another page as the lines slide by.
+ */
 @Composable
 private fun MoreOverlay(open: Boolean, onClose: () -> Unit, sheet: @Composable () -> Unit) {
   Box(Modifier.fillMaxSize()) {
-    AnimatedVisibility(open, Modifier.fillMaxSize(), enter = fadeIn(Motion.calm(Motion.MEDIUM)), exit = fadeOut(Motion.calm(Motion.MEDIUM))) {
+    AnimatedVisibility(open, Modifier.fillMaxSize().ignoringTaps(!open), enter = fadeIn(Motion.calm(Motion.MEDIUM)), exit = fadeOut(Motion.calm(Motion.MEDIUM))) {
       Box(
         Modifier.fillMaxSize()
           .background(WaypointTheme.colors.scrim)
@@ -359,7 +401,7 @@ private fun MoreOverlay(open: Boolean, onClose: () -> Unit, sheet: @Composable (
     }
     AnimatedVisibility(
       open,
-      Modifier.align(Alignment.BottomCenter),
+      Modifier.align(Alignment.BottomCenter).ignoringTaps(!open),
       enter = slideInVertically(Motion.calm(Motion.LONG)) { it } + fadeIn(Motion.calm(Motion.MEDIUM)),
       exit = slideOutVertically(Motion.calm(Motion.MEDIUM)) { it } + fadeOut(Motion.calm(Motion.SHORT)),
     ) {
