@@ -518,6 +518,22 @@ public sealed class TranscriptionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_waiting_job_whose_note_is_deleted_while_another_runs_never_runs()
+    {
+        var queue = Queue();
+        var first = queue.Import(Recording("first.m4a"), keepAudio: false, null, folderPicked: false);
+        var second = queue.Import(Recording("second.m4a"), keepAudio: false, null, folderPicked: false);
+        _whisper.WhileRunning = () => _database.DeleteNote(second.NoteId, Now);
+
+        await queue.RunPendingAsync();
+
+        Assert.Equal(TranscriptionStatus.Done, _database.GetTranscriptionJob(first.Id)!.Status);
+        Assert.Equal(TranscriptionStatus.Canceled, _database.GetTranscriptionJob(second.Id)!.Status);
+        Assert.Single(_converter.Calls);
+        Assert.Single(_whisper.Runs);
+    }
+
+    [Fact]
     public async Task A_file_that_was_moved_says_so()
     {
         var queue = Queue();

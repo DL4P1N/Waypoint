@@ -17,6 +17,13 @@ public sealed record WaypointSettings(
     OutlookSettings? Outlook = null,
     int? WorkCommuteMinutes = null)
 {
+    /// <summary>
+    /// The file is there but couldn't be read, so these are only the defaults. Nothing taken from them is stored, and
+    /// one-time moves out of the file wait until it can be read again.
+    /// </summary>
+    [JsonIgnore]
+    public bool CouldNotBeRead { get; init; }
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -50,7 +57,7 @@ public sealed record WaypointSettings(
             problem = $"settings.json couldn't be opened ({exception.Message}), so Waypoint started without it. The file wasn't changed: check {path} and restart Waypoint.";
         }
 
-        return new WaypointSettings();
+        return new WaypointSettings { CouldNotBeRead = true };
     }
 
     public static WaypointSettings Parse(string json) =>

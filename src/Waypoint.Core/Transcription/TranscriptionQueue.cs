@@ -269,9 +269,7 @@ public sealed class TranscriptionQueue : IDisposable
         await _turn.WaitAsync(cancellationToken);
         try
         {
-            LetGoOfDeletedNotes();
-            while (!cancellationToken.IsCancellationRequested
-                && _database.GetActiveTranscriptionJobs().FirstOrDefault(job => job.Status == TranscriptionStatus.Writing || IsReady) is { } job)
+            while (!cancellationToken.IsCancellationRequested && NextJob() is { } job)
             {
                 await RunJobAsync(job, cancellationToken);
             }
@@ -282,11 +280,18 @@ public sealed class TranscriptionQueue : IDisposable
         }
     }
 
+    /// <summary>The oldest job that can run now. Notes deleted while the one before it ran are let go of first.</summary>
+    private TranscriptionJob? NextJob()
+    {
+        LetGoOfDeletedNotes();
+        return _database.GetActiveTranscriptionJobs().FirstOrDefault(job => job.Status == TranscriptionStatus.Writing || IsReady);
+    }
+
     /// <summary>
     /// A job whose note was deleted has nowhere to put what it makes. One waiting is canceled before it runs, and one
     /// that failed lets go of its converted audio, which nothing would ever delete otherwise. A transcript already saved
     /// is done with. The recording itself stays, offered again like any whose transcribing stopped. Runs with no job
-    /// running, on each round.
+    /// running, before each one starts.
     /// </summary>
     private void LetGoOfDeletedNotes()
     {

@@ -1126,7 +1126,7 @@ question and status lines. *Accept:*
   a phone, each phone's row with when it last synced (kept in `sync-seen.json`), its clock or refusal note and Remove,
   "Also send reminders to Discord" once a phone is paired and Discord is set up, and Start over.
 - Pair a phone is what turns sync on (`PcSync.TurnOn`, off the window's thread). It first writes the classes and
-  bedtime in use into their preferences (`SyncSettingsCopy`), which T1 left undone.
+  bedtime in use into their preferences (`SyncSettingsCopy`), which T1 left undone. If settings.json can't be read then, the copy waits for a start that can.
 - The QR is drawn from Waypoint's own encoder (`QrCode`, golden matrices from an independent encoder in
   `tests/Waypoint.Core.Tests/QrGolden.json`), light modules from the theme's text color, dark from the window's.
 - The listener runs while a phone is paired or the window is open, never in a trial run (`TrialRun.Listens`). mDNS is

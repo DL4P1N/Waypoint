@@ -71,4 +71,23 @@ public sealed class HugeAmountsTests
         Assert.Null(TellerMapping.BalanceCents(AccountKind.Checking, new TellerBalance("acct", 1e20m, null)));
         Assert.Equal(5000L, TellerMapping.BalanceCents(AccountKind.Checking, new TellerBalance("acct", 50m, null)));
     }
+
+    [Theory]
+    [InlineData("1e-2147483648")]
+    [InlineData("1e2147483647")]
+    [InlineData("1e-2147483649")]
+    [InlineData("1e99999999999999999999")]
+    [InlineData("1E-99999999999999999999")]
+    [InlineData("1e29")]
+    [InlineData("1e-29")]
+    public void An_exponent_of_any_length_is_turned_away(string amount) =>
+        Assert.False(Cents.TryParse(amount, System.Globalization.NumberStyles.Float, out _));
+
+    [Fact]
+    public void An_exponent_within_reach_is_still_read()
+    {
+        Assert.True(Cents.TryParse("1.5e2", System.Globalization.NumberStyles.Float, out var dollars));
+        Assert.Equal(150m, dollars);
+        Assert.True(Cents.TryParse("1e-28", System.Globalization.NumberStyles.Float, out _));
+    }
 }
