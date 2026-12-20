@@ -93,8 +93,9 @@ import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.filters.TodoFilter
 import io.github.dl4p1n.waypoint.filters.TodoFilters
+import io.github.dl4p1n.waypoint.doses.Doses
+import io.github.dl4p1n.waypoint.todo.EditWords
 import io.github.dl4p1n.waypoint.todo.TodoModel
-import io.github.dl4p1n.waypoint.todo.TodoRows
 import io.github.dl4p1n.waypoint.todo.TodoWords
 import io.github.dl4p1n.waypoint.week.FreeGap
 import io.github.dl4p1n.waypoint.week.MoreChip
@@ -252,7 +253,8 @@ fun WeekScreen(model: WeekModel, todo: TodoModel, prefs: KeyValues, topBar: Page
       }
     }
     if (item != null) {
-      if (TodoRows.canFinishHere(item)) add(MenuOption(if (item.done) "Reopen" else "Mark done", { toggleItem(item) }))
+      add(MenuOption(if (item.done) "Reopen" else if (Doses.isDose(item)) Doses.TOOK_IT else "Mark done", { toggleItem(item) }))
+      if (!item.done) add(MenuOption(EditWords.EDIT_TITLE, { todo.openEdit(item.id) }))
       add(MenuOption("Open To do", onOpenTodo, startsGroup = isNotEmpty()))
     } else if (occurrence != null && occurrence.type != EventType.Class && occurrence.type != EventType.Shift) {
       add(MenuOption(if (occurrence.done) "Reopen" else "Mark done", { toggleOccurrence(occurrence) }))

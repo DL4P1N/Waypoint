@@ -47,7 +47,7 @@ Waypoint works fully without AI, and AI is off on a new install. Turning it on l
 
 Keys are kept encrypted to your Windows user. You can pick one model for quick jobs (sorting, nudges, smaller steps) and one for writing (notes, practice questions).
 
-**Use AI for** has a tick for each feature, and says what each one sends: Ask and Discord, money by text, Break down and Make it smaller, notes from files and recordings, practice questions, assignment nudges, the morning plan, and the weekly review. Budget numbers are a separate tick. Anything not ticked works as if AI were off. Files and audio never leave the PC, only their text. **This month** shows how many tokens were sent.
+**Use AI for** has a tick for each feature, and says what each one sends: Ask and Discord, money by text, Break down and Make it smaller, notes from files and recordings, practice questions, assignment nudges, the morning plan, and the weekly review. Anything not ticked works as if AI were off, and [Ask reads what you type on its own](pc.md#ask). Budget numbers are a separate tick, off to begin with: without it, only your category names and what you bought in the last day, as you typed it, are sent, with no amounts. Balances, accounts, safe to spend, and bank purchases stay on the PC, and so does anything said about money earlier in the chat. Waypoint answers "can I afford $65?" and "what's my balance?" itself then. Without money by text, nothing about money is sent. Files and audio never leave the PC, only their text. **This month** shows how many tokens were sent.
 
 `WAYPOINT_CLAUDE_PATH` names the `claude` program if it isn't found on PATH.
 
@@ -68,7 +68,7 @@ Nothing is ever deleted, and money can only be read. Waypoint has to be open for
 
 ## settings.json
 
-A few rarer options live in `%LOCALAPPDATA%\Waypoint\settings.json`. Restart Waypoint after editing it. Comments and trailing commas are fine. If the file can't be read, Waypoint starts without it, leaves it as it is, and says in Ask which line to fix. What's saved on the Settings page is used over the file.
+A few rarer options live in `%LOCALAPPDATA%\Waypoint\settings.json`. Restart Waypoint after editing it. Comments and trailing commas are fine. If the file can't be read, Waypoint starts without it, leaves it as it is, and says in Ask which line to fix. Classes and bedtime in the file are taken in once it can be read again. What's saved on the Settings page is used over the file.
 
 ```json
 {
@@ -94,7 +94,6 @@ A few rarer options live in `%LOCALAPPDATA%\Waypoint\settings.json`. Restart Way
     "routineSteps": []
   },
   "discord": {
-    "botToken": "your bot token",
     "ownerUserId": "your user id",
     "captureChannelId": "...",
     "alertsChannelId": "...",
@@ -113,6 +112,7 @@ A few rarer options live in `%LOCALAPPDATA%\Waypoint\settings.json`. Restart Way
 The values shown are the defaults, except `latestBedtime`, which is unset unless you give one.
 
 - **Bedtime**: each `Minutes` value counts back from bedtime, and `null` turns that reminder off (for the two wind-down steps too). `routineSteps` adds your own checklist steps. `quietAfterWrapUp` holds purchase alerts, assignment nudges, and briefings until morning after the wrap-up; class alerts, exams, and reminders you asked for still come through.
+- **Discord's bot token** doesn't go here. Paste it under **Settings, Discord**, which keeps it encrypted to your Windows user. If your file has a `botToken` line from before, Waypoint saves it encrypted the first time it reads it, unless one is already saved in Settings, and says once in Ask that you can delete the line. It never edits the file.
 - **Older keys**: `calendarFeedUrl` and `schedule` (classes with `termStart`, `termEnd`, `noClassDates`, and `meetings`) are taken in once, as a calendar link and as Regular schedule entries. After that, change them in Settings.
 
 ## Bank profiles

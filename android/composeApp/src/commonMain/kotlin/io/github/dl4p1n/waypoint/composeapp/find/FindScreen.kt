@@ -32,23 +32,27 @@ import io.github.dl4p1n.waypoint.composeapp.ui.LinkButton
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTitle
+import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
 import io.github.dl4p1n.waypoint.composeapp.ui.PanelRow
 import io.github.dl4p1n.waypoint.composeapp.ui.RowEnd
 import io.github.dl4p1n.waypoint.composeapp.ui.TitleAndDetail
+import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.calmItem
 import io.github.dl4p1n.waypoint.find.FindAnywhere
 import io.github.dl4p1n.waypoint.find.FoundThing
+import io.github.dl4p1n.waypoint.todo.TodoModel
 
 /**
  * Find anywhere on the iPhone, as the Android app's and the PC's FindView: one box that looks through To do, Lists,
  * Notes and History at once, the results grouped by page, each a panel row with where it is under its title, and a
- * tap opens it ([onOpen]: To do, the list, the note, or History searched for it). The keyboard's search key opens the
- * first one. The phone has no Budget yet, so purchases aren't searched. The logic is the shared FindAnywhere and
- * FindStore, through [FindModel].
+ * tap opens it ([onOpen]: a To do item's Edit form, the list, the note, or History searched for it). The keyboard's search key opens the
+ * first one. Purchases are searched too, read from the phone's Budget. The logic is the shared FindAnywhere and
+ * FindStore, through [FindModel]. With [todo], what the Edit form did to an item found here is said at the bottom,
+ * with Undo, and the results are looked up again.
  */
 @Composable
-fun FindScreen(model: FindModel, topBar: PageBar, onOpen: (FoundThing) -> Unit, focusBox: Boolean = true) {
+fun FindScreen(model: FindModel, topBar: PageBar, onOpen: (FoundThing) -> Unit, focusBox: Boolean = true, todo: TodoModel? = null) {
   val state by model.state.collectAsState()
   val colors = WaypointTheme.colors
   val focus = remember { FocusRequester() }
@@ -57,6 +61,11 @@ fun FindScreen(model: FindModel, topBar: PageBar, onOpen: (FoundThing) -> Unit, 
     model.refresh()
     if (focusBox && state.text.isEmpty()) focus.requestFocus()
   }
+
+  // To do's bar as Find opened is about something done there, so only a newer one shows.
+  val bar = todo?.state?.collectAsState()?.value?.bar
+  val barAtOpen = remember { bar }
+  LaunchedEffect(bar) { if (bar !== barAtOpen) model.refresh() }
 
   Column(Modifier.fillMaxSize().background(colors.background)) {
     topBar(Page.Find.label) {}
@@ -91,6 +100,9 @@ fun FindScreen(model: FindModel, topBar: PageBar, onOpen: (FoundThing) -> Unit, 
           }
         }
       }
+    }
+    Appearing(bar?.takeIf { it !== barAtOpen }) { shown ->
+      UndoBar(shown.text, showUndo = shown.undo != null, onUndo = { todo?.undo() }, onClose = { todo?.closeBar() })
     }
   }
 }

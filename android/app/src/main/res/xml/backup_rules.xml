@@ -1,12 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Auto Backup on Android 11 and below. The database and settings are backed up, so a new phone gets the user's
-     lists. Sync's identity (the device id, its sealed key, the member list) lives in the no-backup folder, which is
-     never backed up, and its Keystore key never leaves the phone. So a restored phone starts unpaired and asks to pair
-     again (docs/design/sync-design.md 1.5 and 2.9). Calendar links are secrets: they live in calendar_links.xml, which is left
-     out, so a restored phone keeps the calendars' names and asks for their links again
-     (docs/design/general-calendar-plan.md 2.8). The PC's bank profiles (sync_private.xml) never go either: a
-     restored phone gets them again at its next sync (docs/design/sync-design.md 1.9). -->
+<!-- Auto Backup on Android 8, which can't ask for a backup encrypted with the user's own screen lock. So nothing goes:
+     the one path named here never exists. Android 9 to 11 use xml-v28/backup_rules.xml, and 12 and up
+     data_extraction_rules.xml. -->
 <full-backup-content>
-    <exclude domain="sharedpref" path="calendar_links.xml" />
-    <exclude domain="sharedpref" path="sync_private.xml" />
+    <include domain="file" path="nothing-is-backed-up-on-android-8" />
 </full-backup-content>

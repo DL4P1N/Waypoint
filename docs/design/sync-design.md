@@ -51,7 +51,7 @@ Phase 3 is budget.
 | `lists`, `list_entries` | lists branch | Yes | 2 | A list name is unique, so two lists made with one name join (2.7). Shopping is `items` kind Shopping on the PC. |
 | `note_folders` | notes branch | Yes | 2 | |
 | `items` kind Note | notes branch | Yes | 2 | Recommend the phone keeps notes as `items` kind Note, as the PC does. |
-| `todo_filters` | not yet | Yes | 2 | |
+| `todo_filters` | `todo_filters` | Yes | 2 | |
 | `activation_sessions`, `handoffs` | cards branch | Yes | 2 | The PC's `task_ref` text (`item:12`, `feed:4`) becomes a uid on the wire. |
 | `waiting_on` | `waiting_on` | Inside its item | 2 | One per item, so it's the item's `waiting` group. |
 | `dose_taken` | `dose_taken` | Yes | 2 | One per item and day: same item and day join (2.7). |
@@ -60,7 +60,7 @@ Phase 3 is budget.
 | `work_hours`, `work_dates` | `work_hours`, `work_dates` | Yes | 2 | Settings, Work hours on both. |
 | `bedtime_marks` | `bedtime_marks` | Yes | 2 | One per morning and step: same pair joins. |
 | `preferences` (listed keys) | `preferences` | Yes, per key | 2 | Only the keys in 1.8. The phone's table holds only those, each row's uid is `pref:<key>`, and its own device settings stay in SharedPreferences. |
-| Budget tables (1.9) | not yet | Yes | 3 | |
+| Budget tables (1.9) | budget tables | Yes | 3 | |
 | `captures`, `capture_progress` | | No | | Where typing came from on this PC. An item from another device gets a capture made here, already sorted, with origin `Sync`. |
 | `conversation` | | No | | Ask's chat on this PC. |
 | `sent_reminders`, `discord_*` (7 tables), `sent_once`, `undelivered_notices`, `held_notices` | | No | | The sender's own delivery records. |
@@ -329,7 +329,7 @@ again later merges cleanly.
   an older version that still sends one syncs as before, without that record. The cases are in
   `vectors/merge/refused-preferences.json`.
 - **Device preferences** (never sync): the reminder card sound, the notes folder roots, every `discord_*`
-  key, `pc_last_mode`, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
+  key, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the Discord token, the alert email
   sign-in, Teller tokens and certificate, the sync device key and TLS key, and pairing codes.
 
@@ -696,7 +696,8 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 7. **Same name, same thing.** Two live lists with the same name (case ignored, as the PC's unique index does) join.
    The one with the lower uid stays, the other's entries move to it, and the other is deleted. The same goes for
    budget categories and accounts by name, `dose_taken` by item and day, `bedtime_marks` by morning and step, and
-   imported transactions by import key.
+   imported transactions by import key. A deleted list keeps its name, so when another list takes that name, the
+   deleted one's is changed to "Packing (deleted 1a2b3c4d)", ending in its uid, and the two never join.
 8. **Reminder answers.** Not now moves a reminder inside `schedule`. Done writes `close`. So Done on one device and Not
    now on the other ends done, and nothing rings, because both apps only ring for items that aren't done.
 9. **Feed events.** The sender writes `feed`. Users write `close`, `override` and `nudges`. A new feed download never
@@ -864,12 +865,8 @@ notes queue, server backups, pairing with a server, the idle reports and the onc
 ### 4.1 What a PC that was in server mode does
 
 A PC whose `settings.json` still says `"server": { "mode": "Server" }` starts in Local mode on its own `waypoint.db`,
-like any other PC. The first time, it says once, in the tray and in Ask: "Server mode has been retired; Waypoint now
-keeps your data on this PC. Pair your phone from Settings to sync." (`RetiredServerMode`, kept in the PC's
-preferences as `server_mode_retired_notice`). A PC that last ran in server mode (`pc_last_mode` = `server`) also moves
-Discord's reading place to now, so captures the server already handled aren't taken again. The `"server"` part of
-`settings.json` is otherwise ignored, and nothing in the data folder is deleted. There is no server-mode key in
-`schema.json` or the vectors: settings.json and these preferences never sync (1.8).
+like any other PC. The `"server"` part of `settings.json` is ignored, and nothing in the data folder is deleted. There
+is no server-mode key in `schema.json` or the vectors: settings.json never syncs (1.8).
 
 ### 4.2 Roles
 
@@ -1149,7 +1146,7 @@ question and status lines. *Accept:*
   a phone, each phone's row with when it last synced (kept in `sync-seen.json`), its clock or refusal note and Remove,
   "Also send reminders to Discord" once a phone is paired and Discord is set up, and Start over.
 - Pair a phone is what turns sync on (`PcSync.TurnOn`, off the window's thread). It first writes the classes and
-  bedtime in use into their preferences (`SyncSettingsCopy`), which T1 left undone.
+  bedtime in use into their preferences (`SyncSettingsCopy`), which T1 left undone. If settings.json can't be read then, the copy waits for a start that can.
 - The QR is drawn from Waypoint's own encoder (`QrCode`, golden matrices from an independent encoder in
   `tests/Waypoint.Core.Tests/QrGolden.json`), light modules from the theme's text color, dark from the window's.
 - The listener runs while a phone is paired or the window is open, never in a trial run (`TrialRun.Listens`). mDNS is

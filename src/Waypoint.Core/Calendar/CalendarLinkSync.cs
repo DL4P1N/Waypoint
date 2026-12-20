@@ -13,23 +13,30 @@ public sealed record CalendarLinkReply(string Text, bool Ok, long? CalendarId = 
 /// Requests send back the last ETag and Last-Modified, and a body with the same hash as last time costs no database
 /// work. The first read of each day reads the whole calendar again, so repeats are worked out for the window as it
 /// moves on. The link is read from the database here and nowhere else, and never goes into a message or a log.
-/// The HTTP client is only made on the first read, so a PC with no calendar links never makes one.
+/// The HTTP client is only made on the first read, so a PC with no calendar links never makes one. Working a calendar
+/// out and storing it run off the caller's thread, which is often the window's, and one that reaches a limit
+/// (<see cref="IcsLimits"/>) or takes longer than <see cref="ReadTime"/> is a failed read.
 /// </summary>
 public sealed class CalendarLinkSync(
     Func<HttpClient> http,
     WaypointDatabase database,
     Func<DateTimeOffset>? clock = null,
     TimeZoneInfo? zone = null,
-    EventGuesser? guesser = null)
+    EventGuesser? guesser = null,
+    TimeSpan? readTime = null)
 {
+    /// <summary>How long working out one calendar may take. A 5,000 event calendar takes well under a second.</summary>
+    public static readonly TimeSpan ReadTime = TimeSpan.FromSeconds(30);
+
+    private readonly TimeSpan _readTime = readTime ?? ReadTime;
     private readonly Lazy<CalendarLinkFetcher> _fetcher = new(() => new CalendarLinkFetcher(http()));
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.Now);
     private readonly TimeZoneInfo _zone = zone ?? TimeZoneInfo.Local;
     private readonly EventGuesser _guesser = guesser ?? EventGuesser.Packed;
     private readonly SemaphoreSlim _reading = new(1, 1);
 
-    public CalendarLinkSync(HttpClient http, WaypointDatabase database, Func<DateTimeOffset>? clock = null, TimeZoneInfo? zone = null, EventGuesser? guesser = null)
-        : this(() => http, database, clock, zone, guesser)
+    public CalendarLinkSync(HttpClient http, WaypointDatabase database, Func<DateTimeOffset>? clock = null, TimeZoneInfo? zone = null, EventGuesser? guesser = null, TimeSpan? readTime = null)
+        : this(() => http, database, clock, zone, guesser, readTime)
     {
     }
 
@@ -101,10 +108,17 @@ public sealed class CalendarLinkSync(
             return new($"Couldn't read that link: {fetch.State.LastError ?? "it didn't answer"}. Check it and try again.", false);
         }
 
+        var host = CalendarLinks.Host(link);
+        var usually = CalendarLinks.UsuallyFor(host);
         CalendarRead read;
+        IReadOnlyList<TypedOccurrence> typed;
         try
         {
-            read = IcsParser.Read(fetch.Body, IcsReadOptions.For(now, _zone));
+            (read, typed) = await WorkOutAsync(fetch.Body, now, found => new GuessCalendar(CalendarLinks.DefaultName(found.Name, host), host, usually), [], cancellationToken);
+        }
+        catch (CalendarTooBigException exception)
+        {
+            return new($"Couldn't read that link: {exception.Message}.", false);
         }
         catch (FormatException)
         {
@@ -114,12 +128,11 @@ public sealed class CalendarLinkSync(
         await _reading.WaitAsync(cancellationToken);
         try
         {
-            var host = CalendarLinks.Host(link);
-            var id = database.AddCalendar(CalendarLinks.DefaultName(read.Name, host), link, CalendarLinks.UsuallyFor(host), now.LocalDateTime);
-            var found = Store(database.GetCalendar(id)!, read, now);
-            database.SaveCalendarRead(id, fetch.State, now, found, read.Notes, Today(now));
+            var id = database.AddCalendar(CalendarLinks.DefaultName(read.Name, host), link, usually, now.LocalDateTime);
+            await StoreAsync(id, typed, now);
+            database.SaveCalendarRead(id, fetch.State, now, typed.Count, read.Notes, Today(now));
             Changed?.Invoke();
-            return new(CalendarLinks.Added(database.GetCalendar(id)!.Name, found), true, id);
+            return new(CalendarLinks.Added(database.GetCalendar(id)!.Name, typed.Count), true, id);
         }
         finally
         {
@@ -180,14 +193,19 @@ public sealed class CalendarLinkSync(
 
             try
             {
-                var read = IcsParser.Read(fetch.Body!, IcsReadOptions.For(now, _zone));
-                var found = Store(calendar, read, now);
-                database.SaveCalendarRead(calendarId, fetch.State, now, found, read.Notes, today);
+                var (read, typed) = await WorkOutAsync(fetch.Body!, now, _ => calendar.ForGuesser(), database.GetTypeRules(calendarId), cancellationToken);
+                await StoreAsync(calendarId, typed, now);
+                database.SaveCalendarRead(calendarId, fetch.State, now, typed.Count, read.Notes, today);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 // Nothing was stored, so the next read mustn't take the same body as already handled.
-                var reason = exception is FormatException ? "what it sent isn't a calendar" : "Waypoint couldn't save what it read";
+                var reason = exception switch
+                {
+                    CalendarTooBigException => exception.Message,
+                    FormatException => "what it sent isn't a calendar",
+                    _ => "Waypoint couldn't save what it read",
+                };
                 database.SaveCalendarRead(calendarId, before.Failed(now, reason, null), now);
             }
         }
@@ -198,13 +216,36 @@ public sealed class CalendarLinkSync(
         }
     }
 
-    /// <summary>Types one read's occurrences with the calendar's corrections and keeps them. Returns how many there are.</summary>
-    private int Store(StoredCalendar calendar, CalendarRead read, DateTimeOffset now)
+    /// <summary>
+    /// Reads a downloaded calendar and types its occurrences with the corrections, off the caller's thread. The work
+    /// looks at the time as it goes, so one that runs out of it really ends rather than carrying on unseen.
+    /// </summary>
+    private async Task<(CalendarRead Read, IReadOnlyList<TypedOccurrence> Typed)> WorkOutAsync(
+        string body, DateTimeOffset now, Func<CalendarRead, GuessCalendar> calendar, IReadOnlyList<TypeRule> rules, CancellationToken cancellationToken)
     {
-        var typed = CalendarTyping.Type(read.Events.Where(occurrence => occurrence.Title.Length > 0).ToList(), calendar.ForGuesser(), _zone, _guesser, database.GetTypeRules(calendar.Id));
-        database.ReplaceCalendarEvents(calendar.Id, typed, CalendarWindow.For(now, _zone));
-        return typed.Count;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(_readTime);
+        var stop = limit.Token;
+        try
+        {
+            return await Task.Run(
+                () =>
+                {
+                    var read = IcsParser.Read(body, IcsReadOptions.For(now, _zone) with { Stop = stop });
+                    var titled = read.Events.Where(occurrence => occurrence.Title.Length > 0).ToList();
+                    return (read, CalendarTyping.Type(titled, calendar(read), _zone, _guesser, rules, stop));
+                },
+                stop);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new CalendarTooBigException(CalendarTooBigException.TooSlow);
+        }
     }
+
+    /// <summary>Keeps one read's occurrences, off the caller's thread.</summary>
+    private Task StoreAsync(long calendarId, IReadOnlyList<TypedOccurrence> typed, DateTimeOffset now) =>
+        Task.Run(() => database.ReplaceCalendarEvents(calendarId, typed, CalendarWindow.For(now, _zone)));
 
     private DateOnly Today(DateTimeOffset now) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, _zone).DateTime);
 }

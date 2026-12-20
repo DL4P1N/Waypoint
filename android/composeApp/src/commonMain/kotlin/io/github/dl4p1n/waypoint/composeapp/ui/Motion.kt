@@ -26,6 +26,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -165,6 +166,25 @@ fun <T : Any> Appearing(value: T?, modifier: Modifier = Modifier, content: @Comp
   if (value != null) kept.value = value
   val last = kept.value
   AnimatedVisibility(visible = value != null, modifier = modifier.ignoringTaps(value == null), enter = unfold(settlePx()), exit = fold()) { last?.let { content(it) } }
+}
+
+/**
+ * A page opened over the one showing (the Edit form), for [value] while it's there: it slides in from the right and
+ * back out again, as [push] does, and keeps the last value on show while it goes.
+ */
+@Composable
+fun <T : Any> OpenedOver(value: T?, content: @Composable (T) -> Unit) {
+  val kept = remember { Kept<T>() }
+  if (value != null) kept.value = value
+  val last = kept.value
+  AnimatedVisibility(
+    visible = value != null,
+    modifier = Modifier.fillMaxSize().ignoringTaps(value == null),
+    enter = slideInHorizontally(Motion.calm(Motion.LONG)) { it } + fadeIn(Motion.calm(Motion.MEDIUM)),
+    exit = slideOutHorizontally(Motion.calm(Motion.LONG)) { it } + fadeOut(Motion.calm(Motion.MEDIUM)),
+  ) {
+    last?.let { shown -> key(shown) { content(shown) } }
+  }
 }
 
 /**

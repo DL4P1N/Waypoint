@@ -3,14 +3,16 @@ package io.github.dl4p1n.waypoint.ui.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.core.Item
-import io.github.dl4p1n.waypoint.core.ItemDraft
-import io.github.dl4p1n.waypoint.core.ItemForm
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.Messages
+import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.TodoRepository
+import io.github.dl4p1n.waypoint.data.of
+import io.github.dl4p1n.waypoint.data.toItem
+import io.github.dl4p1n.waypoint.todo.ItemDraft
+import io.github.dl4p1n.waypoint.todo.ItemForm
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
 import io.github.dl4p1n.waypoint.ui.todo.UiMessage
-import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +21,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
 
 data class EditUiState(
   val draft: ItemDraft = ItemDraft(ItemKind.Task, "", null),
@@ -50,12 +54,14 @@ class EditViewModel(private val repository: TodoRepository, private val bus: Mes
       viewModelScope.launch {
         val item = repository.find(itemId)
         mutableState.value =
-          if (item == null) EditUiState(closed = true) else EditUiState(ItemForm.draftOf(item), item, loaded = true)
+          if (item == null) EditUiState(closed = true) else EditUiState(ItemForm.draftOf(ItemEntity.of(item)), item, loaded = true)
       }
     }
   }
 
-  fun today(): LocalDate = repository.now().toLocalDate()
+  fun today(): LocalDate = now().date
+
+  private fun now() = repository.now().toKotlinLocalDateTime()
 
   /** The item's steps, in the order they were added. */
   val steps: StateFlow<List<Item>> =
@@ -73,16 +79,7 @@ class EditViewModel(private val repository: TodoRepository, private val bus: Mes
 
   fun edit(change: (ItemDraft) -> ItemDraft) = mutableState.update { it.copy(draft = change(it.draft), problem = null) }
 
-  /** A task starts with no date, and only a task can go without one. Anything else starts on today. */
-  fun setKind(kind: ItemKind) = edit { draft ->
-    val date =
-      when {
-        kind == ItemKind.Task && !dateChosen -> null
-        kind != ItemKind.Task && draft.date == null -> today()
-        else -> draft.date
-      }
-    draft.copy(kind = kind, date = date)
-  }
+  fun setKind(kind: ItemKind) = edit { ItemForm.withKind(it, kind, today(), dateChosen) }
 
   fun setDate(date: LocalDate?) {
     dateChosen = true
@@ -94,13 +91,9 @@ class EditViewModel(private val repository: TodoRepository, private val bus: Mes
     if (current.saving || current.closed) return
     val draft = current.draft
     val original = current.original
-    val now = repository.now()
-    val checkPassed =
-      original == null ||
-        draft.date != original.dueDate ||
-        draft.time != original.dueTime ||
-        draft.remindBeforeMinutes != original.remindBeforeMinutes
-    ItemForm.problem(draft, now, checkPassed)?.let { problem ->
+    val now = now()
+    val base = original?.let { ItemEntity.of(it) }
+    ItemForm.problem(draft, now, ItemForm.checksPassed(draft, base))?.let { problem ->
       mutableState.update { it.copy(problem = problem) }
       return
     }
@@ -108,12 +101,12 @@ class EditViewModel(private val repository: TodoRepository, private val bus: Mes
     // It stays set once saved: the screen is closing.
     mutableState.update { it.copy(saving = true) }
     viewModelScope.launch {
-      if (original == null) {
-        val added = repository.add(ItemForm.toItem(draft, Item(0, draft.kind, ""), now.toLocalDate()))
+      if (original == null || base == null) {
+        val added = repository.add(ItemForm.toItem(draft, ItemForm.blank(), now.date).toItem())
         bus.say(UiMessage(Messages.added(added.kind, added.title, added.dueDate, added.dueTime, added.recurrence)) { repository.delete(added.id) })
       } else {
         val before = repository.snapshot(original.id)
-        val saved = repository.update(ItemForm.toItem(draft, original, now.toLocalDate()))
+        val saved = repository.update(ItemForm.toItem(draft, base, now.date).toItem())
         bus.say(UiMessage(Messages.saved(saved.title)) { before?.let { repository.restore(it) } })
       }
       mutableState.update { it.copy(closed = true) }

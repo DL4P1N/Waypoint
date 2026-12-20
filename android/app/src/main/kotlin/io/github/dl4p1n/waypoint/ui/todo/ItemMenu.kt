@@ -41,7 +41,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.dl4p1n.waypoint.core.Doses
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.ui.feedback.FeedbackNoteDialog
@@ -61,6 +60,8 @@ import io.github.dl4p1n.waypoint.core.NAME_HINT
 import io.github.dl4p1n.waypoint.core.ADD
 import io.github.dl4p1n.waypoint.core.REMOVE_FILTER
 import io.github.dl4p1n.waypoint.core.moveChoices
+import io.github.dl4p1n.waypoint.data.extras.isDose
+import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.MoreButton
 import io.github.dl4p1n.waypoint.ui.common.PickDayDialog

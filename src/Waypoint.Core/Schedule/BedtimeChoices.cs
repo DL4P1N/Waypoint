@@ -54,6 +54,24 @@ public sealed record BedtimeChoices(
         LateCheckIns = LateCheckIns ?? file.LateCheckIns,
     };
 
+    /// <summary>
+    /// These choices without the values that were never chosen: ones not in <paramref name="saved"/> and the same as
+    /// <paramref name="shown"/>, what the form was filled with. They stay the file's to say.
+    /// </summary>
+    public BedtimeChoices LeavingToFile(BedtimeChoices saved, BedtimeSettings shown) => this with
+    {
+        SleepHours = saved.SleepHours is null && SleepHours == shown.SleepHours ? null : SleepHours,
+        ReadyMinutes = saved.ReadyMinutes is null && ReadyMinutes == shown.ReadyMinutes ? null : ReadyMinutes,
+        LatestBedtime = saved.LatestBedtime is null && ParseTime(LatestBedtime) == shown.LatestBedtime ? null : LatestBedtime,
+        EveningStep = saved.EveningStep is null && EveningStep == shown.EveningStepMinutes is not null ? null : EveningStep,
+        WindDownStep = saved.WindDownStep is null && WindDownStep == shown.WindDownStepMinutes is not null ? null : WindDownStep,
+        RoutineSteps = saved.RoutineSteps is null && (RoutineSteps ?? []).SequenceEqual(shown.RoutineSteps ?? []) ? null : RoutineSteps,
+        QuietAfterWrapUp = saved.QuietAfterWrapUp is null && QuietAfterWrapUp == shown.QuietAfterWrapUp ? null : QuietAfterWrapUp,
+        LateCheckIns = saved.LateCheckIns is null && LateCheckIns == shown.LateCheckIns ? null : LateCheckIns,
+        EveningStepName = saved.EveningStepName is null && CleanName(EveningStepName) == shown.EveningStepName ? null : EveningStepName,
+        WindDownStepName = saved.WindDownStepName is null && CleanName(WindDownStepName) == shown.WindDownStepName ? null : WindDownStepName,
+    };
+
     /// <summary>Why these can't be saved, or null if they're fine.</summary>
     public string? Problem()
     {

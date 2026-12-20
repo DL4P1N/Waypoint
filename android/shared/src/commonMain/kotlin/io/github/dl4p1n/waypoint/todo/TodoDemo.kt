@@ -28,4 +28,8 @@ object TodoDemo {
       ItemEntity(kind = ItemKind.Task.name, title = "Pick a birthday present for Sam"),
     )
   }
+
+  /** A made-up daily dose at 8 PM, for a test launch's To do and notifications (-waypointDoseDemo). */
+  fun dose(today: LocalDate): ItemEntity =
+    ItemEntity(kind = ItemKind.Reminder.name, title = "Made-up vitamin", dueDate = StoredForms.storeDate(today), dueTime = "20:00", recurrence = "Day/1/", dose = true)
 }

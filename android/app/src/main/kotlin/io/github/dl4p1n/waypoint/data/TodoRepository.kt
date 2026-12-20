@@ -88,7 +88,7 @@ class TodoRepository(
     val item =
       db.withTransaction {
         val item = items.find(id)?.toItem()?.takeIf { !it.done && !it.canceled } ?: return@withTransaction null
-        finishIn(item, clock.now(), HistoryAction.DONE)
+        finishIn(item, clock.now())
         item
       }
     afterChange(item)
@@ -260,7 +260,7 @@ class TodoRepository(
           history.latestPast(itemId, dueOn.toString())?.let { history.setAction(it.id, HistoryAction.DONE, Formats.storeMoment(now)!!) }
           reminders.forItem(itemId).filter { it.followUp }.forEach { reminders.delete(it.id) }
         } else {
-          finishIn(item, now, HistoryAction.DONE)
+          finishIn(item, now)
         }
         Messages.doneReply(item)
       }
@@ -299,14 +299,14 @@ class TodoRepository(
     sync.rearm()
   }
 
-  /** Done, or a repeating item on to its next date, logged in History as [action]. Doses use it for Took it and Skip. */
-  internal suspend fun finishIn(item: Item, now: LocalDateTime, action: String, keepToday: Boolean = false) {
-    when (val outcome = ItemRules.finish(item, now, keepToday)) {
+  /** Done, or a repeating item on to its next date, logged in History. */
+  private suspend fun finishIn(item: Item, now: LocalDateTime) {
+    when (val outcome = ItemRules.finish(item, now)) {
       is FinishOutcome.Closed -> {
         items.update(ItemEntity.of(item.copy(done = true, doneAt = outcome.doneAt)))
-        log(action, item, now)
+        log(HistoryAction.DONE, item, now)
       }
-      is FinishOutcome.MovedOn -> moveOn(item, outcome, now, action)
+      is FinishOutcome.MovedOn -> moveOn(item, outcome, now, HistoryAction.DONE)
     }
   }
 

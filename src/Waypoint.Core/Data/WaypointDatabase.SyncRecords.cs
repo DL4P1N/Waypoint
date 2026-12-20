@@ -429,6 +429,13 @@ public sealed partial class WaypointDatabase
             Guarded(key, () => ParkKey(connection, after.Table, after.Uid));
         }
 
+        // So does a row that stays but changes its key, whichever of the two is written first: a list renamed to the name
+        // a deleted one had moves that one's name aside in the same merge.
+        foreach (var (key, after, before) in changes.Where(change => written.Contains(change.Key) && KeyChanged(change.Before, change.After)))
+        {
+            Guarded(key, () => ParkKey(connection, after.Table, after.Uid));
+        }
+
         var unresolved = new List<(MergeRecord Record, SyncFieldSpec Field)>();
         foreach (var (key, after, before) in changes.Where(change => written.Contains(change.Key) && change.After.Live))
         {
@@ -680,6 +687,11 @@ public sealed partial class WaypointDatabase
                 columns["capture_id"] = MakeCapture(connection, record, createdAt, account.Name, zone);
             }
 
+            if (spec.Pc == "calendar_events")
+            {
+                columns["id"] = TakeEventId(connection);
+            }
+
             foreach (var (group, field) in spec.AllFields().Where(pair => pair.Field.Pc.Kind == SyncPlaceKind.Column && pair.Field.HasDefault))
             {
                 columns.TryAdd(field.Pc.Column!, SyncValues.ToDb(field.Type, field.Default));
@@ -910,7 +922,15 @@ public sealed partial class WaypointDatabase
         return command.ExecuteScalar() is { } value and not DBNull ? value : null;
     }
 
-    /// <summary>A row about to go gives up the key a same-name join keeps, so the joined record can take it.</summary>
+    /// <summary>The words a same-name join goes by, such as a list's name, or null for a table joined some other way.</summary>
+    private static SyncFieldSpec? KeyField(SyncTableSpec spec) =>
+        spec.Joins[0].Key.Select(name => spec.FindField(name)!.Value.Field).FirstOrDefault(field => !field.IsReference && field.Pc.Kind == SyncPlaceKind.Column);
+
+    private static bool KeyChanged(MergeRecord? before, MergeRecord after) =>
+        before is { Live: true } && after.Live && Sync.Table(after.Table) is { Joins.Count: > 0, PcUidColumn: not null } spec && KeyField(spec) is { } key
+        && before.Text(key.Name) is { } was && after.Text(key.Name) is { } now && was != now;
+
+    /// <summary>A row gives up the key a same-name join keeps, so another can take it: one about to go, or about to get a new key.</summary>
     private static void ParkKey(SqliteConnection connection, string table, string uid)
     {
         if (Sync.Table(table) is not { Joins.Count: > 0, PcUidColumn: { } column } spec)
@@ -918,7 +938,7 @@ public sealed partial class WaypointDatabase
             return;
         }
 
-        var key = spec.Joins[0].Key.Select(name => spec.FindField(name)!.Value.Field).FirstOrDefault(field => !field.IsReference && field.Pc.Kind == SyncPlaceKind.Column);
+        var key = KeyField(spec);
         if (key is null)
         {
             return;

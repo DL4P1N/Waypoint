@@ -16,8 +16,25 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  // Release signing, from four Gradle properties kept outside the repo (docs/development.md, "A signed release build").
+  // Without all four, the release build is unsigned and the debug build is as always.
+  val signing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").map { providers.gradleProperty("waypoint.release.$it").orNull?.takeIf(String::isNotBlank) }
+  if (signing.all { it != null }) {
+    signingConfigs {
+      create("release") {
+        storeFile = file(signing[0]!!)
+        storePassword = signing[1]
+        keyAlias = signing[2]
+        keyPassword = signing[3]
+      }
+    }
+  } else if (signing.any { it != null }) {
+    logger.warn("Only some of the waypoint.release properties are set, so the release build won't be signed.")
+  }
+
   buildTypes {
     release {
+      signingConfig = signingConfigs.findByName("release")
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }

@@ -124,6 +124,46 @@ public sealed class CalendarLinkSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task A_calendar_thats_too_big_is_a_failed_read_that_keeps_what_there_was()
+    {
+        var feed = Feed("Paper");
+        var (sync, id, _) = Calendar(() => feed);
+        await sync.RefreshAsync(id);
+
+        feed = Ics([AllDay("quiz", "Quiz", Tomorrow), .. Enumerable.Repeat("BEGIN:VEVENT\r\nEND:VEVENT\r\n", IcsLimits.Events)]);
+        var reply = await sync.RefreshAsync(id);
+
+        Assert.False(reply.Ok);
+        Assert.Equal("It has more in it than Waypoint can read.", sync.LastError);
+        Assert.Equal(["Paper"], Titles());
+
+        var added = await new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(feed))), _database).AddAsync("https://example.test/other.ics");
+        Assert.Equal((false, "Couldn't read that link: it has more in it than Waypoint can read."), (added.Ok, added.Text));
+        Assert.Single(_database.GetCalendars());
+
+        // Once the calendar is put right it's read again.
+        feed = Feed("Quiz");
+        Assert.True((await sync.RefreshAsync(id)).Ok);
+        Assert.Equal(["Quiz"], Titles());
+    }
+
+    [Fact]
+    public async Task Working_a_calendar_out_leaves_the_callers_thread_and_stops_at_its_time_limit()
+    {
+        var id = _database.AddCalendar("Made up", Link, EventType.Deadline, DateTime.Now);
+        var feed = Ics(Enumerable.Range(0, 20_000).Select(index => AllDay($"made-up-{index}", $"Made up {index}", Tomorrow)).ToArray());
+        var sync = new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(feed))), _database, readTime: TimeSpan.FromMilliseconds(1));
+
+        var refresh = sync.RefreshAsync(id);
+
+        // The fake answers at once, so a read worked out on this thread would be finished already.
+        Assert.False(refresh.IsCompleted);
+        Assert.False((await refresh).Ok);
+        Assert.Equal("It took too long to work out.", sync.LastError);
+        Assert.Empty(Titles());
+    }
+
+    [Fact]
     public async Task A_weekly_class_is_kept_by_occurrence_on_week_and_never_fills_to_do()
     {
         var start = DateTime.Today.AddDays(1).AddHours(9);
@@ -434,5 +474,23 @@ public sealed class CalendarLinkSyncTests : IDisposable
         _database.ReplaceCalendarEvents([new CalendarEvent("a", "Old quiz", null, yesterday, null)]);
 
         Assert.Empty(Titles());
+    }
+
+    [Fact]
+    public async Task A_calendar_cut_off_partway_keeps_the_events_and_their_done_marks()
+    {
+        var whole = Feed("Paper", "Reading");
+        var body = whole;
+        var (sync, id, _) = Calendar(() => body);
+        await sync.RefreshAsync(id);
+        _database.SetDone(_database.GetOpenItems().Single(item => item.Title == "Reading"), true);
+
+        body = whole[..whole.IndexOf("END:VEVENT", StringComparison.Ordinal)];
+        Assert.False((await sync.RefreshAsync(id)).Ok);
+        Assert.Equal(["Paper"], Titles());
+
+        body = whole;
+        Assert.True((await sync.RefreshAsync(id)).Ok);
+        Assert.Equal(["Paper"], Titles());
     }
 }

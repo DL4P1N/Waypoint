@@ -43,12 +43,17 @@ internal sealed class IcsComponent
 /// </summary>
 internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> CalendarProperties, IReadOnlyList<IcsComponent> Events)
 {
-    /// <summary>Reads the lines of an iCalendar document, or throws when it isn't one, such as a sign-in page.</summary>
-    public static IcsDocument Read(string text)
+    /// <summary>Reads the lines of an iCalendar document, or throws when it isn't one, such as a sign-in page, or stops partway.</summary>
+    public static IcsDocument Read(string text, CancellationToken stop = default)
     {
         if (!text.Contains("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase))
         {
             throw new FormatException("The calendar feed didn't return a calendar.");
+        }
+
+        if (!IsWhole(text))
+        {
+            throw new FormatException("The calendar feed stopped partway.");
         }
 
         var calendarProperties = new Dictionary<string, IcsProperty>(StringComparer.Ordinal);
@@ -56,7 +61,7 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
         var open = new List<string>();
         IcsComponent? current = null;
 
-        foreach (var line in Unfold(text))
+        foreach (var line in Unfold(text, stop))
         {
             if (Parse(line) is not { } property)
             {
@@ -69,6 +74,11 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
                 {
                     var name = property.Value.Trim().ToUpperInvariant();
                     open.Add(name);
+                    if (open.Count > IcsLimits.Depth)
+                    {
+                        throw new CalendarTooBigException();
+                    }
+
                     if (name == "VEVENT")
                     {
                         current = new IcsComponent();
@@ -86,6 +96,10 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
                         if (current is not null)
                         {
                             events.Add(current);
+                            if (events.Count > IcsLimits.Events)
+                            {
+                                throw new CalendarTooBigException();
+                            }
                         }
 
                         current = null;
@@ -119,12 +133,34 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
     }
 
     /// <summary>
-    /// Joins folded lines: a line that starts with a space or tab carries on the one before. Lines end in CRLF, LF or
-    /// CR. Empty lines are dropped.
+    /// True when the last calendar in the text has its END:VCALENDAR line. A download cut off partway has none, and the
+    /// events it's missing would otherwise look deleted.
     /// </summary>
-    internal static List<string> Unfold(string text)
+    internal static bool IsWhole(string text) => LastLine(text, "END:VCALENDAR") > LastLine(text, "BEGIN:VCALENDAR");
+
+    /// <summary>Where the last line starting with these words begins, or -1. The same words inside a line don't count.</summary>
+    private static int LastLine(string text, string words)
+    {
+        var at = text.Length;
+        while (at > 0 && (at = text.LastIndexOf(words, at - 1, StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            if (at == 0 || text[at - 1] is '\r' or '\n' or '\uFEFF')
+            {
+                return at;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Joins folded lines: a line that starts with a space or tab carries on the one before. Lines end in CRLF, LF or
+    /// CR. Empty lines are dropped. Each line is put together once, however many folds it has.
+    /// </summary>
+    internal static List<string> Unfold(string text, CancellationToken stop = default)
     {
         var lines = new List<string>();
+        var joined = new StringBuilder();
         var start = text.Length > 0 && text[0] == '﻿' ? 1 : 0;
         var lineStart = start;
         for (var i = start; i <= text.Length; i++)
@@ -134,14 +170,21 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
                 continue;
             }
 
-            var line = text[lineStart..i];
-            if (line.Length > 0 && (line[0] == ' ' || line[0] == '\t') && lines.Count > 0)
+            if (i > lineStart)
             {
-                lines[^1] += line[1..];
-            }
-            else if (line.Length > 0)
-            {
-                lines.Add(line);
+                var folded = joined.Length > 0 && text[lineStart] is ' ' or '\t';
+                if (!folded)
+                {
+                    Finish();
+                }
+
+                var from = folded ? lineStart + 1 : lineStart;
+                if (joined.Length + i - from > IcsLimits.LineLength)
+                {
+                    throw new CalendarTooBigException();
+                }
+
+                joined.Append(text, from, i - from);
             }
 
             if (i < text.Length - 1 && text[i] == '\r' && text[i + 1] == '\n')
@@ -152,7 +195,25 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
             lineStart = i + 1;
         }
 
+        Finish();
         return lines;
+
+        void Finish()
+        {
+            stop.ThrowIfCancellationRequested();
+            if (joined.Length == 0)
+            {
+                return;
+            }
+
+            if (lines.Count >= IcsLimits.Lines)
+            {
+                throw new CalendarTooBigException();
+            }
+
+            lines.Add(joined.ToString());
+            joined.Clear();
+        }
     }
 
     private static readonly Dictionary<string, string> NoParameters = new(StringComparer.Ordinal);

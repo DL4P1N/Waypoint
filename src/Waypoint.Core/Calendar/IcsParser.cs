@@ -63,9 +63,10 @@ public static partial class IcsParser
 
     /// <summary>
     /// Reads a calendar: every event and repeat that starts in the window, soonest first. Throws
-    /// <see cref="FormatException"/> when the text isn't a calendar, such as a sign-in page.
+    /// <see cref="FormatException"/> when the text isn't a calendar, such as a sign-in page, and
+    /// <see cref="CalendarTooBigException"/> when it reaches one of <see cref="IcsLimits"/>.
     /// </summary>
-    public static CalendarRead Read(string ics, IcsReadOptions options) => new Reader(IcsDocument.Read(ics), options).Read();
+    public static CalendarRead Read(string ics, IcsReadOptions options) => new Reader(IcsDocument.Read(ics, options.Stop), options).Read();
 
     /// <summary>Splits a Canvas-style suffix off a title: "Paper 2 [ENGL 101]" is "Paper 2" in "ENGL 101". Spaces are collapsed.</summary>
     public static (string Title, string? Group) SplitGroup(string summary)
@@ -90,7 +91,27 @@ public static partial class IcsParser
         private readonly Dictionary<string, TimeZoneInfo?> _zones = new(StringComparer.Ordinal);
         private readonly List<string> _unknown = [];
         private TimeZoneInfo? _calendarZone;
+        private readonly Dictionary<IcsComponent, EventText> _texts = [];
         private bool _partial;
+        private long _work;
+        private long _characters;
+
+        /// <summary>One event's own words, worked out once and shared by all its repeats.</summary>
+        private sealed record EventText(string Summary, string Title, string? Group, string? Location, string? Description)
+        {
+            public long Length => (long)Summary.Length + Title.Length + (Group?.Length ?? 0) + (Location?.Length ?? 0) + (Description?.Length ?? 0);
+        }
+
+        /// <summary>Counts work before it's done, and stops the read at <see cref="IcsLimits.Work"/> or when it's asked to stop.</summary>
+        private void Spend(long steps)
+        {
+            options.Stop.ThrowIfCancellationRequested();
+            _work += steps;
+            if (_work > options.MostWork)
+            {
+                throw new CalendarTooBigException();
+            }
+        }
 
         private TimeZoneInfo FloatingZone => _calendarZone ?? _device;
 
@@ -147,9 +168,10 @@ public static partial class IcsParser
 
         private void AddUnknown(string name)
         {
-            if (!_unknown.Contains(name))
+            var shown = IcsLimits.Cut(name, IcsLimits.ShownZoneName);
+            if (_unknown.Count < IcsLimits.ShownZones && !_unknown.Contains(shown))
             {
-                _unknown.Add(name);
+                _unknown.Add(shown);
             }
         }
 
@@ -157,7 +179,8 @@ public static partial class IcsParser
         {
             if (!_zones.TryGetValue(name, out var zone))
             {
-                zone = IcsZones.Find(name);
+                Spend(IcsLimits.ZoneCost);
+                zone = name.Length > IcsLimits.ZoneName ? null : IcsZones.Find(name);
                 _zones[name] = zone;
             }
 
@@ -215,6 +238,7 @@ public static partial class IcsParser
             {
                 foreach (var value in property.Value.Split(','))
                 {
+                    Spend(1);
                     if (Time(value, property) is { } time)
                     {
                         times.Add(time);
@@ -288,6 +312,8 @@ public static partial class IcsParser
 
             foreach (var change in changes)
             {
+                // Finding what it replaces looks through the occurrences kept so far.
+                Spend(1 + keys.Count);
                 if (Time(change.First("RECURRENCE-ID")) is not { } id)
                 {
                     continue;
@@ -390,7 +416,7 @@ public static partial class IcsParser
                     }
 
                     return inWindow < MostPerSeries;
-                }, skipTo);
+                }, skipTo, Spend);
             }
 
             foreach (var added in Times(master.All("RDATE")))
@@ -443,23 +469,39 @@ public static partial class IcsParser
                 return null;
             }
 
-            var summary = IcsDocument.Unescape(component.Value("SUMMARY") ?? "", " ");
-            var (title, group) = SplitGroup(summary);
-            var location = component.Value("LOCATION") is { } where ? IcsDocument.Unescape(where, " ").Trim() : "";
-            var description = component.Value("DESCRIPTION") is { } about ? IcsDocument.Unescape(about, "\n").Trim() : "";
+            Spend(IcsLimits.OccurrenceCost + component.Properties.Count);
+            if (!_texts.TryGetValue(component, out var text))
+            {
+                _texts[component] = text = TextOf(component);
+            }
+
+            _characters += uid.Length + (rule?.Length ?? 0) + text.Length;
+            if (_characters > IcsLimits.Text)
+            {
+                throw new CalendarTooBigException();
+            }
 
             if (start.IsDay)
             {
                 return new CalendarOccurrence(
-                    uid, key, Collapse(summary), title, group, true, start.Date, null, start.Date.AddDays(AllDayLength(component, start)), null,
-                    location.Length > 0 ? location : null, description.Length > 0 ? description : null, repeats, rule);
+                    uid, key, text.Summary, text.Title, text.Group, true, start.Date, null, start.Date.AddDays(AllDayLength(component, start)), null,
+                    text.Location, text.Description, repeats, rule);
             }
 
             var at = start.Instant;
             var end = TimedEnd(component, start, at);
             return new CalendarOccurrence(
-                uid, key, Collapse(summary), title, group, false, DateOnly.FromDateTime(IcsZones.WallClock(at, _device)), at, null, end,
-                location.Length > 0 ? location : null, description.Length > 0 ? description : null, repeats, rule);
+                uid, key, text.Summary, text.Title, text.Group, false, DateOnly.FromDateTime(IcsZones.WallClock(at, _device)), at, null, end,
+                text.Location, text.Description, repeats, rule);
+        }
+
+        private static EventText TextOf(IcsComponent component)
+        {
+            var summary = IcsLimits.Cut(IcsDocument.Unescape(component.Value("SUMMARY") ?? "", " "), IcsLimits.TitleLength);
+            var (title, group) = SplitGroup(summary);
+            var location = component.Value("LOCATION") is { } where ? IcsDocument.Unescape(where, " ").Trim() : "";
+            var description = component.Value("DESCRIPTION") is { } about ? IcsDocument.Unescape(about, "\n").Trim() : "";
+            return new EventText(Collapse(summary), title, group, location.Length > 0 ? location : null, description.Length > 0 ? description : null);
         }
 
         /// <summary>How many days a whole-day event covers: from DTEND or DURATION, at least one.</summary>

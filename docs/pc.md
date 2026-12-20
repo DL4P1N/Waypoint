@@ -54,6 +54,7 @@ The side list has **Home**, **To do**, **Notes**, **Budget**, **History**, and *
 | Ctrl+N | Add the page's usual kind: a task on To do (a wait while **Waiting on** is open), an expense on Budget, a note on Notes |
 | Ctrl+K | Find anywhere (in a note, Ctrl+K is the link box) |
 | Ctrl+E | Show a note's Markdown, or the formatted note again |
+| Ctrl+Alt+Space | Open Ask from anywhere. If another app has those keys, Ask opens from the tray menu. |
 | Ctrl+Alt+M | Mark a moment while recording |
 | Ctrl+Alt+R | Bring the newest corner card forward. Esc on a card gives the gentlest answer (Not now, 10 more minutes, Still waiting) or closes it. |
 
@@ -63,7 +64,20 @@ Animations are short and calm, and follow Windows' Animation effects setting.
 
 Type whatever is on your mind into the Ask box on the right of the window, or choose **Ask Waypoint...** in the tray, and press Enter. Ask stays open on every page, and its example prompts can be clicked to fill the box.
 
-Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words; anything unsorted is retried at the next capture or app start. Without AI, Waypoint reads what it can on its own.
+Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words, and anything it couldn't sort is tried again at the next capture or app start. Without AI, Waypoint reads what you type on its own, straight away:
+
+| Type | Without AI |
+| --- | --- |
+| "dentist tomorrow at 3", "paper due friday", "water the plants every day at 9" | Adds one item with its date, time, or repeat |
+| "$12 lunch", "12.50 gas", "spent 12 on lunch" | Adds a purchase with no category |
+| "buy milk", "note: the wifi name" | Adds it to Shopping, or to Notes |
+| "done paper", "I finished the paper" | Checks the item off when exactly one open item's title has those words. History can undo it. |
+| "when is the recital?" | Shows up to five matches from **Find** |
+| "can I afford $65?", "what's my balance?" | Answers from your [budget](budget.md) |
+
+Anything else is added as a new item, so nothing typed is lost. A date that can't be, such as 13/45, or a repeat on several days is kept as typed, and the reply says how to write it. Messages an earlier version left waiting are read when Waypoint starts, as of the day they were written, with one reply for all of them.
+
+Most of these need AI:
 
 | Want to | Type |
 | --- | --- |
@@ -80,7 +94,7 @@ Captures are saved before they're sorted, so nothing is lost offline. With [AI](
 
 ### Getting started on things
 
-- **"I can't start"** gives you one tiny action, with **Did it**, **Make it smaller**, **Pause** (which keeps your place), and **End**. A reminder's **Start** button does the same.
+- **"I can't start"** gives you one tiny action, with **Did it**, **Make it smaller**, **Try 2 minutes** (once it's begun), **Pause** (which keeps your place), and **End**. A reminder's **Start** button does the same.
 - **"What do I do now?"** picks the most pressing thing, and breaks it down first when it's big.
 - **Save my spot** (tray, To do, or typed) remembers where you stopped and what's next. Starting that task later tells you where you stopped, makes the saved next step your first action, and opens the saved link.
 
@@ -102,7 +116,7 @@ Start, 10 more minutes and Save my spot are only on tasks, deadlines and exams. 
 
 Type "take my meds at 8am every day" or "allergy pill at 10pm daily" and it becomes a repeating reminder marked as a dose. To mark one you already have, right-click it on To do and choose **Mark as a dose** (or **Not a dose**).
 
-Its card reads **Took it**, **Not now**, and **Skip**. Took it keeps the time and moves the reminder on, like Done. Each day counts once: marking it again, from any card, the To do row, `/took`, or typing "I took my vitamin D", says "Already marked taken at 8:12 AM". Marked just after midnight, within six hours of last night's dose going by untaken and before tonight's, it counts for last night's.
+Its card reads **Took it**, **Not now**, and **Skip**. Took it keeps the time and moves the reminder on, like Done. Each day counts once: marking it again, from any card, the To do row, `/took`, or typing "I took my vitamin D", says "Already marked taken at 8:12 AM". Marked just after midnight, within six hours of last night's dose and before tonight's, it's about last night's, so marking it again never uses up tonight's.
 
 Ask "did I take my meds?" or "when did I last take my allergy pill?" and the answer comes straight from what was marked, without AI: "Yes, at 8:12 AM today." It only says what was marked, never whether to take one. A missed day is simply gone; only the taken times are kept, for 30 days.
 
@@ -124,6 +138,8 @@ Drag a file onto Ask: PDFs, Word, Excel, PowerPoint, text files, and pictures wi
 - A **card or bank CSV** goes through the [import](budget.md#importing).
 - A **pay calendar** shows the dates it found; **Use these** makes the forecast use them.
 - **Anything else** is kept as a searchable note.
+
+Without AI, a syllabus is kept as a note with its text too. Bank files and pay calendars work the same either way.
 
 Files are only read, never run. Account numbers and Social Security numbers are taken out first. A file can add things but can't change or finish what's already there.
 
@@ -237,7 +253,7 @@ Add anything that happens every week (a class, practice, or shift) under **Regul
 
 Under **Calendar links** in Settings, add any number of calendar links (a `webcal://` link works). Each is read straight away and then every hour, and Settings only ever shows its host. A calendar's **Options** set what its events usually are, minutes to get there, its reminders, and Time to leave; it can also be renamed, refreshed, or deleted.
 
-Events show on To do and in Week view. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
+Events show on To do and in Week view, an all-day event of several days through its last one. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
 
 ### Work hours
 

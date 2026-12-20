@@ -42,11 +42,8 @@ public sealed record LocalCapture(
     Recurrence? Recurs,
     int? RepeatMinutes)
 {
-    /// <summary>
-    /// The item as the sorter would give it. The sorter has no body, so a caller that stores this keeps
-    /// <see cref="Body"/> itself.
-    /// </summary>
-    public SortedItem ToSortedItem() => new(Kind, Title, Date, null, Time, RepeatMinutes: RepeatMinutes, Recurs: Recurs);
+    /// <summary>The item as the sorter would give it, with the whole text of a long capture kept as its body.</summary>
+    public SortedItem ToSortedItem() => new(Kind, Title, Date, null, Time, RepeatMinutes: RepeatMinutes, Recurs: Recurs, Body: Body);
 
     /// <summary>"Added Call the bank to To do, with no date", in the words Ask and the phone both use.</summary>
     public string Confirmation => ItemGroups.AddedSummary([ToSortedItem()]);

@@ -129,6 +129,12 @@ public sealed class CalendarLinkFetcher(HttpClient http, TimeSpan? timeout = nul
                     return Fail(state, now, "what it sent isn't a calendar. The link may be for a web page rather than the calendar itself");
                 }
 
+                // Taking part of a calendar as all of it would delete the events it's missing, with their done marks.
+                if (!IcsDocument.IsWhole(body))
+                {
+                    return Fail(state, now, "only part of the calendar came through");
+                }
+
                 return hash == state.BodyHash
                     ? new CalendarFetch(CalendarFetchOutcome.Unchanged, null, state.Succeeded(now, false, etagHeader, lastModifiedHeader, hash))
                     : new CalendarFetch(CalendarFetchOutcome.Changed, body, state.Succeeded(now, true, etagHeader, lastModifiedHeader, hash));

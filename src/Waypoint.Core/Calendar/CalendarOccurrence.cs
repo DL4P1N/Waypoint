@@ -115,6 +115,12 @@ public sealed record IcsReadOptions(DateTimeOffset Now, TimeZoneInfo Zone)
     /// <summary>The most occurrences one calendar gives in the window. The soonest are kept.</summary>
     public int MostEvents { get; init; } = IcsParser.MostOccurrences;
 
+    /// <summary>The most work repeats may take. See <see cref="IcsLimits.Work"/>.</summary>
+    internal long MostWork { get; init; } = IcsLimits.Work;
+
+    /// <summary>Stops the read partway, with an <see cref="OperationCanceledException"/>.</summary>
+    public CancellationToken Stop { get; init; }
+
     public DateTimeOffset WindowStart => Now.AddDays(-IcsParser.DaysBefore);
 
     public DateTimeOffset WindowEnd => Now.AddDays(IcsParser.DaysAfter);

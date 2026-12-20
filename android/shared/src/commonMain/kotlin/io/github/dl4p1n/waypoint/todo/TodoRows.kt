@@ -170,13 +170,6 @@ object TodoRows {
   }
 
   /**
-   * Whether a row's box can be ticked on a phone using this shared code. A repeating item can: it moves on to its next
-   * date. A dose's box is its Took it on Android, which this phone doesn't have yet, so it's left alone here rather
-   * than closed by mistake.
-   */
-  fun canFinishHere(item: ItemEntity): Boolean = item.done || !item.dose
-
-  /**
    * What a row's bar means, said instead of shown: "Overdue", "Due today" or "Exam in the next 3 days" (the Android
    * app's ItemMarks words). Null for a mark with no bar.
    */

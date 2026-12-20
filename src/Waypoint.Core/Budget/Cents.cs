@@ -42,7 +42,7 @@ public static partial class Cents
     public static bool TryParse(string text, NumberStyles styles, out decimal value)
     {
         if (Exponent().Match(text) is { Success: true } match
-            && (!int.TryParse(match.Groups["power"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var power) || Math.Abs(power) > MaxExponent))
+            && (!int.TryParse(match.Groups["power"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var power) || power is < -MaxExponent or > MaxExponent))
         {
             value = 0;
             return false;

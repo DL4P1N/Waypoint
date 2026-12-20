@@ -396,4 +396,75 @@ public sealed class WorkerTests : IDisposable
     }
 
     private static async Task WaitFor(Func<bool> condition) => Assert.True(await Waits.Until(condition));
+
+    /// <summary>What Waypoint starts on when settings.json is there but has a slip in it.</summary>
+    private WaypointSettings BrokenFile()
+    {
+        var path = Path.Combine(_folder, "settings.json");
+        File.WriteAllText(path, "{ \"briefingTime\": ");
+        var settings = WaypointSettings.Load(path, out var problem);
+        Assert.NotNull(problem);
+        return settings;
+    }
+
+    [Fact]
+    public void Classes_in_a_settings_file_that_cant_be_read_are_taken_in_once_its_repaired()
+    {
+        Worker(BrokenFile());
+        Assert.Null(_database.GetPreference(WaypointDatabase.ScheduleMigrationKey));
+
+        var classes = new ClassSchedule(new DateOnly(2026, 8, 24), new DateOnly(2026, 12, 18),
+            [new ClassMeeting("CS 101", "ABC 100", [DayOfWeek.Monday], new TimeOnly(9, 0), new TimeOnly(10, 15), 20)], [], 15);
+        var worker = Worker(new WaypointSettings(Schedule: classes));
+
+        Assert.Equal("CS 101", Assert.Single(_database.GetRegularSchedule()).Course);
+        Assert.Equal("CS 101", Assert.Single(worker.Schedule.Meetings).Course);
+    }
+
+    [Fact]
+    public void Wind_down_steps_wait_for_a_settings_file_that_can_be_read()
+    {
+        // Saved under a step's own name, from before steps had slots. "Evening step" is the other step's name in the file.
+        const string Saved = """{"Evening step":false}""";
+        _database.SetPreference("bedtime_choices", Saved);
+
+        Worker(BrokenFile());
+        Assert.Equal(Saved, _database.GetPreference("bedtime_choices"));
+
+        Worker(new WaypointSettings(Bedtime: new BedtimeSettings(EveningStepName: "Made up tea", WindDownStepName: "Evening step")));
+        Assert.Null(_database.GetBedtimeChoices().EveningStep);
+        Assert.False(_database.GetBedtimeChoices().WindDownStep);
+    }
+
+    [Fact]
+    public void The_bedtime_copy_for_a_phone_waits_for_a_settings_file_that_can_be_read()
+    {
+        Waypoint.Core.Sync.SyncSettingsCopy.Wait(_database);
+
+        Worker(BrokenFile());
+        Assert.Null(_database.GetBedtimeChoices().SleepHours);
+
+        Worker(new WaypointSettings(Bedtime: new BedtimeSettings(SleepHours: 7.5)));
+        Assert.Equal(7.5, _database.GetBedtimeChoices().SleepHours);
+
+        // Once only, so what's changed in the file later stays the file's to say.
+        _database.SetBedtimeChoices(new BedtimeChoices());
+        Worker(new WaypointSettings(Bedtime: new BedtimeSettings(SleepHours: 6)));
+        Assert.Null(_database.GetBedtimeChoices().SleepHours);
+    }
+
+    [Fact]
+    public void Saving_bedtime_while_the_settings_file_cant_be_read_keeps_only_what_was_changed()
+    {
+        _database.SetBedtimeChoices(new BedtimeChoices(ReadyMinutes: 45));
+        var worker = Worker(BrokenFile());
+        var shown = worker.BedtimeSchedule.Settings;
+
+        // The page sends its whole form, filled with the defaults, with only the late check-ins ticked.
+        Assert.Null(new Waypoint.Core.Remote.LocalSettingsData(_database, worker).SetBedtimeChoices(new BedtimeChoices(
+            shown.SleepHours, shown.ReadyMinutes, null, true, true, [], shown.QuietAfterWrapUp, true, shown.EveningStepName, shown.WindDownStepName)));
+
+        Assert.True(worker.BedtimeSchedule.Settings.LateCheckIns);
+        Assert.Equal(new BedtimeChoices(ReadyMinutes: 45, LateCheckIns: true), _database.GetBedtimeChoices());
+    }
 }
