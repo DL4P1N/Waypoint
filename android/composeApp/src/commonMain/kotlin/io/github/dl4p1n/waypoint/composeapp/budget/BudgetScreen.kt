@@ -1,5 +1,11 @@
 package io.github.dl4p1n.waypoint.composeapp.budget
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.mutableStateMapOf
+import io.github.dl4p1n.waypoint.nav.ChipRow
 import io.github.dl4p1n.waypoint.composeapp.ui.Changing
 import io.github.dl4p1n.waypoint.composeapp.ui.Reveal
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
@@ -20,8 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
@@ -241,15 +245,23 @@ private fun BoxScope.EntrySheet(request: EntryRequest?, onClose: () -> Unit) {
 /** The PC's left column, as one row of choices to swipe along; the one showing is kept in view. */
 @Composable
 private fun SectionPicker(state: BudgetState, onPick: (BudgetSection) -> Unit) {
+  val scroll = rememberScrollState()
+  val margin = with(LocalDensity.current) { PageMargins.Start.roundToPx() }
+  val places = remember { mutableStateMapOf<BudgetSection, IntRange>() }
+  val place = places[state.section]
+  LaunchedEffect(state.section, place, scroll.viewportSize) {
+    if (place == null) return@LaunchedEffect
+    val to = ChipRow.scrollTo(margin + place.first, margin + place.last, margin, scroll.value, scroll.viewportSize, scroll.maxValue)
+    if (to != null) scroll.animateScrollTo(to, Motion.calm())
+  }
   Row(
-    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(start = PageMargins.Start, end = PageMargins.End, top = 14.dp),
+    Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup().padding(start = PageMargins.Start, end = PageMargins.End, top = 14.dp),
     horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     BudgetSection.entries.forEach { section ->
       val selected = state.section == section
-      val requester = remember { BringIntoViewRequester() }
-      if (selected) LaunchedEffect(section) { requester.bringIntoView() }
-      ChoiceChip(section.label(state.page.waitList.size), selected = selected, onClick = { onPick(section) }, modifier = Modifier.bringIntoViewRequester(requester))
+      val placed = Modifier.onPlaced { places[section] = it.positionInParent().x.roundToInt().let { x -> x..(x + it.size.width) } }
+      ChoiceChip(section.label(state.page.waitList.size), selected = selected, onClick = { onPick(section) }, modifier = placed)
     }
   }
 }

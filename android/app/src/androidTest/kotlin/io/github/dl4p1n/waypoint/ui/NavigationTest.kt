@@ -378,6 +378,20 @@ class NavigationTest {
   }
 
   @Test
+  fun budget_drawn_for_the_first_time_on_the_way_does_not_take_the_pages_to_itself() {
+    compose.setContent { CompositionLocalProvider(LocalReducedMotion provides false) { WaypointTheme { MainNavigation() } } }
+    compose.waitForIdle()
+    compose.mainClock.autoAdvance = false
+    compose.onNodeWithTag(NavTags.tab(Tab.Budget)).performClick()
+    while (pagerAt() < 1.5f) compose.mainClock.advanceTimeByFrame()
+    compose.onNodeWithTag(NavTags.tab(Tab.Week)).performClick()
+    compose.mainClock.autoAdvance = true
+    compose.waitForIdle()
+
+    assertOn(Tab.Week, "Week")
+  }
+
+  @Test
   fun something_shared_while_editing_keeps_the_edit_and_waits_in_to_dos_box() {
     show()
     tab(Tab.Week)

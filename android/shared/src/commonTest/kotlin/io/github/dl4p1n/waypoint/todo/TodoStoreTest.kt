@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.todo
 
+import io.github.dl4p1n.waypoint.doses.DoseStore
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.capture.CaptureResult
 import io.github.dl4p1n.waypoint.core.capture.QuickCapture
@@ -176,11 +177,11 @@ class TodoStoreTest {
   }
 
   @Test
-  fun aRenameSavedTwiceStillUndoesToTheOldName() = withStore { _, store ->
+  fun aRenameSavedTwiceStillUndoesToTheOldName() = withStore { db, store ->
     val item = assertNotNull(store.add("Made-up old name"))
     val job = SupervisorJob()
     try {
-      val model = TodoModel(store, CoroutineScope(Dispatchers.Default + job)) { now.date }
+      val model = TodoModel(store, DoseStore(db, { now }, store), CoroutineScope(Dispatchers.Default + job)) { now.date }
       // Each is let finish, so the second save finds the new name already there.
       suspend fun settled(act: () -> Unit) {
         val before = job.children.toSet()
