@@ -21,18 +21,20 @@ import kotlinx.datetime.LocalDateTime
 /** An entry taken off its list, with what Undo needs: a Shopping item's delete, or nothing for a list entry. */
 data class RemovedListEntry(val entry: ListEntry, val deletedItem: DeletedTodo? = null)
 
-/** What a list add put on, and what it says. */
-data class ListAdded(val list: String, val added: List<ListEntry>, val message: String)
+/** What a list add put on, what it says, and what was checked off and went back on. */
+data class ListAdded(val list: String, val added: List<ListEntry>, val message: String, val back: List<ListEntry> = emptyList()) {
+  val changed: Boolean get() = added.isNotEmpty() || back.isNotEmpty()
+}
 
 /** What Start over says, and which entries were checked before it, for its Undo. */
 data class ListStartedOver(val message: String, val wasChecked: List<Long>)
 
 /**
- * The Lists page's writes on the shared database, each as one transaction, for a phone that uses the shared code
- * (the iPhone so far). They write exactly what the Android app's ListsRepository writes for the same action, so the
- * PC and Android read the result the same way after a sync. Shopping is the open Shopping items, so checking one off,
- * renaming it or deleting it goes through [TodoStore], with its History rows, as Android's goes through its
- * TodoRepository. The other lists are the lists and list_entries tables.
+ * The Lists page's writes on the shared database, each as one transaction: all of them for the iPhone, and adding and
+ * renaming for Android, whose ListsRepository writes exactly the same for the rest, so the PC reads either the same way
+ * after a sync. Shopping is the open Shopping items, so checking one off, renaming it or deleting it goes through
+ * [TodoStore], with its History rows, as Android's goes through its TodoRepository. The other lists are the lists and
+ * list_entries tables.
  *
  * [now] is the phone's local time, passed in so nothing here reads the clock on its own.
  */
@@ -59,14 +61,19 @@ class ListsStore(private val db: WaypointDatabase, private val now: () -> LocalD
     return write { ListEdit(ensureList(clean).name) }
   }
 
+  /** Renames a list. A deleted one with the new name gives it up, and keeps its entries under another. */
   suspend fun renameList(name: String, newName: String): ListEdit {
     val clean = Lists.cleanName(newName)
     if (clean.isEmpty()) return ListEdit(name, Lists.NEEDS_A_NAME)
     if (Lists.isShopping(name) || Lists.isShopping(clean)) return ListEdit(name, Lists.SHOPPING_KEEPS_ITS_NAME)
     return write {
-      val list = dao.findList(Lists.cleanName(name)) ?: return@write ListEdit(name)
-      val taken = dao.findList(clean)
-      if (taken != null && taken.id != list.id) return@write ListEdit(name, Lists.nameTaken(clean))
+      val old = Lists.cleanName(name)
+      val list = dao.findList(old)?.takeIf { it.archivedAt == null } ?: return@write ListEdit(name, Lists.noList(old))
+      val holder = dao.findList(clean)?.takeIf { it.id != list.id }
+      if (holder != null) {
+        if (holder.archivedAt == null) return@write ListEdit(name, Lists.nameTaken(clean))
+        dao.updateList(holder.copy(name = Lists.deletedName(clean, holder.uid)))
+      }
       dao.updateList(list.copy(name = clean))
       ListEdit(clean)
     }
@@ -95,13 +102,13 @@ class ListsStore(private val db: WaypointDatabase, private val now: () -> LocalD
 
   /** Adds one thing from the Add item box. Anything already checked off goes back on, and anything already there is left alone. */
   suspend fun addEntry(list: String, text: String) {
-    val clean = text.trim()
-    if (clean.isEmpty()) return
-    val finished = entriesOf(list).firstOrNull { it.done && Lists.same(it.text, clean) }
-    if (finished != null) setDone(finished, false) else addToList(list, listOf(clean))
+    if (text.isNotBlank()) addToList(list, listOf(text))
   }
 
-  /** Adds to a list, making it if it's new. Anything already on it is left alone. */
+  /**
+   * Adds to a list, making it if it's new. Anything already on it is left alone, except that what was checked off goes
+   * back on, and the message says so.
+   */
   suspend fun addToList(list: String, entries: List<String>): ListAdded {
     val clean = Lists.cleanName(list)
     if (Lists.isShopping(clean)) {
@@ -114,11 +121,14 @@ class ListsStore(private val db: WaypointDatabase, private val now: () -> LocalD
     }
     return write {
       val stored = ensureList(clean)
-      val added =
-        Lists.newEntries(entries, dao.entries(stored.id).map { it.text }).map { text ->
-          ListEntry(dao.insertEntry(ListEntryEntity(listId = stored.id, text = text, addedAt = stamp())), stored.name, text)
-        }
-      ListAdded(stored.name, added, Lists.added(stored.name, added.map { it.text }))
+      val current = dao.entries(stored.id)
+      val (there, new) = Lists.newEntries(entries, emptyList()).partition { text -> current.any { Lists.same(it.text, text) } }
+      // One that's there both open and checked off is on the list already.
+      val finished = there.mapNotNull { text -> current.filter { Lists.same(it.text, text) }.takeIf { same -> same.all { it.done } }?.first() }
+      for (entry in finished) dao.updateEntry(entry.copy(done = false, doneAt = null))
+      val added = new.map { text -> ListEntry(dao.insertEntry(ListEntryEntity(listId = stored.id, text = text, addedAt = stamp())), stored.name, text) }
+      val back = finished.map { ListEntry(it.id, stored.name, it.text) }
+      ListAdded(stored.name, added, Lists.added(stored.name, added.map { it.text }, back.map { it.text }), back)
     }
   }
 
@@ -165,7 +175,7 @@ class ListsStore(private val db: WaypointDatabase, private val now: () -> LocalD
   /** Unchecks everything, so a routine or checklist can be run again, and says what to start with. */
   suspend fun startOver(list: String): ListStartedOver = write {
     val clean = Lists.cleanName(list)
-    val stored = dao.findList(clean)?.takeIf { it.archivedAt == null } ?: return@write ListStartedOver("There's no list called $clean.", emptyList())
+    val stored = dao.findList(clean)?.takeIf { it.archivedAt == null } ?: return@write ListStartedOver(Lists.noList(clean), emptyList())
     val entries = dao.entries(stored.id)
     val wasChecked = entries.filter { it.done }
     for (entry in wasChecked) dao.updateEntry(entry.copy(done = false, doneAt = null))
@@ -182,12 +192,6 @@ class ListsStore(private val db: WaypointDatabase, private val now: () -> LocalD
         dao.updateEntry(entry.copy(done = true, doneAt = stamp()))
       }
     }
-  }
-
-  private suspend fun entriesOf(list: String): List<ListEntry> {
-    if (Lists.isShopping(list)) return dao.shopping().map { ListEntry(it.id, Lists.SHOPPING, it.title) }
-    val stored = dao.findList(Lists.cleanName(list))?.takeIf { it.archivedAt == null } ?: return emptyList()
-    return dao.entries(stored.id).map { ListEntry(it.id, stored.name, it.text, it.done) }
   }
 
   /** The list with this name, made if it's new and brought back if it was deleted. Call it inside a transaction. */

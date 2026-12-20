@@ -26,8 +26,23 @@ class SyncApply(
   private val log: (String) -> Unit,
 ) {
   suspend fun write(known: Map<String, KnownRecord>, held: Map<String, HeldRecord>, outcome: MergeOutcome, startSeq: Long): Applied {
-    var seq = startSeq
     val left = LinkedHashMap<String, String?>()
+    while (true) {
+      try {
+        var seq = startSeq
+        db.savepoint { seq = writeAll(known, held, outcome, startSeq, left) }
+        return Applied(seq, left)
+      } catch (_: FreedNameLeft) {
+        // That record is left out from the start this time, so every pass leaves out one more, and this ends.
+      }
+    }
+  }
+
+  /** A record gave up its name and then couldn't be written: everything goes back, so its row keeps the name it had. */
+  private class FreedNameLeft : RuntimeException()
+
+  private suspend fun writeAll(known: Map<String, KnownRecord>, held: Map<String, HeldRecord>, outcome: MergeOutcome, startSeq: Long, left: MutableMap<String, String?>): Long {
+    var seq = startSeq
     // A record held whole that this phone shows now (an update gave it a table) is written into that table too.
     val placed = held.filter { (k, h) -> h.waitingFor == null && k !in outcome.held && outcome.records[k]?.record?.gone == null }.keys
     val changed = outcome.records.filter { (k, v) -> known[k] != v || k in placed }
@@ -39,15 +54,19 @@ class SyncApply(
     }
     val live = changed.filter { it.value.record.gone == null }.entries.sortedBy { schema.order(it.value.record.table) }
     val seqs = live.associate { it.key to ++seq }
+    // A row about to get another name gives up its old one first, so two that trade names land whichever is written first.
+    val freed = live.filter { (k, v) -> k !in left && codec.keyChanged(known[k]?.record, v.record) }
+    for ((k, v) in freed) guarded(k, left) { codec.freeKey(v.record) }
     // Twice, so a reference to a row written later in the same set (a step and its task) finds it.
     repeat(2) { for ((k, v) in live) guarded(k, left) { codec.write(v.record, seqs.getValue(k), v.via, merger.shows(v.record, find)) } }
+    if (freed.any { it.key in left }) throw FreedNameLeft()
     for ((k, h) in held) if (h.waitingFor != null && k !in outcome.held && k !in outcome.records) codec.dropHeld(h.record.table, h.record.uid)
     for ((k, h) in outcome.held) if (k !in left) h.waitingFor?.let { codec.writeWaiting(h.record, it) }
     for ((k, why) in left) {
       val record = outcome.records.getValue(k).record
       if (why != null) codec.writeWaiting(record, why) else codec.dropHeld(record.table, record.uid)
     }
-    return Applied(seq, left)
+    return seq
   }
 
   private suspend fun guarded(k: String, left: MutableMap<String, String?>, block: suspend () -> Unit) {

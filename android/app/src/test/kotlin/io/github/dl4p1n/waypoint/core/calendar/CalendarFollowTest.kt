@@ -75,8 +75,10 @@ class CalendarFollowTest {
     // Something on day 7 (today + 6) counts; day 8 doesn't.
     assertFalse(CalendarFollow.quietWeek(1, listOf(today.plusDays(6) to null), today))
     assertTrue(CalendarFollow.quietWeek(1, listOf(today.plusDays(7) to null), today))
-    // A trip that started before today and runs into it counts; one that ended yesterday doesn't.
-    assertFalse(CalendarFollow.quietWeek(1, listOf(today.minusDays(2) to today), today))
-    assertTrue(CalendarFollow.quietWeek(1, listOf(today.minusDays(3) to today.minusDays(1)), today))
+    // A trip that started before today and runs into it counts; one whose last day was yesterday doesn't. The end is the
+    // day after the last one.
+    assertFalse(CalendarFollow.quietWeek(1, listOf(today.minusDays(2) to today.plusDays(1)), today))
+    assertTrue(CalendarFollow.quietWeek(1, listOf(today.minusDays(2) to today), today))
+    assertFalse(CalendarFollow.quietWeek(1, listOf(today to today), today))
   }
 }

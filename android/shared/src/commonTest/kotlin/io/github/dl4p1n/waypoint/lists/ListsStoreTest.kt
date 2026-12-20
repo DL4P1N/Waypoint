@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.lists
 
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.ListEdit
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Lists
 import io.github.dl4p1n.waypoint.data.HistoryAction
@@ -107,6 +108,63 @@ class ListsStoreTest {
     store.restoreEntry(removed)
     assertNull(db.lists().findEntry(sunscreen.id)!!.removedAt)
     assertEquals(listOf("Sunscreen SPF 50", "Hat"), store.list("Packing").entries.map { it.text })
+  }
+
+  @Test
+  fun addingSomethingCheckedOffPutsItBackAndSaysSo() = withStore { db, store ->
+    store.addToList("Costco", listOf("eggs", "bread"))
+    suspend fun check(text: String) = store.setDone(store.list("Costco").entries.first { it.text == text && !it.done }, true)
+    check("eggs")
+
+    val added = store.addToList("Costco", listOf("Eggs"))
+    assertEquals("eggs is back on Costco", added.message)
+    assertEquals(listOf("eggs"), added.back.map { it.text })
+    assertTrue(added.added.isEmpty() && added.changed)
+    assertEquals(listOf("eggs" to false, "bread" to false), store.list("Costco").entries.map { it.text to it.done })
+    assertNull(db.lists().findEntry(added.back.single().id)!!.doneAt)
+
+    check("eggs")
+    check("bread")
+    assertEquals("Added milk to Costco. eggs, bread are back on Costco", store.addToList("Costco", listOf("milk", "eggs", "bread", "EGGS")).message)
+    assertEquals(3, store.list("Costco").openCount)
+    val nothing = store.addToList("Costco", listOf("eggs"))
+    assertEquals("Costco is ready", nothing.message)
+    assertFalse(nothing.changed)
+  }
+
+  @Test
+  fun aListCanTakeADeletedListsName() = withStore { db, store ->
+    store.addToList("Camping", listOf("tent"))
+    store.addToList("Trip", listOf("charger"))
+    val deleted = db.lists().findList("Camping")!!
+    store.deleteList("Camping")
+
+    assertEquals(ListEdit("camping"), store.renameList("Trip", "camping"))
+    assertEquals(listOf(Lists.SHOPPING, "camping"), names(store))
+    assertEquals(listOf("charger"), store.list("camping").entries.map { it.text })
+    // The deleted one keeps its entries, under the name the PC gives it: the last 8 characters of its sync uid.
+    val aside = db.lists().findList("camping (deleted ${deleted.uid.substring(deleted.uid.length - 8)})")!!
+    assertEquals(deleted.id, aside.id)
+    assertEquals(stamp, aside.archivedAt)
+    assertEquals(listOf("tent"), db.lists().entries(aside.id).map { it.text })
+
+    // The name can be taken again after another delete.
+    store.deleteList("camping")
+    store.addToList("Third", listOf("map"))
+    assertNull(store.renameList("Third", "Camping").problem)
+    assertEquals(listOf("map"), store.list("Camping").entries.map { it.text })
+  }
+
+  @Test
+  fun renamingAListThatIsGoneSaysSoAndChangesNothing() = withStore { _, store ->
+    store.addToList("Camping", listOf("tent"))
+    store.createList("Trip")
+    store.deleteList("Camping")
+    store.deleteList("Trip")
+
+    assertEquals(ListEdit("Trip", "There's no list called Trip."), store.renameList("Trip", "Camping"))
+    store.createList("Camping")
+    assertEquals(listOf("tent"), store.list("Camping").entries.map { it.text })
   }
 
   @Test

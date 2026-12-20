@@ -627,7 +627,7 @@ class TodoViewModel(
       ListCaptureRules.read(text, listNames?.value.orEmpty(), repository.now())?.let { toList ->
         viewModelScope.launch {
           val added = lists.addFromCapture(toList)
-          say(UiMessage(added.message, if (added.added.isEmpty()) null else ({ lists.undoAdd(added) })))
+          say(UiMessage(added.message, if (added.changed) ({ lists.undoAdd(added) }) else null))
         }
         return true
       }

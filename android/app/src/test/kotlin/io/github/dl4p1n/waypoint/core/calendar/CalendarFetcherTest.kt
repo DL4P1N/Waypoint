@@ -161,4 +161,25 @@ class CalendarFetcherTest {
     assertTrue(state.isDue(now.plus(Duration.ofMinutes(55))))
     assertTrue(FetchState().isDue(now))
   }
+
+  @Test
+  fun a_calendar_cut_off_partway_is_a_failed_read_and_keeps_what_the_last_one_left() {
+    val good = CalendarFetcher(FakeHttp(ok(calendar, mapOf("etag" to "v1")))) { now }.fetch(link, FetchState(), now).state
+    val bodies =
+      listOf(
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Made-up pla",
+        // The words inside an event's text aren't the end, and a second calendar has to end too.
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDESCRIPTION:Not END:VCALENDAR yet\r\n",
+        calendar + "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n",
+      )
+    for (body in bodies) {
+      val read = CalendarFetcher(FakeHttp(ok(body, mapOf("etag" to "v2")))) { now }.fetch(link, good, now)
+      assertEquals(body, FetchOutcome.Failed, read.outcome)
+      assertEquals("only part of the calendar came through", read.state.lastError)
+      assertEquals(good.bodyHash to "v1", read.state.bodyHash to read.state.etag)
+    }
+    for (whole in listOf(calendar.trim(), calendar.lowercase(), calendar + calendar, "\uFEFF" + calendar)) {
+      assertEquals(whole, FetchOutcome.Changed, CalendarFetcher(FakeHttp(ok(whole))) { now }.fetch(link, FetchState(), now).outcome)
+    }
+  }
 }

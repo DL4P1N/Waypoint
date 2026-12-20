@@ -63,6 +63,14 @@ object Lists {
 
   fun nameTaken(name: String) = "The name $name is already used."
 
+  fun noList(name: String) = "There's no list called $name."
+
+  /**
+   * What a deleted list is called once another list takes its name. It ends in its sync uid, the same on every device and
+   * as the PC writes it, so no two deleted lists ever join over it.
+   */
+  fun deletedName(name: String, uid: String) = "$name (deleted ${uid.takeLast(8)})"
+
   fun checkedOff(text: String) = "Checked off $text"
 
   fun backOn(text: String, list: String) = "$text is back on $list"
@@ -77,8 +85,18 @@ object Lists {
   /** Start over's reply: where to begin once everything is unchecked. */
   fun ready(name: String, first: String?) = if (first != null) "$name is ready. Start with: $first" else "$name is empty."
 
-  /** What a list add says: "Added sunscreen, a hat to Packing", or that nothing was new. */
-  fun added(list: String, added: List<String>) = if (added.isNotEmpty()) "Added ${added.joinToString(", ")} to $list" else "$list is ready"
+  /**
+   * What a list add says: "Added sunscreen, a hat to Packing", "eggs is back on Costco" for what was checked off, both,
+   * or that nothing was new.
+   */
+  fun added(list: String, added: List<String>, back: List<String> = emptyList()): String {
+    val said =
+      listOfNotNull(
+        if (added.isNotEmpty()) "Added ${added.joinToString(", ")} to $list" else null,
+        if (back.isNotEmpty()) "${back.joinToString(", ")} ${if (back.size == 1) "is" else "are"} back on $list" else null,
+      )
+    return if (said.isEmpty()) "$list is ready" else said.joinToString(". ")
+  }
 
   /** What a "buy" capture says, as the PC's capture reply does: "Added milk and eggs to Shopping". */
   fun addedToShopping(added: List<String>) = if (added.isNotEmpty()) "Added ${joinNames(added)} to $SHOPPING" else "$SHOPPING is ready"

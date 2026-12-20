@@ -17,6 +17,7 @@ import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.extras.DoseRepository
 import io.github.dl4p1n.waypoint.data.inMemory
 import io.github.dl4p1n.waypoint.data.toItem
 import io.github.dl4p1n.waypoint.ui.edit.EditRoute
@@ -49,6 +50,7 @@ class ItemActionsTest {
   private val today = LocalDate.of(2026, 11, 2)
   private lateinit var db: WaypointDatabase
   private lateinit var repo: TodoRepository
+  private lateinit var doses: DoseRepository
   private val bus = MessageBus()
 
   private object MemoryPrefs : ListPrefs {
@@ -59,6 +61,7 @@ class ItemActionsTest {
   fun open() {
     db = WaypointDatabase.inMemory(ApplicationProvider.getApplicationContext())
     repo = TodoRepository(db, Now { today.atTime(10, 0) })
+    doses = DoseRepository(db, Now { today.atTime(10, 0) })
   }
 
   // The in-memory database isn't closed here: the screen and its ViewModel outlive @After until the rule tears the
@@ -154,7 +157,7 @@ class ItemActionsTest {
   @Test
   fun the_add_screen_says_what_is_missing_in_the_pcs_words() {
     var closed = false
-    val viewModel = EditViewModel(repo, bus, 0)
+    val viewModel = EditViewModel(repo, doses, bus, 0)
     compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = { closed = true }) } }
 
     compose.onNodeWithTag(EditTags.SAVE).performClick()
@@ -166,7 +169,7 @@ class ItemActionsTest {
   @Test
   fun the_add_screen_adds_a_reminder_for_today_with_a_reminder_before() {
     var closed = false
-    val viewModel = EditViewModel(repo, bus, 0)
+    val viewModel = EditViewModel(repo, doses, bus, 0)
     compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = { closed = true }) } }
 
     compose.onNodeWithTag(EditTags.TITLE).performTextInput("Made up call")
@@ -187,7 +190,7 @@ class ItemActionsTest {
   fun the_edit_screen_saves_changes() {
     val item = runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errand")) }
     var closed = false
-    val viewModel = EditViewModel(repo, bus, item.id)
+    val viewModel = EditViewModel(repo, doses, bus, item.id)
     compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = { closed = true }) } }
 
     compose.onNodeWithText("Deadline").performClick()
@@ -203,7 +206,7 @@ class ItemActionsTest {
 
   @Test
   fun a_reminder_time_already_gone_is_refused() {
-    val viewModel = EditViewModel(repo, bus, 0)
+    val viewModel = EditViewModel(repo, doses, bus, 0)
     compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = {}) } }
 
     compose.onNodeWithTag(EditTags.TITLE).performTextInput("Made up call")
@@ -252,7 +255,7 @@ class ItemActionsTest {
   @Test
   fun the_edit_screen_adds_steps_by_hand() {
     val item = runBlocking { repo.add(Item(0, ItemKind.Deadline, "Made up essay", today)) }
-    val viewModel = EditViewModel(repo, bus, item.id)
+    val viewModel = EditViewModel(repo, doses, bus, item.id)
     compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = {}) } }
 
     compose.onNodeWithTag(EditTags.STEP).performScrollTo().performTextInput("Make an outline")

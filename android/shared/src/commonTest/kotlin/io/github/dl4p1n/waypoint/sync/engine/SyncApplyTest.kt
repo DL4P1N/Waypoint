@@ -31,6 +31,11 @@ class SyncApplyTest {
       if (refusing && table == "items" && values["title"] == "Made up refused") throw Refusal()
       return inner.insert(table, values)
     }
+
+    override suspend fun update(table: String, where: Map<String, Any?>, values: Map<String, Any?>) {
+      if (refusing && table == "lists" && values["name"] == "Made up refused") throw Refusal()
+      inner.update(table, where, values)
+    }
   }
 
   private val schema = SyncSchema(SyncFiles.schema)
@@ -78,6 +83,29 @@ class SyncApplyTest {
     assertEquals(listOf("Made up laundry", "Made up refused"), titles())
     assertEquals(emptyMap<Any?, Any?>(), waiting())
     assertEquals(stamp(1), db.select("sync_rows", mapOf("uid" to A)).single()["born"])
+  }
+
+  @Test
+  fun aRenameTheDatabaseRefusesLeavesTheNameTheListHad() = runBlocking<Unit> {
+    fun list(name: String, second: Int) =
+      SyncJson.parse(
+        """{"t":"lists","u":"$A","born":"${stamp(1)}","gone":null,"g":{
+          "name":{"s":"${stamp(second)}","v":{"name":"$name"}},
+          "made":{"s":"${stamp(1)}","v":{"created_at":"2026-12-08T08:00:00"}}}}"""
+      )
+    suspend fun name() = db.select("lists", emptyMap()).single()["name"]
+    merge(list("Made up trip", 1))
+
+    assertEquals(mapOf<String, String?>("lists/$A" to "write:19"), merge(list("Made up refused", 5), item(C, "Made up laundry")))
+    assertEquals("Made up trip", name())
+    assertEquals(listOf("Made up laundry"), titles())
+    assertEquals(mapOf<Any?, Any?>(A to "write:19"), waiting())
+    assertEquals(1, logs.size)
+
+    db.refusing = false
+    assertEquals(emptyMap<String, String?>(), merge())
+    assertEquals("Made up refused", name())
+    assertEquals(emptyMap<Any?, Any?>(), waiting())
   }
 
   @Test

@@ -261,4 +261,53 @@ class ScheduleRepositoryTest {
     assertFalse(repo.observeQuietWeek(today).first())
     assertTrue(repo.observeQuietWeek(today.plusDays(2)).first())
   }
+
+  private fun feed(vararg events: List<String>) =
+    (listOf("BEGIN:VCALENDAR", "VERSION:2.0") + events.flatMap { listOf("BEGIN:VEVENT") + it + "END:VEVENT" } + "END:VCALENDAR").joinToString("\r\n", postfix = "\r\n")
+
+  @Test
+  fun events_turning_30_days_old_stay_and_ones_taken_out_of_the_calendar_go() = runBlocking {
+    val old = listOf("UID:old", "DTSTART:20261109T150000Z", "DTEND:20261109T160000Z", "SUMMARY:Made-up breakfast")
+    val day = listOf("UID:day", "DTSTART;VALUE=DATE:20261109", "SUMMARY:Made-up holiday")
+    val later = listOf("UID:later", "DTSTART:20261109T200000Z", "DTEND:20261109T210000Z", "SUMMARY:Made-up lunch")
+    fun uids() = runBlocking { repo.observeOccurrences(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)).first() }.map { it.eventUid }.toSet()
+    // 10 AM on Dec 8: everything on Nov 9 is under 30 days old.
+    now = Instant.parse("2026-12-08T16:00:00Z")
+    body = feed(old, day, later)
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    assertEquals(setOf("old", "day", "later"), uids())
+
+    // A day on, the day and the 9 AM one are past 30 days, so the reader leaves them out, but they're still in the file.
+    now = now.plus(Duration.ofDays(1))
+    body += "\r\n"
+    repo.refresh()
+    assertEquals(setOf("old", "day", "later"), uids())
+
+    // The 2 PM one isn't yet, so taking it out of the calendar takes it off here.
+    body = feed(old, day)
+    now = now.plus(Duration.ofMinutes(61))
+    repo.refresh()
+    assertEquals(setOf("old", "day"), uids())
+  }
+
+  @Test
+  fun a_calendar_cut_off_partway_changes_nothing() = runBlocking {
+    body = calendar("Dentist", shift)
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    repo.setDone(occurrences().first { it.eventUid == "shift-1" }, true)
+
+    body = calendar("Dentist").substringBefore("END:VCALENDAR")
+    now = now.plus(Duration.ofMinutes(61))
+    assertEquals(1, repo.refresh())
+    assertTrue(occurrences().first { it.eventUid == "shift-1" }.done)
+    assertTrue(repo.observeCalendars().first().single().status.contains("only part of the calendar came through"))
+  }
+
+  @Test
+  fun the_quiet_line_shows_again_the_day_after_a_trips_last_day() = runBlocking {
+    body = feed(listOf("UID:trip", "DTSTART;VALUE=DATE:20261207", "DTEND;VALUE=DATE:20261211", "SUMMARY:Made-up trip"))
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    assertFalse(repo.observeQuietWeek(LocalDate.of(2026, 12, 10)).first())
+    assertTrue(repo.observeQuietWeek(LocalDate.of(2026, 12, 11)).first())
+  }
 }

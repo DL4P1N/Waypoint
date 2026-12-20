@@ -7,8 +7,11 @@ import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.Messages
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.TodoRepository
+import io.github.dl4p1n.waypoint.data.extras.DoseRepository
+import io.github.dl4p1n.waypoint.data.extras.isDose
 import io.github.dl4p1n.waypoint.data.of
 import io.github.dl4p1n.waypoint.data.toItem
+import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.todo.ItemDraft
 import io.github.dl4p1n.waypoint.todo.ItemForm
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
@@ -42,7 +45,7 @@ data class EditUiState(
 }
 
 /** The add and edit screen. A new item starts as a task with no date, as on the PC. */
-class EditViewModel(private val repository: TodoRepository, private val bus: MessageBus, private val itemId: Long) : ViewModel() {
+class EditViewModel(private val repository: TodoRepository, private val doses: DoseRepository, private val bus: MessageBus, private val itemId: Long) : ViewModel() {
   private val mutableState = MutableStateFlow(EditUiState(loaded = itemId == 0L))
   val state: StateFlow<EditUiState> = mutableState.asStateFlow()
 
@@ -113,14 +116,19 @@ class EditViewModel(private val repository: TodoRepository, private val bus: Mes
     }
   }
 
-  /** The edit screen's own menu: Done or Reopen, Stop reminders, and Delete. Each closes the screen and can be undone. */
+  /**
+   * The edit screen's own menu: Done or Reopen, Stop reminders, and Delete. Each closes the screen and can be undone,
+   * except a dose's Took it, which is kept once for its day, as on its row.
+   */
   fun finishOrReopen() {
     val item = mutableState.value.original ?: return
     viewModelScope.launch {
       if (item.done) {
         if (repository.reopen(item.id)) bus.say(UiMessage(Messages.reopened(item.title)) { repository.finish(item.id) })
-      } else if (repository.finish(item.id) != null) {
-        bus.say(UiMessage(Messages.markedDone(item.title)) { repository.reopen(item.id) })
+      } else {
+        val taken = if (Doses.isDose(item)) doses.take(item.id) else null
+        if (taken != null) bus.say(UiMessage(taken.text))
+        else if (repository.finish(item.id) != null) bus.say(UiMessage(Messages.markedDone(item.title)) { repository.reopen(item.id) })
       }
       mutableState.update { it.copy(closed = true) }
     }

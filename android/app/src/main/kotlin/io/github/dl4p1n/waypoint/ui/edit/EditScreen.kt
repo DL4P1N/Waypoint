@@ -76,7 +76,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.text.input.ImeAction
 import io.github.dl4p1n.waypoint.core.PickDate
 import io.github.dl4p1n.waypoint.core.RescheduleChoice
+import io.github.dl4p1n.waypoint.core.RowAction
 import io.github.dl4p1n.waypoint.core.RowActions
+import io.github.dl4p1n.waypoint.data.extras.isDose
+import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.ui.common.PickTimeDialog
 import io.github.dl4p1n.waypoint.todo.EditWords
 import io.github.dl4p1n.waypoint.todo.ItemDraft
@@ -298,7 +301,7 @@ private fun EditMenu(state: EditUiState, viewModel: EditViewModel) {
     IconButton(onClick = { expanded = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = "More for ${item.title}") }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
       DropdownMenuItem(
-        text = { Text(if (item.done) RowActions.REOPEN else RowActions.MARK_DONE) },
+        text = { Text(RowActions.label(if (item.done) RowAction.Reopen else RowAction.Done, dose = Doses.isDose(item))) },
         onClick = {
           expanded = false
           viewModel.finishOrReopen()

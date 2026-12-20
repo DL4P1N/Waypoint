@@ -235,6 +235,27 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
     return adopted
   }
 
+  /** Whether a row that stays gets another of what a same-name join goes by, such as a list's name. */
+  fun keyChanged(before: SyncRecord?, after: SyncRecord): Boolean {
+    if (before == null || before.gone != null || after.gone != null) return false
+    val key = schema.table(after.table)?.joins?.firstOrNull()?.key ?: return false
+    val was = SyncMerger.flat(before)
+    val now = SyncMerger.flat(after)
+    return key.any { was[it] != now[it] }
+  }
+
+  /** The row gives up that key until it's written, so another can take it, as the PC's ParkKey does. */
+  suspend fun freeKey(record: SyncRecord) {
+    val spec = schema.table(record.table) ?: return
+    val table = spec.android ?: return
+    val columns = db.columns(table).filter { it.type.equals("TEXT", true) }.map { it.name }.toSet()
+    val key = spec.joins.firstOrNull()?.key.orEmpty()
+    val column = spec.fields.map { it.second }.filter { it.name in key && !it.isReference }.firstNotNullOfOrNull { columnFor(spec, null, it, columns) } ?: return
+    val row = db.select(table, mapOf("uid" to record.uid)).firstOrNull() ?: return
+    val value = row[column] ?: return
+    db.update(table, mapOf("uid" to record.uid), mapOf(column to "$value\u0001${record.uid}"))
+  }
+
   /** Keeps a record that waits for its parent [waitingFor] in sync_held, out of the phone's own tables. */
   suspend fun writeWaiting(record: SyncRecord, waitingFor: String) {
     db.replace("sync_held", mapOf("table_name" to record.table, "uid" to record.uid, "record" to SyncJson.text(record), "waiting_for" to waitingFor))

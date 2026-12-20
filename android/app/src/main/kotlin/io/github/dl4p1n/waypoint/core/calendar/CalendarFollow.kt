@@ -55,11 +55,11 @@ object CalendarFollow {
 
   /**
    * Whether To do says [NOTHING_AHEAD]: at least one calendar has been read on this phone, and nothing in a calendar
-   * (each a start date and an end date, or null for one day) touches today to six days on.
+   * (each a start date and the day after its last, or null for one day) touches today to six days on.
    */
   fun quietWeek(readCalendars: Int, spans: List<Pair<LocalDate, LocalDate?>>, today: LocalDate): Boolean {
     if (readCalendars <= 0) return false
     val last = today.plusDays(WEEK_DAYS - 1)
-    return spans.none { (start, end) -> !start.isAfter(last) && !(end ?: start).isBefore(today) }
+    return spans.none { (start, end) -> !start.isAfter(last) && !(end?.minusDays(1)?.takeIf { it.isAfter(start) } ?: start).isBefore(today) }
   }
 }
