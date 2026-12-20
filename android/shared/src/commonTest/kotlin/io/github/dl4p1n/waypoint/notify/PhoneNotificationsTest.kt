@@ -60,17 +60,48 @@ class PhoneNotificationsTest {
     assertEquals(30, TodoNotifications.notNowMinutes(laundry))
     // Its follow-up keeps Not now: coming back is what it's for.
     assertEquals(PhoneActions.TODO_FINISHES, TodoNotifications.plan(listOf(ReminderEntity(id = 23, itemId = 3, remindAt = "2026-12-07T13:00:00", followUp = true)), mapOf(3L to laundry), now).first().category)
-    // A dose gets no buttons, and done items nothing.
+    // A dose is planned apart (DoseNotifications), one that no longer repeats is a plain reminder, and done items get nothing.
     val dose = ItemEntity(id = 4, kind = "Reminder", title = "Made-up pill", dose = true, recurrence = "Day/1/")
+    val plain = ItemEntity(id = 6, kind = "Reminder", title = "Made-up tea", dose = true)
     val done = ItemEntity(id = 5, kind = "Task", title = "Made-up done", done = true)
     val more =
       TodoNotifications.plan(
-        listOf(ReminderEntity(id = 21, itemId = 4, remindAt = "2026-12-07T20:00:00"), ReminderEntity(id = 22, itemId = 5, remindAt = "2026-12-07T20:00:00")),
-        mapOf(4L to dose, 5L to done),
+        listOf(ReminderEntity(id = 21, itemId = 4, remindAt = "2026-12-07T20:00:00"), ReminderEntity(id = 22, itemId = 5, remindAt = "2026-12-07T20:00:00"), ReminderEntity(id = 24, itemId = 6, remindAt = "2026-12-07T20:00:00")),
+        mapOf(4L to dose, 5L to done, 6L to plain),
         now,
       )
-    assertEquals(listOf("todo:21"), more.map { it.id })
-    assertNull(more.single().category)
+    assertEquals(listOf("todo:24"), more.map { it.id })
+    assertEquals(PhoneActions.TODO_FINISHES, more.single().category)
+  }
+
+  @Test
+  fun a_dose_is_set_for_the_days_ahead_with_took_it_not_now_and_skip() {
+    val dose = ItemEntity(id = 4, kind = "Reminder", title = "Made-up pill", dueDate = "2026-12-07", dueTime = "20:00", dose = true, recurrence = "Day/1/")
+    val rows =
+      listOf(
+        ReminderEntity(id = 21, itemId = 4, remindAt = "2026-12-07T20:00:00"),
+        // The one Not now brought back.
+        ReminderEntity(id = 22, itemId = 4, remindAt = "2026-12-07T20:10:00", followUp = true, dueOn = "2026-12-07"),
+      )
+    val list = DoseNotifications.plan(listOf(dose), rows, now)
+    // Nothing wakes the iPhone at midnight, so the next week's are there already.
+    assertEquals(9, list.size)
+    assertEquals("dose:4@2026-12-07/2026-12-07T20:00:00", list[0].id)
+    assertEquals(PhoneActions.DOSE, list[0].category)
+    assertEquals(PhoneActions.DOSE_ONCE, list[1].category)
+    assertEquals("true", list[1].extras[PhoneActions.FOLLOW_UP])
+    assertEquals("dose:4@2026-12-08/2026-12-08T20:00:00", list[2].id)
+    assertEquals("Due Tue, Dec 8 at 8:00 PM", list[2].body)
+    assertEquals(mapOf(PhoneActions.ITEM to "4", PhoneActions.DAY to "2026-12-08", PhoneActions.PAGE to "Todo"), list[2].extras)
+    assertEquals("dose:4@2026-12-14/2026-12-14T20:00:00", list.last().id)
+
+    val categories = PhoneActions.categories(BedtimeSettings())
+    assertEquals(listOf("Took it", "Not now", "Skip"), categories.single { it.id == PhoneActions.DOSE }.actions.map { it.title })
+    assertEquals(listOf("Took it", "Skip"), categories.single { it.id == PhoneActions.DOSE_ONCE }.actions.map { it.title })
+
+    assertEquals(DoseCard(4, LocalDate(2026, 12, 8), LocalDateTime(2026, 12, 8, 20, 0)), DoseNotifications.cardOf(list[2].id))
+    assertNull(DoseNotifications.cardOf("todo:21"))
+    assertNull(DoseNotifications.cardOf("dose:x@y"))
   }
 
   @Test

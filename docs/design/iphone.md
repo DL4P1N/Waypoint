@@ -22,6 +22,8 @@ Each page's logic is in `shared`, with a model holding its state and Undo bar, d
 | --- | --- | --- |
 | Home | `HomeGlance`, `WeekStore.observeCommitments` | `home/HomeScreen.kt` |
 | To do | `todo`: `TodoRows`, `TodoStore`, `TodoModel`; `core.capture.QuickCapture`, `core.Recurrence`, `core.plan` | `todo/TodoScreen.kt` |
+| Add and Edit | `todo`: `ItemForm` (the rules, which Android runs too), `EditModel` | `todo/EditScreen.kt`, over any page |
+| Doses | `doses`: `Doses`, `DoseStore` (which Android runs too) | To do's and Home's rows, notifications |
 | Week | `week`: `WeekModel`, `WeekStore`; `calendar.SeriesCorrections`, `TimeToLeave` | `week/WeekScreen.kt` |
 | Budget | `budget`: `BudgetStore`, `BudgetModel`, `BudgetOps`, `BudgetPage` | `budget/` |
 | Waiting on, History, Find | `WaitingStore`, `HistoryStore`, `FindStore` / `FindAnywhere` | `waiting/`, `history/`, `find/` |
@@ -49,6 +51,8 @@ Week needs the course code rule from `shared/calendar/runtime/rules.json`, and s
 
 iOS keeps at most 64 waiting notifications per app, so the app sets them ahead rather than waking to check. `shared`'s `notify` package builds three lists (To do's reminders, calendar reminders, and the evening's bedtime stages and summaries), merges them soonest first, and holds them to 64 (`NotificationSchedule`); when that cuts later ones off, the last slot is "Open Waypoint to keep reminders coming." Each has a lasting id, so setting the list again replaces it. Time to leave adds two per commitment (`LeavePhoneReminders`, ids `leave:<ref>@<start>/<stage>`). Calendar reminders and Time to leave are set for their exact moment (a UTC trigger, `PhoneNotification.exact`), so a change of time zone or the hour the clocks go back doesn't move them; To do's and the evening's float, so 9:00 stays 9:00 wherever the phone is.
 
+Doses (`DoseNotifications`, ids `dose:<item>@<day>/<time>`) have Took it, Not now and Skip. On Android an alarm at midnight moves an untaken dose on to its next day. Nothing wakes the iPhone app then, so each dose's next seven days are set ahead too, and `DoseStore.catchUp` moves doses on, one day at a time, before anything reads or answers one: in each refill, and before Took it on To do or Home. An answer is always for the day its card was for, even if the app slept through the days since.
+
 The list is set again when the app opens or comes back, after any change to the tables it's made from, after a notification's button, and in background refresh. `NotificationRefill` also marks bedtime stages and summaries that went out as sent, so they aren't sent twice, and takes a reminder's cards (every return of one that keeps reminding) out of the phone's list once its item is done or deleted, here or on another device. Buttons (`PhoneActions`, `PhoneReminders`) run in the background with Android's words.
 
 ## Sync
@@ -75,6 +79,7 @@ The iOS workflow launches the simulator build with arguments that seed made-up d
 
 - `-waypointPage <name>` opens a page (`Home`, `Todo`, `Week`, `Budget`, `WaitingOn`, `Bedtime`, `Lists`, `Notes`, `History`, `Find`, `Settings`); `-waypointMore` opens More's sheet.
 - `-waypointDemo`, `-waypointListsDemo`, `-waypointNotesDemo`, `-waypointMoreDemo`, `-waypointWeekDemo`, `-waypointBudgetDemo`, `-waypointBedtimeDemo`, `-waypointWorkDemo`, and `-waypointLeaveDemo` put in made-up data for each page.
+- `-waypointDoseDemo` adds a made-up daily dose, and `-waypointEdit <title>` opens the Edit form for the To do item with that title.
 - `-waypointAdd "<text>"`, `-waypointList <name>`, `-waypointNote <title>`, `-waypointNotes All`, `-waypointFind <words>`, and `-waypointPair` act on the page.
 - `-waypointBackground <name>` shows a background for that run without saving it.
 - `-waypointNoSync` turns sync off for the run; `-waypointNotificationsReport` writes what was planned and set to `notifications.txt`.

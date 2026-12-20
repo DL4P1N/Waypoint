@@ -2,9 +2,9 @@ package io.github.dl4p1n.waypoint.data.cards
 
 import androidx.room.withTransaction
 import io.github.dl4p1n.waypoint.core.Formats
-import io.github.dl4p1n.waypoint.core.DoseAnswer
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.data.extras.DoseRepository
+import io.github.dl4p1n.waypoint.doses.DoseAnswer
 import io.github.dl4p1n.waypoint.waiting.Waiting
 import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.waiting.WaitingStore
@@ -62,7 +62,7 @@ class CardRepository(
   /** Hears each card answered here, so a reminder the PC was showing isn't checked on or rung again. */
   private val answered: suspend (Long) -> Unit = {},
   /** Took it, Not now and Skip on a dose's card. */
-  private val doses: DoseRepository = DoseRepository(db, clock, todo),
+  private val doses: DoseRepository = DoseRepository(db, clock),
   /** Follow up and Still waiting on a waiting-on nudge. */
   private val waits: WaitingStore = WaitingStore(db, { clock.now().toKotlinLocalDateTime() }),
 ) {

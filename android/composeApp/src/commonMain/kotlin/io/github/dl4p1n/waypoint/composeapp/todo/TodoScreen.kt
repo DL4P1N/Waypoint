@@ -62,8 +62,10 @@ import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTitle
 import io.github.dl4p1n.waypoint.composeapp.ui.PanelRow
+import io.github.dl4p1n.waypoint.composeapp.ui.PlusGlyph
 import io.github.dl4p1n.waypoint.composeapp.ui.RowEnd
 import io.github.dl4p1n.waypoint.composeapp.ui.RowMore
+import io.github.dl4p1n.waypoint.composeapp.ui.SquareButton
 import io.github.dl4p1n.waypoint.composeapp.ui.SubHeading
 import io.github.dl4p1n.waypoint.composeapp.ui.TickBox
 import io.github.dl4p1n.waypoint.composeapp.ui.TitleAndDetail
@@ -87,6 +89,8 @@ import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.data.endsAt
 import io.github.dl4p1n.waypoint.data.itemKind
+import io.github.dl4p1n.waypoint.doses.Doses
+import io.github.dl4p1n.waypoint.todo.EditWords
 import io.github.dl4p1n.waypoint.todo.TodoGroup
 import io.github.dl4p1n.waypoint.todo.TodoMark
 import io.github.dl4p1n.waypoint.todo.TodoModel
@@ -102,8 +106,9 @@ import kotlinx.datetime.LocalTime
  * To do on the iPhone, laid out as the Android app's To do: the top bar ("To do", today's date), the Light "Up
  * next" title, the figures strip (what's left today and the next thing at a time), then the rows by day, each day a
  * panel under its heading (Scheduled first), with Hide done on the first heading. The Undo bar sits over the capture
- * box at the bottom. A row is its done box, its title with the detail line, when it is on the right, and the ⋯ for
- * Rename and Delete; due today or overdue gets a red bar, an exam coming up a white one. The logic is the shared
+ * box at the bottom. A row is its done box (a dose's is its Took it), its title with the detail line, when it is on the
+ * right, and the ⋯ for Rename, Edit, Mark as a dose and Delete. The + beside the date and Edit open the form
+ * ([EditScreen]), which the shell shows over the page; due today or overdue gets a red bar, an exam coming up a white one. The logic is the shared
  * TodoModel.
  *
  * With [waiting], the ⋯ also has Android's Waiting on lines: Waiting on someone... for an open task or deadline, and
@@ -135,7 +140,10 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null)
 
   Box(Modifier.fillMaxSize().background(colors.background)) {
     Column(Modifier.fillMaxSize()) {
-      topBar(TodoWords.TO_DO) { if (state.topDate.isNotEmpty()) BarNote(state.topDate) }
+      topBar(TodoWords.TO_DO) {
+        if (state.topDate.isNotEmpty()) BarNote(state.topDate)
+        SquareButton(EditWords.ADD_WITH_DETAILS, { model.openEdit() }, Modifier.size(48.dp)) { PlusGlyph() }
+      }
       LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "title") { PageTitle(TodoWords.PAGE_TITLE) }
         if (state.loaded) item(key = "figures") { Figures(figures(state, now), calmItem().padding(top = 14.dp)) }
@@ -178,9 +186,21 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null)
         } else {
           null
         },
+      onTookIt = { item ->
+        menuFor = null
+        model.toggleDone(item)
+      },
       onRename = { item ->
         menuFor = null
         renaming = item
+      },
+      onEdit = { item ->
+        menuFor = null
+        model.openEdit(item.id)
+      },
+      onDose = { item ->
+        menuFor = null
+        model.setDose(item, !Doses.isDose(item))
       },
       onDelete = { item ->
         menuFor = null
@@ -294,7 +314,6 @@ private fun ItemRow(
   modifier: Modifier = Modifier,
 ) {
   val colors = WaypointTheme.colors
-  val canTick = TodoRows.canFinishHere(item)
   val mark = markColor(item, today, colors)
   // As on Android, the wait comes after the rest: "Waiting on Prof. Quill until Thu, Nov 12".
   val detail = listOfNotNull(detailLine(item).ifEmpty { null }, WaitingOn.detail(wait)).joinToString("  ·  ")
@@ -304,14 +323,14 @@ private fun ItemRow(
     Box(
       Modifier.size(44.dp)
         .focusOutline()
-        .toggleable(value = item.done, enabled = canTick, role = Role.Checkbox, onValueChange = { onToggle(item) })
+        .toggleable(value = item.done, role = Role.Checkbox, onValueChange = { onToggle(item) })
         .semantics {
           contentDescription = spoken
           stateDescription = if (item.done) "Done" else "Not done"
         },
       contentAlignment = Alignment.Center,
     ) {
-      DoneBox(done = item.done, frame = if (canTick) colors.boxFrame else colors.rule)
+      DoneBox(done = item.done)
     }
     TitleAndDetail(
       item.title,
@@ -328,18 +347,26 @@ private fun ItemRow(
 
 /**
  * The row's ⋯ for [item], while it isn't null: a sheet sliding up from the bottom with what can be done to it here,
- * in Android's order: Rename, then [waits] (Waiting on's lines, when there are any), then Delete set apart.
+ * in Android's order: Took it for a dose, Rename, Edit, Mark as a dose (or Not a dose) for one that repeats, then
+ * [waits] (Waiting on's lines, when there are any), then Delete set apart.
  */
 @Composable
 private fun BoxScope.RowMenu(
   item: ItemEntity?,
   waits: (@Composable (item: ItemEntity, close: () -> Unit) -> Unit)? = null,
+  onTookIt: (ItemEntity) -> Unit,
   onRename: (ItemEntity) -> Unit,
+  onEdit: (ItemEntity) -> Unit,
+  onDose: (ItemEntity) -> Unit,
   onDelete: (ItemEntity) -> Unit,
   onClose: () -> Unit,
 ) {
   BottomSheet(item, onClose, heading = { it.title }) { shown ->
+    val dose = Doses.isDose(shown)
+    if (dose && !shown.done) MenuLine(Doses.TOOK_IT) { onTookIt(shown) }
     MenuLine("Rename") { onRename(shown) }
+    if (!shown.done) MenuLine(EditWords.EDIT_TITLE) { onEdit(shown) }
+    if (Doses.canMark(shown)) MenuLine(if (dose) Doses.NOT_A_DOSE else Doses.MARK_AS_DOSE) { onDose(shown) }
     waits?.invoke(shown, onClose)
     Rule(Modifier.padding(vertical = 4.dp))
     MenuLine("Delete") { onDelete(shown) }
