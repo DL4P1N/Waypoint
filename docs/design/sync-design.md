@@ -675,7 +675,8 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 7. **Same name, same thing.** Two live lists with the same name (case ignored, as the PC's unique index does) join.
    The one with the lower uid stays, the other's entries move to it, and the other is deleted. The same goes for
    budget categories and accounts by name, `dose_taken` by item and day, `bedtime_marks` by morning and step, and
-   imported transactions by import key.
+   imported transactions by import key. A deleted list keeps its name, so when another list takes that name, the
+   deleted one's is changed to "Packing (deleted 1a2b3c4d)", ending in its uid, and the two never join.
 8. **Reminder answers.** Not now moves a reminder inside `schedule`. Done writes `close`. So Done on one device and Not
    now on the other ends done, and nothing rings, because both apps only ring for items that aren't done.
 9. **Feed events.** The sender writes `feed`. Users write `close`, `override` and `nudges`. A new feed download never
