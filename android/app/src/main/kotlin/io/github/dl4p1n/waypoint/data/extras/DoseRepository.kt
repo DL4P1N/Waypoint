@@ -39,8 +39,17 @@ class DoseRepository(db: WaypointDatabase, clock: Now, var sync: ReminderSync = 
   /** The answer to "did I take my meds?" typed in the box, or null when it isn't one about a dose. */
   suspend fun reply(text: String): String? = store.reply(text)
 
-  /** A dose left unanswered moves on once its day is over. Returns whether any moved. */
-  suspend fun moveOnPast(): Boolean = store.moveOnPast().also { moved -> if (moved) sync.rearm() }
+  /**
+   * Every open dose whose day is over moves on, by the rule the iPhone uses too ([DoseStore.catchUp]): each day that
+   * went by is kept as Past, and a day another device already marked taken isn't asked about again, so its card goes.
+   * Returns whether any moved.
+   */
+  suspend fun catchUp(): Boolean {
+    val caught = store.catchUp()
+    if (caught.alreadyTaken.isNotEmpty()) sync.clear(caught.alreadyTaken)
+    sync.rearm()
+    return caught.moved.isNotEmpty()
+  }
 
   /** When the day of an open dose is over, so the alarm wakes to move it on, or null when none is waiting for that. */
   suspend fun nextMoveOnAt(): LocalDateTime? = store.nextMoveOnAt()?.toJavaLocalDateTime()

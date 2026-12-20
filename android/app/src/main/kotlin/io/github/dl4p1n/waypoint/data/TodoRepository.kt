@@ -9,10 +9,16 @@ import io.github.dl4p1n.waypoint.core.ItemRules
 import io.github.dl4p1n.waypoint.core.Messages
 import io.github.dl4p1n.waypoint.core.ReminderPlan
 import io.github.dl4p1n.waypoint.core.StoredReminder
+import io.github.dl4p1n.waypoint.data.extras.isDose
+import io.github.dl4p1n.waypoint.doses.Doses
+import io.github.dl4p1n.waypoint.todo.ItemDraft
+import io.github.dl4p1n.waypoint.todo.TodoStore
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
 
 /** The time now, passed in so nothing in the app's logic reads the real clock on its own. */
 fun interface Now {
@@ -37,6 +43,9 @@ interface ReminderSync {
 /** An item and its reminders as they were, so Undo can put them back. */
 data class Snapshot(val item: Item, val reminders: List<StoredReminder>)
 
+/** What the edit screen's Save wrote, and the item as it was just before, which its Undo puts back. */
+data class EditSaved(val item: Item, val before: Snapshot)
+
 /** A deleted item, with what Undo needs to bring it back. */
 data class DeletedItem(val item: Item, val wasOpen: Boolean, val wasFinished: Boolean, val hiddenHistory: List<Long>)
 
@@ -55,6 +64,9 @@ class TodoRepository(
   private val items = db.items()
   private val reminders = db.reminders()
   private val history = db.history()
+
+  /** The shared To do writes, for the edit screen's Save, which the iPhone uses too. */
+  private val shared = TodoStore(db) { clock.now().toKotlinLocalDateTime() }
 
   fun now(): LocalDateTime = clock.now()
 
@@ -208,7 +220,18 @@ class TodoRepository(
     return stopped
   }
 
-  /** Saves the edit screen's changes, planning the item's reminders afresh. */
+  /**
+   * The edit screen's Save, by the shared rule ([TodoStore.saveEdit]): only what was changed in the form since it opened
+   * on [opened] goes onto the item as it is now, so a dose taken from its notification or a task finished on the PC
+   * while the form was open stays so. [EditSaved.before] is the item just before the save, for Undo. Null when it's gone.
+   */
+  suspend fun saveEdit(id: Long, draft: ItemDraft, opened: ItemEntity): EditSaved? {
+    val saved = shared.saveEdit(id, draft, opened) ?: return null
+    sync.rearm()
+    return EditSaved(saved.item.toItem(), Snapshot(saved.before.item.toItem(), saved.before.reminders.map(ReminderEntity::toReminder)))
+  }
+
+  /** Saves a whole changed row, planning the item's reminders afresh. */
   suspend fun update(changed: Item): Item {
     val now = clock.now()
     db.withTransaction {
@@ -231,16 +254,18 @@ class TodoRepository(
     val now = clock.now()
     val fired =
       db.withTransaction {
-        reminders.due(Formats.storeMoment(now)!!).map(ReminderEntity::toReminder).groupBy { it.itemId }.mapNotNull { (itemId, due) ->
+        reminders.due(Formats.storeMoment(now)!!).groupBy { it.itemId }.mapNotNull { (itemId, rows) ->
           val item = items.find(itemId)?.toItem() ?: return@mapNotNull null
-          due.dropLast(1).forEach { reminders.delete(it.id) }
-          val reminder = due.last()
+          rows.dropLast(1).forEach { reminders.delete(it.id) }
+          val reminder = rows.last().toReminder()
+          // A dose's card is for the day of the reminder: Not now's, back just after midnight, is for the night before.
+          val doseDay = if (Doses.isDose(item)) Doses.cardDay(ItemEntity.of(item), rows.last())?.toJavaLocalDate() else null
           when (val after = ItemRules.afterFired(item, reminder, now)) {
             AfterFired.Dismiss -> reminders.delete(reminder.id)
             is AfterFired.Again -> reminders.move(reminder.id, Formats.storeMoment(after.at)!!)
             is AfterFired.MoveOn -> moveOn(item, after.outcome, now, HistoryAction.PAST)
           }
-          FiredReminder(item, reminder, reminder.dueOn ?: item.dueDate)
+          FiredReminder(item, reminder, doseDay ?: reminder.dueOn ?: item.dueDate)
         }
       }
     sync.rearm()

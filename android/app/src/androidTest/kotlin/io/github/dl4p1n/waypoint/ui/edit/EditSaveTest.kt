@@ -96,4 +96,27 @@ class EditSaveTest {
     assertEquals(today.plusDays(1), runBlocking { repo.find(pill.id) }!!.dueDate)
     assertTrue(runBlocking { doses.reply("did I take my vitamin?") }!!.startsWith("Yes, at 10:00 AM"))
   }
+  @Test
+  fun a_dose_taken_while_the_form_is_open_stays_taken_after_save() {
+    val pill = runBlocking { repo.add(Item(0, ItemKind.Reminder, "Made up vitamin", today, LocalTime.of(8, 0), recurrence = Recurrence(RecurrenceUnit.Day))) }
+    runBlocking { doses.setDose(pill.id, true) }
+    val bus = MessageBus()
+    var closed = false
+    val viewModel = EditViewModel(repo, doses, bus, pill.id)
+    compose.setContent { WaypointTheme { EditRoute(viewModel, onClose = { closed = true }) } }
+    compose.waitUntil(5_000) { viewModel.state.value.loaded }
+
+    // Took it on its notification while the form is open.
+    runBlocking { doses.take(pill.id) }
+    compose.runOnUiThread {
+      viewModel.edit { it.copy(title = "Made up vitamin D") }
+      viewModel.save()
+    }
+
+    compose.waitUntil(5_000) { closed }
+    val saved = runBlocking { repo.find(pill.id) }!!
+    assertEquals("Made up vitamin D", saved.title)
+    assertEquals(today.plusDays(1), saved.dueDate)
+    assertEquals(listOf("2026-11-02"), runBlocking { doses.taken(pill.id) }.map { it.dueOn.toString() })
+  }
 }

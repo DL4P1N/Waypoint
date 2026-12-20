@@ -108,9 +108,9 @@ class EditViewModel(private val repository: TodoRepository, private val doses: D
         val added = repository.add(ItemForm.toItem(draft, ItemForm.blank(), now.date).toItem())
         bus.say(UiMessage(Messages.added(added.kind, added.title, added.dueDate, added.dueTime, added.recurrence)) { repository.delete(added.id) })
       } else {
-        val before = repository.snapshot(original.id)
-        val saved = repository.update(ItemForm.toItem(draft, base, now.date).toItem())
-        bus.say(UiMessage(Messages.saved(saved.title)) { before?.let { repository.restore(it) } })
+        // Only what was changed here goes on the item as it is now, and Undo goes back to just before this save.
+        val saved = repository.saveEdit(original.id, draft, base)
+        if (saved != null) bus.say(UiMessage(Messages.saved(saved.item.title)) { repository.restore(saved.before) })
       }
       mutableState.update { it.copy(closed = true) }
     }

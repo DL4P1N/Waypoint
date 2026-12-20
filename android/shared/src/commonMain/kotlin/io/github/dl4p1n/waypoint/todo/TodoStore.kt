@@ -34,6 +34,9 @@ data class DeletedTodo(val item: ItemEntity, val wasOpen: Boolean, val wasFinish
 /** An item and its reminders as they were, so Undo can put them back. */
 data class TodoSnapshot(val item: ItemEntity, val reminders: List<ReminderEntity>)
 
+/** What the Edit form's Save wrote, and the item as it was just before, which its Undo puts back. */
+data class SavedEdit(val item: ItemEntity, val before: TodoSnapshot)
+
 /**
  * To do's writes on the shared database, each as one transaction, for a phone that uses the shared code (the iPhone
  * so far). They write exactly what the Android app's TodoRepository writes for the same action, History rows and
@@ -43,7 +46,7 @@ data class TodoSnapshot(val item: ItemEntity, val reminders: List<ReminderEntity
  * - [finish] and [reopen]: Done, logged in History, and its undo, logged as Reopened. A repeating item moves on to its
  *   next date instead (the shared RepeatRules), and History keeps the date and reminders it had so Undo puts them back.
  * - [rename], and [delete] (an open item is canceled; a done one only leaves the list), with [undoDelete].
- * - The Edit form's [add] and [update], and [stopReminders], with [snapshot] and [restore] for their Undo.
+ * - The Edit form's [add] and [saveEdit], and [stopReminders], with [snapshot] and [restore] for their Undo.
  *
  * A dose's box is its Took it, kept by DoseStore, which moves the dose on through [finishIn]. [reopen] takes any close
  * back, a dose's Took it included, as Android's TodoRepository.reopen does: the dose gets back the date and reminders
@@ -148,16 +151,33 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
     }
   }
 
-  /** Saves the Edit form's changes, planning the item's reminders afresh. Null when the item is gone. */
+  /** Saves a whole changed row, planning the item's reminders afresh. Null when the item is gone. */
   suspend fun update(changed: ItemEntity): ItemEntity? = write {
     if (items.find(changed.id) == null) return@write null
+    saveIn(changed, now())
+  }
+
+  /**
+   * The Edit form's Save. The row is read again in the write, and only what the user changed in the form since it
+   * opened on [opened] goes onto it ([ItemForm.applyEdit]), so whatever happened meanwhile (a dose taken from its
+   * notification, a task finished on the PC and synced, a dose moved on at midnight) stays. Reminders are planned
+   * afresh. [SavedEdit.before] is the item and its reminders just before this save, for its Undo. Null when the item is
+   * gone.
+   */
+  suspend fun saveEdit(id: Long, draft: ItemDraft, opened: ItemEntity): SavedEdit? = write {
+    val stored = items.find(id) ?: return@write null
+    val before = TodoSnapshot(stored, reminders.forItem(id))
     val at = now()
+    SavedEdit(saveIn(ItemForm.applyEdit(draft, opened, stored, at.date), at), before)
+  }
+
+  private suspend fun saveIn(changed: ItemEntity, at: LocalDateTime): ItemEntity {
     // Only a repeating item can be a dose, and a dose comes back once after Not now rather than over and over.
     val dose = Doses.isDose(changed)
     val saved = changed.copy(editedAt = StoredForms.storeMoment(at), dose = dose, repeatMinutes = if (dose) null else changed.repeatMinutes, uid = "", changedAt = "")
     items.update(saved)
     replanReminders(saved, at)
-    items.find(changed.id)
+    return items.find(changed.id)!!
   }
 
   /** Stops every reminder for the item, and for keep reminding me too. Null when the item is gone. */
@@ -213,21 +233,31 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
     // History keeps the date and reminders it had, so Undo can put them back.
     val next = RepeatRules.nextDate(recurrence, item.dueOn, item.usualOn, item.dueAt, asOf, keepToday)
     log(action, item, at, next = next, reminders = HistoryReminders.encode(reminders.forItem(item.id)))
-    moveTo(item, next, at)
+    // A dose whose day is simply over (not Took it or Skip) keeps the Not now still coming back, for its own night.
+    moveTo(item, next, at, keepNotNow = item.dose && keepToday && action == HistoryAction.PAST)
   }
 
-  /** A repeating item on to its next date with nothing new in History, for one that was already closed elsewhere. */
-  internal suspend fun moveOnQuietly(item: ItemEntity, at: LocalDateTime) {
+  /**
+   * A repeating item on to its next date with nothing new in History, for one that was already closed elsewhere. Its
+   * next date counts from [asOf], with [keepToday], as in [finishIn].
+   */
+  internal suspend fun moveOnQuietly(item: ItemEntity, at: LocalDateTime, asOf: LocalDateTime = at, keepToday: Boolean = false) {
     val recurrence = Recurrence.parse(item.recurrence) ?: return
-    moveTo(item, RepeatRules.nextDate(recurrence, item.dueOn, item.usualOn, item.dueAt, at), at)
+    moveTo(item, RepeatRules.nextDate(recurrence, item.dueOn, item.usualOn, item.dueAt, asOf, keepToday), at)
   }
 
-  /** A repeating item on [next], with fresh reminders and its steps done. */
-  private suspend fun moveTo(item: ItemEntity, next: LocalDate, at: LocalDateTime) {
+  /**
+   * A repeating item on [next], with fresh reminders and its steps done. With [keepNotNow], a follow-up still to come
+   * (Not now's) stays, as the PC's Finish keeps it: Doses.cardDay reads it as the night it was set, and it goes off
+   * once, so it can't carry on past that.
+   */
+  private suspend fun moveTo(item: ItemEntity, next: LocalDate, at: LocalDateTime, keepNotNow: Boolean = false) {
     val moved = item.copy(dueDate = StoredForms.storeDate(next), usualDate = null)
     items.closeSteps(item.id, StoredForms.storeMoment(at)!!)
     items.update(moved)
-    reminders.deleteForItem(item.id)
+    val kept = if (keepNotNow) reminders.forItem(item.id).filter { it.followUp && StoredForms.readMoment(it.remindAt)!! > at } else emptyList()
+    if (kept.isEmpty()) reminders.deleteForItem(item.id)
+    else reminders.forItem(item.id).filter { row -> kept.none { it.id == row.id } }.forEach { reminders.delete(it.id) }
     reminders.insertAll(planFor(moved.copy(repeatMinutes = null), at).map { reminderRow(item.id, it) })
   }
 

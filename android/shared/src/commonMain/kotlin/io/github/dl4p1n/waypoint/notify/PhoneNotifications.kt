@@ -338,7 +338,7 @@ object DoseNotifications {
       val due = dose.dueOn ?: continue
       for (row in rows[dose.id].orEmpty()) {
         val at = runCatching { StoredForms.readMoment(row.remindAt) }.getOrNull() ?: continue
-        out += notification(dose, StoredForms.readDate(row.dueOn) ?: due, at, row.message, row.followUp)
+        out += notification(dose, Doses.cardDay(dose, row) ?: due, at, row.message, row.followUp)
       }
       val recurrence = Recurrence.parse(dose.recurrence) ?: continue
       val until = maxOf(due, now.date).plusDays(DAYS_AHEAD)

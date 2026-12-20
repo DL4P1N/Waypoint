@@ -20,6 +20,12 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 
+/**
+ * What [DoseStore.catchUp] did: the doses it moved on, and those of them it moved because another device had already
+ * marked their day taken, whose cards can go.
+ */
+data class DoseCatchUp(val moved: Set<Long>, val alreadyTaken: Set<Long>)
+
 /** A stored Took it as the rules read it. */
 fun DoseTakenEntity.toTaken() = DoseTaken(StoredForms.readDate(dueOn)!!, StoredForms.readMoment(takenAt)!!)
 
@@ -30,8 +36,8 @@ fun DoseTakenEntity.toTaken() = DoseTaken(StoredForms.readDate(dueOn)!!, StoredF
  * are pruned after 30 days, and nothing counts missed days.
  *
  * [clock] is the phone's local time, and [todo] moves a dose on to its next date as Done does. Each change is one
- * transaction. The Android app's DoseRepository wraps this one with its alarms. The iPhone, which nothing wakes at
- * midnight, calls [catchUp] before it reads or answers one.
+ * transaction. The Android app's DoseRepository wraps this one with its alarms. Both phones move a dose on with
+ * [catchUp]; the iPhone, which nothing wakes at midnight, also calls it before it reads or answers one.
  */
 class DoseStore(private val db: WaypointDatabase, private val clock: () -> LocalDateTime, private val todo: TodoStore = TodoStore(db, clock)) {
   private val doses = db.doses()
@@ -77,44 +83,50 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
   }
 
   /**
-   * A dose left unanswered moves on once its day is over, the same as a repeating reminder that went past, so a missed
-   * day is simply gone. Today's still comes if today has one. Old taken times are pruned here too. Returns whether any moved.
+   * Moves on every open dose whose day is over, the one rule both phones use: Android when its alarm wakes it at
+   * midnight, when it starts, when To do opens and after a sync; the iPhone, which nothing wakes at midnight, whenever
+   * it looks. It leaves what looking every midnight would have: each day that went by gets its own Past in History, as
+   * the PC's MoveOnPastDoses does, so a late Took it, or a card still up for one of them, counts for that day and never
+   * uses up the next. Today's still comes if today has one, and a Not now still coming back for the night that ended
+   * stays ([TodoStore.finishIn]).
+   *
+   * A day that another device already marked taken, which a sync can bring after this phone moved the dose there,
+   * isn't asked about again: the dose goes on to its next day with nothing new in History. One the user has edited
+   * since is left where they put it. A Not now coming back for a night that's already taken goes. Old taken times are
+   * pruned here too.
    */
-  suspend fun moveOnPast(): Boolean {
+  suspend fun catchUp(): DoseCatchUp {
     val now = clock()
     return write {
-      val past = past(now)
-      for (item in past) todo.finishIn(item, now, HistoryAction.PAST, keepToday = true)
-      prune(now)
-      past.isNotEmpty()
-    }
-  }
-
-  /**
-   * [moveOnPast] for a phone nothing wakes at midnight (the iPhone), which may look only days later. It leaves what
-   * looking every midnight would have: each day that went by gets its own Past in History, so a card still up for one
-   * of them can be answered and its entry turns Done. A dose that another device already marked taken for the day
-   * it's on, which a sync can bring back when this phone moved it there later than that, goes on to its next one too;
-   * one the user has edited since is left where they put it.
-   */
-  suspend fun catchUp() {
-    val now = clock()
-    write {
+      val moved = LinkedHashSet<Long>()
+      val taken = LinkedHashSet<Long>()
       for (late in past(now)) {
         var item = late
         var steps = 0
         while (item.dueOn!!.isBefore(now.date)) {
           // Further back than taken times are kept, the days in between don't matter: straight to today's.
           val asOf = if (steps++ < Doses.KEEP_DAYS) LocalDateTime(item.dueOn!!.plusDays(1), LocalTime(0, 0)) else now
-          todo.finishIn(item, now, HistoryAction.PAST, keepToday = true, asOf = asOf)
+          if (takenElsewhere(item)) {
+            todo.moveOnQuietly(item, now, asOf, keepToday = true)
+            taken += item.id
+          } else {
+            todo.finishIn(item, now, HistoryAction.PAST, keepToday = true, asOf = asOf)
+          }
+          moved += item.id
           item = items.find(item.id) ?: break
         }
       }
       for (item in doses.doses()) {
-        val taken = item.dueDate?.takeIf { !item.done }?.let { doses.on(item.id, it) }?.toTaken() ?: continue
-        if (item.editedMoment?.isAfter(taken.takenAt) != true) todo.moveOnQuietly(item, now)
+        if (item.done) continue
+        if (takenElsewhere(item)) {
+          todo.moveOnQuietly(item, now)
+          moved += item.id
+          taken += item.id
+        }
+        dropLateNotNow(item.id, onlyTaken = true)
       }
       prune(now)
+      DoseCatchUp(moved, taken)
     }
   }
 
@@ -142,6 +154,27 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
 
   private suspend fun past(now: LocalDateTime): List<ItemEntity> = doses.past(now.date.toString())
 
+  /** Whether the day the dose is on was already marked taken, on another device, since it was last edited. */
+  private suspend fun takenElsewhere(item: ItemEntity): Boolean {
+    val taken = item.dueDate?.let { doses.on(item.id, it) }?.toTaken() ?: return false
+    return item.editedMoment?.isAfter(taken.takenAt) != true
+  }
+
+  /**
+   * The Not now coming back for a night that's over ([Doses.cardDay]) goes once that night is answered, as the PC's
+   * DropLateNotNow: Took it or Skip on its card, or Took it from the list. With [onlyTaken], only one whose night is
+   * marked taken, wherever that was. The next dose's reminders stay.
+   */
+  private suspend fun dropLateNotNow(itemId: Long, onlyTaken: Boolean = false) {
+    val item = items.find(itemId) ?: return
+    val due = item.dueOn ?: return
+    for (row in reminders.forItem(itemId)) {
+      if (!row.followUp) continue
+      val day = Doses.cardDay(item, row) ?: continue
+      if (day.isBefore(due) && (!onlyTaken || doses.on(itemId, day.toString()) != null)) reminders.delete(row.id)
+    }
+  }
+
   private suspend fun prune(now: LocalDateTime) = doses.prune(StoredForms.storeMoment(Doses.keptSince(now))!!)
 
   /** Took it, kept once for [dueOn]. Null when the item isn't a dose, so the caller finishes it as usual. */
@@ -168,7 +201,7 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
     } else {
       // That day already moved on unanswered, so its History entry now says it was done.
       history.latestPast(item.id, day.toString())?.let { history.setAction(it.id, HistoryAction.DONE, StoredForms.storeMoment(now)!!) }
-      reminders.forItem(item.id).filter { it.followUp && it.dueOn == day.toString() }.forEach { reminders.delete(it.id) }
+      dropLateNotNow(item.id)
     }
     prune(now)
     return DoseReply(Doses.marked(item.title, now), true)
@@ -182,8 +215,12 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
       return "Done: ${item.title}"
     }
     doses.on(item.id, dueOn.toString())?.let { return Doses.alreadyTaken(it.toTaken().takenAt, now) }
-    // Answered some other way already, such as Skip on the PC.
-    if (item.done || item.dueOn != dueOn) return Doses.movedOn(item.title)
+    // Answered some other way already, such as Skip on the PC, or a late card after midnight moved the dose on: that
+    // night is over, and tonight's stays as it is.
+    if (item.done || item.dueOn != dueOn) {
+      dropLateNotNow(item.id)
+      return Doses.movedOn(item.title)
+    }
     if (answer == DoseAnswer.Skip) {
       todo.finishIn(item, now, HistoryAction.PAST)
       return Doses.skipped(item.title)

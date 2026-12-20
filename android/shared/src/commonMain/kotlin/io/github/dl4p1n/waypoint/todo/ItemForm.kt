@@ -150,6 +150,43 @@ object ItemForm {
     )
   }
 
+  /**
+   * The row the Edit form's Save writes: [stored], the item as it is now, with only what the user changed in the form
+   * since it opened on [opened]. A field left as it was keeps whatever happened meanwhile, such as a dose taken from its
+   * notification or a task finished on the PC: done, when it was done, canceled, and the date with its usual date stay
+   * as stored unless the date was edited. Fields that only make sense together move together: the start and end
+   * times, the repeat and how often, and a new kind with the date it was given. [today] is for a repeat with no date.
+   */
+  fun applyEdit(draft: ItemDraft, opened: ItemEntity, stored: ItemEntity, today: LocalDate): ItemEntity {
+    val was = draftOf(opened)
+    val now = draftOf(stored)
+    val kindEdited = draft.kind != was.kind
+    val timesEdited = draft.time != was.time || draft.endTime != was.endTime
+    val repeatEdited = draft.repeatUnit != was.repeatUnit || draft.repeatInterval != was.repeatInterval
+    // A kind that needs a date brings the one the form gave it, if the item has none now.
+    val dateEdited = draft.date != was.date || (kindEdited && now.date == null && draft.date != null)
+    val merged =
+      now.copy(
+        kind = if (kindEdited) draft.kind else now.kind,
+        title = if (draft.title != was.title) draft.title else now.title,
+        date = if (dateEdited) draft.date else now.date,
+        time = if (timesEdited) draft.time else now.time,
+        endTime = if (timesEdited) draft.endTime else now.endTime,
+        repeatUnit = if (repeatEdited) draft.repeatUnit else now.repeatUnit,
+        repeatInterval = if (repeatEdited) draft.repeatInterval else now.repeatInterval,
+        remindBeforeMinutes = if (draft.remindBeforeMinutes != was.remindBeforeMinutes) draft.remindBeforeMinutes else now.remindBeforeMinutes,
+        keepReminding = if (draft.keepReminding != was.keepReminding) draft.keepReminding else now.keepReminding,
+      )
+    val item = toItem(merged, stored, today)
+    // What wasn't touched stays exactly as stored, a kind this phone doesn't know and a long capture's body included.
+    return item.copy(
+      kind = if (kindEdited) item.kind else stored.kind,
+      title = if (draft.title != was.title) item.title else stored.title,
+      body = if (draft.title != was.title) item.body else stored.body,
+      endTime = if (kindEdited || timesEdited) item.endTime else stored.endTime,
+    )
+  }
+
   /** What a new item starts from. */
   fun blank(): ItemEntity = ItemEntity(kind = ItemKind.Task.name, title = "")
 

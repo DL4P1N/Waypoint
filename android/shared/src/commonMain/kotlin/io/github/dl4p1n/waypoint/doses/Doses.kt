@@ -7,6 +7,8 @@ import io.github.dl4p1n.waypoint.core.time.isBefore
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusHours
 import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.ReminderEntity
+import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.todo.TodoWords
@@ -176,6 +178,27 @@ object Doses {
   }
 
   fun lateDay(item: ItemEntity, now: LocalDateTime): LocalDate? = lateDay(item.dueOn, item.dueAt, now)
+
+  /**
+   * The day a dose's reminder is for, the PC's DueReminder.DoseDay: the dose's own day, except that a follow-up (the
+   * one Not now brings back) going off before the dose's time on that day is for the night before. Not now at 11:53 PM
+   * comes back at 12:03 AM for the night it was set, though midnight has moved the dose on to tonight. Null with no day.
+   */
+  fun cardDay(dueOn: LocalDate?, dueAt: LocalTime?, followUp: Boolean, at: LocalDateTime): LocalDate? {
+    val day = dueOn ?: return null
+    val time = dueAt ?: return day
+    return if (followUp && at.isBefore(LocalDateTime(day, time))) at.date.minusDays(1) else day
+  }
+
+  /**
+   * [cardDay] for one of the dose's reminder rows: the day this phone kept on it when it has one (a sync, which doesn't
+   * carry it, leaves it empty), else the PC's rule.
+   */
+  fun cardDay(item: ItemEntity, reminder: ReminderEntity): LocalDate? {
+    StoredForms.readDate(reminder.dueOn)?.let { return it }
+    val at = StoredForms.readMoment(reminder.remindAt) ?: return item.dueOn
+    return cardDay(item.dueOn, item.dueAt, reminder.followUp, at)
+  }
 
   /** The oldest taken time still kept at [now]. */
   fun keptSince(now: LocalDateTime): LocalDateTime = LocalDateTime(now.date.minusDays(KEEP_DAYS.toLong()), now.time)
