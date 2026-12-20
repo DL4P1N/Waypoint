@@ -77,6 +77,8 @@ Captures are saved before they're sorted, so nothing is lost offline. With [AI](
 
 Anything else is added as a new item, so nothing typed is lost. A date that can't be, such as 13/45, or a repeat on several days is kept as typed, and the reply says how to write it. Messages an earlier version left waiting are read when Waypoint starts, as of the day they were written, with one reply for all of them.
 
+"break down Paper #2" opens a box to [type the steps yourself](#rows).
+
 Most of these need AI:
 
 | Want to | Type |
@@ -170,6 +172,7 @@ Rows are grouped by day: **Overdue** (one quiet group, never red and never count
 
 Right-click a row, or press the menu key, to mark it done, start, reschedule, rename, break down, stop its reminders, copy its title, or delete it. **Start with a tiny step** starts on its first tiny action straight away, without AI.
 
+- **Break down** has AI write the steps. Without AI it opens **Add steps**: three lines to type them in, and **+** for more, up to eight at a time. They go after any steps the item already has, with Undo.
 - **Delete** offers Undo, and a deleted open task stays in History as canceled.
 - **Rescheduling** something that repeats moves that one time only.
 - **Finished** things stay crossed out until their date passes, then move to **History**, where unchecking a row puts it back.
@@ -219,6 +222,15 @@ Typing `# `, `- `, `1. `, `[] `, or `> ` at the start of a line, or `**bold**`, 
 
 Pasting from Word, Google Docs, or a web page keeps bold, italic, headings, lists, and links, and drops colors, fonts, sizes, and images. Pasted Markdown works as Markdown. Pasting a web address over selected text makes a link. Only web and mail addresses can be links.
 
+### Notes from files
+
+Drop a PDF, Word file, slides, a picture with text, or a text file on Notes, or choose **Notes from a file...** under **+**. Its text is saved under **Sources** first, so nothing is lost whatever happens next.
+
+- **With AI**, the note is written from that text, and the box under it asks for changes (**Rewrite**).
+- **Without AI**, the text itself is the note, under the file's name, with a heading for each page or slide. Text already in the note stays as it is, with the file's text added under it, and a file added later goes at the end with **Add to the note**. Rewrite is hidden. If you turn AI on later, **Write notes** writes it from the same Sources.
+
+Files read by an earlier version have no page headings.
+
 ### Lists
 
 Lists sit in the Notes column between the folders and Saved spots. Shopping is always first; drag the others into your order, or use Move up and Move down (Alt+Up, Alt+Down). Picking a list shows it in place of the notes, and the search box then looks through that list.
@@ -233,11 +245,11 @@ Choose **Start recording** in the tray, or **Record lecture...** under **+** on 
 - **Ctrl+Alt+M**, or **Mark**, flags a moment that matters.
 - Keep the lid open. Waypoint keeps the PC awake, but closing the lid still sleeps it.
 
-When you stop, the recording is transcribed on this PC with Whisper, and only the text goes to AI to write the note. **Import audio...**, or dropping a recording onto Notes, does the same for a file you have, including Ogg Opus files such as a saved Discord voice message. The first time, Waypoint asks before downloading Whisper and its model (about 1.6 GB) into the data folder.
+When you stop, the recording is transcribed on this PC with Whisper, and only the text goes to AI to write the note. Without AI, nothing is sent: the transcript is the note, with a heading at each moment you marked. **Import audio...**, or dropping a recording onto Notes, does the same for a file you have, including Ogg Opus files such as a saved Discord voice message. The first time, Waypoint asks before downloading Whisper and its model (about 1.6 GB) into the data folder.
 
 **Keep the audio** saves a copy with the note. Otherwise the audio is let go once the transcript covers at least 75% of the recording; if it doesn't, the audio is kept and Waypoint says so. Your own imported file is never changed.
 
-**Study** on a class folder makes practice questions from its notes.
+**Study** on a class folder makes practice questions from its notes. Without AI, each heading and each "On the exam" line becomes "Explain: ...", with that part of the note hidden under it as the answer. Questions AI wrote earlier are kept rather than replaced.
 
 ### Find anywhere
 

@@ -104,7 +104,10 @@ public enum ChangeAction
     UseFeedDate,
 }
 
-/// <summary>A change to an existing item. Null fields on an update keep their current value.</summary>
+/// <summary>
+/// A change to an existing item. Null fields on an update keep their current value. Breaking down swaps the open steps
+/// for the new ones, unless KeepSteps says to add to them, as steps typed by hand do.
+/// </summary>
 public sealed record ItemChange(
     ItemSource Source,
     long ItemId,
@@ -112,7 +115,11 @@ public sealed record ItemChange(
     string? Title = null,
     DateOnly? DueDate = null,
     TimeOnly? DueTime = null,
-    IReadOnlyList<PlannedStep>? Steps = null);
+    IReadOnlyList<PlannedStep>? Steps = null,
+    bool KeepSteps = false);
+
+/// <summary>The steps typed for an item, as they were added, for undo. Change says whether they could be.</summary>
+public sealed record StepsAdded(AppliedChange Change, IReadOnlyList<StoredItem> Steps);
 
 /// <summary>
 /// A change after it was tried. Applied is false if the item can't be changed that way. Note is said in place of the

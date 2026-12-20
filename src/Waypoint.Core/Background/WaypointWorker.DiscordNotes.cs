@@ -327,7 +327,7 @@ public sealed partial class WaypointWorker
         _host.Changed();
         ViewsChanged();
         var place = started.FolderId is { } placed ? _database.GetNoteFolder(placed)?.Name ?? "Unfiled" : "Unfiled";
-        await discord.ReplyInNotesAsync(message.Id, DiscordText.Notice($"Made {started.Title} in {place}", "The notes are being written now.", CardTone.Finished));
+        await discord.ReplyInNotesAsync(message.Id, DiscordText.Notice($"Made {started.Title} in {place}", notes.NotesUseAi ? "The notes are being written now." : PlainNotes.MadeLine, CardTone.Finished));
 
         var written = await NoteJobText.GuardNotes(() => notes.WriteNotesAsync(started.NoteId, null, false, _clock()));
         _host.Changed();

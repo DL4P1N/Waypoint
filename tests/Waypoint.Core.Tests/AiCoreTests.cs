@@ -210,6 +210,66 @@ public sealed class AiCoreTests : IDisposable
         Assert.Single(runner.Requests);
     }
 
+    private static AssistantContext FullContext() => MoneyContext() with
+    {
+        OpenItems =
+        [
+            new StoredItem(1, ItemKind.Task, "Water the ferns", null, null, false),
+            new StoredItem(8, ItemKind.Deadline, "Kite essay", new DateOnly(2026, 11, 9), null, false),
+            new StoredItem(9, ItemKind.Task, "Outline the essay", null, null, false, ParentRef: "item:8"),
+            new StoredItem(5, ItemKind.Expense, "Typed Noodles", new DateOnly(2026, 11, 2), 4321, false),
+        ],
+        Lists = ["Packing"],
+        EditedNotes = [new NoteDetail(20, "Private thoughts", "Nobody else's business", null, Now)],
+        Activation = new ActivationSession(1, "item:1", "Water the ferns", "Fill the can", SessionStatus.Active, Now, null, null, null, "typed", null, [], null, 0),
+    };
+
+    [Theory]
+    [InlineData("break down Kite essay", "Kite essay")]
+    [InlineData("break down my essay about kites", "Kite essay")]
+    [InlineData("smaller", null)]
+    [InlineData("I can't start the essay", "Kite essay")]
+    public async Task With_ask_unticked_a_session_sends_only_its_item_and_what_is_being_worked_on(string text, string? about)
+    {
+        TurnOn(AiFeature.Sessions, AiFeature.Money);
+        var runner = new ScriptedRunner("""{"items":[],"changes":[{"ref":"item:9","action":"done"},{"ref":"item:1","action":"done"}]}""");
+        var context = FullContext();
+
+        var result = await new AiSorter(Gate(runner)).SortAsync(text, Now, context);
+
+        var input = Assert.Single(runner.Requests).Input;
+        Assert.Contains("Water the ferns", input);
+        Assert.Contains("Fill the can", input);
+        if (about is not null)
+        {
+            Assert.Contains($"\"title\":\"{about}\"", input);
+        }
+        else
+        {
+            Assert.DoesNotContain("Kite essay", input);
+        }
+
+        foreach (var other in new[] { "Outline the essay", "Typed Noodles", "Fold the kite", "Packing", "Private thoughts", "Budget categories", "Safe to spend", "remind me about the ferns", "Lantern" })
+        {
+            Assert.DoesNotContain(other, input);
+        }
+
+        // It can't change something it wasn't shown.
+        Assert.DoesNotContain(result!.Changes ?? [], change => change.ItemId == 9);
+    }
+
+    [Fact]
+    public async Task With_ask_ticked_a_session_is_sent_the_list_as_before()
+    {
+        TurnOn(AiFeature.Sessions, AiFeature.Ask);
+        var runner = new ScriptedRunner("""{"items":[]}""");
+        var context = FullContext();
+
+        await new AiSorter(Gate(runner)).SortAsync("break down Kite essay", Now, context);
+
+        Assert.Equal(AiSorter.BuildPrompt("break down Kite essay", Now, context, withMoney: false, withNumbers: false), Assert.Single(runner.Requests).Input);
+    }
+
     [Fact]
     public async Task With_money_unticked_no_money_is_sent_and_none_in_the_reply_is_kept()
     {

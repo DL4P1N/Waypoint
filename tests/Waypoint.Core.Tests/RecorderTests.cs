@@ -868,6 +868,27 @@ public sealed class RecorderTests : IDisposable
         return (long)command.ExecuteScalar()!;
     }
 
+    [Fact]
+    public async Task Without_ai_the_transcript_is_the_note_with_each_mark_where_it_was_made()
+    {
+        using var queue = new TranscriptionQueue(_database, new NoteMaker(_database, new MarkReadingWriter(), null, () => false), ReadySetup(), new CopyConverter(), new TranscriptWhisper(), _folder, () => _now);
+        var said = new List<string>();
+        queue.Changed += change => said.Add(change.Outcome ?? "");
+        var recorder = NewRecorder();
+        recorder.Start(AudioInput.Microphone, keepAudio: false);
+        recorder.WriteMicrophone(Seconds(20));
+        recorder.Mark("the base case matters");
+        var job = recorder.HandOff(recorder.Stop()!, queue);
+
+        await queue.RunPendingAsync();
+
+        var body = _database.GetNote(job.NoteId)!.Body.Replace("\r\n", "\n");
+        Assert.EndsWith("### Marked at 0:20: the base case matters\n\nRecursion calls itself.\n Every call needs a base case.", body);
+        Assert.Single(_database.GetNoteSources(job.NoteId));
+        Assert.Contains(said, line => line.Contains(PlainNotes.MadeLine, StringComparison.Ordinal));
+        Assert.Equal(TranscriptionStatus.Done, _database.GetTranscriptionJob(job.Id)!.Status);
+    }
+
     /// <summary>Remembers the most written at once.</summary>
     private sealed class LargestWrite : MemoryStream
     {

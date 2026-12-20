@@ -11,9 +11,13 @@ namespace Waypoint.Core.Files;
 
 /// <summary>
 /// What came of reading a dropped file. Problem says why there's no text, and NoText is set when the file
-/// opened fine but held no text, as a scanned PDF does.
+/// opened fine but held no text, as a scanned PDF does. Parts says where each page or slide starts in the text, when
+/// the file has them.
 /// </summary>
-public sealed record FileText(string Name, string? Text, string? Problem = null, bool NoText = false);
+public sealed record FileText(string Name, string? Text, string? Problem = null, bool NoText = false, IReadOnlyList<FilePart>? Parts = null);
+
+/// <summary>A page or slide of a file: its number, counted from one, and where its text starts in the file's text.</summary>
+public sealed record FilePart(int Number, int Start);
 
 /// <summary>Pulls the text out of a dropped file. Nothing here ever opens or runs the file itself.</summary>
 public static partial class FileReader
@@ -74,12 +78,16 @@ public static partial class FileReader
             }
 
             var type = Path.GetExtension(path).ToLowerInvariant();
-            var text = type switch
+            var numbered = type switch
             {
                 ".pdf" => ReadPdf(path, readScannedPage, scanBudget ?? ScanBudget),
+                ".pptx" => ReadPptx(path),
+                _ => null,
+            };
+            var text = numbered is not null ? string.Join("\n", numbered.Select(part => part.Text)) : type switch
+            {
                 ".docx" => ReadDocx(path),
                 ".xlsx" => ReadXlsx(path),
-                ".pptx" => ReadPptx(path),
                 _ when ImageTypes.Contains(type) => readImage?.Invoke(path) ?? "",
                 _ => ReadPlain(path),
             };
@@ -95,7 +103,8 @@ public static partial class FileReader
             }
 
             var clean = Redaction.Apply(text.Trim());
-            return new FileText(name, clean.Length > MaxStoredChars ? clean[..MaxStoredChars] : clean);
+            var kept = clean.Length > MaxStoredChars ? clean[..MaxStoredChars] : clean;
+            return new FileText(name, kept, Parts: numbered is null ? null : PartsOf(numbered, clean, kept.Length));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -103,11 +112,39 @@ public static partial class FileReader
         }
     }
 
-    /// <summary>Each page's own text, or, for a scanned page with none, what text recognition finds in it.</summary>
-    private static string ReadPdf(string path, Func<string, int, string?>? readScannedPage, TimeSpan budget)
+    /// <summary>
+    /// Where each page or slide starts in the text that's kept. Null when that can't be told, such as when something
+    /// taken out ran from one page into the next, so a number is never put in the wrong place.
+    /// </summary>
+    private static List<FilePart>? PartsOf(List<(int Number, string Text)> numbered, string clean, int kept)
+    {
+        var pieces = numbered.Select(part => (part.Number, Text: Redaction.Apply(part.Text))).ToList();
+        var joined = string.Join("\n", pieces.Select(piece => piece.Text));
+        if (joined.Trim() != clean)
+        {
+            return null;
+        }
+
+        var parts = new List<FilePart>();
+        var at = -(joined.Length - joined.TrimStart().Length);
+        foreach (var (number, text) in pieces)
+        {
+            if (at < kept && !string.IsNullOrWhiteSpace(text))
+            {
+                parts.Add(new FilePart(number, Math.Max(at, 0)));
+            }
+
+            at += text.Length + 1;
+        }
+
+        return parts;
+    }
+
+    /// <summary>Each page's own text, or, for a scanned page with none, what text recognition finds in it. Blank pages are left out.</summary>
+    private static List<(int Number, string Text)> ReadPdf(string path, Func<string, int, string?>? readScannedPage, TimeSpan budget)
     {
         using var document = PdfDocument.Open(path);
-        var pages = new List<string>();
+        var pages = new List<(int Number, string Text)>();
         var scanned = 0;
         System.Diagnostics.Stopwatch? clock = null;
         foreach (var page in document.GetPages())
@@ -121,10 +158,13 @@ public static partial class FileReader
                 text = ReadScanned(readScannedPage, path, page.Number - 1);
             }
 
-            pages.Add(text);
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                pages.Add((page.Number, text));
+            }
         }
 
-        return string.Join("\n", pages.Where(text => !string.IsNullOrWhiteSpace(text)));
+        return pages;
     }
 
     /// <summary>A page recognition can't read is left blank, so the rest of the file still comes through.</summary>
@@ -163,7 +203,7 @@ public static partial class FileReader
     }
 
     /// <summary>Each slide's text in order, followed by its speaker notes when it has any.</summary>
-    private static string ReadPptx(string path)
+    private static List<(int Number, string Text)> ReadPptx(string path)
     {
         using var zip = ZipFile.OpenRead(path);
         var slides = zip.Entries
@@ -172,9 +212,10 @@ public static partial class FileReader
             .Select(entry => entry.FullName)
             .ToList();
 
-        var parts = new List<string>();
-        foreach (var slide in slides)
+        var shown = new List<(int Number, string Text)>();
+        foreach (var (slide, index) in slides.Select((slide, index) => (slide, index)))
         {
+            var parts = new List<string>();
             if (Load(zip, slide) is { } document)
             {
                 parts.AddRange(document.Descendants(Drawing + "t").Select(run => run.Value));
@@ -184,9 +225,14 @@ public static partial class FileReader
             {
                 parts.Add($"Speaker notes: {notes}");
             }
+
+            if (parts.Count > 0)
+            {
+                shown.Add((index + 1, string.Join("\n", parts)));
+            }
         }
 
-        return string.Join("\n", parts);
+        return shown;
     }
 
     /// <summary>The notes page a slide links to, read paragraph by paragraph, without its slide number or picture.</summary>

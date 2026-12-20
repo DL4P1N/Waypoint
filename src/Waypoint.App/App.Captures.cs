@@ -134,6 +134,12 @@ public partial class App
 
     private void OnCaptureSubmitted(string text)
     {
+        // Without AI, "break down Paper #2" opens the same box as the row's Break down, rather than a reply saying to.
+        if (!_worker.Ai.Allows(Waypoint.Core.Ai.AiFeature.Sessions) && _itemsWindow.AddStepsFor(text))
+        {
+            return;
+        }
+
         if (!string.IsNullOrWhiteSpace(text))
         {
             _itemsWindow.ShowPrompt(text);

@@ -204,6 +204,9 @@ public static partial class StudyGuide
         return flags;
     }
 
+    /// <summary>Whether a heading line says the list under it is on the exam.</summary>
+    internal static bool IsFlagHeading(string line) => FlagHeading().IsMatch(line);
+
     public static string BuildInput(StudyExam exam, StudyMaterial material, DateTime now)
     {
         var input = new StringBuilder($"Today is {now.ToString("dddd, yyyy-MM-dd", CultureInfo.InvariantCulture)}.\n");

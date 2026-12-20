@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Capture;
+using Waypoint.Core.Files;
 using Waypoint.Core.Notes;
 
 namespace Waypoint.Core.Data;
@@ -57,6 +59,9 @@ public sealed partial class WaypointDatabase
         AddColumnIfMissing("items", "generated_at", "TEXT");
         AddColumnIfMissing("items", "generated_hash", "TEXT");
 
+        // Where a PDF's pages or a deck's slides start in its text, for notes made from it without AI.
+        AddColumnIfMissing("note_sources", "parts", "TEXT");
+
         // Set when a note or a transcript is made under an ID of its own, such as a file sent on Discord, so making
         // it again doesn't make a second one. Empty for everything else.
         AddColumnIfMissing("items", "client_id", "TEXT");
@@ -66,13 +71,13 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>Adds a source to a note. Returns its id, or 0 if the note is gone.</summary>
-    public long AddNoteSource(long noteId, string kind, string name, string text, DateTime now, string? filePath = null)
+    public long AddNoteSource(long noteId, string kind, string name, string text, DateTime now, string? filePath = null, IReadOnlyList<FilePart>? parts = null)
     {
         using var lease = ConnectForWrite(out var connection);
-        return AddNoteSource(connection, noteId, kind, name, text, now, filePath);
+        return AddNoteSource(connection, noteId, kind, name, text, now, filePath, parts);
     }
 
-    private static long AddNoteSource(SqliteConnection connection, long noteId, string kind, string name, string text, DateTime now, string? filePath)
+    private static long AddNoteSource(SqliteConnection connection, long noteId, string kind, string name, string text, DateTime now, string? filePath, IReadOnlyList<FilePart>? parts = null)
     {
         if (!NoteExists(connection, noteId))
         {
@@ -81,8 +86,8 @@ public sealed partial class WaypointDatabase
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO note_sources (note_id, kind, name, text, file_path, created_at)
-            VALUES ($note, $kind, $name, $text, $path, $now)
+            INSERT INTO note_sources (note_id, kind, name, text, file_path, created_at, parts)
+            VALUES ($note, $kind, $name, $text, $path, $now, $parts)
             RETURNING id
             """;
         command.Parameters.AddWithValue("$note", noteId);
@@ -90,6 +95,7 @@ public sealed partial class WaypointDatabase
         command.Parameters.AddWithValue("$name", name.Trim().Length > 0 ? name.Trim() : NoteSourceKind.Label(kind));
         command.Parameters.AddWithValue("$text", text);
         command.Parameters.AddWithValue("$path", (object?)filePath ?? DBNull.Value);
+        command.Parameters.AddWithValue("$parts", parts is { Count: > 0 } ? JsonSerializer.Serialize(parts) : DBNull.Value);
         command.Parameters.AddWithValue("$now", FormatReminder(now));
         return (long)command.ExecuteScalar()!;
     }
@@ -116,7 +122,7 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT id, note_id, kind, name, text, file_path, created_at FROM note_sources WHERE note_id = $note ORDER BY id";
+        command.CommandText = "SELECT id, note_id, kind, name, text, file_path, created_at, parts FROM note_sources WHERE note_id = $note ORDER BY id";
         command.Parameters.AddWithValue("$note", noteId);
 
         var sources = new List<NoteSource>();
@@ -130,10 +136,24 @@ public sealed partial class WaypointDatabase
                 reader.GetString(3),
                 reader.GetString(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5),
-                DateTime.Parse(reader.GetString(6), CultureInfo.InvariantCulture)));
+                DateTime.Parse(reader.GetString(6), CultureInfo.InvariantCulture),
+                reader.IsDBNull(7) ? null : ReadParts(reader.GetString(7))));
         }
 
         return sources;
+    }
+
+    /// <summary>Null when they can't be read, so the text is still used, only without its page numbers.</summary>
+    private static List<FilePart>? ReadParts(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<List<FilePart>>(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Whether the note's text came from its sources and has been changed since. Null if the note is gone.</summary>
@@ -150,16 +170,17 @@ public sealed partial class WaypointDatabase
         count.Parameters.AddWithValue("$note", noteId);
         var sources = (int)(long)count.ExecuteScalar()!;
 
-        var edited = state.GeneratedHash is { } hash ? BodyHash(state.Body) != hash : !string.IsNullOrWhiteSpace(state.Body);
-        return new NoteGeneration(state.GeneratedAt, edited, sources);
+        var edited = state.GeneratedHash is { } hash ? !IsAsWritten(hash, state.Body) : !string.IsNullOrWhiteSpace(state.Body);
+        return new NoteGeneration(state.GeneratedAt, edited, sources, state.GeneratedHash?.StartsWith(PlainHash, StringComparison.Ordinal) == true);
     }
 
     /// <summary>
     /// Replaces a note's text with notes written from its sources, and remembers what was written so later edits
     /// can be told apart. Only saves when the text is still <paramref name="expectedBody"/>, so anything typed while
-    /// the notes were being written is never replaced without asking.
+    /// the notes were being written is never replaced without asking. <paramref name="plain"/> is kept with it, and
+    /// says no AI wrote it.
     /// </summary>
-    public GeneratedSave SaveGeneratedNotes(long noteId, string markdown, string expectedBody, DateTime now)
+    public GeneratedSave SaveGeneratedNotes(long noteId, string markdown, string expectedBody, DateTime now, bool plain = false)
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
@@ -173,7 +194,7 @@ public sealed partial class WaypointDatabase
             return new GeneratedSave(GeneratedSaveResult.Changed);
         }
 
-        WriteBody(connection, noteId, markdown, now, now, BodyHash(markdown));
+        WriteBody(connection, noteId, markdown, now, now, (plain ? PlainHash : "") + BodyHash(markdown));
         transaction.Commit();
         return new GeneratedSave(GeneratedSaveResult.Saved, before);
     }
@@ -198,7 +219,7 @@ public sealed partial class WaypointDatabase
             return true;
         }
 
-        if (current.GeneratedHash is not { } written || BodyHash(current.Body) != written)
+        if (current.GeneratedHash is not { } written || !IsAsWritten(written, current.Body))
         {
             return false;
         }
@@ -361,6 +382,13 @@ public sealed partial class WaypointDatabase
 
     public static string BodyHash(string body) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Normalize(body))));
+
+    /// <summary>Put before the hash of text made without AI, so the page never says AI wrote it, and undo brings that back too.</summary>
+    private const string PlainHash = "plain:";
+
+    /// <summary>Whether the text is still what was written when <paramref name="hash"/> was kept.</summary>
+    private static bool IsAsWritten(string hash, string body) =>
+        (hash.StartsWith(PlainHash, StringComparison.Ordinal) ? hash[PlainHash.Length..] : hash) == BodyHash(body);
 
     private static string Normalize(string body) => body.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
 
