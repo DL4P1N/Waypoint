@@ -130,6 +130,8 @@ class CalendarFetcher(private val http: CalendarHttp, private val clock: () -> I
         if (!body.contains("BEGIN:VCALENDAR", ignoreCase = true)) {
           return fail(state, now, "what it sent isn't a calendar. The link may be for a web page rather than the calendar itself")
         }
+        // Taking part of a calendar as all of it would delete the events it's missing, with their done marks.
+        if (!isWhole(body)) return fail(state, now, "only part of the calendar came through")
         return if (hash == state.bodyHash) FetchResult(FetchOutcome.Unchanged, null, state.succeeded(now, false, etag, lastModified, hash))
         else FetchResult(FetchOutcome.Changed, body, state.succeeded(now, true, etag, lastModified, hash))
       }
@@ -167,6 +169,19 @@ class CalendarFetcher(private val http: CalendarHttp, private val clock: () -> I
       val value = answer.headers["retry-after"]?.trim() ?: return null
       value.toLongOrNull()?.let { return Duration.ofSeconds(it) }
       return runCatching { Duration.between(now, ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()) }.getOrNull()
+    }
+
+    /** True when the last calendar in the text has its END:VCALENDAR line. A download cut off partway has none. */
+    fun isWhole(text: String): Boolean = lastLine(text, "END:VCALENDAR") > lastLine(text, "BEGIN:VCALENDAR")
+
+    /** Where the last line starting with these words begins, or -1. The same words inside a line don't count. */
+    private fun lastLine(text: String, words: String): Int {
+      var at = text.length
+      while (at > 0) {
+        at = text.lastIndexOf(words, at - 1, ignoreCase = true)
+        if (at == 0 || (at > 0 && text[at - 1] in "\r\n\uFEFF")) return at
+      }
+      return -1
     }
 
     fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

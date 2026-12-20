@@ -59,6 +59,8 @@ class ListsTest {
     assertEquals("Packing is empty.", Lists.ready("Packing", null))
     assertEquals("Added milk, eggs to Shopping", Lists.added("Shopping", listOf("milk", "eggs")))
     assertEquals("Packing is ready", Lists.added("Packing", emptyList()))
+    assertEquals("eggs is back on Costco", Lists.added("Costco", emptyList(), listOf("eggs")))
+    assertEquals("Added milk to Costco. eggs, bread are back on Costco", Lists.added("Costco", listOf("milk"), listOf("eggs", "bread")))
     assertEquals("Added milk and eggs to Shopping", Lists.addedToShopping(listOf("milk", "eggs")))
     assertEquals("Added milk, eggs, and bread to Shopping", Lists.addedToShopping(listOf("milk", "eggs", "bread")))
     assertEquals("The name Packing is already used.", Lists.nameTaken("Packing"))

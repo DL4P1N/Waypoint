@@ -165,6 +165,12 @@ const val NOT_SHOWN_HIGHER =
     "AND ((d.event_uid = o.event_uid AND d.occurrence = o.occurrence) OR (lower(d.title) = lower(o.title) AND d.date = o.date AND d.start_at IS o.start_at)) " +
     "AND (dc.position < c.position OR (dc.position = c.position AND dc.id < c.id)))"
 
+/**
+ * SQL for the last day occurrence `o` covers (the PC's EventLastDay). end_date is the day after it, as in iCalendar, and
+ * only an all-day event has one.
+ */
+const val LAST_DAY = "(CASE WHEN o.end_date > o.date THEN date(o.end_date, '-1 day') ELSE o.date END)"
+
 @Dao
 interface CalendarDao {
   @Query("SELECT * FROM calendars WHERE removed_at IS NULL ORDER BY position, id") fun observeActive(): Flow<List<CalendarEntity>>
@@ -189,14 +195,14 @@ interface CalendarDao {
 
   @Query(
     "SELECT o.* FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id " +
-      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.date <= :last AND COALESCE(o.end_date, o.date) >= :first AND " + NOT_SHOWN_HIGHER + " " +
+      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.date <= :last AND " + LAST_DAY + " >= :first AND " + NOT_SHOWN_HIGHER + " " +
       "ORDER BY o.date, o.start_at"
   )
   fun observeBetween(first: String, last: String): Flow<List<OccurrenceEntity>>
 
   @Query(
     "SELECT o.* FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id " +
-      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.date <= :last AND COALESCE(o.end_date, o.date) >= :first AND " + NOT_SHOWN_HIGHER + " " +
+      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.date <= :last AND " + LAST_DAY + " >= :first AND " + NOT_SHOWN_HIGHER + " " +
       "ORDER BY o.date, o.start_at"
   )
   suspend fun occurrencesBetween(first: String, last: String): List<OccurrenceEntity>
@@ -207,7 +213,7 @@ interface CalendarDao {
    */
   @Query(
     "SELECT DISTINCT o.calendar_id AS calendarId, o.grp AS `group` FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id " +
-      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.grp IS NOT NULL AND o.grp <> '' AND COALESCE(o.end_date, o.date) >= :today AND " + NOT_SHOWN_HIGHER
+      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.grp IS NOT NULL AND o.grp <> '' AND " + LAST_DAY + " >= :today AND " + NOT_SHOWN_HIGHER
   )
   fun observeGroups(today: String): Flow<List<CalendarGroup>>
 
@@ -226,7 +232,7 @@ interface CalendarDao {
   /** Rows Check these may list: guessed, not hidden, today or later, in calendars still in use. */
   @Query(
     "SELECT o.* FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id " +
-      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.type_source = 'guess' AND o.confidence < :threshold AND COALESCE(o.end_date, o.date) >= :today " +
+      "WHERE c.removed_at IS NULL AND o.hidden = 0 AND o.type_source = 'guess' AND o.confidence < :threshold AND " + LAST_DAY + " >= :today " +
       "AND " + NOT_SHOWN_HIGHER + " " +
       "ORDER BY c.position, c.id, o.date, o.start_at"
   )

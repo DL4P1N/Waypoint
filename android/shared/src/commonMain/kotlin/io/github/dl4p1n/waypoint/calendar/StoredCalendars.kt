@@ -68,9 +68,12 @@ data class StoredOccurrence(
   /** Shown as the typed item it matched, so To do and Week show one row. */
   val shownAsItem: Boolean get() = matchedItemId != null
 
+  /** The last day an all-day occurrence covers, or its one day. */
+  val lastDay: LocalDate get() = if (allDay && endDate != null && endDate > date) endDate.minus(1, DateTimeUnit.DAY) else date
+
   /** The days an all-day occurrence covers, or its one day. */
   fun days(): List<LocalDate> {
-    val last = if (allDay && endDate != null && endDate > date) endDate.minus(1, DateTimeUnit.DAY) else date
+    val last = lastDay
     return generateSequence(date) { it.plus(1, DateTimeUnit.DAY) }.takeWhile { it <= last }.toList()
   }
 

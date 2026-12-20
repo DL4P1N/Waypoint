@@ -301,7 +301,7 @@ fun MainNavigation() {
               }
               // Screens any page can open.
               entry<Edit> { key ->
-                val edit = viewModel { EditViewModel(app.repository, app.messages, key.itemId) }
+                val edit = viewModel { EditViewModel(app.repository, app.doses, app.messages, key.itemId) }
                 EditRoute(edit, onClose = { if (backStack.lastOrNull() == key) nav.back() })
               }
             },

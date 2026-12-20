@@ -285,7 +285,9 @@ class ScheduleRepository(
   private suspend fun store(calendar: CalendarInfo, read: io.github.dl4p1n.waypoint.core.calendar.IcsRead, changes: MutableList<DateChange> = mutableListOf()): Int {
     val userRules = db.typeRules().liveFor(calendar.id).mapNotNull { it.toRule() }
     val typed = CalendarTyping.type(read.occurrences, calendar.forGuesser(), zone(), guesser, userRules)
-    val windowStart = LocalDate.ofInstant(clock().minus(Duration.ofDays(IcsParser.WINDOW_DAYS_BEFORE)), zone())
+    // By the moment, as the reader does: on the day an event turns 30 days old the file may still have it.
+    val windowStart = clock().minus(Duration.ofDays(IcsParser.WINDOW_DAYS_BEFORE))
+    fun startOf(row: OccurrenceEntity) = row.startAt?.let(Instant::parse) ?: LocalDate.parse(row.date).atStartOfDay(zone()).toInstant()
     db.withTransaction {
       val dao = db.calendars()
       val existing = dao.occurrencesOf(calendar.id).associateBy { it.eventUid to it.occurrence }
@@ -328,7 +330,7 @@ class ScheduleRepository(
           }
         }
       }
-      val gone = existing.values.filter { it.id !in keep && !LocalDate.parse(it.date).isBefore(windowStart) }.map { it.id }
+      val gone = existing.values.filter { it.id !in keep && !startOf(it).isBefore(windowStart) }.map { it.id }
       if (gone.isNotEmpty()) gone.chunked(500).forEach { dao.deleteOccurrences(it) }
       if (updates.isNotEmpty()) dao.updateOccurrences(updates)
       if (inserts.isNotEmpty()) dao.insertOccurrences(inserts)

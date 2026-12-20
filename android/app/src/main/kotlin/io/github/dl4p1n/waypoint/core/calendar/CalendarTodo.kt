@@ -28,6 +28,8 @@ import kotlinx.datetime.toJavaLocalDate
  * - Appointment and Event: today and tomorrow only.
  * - Class and Work shift: never on To do.
  *
+ * An all-day event of several days is one row until its last day, under Today while it goes on, as on the PC.
+ *
  * A hidden series never shows, and an event the user also typed in shows as the typed item (plan 2.5).
  *
  * A row's id is the occurrence's id made negative, so it can never be taken for a typed item.
@@ -36,7 +38,13 @@ object CalendarTodo {
   const val EXAM_DAYS = 14L
 
   fun rows(occurrences: List<StoredOccurrence>, today: LocalDate, zone: ZoneId): List<Item> =
-    occurrences.filter { !it.hidden && !it.shownAsItem && shows(it, today) }.map { toItem(it, zone) }
+    occurrences.filter { !it.hidden && !it.shownAsItem && shows(it, today) }.map { onItsDay(it, toItem(it, zone), today) }
+
+  /** An event of several days is listed on the day it's on: today while it goes on, and its last day once it's over. */
+  private fun onItsDay(o: StoredOccurrence, item: Item, today: LocalDate): Item {
+    val last = o.lastDay.toJavaLocalDate()
+    return if (last > o.date.toJavaLocalDate() && o.date.toJavaLocalDate() < today) item.copy(dueDate = if (last < today) last else today) else item
+  }
 
   /** Today's date, checked every half minute, sent again only when the day turns. */
   fun days(now: () -> LocalDateTime): Flow<LocalDate> =
@@ -60,10 +68,11 @@ object CalendarTodo {
 
   fun shows(o: StoredOccurrence, today: LocalDate): Boolean {
     val days = ChronoUnit.DAYS.between(today, o.date.toJavaLocalDate())
+    val over = o.lastDay.toJavaLocalDate() < today
     return when (o.type) {
-      EventType.Deadline -> days >= 0 || !o.done
-      EventType.Exam -> days in 0..EXAM_DAYS
-      EventType.Appointment, EventType.Event -> days in 0..1 || (o.allDay && o.days().any { it.toJavaLocalDate() == today || it.toJavaLocalDate() == today.plusDays(1) })
+      EventType.Deadline -> !over || !o.done
+      EventType.Exam -> !over && days <= EXAM_DAYS
+      EventType.Appointment, EventType.Event -> !over && days <= 1
       EventType.Class, EventType.Shift -> false
     }
   }

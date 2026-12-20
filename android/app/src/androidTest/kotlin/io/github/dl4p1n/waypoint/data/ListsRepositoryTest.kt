@@ -214,4 +214,30 @@ class ListsRepositoryTest {
     val entry = db.lists().entries(stored.id).single()
     assertTrue(entry.uid.isNotEmpty() && entry.changedAt.isNotEmpty())
   }
+
+  @Test
+  fun a_capture_puts_back_what_was_checked_off_and_undo_checks_it_again() = runTest {
+    lists.addToList("Costco", listOf("eggs", "bread"))
+    lists.setDone(list("Costco").entries.first { it.text == "eggs" }, true)
+
+    val back = lists.addFromCapture(ListCapture("Costco", listOf("milk", "Eggs")))
+    assertEquals("Added milk to Costco. eggs is back on Costco", back.message)
+    assertEquals(listOf("eggs" to false, "bread" to false, "milk" to false), texts("Costco"))
+
+    lists.undoAdd(back)
+    assertEquals(listOf("bread" to false, "eggs" to true), texts("Costco"))
+  }
+
+  @Test
+  fun a_list_can_take_a_deleted_lists_name() = runTest {
+    lists.addToList("Camping", listOf("tent"))
+    lists.addToList("Trip", listOf("charger"))
+    val deleted = db.lists().findList("Camping")!!
+    lists.deleteList("Camping")
+
+    assertEquals(ListEdit("Camping"), lists.renameList("Trip", "Camping"))
+    assertEquals(listOf("charger" to false), texts("Camping"))
+    assertEquals(deleted.id, db.lists().findList("Camping (deleted ${deleted.uid.takeLast(8)})")!!.id)
+    assertEquals(ListEdit("Trip", "There's no list called Trip."), lists.renameList("Trip", "Errands"))
+  }
 }

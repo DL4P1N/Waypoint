@@ -80,4 +80,21 @@ class CalendarTodoTest {
     assertEquals(10L, CalendarTodo.occurrenceId(rows[4]))
     assertEquals(6L, CalendarTodo.occurrenceId(rows[3]))
   }
+
+  @Test
+  fun an_event_of_several_days_is_one_row_under_today_until_its_last_day() {
+    // Monday Dec 7 to Thursday Dec 10: its end date is the 11th.
+    fun trip(type: EventType, done: Boolean = false) =
+      stored(1, "Made-up trip", type, LocalDate.of(2026, 12, 7), start = null, done = done).copy(endDate = LocalDate.of(2026, 12, 11).toKotlinLocalDate())
+    fun dueOn(type: EventType, day: Int, done: Boolean = false) = CalendarTodo.rows(listOf(trip(type, done)), LocalDate.of(2026, 12, day), zone).map { it.dueDate?.dayOfMonth }
+
+    for (type in listOf(EventType.Event, EventType.Appointment)) {
+      assertEquals(listOf(emptyList(), listOf(7), listOf(7)), listOf(5, 6, 7).map { dueOn(type, it) })
+      assertEquals(listOf(listOf(8), listOf(9), listOf(10), emptyList()), listOf(8, 9, 10, 11).map { dueOn(type, it) })
+    }
+    assertEquals(listOf(listOf(10), emptyList()), listOf(10, 11).map { dueOn(EventType.Exam, it) })
+    // A deadline stays until it's done, overdue from the day after its last one.
+    assertEquals(listOf(listOf(9), listOf(10)), listOf(9, 12).map { dueOn(EventType.Deadline, it) })
+    assertEquals(listOf(listOf(9), emptyList()), listOf(9, 12).map { dueOn(EventType.Deadline, it, done = true) })
+  }
 }

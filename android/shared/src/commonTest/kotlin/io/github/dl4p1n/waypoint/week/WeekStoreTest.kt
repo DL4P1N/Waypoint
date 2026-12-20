@@ -106,6 +106,16 @@ class WeekStoreTest {
   }
 
   @Test
+  fun anEventOfSeveralDaysIsReadThroughItsLastDayOnly() = withStore { db, _ ->
+    fill(db)
+    // The trip is Dec 10 and 11: its end date is the day after.
+    suspend fun on(day: String) = db.calendars().occurrencesBetween(day, day).map { it.title }
+    assertEquals(listOf(emptyList(), listOf("Made-up trip"), listOf("Made-up trip"), emptyList()), listOf(on("2026-12-09"), on("2026-12-10"), on("2026-12-11"), on("2026-12-12")))
+    assertEquals(listOf("Made-up trip"), db.calendars().observeBetween("2026-12-11", "2026-12-20").first().map { it.title })
+    assertEquals(emptyList(), db.calendars().observeBetween("2026-12-12", "2026-12-20").first().map { it.title })
+  }
+
+  @Test
   fun doneOnACalendarEventThatShowsAsATypedItemMarksBoth() = withStore { db, store ->
     fill(db)
     val paper = db.calendars().occurrencesBetween("2026-12-08", "2026-12-08").first { it.title == "Paper 2" }
