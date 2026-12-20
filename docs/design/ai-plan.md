@@ -2,7 +2,7 @@
 
 Note (2026-12-09): server mode and `src/Waypoint.Server` have since been retired, so the server parts of this plan (server runs, `/api` routes, `WAYPOINT_AI` on the server, server-mode settings) no longer apply.
 
-Status: plan only, nothing built. Branch `ai-plan`. Written 2026-12-08 against `main` at `0ae73d2`. The lasting item ids that `main` gained since (`dbffe50`) are what the MCP tools use as refs.
+Status (2026-12-20): the provider layer and typed capture with AI off (section 5, items 1 to 6) are built, and the Share budget numbers tick works. Still open: routines (section 8), notes, study and Break down with AI off (section 5, items 7 and 10 to 13, being built now), the sorting check in Test it, the 14-day date table, and provider-neutral wording. Branch `ai-plan`. Written 2026-12-08 against `main` at `0ae73d2`. The lasting item ids that `main` gained since (`dbffe50`) are what the MCP tools use as refs.
 
 ## 1. Decisions in one place
 
@@ -502,7 +502,7 @@ Tool results wrap note and item text as data and repeat that it is not instructi
 
 ### 7.5 MCP SDK or hand-rolled
 
-**Recommended: the official C# SDK, `ModelContextProtocol`.** It is maintained alongside the MCP spec. It handles protocol version negotiation, `initialize`, `tools/list`, `tools/call`, cancellation, ping, and tool schemas generated from typed parameters. Use the smallest of its packages that has the stdio server: it ships as `ModelContextProtocol.Core`, `ModelContextProtocol` and `ModelContextProtocol.AspNetCore`, so check which one when building. It goes **only** in `Waypoint.Mcp`, never in the app or Core, and its transitive packages are listed in the PR.
+**Recommended: the official C# SDK, `ModelContextProtocol.Core`.** It is maintained alongside the MCP spec. It handles protocol version negotiation, `initialize`, `tools/list`, `tools/call`, cancellation, ping, and tool schemas generated from typed parameters. The smallest package that has the stdio server is `ModelContextProtocol.Core`, which is the one used. It goes **only** in `Waypoint.Mcp`, never in the app or Core, and its transitive packages are listed in the PR.
 
 **If you'd rather not add it:** a hand-rolled server is about 300 to 400 lines, covering newline-delimited JSON-RPC, `initialize` with version negotiation, `notifications/initialized`, `tools/list`, `tools/call` and `ping`. That's doable. The cost is keeping up with spec revisions by hand.
 
@@ -683,14 +683,14 @@ On 2026-12-08 none of the three plan branches had committed a document yet. `syn
 
 | Package | Where | Why | Recommendation |
 | --- | --- | --- | --- |
-| `ModelContextProtocol` (`.Core` if that's enough for stdio) | `src/Waypoint.Mcp` only | MCP protocol, version negotiation and tool schemas | Recommended. Needs your approval. Hand-roll if declined or still prerelease. |
+| `ModelContextProtocol.Core` | `src/Waypoint.Mcp` only | MCP protocol, version negotiation and tool schemas | Recommended. Needs your approval. Hand-roll if declined or still prerelease. |
 | `Anthropic` (official C# SDK) | Not added | It would cover one endpoint. The OpenAI-compatible path needs hand-written HTTP anyway, so both stay symmetric with plain `HttpClient`. | Not needed. |
 | OpenAI SDK or a JSON Schema validator | Not added | `HttpClient` plus an in-house validator for the schema subset is enough. | Not needed. |
 
 ## 12. Open questions for you
 
 1. **Claude plan option for other people.** It runs each person's own Claude Code sign-in. Anthropic's terms on third-party apps using Claude plan sign-in should be checked before this ships to others. If it isn't clearly allowed, should it stay as an option labelled for personal use, or be dropped in favour of the API key?
-2. **MCP SDK.** Do you approve `ModelContextProtocol` for the new `Waypoint.Mcp` exe, or should it be hand-rolled?
+2. **MCP SDK.** Do you approve `ModelContextProtocol.Core` for the new `Waypoint.Mcp` exe, or should it be hand-rolled?
 3. **Budget numbers.** Is unticked by default right for sharing balances and spending with AI? It means Ask can't answer "can I afford this?" until that is ticked.
 
 ## 13. Risks
@@ -703,5 +703,5 @@ On 2026-12-08 none of the three plan branches had committed a document yet. `syn
 ## Decisions (2026-12-08)
 
 1. **Claude plan:** keep "Use my Claude plan" as an option, labelled for personal use, with a plain note to check Anthropic's terms. API keys and OpenAI-compatible endpoints are the main path for other people.
-2. **MCP:** use the official ModelContextProtocol NuGet package, in the MCP exe only.
+2. **MCP:** use the official ModelContextProtocol.Core NuGet package, in the MCP exe only.
 3. **Budget sharing with AI:** off by default.
