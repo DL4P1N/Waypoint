@@ -131,6 +131,10 @@ The vectors pin most of these down. Where they don't, the C# and Kotlin parsers 
 - With the same UID twice and no RECURRENCE-ID, the first one is the event. An event with no UID gets
   `no-uid-{its place in the file}-{its DTSTART}`.
 - END:VEVENT ends the event even when a block inside it, such as a VALARM, was never closed.
+- A calendar past a limit is a failed read, which keeps the events already stored: a line of 1,000,000 characters,
+  500,000 lines, 50,000 events, blocks 100 deep, 10,000,000 steps of work on repeats, or 40,000,000 characters of text
+  over all its occurrences (`IcsLimits.cs` and `IcsLimits.kt`, which say why each is well above a real calendar). The
+  PC also stops after 30 seconds. A title is cut at 1,000 characters, and at most 10 unknown zones are listed.
 - Weekly detection (`seenWeekly`) groups events without an RRULE by title stem, weekday and local start time, and
   needs 3 dates in a row a week apart.
 

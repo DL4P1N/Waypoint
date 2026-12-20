@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.core.calendar
 
 import io.github.dl4p1n.waypoint.core.time.atDay
+import io.github.dl4p1n.waypoint.core.time.daysTo
 import io.github.dl4p1n.waypoint.core.time.isAfter
 import io.github.dl4p1n.waypoint.core.time.lengthOfMonth
 import io.github.dl4p1n.waypoint.core.time.minusDays
@@ -41,13 +42,23 @@ data class RecurrenceRule(
    * The dates this rule makes from [start], in order, starting with [start] itself (DTSTART is always the first
    * occurrence, as RFC 5545 says). [accept] gets each date and returns false to stop. Stepping also stops once a
    * period begins after [lastDate].
+   *
+   * [skipTo] lets a rule with no COUNT skip whole periods that end before it, so a weekly class from years ago isn't
+   * walked week by week. Those dates would be outside the window anyway, and UNTIL only ever stops a rule later, so the
+   * dates given from there on are the same. [spend] hears how much work each period takes before it's done, and may
+   * throw to stop.
    */
-  fun dates(start: LocalDate, lastDate: LocalDate, accept: (LocalDate) -> Boolean) {
-    if (!accept(start) || !supported) return
+  fun dates(start: LocalDate, lastDate: LocalDate, skipTo: LocalDate? = null, spend: (Long) -> Unit = {}, accept: (LocalDate) -> Boolean) {
+    val firstPeriod = if (count == null && skipTo != null) firstPeriod(start, skipTo) else 0L
+    if (firstPeriod == 0L && !accept(start)) return
+    if (!supported) return
     val weekZero = start.minusDays(((start.dayOfWeek.isoDayNumber - weekStart.isoDayNumber + 7) % 7).toLong())
     val step = interval.coerceAtLeast(1).toLong()
-    var period = 0L
-    while (period < MAX_PERIODS) {
+    // A year tries each BYDAY or BYMONTHDAY entry about 50 times.
+    val cost = 1 + (byDay.size + byMonthDay.size) * (if (frequency == Frequency.Yearly) 50L else 1L)
+    var period = firstPeriod
+    while (period < firstPeriod + MAX_PERIODS) {
+      spend(cost)
       val first: LocalDate
       val candidates: List<LocalDate>
       when (frequency) {
@@ -79,6 +90,21 @@ data class RecurrenceRule(
       }
       period++
     }
+  }
+
+  /** The first period that can reach [skipTo], never past it. */
+  private fun firstPeriod(start: LocalDate, skipTo: LocalDate): Long {
+    if (!skipTo.isAfter(start)) return 0
+    val step = interval.coerceAtLeast(1).toLong()
+    val weekZero = start.minusDays(((start.dayOfWeek.isoDayNumber - weekStart.isoDayNumber + 7) % 7).toLong())
+    val periods = when (frequency) {
+      Frequency.Daily -> start.daysTo(skipTo) / step
+      Frequency.Weekly -> weekZero.daysTo(skipTo) / 7 / step
+      Frequency.Monthly -> ((skipTo.year - start.year) * 12L + skipTo.monthValue - start.monthValue) / step
+      Frequency.Yearly -> (skipTo.year - start.year) / step
+    }
+    // A step back keeps a period that straddles skipTo.
+    return (periods - 1).coerceAtLeast(0)
   }
 
   private fun matchesFilters(date: LocalDate, weekdays: Boolean): Boolean {
@@ -172,9 +198,9 @@ data class RecurrenceRule(
         val kept = if (frequency == Frequency.Monthly || frequency == Frequency.Yearly) ordinal else null
         if (kept == 0) { supported = false; return@mapNotNull null }
         ByDay(kept, weekdays.getValue(match.groupValues[2]))
-      } ?: emptyList()
-      val byMonthDay = numbers("BYMONTHDAY").filter { it != 0 && it in -31..31 }
-      val byMonth = numbers("BYMONTH").filter { it in 1..12 }
+      }?.distinct() ?: emptyList()
+      val byMonthDay = numbers("BYMONTHDAY").filter { it != 0 && it in -31..31 }.distinct()
+      val byMonth = numbers("BYMONTH").filter { it in 1..12 }.distinct()
       val interval = parts["INTERVAL"]?.toIntOrNull()?.takeIf { it > 0 } ?: 1
       val count = parts["COUNT"]?.toIntOrNull()?.takeIf { it > 0 }
       val weekStart = weekdays[parts["WKST"]?.uppercase()] ?: DayOfWeek.MONDAY

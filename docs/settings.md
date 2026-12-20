@@ -94,7 +94,6 @@ A few rarer options live in `%LOCALAPPDATA%\Waypoint\settings.json`. Restart Way
     "routineSteps": []
   },
   "discord": {
-    "botToken": "your bot token",
     "ownerUserId": "your user id",
     "captureChannelId": "...",
     "alertsChannelId": "...",
@@ -113,6 +112,7 @@ A few rarer options live in `%LOCALAPPDATA%\Waypoint\settings.json`. Restart Way
 The values shown are the defaults, except `latestBedtime`, which is unset unless you give one.
 
 - **Bedtime**: each `Minutes` value counts back from bedtime, and `null` turns that reminder off (for the two wind-down steps too). `routineSteps` adds your own checklist steps. `quietAfterWrapUp` holds purchase alerts, assignment nudges, and briefings until morning after the wrap-up; class alerts, exams, and reminders you asked for still come through.
+- **Discord's bot token** doesn't go here. Paste it under **Settings, Discord**, which keeps it encrypted to your Windows user. If your file has a `botToken` line from before, Waypoint saves it encrypted the first time it reads it, unless one is already saved in Settings, and says once in Ask that you can delete the line. It never edits the file.
 - **Older keys**: `calendarFeedUrl` and `schedule` (classes with `termStart`, `termEnd`, `noClassDates`, and `meetings`) are taken in once, as a calendar link and as Regular schedule entries. After that, change them in Settings.
 
 ## Bank profiles

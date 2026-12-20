@@ -83,13 +83,16 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
 
   private val groupPattern = Regex(groupSuffix)
 
-  fun read(text: String, deviceZone: TimeZone, now: Instant): IcsRead {
+  /** Reads [text]. Throws [CalendarTooBigException] when it reaches one of [IcsLimits]. */
+  fun read(text: String, deviceZone: TimeZone, now: Instant): IcsRead = read(text, deviceZone, now, IcsLimits.WORK)
+
+  internal fun read(text: String, deviceZone: TimeZone, now: Instant, mostWork: Long): IcsRead {
     val windowStart = now - WINDOW_DAYS_BEFORE.days
     val windowEnd = now + WINDOW_DAYS_AFTER.days
     val file = collect(text)
-    val read = Reading(deviceZone, windowStart, windowEnd)
+    val read = Reading(deviceZone, windowStart, windowEnd, mostWork)
     read.calendarZone = file.calendarProps["X-WR-TIMEZONE"]?.value?.trim()?.takeIf { it.isNotEmpty() }?.let {
-      read.knownZone(it) ?: run { read.unknown += it; null }
+      read.knownZone(it) ?: run { read.addUnknown(it); null }
     }
 
     val byUid = LinkedHashMap<String, MutableList<RawEvent>>()
@@ -115,14 +118,33 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
   }
 
   /** One read's settings and findings. */
-  private inner class Reading(val deviceZone: TimeZone, val windowStart: Instant, val windowEnd: Instant) {
+  private inner class Reading(val deviceZone: TimeZone, val windowStart: Instant, val windowEnd: Instant, private val mostWork: Long) {
     var calendarZone: TimeZone? = null
     val unknown = LinkedHashSet<String>()
     var partial = false
+    private val zones = HashMap<String, TimeZone?>()
+    private var work = 0L
+    private var characters = 0L
+
+    /** Counts work before it's done, and stops the read at [IcsLimits.WORK]. */
+    private fun spend(steps: Long) {
+      work += steps
+      if (work > mostWork) throw CalendarTooBigException()
+    }
+
+    fun addUnknown(name: String) {
+      if (unknown.size < IcsLimits.SHOWN_ZONES) unknown += IcsLimits.cut(name, IcsLimits.SHOWN_ZONE_NAME)
+    }
 
     val floatingZone: TimeZone get() = calendarZone ?: deviceZone
 
     fun knownZone(name: String): TimeZone? {
+      if (name in zones) return zones[name]
+      spend(IcsLimits.ZONE_COST)
+      return (if (name.length > IcsLimits.ZONE_NAME) null else findZone(name)).also { zones[name] = it }
+    }
+
+    private fun findZone(name: String): TimeZone? {
       val candidates = mutableListOf(name)
       // "/mozilla.org/20050126_1/America/New_York": try what's left after each leading path part.
       if (name.startsWith("/")) {
@@ -137,7 +159,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     }
 
     fun zoneFor(tzid: String): TimeZone = knownZone(tzid) ?: run {
-      unknown += tzid
+      addUnknown(tzid)
       floatingZone
     }
 
@@ -157,7 +179,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     }
 
     fun times(props: List<Prop>): List<IcsTime> =
-      props.flatMap { prop -> prop.value.split(',').mapNotNull { time(it, prop.params) } }
+      props.flatMap { prop -> prop.value.split(',').mapNotNull { spend(1); time(it, prop.params) } }
 
     fun inWindow(instant: Instant) = !instant.isBefore(windowStart) && instant.isBefore(windowEnd)
 
@@ -184,6 +206,8 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
       }
 
       for (override in overrides) {
+        // Finding what it replaces looks through the occurrences kept so far.
+        spend(1L + kept.size)
         val idProp = override.first("RECURRENCE-ID")!!
         val id = time(idProp.value, idProp.params) ?: continue
         val key = when {
@@ -223,9 +247,10 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
         if (!rule.supported) partial = true
         val until = rule.until?.let { untilCheck(it, start) }
         val lastDate = windowEnd.toLocalDateTime(TimeZone.UTC).date.plusDays(2)
+        val skipTo = windowStart.toLocalDateTime(TimeZone.UTC).date.plusDays(-2)
         var made = 0
         var inWindowCount = 0
-        rule.dates(start.localDate(), lastDate) { date ->
+        rule.dates(start.localDate(), lastDate, skipTo, ::spend) { date ->
           if (rule.count != null && made >= rule.count) return@dates false
           val time = start.onDate(date)
           if (until != null && !until(time)) return@dates false
@@ -254,11 +279,11 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
       val removed = times(master.all("EXDATE"))
       val exInstants = removed.filterIsInstance<IcsTime.At>().map { it.instant }.toSet()
       val exDates = removed.map { it.localDate() }.toSet()
+      val exDays = removed.filterIsInstance<IcsTime.Day>().map { it.date }.toSet()
       return found.entries.filter { (_, time) ->
         when (time) {
           is IcsTime.Day -> time.date !in exDates
-          is IcsTime.At -> time.instant !in exInstants &&
-            removed.none { it is IcsTime.Day && it.date == time.local.date }
+          is IcsTime.At -> time.instant !in exInstants && time.local.date !in exDays
         }
       }.map { it.key to it.value }.take(MAX_PER_SERIES)
     }
@@ -284,17 +309,14 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     /** One occurrence from an event's text and a start, with the event's own length. Null outside the window. */
     private fun build(uid: String, key: String, event: RawEvent, start: IcsTime, repeats: Boolean, rrule: String?): CalendarOccurrence? {
       if (!inWindow(start.startInstant(deviceZone))) return null
-      val summary = unescape(event.first("SUMMARY")?.value.orEmpty(), " ")
-      val match = groupPattern.find(summary)
-      val title = collapse(match?.groups?.get("title")?.value ?: summary)
-      val group = match?.groups?.get("group")?.value?.let(::collapse)?.takeIf { it.isNotEmpty() }
-      val location = event.first("LOCATION")?.let { unescape(it.value, " ").trim() }?.takeIf { it.isNotEmpty() }
-      // Trimmed, so Outlook's empty "\n" is no description.
-      val description = event.first("DESCRIPTION")?.let { unescape(it.value, "\n").trim() }?.takeIf { it.isNotEmpty() }
+      spend(IcsLimits.OCCURRENCE_COST + event.props.size.toLong())
+      val words = event.text ?: textOf(event).also { event.text = it }
+      characters += uid.length + (rrule?.length ?: 0) + words.length
+      if (characters > IcsLimits.TEXT) throw CalendarTooBigException()
       val common = { allDay: Boolean, startAt: Instant?, endAt: Instant?, date: LocalDate, endDate: LocalDate? ->
         CalendarOccurrence(
-          uid, key, title, group, collapse(summary), allDay, startAt, endAt, date, endDate, location, description,
-          repeats, rrule,
+          uid, key, words.title, words.group, words.summary, allDay, startAt, endAt, date, endDate, words.location,
+          words.description, repeats, rrule,
         )
       }
       return when (start) {
@@ -305,6 +327,19 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
           common(false, zoned.instant, end, zoned.instant.toLocalDateTime(deviceZone).date, null)
         }
       }
+    }
+
+    private fun textOf(event: RawEvent): EventText {
+      val summary = IcsLimits.cut(unescape(event.first("SUMMARY")?.value.orEmpty(), " "), IcsLimits.TITLE_LENGTH)
+      val match = groupPattern.find(summary)
+      return EventText(
+        summary = collapse(summary),
+        title = collapse(match?.groups?.get("title")?.value ?: summary),
+        group = match?.groups?.get("group")?.value?.let(::collapse)?.takeIf { it.isNotEmpty() },
+        location = event.first("LOCATION")?.let { unescape(it.value, " ").trim() }?.takeIf { it.isNotEmpty() },
+        // Trimmed, so Outlook's empty "\n" is no description.
+        description = event.first("DESCRIPTION")?.let { unescape(it.value, "\n").trim() }?.takeIf { it.isNotEmpty() },
+      )
     }
 
     /** How many days an all-day event covers: from DTEND or DURATION, at least one. */
@@ -385,17 +420,39 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
       return out.toString()
     }
 
-    /** Joins folded lines, then gathers the calendar's own properties and each VEVENT's. */
-    private fun collect(text: String): RawFile {
+    /**
+     * Joins folded lines: a line that starts with a space or tab carries on the one before. Lines end in CRLF, LF or CR,
+     * and empty ones are dropped. Each line is put together once, however many folds it has.
+     */
+    private fun unfold(text: String): List<String> {
       val lines = mutableListOf<String>()
-      for (line in text.removePrefix("﻿").split("\r\n", "\n", "\r")) {
-        if ((line.startsWith(" ") || line.startsWith("\t")) && lines.isNotEmpty()) {
-          lines[lines.size - 1] = lines.last() + line.substring(1)
-        } else if (line.isNotEmpty()) {
-          lines += line
-        }
+      val joined = StringBuilder()
+      fun finish() {
+        if (joined.isEmpty()) return
+        if (lines.size >= IcsLimits.LINES) throw CalendarTooBigException()
+        lines += joined.toString()
+        joined.clear()
       }
 
+      var start = if (text.startsWith('\uFEFF')) 1 else 0
+      for (index in start..text.length) {
+        if (index < text.length && text[index] != '\r' && text[index] != '\n') continue
+        if (index > start) {
+          val folded = joined.isNotEmpty() && (text[start] == ' ' || text[start] == '\t')
+          if (!folded) finish()
+          val from = if (folded) start + 1 else start
+          if (joined.length + index - from > IcsLimits.LINE_LENGTH) throw CalendarTooBigException()
+          joined.append(text, from, index)
+        }
+        start = index + 1
+      }
+      finish()
+      return lines
+    }
+
+    /** Gathers the calendar's own properties and each VEVENT's. */
+    private fun collect(text: String): RawFile {
+      val lines = unfold(text)
       val calendarProps = mutableMapOf<String, Prop>()
       val events = mutableListOf<RawEvent>()
       val stack = ArrayDeque<String>()
@@ -406,6 +463,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
           "BEGIN" -> {
             val name = prop.value.trim().uppercase()
             stack.addLast(name)
+            if (stack.size > IcsLimits.DEPTH) throw CalendarTooBigException()
             if (name == "VEVENT" && stack.size >= 1) current = mutableListOf()
           }
           "END" -> {
@@ -414,6 +472,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
             if (name == "VEVENT" && "VEVENT" in stack) {
               current?.let { events += RawEvent(it) }
               current = null
+              if (events.size > IcsLimits.EVENTS) throw CalendarTooBigException()
             }
             val at = stack.lastIndexOf(name)
             if (at >= 0) while (stack.size > at) stack.removeLast()
@@ -430,7 +489,14 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
 
   private class RawFile(val calendarProps: Map<String, Prop>, val events: List<RawEvent>)
 
+  /** One event's own words, worked out once and shared by all its repeats. */
+  private class EventText(val summary: String, val title: String, val group: String?, val location: String?, val description: String?) {
+    val length: Long = summary.length.toLong() + title.length + (group?.length ?: 0) + (location?.length ?: 0) + (description?.length ?: 0)
+  }
+
   private class RawEvent(val props: List<Prop>) {
+    var text: EventText? = null
+
     fun first(name: String): Prop? = props.firstOrNull { it.name == name }
 
     fun all(name: String): List<Prop> = props.filter { it.name == name }

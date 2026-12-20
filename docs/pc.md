@@ -54,6 +54,7 @@ The side list has **Home**, **To do**, **Notes**, **Budget**, **History**, and *
 | Ctrl+N | Add the page's usual kind: a task on To do (a wait while **Waiting on** is open), an expense on Budget, a note on Notes |
 | Ctrl+K | Find anywhere (in a note, Ctrl+K is the link box) |
 | Ctrl+E | Show a note's Markdown, or the formatted note again |
+| Ctrl+Alt+Space | Open Ask from anywhere. If another app has those keys, Ask opens from the tray menu. |
 | Ctrl+Alt+M | Mark a moment while recording |
 | Ctrl+Alt+R | Bring the newest corner card forward. Esc on a card gives the gentlest answer (Not now, 10 more minutes, Still waiting) or closes it. |
 
@@ -95,7 +96,7 @@ Most of these need AI:
 
 ### Getting started on things
 
-- **"I can't start"** gives you one tiny action, with **Did it**, **Make it smaller**, **Pause** (which keeps your place), and **End**. A reminder's **Start** button does the same.
+- **"I can't start"** gives you one tiny action, with **Did it**, **Make it smaller**, **Try 2 minutes** (once it's begun), **Pause** (which keeps your place), and **End**. A reminder's **Start** button does the same.
 - **"What do I do now?"** picks the most pressing thing, and breaks it down first when it's big.
 - **Save my spot** (tray, To do, or typed) remembers where you stopped and what's next. Starting that task later tells you where you stopped, makes the saved next step your first action, and opens the saved link.
 
