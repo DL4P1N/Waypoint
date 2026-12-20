@@ -16,7 +16,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDateTime
 
@@ -169,6 +173,28 @@ class TodoStoreTest {
     // A dose comes back once after Not now, so it never keeps reminding.
     assertNull(store.update(dose.copy(repeatMinutes = 30))!!.repeatMinutes)
     assertFalse(store.update(dose.copy(recurrence = null))!!.dose)
+  }
+
+  @Test
+  fun aRenameSavedTwiceStillUndoesToTheOldName() = withStore { _, store ->
+    val item = assertNotNull(store.add("Made-up old name"))
+    val job = SupervisorJob()
+    try {
+      val model = TodoModel(store, CoroutineScope(Dispatchers.Default + job)) { now.date }
+      // Each is let finish, so the second save finds the new name already there.
+      suspend fun settled(act: () -> Unit) {
+        val before = job.children.toSet()
+        act()
+        (job.children.toSet() - before).joinAll()
+      }
+      settled { model.rename(item, "Made-up new name") }
+      assertEquals("Made-up new name", store.find(item.id)!!.title)
+      settled { model.rename(item, "Made-up new name ") }
+      settled { model.undo() }
+      assertEquals("Made-up old name", store.find(item.id)!!.title)
+    } finally {
+      job.cancel()
+    }
   }
 
   @Test

@@ -52,7 +52,8 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
  * the keyboard's room under the bar), so these don't pad again; a dialog scrolls when the keyboard leaves it short.
  *
  * The keyed forms take what the overlay is about (`value: T?`, such as the row a menu is for): null closes it, and
- * the last value stays on show while it fades out, so a closing dialog never draws empty.
+ * the last value stays on show while it fades out, so a closing dialog never draws empty. A closing overlay takes no
+ * taps, so a second tap on Save can't save twice.
  */
 
 /**
@@ -230,7 +231,7 @@ private fun <T : Any> BoxScope.OverlayLayer(
     }
   }
   Box(Modifier.matchParentSize()) {
-    AnimatedVisibility(open, Modifier.fillMaxSize(), enter = fadeIn(Motion.calm(Motion.MEDIUM)), exit = fadeOut(Motion.calm(Motion.MEDIUM))) {
+    AnimatedVisibility(open, Modifier.fillMaxSize().ignoringTaps(!open), enter = fadeIn(Motion.calm(Motion.MEDIUM)), exit = fadeOut(Motion.calm(Motion.MEDIUM))) {
       Box(
         Modifier.fillMaxSize()
           .background(WaypointTheme.colors.scrim)
@@ -238,7 +239,7 @@ private fun <T : Any> BoxScope.OverlayLayer(
           .semantics { contentDescription = closeLabel }
       )
     }
-    AnimatedVisibility(open, Modifier.align(alignment), enter = enter, exit = exit) { kept.value?.let { panel(it) } }
+    AnimatedVisibility(open, Modifier.align(alignment).ignoringTaps(!open), enter = enter, exit = exit) { kept.value?.let { panel(it) } }
   }
 }
 

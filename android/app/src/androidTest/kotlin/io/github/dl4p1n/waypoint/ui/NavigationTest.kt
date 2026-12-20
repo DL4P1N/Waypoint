@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -39,12 +40,14 @@ import io.github.dl4p1n.waypoint.MoreItem
 import io.github.dl4p1n.waypoint.Tab
 import io.github.dl4p1n.waypoint.ui.home.HomeTags
 import androidx.compose.ui.test.assertIsNotSelected
+import io.github.dl4p1n.waypoint.ui.common.LocalReducedMotion
 import io.github.dl4p1n.waypoint.ui.common.PageTags
 import io.github.dl4p1n.waypoint.ui.settings.AboutTags
 import io.github.dl4p1n.waypoint.ui.history.HistoryTags
 import io.github.dl4p1n.waypoint.ui.settings.SettingsTags
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -275,6 +278,103 @@ class NavigationTest {
 
     compose.onNodeWithTag(NavTags.tab(Tab.Budget)).assertIsSelected()
     compose.onNodeWithTag(PageTags.TITLE).assertTextEquals("Budget")
+  }
+
+  /** Where the pages stand: 0 on Home, 1 on To do, 1.5 half way from To do to Week. */
+  private fun pagerAt(): Float {
+    val pages = compose.onNodeWithTag(NavTags.PAGES).fetchSemanticsNode()
+    return pages.config[SemanticsProperties.HorizontalScrollAxisRange].value() / pages.size.width
+  }
+
+  /** The app and the pager agree: [tab] is lit, its page's name at the top, and the pager rests exactly on it. */
+  private fun assertOn(tab: Tab, title: String) {
+    compose.onNodeWithTag(NavTags.tab(tab)).assertIsSelected()
+    compose.onNodeWithTag(PageTags.TITLE).assertTextEquals(title)
+    assertEquals(tab.ordinal.toFloat(), pagerAt(), 0.001f)
+  }
+
+  /** A flick from Home toward To do, low on the page, that lifts well before half way. */
+  private fun shortFlick() =
+    compose.onNodeWithTag(NavTags.PAGES).performTouchInput { swipe(Offset(width * 0.7f, height * 0.85f), Offset(width * 0.4f, height * 0.85f), 80) }
+
+  @Test
+  fun a_short_flick_that_lifts_before_half_way_turns_the_page_and_the_bar_knows() {
+    show()
+    compose.mainClock.autoAdvance = false
+    shortFlick()
+    assertTrue("The finger lifted before half way", pagerAt() < 0.5f)
+    compose.mainClock.autoAdvance = true
+    awaitSelected(Tab.Todo)
+    compose.waitForIdle()
+    assertOn(Tab.Todo, "To do")
+
+    // The bar knows it left Home, so Home on the bar goes back.
+    tab(Tab.Home)
+    compose.onNodeWithTag(NavTags.tab(Tab.Home)).assertIsSelected()
+    assertEquals(0f, pagerAt(), 0.001f)
+  }
+
+  @Test
+  fun more_tapped_while_a_swipe_settles_stays_open_over_the_page_it_settles_on() {
+    show()
+    compose.mainClock.autoAdvance = false
+    shortFlick()
+    // Into the fling, and not yet there.
+    compose.mainClock.advanceTimeBy(48)
+    compose.onNodeWithTag(NavTags.tab(Tab.More)).performClick()
+    compose.mainClock.advanceTimeByFrame()
+    assertTrue("More was tapped mid-swipe, at ${pagerAt()}", pagerAt() > 0f && pagerAt() < 1f)
+    compose.mainClock.autoAdvance = true
+    compose.waitForIdle()
+
+    compose.onNodeWithTag(NavTags.MORE_SHEET).assertExists()
+    compose.onNodeWithTag(NavTags.tab(Tab.More)).assertIsSelected()
+    assertEquals(1f, pagerAt(), 0.001f)
+    tab(Tab.More)
+    compose.onNodeWithTag(NavTags.MORE_SHEET).assertDoesNotExist()
+    assertOn(Tab.Todo, "To do")
+  }
+
+  @Test
+  fun more_tapped_with_a_finger_on_the_pages_leaves_them_on_a_page() {
+    show()
+    val pages = compose.onNodeWithTag(NavTags.PAGES)
+    val more = compose.onNodeWithTag(NavTags.tab(Tab.More)).fetchSemanticsNode().boundsInRoot.center - pages.fetchSemanticsNode().boundsInRoot.topLeft
+    pages.performTouchInput {
+      down(0, Offset(width * 0.9f, height * 0.85f))
+      moveBy(0, Offset(-width * 0.35f, 0f))
+    }
+    compose.waitForIdle()
+    pages.performTouchInput {
+      down(1, more)
+      up(1)
+    }
+    compose.waitForIdle()
+    pages.performTouchInput {
+      moveBy(0, Offset(-width * 0.35f, 0f))
+      up(0)
+    }
+    compose.waitForIdle()
+
+    compose.onNodeWithTag(NavTags.MORE_SHEET).assertExists()
+    tab(Tab.More)
+    assertOn(Tab.Todo, "To do")
+  }
+
+  @Test
+  fun a_pick_while_the_pages_slide_to_another_ends_on_the_pick() {
+    // With the phone's animations off there's no slide to catch half way.
+    compose.setContent { CompositionLocalProvider(LocalReducedMotion provides false) { WaypointTheme { MainNavigation() } } }
+    tab(Tab.Todo)
+    compose.mainClock.autoAdvance = false
+    compose.onNodeWithTag(NavTags.tab(Tab.Budget)).performClick()
+    while (pagerAt() < 1.5f) compose.mainClock.advanceTimeByFrame()
+    // Week is going by: already the nearest page, but not rested on.
+    compose.onNodeWithTag(NavTags.tab(Tab.Week)).performClick()
+    compose.mainClock.autoAdvance = true
+    compose.waitForIdle()
+
+    assertOn(Tab.Week, "Week")
   }
 
   @Test
