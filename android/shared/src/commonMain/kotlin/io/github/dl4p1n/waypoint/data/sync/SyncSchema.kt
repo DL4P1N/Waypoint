@@ -25,6 +25,13 @@ class SyncSchema(json: JsonObject) {
   /** The merge order: parents first, as listed. */
   fun order(table: String): Int = tables.indexOfFirst { it.name == table }.let { if (it < 0) Int.MAX_VALUE else it }
 
+  /**
+   * Whether the record [table]/[uid] is one that syncs, as far as its table's only_keys says: a preference syncs only
+   * when its uid is pref:<key> for a listed key. Any other is one device's own, so it's never sent, and never taken from
+   * the PC or a backup (docs/design/sync-design.md 1.8).
+   */
+  fun syncs(table: String, uid: String): Boolean = byName[table]?.onlyUids?.contains(uid) ?: true
+
   companion object {
     fun parse(text: String): SyncSchema = SyncSchema(Json.parseToJsonElement(text).jsonObject)
   }
@@ -55,6 +62,9 @@ class SyncTable(json: JsonObject) {
    * bank profiles). Only their stamps are in sync_rows and sync_fields. See [PrivatePhoneDb].
    */
   val androidPrivate: Set<String> = (json["android_private"] as? JsonObject)?.keys.orEmpty()
+
+  /** The only uids that sync (only_keys, each as pref:<key>), or null when every record does. See [SyncSchema.syncs]. */
+  val onlyUids: Set<String>? = (json["only_keys"] as? JsonArray)?.map { "pref:" + it.jsonPrimitive.content }?.toSet()
 
   /** Records that land in another phone table, such as a Note in notes. */
   val androidRoutes: List<Route> = (json["android_routes"] as? JsonArray).orEmpty().map { Route(it.jsonObject) }

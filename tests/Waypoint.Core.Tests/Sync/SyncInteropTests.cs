@@ -49,6 +49,24 @@ public sealed class SyncInteropTests : IDisposable
     }
 
     [Fact]
+    public async Task RemoveClosesTheSessionThePhoneHasOpen()
+    {
+        await using var service = Open(new FakePresence { IdleSeconds = 10 });
+        var pin = Base64Url.Decode(service.Identity.Self!.Pins[0])!;
+        var verifier = Base64Url.Encode(SyncCrypto.Verifier(SyncListenerTests.PhoneKey));
+        service.State.Update(identity => identity with { Members = identity.Members.With(new SyncMember(Phone, "Made up phone", "phone", verifier, [], [], null, false)) });
+        var hello = TestPhone.Hello(Phone, SyncListenerTests.PhoneKey, PhoneEpoch, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "", 0, service.Identity.Members.Version);
+        await using var phone = await TestPhone.ConnectAsync(service.Port, pin);
+        Assert.Equal("welcome", (await phone.AskAsync(hello))!["type"]!.GetValue<string>());
+
+        service.Remove(Phone);
+
+        Assert.Null(await phone.ReceiveAsync());
+        await using var again = await TestPhone.ConnectAsync(service.Port, pin);
+        JsonSame.Equal(new JsonObject { ["type"] = "refused", ["reason"] = "removed" }, await again.AskAsync(hello));
+    }
+
+    [Fact]
     public async Task APhonePairsWithATypedCodeSyncsAsksAndLeavesAsThePhoneDoes()
     {
         var presence = new FakePresence { IdleSeconds = 10 };

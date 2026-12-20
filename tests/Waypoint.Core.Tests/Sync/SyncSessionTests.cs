@@ -116,6 +116,78 @@ public sealed class SyncSessionTests
         Assert.Empty(store.Merged);
     }
 
+    private static void Remove(SyncListenerState state) => state.Update(identity => identity with { Members = identity.Members.Without(Phone) });
+
+    private static readonly JsonObject RemovedAnswer = new() { ["type"] = "refused", ["reason"] = "removed" };
+
+    [Fact]
+    public void ARemovedPhonesOpenSessionCanDoNothingMore()
+    {
+        var pull = TestPhone.Pull("QEFCQ0RFRkdISUpLTE1OTw", 0, 500);
+        var check = new JsonObject { ["type"] = "check", ["reminders"] = new JsonArray() };
+        var push = TestPhone.Push([Item("1a000000-0000-4000-8000-000000000002")], 2, more: false);
+        foreach (var message in new[] { pull, check, push, new JsonObject { ["type"] = "leave" } })
+        {
+            var (state, store, _) = Listener(admin: Pc);
+            var session = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+            session.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000001")], 1, more: true));
+            Remove(state);
+
+            var step = session.Handle(message);
+            JsonSame.Equal(RemovedAnswer, step.Answer);
+            Assert.True(step.Close && session.Closed);
+            Assert.False(step.FailedLogin);
+            Assert.Empty(store.Merged);
+            Assert.Empty(store.Cursors);
+        }
+    }
+
+    [Fact]
+    public void APhoneRemovedWhileItsLastPageIsReadMergesNothing()
+    {
+        var (state, store, _) = Listener(admin: Pc);
+        var session = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        store.Staged = () => Remove(state);
+        JsonSame.Equal(RemovedAnswer, session.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000001")], 1, more: false)).Answer);
+        Assert.Empty(store.Merged);
+    }
+
+    [Fact]
+    public void ASessionEndsWhenItsDevicesKeyIsReplaced()
+    {
+        var (state, store, _) = Listener(admin: Pc);
+        var session = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        state.Update(identity => identity with
+        {
+            Members = identity.Members.With(identity.Members.Find(Phone)! with { Verifier = Base64Url.Encode(SyncCrypto.Verifier(ServerKey)) }),
+        });
+        var step = session.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000001")], 1, more: false));
+        JsonSame.Equal(new JsonObject { ["type"] = "refused", ["reason"] = "unknown" }, step.Answer);
+        Assert.Empty(store.Merged);
+    }
+
+    [Fact]
+    public void AHelloWithNoRoomIsClosedWithoutAnAnswerAndIsNoLogin()
+    {
+        var (state, _, _) = Listener(admin: Pc);
+        var asked = new List<string>();
+        var reports = new List<SyncSessionReport>();
+        state.SessionEnded += (_, report) => reports.Add(report);
+        bool Full(string device)
+        {
+            asked.Add(device);
+            return false;
+        }
+
+        // Only a device that proved itself is asked about.
+        new SyncSession(state, Full).Handle(TestPhone.Hello(Phone, ServerKey, "UFFSU1RVVldYWVpbXF1eXw", 1796745900000, "", 0, 5));
+        Assert.Empty(asked);
+        var step = new SyncSession(state, Full).Handle(TestPhone.Hello(Phone, SyncListenerTests.PhoneKey, "UFFSU1RVVldYWVpbXF1eXw", 1796745900000, "", 0, 5));
+        Assert.True(step.Close && step.Answer is null && !step.FailedLogin);
+        Assert.Equal([Phone], asked);
+        Assert.Null(reports.Last().Device);
+    }
+
     [Fact]
     public void LoginWaitsAfterTenFailuresInAMinute()
     {

@@ -18,8 +18,11 @@ public readonly record struct SessionStep(JsonObject? Answer, bool Close, bool F
 /// The listener's side of one session (docs/design/sync-design.md 2.3 to 2.6, 3), apart from the connection: login or pairing
 /// first, then members, push, pull, ring, check and leave in any order, until bye. Anything out of turn or badly
 /// formed closes the session without an answer. Answers are exactly those in sync/vectors/session/listener.json.
+/// The device's membership is checked again at each message and just before a merge, so removing it ends what it can do
+/// even in a session it already has open.
 /// </summary>
-public sealed class SyncSession(SyncListenerState state)
+/// <param name="admit">Asked once a hello has proved its device: whether there's room for it. Null means always.</param>
+public sealed class SyncSession(SyncListenerState state, Func<string, bool>? admit = null)
 {
     public const int PageRecords = 500;
     public const int PageBytes = 1024 * 1024;
@@ -39,6 +42,9 @@ public sealed class SyncSession(SyncListenerState state)
 
     private Stage _stage = Stage.Start;
     private string? _device;
+
+    /// <summary>The verifier the device logged in with. One that has changed since means another key is the member's now.</summary>
+    private string? _verifier;
     private string? _peerEpoch;
     private bool _holdsStaging;
     private int _merged;
@@ -65,7 +71,7 @@ public sealed class SyncSession(SyncListenerState state)
         SessionStep step;
         try
         {
-            step = (Text(message, "type"), _stage) switch
+            step = _stage == Stage.LoggedIn && NoLongerMember() is { } why ? Refused(why) : (Text(message, "type"), _stage) switch
             {
                 ("pair", Stage.Start) => Pair(message),
                 ("hello", Stage.Start or Stage.Paired) => Hello(message),
@@ -103,6 +109,8 @@ public sealed class SyncSession(SyncListenerState state)
             return;
         }
 
+        // A session cut off because its device was removed says so in its report.
+        _refused ??= _stage == Stage.LoggedIn ? NoLongerMember() : null;
         _stage = Stage.Closed;
         if (_holdsStaging && _device is not null)
         {
@@ -205,7 +213,14 @@ public sealed class SyncSession(SyncListenerState state)
             return Refused("clocks", new JsonObject { ["clock"] = now });
         }
 
+        // Every login slot is taken: closed without an answer, and the phone tries again later.
+        if (admit is not null && !admit(device!))
+        {
+            return SessionStep.Drop;
+        }
+
         _device = device;
+        _verifier = member.Verifier;
         _peerEpoch = epoch;
         _stage = Stage.LoggedIn;
         _clockApart = apart > ClockNoteMs ? (long)Math.Round(apart / 60_000.0) : null;
@@ -233,6 +248,13 @@ public sealed class SyncSession(SyncListenerState state)
         }
 
         return SessionStep.Reply(welcome);
+    }
+
+    /// <summary>Why the logged-in device may not go on, as its next hello would be told, or null while it's still the member that logged in.</summary>
+    private string? NoLongerMember()
+    {
+        var member = state.Identity.Members.Find(_device!);
+        return member is { Removed: true } ? "removed" : member is null || member.Verifier != _verifier ? "unknown" : null;
     }
 
     /// <summary>A new member list, taken only from the admin's own session, and only when it's newer.</summary>
@@ -293,6 +315,12 @@ public sealed class SyncSession(SyncListenerState state)
         if (more)
         {
             return SessionStep.Reply(Took(through, 0));
+        }
+
+        // Removed while this page was being read: nothing it sent is merged.
+        if (NoLongerMember() is { } why)
+        {
+            return Refused(why);
         }
 
         var result = state.Store.MergeStaged(device, new SyncCursor(_peerEpoch!, through), state.Time.GetUtcNow());
@@ -374,7 +402,7 @@ public sealed class SyncSession(SyncListenerState state)
     private void MergeRingRecords(IReadOnlyList<SyncRecord> records)
     {
         var device = _device!;
-        if (records.Count == 0 || _holdsStaging || !state.TryTakeStaging(device))
+        if (records.Count == 0 || _holdsStaging || NoLongerMember() is not null || !state.TryTakeStaging(device))
         {
             return;
         }

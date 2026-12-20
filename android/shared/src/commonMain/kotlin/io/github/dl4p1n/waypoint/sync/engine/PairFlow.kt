@@ -7,6 +7,7 @@ import io.github.dl4p1n.waypoint.sync.TypedCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Where pairing is, step by step (docs/design/sync-design.md 6.4). */
@@ -40,21 +41,32 @@ class PairFlow(private val pair: suspend (PairInvite) -> PairOutcome, private va
     if (_step.value is PairStep.Done || _step.value is PairStep.Problem) _step.value = PairStep.Start()
   }
 
-  /** What the scanner (or a tapped link) read. */
+  /** What the app's own scanner read. */
   fun scanned(text: String) {
-    _step.value =
-      when (val read = PairCode.parse(text.trim(), nowSeconds())) {
-        is PairRead.Ok -> PairStep.Confirm(read.invite.name, read.invite, null)
-        is PairRead.Problem ->
-          PairStep.Problem(
-            when (read.reason) {
-              "expired" -> SyncWords.EXPIRED
-              "update" -> SyncWords.UPDATE_PHONE
-              else -> SyncWords.NOT_A_CODE
-            }
-          )
-      }
+    _step.value = read(text)
   }
+
+  /**
+   * A waypoint://pair link another app opened (docs/design/sync-design.md 2.3). One that comes while a pairing is being asked
+   * about or is under way is ignored, so it can't change which PC the Pair button on screen is for.
+   */
+  fun linked(text: String) {
+    val next = read(text)
+    _step.update { now -> if (now is PairStep.Confirm || now is PairStep.Working) now else next }
+  }
+
+  private fun read(text: String): PairStep =
+    when (val read = PairCode.parse(text.trim(), nowSeconds())) {
+      is PairRead.Ok -> PairStep.Confirm(read.invite.name, read.invite, null)
+      is PairRead.Problem ->
+        PairStep.Problem(
+          when (read.reason) {
+            "expired" -> SyncWords.EXPIRED
+            "update" -> SyncWords.UPDATE_PHONE
+            else -> SyncWords.NOT_A_CODE
+          }
+        )
+    }
 
   /** The scanner isn't on this phone (no Google Play services), so the code is typed. */
   fun noScanner() {

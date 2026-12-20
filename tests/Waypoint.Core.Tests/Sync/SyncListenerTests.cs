@@ -302,6 +302,75 @@ public sealed class SyncListenerTests
     }
 
     [Fact]
+    public async Task ConnectionsThatSayNothingDontKeepAPhoneOut()
+    {
+        await using var rig = new Rig(new SyncListenerOptions { FirstMessage = TimeSpan.FromMinutes(2) });
+        var idle = new List<System.Net.Sockets.TcpClient>();
+        try
+        {
+            // This phone is slow: half its hello is in before twenty idle connections come, and the rest after.
+            await using var slow = await rig.ConnectAsync();
+            var hello = SyncFrames.Encode(rig.Hello());
+            await slow.SendRawAsync(hello[..10]);
+            for (var i = 0; i < 20; i++)
+            {
+                var client = new System.Net.Sockets.TcpClient(new IPEndPoint(IPAddress.Parse("127.0.0.66"), 0));
+                idle.Add(client);
+                await client.ConnectAsync(IPAddress.Loopback, rig.Port);
+            }
+
+            await Eventually(() => rig.Listener.WaitingConnections == 5 && rig.Reports.Count == 16);
+            await StillServes(rig);
+            await slow.SendRawAsync(hello[10..]);
+            Assert.Equal("welcome", (await slow.ReceiveAsync())!["type"]!.GetValue<string>());
+        }
+        finally
+        {
+            idle.ForEach(client => client.Dispose());
+        }
+    }
+
+    [Fact]
+    public async Task BeforeLoginOnlyAShortMessageIsTaken()
+    {
+        await using var rig = new Rig();
+        await using (var phone = await rig.ConnectAsync())
+        {
+            await phone.SendRawAsync([0x00, 0x01, 0x00, 0x01]);
+            Assert.Null(await phone.ReceiveAsync());
+        }
+
+        // A real pair and hello, even with a name longer than any phone's, are far inside it.
+        var pair = rig.PairNew("0a0b0c0d0e0f40112233445566778899");
+        pair["name"] = new string('\u00e9', 1000);
+        Assert.InRange(SyncFrames.Encode(pair).Length, 1, SyncFrames.MaxLoginBytes / 8);
+        Assert.InRange(SyncFrames.Encode(rig.Hello()).Length, 1, SyncFrames.MaxLoginBytes / 8);
+
+        // Once logged in, a page can be much longer.
+        await using var known = await rig.ConnectAsync();
+        Assert.NotNull(await known.AskAsync(rig.Hello()));
+        var push = TestPhone.Push([], 1, more: false);
+        push["padding"] = new string('x', SyncFrames.MaxLoginBytes * 2);
+        Assert.Equal("took", (await known.AskAsync(push))!["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task RemovingADeviceClosesTheSessionItHasOpen()
+    {
+        await using var rig = new Rig();
+        await using var phone = await rig.ConnectAsync();
+        Assert.NotNull(await phone.AskAsync(rig.Hello()));
+        rig.State.Update(identity => identity with { Members = identity.Members.Without(Phone) });
+        rig.Listener.EndSessionsOf(Phone);
+
+        Assert.Null(await phone.ReceiveAsync());
+        await rig.SettledAsync(1);
+        Assert.Equal("removed", rig.Reports.Single().Refused);
+        await using var again = await rig.ConnectAsync();
+        JsonSame.Equal(new JsonObject { ["type"] = "refused", ["reason"] = "removed" }, await again.AskAsync(rig.Hello()));
+    }
+
+    [Fact]
     public async Task TenFailedLoginsInAMinuteMakeThatAddressWait()
     {
         await using var rig = new Rig();

@@ -320,6 +320,14 @@ again later merges cleanly.
   JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`, where negative cents is money back from
   savings; only the PC writes it, and the phone's transfer check, savings and cushion read it), and `theme` and
   `theme_background` (the accent and background picked in Settings, Look on any device). Each key is a whole value, newest wins.
+- **Only those keys, both ways.** They are `only_keys` in `sync/schema.json`, which both apps read. A `preferences`
+  record whose uid isn't exactly `pref:<key>` for one of them is refused: by the merge on either side, when either
+  reads its feed to send, when a phone stages what came in, and when a phone restores a backup. That covers a delete
+  and a record already in `sync_held`. So a stolen phone or a crafted backup can't change the PC's own settings, such
+  as where its AI requests go. The record is dropped before its stamps are read: the rest of the merge lands, the
+  clock doesn't move, nothing is sent back, and the cursor moves past it, so it isn't sent again either. A device on
+  an older version that still sends one syncs as before, without that record. The cases are in
+  `vectors/merge/refused-preferences.json`.
 - **Device preferences** (never sync): the reminder card sound, the notes folder roots, every `discord_*`
   key, `pc_last_mode`, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the Discord token, the alert email
@@ -467,8 +475,16 @@ syncs too, one way:
   8 MiB. The client sends, the listener answers, in turn.
 - **Port.** TCP 5281 on the PC. If 5281 is taken, it uses any free port and says which in mDNS, the QR and the
   member list.
-- **Limits.** 4 sessions at once, 10 seconds to finish the TLS handshake and `hello`, 30 seconds idle, 10 minutes per
-  session. After 10 failed logins in a minute from one address, that address waits a minute.
+- **Limits.** 4 logged-in sessions at once, 10 seconds to finish the TLS handshake and send the first message, 30
+  seconds idle, 10 minutes per session. After 10 failed logins in a minute from one address, that address waits a
+  minute.
+- **Before login.** A connection whose first message isn't in yet waits in a pool of its own, 16 at most and 4 per
+  address, and takes none of the 4 sessions, so connections that say nothing can't keep a phone out. The pool never
+  turns a new connection away: an address past its 4 loses its own oldest one, and a full pool closes the oldest one
+  of the address that has the most. A slow phone still has its 10 seconds, and with one connection of its own it's
+  the last to lose its place. Before login a message may be at most 64 KiB (a real `pair` or `hello` is under 1 KiB).
+  A `hello` that proves its key while 4 sessions are running is closed without an answer, and the phone tries again
+  later.
 - **Why not HTTP anyway.** HTTP's tooling (curl) is little help here, since every request needs a pinned
   certificate and a device key. The only thing kept from HTTP would be its parser, which is the riskiest code to write
   by hand. A length-prefixed message is a few lines on each side.
@@ -530,8 +546,11 @@ number. Listeners take changes to it only from the admin's own session. A phone 
 pinned. A phone never sends changes to it, so a stolen phone can't add a device.
 
 **Un-pair.** On the phone, "Stop syncing" tells the PC if it can be reached (`leave`), then forgets its key and the
-member list. Its data stays. On the PC, "Remove" marks the device removed and drops its verifier. The change reaches
-the phone the next time it connects, and a removed phone that connects again is told so and forgets its key.
+member list. Its data stays. On the PC, "Remove" marks the device removed, drops its verifier and closes any session
+the phone has open. The listener also checks at every message after login, and again just before a merge, that the
+device is still a member with the verifier it logged in with, and answers `refused` (`removed` or `unknown`) if not.
+The change reaches the phone the next time it connects, and a removed phone that connects again is told so and
+forgets its key.
 
 **Pair again.** Same as the first time. The phone gets a new device id. Rows it already shares with the PC have the
 same uids, so nothing doubles.
@@ -541,7 +560,9 @@ pairs again. This is for "someone else may have been in".
 
 **A tapped link.** If the phone's own camera app offers to open the `waypoint://pair` link, the app opens its pairing
 screen too. It only takes such a link within 10 minutes of the user opening "Pair with your PC" in the app, so another
-app can't start a pairing.
+app can't start a pairing. While "Pair with ...?" is on screen or a pairing is under way, a link is ignored, so it
+can't change which PC the Pair button is for. The app's own scanner isn't held to that, since the user just pointed it
+at the code.
 
 ### 2.4 Encryption and authentication
 
@@ -880,7 +901,8 @@ sender.
   then, "Paired with ..." on the PC shows who paired, and Remove takes it away;
 - reach the bank, since no Teller credential is in sync.
 
-**A lost phone.** Remove it in PC Settings, Sync. Its key stops working on the PC at once. What's already on the phone stays there, protected by the phone's lock and Android's file
+**A lost phone.** Remove it in PC Settings, Sync. Its key stops working on the PC at once, and a session it has open is
+closed. Until then it can change what syncs, but none of the PC's own settings (1.8). What's already on the phone stays there, protected by the phone's lock and Android's file
 encryption. The app doesn't add database encryption of its own, and can't wipe a phone it can't reach. If the phone
 connects again, it's told it was removed and forgets its key.
 
@@ -1088,7 +1110,8 @@ pairing codes, login, the session state machine with `ring` and `check` calling 
 - an in-process client: a wrong pin fails before anything is sent, a wrong key gets `refused`, a used or expired code
   fails, and 5 wrong proofs burn the code;
 - an oversized length, bad JSON, a slow sender and an idle connection each close the session cleanly;
-- 4 sessions at once and a fifth turned away.
+- 4 sessions at once and a fifth turned away;
+- connections that say nothing don't keep a slow phone out, and Remove closes a phone's open session.
 
 *As built* (2026-12-09), for T3 and T8:
 

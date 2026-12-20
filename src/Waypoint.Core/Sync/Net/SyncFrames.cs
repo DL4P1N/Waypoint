@@ -36,6 +36,9 @@ public static class SyncFrames
 {
     public const int MaxBytes = 8 * 1024 * 1024;
 
+    /// <summary>The longest message taken before login. A real pair or hello is well under 1 KiB.</summary>
+    public const int MaxLoginBytes = 64 * 1024;
+
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     /// <summary>The exact bytes of one message.</summary>
@@ -62,7 +65,8 @@ public static class SyncFrames
     }
 
     /// <summary>Reads the next message. Throws only when <paramref name="cancel"/> fires or the stream breaks.</summary>
-    public static async Task<Frame> ReadAsync(Stream stream, CancellationToken cancel)
+    /// <param name="maxBytes">The longest message to take: less than <see cref="MaxBytes"/> before login.</param>
+    public static async Task<Frame> ReadAsync(Stream stream, CancellationToken cancel, int maxBytes = MaxBytes)
     {
         var head = new byte[4];
         var got = await FillAsync(stream, head, cancel).ConfigureAwait(false);
@@ -77,7 +81,7 @@ public static class SyncFrames
         }
 
         var length = BinaryPrimitives.ReadUInt32BigEndian(head);
-        if (length > MaxBytes)
+        if (length > maxBytes)
         {
             return Frame.Ended(FrameEnd.TooLong);
         }

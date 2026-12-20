@@ -80,7 +80,7 @@ fun SyncPairScreen() {
   LaunchedEffect(link) {
     link?.let {
       app.pairLink.value = null
-      flow.scanned(it)
+      flow.linked(it)
     }
   }
   val nearby = rememberNearbyAccess()

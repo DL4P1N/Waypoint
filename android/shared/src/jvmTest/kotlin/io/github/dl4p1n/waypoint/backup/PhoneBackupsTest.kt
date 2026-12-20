@@ -211,6 +211,34 @@ class PhoneBackupsTest {
   }
 
   @Test
+  fun a_crafted_backup_cant_bring_in_a_setting_that_doesnt_sync() = runBlocking<Unit> {
+    for (paired in listOf(true, false)) {
+      val db = database("phone-$paired")
+      db.seed()
+      if (paired) SyncDbTesting.turnOn(db, "77d0e1aa", wall = clock.toEpochMilliseconds())
+      val backups = backups(db, syncOn = true)
+      val file = backups.backUp()
+      val stamp = "1796745960000-0000-3f2a9c1b"
+      fun held(uid: String) = """{"t":"preferences","u":"$uid","born":"$stamp","gone":null,"g":{"value":{"s":"$stamp","v":{"value":"planted"}}}}"""
+      driver.open(file).let { c ->
+        c.execSQL("INSERT INTO preferences (value, uid, changed_at) VALUES ('planted', 'pref:ai.base_url', '')")
+        c.execSQL("INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES ('preferences', 'pref:discord_owner_id', '$stamp', '$stamp', '$stamp', 5, NULL)")
+        c.execSQL("INSERT INTO sync_held (table_name, uid, record, waiting_for) VALUES ('preferences', 'pref:ai.mcp.enabled', '${held("pref:ai.mcp.enabled")}', NULL)")
+        c.execSQL("INSERT INTO sync_held (table_name, uid, record, waiting_for) VALUES ('items', 'made-up', '${held("pref:notes_files_root")}', NULL)")
+        c.close()
+      }
+      clock += 60.seconds
+      val choice = backups.prepare(file)
+      assertIs<BackupChoice.Ready>(choice)
+      assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+      assertEquals(listOf("pref:hourly_rate"), db.write { it.rows("SELECT uid FROM preferences").map { r -> r["uid"] as String } })
+      assertEquals("0", db.one("SELECT count(*) FROM sync_held"))
+      val logged = db.write { it.rows("SELECT uid FROM sync_rows WHERE table_name = 'preferences'").map { r -> r["uid"] as String } }
+      assertEquals(if (paired) listOf("pref:hourly_rate") else emptyList(), logged)
+    }
+  }
+
+  @Test
   fun a_file_shaped_as_android_writes_one_restores_here() = runBlocking<Unit> {
     // Android's DatabaseCopy: the same tables, Room's record, user_version, backup_info with made_by android, and no
     // triggers. The other phone's database is the same shared WaypointDatabase.

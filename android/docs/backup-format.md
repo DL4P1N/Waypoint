@@ -65,7 +65,8 @@ New tables added to the app later go into the file by themselves, since every ta
   database.
 - The PC's bank profiles (sync's private rows) and Android's calendar links, also kept outside it.
 - The preferences that never leave a device (`sync/schema.json` `never_keys`: `teller_setup`, `pay_proposal`,
-  `bank_profiles_copied`). A copy leaves those rows out, and a restore drops any a file has.
+  `bank_profiles_copied`). A copy leaves those rows out, and a restore drops any a file has, with every other
+  preference that isn't in `only_keys` and what sync's own tables in the file say about it.
 
 ## Names
 

@@ -260,7 +260,7 @@ public sealed class SyncMerger
 
     private SyncSchema Schema => _profile.Schema;
 
-    /// <summary>Hears of each record that doesn't fit sync/schema.json and is skipped, by table and uid only.</summary>
+    /// <summary>Hears of each record that is refused or doesn't fit sync/schema.json and is skipped, by table and uid only.</summary>
     public Action<string>? Log { get; init; }
 
     public static string KeyOf(string table, string uid) => $"{table}/{uid}";
@@ -268,6 +268,10 @@ public sealed class SyncMerger
     /// <summary>Merges <paramref name="incoming"/> from the peer, all in one go, as of <paramref name="nowMs"/>.</summary>
     public MergeOutcome Merge(IReadOnlyList<SyncRecord> incoming, HlcClock clock, long nowMs)
     {
+        // A preference that doesn't sync is refused before anything reads it, deletes too. Its stamps don't count either,
+        // so it can't have the rest turned down for its clock or pull this device's clock ahead.
+        incoming = incoming.Where(Syncs).ToList();
+
         // A record stamped more than a day ahead would pull every clock forward for good, so nothing is taken.
         var stamps = incoming.SelectMany(AllStamps).ToList();
         if (stamps.Any(stamp => HlcStamp.Parse(stamp) is null || HlcClock.TooFarAhead(stamp, nowMs)))
@@ -281,7 +285,14 @@ public sealed class SyncMerger
         // Records waiting for a parent or a value are tried again with the rest, after the records of their table that
         // came in. One that came in again is taken with the copy it waited as, group by group, so the newer stamp still
         // wins whichever copy holds it.
-        var waiting = _source.Held().Where(held => held.WaitingFor is not null).ToList();
+        // One kept from before that doesn't sync is dropped.
+        var kept = _source.Held();
+        foreach (var held in kept.Where(held => !Syncs(held)))
+        {
+            _heldRemoved.Add(held.Key);
+        }
+
+        var waiting = kept.Where(held => held.WaitingFor is not null && Syncs(held)).ToList();
         var waitingByKey = waiting.ToDictionary(held => held.Key, StringComparer.Ordinal);
         taken = taken.Select(record => waitingByKey.TryGetValue(record.Key, out var held)
             ? Combine(MergeRecord.From(held.Record), record, collect: false)
@@ -330,6 +341,20 @@ public sealed class SyncMerger
             yield return group.Stamp;
         }
     }
+
+    /// <summary>Whether the record is one that syncs. The log hears of one that isn't, without its key or value.</summary>
+    private bool Syncs(SyncRecord record)
+    {
+        if (Schema.Syncs(record.Table, record.Uid))
+        {
+            return true;
+        }
+
+        Log?.Invoke($"Sync refused a record from another device ({SyncValues.ForLog(record.Table, record.Uid)}), since it's a setting that stays on each device.");
+        return false;
+    }
+
+    private bool Syncs(HeldRecord held) => Schema.Syncs(held.Table, held.Uid) && Schema.Syncs(held.Record.Table, held.Record.Uid);
 
     /// <summary>A record whose values don't fit sync/schema.json isn't taken in, and the log hears of it without its values.</summary>
     private bool Fits(SyncRecord record)

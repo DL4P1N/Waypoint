@@ -5,7 +5,11 @@ import io.github.dl4p1n.waypoint.sync.SyncVectorCase
 import io.github.dl4p1n.waypoint.testing.TestSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The sync vectors for the shared engine (docs/design/sync-design.md 7): every case in sync/vectors/wire (the codec, rows to
@@ -29,7 +33,16 @@ class EngineSyncVectorTest {
   @Test
   fun the_keys_that_never_leave_their_device_are_the_schemas() {
     assertEquals(mapOf("preferences" to NeverSent.PREFERENCE_KEYS), NeverSent.inSchema(SyncFiles.schema))
-    assertTrue(NeverSent.holdsBack("preferences", "pref:teller_setup"))
-    assertTrue(!NeverSent.holdsBack("preferences", "pref:monthly_budget_cents"))
+  }
+
+  @Test
+  fun only_the_schemas_listed_preferences_sync() {
+    val preferences = SyncFiles.schema.getValue("tables").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "preferences" }
+    val only = preferences.getValue("only_keys").jsonArray.map { "pref:" + it.jsonPrimitive.content }
+    val schema = VectorSchema.schema
+    assertEquals(only.toSet(), schema.table("preferences")!!.onlyUids)
+    assertTrue(only.all { schema.syncs("preferences", it) })
+    for (uid in NeverSent.PREFERENCE_KEYS.map { "pref:$it" } + listOf("pref:ai.base_url", "theme", "pref:Theme", "")) assertFalse(schema.syncs("preferences", uid), uid)
+    assertTrue(schema.syncs("items", "1a000000-0000-4000-8000-000000000001"))
   }
 }
