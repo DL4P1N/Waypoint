@@ -6,6 +6,9 @@ import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.databaseTestPlace
 import io.github.dl4p1n.waypoint.data.extras.DoseTakenEntity
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
+import io.github.dl4p1n.waypoint.notify.DoseCard
+import io.github.dl4p1n.waypoint.notify.DoseNotifications
+import io.github.dl4p1n.waypoint.notify.PhoneActions
 import io.github.dl4p1n.waypoint.todo.TodoStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +36,7 @@ class DoseStoreTest {
     val id = todo.add(night).id
     // Last night's 10 PM went by untaken, and midnight moved it on to tonight's.
     at(17, 0, 2)
-    assertTrue(doses.moveOnPast())
+    assertTrue(doses.catchUp().moved.isNotEmpty())
     assertEquals("2026-12-17", todo.find(id)!!.dueDate)
 
     at(17, 0, 40)
@@ -48,7 +51,7 @@ class DoseStoreTest {
   fun a_second_took_it_just_after_midnight_changes_nothing() = withDoses { db, todo, doses ->
     val id = todo.add(night).id
     at(17, 0, 2)
-    doses.moveOnPast()
+    doses.catchUp()
     at(17, 0, 40)
     doses.take(id)
 
@@ -94,7 +97,7 @@ class DoseStoreTest {
   fun a_card_still_answers_for_its_own_day_in_the_late_window() = withDoses { _, todo, doses ->
     val id = todo.add(night).id
     at(17, 0, 2)
-    doses.moveOnPast()
+    doses.catchUp()
     at(17, 0, 40)
     doses.take(id)
     // Today's own card names its day, so it's for that one.
@@ -106,7 +109,7 @@ class DoseStoreTest {
   fun took_it_in_the_afternoon_is_todays_and_only_once() = withDoses { db, todo, doses ->
     val id = todo.add(night).id
     at(17, 0, 2)
-    doses.moveOnPast()
+    doses.catchUp()
     at(17, 15, 0)
     assertEquals("Made up vitamin: marked taken at 3:00 PM.", doses.take(id)!!.text)
     assertEquals("2026-12-18", todo.find(id)!!.dueDate)
@@ -189,6 +192,118 @@ class DoseStoreTest {
     assertNull(doses.reply("did I take out the trash?"))
     assertEquals("Made up vitamin is a plain reminder again.", doses.setDose(id, false))
     assertFalse(todo.find(id)!!.dose)
+  }
+
+  /** A made-up 8 AM pill, every day, due on the 16th. */
+  private val morning = night.copy(title = "Made up morning pill", dueTime = "08:00")
+
+  @Test
+  fun a_phone_off_across_two_midnights_keeps_each_night_and_a_late_took_it_leaves_tonights() = withDoses { db, todo, doses ->
+    val id = todo.add(night).id
+    // Off from the 16th until 12:30 AM on the 18th: nothing woke it at either midnight.
+    at(18, 0, 30)
+    doses.catchUp()
+    assertEquals("2026-12-18", todo.find(id)!!.dueDate)
+    assertEquals(listOf("2026-12-16" to HistoryAction.PAST, "2026-12-17" to HistoryAction.PAST), db.history().forItem(id).map { it.dueDate to it.action })
+
+    at(18, 0, 40)
+    assertTrue(doses.take(id)!!.recorded)
+    assertEquals(listOf(LocalDate(2026, 12, 17)), doses.taken(id).map { it.dueOn })
+    assertEquals("2026-12-18", todo.find(id)!!.dueDate)
+    assertEquals(listOf("2026-12-18T22:00:00"), db.reminders().forItem(id).map { it.remindAt })
+  }
+
+  @Test
+  fun a_day_the_pc_marked_taken_moves_on_when_the_sync_brings_it() = withDoses { db, todo, doses ->
+    val id = todo.add(morning).id
+    // Off overnight; started at 9 on the 17th before it had synced, so it puts the pill on the 17th.
+    at(17, 9, 0)
+    doses.catchUp()
+    assertEquals("2026-12-17", todo.find(id)!!.dueDate)
+
+    // The sync brings the PC's Took it from 8:05 for the 17th.
+    db.doses().insert(DoseTakenEntity(itemId = id, dueOn = "2026-12-17", takenAt = "2026-12-17T08:05:00"))
+    // Its card can go: that day is answered.
+    assertEquals(setOf(id), doses.catchUp().alreadyTaken)
+    assertEquals("2026-12-18", todo.find(id)!!.dueDate)
+    assertEquals(listOf("2026-12-18T08:00:00"), db.reminders().forItem(id).map { it.remindAt })
+    assertEquals(listOf("2026-12-16" to HistoryAction.PAST), db.history().forItem(id).map { it.dueDate to it.action })
+  }
+
+  @Test
+  fun a_day_already_known_taken_is_not_logged_as_past() = withDoses { db, todo, doses ->
+    val id = todo.add(morning).id
+    db.doses().insert(DoseTakenEntity(itemId = id, dueOn = "2026-12-16", takenAt = "2026-12-16T08:05:00"))
+    at(18, 9, 0)
+    doses.catchUp()
+    assertEquals("2026-12-18", todo.find(id)!!.dueDate)
+    assertEquals(listOf("2026-12-17" to HistoryAction.PAST), db.history().forItem(id).map { it.dueDate to it.action })
+  }
+
+  /** The made-up 11:50 PM pill on the 16th, with Not now at 11:53, and midnight moving it on to the 17th. */
+  private suspend fun notNowAcrossMidnight(db: WaypointDatabase, todo: TodoStore, doses: DoseStore): Long {
+    val id = todo.add(night.copy(dueTime = "23:50")).id
+    at(16, 23, 53)
+    assertEquals("Back once in 10 minutes: Made up vitamin", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false))
+    at(17, 0, 0)
+    doses.catchUp()
+    assertEquals("2026-12-17", todo.find(id)!!.dueDate)
+    return id
+  }
+
+  @Test
+  fun not_now_just_before_midnight_still_comes_back_for_that_night() = withDoses { db, todo, doses ->
+    val id = notNowAcrossMidnight(db, todo, doses)
+    val rows = db.reminders().forItem(id)
+    assertEquals(listOf("2026-12-17T00:03:00" to true, "2026-12-17T23:50:00" to false), rows.map { it.remindAt to it.followUp })
+
+    // A sync rewrites the reminders without the day they were for; the card is still for the 16th, with no Not now.
+    db.reminders().forItem(id).filter { it.followUp }.forEach { db.reminders().delete(it.id); db.reminders().insert(it.copy(id = 0, dueOn = null)) }
+    at(17, 0, 1)
+    val card = DoseNotifications.plan(doses.open(), db.reminders().open(), now).first()
+    assertEquals(DoseNotifications.id(DoseCard(id, LocalDate(2026, 12, 16), LocalDateTime(2026, 12, 17, 0, 3))), card.id)
+    assertEquals(PhoneActions.DOSE_ONCE, card.category)
+
+    // Took it on it counts for the 16th, and tonight's dose and its reminder stay.
+    at(17, 0, 4)
+    assertEquals("Made up vitamin: marked taken at 12:04 AM.", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.Took, followUp = true))
+    assertEquals(listOf(LocalDate(2026, 12, 16)), doses.taken(id).map { it.dueOn })
+    assertEquals("2026-12-17", todo.find(id)!!.dueDate)
+    assertEquals(listOf("2026-12-17T23:50:00"), db.reminders().forItem(id).map { it.remindAt })
+    assertEquals(listOf("2026-12-16" to HistoryAction.DONE), db.history().forItem(id).map { it.dueDate to it.action })
+  }
+
+  @Test
+  fun skip_on_the_late_card_ends_that_night_only() = withDoses { db, todo, doses ->
+    val id = notNowAcrossMidnight(db, todo, doses)
+    at(17, 0, 4)
+    assertEquals("Made up vitamin has already moved on to its next time.", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.Skip, followUp = true))
+    assertEquals("2026-12-17", todo.find(id)!!.dueDate)
+    assertEquals(listOf("2026-12-17T23:50:00"), db.reminders().forItem(id).map { it.remindAt })
+    assertTrue(doses.taken(id).isEmpty())
+  }
+
+  @Test
+  fun took_it_from_the_list_before_the_late_card_calls_it_off() = withDoses { db, todo, doses ->
+    val id = notNowAcrossMidnight(db, todo, doses)
+    at(17, 0, 1)
+    assertTrue(doses.take(id)!!.recorded)
+    assertEquals(listOf(LocalDate(2026, 12, 16)), doses.taken(id).map { it.dueOn })
+    assertEquals(listOf("2026-12-17T23:50:00"), db.reminders().forItem(id).map { it.remindAt })
+  }
+
+  @Test
+  fun the_late_card_is_kept_only_while_it_is_still_ahead() = withDoses { db, todo, doses ->
+    val id = notNowAcrossMidnight(db, todo, doses)
+    // Nobody answered it, and the next midnight lets it go with the 17th: nothing carries on to the 18th.
+    at(18, 0, 0)
+    doses.catchUp()
+    assertEquals(listOf("2026-12-18T23:50:00"), db.reminders().forItem(id).map { it.remindAt })
+    // Skip, the other way a day ends, keeps nothing either.
+    at(18, 23, 53)
+    doses.answer(id, LocalDate(2026, 12, 18), DoseAnswer.NotNow, followUp = false)
+    doses.answer(id, LocalDate(2026, 12, 18), DoseAnswer.Skip, followUp = false)
+    assertEquals(listOf("2026-12-19T23:50:00"), db.reminders().forItem(id).map { it.remindAt })
   }
 
   private fun withDoses(block: suspend (WaypointDatabase, TodoStore, DoseStore) -> Unit) {

@@ -109,9 +109,9 @@ internal constructor(
         val words = CaptureWords.added(draft.kind, added.title, added.dueOn, added.dueAt, Recurrence.parse(added.recurrence))
         todo.say(words) { store.delete(added.id) }
       } else {
-        val before = store.snapshot(original.id)
-        val saved = store.update(ItemForm.toItem(draft, original, today())) ?: return@change
-        todo.say(TodoWords.saved(saved.title)) { before?.let { store.restore(it) } }
+        // Only what was changed here goes on the item as it is now, and Undo goes back to just before this save.
+        val saved = store.saveEdit(original.id, draft, original) ?: return@change
+        todo.say(TodoWords.saved(saved.item.title)) { store.restore(saved.before) }
       }
     }
   }

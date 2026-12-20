@@ -11,6 +11,7 @@ import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.inMemory
+import io.github.dl4p1n.waypoint.doses.DoseAnswer
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -49,7 +50,7 @@ class DoseRepositoryTest {
 
     // Last night's 10 PM went by untaken, and midnight moved it on to tonight's.
     now = today.atTime(0, 2)
-    assertTrue(doses.moveOnPast())
+    assertTrue(doses.catchUp())
     assertEquals(today, todo.find(item.id)!!.dueDate)
 
     now = today.atTime(0, 40)
@@ -67,7 +68,7 @@ class DoseRepositoryTest {
     val item = todo.add(Item(0, ItemKind.Reminder, "Made up vitamin", today.minusDays(1), LocalTime.of(22, 0), recurrence = Recurrence(RecurrenceUnit.Day)))
     doses.setDose(item.id, true)
     now = today.atTime(0, 2)
-    doses.moveOnPast()
+    doses.catchUp()
 
     now = today.atTime(0, 40)
     assertTrue(doses.take(item.id)!!.recorded)
@@ -85,12 +86,37 @@ class DoseRepositoryTest {
     val item = todo.add(Item(0, ItemKind.Reminder, "Made up vitamin", today.minusDays(1), LocalTime.of(22, 0), recurrence = Recurrence(RecurrenceUnit.Day)))
     doses.setDose(item.id, true)
     now = today.atTime(0, 2)
-    doses.moveOnPast()
+    doses.catchUp()
 
     now = today.atTime(15, 0)
     doses.take(item.id)
 
     assertEquals(listOf(today.toKotlinLocalDate()), doses.taken(item.id).map { it.dueOn })
     assertEquals(today.plusDays(1), todo.find(item.id)!!.dueDate)
+  }
+  @Test
+  fun not_now_just_before_midnight_comes_back_for_that_night_and_took_it_leaves_tonights() = runTest {
+    val yesterday = today.minusDays(1)
+    val item = todo.add(Item(0, ItemKind.Reminder, "Made up vitamin", yesterday, LocalTime.of(23, 50), recurrence = Recurrence(RecurrenceUnit.Day)))
+    doses.setDose(item.id, true)
+    now = yesterday.atTime(23, 50)
+    todo.fireDue()
+    now = yesterday.atTime(23, 53)
+    doses.answer(item.id, yesterday, DoseAnswer.NotNow, followUp = false)
+
+    // The midnight alarm moves the dose on to tonight, and the Not now still comes back, for last night.
+    now = today.atTime(0, 0)
+    assertTrue(doses.catchUp())
+    assertEquals(today, todo.find(item.id)!!.dueDate)
+    now = today.atTime(0, 3)
+    val back = todo.fireDue().single()
+    assertTrue(back.reminder.followUp)
+    assertEquals(yesterday, back.dueOn)
+
+    now = today.atTime(0, 4)
+    doses.answer(item.id, back.dueOn!!, DoseAnswer.Took, followUp = true)
+    assertEquals(listOf(yesterday.toKotlinLocalDate()), doses.taken(item.id).map { it.dueOn })
+    assertEquals(today, todo.find(item.id)!!.dueDate)
+    assertEquals(listOf(today.atTime(23, 50)), todo.remindersFor(item.id).map { it.at })
   }
 }

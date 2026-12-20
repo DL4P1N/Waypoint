@@ -155,6 +155,8 @@ class WaypointApp : Application() {
     RoomSyncStore(database, syncSchema, syncIdentity, log = { android.util.Log.w("WaypointSync", it) }, privateRows = syncPrivate) { summary ->
       // Corrections and calendar options from the PC apply straight away, and their calendars are read again.
       runCatching { schedule.afterSync(summary.written) }
+      // A dose day the PC marked taken, which this phone had moved the dose onto, isn't asked about again.
+      runCatching { doses.catchUp() }
       alarms.rearm()
       notifier.cancel(summary.itemsClosed)
     }
@@ -426,7 +428,7 @@ class WaypointApp : Application() {
   suspend fun catchUp() {
     // A dose whose day ended unanswered moves on first, so today's reminder is there to go out. Nothing here may
     // stop the reminders below from going out.
-    runCatching { doses.moveOnPast() }
+    runCatching { doses.catchUp() }
     val fired = repository.fireDue()
     fired.forEach { cards.shown(it) }
     handOff.deliver(fired, repository.now())

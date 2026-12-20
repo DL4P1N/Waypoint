@@ -120,6 +120,55 @@ class EditModelTest {
     assertEquals("Made-up vitamin is a plain reminder again.", bar(model).text)
   }
 
+  @Test
+  fun a_dose_taken_while_the_form_is_open_stays_taken_after_save_and_undo_goes_back_to_just_before() = withModel { store, model ->
+    val id = store.add(ItemEntity(kind = "Reminder", title = "Made-up vitamin", dueDate = "2026-12-08", dueTime = "08:00", recurrence = "Day/1/", dose = true)).id
+    val form = open(model, id)
+    // Took it from its notification while the form is open.
+    assertTrue(doses(store).take(id)!!.recorded)
+    assertEquals("2026-12-09", store.find(id)!!.dueDate)
+
+    form.edit { it.copy(title = "Made-up vitamin D") }
+    form.save()
+    closed(model)
+    val saved = store.find(id)!!
+    assertEquals("Made-up vitamin D" to "2026-12-09", saved.title to saved.dueDate)
+    assertEquals(listOf("2026-12-09T08:00:00"), store.snapshot(id)!!.reminders.map { it.remindAt })
+
+    // Undo puts back the title, and keeps the dose as taken.
+    bar(model).undo!!()
+    withTimeout(5_000) { while (store.find(id)!!.title != "Made-up vitamin") kotlinx.coroutines.delay(10) }
+    assertEquals("2026-12-09", store.find(id)!!.dueDate)
+  }
+
+  @Test
+  fun a_task_finished_elsewhere_while_the_form_is_open_stays_finished() = withModel { store, model ->
+    val id = store.add(ItemEntity(kind = "Task", title = "Made-up form", dueDate = "2026-12-09", dueTime = "15:00")).id
+    val form = open(model, id)
+    // Finished on the PC, and the sync brings it in.
+    store.finish(id)
+
+    form.edit { it.copy(time = kotlinx.datetime.LocalTime(16, 0)) }
+    form.save()
+    closed(model)
+    val saved = store.find(id)!!
+    assertTrue(saved.done)
+    assertEquals("16:00" to "Made-up form", saved.dueTime to saved.title)
+  }
+
+  @Test
+  fun a_date_picked_in_the_form_is_saved_over_one_that_moved_elsewhere() = withModel { store, model ->
+    val id = store.add(ItemEntity(kind = "Reminder", title = "Made-up bins", dueDate = "2026-12-09", recurrence = "Week/1/")).id
+    val form = open(model, id)
+    store.finish(id)
+    assertEquals("2026-12-16", store.find(id)!!.dueDate)
+
+    form.setDate(LocalDate(2026, 12, 11))
+    form.save()
+    closed(model)
+    assertEquals("2026-12-11", store.find(id)!!.dueDate)
+  }
+
   private suspend fun open(model: TodoModel, id: Long): EditModel {
     clearBar(model)
     model.openEdit(id)
@@ -138,6 +187,10 @@ class EditModelTest {
 
   private suspend fun titles(store: TodoStore) = TodoRows.visible(store.observe().first(), now.date, hideDone = false).map { it.title }
 
+  private var doseStore: DoseStore? = null
+
+  private fun doses(store: TodoStore) = doseStore!!
+
   private fun withModel(block: suspend (TodoStore, TodoModel) -> Unit) {
     val place = databaseTestPlace() ?: return
     val db = inMemoryWaypointDatabaseBuilder(place).build()
@@ -145,7 +198,8 @@ class EditModelTest {
       runBlocking {
         val job = Job()
         val store = TodoStore(db) { now }
-        val model = TodoModel(store, DoseStore(db, { now }, store), CoroutineScope(coroutineContext + job)) { now.date }
+        val doses = DoseStore(db, { now }, store).also { doseStore = it }
+        val model = TodoModel(store, doses, CoroutineScope(coroutineContext + job)) { now.date }
         try {
           block(store, model)
         } finally {

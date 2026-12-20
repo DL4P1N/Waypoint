@@ -203,6 +203,41 @@ class ItemFormTest {
     assertEquals("How many months", EditWords.howMany(RecurrenceUnit.Month))
   }
 
+  @Test
+  fun a_save_applies_only_what_the_form_changed_to_the_item_as_it_is_now() {
+    val opened = ItemEntity(id = 7, kind = "Event", title = "Made up club", body = null, dueDate = "2026-11-03", dueTime = "18:00", endTime = "19:00")
+    // Meanwhile on the PC: renamed, given a longer text, and done.
+    val stored = opened.copy(title = "Made up chess club", body = "Made up chess club. Bring the made-up board.", done = true, doneAt = "2026-11-02T09:00:00")
+
+    val later = ItemForm.applyEdit(ItemForm.draftOf(opened).copy(time = LocalTime(18, 30)), opened, stored, today)
+    assertEquals("Made up chess club" to "Made up chess club. Bring the made-up board.", later.title to later.body)
+    assertEquals("18:30" to "19:00", later.dueTime to later.endTime)
+    assertTrue(later.done)
+    assertEquals("2026-11-02T09:00:00", later.doneAt)
+
+    // Nothing changed in the form leaves the stored row as it is.
+    assertEquals(stored, ItemForm.applyEdit(ItemForm.draftOf(opened), opened, stored, today))
+
+    // A title typed in the form wins, and a kind this phone doesn't know stays when the kind wasn't touched.
+    val unknown = stored.copy(kind = "Madeup")
+    val openedUnknown = opened.copy(kind = "Madeup")
+    val renamed = ItemForm.applyEdit(ItemForm.draftOf(openedUnknown).copy(title = "Made up go club"), openedUnknown, unknown, today)
+    assertEquals("Madeup" to "Made up go club", renamed.kind to renamed.title)
+    assertNull(renamed.body)
+  }
+
+  @Test
+  fun a_save_keeps_a_repeats_new_date_and_usual_date_unless_the_date_was_edited() {
+    val opened = rent("2026-11-01", "Month/1/1")
+    // Moved on elsewhere, after a one-off move to the 3rd.
+    val stored = rent("2026-12-03", "Month/1/1", usual = "2026-12-01")
+    val retitled = ItemForm.applyEdit(ItemForm.draftOf(opened).copy(title = "Made up rent due"), opened, stored, today)
+    assertEquals(Triple("2026-12-03", "2026-12-01", "Month/1/1"), Triple(retitled.dueDate, retitled.usualDate, retitled.recurrence))
+
+    val redated = ItemForm.applyEdit(ItemForm.draftOf(opened).copy(date = LocalDate(2026, 11, 5)), opened, stored, today)
+    assertEquals(Triple("2026-11-05", null, "Month/1/5"), Triple(redated.dueDate, redated.usualDate, redated.recurrence))
+  }
+
   private fun rent(due: String, repeat: String, usual: String? = null) =
     ItemEntity(id = 7, kind = "Reminder", title = "Made up rent", dueDate = due, recurrence = repeat, usualDate = usual)
 }

@@ -263,7 +263,7 @@ class TodoViewModel(
 
   init {
     // A dose whose day ended unanswered moves on, as the PC does whenever it looks.
-    extras?.let { viewModelScope.launch { runCatching { it.doses.moveOnPast() } } }
+    extras?.let { viewModelScope.launch { runCatching { it.doses.catchUp() } } }
     viewModelScope.launch {
       filterStore?.ensurePersonal()
       val decided = SetupCard.decide(prefs.setupCard, repository.observeList().first().isNotEmpty())
