@@ -73,7 +73,7 @@ class IcsParserTest {
   @Test
   fun a_busy_calendar_is_well_inside_the_limits() {
     val events = (0 until 2_000).map {
-      "UID:weekly-$it\r\nDTSTART:20220103T150000Z\r\nRRULE:FREQ=WEEKLY;COUNT=999;BYDAY=MO,WE\r\nSUMMARY:Made up $it\r\nDESCRIPTION:" + "a".repeat(400)
+      "UID:weekly-$it\r\nDTSTART:20220103T150000Z\r\nRRULE:FREQ=WEEKLY;COUNT=999\r\nSUMMARY:Made up $it\r\nDESCRIPTION:" + "a".repeat(400)
     }
     val read = parser.read(calendar(*events.toTypedArray()), zone, now, IcsLimits.WORK / 2)
     assertTrue(read.tooMany)

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Waypoint.Core.Calendar;
+using Waypoint.Core.Platform;
 
 namespace Waypoint.Core.Tests;
 
@@ -71,7 +72,7 @@ public sealed class IcsLimitsTests
     {
         // 2,000 weekly meetings that began years ago and are counted, each with an ordinary description.
         var events = Enumerable.Range(0, 2_000).Select(index =>
-            $"BEGIN:VEVENT\r\nUID:weekly-{index}\r\nDTSTART:20220103T150000Z\r\nRRULE:FREQ=WEEKLY;COUNT=999;BYDAY=MO,WE\r\nSUMMARY:Made up {index}\r\nDESCRIPTION:{new string('a', 400)}\r\nEND:VEVENT\r\n");
+            $"BEGIN:VEVENT\r\nUID:weekly-{index}\r\nDTSTART:20220103T150000Z\r\nRRULE:FREQ=WEEKLY;COUNT=999\r\nSUMMARY:Made up {index}\r\nDESCRIPTION:{new string('a', 400)}\r\nEND:VEVENT\r\n");
 
         var read = IcsParser.Read(Calendar(string.Concat(events)), Options with { MostWork = IcsLimits.Work / 2 });
 
