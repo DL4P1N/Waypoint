@@ -55,9 +55,10 @@
         </Style>
         <!-- A row in its group's panel. The rule above it is the divider, and the first row's sits on the panel's own
              border. A marked row (due today, late, or an exam soon) has a 3 px bar on its left and a SemiBold title;
-             every other row is plain (docs/design/look.md). -->
+             every other row is plain (docs/design/look.md). The row and each step have a clear background, so the gaps
+             in them count as pointed at too and the menu button stays while the mouse moves to it. -->
         <DataTemplate x:Key="RowTemplate">
-            <Border Margin="0,-1,0,0" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0" local:Motion.Enters="{Binding Enters}">
+            <Border Margin="0,-1,0,0" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0" Background="Transparent" local:Motion.Enters="{Binding Enters}">
             <Grid>
                 <!-- The selected row's tint fades in and out. -->
                 <Border Background="{Binding SelectionFill}" IsHitTestVisible="False" local:Motion.Lit="{Binding IsSelected}" />
@@ -93,7 +94,7 @@
                     <ItemsControl Margin="26,8,0,0" Focusable="False" ItemsSource="{Binding Steps}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Margin="-4,0,0,2" Padding="4,2,0,2">
+                                <Border Margin="-4,0,0,2" Padding="4,2,0,2" Background="Transparent">
                                 <Grid>
                                 <Border Background="{Binding SelectionFill}" Margin="-4,-2,0,-2" IsHitTestVisible="False" local:Motion.Lit="{Binding IsSelected}" />
                                 <DockPanel>

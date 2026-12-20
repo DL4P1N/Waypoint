@@ -267,4 +267,35 @@ public sealed class TodayRowActionsTests
         Assert.Contains("Mark done", UiTest.Labels(ui.Menus[^1]));
         ui.Close(ui.Menus[^1]);
     });
+
+    [Fact]
+    public void Every_part_of_a_row_and_its_steps_counts_as_pointed_at_so_the_menu_button_stays() => Ui.Run(ui =>
+    {
+        ui.Database.CompleteCapture(ui.Database.AddCapture("Made up trip"),
+            [new SortedItem(ItemKind.Task, "Made up trip", InDays(1), null, Steps: [new PlannedStep("Made up packing", null)])]);
+        var (view, _) = Make(ui);
+        view.UpdateLayout();
+        var buttons = UiTest.Descendants<Button>(UiTest.Named<ScrollViewer>(view, "ItemsScroll")).Where(button => button.ToolTip as string == "More").ToList();
+        Assert.Equal(2, buttons.Count);
+
+        foreach (var button in buttons)
+        {
+            // The button shows while the mouse is over the nearest Border around it.
+            DependencyObject parent = button;
+            while (parent is not Border)
+            {
+                parent = System.Windows.Media.VisualTreeHelper.GetParent(parent);
+            }
+
+            var row = (Border)parent;
+            Assert.True(row.ActualWidth > 100 && row.ActualHeight > 10);
+            for (double x = 1; x < row.ActualWidth; x += 4)
+            {
+                for (double y = 1; y < row.ActualHeight; y += 2)
+                {
+                    Assert.True(row.InputHitTest(new Point(x, y)) is not null, $"Nothing at {x}, {y} of {row.ActualWidth} by {row.ActualHeight}");
+                }
+            }
+        }
+    });
 }
