@@ -140,6 +140,12 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
 
     public string? SetBedtimeChoices(BedtimeChoices choices)
     {
+        // The form is filled with defaults while settings.json can't be read, and those aren't choices.
+        if (worker.SettingsCouldNotBeRead)
+        {
+            choices = choices.LeavingToFile(database.GetBedtimeChoices(), worker.BedtimeSchedule.Settings);
+        }
+
         if (database.SetBedtimeChoices(choices) is { } problem)
         {
             return problem;

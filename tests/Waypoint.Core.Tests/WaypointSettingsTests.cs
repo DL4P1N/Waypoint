@@ -42,7 +42,7 @@ public sealed class WaypointSettingsTests : IDisposable
 
         var settings = WaypointSettings.Load(path, out var problem);
 
-        Assert.Equal(new WaypointSettings(), settings);
+        Assert.Equal(new WaypointSettings { CouldNotBeRead = true }, settings);
         Assert.NotNull(problem);
         Assert.Contains("settings.json", problem);
         Assert.Contains("line 3", problem);
@@ -56,7 +56,7 @@ public sealed class WaypointSettingsTests : IDisposable
 
         var settings = WaypointSettings.Load(path, out var problem);
 
-        Assert.Equal(new WaypointSettings(), settings);
+        Assert.Equal(new WaypointSettings { CouldNotBeRead = true }, settings);
         Assert.Contains("line 1", problem);
     }
 

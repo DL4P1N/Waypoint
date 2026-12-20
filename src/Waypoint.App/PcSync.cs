@@ -70,6 +70,9 @@ internal sealed class PcSync : IAsyncDisposable
     /// <summary>A port to ask for instead of the usual 5281. Tests ask for any free one with 0.</summary>
     internal int? ListenPort { get; set; }
 
+    /// <summary>settings.json couldn't be read, so the bedtime in use isn't the file's and isn't copied for the phone yet.</summary>
+    public bool SettingsCouldNotBeRead { get; init; }
+
     /// <summary>Whether this copy may listen for a phone. A trial run never does.</summary>
     public bool Listens { get; }
 
@@ -140,7 +143,15 @@ internal sealed class PcSync : IAsyncDisposable
             return;
         }
 
-        SyncSettingsCopy.Copy(_database, fileBedtime);
+        if (SettingsCouldNotBeRead)
+        {
+            SyncSettingsCopy.Wait(_database);
+        }
+        else
+        {
+            SyncSettingsCopy.Copy(_database, fileBedtime);
+        }
+
         CopyBankProfiles();
         Open(SyncCrypto.NewDeviceId(), CleanName(name) ?? DefaultName);
     }

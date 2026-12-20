@@ -68,7 +68,7 @@ Nothing is ever deleted, and money can only be read. Waypoint has to be open for
 
 ## settings.json
 
-A few rarer options live in `%LOCALAPPDATA%\Waypoint\settings.json`. Restart Waypoint after editing it. Comments and trailing commas are fine. If the file can't be read, Waypoint starts without it, leaves it as it is, and says in Ask which line to fix. What's saved on the Settings page is used over the file.
+A few rarer options live in `%LOCALAPPDATA%\Waypoint\settings.json`. Restart Waypoint after editing it. Comments and trailing commas are fine. If the file can't be read, Waypoint starts without it, leaves it as it is, and says in Ask which line to fix. Classes and bedtime in the file are taken in once it can be read again. What's saved on the Settings page is used over the file.
 
 ```json
 {
