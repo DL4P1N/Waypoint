@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "about": "Cases for LocalCaptureExtras.cs, the PC's own rules on top of the shared quick-capture parser. Only the PC runs these. Each case reads 'in' at 'now', a local wall clock. 'reads' is Item, Done or Question. 'words' is what was done or asked about. 'kind', 'title', 'date', 'time', 'cents' and 'body' are the item kept, where a field left out means none, and 'noItem' means it's plainly a question, so nothing is kept. 'hint' is what couldn't be read. 'why' is for people. All names are made up.",
+  "now": "2026-11-02T10:00:00",
+  "cases": [
+    { "in": "dentist tomorrow at 3", "reads": "Item", "kind": "Reminder", "title": "Dentist", "date": "2026-11-03", "time": "15:00" },
+    { "in": "Dentist tomorrow at 3.", "reads": "Item", "kind": "Reminder", "title": "Dentist", "date": "2026-11-03", "time": "15:00", "why": "A voice note's words end with a stop." },
+
+    { "in": "$12 lunch", "reads": "Item", "kind": "Expense", "title": "Lunch", "date": "2026-11-02", "cents": 1200 },
+    { "in": "12.50 gas", "reads": "Item", "kind": "Expense", "title": "Gas", "date": "2026-11-02", "cents": 1250 },
+    { "in": "spent 12 on lunch", "reads": "Item", "kind": "Expense", "title": "Lunch", "date": "2026-11-02", "cents": 1200 },
+    { "in": "I spent $1,250.75 on a made up laptop", "reads": "Item", "kind": "Expense", "title": "A made up laptop", "date": "2026-11-02", "cents": 125075 },
+    { "in": "$12 lunch today", "reads": "Item", "kind": "Expense", "title": "Lunch", "date": "2026-11-02", "cents": 1200 },
+    { "in": "spent 20 bucks on tickets for friday", "reads": "Item", "kind": "Expense", "title": "tickets for friday", "date": "2026-11-02", "cents": 2000, "why": "Already spent, whatever day it's for." },
+    { "in": "$60 rent due friday", "reads": "Item", "kind": "Deadline", "title": "$60 rent", "date": "2026-11-06", "why": "Still to come, so it isn't spent." },
+    { "in": "8.30 pm movie", "reads": "Item", "kind": "Reminder", "title": "Movie", "date": "2026-11-02", "time": "20:30" },
+    { "in": "12 eggs", "reads": "Item", "kind": "Task", "title": "12 eggs", "why": "A whole number with no $ isn't money." },
+    { "in": "$0 lunch", "reads": "Item", "kind": "Task", "title": "$0 lunch" },
+    { "in": "$99999999999999999 lunch", "reads": "Item", "kind": "Task", "title": "$99999999999999999 lunch", "why": "Past the shared limit, so it's kept as text." },
+    { "in": "spent 99999999999999999999999999999999999999 on lunch", "reads": "Item", "kind": "Task", "title": "Spent 99999999999999999999999999999999999999 on lunch" },
+
+    { "in": "buy milk", "reads": "Item", "kind": "Shopping", "title": "milk" },
+    { "in": "get eggs", "reads": "Item", "kind": "Shopping", "title": "eggs" },
+    { "in": "buy some paper towels", "reads": "Item", "kind": "Shopping", "title": "paper towels" },
+    { "in": "buy a gift tomorrow", "reads": "Item", "kind": "Task", "title": "Buy a gift", "date": "2026-11-03", "why": "For a day, so it's something to do." },
+    { "in": "get ready for the recital", "reads": "Item", "kind": "Task", "title": "Get ready for the recital" },
+    { "in": "get a haircut", "reads": "Item", "kind": "Task", "title": "Get a haircut" },
+    { "in": "get car inspected", "reads": "Item", "kind": "Task", "title": "Get car inspected" },
+
+    { "in": "note: the made up wifi name is Lantern", "reads": "Item", "kind": "Note", "title": "the made up wifi name is Lantern" },
+    { "in": "note: why is the sky blue?", "reads": "Item", "kind": "Note", "title": "why is the sky blue?" },
+
+    { "in": "done paper", "reads": "Done", "words": "paper", "kind": "Task", "title": "Done paper" },
+    { "in": "I finished the paper.", "reads": "Done", "words": "the paper", "kind": "Task", "title": "I finished the paper" },
+    { "in": "I did laundry", "reads": "Done", "words": "laundry", "kind": "Task", "title": "I did laundry" },
+    { "in": "done with lab 1", "reads": "Done", "words": "lab 1", "kind": "Task", "title": "Done with lab 1" },
+    { "in": "do the dishes", "reads": "Item", "kind": "Task", "title": "Do the dishes" },
+
+    { "in": "what's due friday?", "reads": "Question", "words": "friday", "noItem": true },
+    { "in": "when is the made up recital", "reads": "Question", "words": "made up recital", "noItem": true },
+    { "in": "did I need to buy stamps?", "reads": "Question", "words": "buy stamps", "noItem": true },
+    { "in": "when I get home call the bank", "reads": "Question", "words": "get home call bank", "kind": "Task", "title": "When I get home call the bank", "why": "It starts like a question, so it's kept unless something holds all its words." },
+    { "in": "what to pack: socks", "reads": "Question", "words": "pack socks", "kind": "Task", "title": "What to pack: socks" },
+    { "in": "dentist tomorrow at 3?", "reads": "Question", "words": "dentist tomorrow 3", "kind": "Reminder", "title": "Dentist", "date": "2026-11-03", "time": "15:00" },
+
+    { "in": "party 13/45", "reads": "Item", "kind": "Task", "title": "party 13/45", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14." },
+    { "in": "gym every monday and wednesday", "reads": "Item", "kind": "Task", "title": "gym every monday and wednesday", "hint": "A repeat can be on one day of the week. Add one for each day, like gym every monday." },
+    { "in": "Call the made up bank tomorrow.\nAsk about the fee?", "reads": "Item", "kind": "Task", "title": "Call the made up bank", "date": "2026-11-03", "body": "Call the made up bank tomorrow.\nAsk about the fee?", "why": "More than one line is only ever added, whole." }
+  ]
+}

@@ -16,7 +16,10 @@ public enum ItemKind
     Event,
 }
 
-/// <summary>An item the sorter pulled out of a capture, not yet stored.</summary>
+/// <summary>
+/// An item the sorter pulled out of a capture, not yet stored. Body is the whole text when the title is only part of
+/// it, which only the local parser fills in.
+/// </summary>
 public sealed record SortedItem(
     ItemKind Kind,
     string Title,
@@ -32,7 +35,8 @@ public sealed record SortedItem(
     string? About = null,
     TimeOnly? EndTime = null,
     string? Course = null,
-    bool Dose = false);
+    bool Dose = false,
+    string? Body = null);
 
 /// <summary>One small step of a bigger item. At is when to be reminded, if at all.</summary>
 public sealed record PlannedStep(string Title, DateTime? At);
