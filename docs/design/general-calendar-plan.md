@@ -2,7 +2,7 @@
 
 Note (2026-12-09): server mode and `src/Waypoint.Server` have since been retired, so the server parts of this plan (server runs, `/api` routes, server-mode settings) no longer apply.
 
-Status (2026-12-10): S0, P1, P2, A1 and most of A2 and A3 are built. P3 is built on the PC: the `calendars` and
+Status (2026-12-10, since overtaken by the notes below): S0, P1, P2, A1 and most of A2 and A3 are built. P3 is built on the PC: the `calendars` and
 `calendar_type_rules` tables, the move from the single feed (4.3, without step 5's classes and step 6's filters, which
 come with the class import), `CalendarLinkSync`, per-calendar and window-aware storage of every occurrence, showing an
 event once (2.4, 2.5), reminders by type (2.7), and Settings → Schedule's calendar list (add, rename, remove with Undo,
@@ -254,6 +254,7 @@ Tests that change (made-up data only):
 
 ### 1.8 Android today
 
+History: the phone before this plan was built.
 Small, since the phone app has no classes or feed yet:
 
 | Where | What | Decision |
@@ -887,6 +888,7 @@ P4 and A1 don't touch the same files as P1 to P3, so they run at the same time.
 
 ## 7. Open questions
 
+History: asked before this plan was built.
 1. **New Android dependencies.**
    - `kotlinx-serialization-json`, so the phone reads the shared rules file. The plugin is already applied, but the JSON library isn't.
    - `androidx.work` (WorkManager), for the background calendar read every few hours. Without it, calendars refresh only when the app is opened.
