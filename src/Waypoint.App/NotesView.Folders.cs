@@ -57,6 +57,12 @@ public partial class NotesView
         if (_hasLists)
         {
             var lists = ListsPanel.GetLists();
+
+            // The open list can have been renamed or deleted since, here or on another device. One that's gone stays open
+            // while something is being typed for it, so that never lands on another list.
+            var was = ListsPanel.Selected;
+            ListsPanel.Follow(lists);
+            var held = ListShown && ListPicked == was && ListsPanel.HoldsGoneList;
             entries.AddRange(lists.Select((list, index) =>
             {
                 var shopping = list.Name == WaypointDatabase.ShoppingList;
@@ -64,9 +70,14 @@ public partial class NotesView
                 return new ColumnEntry(ListKey(list.Name), label, shopping ? null : ListsGroup, CanRename: !shopping, list.Name, RuleAbove: index == 0, Heading: index == 0 ? "Lists" : null);
             }));
 
+            if (held)
+            {
+                entries.Add(new ColumnEntry(ListKey(was), $"{was}  ·  deleted", Name: was));
+            }
+
             // A list that's gone, open here or remembered from before, gives way to the one the list page moved to,
             // such as a renamed list, or else to Shopping.
-            if (ListPicked is { } open && lists.All(list => list.Name != open))
+            if (!held && ListPicked is { } open && lists.All(list => list.Name != open))
             {
                 var instead = lists.Any(list => list.Name == ListsPanel.Selected) ? ListsPanel.Selected : WaypointDatabase.ShoppingList;
                 Column.Select(ListKey(instead));
@@ -136,12 +147,26 @@ public partial class NotesView
         });
     }
 
-    /// <summary>For Find anywhere: opens the entry's list with no search hiding it, and puts focus on the entry.</summary>
+    /// <summary>
+    /// For Find anywhere: opens the entry's list with no search hiding it, and puts focus on the entry. What was found
+    /// can be a moment old, so the list is looked up again: it opens under the name it has now, and one that was deleted
+    /// stays deleted, with a line saying so.
+    /// </summary>
     public void RevealListEntry(ListEntry entry)
     {
+        var lists = ListsPanel.GetLists();
+        var shopping = entry.List == WaypointDatabase.ShoppingList;
+        var list = lists.FirstOrDefault(found => found.Name == WaypointDatabase.ShoppingList == shopping && found.Entries.Any(kept => kept.Id == entry.Id))
+            ?? lists.FirstOrDefault(found => found.Name == entry.List);
+        if (list is null)
+        {
+            Column.ShowProblem($"{entry.List} was deleted, so {entry.Text} can't be shown.");
+            return;
+        }
+
         Column.SetSearch("");
-        OpenList(entry.List);
-        ListsPanel.Reveal(entry);
+        OpenList(list.Name);
+        ListsPanel.Reveal(entry with { List = list.Name });
     }
 
     /// <summary>New list from +, the same as on the old Lists page: it asks for a name, then opens the new list.</summary>

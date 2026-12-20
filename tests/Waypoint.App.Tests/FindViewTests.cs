@@ -123,4 +123,48 @@ public sealed class FindViewTests
         var rows = UiTest.Named<ItemsControl>(history, "Entries").Items.Cast<object>().Select(row => UiTest.Prop<string>(row, "Title"));
         Assert.Equal(["Book dentist cleaning"], rows);
     });
+
+    private static (NotesView Notes, NestedColumn Column, ListsView Lists) MakeNotes(UiTest ui)
+    {
+        var notes = new NotesView();
+        notes.Connect(ui.Database);
+        ui.Host(notes);
+        notes.Refresh(force: true);
+        ui.Pump();
+        return (notes, UiTest.Named<NestedColumn>(notes, "Column"), UiTest.Named<ListsView>(notes, "ListsPanel"));
+    }
+
+    [Fact]
+    public void A_found_entry_whose_list_was_deleted_says_so_and_never_brings_the_list_back() => Ui.Run(ui =>
+    {
+        ui.Database.AddToList("Errands", ["post office"], 0, DateTime.Now);
+        var entry = ui.Database.GetListEntries("Errands").Single();
+        var (notes, column, lists) = MakeNotes(ui);
+        ui.Database.DeleteList("Errands", DateTime.Now);
+
+        notes.RevealListEntry(entry);
+        ui.Pump();
+
+        Assert.Equal("Errands was deleted, so post office can't be shown.", UiTest.Named<TextBlock>(column, "Problem").Text);
+        Assert.Equal(Visibility.Visible, UiTest.Named<TextBlock>(column, "Problem").Visibility);
+        Assert.NotEqual("Errands", lists.Selected);
+        Assert.NotEqual("list:Errands", column.SelectedKey);
+        Assert.Empty(ui.Database.GetListNames());
+    });
+
+    [Fact]
+    public void A_found_entry_opens_its_list_under_the_name_it_has_now() => Ui.Run(ui =>
+    {
+        ui.Database.AddToList("Errands", ["post office"], 0, DateTime.Now);
+        var entry = ui.Database.GetListEntries("Errands").Single();
+        var (notes, column, lists) = MakeNotes(ui);
+        ui.Database.RenameList("Errands", "Saturday", DateTime.Now);
+
+        notes.RevealListEntry(entry);
+        ui.Pump();
+
+        Assert.Equal("list:Saturday", column.SelectedKey);
+        Assert.Equal("Saturday", UiTest.Named<TextBlock>(lists, "ListTitle").Text);
+        Assert.Equal("post office", UiTest.Prop<string>(Assert.IsType<CheckBox>(Keyboard.FocusedElement).DataContext, "Text"));
+    });
 }

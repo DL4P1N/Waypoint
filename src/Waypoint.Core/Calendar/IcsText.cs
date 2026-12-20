@@ -43,12 +43,17 @@ internal sealed class IcsComponent
 /// </summary>
 internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> CalendarProperties, IReadOnlyList<IcsComponent> Events)
 {
-    /// <summary>Reads the lines of an iCalendar document, or throws when it isn't one, such as a sign-in page.</summary>
+    /// <summary>Reads the lines of an iCalendar document, or throws when it isn't one, such as a sign-in page, or stops partway.</summary>
     public static IcsDocument Read(string text)
     {
         if (!text.Contains("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase))
         {
             throw new FormatException("The calendar feed didn't return a calendar.");
+        }
+
+        if (!IsWhole(text))
+        {
+            throw new FormatException("The calendar feed stopped partway.");
         }
 
         var calendarProperties = new Dictionary<string, IcsProperty>(StringComparer.Ordinal);
@@ -116,6 +121,27 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
         }
 
         return new IcsDocument(calendarProperties, events);
+    }
+
+    /// <summary>
+    /// True when the last calendar in the text has its END:VCALENDAR line. A download cut off partway has none, and the
+    /// events it's missing would otherwise look deleted.
+    /// </summary>
+    internal static bool IsWhole(string text) => LastLine(text, "END:VCALENDAR") > LastLine(text, "BEGIN:VCALENDAR");
+
+    /// <summary>Where the last line starting with these words begins, or -1. The same words inside a line don't count.</summary>
+    private static int LastLine(string text, string words)
+    {
+        var at = text.Length;
+        while (at > 0 && (at = text.LastIndexOf(words, at - 1, StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            if (at == 0 || text[at - 1] is '\r' or '\n' or '\uFEFF')
+            {
+                return at;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>

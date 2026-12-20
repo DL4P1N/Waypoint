@@ -1,7 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
 using Waypoint.App;
+using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
+using Waypoint.Core.Data;
+using Waypoint.Core.Schedule;
 
 namespace Waypoint.App.Tests;
 
@@ -151,5 +154,32 @@ public sealed class WeekViewTests
         Assert.Equal(new DateOnly(2026, 12, 27), week.Start);
         now = new DateTime(2027, 1, 3, 8, 0, 0);
         Assert.Equal(new DateOnly(2027, 1, 3), week.Start);
+    });
+
+    [Fact]
+    public void An_event_of_several_days_is_on_each_of_them_across_the_weeks() => Ui.Run(ui =>
+    {
+        var sunday = WeekLayout.StartOf(DateOnly.FromDateTime(DateTime.Now));
+        var id = ui.Database.AddCalendar("Made up family", "", EventType.Event, DateTime.Now);
+
+        // Friday through Monday: two days in this week, two in the next.
+        var trip = new CalendarOccurrence("trip", "", "Made up trip", "Made up trip", null, true, sunday.AddDays(5), null, sunday.AddDays(9), null, null, null, false, null);
+        ui.Database.ReplaceCalendarEvents(id, [new TypedOccurrence(trip, EventType.Event, EventType.Event, 100, TypeSource.User)], CalendarWindow.For(DateTimeOffset.Now, TimeZoneInfo.Local));
+        var view = new TodayView();
+        view.Connect(ui.Database, () => { }, _ => { }, _ => { }, () => { });
+        ui.Host(view);
+        view.Refresh(null);
+        Click(UiTest.Named<Button>(view, "ViewToggle"));
+        ui.Pump();
+        var week = UiTest.Named<WeekView>(view, "WeekPage");
+        List<int> Columns() => UiTest.Descendants<Border>(week)
+            .Where(border => System.Windows.Automation.AutomationProperties.GetName(border).StartsWith("Made up trip", StringComparison.Ordinal))
+            .Select(border => Grid.GetColumn((UIElement)border.Parent)).ToList();
+
+        Assert.Equal([6, 7], Columns());
+
+        Click(UiTest.Descendants<Button>(week).Single(button => button.Content as string == "Next week"));
+        ui.Pump();
+        Assert.Equal([1, 2], Columns());
     });
 }

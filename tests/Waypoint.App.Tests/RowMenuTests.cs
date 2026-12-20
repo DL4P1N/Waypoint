@@ -305,4 +305,26 @@ public sealed class RowMenuTests
         Assert.Contains(ui.Database.GetOpenItems(), item => item.Title == "return books");
         Assert.Equal(1, changed);
     });
+
+    [Fact]
+    public void Opening_a_wait_that_isnt_due_yet_shows_it_under_waiting_on() => Ui.Run(ui =>
+    {
+        var wait = ui.Database.AddWaitingByHand("Prof. Quill", "the extension", Today.AddDays(5), null, DateTime.Now).Item!;
+        var due = ui.Database.AddWaitingByHand("Dr. Marsh", "the form", Today, null, DateTime.Now.AddDays(-5)).Item!;
+        var view = MakeToday(ui);
+        var column = UiTest.Named<NestedColumn>(view, "Column");
+
+        view.Reveal(wait);
+        ui.Pump();
+
+        Assert.Equal("waiting", column.SelectedKey);
+        Assert.Equal("Waiting on", UiTest.Named<TextBlock>(view, "PageTitle").Text);
+        Assert.NotNull(RowFor(ui, view, wait.Title));
+
+        // One that's due is on To do itself.
+        view.Reveal(due);
+        ui.Pump();
+        Assert.Equal("all", column.SelectedKey);
+        Assert.NotNull(RowFor(ui, view, due.Title));
+    });
 }

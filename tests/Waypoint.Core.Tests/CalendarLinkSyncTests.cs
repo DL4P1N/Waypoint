@@ -435,4 +435,22 @@ public sealed class CalendarLinkSyncTests : IDisposable
 
         Assert.Empty(Titles());
     }
+
+    [Fact]
+    public async Task A_calendar_cut_off_partway_keeps_the_events_and_their_done_marks()
+    {
+        var whole = Feed("Paper", "Reading");
+        var body = whole;
+        var (sync, id, _) = Calendar(() => body);
+        await sync.RefreshAsync(id);
+        _database.SetDone(_database.GetOpenItems().Single(item => item.Title == "Reading"), true);
+
+        body = whole[..whole.IndexOf("END:VEVENT", StringComparison.Ordinal)];
+        Assert.False((await sync.RefreshAsync(id)).Ok);
+        Assert.Equal(["Paper"], Titles());
+
+        body = whole;
+        Assert.True((await sync.RefreshAsync(id)).Ok);
+        Assert.Equal(["Paper"], Titles());
+    }
 }

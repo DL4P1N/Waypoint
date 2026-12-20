@@ -28,7 +28,7 @@ public static class ItemMarks
             return ItemMark.Personal;
         }
 
-        if (item.DueDate is { } due && due < today && ItemGroups.IsToDo(item))
+        if ((item.LastDay ?? item.DueDate) is { } due && due < today && ItemGroups.IsToDo(item))
         {
             return ItemMark.Overdue;
         }
