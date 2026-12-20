@@ -90,6 +90,8 @@ class TodoModel(private val store: TodoStore, private val scope: CoroutineScope,
     if (title.isBlank() || title.trim() == item.title) return
     scope.launch {
       val before = store.find(item.id) ?: return@launch
+      // Saved twice (Done on the keyboard tapped twice): the bar's Undo stays the first one's, back to the old name.
+      if (before.title == title.trim()) return@launch
       val renamed = store.rename(item.id, title) ?: return@launch
       say(TodoWords.renamed(renamed.title)) { store.restore(before) }
     }

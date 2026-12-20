@@ -84,7 +84,8 @@ fun NotesScreen(model: NotesModel, topBar: PageBar) {
   val editor by model.editor.collectAsState()
   val bar by model.bar.collectAsState()
   var sheet by remember { mutableStateOf<NotesSheet?>(null) }
-  var problem by remember { mutableStateOf<String?>(null) }
+  // Each form has its own, so a late answer to the one before (a second tap on Add) never shows on the next.
+  var problem by remember(sheet) { mutableStateOf<String?>(null) }
   val colors = WaypointTheme.colors
 
   // A folder deleted from its own list leaves nothing to show there.
@@ -121,10 +122,7 @@ fun NotesScreen(model: NotesModel, topBar: PageBar) {
       }
     }
 
-    val close = {
-      sheet = null
-      problem = null
-    }
+    val close = { sheet = null }
     val answer: (String?) -> Unit = { found -> if (found == null) close() else problem = found }
     // The menus slide up from the bottom; the forms fade up in the middle. A menu line that opens a form swaps one
     // for the other.
