@@ -365,16 +365,16 @@ class NavigationTest {
   fun a_pick_while_the_pages_slide_to_another_ends_on_the_pick() {
     // With the phone's animations off there's no slide to catch half way.
     compose.setContent { CompositionLocalProvider(LocalReducedMotion provides false) { WaypointTheme { MainNavigation() } } }
+    tab(Tab.Todo)
     compose.mainClock.autoAdvance = false
-    compose.onNodeWithTag(NavTags.tab(Tab.Todo)).performClick()
-    while (pagerAt() == 0f) compose.mainClock.advanceTimeByFrame()
-    assertTrue("Still nearest Home, at ${pagerAt()}", pagerAt() < 0.5f)
-    compose.onNodeWithTag(NavTags.tab(Tab.Home)).performClick()
+    compose.onNodeWithTag(NavTags.tab(Tab.Budget)).performClick()
+    while (pagerAt() < 1.5f) compose.mainClock.advanceTimeByFrame()
+    // Week is going by: already the nearest page, but not rested on.
+    compose.onNodeWithTag(NavTags.tab(Tab.Week)).performClick()
     compose.mainClock.autoAdvance = true
     compose.waitForIdle()
 
-    compose.onNodeWithTag(NavTags.tab(Tab.Home)).assertIsSelected()
-    assertEquals(0f, pagerAt(), 0.001f)
+    assertOn(Tab.Week, "Week")
   }
 
   @Test
