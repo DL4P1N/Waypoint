@@ -247,6 +247,9 @@ adb shell am broadcast -n io.github.dl4p1n.waypoint/.debug.SeedReceiver --es mod
 adb shell am broadcast -n io.github.dl4p1n.waypoint/.debug.SeedReceiver --es mode clear   # empty
 ```
 
+Another app can't reach it or the other debug receivers: they ask for `android.permission.DUMP`, which adb's shell
+holds. The app's own process, where the instrumented tests run, can always reach them.
+
 To seed your page, add a private function for your tables and call it from `demo` (and `seed` if it helps
 screenshots). Use only made-up names, places and amounts.
 

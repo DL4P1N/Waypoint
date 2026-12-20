@@ -165,6 +165,12 @@ public partial class App : System.Windows.Application
             _itemsWindow.ShowNotice(settingsProblem);
         }
 
+        // A bot token in settings.json is kept encrypted now, so Ask says once that its line can go.
+        if (_worker.TakeFileTokenNotice() is { } tokenNotice)
+        {
+            _itemsWindow.ShowNotice(tokenNotice);
+        }
+
         // Notes whose typed headings and lists were saved as text are repaired when the database opens. Ask says so once.
         _later.Add(SayTypedMarksRepair);
         _itemsWindow.NotesPage.ConnectStudy(new Waypoint.Core.Notes.NoteAudio(_database, dataDirectory));

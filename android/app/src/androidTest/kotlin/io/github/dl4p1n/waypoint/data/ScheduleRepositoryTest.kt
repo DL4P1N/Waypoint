@@ -205,6 +205,27 @@ class ScheduleRepositoryTest {
     assertEquals(LocalTime.of(9, 0), first.start.toJavaInstant().atZone(zone).toLocalTime())
   }
 
+  @Test
+  fun a_calendar_thats_too_big_is_a_failed_read_that_keeps_what_there_was() = runBlocking {
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    val before = occurrences()
+    assertEquals(1, before.size)
+
+    body = calendar("Dentist", "BEGIN:VEVENT\r\nEND:VEVENT\r\n".repeat(50_000).trim())
+    now = now.plus(Duration.ofMinutes(61))
+    assertEquals(1, repo.refresh())
+    assertEquals(before, occurrences())
+    val status = repo.observeCalendars().first().single().status
+    assertTrue(status, "it has more in it than Waypoint can read" in status)
+    assertFalse(repo.addLink("https://calendar.example.com/other.ics").ok)
+    assertEquals(1, repo.observeCalendars().first().size)
+
+    // Once the calendar is put right it's read again.
+    body = calendar("Haircut")
+    repo.refresh(force = true)
+    assertEquals("Haircut", occurrences().single().title)
+  }
+
   private fun itemDate(id: Long) = runBlocking { db.items().find(id)!!.dueDate }
 
   @Test
