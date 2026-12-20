@@ -216,6 +216,18 @@ public sealed partial class WaypointWorker
         _discordStop = null;
     }
 
+    /// <summary>What to say about a bot token in settings.json, the first time it's asked. Null when there's none, and ever after.</summary>
+    public string? TakeFileTokenNotice()
+    {
+        if (_fileTokenNotice is null || _database.GetPreference(DiscordSetup.FileTokenToldKey) is { Length: > 0 })
+        {
+            return null;
+        }
+
+        _database.SetPreference(DiscordSetup.FileTokenToldKey, "1");
+        return _fileTokenNotice;
+    }
+
     /// <summary>Saves Discord values from the Settings page and reconnects with them straight away. A blank token keeps the one there is.</summary>
     public string SaveDiscord(string? ownerUserId, string? captureChannelId, string? alertsChannelId, string? budgetChannelId, string? token, string? notesForumId = null, string? listsForumId = null)
     {

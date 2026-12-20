@@ -29,7 +29,8 @@ public static class CalendarTyping
         GuessCalendar calendar,
         TimeZoneInfo zone,
         EventGuesser guesser,
-        IReadOnlyList<TypeRule>? userRules = null)
+        IReadOnlyList<TypeRule>? userRules = null,
+        CancellationToken stop = default)
     {
         var rules = userRules ?? [];
         var weekly = WeeklySeries.SeenWeekly(read, zone, guesser.TitleStem);
@@ -37,6 +38,7 @@ public static class CalendarTyping
         var hiddenTitles = rules.Where(rule => rule.Hidden && rule.Scope == TypeRuleScope.Title).Select(rule => rule.Key).ToHashSet(StringComparer.Ordinal);
         return read.Select(occurrence =>
         {
+            stop.ThrowIfCancellationRequested();
             var guess = guesser.Guess(occurrence.ToGuessEvent(zone, weekly.Contains(occurrence.Uid)), calendar, rules);
             var type = guess.Type == EventType.Shift && guess.Source == TypeSource.Guess && calendar.Usually != EventType.Shift
                 ? calendar.Usually is { } usually && usually != EventType.Shift ? usually : guesser.Rules.Fallback

@@ -1,6 +1,6 @@
 # Waypoint on your phone
 
-There's an Android app and an iPhone app. Both have every page, keep everything on the phone in a local SQLite database with no account and no AI, and sync straight with the PC over your Wi-Fi.
+There's an Android app and an iPhone app. Both have every page, keep everything on the phone in a local SQLite database with no Waypoint account and no AI, and sync straight with the PC over your Wi-Fi.
 
 - [Installing on Android](#installing-on-android)
 - [Installing on iPhone](#installing-on-iphone)
@@ -10,6 +10,7 @@ There's an Android app and an iPhone app. Both have every page, keep everything 
 - [Widgets and shortcuts](#widgets-and-shortcuts)
 - [Sync with the PC](#sync-with-the-pc)
 - [Backups](#backups)
+  - [Google and Apple backups](#google-and-apple-backups)
 - [iPhone limits](#iphone-limits)
 
 ## Installing on Android
@@ -21,6 +22,8 @@ JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew installDebug
 ```
 
 Or run `assembleDebug` and copy `app/build/outputs/apk/debug/app-debug.apk` to the phone. Android 8.0 or newer is needed. More in [development.md](development.md#android).
+
+The debug build is the quick way to try the app. To use it every day, make a [signed release build](development.md#a-signed-release-build) with a key of your own: it has none of the debug build's test parts, and any of your computers with the key can update it.
 
 ## Installing on iPhone
 
@@ -98,7 +101,7 @@ When a phone is paired and you're at the PC, a reminder that comes due shows on 
 
 On the PC, open **Pair a phone** (Settings, Sync). On the phone, open **Settings, Sync with your PC**, then scan the QR code or type the code shown. The phone then finds the PC on your Wi-Fi and trusts only that PC's certificate.
 
-- The phone and PC talk only to each other, encrypted. Nothing goes to an account or anyone else's server.
+- The phone and PC talk only to each other, encrypted. Sync never goes through an account or anyone else's server. The phone's own backup is separate: see [Google and Apple backups](#google-and-apple-backups).
 - The PC needs Waypoint open and reachable: the same Wi-Fi, or a private network you set up yourself.
 - The phone syncs when the app opens or comes back, a few seconds after a change, and in the background (on the iPhone, when iOS allows).
 - **Stop syncing** asks first and keeps everything on both devices. On the PC, **Start over** under Sync makes every phone pair again, without deleting anything.
@@ -116,6 +119,24 @@ How sync works is in [design/sync-design.md](design/sync-design.md).
 - **Restore** saves how things are now under Copies first, so you can switch back, and keeps the phone paired.
 
 Both phones write the same file, so a backup moves between Android and iPhone. A PC backup can't be restored on a phone yet. The file format is in [android/docs/backup-format.md](../android/docs/backup-format.md).
+
+### Google and Apple backups
+
+Waypoint doesn't send your data to an account, but the phone's own backup can include it, so a lost phone doesn't mean lost lists.
+
+**Android.** If Google's backup is on, Android copies Waypoint's data to your Google account by itself, up to 25 MB.
+
+- **What goes**: the database (To do, lists, notes, Budget, bedtime, and calendar events), the app's settings, and the daily copies kept on the phone.
+- **What never goes**: calendar links, the PC's bank profiles, and the keys that pair the phone with the PC. A restored phone asks for the links again and has to be paired again.
+- **Only encrypted with your screen lock**: without a PIN, pattern, or password on the phone, nothing is sent. Android 8 can't promise that, so nothing is sent there either.
+- **To turn it off**: in the phone's Settings, search for **Backup** (usually under **System** or **Google**) and turn off backup to Google. This is for the whole phone. Your Google account's backups can be deleted in Google Drive, under **Storage, Backups**.
+
+Copying straight from an old phone to a new one while setting it up takes the same things, with or without Google's backup.
+
+**iPhone.** An iCloud or computer backup of the iPhone includes the same data as on Android, again without the pairing keys and bank profiles.
+
+- **iCloud**: Apple encrypts the backup, but holds a key to it unless you turn on **Advanced Data Protection**. To leave Waypoint out, open iPhone **Settings, your name, iCloud, Storage, Backups**, pick this iPhone, and turn Waypoint off. To stop all of it, turn off **iCloud Backup**.
+- **A computer** (iTunes, Finder, or Apple Devices): the backup stays on that computer. Tick **Encrypt local backup** to protect it with a password.
 
 ## iPhone limits
 

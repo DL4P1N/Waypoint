@@ -76,6 +76,7 @@ public sealed partial class WaypointWorker
     private readonly Func<string, FileText> _readFile;
     private readonly DiscordSettings? _fileDiscord;
     private readonly ITokenStore _discordToken;
+    private readonly string? _fileTokenNotice;
     private readonly OutlookSettings? _fileOutlook;
     private readonly ITokenStore _outlookToken;
     private readonly Func<HttpClient> _outlookHttp;
@@ -152,6 +153,7 @@ public sealed partial class WaypointWorker
         // Discord comes from settings.json and the Settings page together. It connects when the host calls StartDiscord.
         _fileDiscord = settings.Discord;
         _discordToken = parts.TokenStore(Path.Combine(dataDirectory, DiscordSetup.TokenFile));
+        _fileTokenNotice = DiscordSetup.TakeInFileToken(_fileDiscord, _discordToken, logError);
         DiscordSettings = DiscordSetup.Combine(_fileDiscord, _discordToken.Load(), database);
 
         // Alert email comes from settings.json and the Settings page together, so it can be set up later too.
