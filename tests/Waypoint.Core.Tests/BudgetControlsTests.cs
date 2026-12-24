@@ -37,6 +37,50 @@ public sealed class BudgetControlsTests : IDisposable
     private SpendingRow Row(string title) => _database.GetSpending(_today.AddDays(-90), _today).Single(row => row.Title == title);
 
     [Fact]
+    public void An_account_is_removed_from_the_budget_and_undo_puts_it_back_where_it_stood()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank checking", AccountKind.Checking, 90000, _today));
+        var card = new BudgetAccount("Contoso Card", AccountKind.Card, 40000, _today, 200000, 9, 20, AlertCents: 150000);
+        _database.SaveBudgetAccount(card);
+        _database.SaveBudgetAccount(new BudgetAccount("Lucerne savings", AccountKind.Savings, 20000, _today));
+        _database.SetBill("Streaming", 1500, null, ["12"], null, "Contoso Card", _today);
+        _database.SetBill("Gym", 3000, null, ["3"], null, "contoso card", _today);
+        _database.SetBill("Rent", 90000, null, ["1"], null, null, _today);
+        _database.ImportTransactions("Contoso Card", [new(_today.AddDays(-2), "MADE UP DINER", 1800)]);
+        var before = _database.GetBudgetAccounts().Single(account => account.Name == "Contoso Card");
+        string[] FromChecking() => BudgetMath.Flows(_today, 40, _database.GetBills(), _database.GetBudgetAccounts())
+            .Where(flow => !flow.IsCard).Select(flow => flow.Label).Distinct().Order().ToArray();
+        Assert.Equal(["Rent"], FromChecking());
+
+        var (reply, removed) = _database.RemoveAccount("contoso card", _today);
+
+        // Only the balance goes: the purchase and the bills stay, and the bills are named since checking pays them now.
+        Assert.Equal("Removed Contoso Card. Its purchases stay. Streaming and Gym now count against checking.", reply.Text);
+        Assert.Equal(["Northwind Bank checking", "Lucerne savings"], _database.GetBudgetAccounts().Select(account => account.Name));
+        Assert.Equal(1800, Row("MADE UP DINER").AmountCents);
+        Assert.Equal(["Gym", "Rent", "Streaming"], FromChecking());
+
+        Assert.Equal("Put Contoso Card back", _database.RestoreAccount(removed!).Text);
+        Assert.Equal(["Northwind Bank checking", "Contoso Card", "Lucerne savings"], _database.GetBudgetAccounts().Select(account => account.Name));
+        Assert.Equal(before, _database.GetBudgetAccounts().Single(account => account.Name == "Contoso Card"));
+        // Undo twice adds nothing more.
+        Assert.Equal("There's already an account called Contoso Card.", _database.RestoreAccount(removed!).Text);
+        Assert.Equal(3, _database.GetBudgetAccounts().Count);
+    }
+
+    [Fact]
+    public void Removing_an_account_asks_which_when_it_cant_tell()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank checking", AccountKind.Checking, 90000, _today));
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank savings", AccountKind.Savings, 20000, _today));
+
+        Assert.Equal(new OpReply("Which account?", true), _database.RemoveAccount(" ", _today).Reply);
+        Assert.Equal(new OpReply("There's no account called Elsewhere.", true), _database.RemoveAccount("Elsewhere", _today).Reply);
+        Assert.Equal(new OpReply("Which account: Northwind Bank checking, Northwind Bank savings?", true), _database.RemoveAccount("northwind", _today).Reply);
+        Assert.Equal(2, _database.GetBudgetAccounts().Count);
+    }
+
+    [Fact]
     public void Set_limit_on_the_budget_page_changes_that_cards_limit()
     {
         _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 60000, _today, 250000, 9, 3));
@@ -122,17 +166,69 @@ public sealed class BudgetControlsTests : IDisposable
     }
 
     [Fact]
-    public void Changing_one_purchase_category_teaches_the_merchant()
+    public void Changing_one_purchases_category_moves_only_that_purchase_and_teaches_nothing()
     {
-        var target = Spend("TARGET #12", 2500);
+        // Both clean to "Uber": a ride from months ago and the dinner being fixed now.
+        var ride = Spend("UBER   TRIP", 1800, "Fun", daysAgo: 70);
+        var dinner = Spend("UBER   EATS", 2400, "Fun");
 
-        var reply = _database.CategorizePurchase(target.Id, "groceries");
-        Assert.Equal("Groceries", Row(target.Title).Category);
-        Assert.Contains("Groceries", reply.Text);
+        var reply = _database.CategorizePurchase(dinner.Id, "meals out");
 
+        Assert.Equal(new OpReply("Moved this Uber purchase to Meals out"), reply);
+        Assert.Equal("Meals out", Row(dinner.Title).Category);
+        Assert.Equal("Fun", Row(ride.Title).Category);
+        // Nothing was taught, so a later ride isn't filed as a meal out.
+        Assert.Equal("Fun", Spend("UBER   POOL", 900).Category);
+        Assert.Equal(new OpReply("Couldn't find that purchase"), _database.CategorizePurchase(987654, "Meals out"));
+    }
+
+    [Fact]
+    public void Changing_the_category_for_every_one_of_a_merchant_moves_them_all_says_how_many_and_teaches_it()
+    {
+        var first = Spend("TARGET #12", 2500);
+        Spend("TARGET 00099999", 4000, daysAgo: 70);
+        Spend("Lantern Books", 1500);
+
+        var reply = _database.CategorizeMerchant(first.Id, "groceries");
+
+        Assert.Equal(new OpReply("Target now counts as Groceries (2 moved)"), reply);
+        Assert.Equal(["Groceries", "Groceries", "Fun"], new[] { "TARGET #12", "TARGET 00099999", "Lantern Books" }.Select(title => Row(title).Category));
         // A later charge with a new store number follows the rule.
         Assert.Equal("Groceries", Spend("TARGET 00077777", 1200).Category);
     }
+
+    [Fact]
+    public void A_merchants_rule_only_covers_names_where_a_word_starts_with_it()
+    {
+        // "art" is inside Walmart, Kmart and Party City, which have nothing to do with an art shop.
+        var art = Spend("Art", 500);
+        Spend("ART SUPPLY CO #4", 1200);
+        Spend("WALMART #55", 3000);
+        Spend("KMART 0042", 2000);
+        Spend("PARTY CITY", 900);
+
+        Assert.Equal(new OpReply("Art now counts as Groceries (2 moved)"), _database.CategorizeMerchant(art.Id, "Groceries"));
+
+        Assert.Equal(["Groceries", "Groceries", "Fun", "Fun", "Fun"], new[] { "Art", "ART SUPPLY CO #4", "WALMART #55", "KMART 0042", "PARTY CITY" }.Select(title => Row(title).Category));
+        // The rule goes on the same way: a later Walmart isn't taken for the art shop, and Arts and Crafts is.
+        Assert.Equal("Fun", Spend("WALMART #71", 2500).Category);
+        Assert.Equal("Groceries", Spend("ARTS AND CRAFTS", 700).Category);
+    }
+
+    [Theory]
+    [InlineData("uber   trip", "uber", true)]
+    [InlineData("sq *uber eats", "uber", true)]
+    [InlineData("trader joes #12", "trader joe", true)]
+    [InlineData("target00012345", "target", true)]
+    [InlineData("walmart #55", "art", false)]
+    [InlineData("party city", "art", false)]
+    [InlineData("café roma", "café", true)]
+    [InlineData("grancafé roma", "café", false)]
+    [InlineData("shop 7-eleven", "7-eleven", true)]
+    [InlineData("x7-eleven", "7-eleven", true)]
+    [InlineData("anything", "", false)]
+    public void A_rule_covers_a_name_from_the_start_of_a_word(string lowerTitle, string rule, bool covers) =>
+        Assert.Equal(covers, MerchantName.RuleCovers(lowerTitle, rule));
 
     [Fact]
     public void Changing_to_a_missing_category_changes_nothing()
@@ -171,6 +267,33 @@ public sealed class BudgetControlsTests : IDisposable
         Assert.Equal(1500, Row("Quickride trip").ReimbursedCents);
         Assert.Equal(0, Row("Quickride trip two").ReimbursedCents);
         Assert.True(_database.RecordRepayment(older.Id, null).IsAnswer);
+    }
+
+    [Fact]
+    public void A_repayment_recorded_on_the_wrong_purchase_can_be_undone_and_taken_back()
+    {
+        var lunch = Spend("Blue Plate lunch", 2400);
+        _database.RecordRepayment(lunch.Id, 1000);
+
+        // Undo puts back what was recorded before the change, not nothing.
+        var before = _database.GetRecordedRepayment(lunch.Id);
+        _database.RecordRepayment(lunch.Id, 1400);
+        Assert.Equal(2400, Row(lunch.Title).ReimbursedCents);
+        Assert.Equal(new OpReply("$10.00 is marked repaid on Blue Plate lunch"), _database.SetRecordedRepayment(lunch.Id, before!.Value));
+        Assert.Equal(1000, Row(lunch.Title).ReimbursedCents);
+
+        // Take back repayment clears it, so the purchase counts in full again, and its Undo puts it back.
+        Assert.Equal(new OpReply("Took back $10.00 repaid on Blue Plate lunch"), _database.TakeBackRepayment(lunch.Id));
+        Assert.Equal((0L, 2400L), (Row(lunch.Title).ReimbursedCents, Row(lunch.Title).NetCents));
+        _database.SetRecordedRepayment(lunch.Id, 1000);
+        Assert.Equal(1000, Row(lunch.Title).ReimbursedCents);
+
+        Assert.Equal(new OpReply("Nothing is marked repaid on Blue Plate lunch now"), _database.SetRecordedRepayment(lunch.Id, 0));
+        Assert.Equal(new OpReply(RepaymentWords.NothingRecorded), _database.TakeBackRepayment(lunch.Id));
+        _database.SetRecordedRepayment(lunch.Id, 99999);
+        Assert.Equal(2400, Row(lunch.Title).ReimbursedCents);
+        Assert.Equal(new OpReply("Couldn't find that purchase"), _database.TakeBackRepayment(987654));
+        Assert.Null(_database.GetRecordedRepayment(987654));
     }
 
     [Fact]

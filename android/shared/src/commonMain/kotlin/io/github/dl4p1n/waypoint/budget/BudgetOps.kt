@@ -10,9 +10,10 @@ import kotlinx.datetime.TimeZone
 
 /**
  * What a change said, as the PC's OpReply: [isAnswer] keeps a form open to show it (a question back, or an answer
- * such as "Can I afford this?"), and [itemId] is the purchase it added, so the page can offer to take it back.
+ * such as "Can I afford this?"), and [itemId] is the purchase it added, so the page can offer to take it back. [undo]
+ * is the change that takes this one back, when the page should offer Undo for it, such as after a repayment.
  */
-data class OpReply(val text: String, val isAnswer: Boolean = false, val itemId: Long? = null)
+data class OpReply(val text: String, val isAnswer: Boolean = false, val itemId: Long? = null, val undo: (BudgetOps.() -> OpResult?)? = null)
 
 /**
  * One write a change makes, in the PC's terms. BudgetStore turns each into a plain Room write, so the sync
@@ -24,9 +25,9 @@ sealed interface BudgetWrite {
 
   data class SetExpenseCategory(val id: Long, val category: String) : BudgetWrite
 
-  /** Every purchase whose title holds [match] (lower case) moves to [category]. */
+  /** Every purchase the merchant rule [match] (lower case) covers moves to [category] ([MerchantName.ruleCovers]). */
   data class CategorizeMatching(val match: String, val category: String) : BudgetWrite {
-    fun covers(title: String): Boolean = BudgetText.fold(title).contains(match)
+    fun covers(title: String): Boolean = MerchantName.ruleCovers(BudgetText.fold(title), match)
   }
 
   data class SetOneOff(val id: Long, val oneOff: Boolean) : BudgetWrite
@@ -44,6 +45,12 @@ sealed interface BudgetWrite {
 
   /** An account by its exact name: added at the end, or everything but its place changed. */
   data class SaveAccount(val account: AccountRow) : BudgetWrite
+
+  /** An account taken off the budget by its exact name. Its purchases, payments and bills stay. */
+  data class DeleteAccount(val name: String) : BudgetWrite
+
+  /** A removed account put back where it stood, unless one with its name is there by then. */
+  data class RestoreAccount(val account: AccountRow) : BudgetWrite
 
   data class SaveMerchantRule(val match: String, val category: String) : BudgetWrite
 
@@ -159,18 +166,31 @@ class BudgetOps(
   fun takeBack(id: Long): OpResult = deletePurchase(id)?.copy(reply = OpReply("Took it back off the budget")) ?: OpResult("That purchase is already gone")
 
   /**
-   * Moves one purchase to a category and teaches the merchant, the same as typing "Target was groceries". The rule
-   * uses the merchant's clean name when the raw name holds it, so later charges with new store numbers still match.
+   * Moves one purchase to a category, from its menu's Change category. Only that purchase moves and nothing is taught,
+   * so the merchant's other purchases, in this month and every other, stay where they are.
    */
   fun categorizePurchase(id: Long, category: String): OpResult {
     val target = data.categories.firstOrNull { same(it.name, category) } ?: return OpResult("There's no ${category.trim()} category")
     val title = data.expenses.firstOrNull { it.id == id }?.title ?: return OpResult("Couldn't find that purchase")
+    return OpResult(OpReply("Moved this ${MerchantName.clean(title)} purchase to ${target.name}"), listOf(BudgetWrite.SetExpenseCategory(id, target.name)))
+  }
+
+  /**
+   * Moves every purchase from one purchase's merchant to a category and teaches the merchant, the same as typing
+   * "Target was groceries" on the PC (CategorizeMerchant). It's the menu's Change category for every one of a
+   * merchant, and says how many moved. The rule uses the merchant's clean name when the raw name holds it, so later
+   * charges with new store numbers still match.
+   */
+  fun categorizeMerchant(id: Long, category: String): OpResult {
+    val target = data.categories.firstOrNull { same(it.name, category) } ?: return OpResult("There's no ${category.trim()} category")
+    val title = data.expenses.firstOrNull { it.id == id }?.title ?: return OpResult("Couldn't find that purchase")
     val clean = MerchantName.clean(title)
     val match = if (title.contains(clean, ignoreCase = true)) clean else title
-    val rule = BudgetText.fold(match.trim())
+    val moving = BudgetWrite.CategorizeMatching(BudgetText.fold(match.trim()), target.name)
+    val moved = data.expenses.count { it.id == id || moving.covers(it.title) }
     return OpResult(
-      OpReply("$clean now counts as ${target.name}"),
-      listOf(BudgetWrite.SaveMerchantRule(BudgetText.fold(match), target.name), BudgetWrite.CategorizeMatching(rule, target.name), BudgetWrite.SetExpenseCategory(id, target.name)),
+      OpReply("$clean now counts as ${target.name} ($moved moved)"),
+      listOf(BudgetWrite.SaveMerchantRule(BudgetText.fold(match), target.name), moving, BudgetWrite.SetExpenseCategory(id, target.name)),
     )
   }
 
@@ -181,12 +201,42 @@ class BudgetOps(
     return OpResult(OpReply(if (oneOff) "$name won't count against your budgets" else "$name counts against your budgets again"), listOf(BudgetWrite.SetOneOff(id, oneOff)))
   }
 
-  /** Money paid back on one purchase, never past what it cost. */
+  /** Money paid back on one purchase, never past what it cost. Undo puts what was recorded back as it was. */
   fun recordRepayment(id: Long, cents: Long?): OpResult {
     if (cents == null || cents <= 0) return OpResult("How much was paid back?", true)
     val purchase = data.expenses.firstOrNull { it.id == id && !it.canceled } ?: return OpResult("Couldn't find that purchase")
-    val repaid = (purchase.reimbursedCents + cents).let { total -> purchase.amountCents?.let { minOf(it, total) } ?: total }
-    return OpResult(OpReply("Marked ${money(cents)} repaid on ${MerchantName.clean(purchase.title)}"), listOf(BudgetWrite.SetReimbursed(id, repaid)))
+    val before = purchase.reimbursedCents
+    val repaid = (before + cents).let { total -> purchase.amountCents?.let { minOf(it, total) } ?: total }
+    return OpResult(
+      OpReply("Marked ${money(cents)} repaid on ${MerchantName.clean(purchase.title)}", undo = { setRecordedRepayment(id, before) }),
+      listOf(BudgetWrite.SetReimbursed(id, repaid)),
+    )
+  }
+
+  /**
+   * Sets what's recorded as repaid on one purchase, never past what it cost (SetRecordedRepayment). It's how a
+   * repayment is undone: with what was recorded before it, or 0 for none.
+   */
+  fun setRecordedRepayment(id: Long, cents: Long): OpResult {
+    val purchase = data.expenses.firstOrNull { it.id == id && !it.canceled } ?: return OpResult("Couldn't find that purchase")
+    val kept = maxOf(0L, minOf(purchase.amountCents ?: 0L, cents))
+    val name = MerchantName.clean(purchase.title)
+    return OpResult(OpReply(if (kept > 0) "${money(kept)} is marked repaid on $name" else "Nothing is marked repaid on $name now"), listOf(BudgetWrite.SetReimbursed(id, kept)))
+  }
+
+  /**
+   * Takes back what was recorded as repaid on one purchase, from its menu, so it counts in full again
+   * (TakeBackRepayment). Money from the payment app that was answered as paying it back stays, since changing that
+   * answer is what takes it back. Undo puts the repayment back.
+   */
+  fun takeBackRepayment(id: Long): OpResult {
+    val purchase = data.expenses.firstOrNull { it.id == id && !it.canceled } ?: return OpResult("Couldn't find that purchase")
+    val recorded = purchase.reimbursedCents
+    if (recorded <= 0) return OpResult(NOTHING_RECORDED)
+    return OpResult(
+      OpReply("Took back ${money(recorded)} repaid on ${MerchantName.clean(purchase.title)}", undo = { setRecordedRepayment(id, recorded) }),
+      listOf(BudgetWrite.SetReimbursed(id, 0)),
+    )
   }
 
   // ---- Payment app money ----
@@ -373,14 +423,55 @@ class BudgetOps(
     return OpResult(OpReply("${account.name} is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(account.copy(balanceCents = cents, updatedOn = today.toString(), setAt = setMoment()))))
   }
 
-  /** A new account and its balance. The same name again sets that account's balance instead. */
+  /**
+   * A new account and its balance. The same name again sets that account's balance instead. A new savings, cushion or
+   * invested account added while a savings goal is running raises the goal's start by what it holds (StartGoalAfter),
+   * since that money wasn't saved toward the goal.
+   */
   fun addAccount(name: String, kind: AccountKind, cents: Long): OpResult {
     val trimmed = name.trim()
     if (trimmed.isEmpty()) return OpResult("What's the account called?")
     data.accounts.sortedWith(accountOrder).firstOrNull { same(it.name, trimmed) }?.let { existing ->
       return OpResult(OpReply("${existing.name} is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(existing.copy(balanceCents = cents, updatedOn = today.toString(), setAt = setMoment()))))
     }
-    return OpResult(OpReply("Added $trimmed at ${money(cents)}"), listOf(BudgetWrite.SaveAccount(AccountRow(trimmed, kind.name, cents, today.toString(), setAt = setMoment()))))
+    val goalStart = book.savingsGoal()
+      ?.takeIf { kind == AccountKind.Savings || kind == AccountKind.Cushion || kind == AccountKind.Invested }
+      ?.let { BudgetWrite.SetPreference(BudgetBook.GOAL_START_KEY, (it.startCents + cents).toString()) }
+    return OpResult(OpReply("Added $trimmed at ${money(cents)}"), listOfNotNull(BudgetWrite.SaveAccount(AccountRow(trimmed, kind.name, cents, today.toString(), setAt = setMoment())), goalStart))
+  }
+
+  /**
+   * Takes an account off the budget, from Set a balance's Remove an account (RemoveAccount): one typed by mistake, a
+   * closed card, or one bank sync made under another name. Only the balance goes. Its purchases, payments and bills
+   * stay, and a bill charged to a card that's gone counts against checking. A savings, cushion or invested account
+   * leaves a running savings goal's progress where it was. Undo puts it back. The phone doesn't know which accounts
+   * a bank is linked to, so one the PC's bank sync still counts comes back with the PC's next sync.
+   */
+  fun removeAccount(name: String?): OpResult {
+    if (name.isNullOrBlank()) return OpResult("Which account?", true)
+    val account = findAccount(name) ?: run {
+      val several = accountsNamed(name)
+      return OpResult(if (several.size > 1) "Which account: ${several.joinToString(", ") { it.name }}?" else "There's no account called ${name.trim()}.", true)
+    }
+    // What it holds today, the way the goal counts it, so taking it away leaves what's been saved as it was.
+    val held = book.currentAccounts(today).firstOrNull { it.name == account.name }?.balanceCents ?: account.balanceCents
+    val goal = book.savingsGoal()?.takeIf { held != 0L && account.kind in SAVINGS_KINDS }
+    val bills = book.bills().filter { bill -> bill.account?.let { same(it, account.name) } == true }.map { it.label }
+    val counted = if (bills.isEmpty()) "" else " ${listed(bills)} now ${if (bills.size == 1) "counts" else "count"} against checking."
+    return OpResult(
+      OpReply("Removed ${account.name}. Its purchases stay.$counted", undo = { restoreAccount(account, if (goal == null) 0 else held) }),
+      listOfNotNull(BudgetWrite.DeleteAccount(account.name), goal?.let { BudgetWrite.SetPreference(BudgetBook.GOAL_START_KEY, (it.startCents - held).toString()) }),
+    )
+  }
+
+  /** Undo for [removeAccount]: the account is back where it stood, and the goal's start is back up by [goalCents]. */
+  fun restoreAccount(account: AccountRow, goalCents: Long): OpResult {
+    if (data.accounts.any { same(it.name, account.name) }) return OpResult("There's already an account called ${account.name}.")
+    val goal = book.savingsGoal()?.takeIf { goalCents != 0L }
+    return OpResult(
+      OpReply("Put ${account.name} back"),
+      listOfNotNull(BudgetWrite.RestoreAccount(account), goal?.let { BudgetWrite.SetPreference(BudgetBook.GOAL_START_KEY, (it.startCents + goalCents).toString()) }),
+    )
   }
 
   /** The Set a balance form: an account picked, or [newAccount] with its name and kind. */
@@ -392,12 +483,23 @@ class BudgetOps(
     else -> addAccount(name, kind ?: AccountKind.Checking, cents)
   }
 
-  /** The Budget page's Set a card limit, for one card (SetCardLimit with ApplyBudgetOp's SetLimit). */
-  fun setCardLimit(card: String?, cents: Long?): OpResult {
+  /**
+   * The Budget page's Set a card limit, for one card (SetCardLimit): its limit, and the days of the month its
+   * statement closes and its autopay comes out of checking. A field left empty keeps what the card has, and 0 or
+   * "none" clears a day.
+   */
+  fun setCardLimit(card: String?, cents: Long?, closeDay: String? = null, autopayDay: String? = null): OpResult {
     if (card.isNullOrBlank()) return OpResult("Which card?", true)
-    if (cents == null || cents <= 0) return OpResult("What's the card's limit?", true)
+    val close = CardDay.read(closeDay) ?: return OpResult("What day of the month does it close, such as 21?", true)
+    val autopay = CardDay.read(autopayDay) ?: return OpResult("What day of the month is autopay, such as 15?", true)
+    if ((cents != null && cents <= 0) || (cents == null && close == CardDay.KEEP && autopay == CardDay.KEEP)) return OpResult("What's the card's limit?", true)
     val account = findAccount(card) ?: return noAccount(card)
-    return OpResult(OpReply("${account.name} limit is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(account.copy(limitCents = cents))))
+    val changed = account.copy(
+      limitCents = cents ?: account.limitCents,
+      closeDay = if (close == CardDay.KEEP) account.closeDay else close.day,
+      autopayDay = if (autopay == CardDay.KEEP) account.autopayDay else autopay.day,
+    )
+    return OpResult(OpReply(CardDay.describe(account.name, cents, close, autopay)), listOf(BudgetWrite.SaveAccount(changed)))
   }
 
   // ---- Income and the wait list ----
@@ -648,10 +750,10 @@ class BudgetOps(
     return income.firstOrNull { it.label.contains("pay", ignoreCase = true) } ?: income.firstOrNull()
   }
 
-  /** The merchant rule a title holds, the longest first, as the PC's MatchCategory. */
+  /** The merchant rule that covers a title, the longest first, as the PC's MatchCategory. */
   private fun matchCategory(title: String): String? {
     val lower = BudgetText.fold(title)
-    return data.merchantRules.filter { lower.contains(it.match) }.maxByOrNull { it.match.length }?.category
+    return data.merchantRules.filter { MerchantName.ruleCovers(lower, it.match) }.maxByOrNull { it.match.length }?.category
   }
 
   private fun accountsNamed(name: String): List<AccountRow> = BudgetAccount.named(data.accounts.sortedWith(accountOrder), name) { it.name }
@@ -702,6 +804,15 @@ class BudgetOps(
     /** Words between purchase names typed together, as in "lunch and groceries" or "Deli, Pizza". */
     private val NAME_SEPARATORS = arrayOf(" and ", ",", "&", "+", ";", " plus ")
 
+    /** The purchase menu's entry, shown once anything is repaid on it (RepaymentWords.TakeBack). */
+    const val TAKE_BACK_REPAYMENT = "Take back repayment"
+
+    /** Said when the only money repaid on a purchase came from the payment app, which is taken back where it was answered. */
+    const val NOTHING_RECORDED = "That was paid back with payment app money. To take it back, use Change under Answered lately on Overview."
+
+    /** The menu entry that moves every purchase from a purchase's merchant, such as "Change category for every Uber". */
+    fun everyLabel(title: String): String = "Change category for every ${MerchantName.clean(title)}"
+
     /** Said when Set a card limit is picked with no card yet. */
     const val NO_CARDS_FOR_LIMIT = "Add a credit card with Set a balance first, then set its limit."
 
@@ -719,6 +830,13 @@ class BudgetOps(
     fun wallTime(at: LocalDateTime): String = wallMoment(at)
 
     private fun same(left: String, right: String): Boolean = left.trim().equals(right.trim(), ignoreCase = true)
+
+    /** The kinds of account a savings goal counts (SavingsPlan.isSavings), as their rows name them. */
+    private val SAVINGS_KINDS = setOf(AccountKind.Savings.name, AccountKind.Cushion.name, AccountKind.Invested.name)
+
+    /** Names as a sentence lists them: "Rent", "Rent and Gym", "Rent, Gym and Phone plan". */
+    private fun listed(names: List<String>): String =
+      if (names.size <= 1) names.joinToString("") else "${names.dropLast(1).joinToString(", ")} and ${names.last()}"
 
     /**
      * A form's money box, as the PC's ParseCents: "$1,250.50", "12" or "12.5" in cents, rounded half away from zero.

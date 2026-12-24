@@ -14,7 +14,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * name a purchase's account is shown by, the checking wording that moves money to savings or the brokerage, the
  * brokerage's name, and readable merchant names. The PC sends its bank-profiles.json text through sync, and [parse]
  * reads it as the PC does, built-in values and all. Until a phone has been sent one, it uses [NONE]: no wording ties
- * checking rows to savings or the brokerage, which it calls "brokerage", and accounts show their own names.
+ * checking rows to savings or the brokerage, which it calls "brokerage", and accounts show their own names, except
+ * the built-in checking account, which reads "Checking" as it does on a PC with no profile file.
  *
  * [current] is the one in use, as the PC's BankProfiles.Current is. Nothing here is ever logged.
  */
@@ -56,11 +57,14 @@ class BankProfiles(
   companion object {
     const val FILE_NAME = "bank-profiles.json"
 
-    /** A phone the PC hasn't sent its bank profiles to. */
-    val NONE = BankProfiles(null, null, emptyList(), emptyList(), "brokerage", emptyList(), emptyList())
-
     /** The PC's built-in profiles, which a profile file's left-out values keep. Made-up banks. */
     internal const val CHECKING = "Northwind Bank checking"
+
+    /**
+     * A phone the PC hasn't sent its bank profiles to. A PC with no profile file sends none, and keeps a checking
+     * export under its built-in checking name and shows it as "Checking", so the phone shows the same.
+     */
+    val NONE = BankProfiles(CHECKING, "Checking", emptyList(), emptyList(), "brokerage", emptyList(), emptyList())
     internal const val CARD = "Contoso Card"
     internal const val REWARDS_CARD = "Lucerne Card"
     private const val BROKERAGE = "Fabrikam"

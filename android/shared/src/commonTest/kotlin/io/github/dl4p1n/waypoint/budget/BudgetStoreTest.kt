@@ -6,7 +6,9 @@ import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
 import io.github.dl4p1n.waypoint.find.FindStore
 import io.github.dl4p1n.waypoint.find.FoundPage
 import io.github.dl4p1n.waypoint.find.FoundTarget
+import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.lists.ListsStore
+import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.exec
 import io.github.dl4p1n.waypoint.testing.RepoFiles
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -67,6 +69,91 @@ class BudgetStoreTest {
     // The moment it was set, in the PC's round-trip form with the zone's offset then.
     assertEquals("2026-12-08T09:30:00.0000000-07:00", account.setAt)
     assertEquals(90000L, store.snapshot().accounts.single().balanceCents)
+  }
+
+  @Test
+  fun a_removed_account_leaves_the_table_and_undo_puts_it_back_where_it_stood() = withStore { db, store ->
+    store.change { addAccount("Northwind checking", AccountKind.Checking, 90000) }
+    store.change { addAccount("Contoso Card", AccountKind.Card, 40000) }
+    store.change { addAccount("Lucerne savings", AccountKind.Savings, 20000) }
+    store.change { setCardLimit("Contoso Card", 200000, "9", "20") }
+    val before = db.budget().allAccounts().single { it.name == "Contoso Card" }
+
+    val reply = store.change { removeAccount("Contoso Card") }!!
+    assertEquals("Removed Contoso Card. Its purchases stay.", reply.text)
+    assertEquals(listOf("Northwind checking", "Lucerne savings"), db.budget().allAccounts().sortedBy { it.position }.map { it.name })
+
+    assertEquals("Put Contoso Card back", store.change(reply.undo!!)!!.text)
+    val back = db.budget().allAccounts().single { it.name == "Contoso Card" }
+    assertEquals(listOf("Northwind checking", "Contoso Card", "Lucerne savings"), db.budget().allAccounts().sortedBy { it.position }.map { it.name })
+    assertEquals(listOf(before.balanceCents, before.limitCents, before.closeDay?.toLong(), before.autopayDay?.toLong()), listOf(back.balanceCents, back.limitCents, back.closeDay?.toLong(), back.autopayDay?.toLong()))
+    // Undo twice adds nothing more.
+    assertEquals("There's already an account called Contoso Card.", store.change(reply.undo!!)!!.text)
+    assertEquals(3, db.budget().allAccounts().size)
+  }
+
+  @Test
+  fun reading_todays_page_keeps_net_worth_for_the_day_and_one_row_a_day() {
+    val place = databaseTestPlace() ?: return
+    val db = inMemoryWaypointDatabaseBuilder(place).build()
+    var at = now
+    val month = LocalDate(2026, 12, 1)
+    try {
+      runBlocking {
+        val store = BudgetStore(db, { at }, zone)
+        // Nothing is kept while there are no accounts.
+        store.observePage(month).first()
+        assertTrue(db.budget().allNetWorthSnapshots().isEmpty())
+
+        store.change { addAccount("Northwind checking", AccountKind.Checking, 90000) }
+        store.change { addAccount("Contoso Card", AccountKind.Card, 40000) }
+        store.observePage(month).first()
+        val first = db.budget().allNetWorthSnapshots().single()
+        assertEquals(listOf<Any>("2026-12-08", 90000L, 40000L), listOf<Any>(first.day, first.assetsCents, first.owedCents))
+        assertEquals("{\"Northwind checking\":90000,\"Contoso Card\":40000}", first.parts)
+
+        // Reading again writes nothing, and neither does the PC's row for the day, which escapes its text another way.
+        store.observePage(month).first()
+        assertEquals(first, db.budget().allNetWorthSnapshots().single())
+        val pcs = first.copy(parts = "{\"Northwind checking\": 90000, \"Contoso Card\": 40000}")
+        db.budget().updateNetWorthSnapshot(pcs)
+        val kept = db.budget().allNetWorthSnapshots().single()
+        store.observePage(month).first()
+        assertEquals(kept, db.budget().allNetWorthSnapshots().single())
+
+        // A balance set later the same day changes that day's row, and the next day gets its own.
+        store.change { setBalance("Northwind checking", 95000) }
+        store.observePage(month).first()
+        val second = db.budget().allNetWorthSnapshots().single()
+        assertEquals(listOf(first.id, 95000L, 40000L), listOf(second.id, second.assetsCents, second.owedCents))
+
+        at = LocalDateTime(2026, 12, 9, 8, 0, 0)
+        val page = store.observePage(month).first()
+        assertEquals(listOf("2026-12-08", "2026-12-09"), db.budget().allNetWorthSnapshots().map { it.day })
+        assertEquals(2, store.snapshot().netWorthSnapshots.size)
+        assertNotNull(page)
+      }
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun a_repeating_to_do_with_an_amount_on_the_pc_is_a_bill_in_the_phones_forecast() = withStore { db, store ->
+    store.change { addAccount("Northwind checking", AccountKind.Checking, 200000) }
+    db.items().insert(ItemEntity(kind = "Task", title = "Pay made-up rent", dueDate = "2026-12-15", recurrence = "Month/15/", uid = "made-up-rent"))
+    db.items().insert(ItemEntity(kind = "Task", title = "Water the plants", dueDate = "2026-12-10", recurrence = "Week/1/", uid = "made-up-plants"))
+    assertEquals(listOf<Long?>(null, null), store.snapshot().openItems.map { it.amountCents })
+    val before = store.ask { checkAffordable(120000, null) }.text
+
+    // The PC's amount arrives through sync, which holds it for the phone since items have no column for one.
+    db.exec("INSERT INTO sync_fields (table_name, uid, grp, stamp, base, held) VALUES ('items', 'made-up-rent', 'money', '0001765000000000-0000-a1a1a1a1', NULL, ?)", "{\"amount_cents\":90000,\"category\":null}")
+    db.exec("INSERT INTO sync_fields (table_name, uid, grp, stamp, base, held) VALUES ('items', 'made-up-plants', 'money', '0001765000000000-0000-a1a1a1a1', NULL, ?)", "{\"category\":null}")
+
+    assertEquals(listOf<Long?>(90000L, null), store.snapshot().openItems.sortedBy { it.id }.map { it.amountCents })
+    // The $900 due on the 15th now comes out of what the forecast has to spend.
+    val after = store.ask { checkAffordable(120000, null) }.text
+    assertTrue(before != after, "$before / $after")
   }
 
   @Test

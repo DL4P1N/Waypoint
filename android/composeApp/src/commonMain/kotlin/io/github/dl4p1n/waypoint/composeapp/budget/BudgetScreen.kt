@@ -175,11 +175,17 @@ class BudgetActions(val model: BudgetModel, val forms: BudgetForms, val open: (F
   fun purchaseMenu(purchase: SpendingRow, categories: List<BudgetCategory>): List<MenuEntry> = buildList {
     val others = categories.filter { it.name != purchase.category }.map { category -> MenuEntry(category.name) { model.run { categorizePurchase(purchase.id, category.name) } } }
     if (others.isNotEmpty()) add(MenuEntry("Change category", children = others))
+    // Changing one purchase leaves the merchant's others alone. Moving them all, and teaching the merchant, is its
+    // own entry that names the merchant, and what it says back counts how many moved.
+    if (categories.isNotEmpty()) {
+      add(MenuEntry(BudgetOps.everyLabel(purchase.title), children = categories.map { category -> MenuEntry(category.name) { model.run { categorizeMerchant(purchase.id, category.name) } } }))
+    }
     add(
       if (purchase.oneOff) MenuEntry("Count against budgets again") { model.run { markPurchaseOneOff(purchase.id, false) } }
       else MenuEntry("Mark one-off") { model.run { markPurchaseOneOff(purchase.id, true) } }
     )
     if (purchase.netCents > 0) add(MenuEntry("Record repayment") { open(forms.recordRepayment(purchase)) })
+    if (purchase.reimbursedCents > 0) add(MenuEntry(BudgetOps.TAKE_BACK_REPAYMENT) { model.run { takeBackRepayment(purchase.id) } })
     add(MenuEntry("Copy merchant", copy = MerchantName.clean(purchase.title)))
     add(MenuEntry("Delete", deletes = true) { model.delete(purchase) })
   }

@@ -13,6 +13,7 @@ import io.github.dl4p1n.waypoint.data.budget.CreditScoreEntity
 import io.github.dl4p1n.waypoint.data.budget.ExpenseEntity
 import io.github.dl4p1n.waypoint.data.budget.ImportMatchEntity
 import io.github.dl4p1n.waypoint.data.budget.MerchantRuleEntity
+import io.github.dl4p1n.waypoint.data.budget.NetWorthSnapshotEntity
 import io.github.dl4p1n.waypoint.data.budget.OtherIncomeEntity
 import io.github.dl4p1n.waypoint.data.budget.PayDepositEntity
 import io.github.dl4p1n.waypoint.data.budget.RepaymentEntity
@@ -30,6 +31,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 
 /**
  * The Budget page's data on the shared database, for both phones: everything it reads as one [BudgetData], read again
@@ -72,12 +80,48 @@ class BudgetStore(
   /** Everything the budget reads, at one moment. */
   suspend fun snapshot(): BudgetData = db.useReaderConnection { connection -> connection.deferredTransaction { read() } }
 
-  /** The Budget page for [month] as it is now, read again after every change. */
+  /**
+   * The Budget page for [month] as it is now, read again after every change. Reading it is also when today's net
+   * worth is kept ([keepNetWorth]), as on the PC.
+   */
   fun observePage(month: LocalDate): Flow<BudgetPage> =
     observe().map { data ->
       val now = clock()
+      keepNetWorth(data, now.date)
       BudgetPage.read(data, month, now.date, zone, now)
     }
+
+  /**
+   * Keeps today's net worth and its parts, as the PC does whenever today's budget is worked out
+   * (RecordNetWorthSnapshot). Without it a day the PC was off, or every day on a phone used on its own, was missing
+   * from the trend, the monthly change and Monthly summary. There's one row a day: today's is written again only
+   * when a figure in it changed, and nothing is kept while there are no accounts. The row syncs and joins the PC's
+   * for the same day. Figures are compared, not the text of the parts, since the PC writes the same parts with
+   * other escapes and the two would otherwise keep rewriting each other's row.
+   */
+  private suspend fun keepNetWorth(data: BudgetData, today: LocalDate) {
+    val accounts = BudgetBook(data, zone, null).currentAccounts(today)
+    if (accounts.isEmpty()) return
+    val snapshot = NetWorthSnapshot.from(today, accounts)
+    val day = today.toString()
+    fun same(assets: Long, owed: Long, parts: String) = assets == snapshot.assetsCents && owed == snapshot.owedCents && readParts(parts) == snapshot.parts
+    if (data.netWorthSnapshots.any { it.day == day && same(it.assetsCents, it.owedCents, it.parts) }) return
+    write {
+      val kept = dao.allNetWorthSnapshots().filter { it.day == day }
+      if (kept.any { same(it.assetsCents, it.owedCents, it.parts) }) return@write
+      val parts = JsonObject(snapshot.parts.mapValues { JsonPrimitive(it.value) }).toString()
+      val row = kept.firstOrNull()
+      if (row == null) {
+        dao.insertNetWorthSnapshot(NetWorthSnapshotEntity(day = day, assetsCents = snapshot.assetsCents, owedCents = snapshot.owedCents, parts = parts))
+      } else {
+        dao.updateNetWorthSnapshot(row.copy(assetsCents = snapshot.assetsCents, owedCents = snapshot.owedCents, parts = parts))
+      }
+    }
+  }
+
+  /** A kept row's parts by account name, or null when they can't be read, so the row is written again. */
+  private fun readParts(json: String): Map<String, Long>? =
+    runCatching { Json.parseToJsonElement(json).jsonObject.mapValues { it.value.jsonPrimitive.long } }.getOrNull()
 
   /** To do's money line ("Safe to spend today: $12.00"), or null when there's none to show. */
   fun observeSafeToSpendLine(): Flow<String?> = observe().map { BudgetLinks.safeToSpendLine(it, clock().date, zone) }
@@ -200,12 +244,20 @@ class BudgetStore(
       workHours = evening.weekly().map { WorkHourRow(it.day, it.startTime, it.endTime) },
       workDates = evening.dates().map { WorkDateRow(it.workDate, it.startTime, it.endTime) },
       preferences = dao.preferences().filter { it.uid.startsWith(PREF) }.associate { it.uid.removePrefix(PREF) to it.value },
-      // Phone to-dos carry no amount, so none counts as a bill; the forecast reads them the PC's way all the same.
-      openItems = evening.openItems(OPEN_KINDS).map { OpenItemRow(it.id, it.title, it.kind, it.dueDate, null, it.recurrence, it.dueTime) },
+      // A to-do's amount lives on the PC, and sync holds it here to send back. The forecast reads it from there, so
+      // a repeating to-do with an amount is a bill on the phone as it is on the PC (GetForecastSchedule).
+      openItems = heldAmounts().let { amounts -> evening.openItems(OPEN_KINDS).map { OpenItemRow(it.id, it.title, it.kind, it.dueDate, amounts[it.uid], it.recurrence, it.dueTime) } },
       // The phone keeps no capture times, so "What's helping" starts from the first purchase written down.
       firstUsedOn = null,
     )
   }
+
+  /** The amount the PC keeps on each to-do that has one, by the to-do's uid. One that can't be read counts as none. */
+  private suspend fun heldAmounts(): Map<String, Long> =
+    dao.heldItemMoney().mapNotNull { row ->
+      val cents = runCatching { Json.parseToJsonElement(row.held).jsonObject["amount_cents"]?.jsonPrimitive?.longOrNull }.getOrNull()
+      cents?.let { row.uid to it }
+    }.toMap()
 
   /** Writes one change. Returns the new purchase's id when it adds one. */
   private suspend fun apply(write: BudgetWrite): Long? {
@@ -237,6 +289,18 @@ class BudgetStore(
           autopayDay = row.autopayDay, alertCents = row.alertCents, setAt = row.setAt, position = (accounts.maxOfOrNull { it.position } ?: 0) + 1,
         )
         if (existing == null) dao.insertAccount(entity) else dao.updateAccount(entity.copy(id = existing.id, position = existing.position, uid = existing.uid, changedAt = existing.changedAt))
+      }
+      is BudgetWrite.DeleteAccount -> dao.allAccounts().firstOrNull { it.name == write.name }?.let { dao.deleteAccount(it) }
+      is BudgetWrite.RestoreAccount -> {
+        val row = write.account
+        if (dao.allAccounts().none { it.name.equals(row.name, ignoreCase = true) }) {
+          dao.insertAccount(
+            BudgetAccountEntity(
+              name = row.name, kind = row.kind, balanceCents = row.balanceCents, updatedOn = row.updatedOn, limitCents = row.limitCents, closeDay = row.closeDay,
+              autopayDay = row.autopayDay, alertCents = row.alertCents, setAt = row.setAt, position = row.position,
+            )
+          )
+        }
       }
       is BudgetWrite.SaveMerchantRule -> {
         val existing = dao.allMerchantRules().firstOrNull { it.match == write.match }

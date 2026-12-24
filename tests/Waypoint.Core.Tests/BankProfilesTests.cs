@@ -200,6 +200,8 @@ public sealed class BankProfilesTests : IDisposable
             var profiles = BankProfiles.Load(folder);
             Assert.Equal("Northwind Bank checking", profiles.Checking.Name);
             Assert.Equal("Tailspin Pay", profiles.PaymentApp.Name);
+            // The phones show the same with no profiles sent (BankProfiles.NONE in BankProfilesTest.kt).
+            Assert.Equal("Checking", profiles.ShortNameOf("Northwind Bank checking"));
         }
         finally
         {

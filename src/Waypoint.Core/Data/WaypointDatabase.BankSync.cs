@@ -34,10 +34,14 @@ public sealed partial class WaypointDatabase
     /// pending one that's gone from the bank, the row already kept is moved over to it, so it isn't counted twice. A
     /// pending one the bank no longer lists, dated on or after <paramref name="windowFrom"/> (the first day the bank
     /// was asked about), was dropped or declined, so it's taken off the budget. If the bank lists it again, it counts again.
+    /// A pending one the person deleted stays deleted when it posts, under the same ID or a new one: under a new ID the
+    /// posted row takes the deleted one's place when the amount, the days and the merchant's name all fit.
     /// </summary>
     /// <param name="elsewhere">
     /// The IDs of pending charges on other bank accounts that count as this same one, which this one's list never has.
-    /// Null when they aren't known yet, and then none is taken as dropped.
+    /// Null when they aren't known, such as while one of those accounts can't be read. Then none is taken as dropped,
+    /// since one missing here may still be pending there, but a posted row still takes the place of a missing pending
+    /// one it fits, so it isn't counted twice.
     /// </param>
     public ImportResult ImportBankPurchases(string account, IReadOnlyList<BankRow> rows, DateOnly windowFrom, IReadOnlyCollection<string>? elsewhere)
     {
@@ -45,8 +49,14 @@ public sealed partial class WaypointDatabase
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         var fetched = rows.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        var vanished = elsewhere is null ? [] : StoredPending(connection, account)
-            .Where(stored => stored.Key[BankPendingPrefix.Length..] is var id && !fetched.Contains(id) && !elsewhere.Contains(id) && stored.Date >= windowFrom)
+        var vanished = StoredPending(connection, account)
+            .Where(stored => stored.Key[BankPendingPrefix.Length..] is var id && !fetched.Contains(id) && elsewhere?.Contains(id) != true && stored.Date >= windowFrom)
+            .ToList();
+
+        // Pending charges the person deleted that the bank no longer lists. One of them posting under a new ID is
+        // the same purchase, so it mustn't come back as a new one.
+        var deleted = StoredPending(connection, account, deleted: true)
+            .Where(stored => stored.Key[BankPendingPrefix.Length..] is var id && !fetched.Contains(id) && elsewhere?.Contains(id) != true && stored.Date >= windowFrom)
             .ToList();
 
         var fresh = new List<ImportedTransaction>();
@@ -108,11 +118,26 @@ public sealed partial class WaypointDatabase
                 continue;
             }
 
+            // The name has to fit as well here, since a wrong match would hide a purchase rather than keep one.
+            var gone = deleted
+                .Where(stored => stored.Cents == row.Row.AmountCents && Math.Abs(stored.Date.DayNumber - row.Row.Date.DayNumber) <= PendingMatchDays
+                    && MerchantName.Same(stored.Title, row.Row.Description))
+                .OrderBy(stored => Math.Abs(stored.Date.DayNumber - row.Row.Date.DayNumber))
+                .FirstOrDefault();
+            if (gone is not null)
+            {
+                Rekey(connection, gone.Key, key, row.Row.AmountCents);
+                deleted.Remove(gone);
+                skipped++;
+                continue;
+            }
+
             fresh.Add(row.Row with { Key = key });
         }
 
         // An empty answer drops nothing, so a bank that lists nothing for a moment can't take pending charges away.
-        foreach (var dropped in rows.Count == 0 ? [] : vanished)
+        // Nor is one dropped while another account's pending charges aren't known, since it may be one of those.
+        foreach (var dropped in rows.Count == 0 || elsewhere is null ? [] : vanished)
         {
             DropPending(connection, dropped);
         }
@@ -122,22 +147,27 @@ public sealed partial class WaypointDatabase
         return result with { Skipped = result.Skipped + skipped };
     }
 
-    private sealed record PendingRow(long Id, string Key, DateOnly Date, long Cents);
+    private sealed record PendingRow(long Id, string Key, DateOnly Date, long Cents, string Title);
 
-    private static List<PendingRow> StoredPending(SqliteConnection connection, string account)
+    /// <summary>
+    /// The pending charges kept for an account: the ones that count, or with <paramref name="deleted"/> the ones the
+    /// person deleted. One the bank dropped has a key of its own, so it's in neither.
+    /// </summary>
+    private static List<PendingRow> StoredPending(SqliteConnection connection, string account, bool deleted = false)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT i.id, i.import_key, i.due_date, i.amount_cents FROM items i JOIN captures c ON c.id = i.capture_id
-            WHERE c.text = $source AND i.kind = 'Expense' AND i.canceled = 0 AND substr(i.import_key, 1, length($prefix)) = $prefix
+            SELECT i.id, i.import_key, i.due_date, i.amount_cents, i.title FROM items i JOIN captures c ON c.id = i.capture_id
+            WHERE c.text = $source AND i.kind = 'Expense' AND i.canceled = $canceled AND substr(i.import_key, 1, length($prefix)) = $prefix
             """;
         command.Parameters.AddWithValue("$source", $"{SpendingRow.ImportedPrefix}{account}");
         command.Parameters.AddWithValue("$prefix", BankPendingPrefix);
+        command.Parameters.AddWithValue("$canceled", deleted ? 1 : 0);
         var rows = new List<PendingRow>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            rows.Add(new PendingRow(reader.GetInt64(0), reader.GetString(1), DateOnly.Parse(reader.GetString(2), CultureInfo.InvariantCulture), reader.GetInt64(3)));
+            rows.Add(new PendingRow(reader.GetInt64(0), reader.GetString(1), DateOnly.Parse(reader.GetString(2), CultureInfo.InvariantCulture), reader.GetInt64(3), reader.GetString(4)));
         }
 
         return rows;
@@ -254,6 +284,11 @@ public sealed partial class WaypointDatabase
             ? new BudgetAccount(name.Trim(), kind, cents, on, SetAt: at)
             : existing with { BalanceCents = cents, UpdatedOn = on, SetAt = at };
         SaveBudgetAccount(connection, account);
+        if (existing is null)
+        {
+            StartGoalAfter(connection, account);
+        }
+
         transaction.Commit();
     }
 }

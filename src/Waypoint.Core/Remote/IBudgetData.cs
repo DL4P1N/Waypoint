@@ -50,9 +50,26 @@ public interface IBudgetData : IPreferences
     OpReply ReopenRepayment(string messageId);
 
     /// <summary>A card's credit limit, as Set limit on the Budget page or in Ask sets it.</summary>
-    OpReply SetCardLimit(string? card, long? cents, DateOnly today);
+    OpReply SetCardLimit(string? card, long? cents, DateOnly today, string? closeDay = null, string? autopayDay = null);
 
     OpReply CategorizePurchase(long itemId, string category);
+
+    /// <summary>Set a balance's Remove an account. Removed is what <see cref="RestoreAccount"/> puts back for Undo.</summary>
+    (OpReply Reply, RemovedAccount? Removed) RemoveAccount(string? name, DateOnly today);
+
+    OpReply RestoreAccount(RemovedAccount removed);
+
+    /// <summary>What Record repayment or typing recorded on a purchase, for Undo to put back. Null if it isn't a purchase.</summary>
+    long? GetRecordedRepayment(long itemId);
+
+    /// <summary>Undo for a repayment: what's recorded goes back to this.</summary>
+    OpReply SetRecordedRepayment(long itemId, long cents);
+
+    /// <summary>The purchase menu's Take back repayment.</summary>
+    OpReply TakeBackRepayment(long itemId);
+
+    /// <summary>Every purchase from this purchase's merchant, and new ones, the menu's Change category for every one.</summary>
+    OpReply CategorizeMerchant(long itemId, string category);
 
     OpReply MarkPurchaseOneOff(long itemId, bool oneOff);
 
@@ -126,9 +143,21 @@ public sealed class LocalBudgetData(WaypointDatabase database) : IBudgetData
 
     public OpReply ReopenRepayment(string messageId) => database.ReopenRepayment(messageId);
 
-    public OpReply SetCardLimit(string? card, long? cents, DateOnly today) => database.SetCardLimit(card, cents, today);
+    public OpReply SetCardLimit(string? card, long? cents, DateOnly today, string? closeDay = null, string? autopayDay = null) => database.SetCardLimit(card, cents, today, closeDay, autopayDay);
 
     public OpReply CategorizePurchase(long itemId, string category) => database.CategorizePurchase(itemId, category);
+
+    public OpReply CategorizeMerchant(long itemId, string category) => database.CategorizeMerchant(itemId, category);
+
+    public (OpReply Reply, RemovedAccount? Removed) RemoveAccount(string? name, DateOnly today) => database.RemoveAccount(name, today);
+
+    public OpReply RestoreAccount(RemovedAccount removed) => database.RestoreAccount(removed);
+
+    public long? GetRecordedRepayment(long itemId) => database.GetRecordedRepayment(itemId);
+
+    public OpReply SetRecordedRepayment(long itemId, long cents) => database.SetRecordedRepayment(itemId, cents);
+
+    public OpReply TakeBackRepayment(long itemId) => database.TakeBackRepayment(itemId);
 
     public OpReply MarkPurchaseOneOff(long itemId, bool oneOff) => database.MarkPurchaseOneOff(itemId, oneOff);
 

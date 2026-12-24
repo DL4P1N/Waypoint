@@ -45,6 +45,30 @@ public static partial class MerchantName
         return text.Any(char.IsLower) ? text : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(text.ToLowerInvariant());
     }
 
+    /// <summary>
+    /// Whether a merchant rule covers a purchase's name, both in lower case: the name holds the rule's text where a
+    /// word starts. So "art" covers "art supply co" and "arts and crafts" but not "walmart" or "instacart", which
+    /// only happen to have those letters inside them, and "trader joe" still covers "trader joes". An empty rule
+    /// covers nothing. The phone's MerchantName.ruleCovers is the same.
+    /// </summary>
+    public static bool RuleCovers(string lowerTitle, string rule)
+    {
+        if (rule.Length == 0)
+        {
+            return false;
+        }
+
+        for (var at = lowerTitle.IndexOf(rule, StringComparison.Ordinal); at >= 0; at = lowerTitle.IndexOf(rule, at + 1, StringComparison.Ordinal))
+        {
+            if (at == 0 || !char.IsLetter(lowerTitle[at - 1]) || !char.IsLetter(rule[0]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether two names for one purchase share a word, such as "Target" and "TARGET #12".</summary>
     public static bool Same(string one, string other) =>
         SearchIndex.Mentions(other, Clean(one)) || SearchIndex.Mentions(one, Clean(other));

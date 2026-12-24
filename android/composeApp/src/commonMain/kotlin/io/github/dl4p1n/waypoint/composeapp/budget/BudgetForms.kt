@@ -9,6 +9,7 @@ import io.github.dl4p1n.waypoint.budget.BudgetOps
 import io.github.dl4p1n.waypoint.budget.BudgetPeriod
 import io.github.dl4p1n.waypoint.budget.BudgetState
 import io.github.dl4p1n.waypoint.budget.BudgetText
+import io.github.dl4p1n.waypoint.budget.CardDay
 import io.github.dl4p1n.waypoint.budget.MerchantName
 import io.github.dl4p1n.waypoint.budget.OpReply
 import io.github.dl4p1n.waypoint.budget.PaymentAppAnswers
@@ -267,26 +268,34 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetModel) {
 
   /** Brought up to date, so a card shows the same balance here as on the page. A new account can be added here too. */
   fun setBalance(): FormSpec {
+    // An account that shouldn't be there, such as one typed by mistake or a closed card, is removed here too.
     val accounts = page.currentAccounts
-    fun isNew(values: FormValues) = values.choice("account") == NEW_ACCOUNT
-    return FormSpec(
-      if (accounts.isEmpty()) "Add a balance" else "Set a balance",
-      "Save",
-      listOf(
-        ChoiceBox("account", "Account", accounts.map { FormChoice("${it.name}  ·  ${BudgetText.money(it.balanceCents)}", it.name) } + FormChoice("A new account", NEW_ACCOUNT)),
-        TextBox("name", "Name, such as ${BankProfiles.current.checkingName ?: "Checking"}", visibleWhen = ::isNew),
+    fun removing(values: FormValues) = accounts.isNotEmpty() && values.choice("action") == REMOVE
+    fun isNew(values: FormValues) = !removing(values) && values.choice("account") == NEW_ACCOUNT
+    val listed = accounts.map { FormChoice("${it.name}  ·  ${BudgetText.money(it.balanceCents)}", it.name) }
+    val fields = buildList {
+      if (accounts.isNotEmpty()) add(ChoiceBox("action", "Do", listOf(FormChoice("Set a balance", CHANGE), FormChoice("Remove an account", REMOVE))))
+      add(ChoiceBox("account", "Account", listed + FormChoice("A new account", NEW_ACCOUNT), visibleWhen = { !removing(it) }))
+      if (accounts.isNotEmpty()) add(ChoiceBox("gone", "Account", listed, visibleWhen = ::removing))
+      add(TextBox("name", "Name, such as ${BankProfiles.current.checkingName ?: "Checking"}", visibleWhen = ::isNew))
+      add(
         ChoiceBox(
           "kind",
           "Kind",
           listOf(FormChoice("Checking", AccountKind.Checking), FormChoice("Credit card", AccountKind.Card), FormChoice("Cushion", AccountKind.Cushion), FormChoice("Savings", AccountKind.Savings)),
           AccountKind.Checking,
           visibleWhen = ::isNew,
-        ),
-        TextBox("amount", "Balance now, such as 400", money = true),
-      ),
-    ) { values ->
-      val picked = values.choice("account") as? String
-      vm.submit { setBalanceForm(picked?.takeIf { it != NEW_ACCOUNT }, isNew(values), values.text("name"), values.choice("kind") as? AccountKind, values.cents("amount")) }
+        )
+      )
+      add(TextBox("amount", "Balance now, such as 400", money = true, visibleWhen = { !removing(it) }))
+    }
+    return FormSpec(if (accounts.isEmpty()) "Add a balance" else "Set a balance", "Save", fields) { values ->
+      if (removing(values)) {
+        vm.submit { removeAccount(values.choice("gone") as? String) }
+      } else {
+        val picked = values.choice("account") as? String
+        vm.submit { setBalanceForm(picked?.takeIf { it != NEW_ACCOUNT }, isNew(values), values.text("name"), values.choice("kind") as? AccountKind, values.cents("amount")) }
+      }
     }
   }
 
@@ -300,8 +309,11 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetModel) {
       listOf(
         ChoiceBox("card", "Card", cards.map { FormChoice(limitLabel(it), it.name) }, cards[0].name),
         TextBox("amount", "Limit, such as 2000", money = true),
+        TextBox("close", "Closing day of the month, such as 21, optional", number = true),
+        TextBox("autopay", "Autopay day of the month, such as 15, optional", number = true),
+        NoteLine(CardDay.FORM_NOTE),
       ),
-    ) { values -> vm.submit { setCardLimit(values.choice("card") as? String, values.cents("amount")) } }
+    ) { values -> vm.submit { setCardLimit(values.choice("card") as? String, values.cents("amount"), values.text("close"), values.text("autopay")) } }
   }
 
   /**
@@ -377,8 +389,13 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetModel) {
     /** A money box's starting text: "12.50", or nothing. */
     fun money(cents: Long?): String = cents?.let(MoneyText::show) ?: ""
 
-    /** A card as Set a card limit lists it, with its limit when it has one. */
-    fun limitLabel(card: BudgetAccount): String = card.limitCents?.let { "${card.name}  ·  ${BudgetText.money(it)} limit" } ?: card.name
+    /** A card as Set a card limit lists it, with its limit and days when it has them. */
+    fun limitLabel(card: BudgetAccount): String = listOfNotNull(
+      card.name,
+      card.limitCents?.let { "${BudgetText.money(it)} limit" },
+      card.closeDay?.let { "closes on the ${BudgetText.ordinal(it)}" },
+      card.autopayDay?.let { "autopay on the ${BudgetText.ordinal(it)}" },
+    ).joinToString("  ·  ")
 
     fun capLabel(category: BudgetCategory): String = category.monthlyCents?.let { "${category.name}  ·  ${BudgetText.money(it)}" } ?: category.name
 

@@ -50,6 +50,12 @@ public sealed record BudgetAccount(
     }
 }
 
+/// <summary>
+/// An account taken off the budget, as Undo needs it to put it back: the account as it was kept, where it stood in
+/// the list, and what it took off a running savings goal's start (zero when it didn't count toward one).
+/// </summary>
+public sealed record RemovedAccount(BudgetAccount Account, int Position, long GoalStartCents);
+
 /// <summary>How a scheduled item comes around. MonthDays covers both monthly and twice a month.</summary>
 public enum PayPattern
 {
@@ -255,7 +261,9 @@ public static class BudgetMath
     /// <summary>
     /// What's expected after today, in date order. Anything already received is left out, so it can't count twice.
     /// A bill charged to a card doesn't touch checking itself. It's added to that card's next autopay when it lands
-    /// on the statement the autopay pays, and later ones wait for a statement that hasn't happened yet.
+    /// on the statement the autopay pays, and later ones wait for a statement that hasn't happened yet. A card with
+    /// no autopay day has no day its bills reach checking, so each counts against checking the day it's due, rather
+    /// than being left out of every forecast.
     /// </summary>
     public static IReadOnlyList<CashFlow> Flows(DateOnly today, int days, IReadOnlyList<ScheduledItem> items, IReadOnlyList<BudgetAccount> cards, IReadOnlyList<PayDeposit>? received = null)
     {
@@ -268,7 +276,7 @@ public static class BudgetMath
             var day = today.AddDays(offset);
             foreach (var item in items.Where(item => Falls(item, day) && !Arrived(item, day, received)))
             {
-                if (ChargedTo(item, cards) is not { } card)
+                if (ChargedTo(item, cards) is not { AutopayDay: not null } card)
                 {
                     flows.Add(new CashFlow(day, item.Label, item.AmountOn(day)));
                 }
@@ -752,8 +760,16 @@ public static class BudgetReport
 
         var owed = limited.Sum(card => card.BalanceCents);
         var limit = limited.Sum(card => card.LimitCents!.Value);
-        yield return new ReportRow("All cards", $"{Briefing.Money(owed)} of {Briefing.Money(limit)}, {(decimal)owed / limit:P0}");
+        yield return new ReportRow("All cards", $"{Briefing.Money(owed)} of {Briefing.Money(limit)}, {Percent((decimal)owed / limit)}");
     }
+
+    /// <summary>
+    /// A share as a whole percent, such as 35%, the same in every regional format. Windows set to German or French
+    /// writes "35 %" with a space of its own, which the phones never do. Halves round away from zero, as the phone's
+    /// BudgetText.percent does.
+    /// </summary>
+    private static string Percent(decimal share) =>
+        Math.Round(share * 100, 0, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
 
     private static IEnumerable<ReportRow> CardRows(BudgetAccount card, DateOnly today)
     {
@@ -775,7 +791,7 @@ public static class BudgetReport
 
                 // Exactly at 30% there's nothing to pay to get there, and with no alert set there's none to name.
                 : $"{card.Name} is at {(int)Math.Round(used * 100)}%.";
-        yield return new ReportRow(label, $"{Briefing.Money(card.BalanceCents)} of {Briefing.Money(limit)}, {used:P0}", used >= 0.30m || card.BalanceCents > card.AlertCents, note);
+        yield return new ReportRow(label, $"{Briefing.Money(card.BalanceCents)} of {Briefing.Money(limit)}, {Percent(used)}", used >= 0.30m || card.BalanceCents > card.AlertCents, note);
 
         if (card.CloseDay is { } closeDay)
         {

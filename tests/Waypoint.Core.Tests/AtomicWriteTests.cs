@@ -82,7 +82,7 @@ public sealed class AtomicWriteTests : IDisposable
         var purchase = Scalar("SELECT id FROM items WHERE kind = 'Expense'");
         FailWhen("BEFORE UPDATE OF category ON items");
 
-        Assert.ThrowsAny<SqliteException>(() => _database.CategorizePurchase(purchase, "Made Up Snacks"));
+        Assert.ThrowsAny<SqliteException>(() => _database.CategorizeMerchant(purchase, "Made Up Snacks"));
 
         Assert.Equal(0, Count("merchant_rules"));
     }

@@ -104,7 +104,7 @@ object AffordCheck {
   private fun onCard(request: AffordRequest, checking: BudgetAccount, card: BudgetAccount): Pair<Long, String> {
     val before = BudgetMath.forecast(checking.balanceCents, request.today, BudgetMath.FORECAST_DAYS, request.schedule, request.cards, request.received)
     val autopayDay = card.autopayDay
-      ?: return before.lowestCents to "On ${card.name} it won't touch checking until you pay it. Checking stays at about ${money(before.lowestCents)} at its lowest."
+      ?: return before.lowestCents to "On ${card.name} it won't touch checking until you pay it. Checking stays at about ${money(before.lowestCents)} at its lowest. Set the card's autopay day under Set a card limit to count it."
 
     val autopay = BudgetMath.nextMonthDay(request.today.plusDays(1), autopayDay)
     val closeDay = card.closeDay

@@ -10123,14 +10123,14 @@
         "Northwind Bank checking is at $900.00, under your $150.00 checking minimum."
        ],
        [
-        "Lowest ahead",
-        "Nothing scheduled",
+        "Lowest ahead, Jan 12",
+        "$810.00",
         false,
-        null
+        "Checking dips to $810.00 on Jan 12, under your $150.00 checking minimum."
        ],
        [
         "Projected Jan 12",
-        "$900.00",
+        "$810.00",
         false,
         null
        ]
@@ -10307,7 +10307,7 @@
      "Savings is now $350.00",
      "Contoso Card limit is now $600.00",
      "Phone plan is $45.00 on the 12th of each month on Contoso Card, next due Dec 12",
-     "Yes, but it's tight. It's more than today's $41.66 safe to spend.\n• On Contoso Card it won't touch checking until you pay it. Checking stays at about $900.00 at its lowest.\n• On Contoso Card that's 28% of its limit, up from 17%.\n\nNothing else is scheduled before then. Checking was last confirmed Dec 1, and I only know the bills and purchases that reached me, so treat this as rough.",
+     "Yes, but it's tight. It's more than today's $41.66 safe to spend.\n• On Contoso Card it won't touch checking until you pay it. Checking stays at about $810.00 at its lowest. Set the card's autopay day under Set a card limit to count it.\n• On Contoso Card that's 28% of its limit, up from 17%.\n\nThat assumes these happen: Phone plan $45.00 on Dec 12, Phone plan $45.00 on Jan 12. Checking was last confirmed Dec 1, and I only know the bills and purchases that reached me, so treat this as rough.",
      "Vacation Savings is now $1,250.00",
      "Which account: Contoso Card Plus, Contoso Card?"
     ]
@@ -10768,7 +10768,7 @@
    },
    "steps": [
     {
-     "do": "categorize",
+     "do": "categorize_every",
      "id": 1,
      "category": "Meals out"
     },
@@ -10778,12 +10778,12 @@
      "cents": 450
     },
     {
-     "do": "categorize",
+     "do": "categorize_every",
      "id": 4,
      "category": "Fun"
     },
     {
-     "do": "categorize",
+     "do": "categorize_every",
      "id": 6,
      "category": "Meals out"
     }
@@ -11248,10 +11248,1454 @@
     "default_wait_hours": 48,
     "searches": [],
     "replies": [
-     "Café Roma now counts as Meals out",
+     "Café Roma now counts as Meals out (2 moved)",
      "Added $4.50 for CAFÉ ROMA",
-     "Οδοσ now counts as Fun",
-     "İzmİr Kebap now counts as Meals out"
+     "Οδοσ now counts as Fun (2 moved)",
+     "İzmİr Kebap now counts as Meals out (2 moved)"
+    ]
+   }
+  },
+  {
+   "name": "a_card_gets_its_closing_and_autopay_days",
+   "about": "Neither card has an autopay day at first. A bill charged to one counts against checking on the day it's due, and Can I afford this? on that card says it can't count the purchase. Set a card limit then gives Contoso Card its closing and autopay days with no limit typed: its balance leaves checking with the Dec 18 autopay, the purchase asked about comes out with it, and its Phone plan, due after the close, waits for the next statement. Setting only the limit afterwards keeps the days. Fabrikam Card never gets a day, so its Streaming bill still counts against checking on the 10th.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 90000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-12-07",
+      "limit_cents": 100000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Fabrikam Card",
+      "kind": "Card",
+      "balance_cents": 12000,
+      "updated_on": "2026-12-07",
+      "limit_cents": 60000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "22",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-01"
+     }
+    ],
+    "items": [],
+    "preferences": {
+     "monthly_budget_cents": "100000"
+    }
+   },
+   "steps": [
+    {
+     "do": "bill",
+     "name": "Phone plan",
+     "cents": 4500,
+     "day": "12",
+     "account": "Contoso Card"
+    },
+    {
+     "do": "bill",
+     "name": "Streaming",
+     "cents": 1500,
+     "day": "10",
+     "account": "Fabrikam Card"
+    },
+    {
+     "do": "afford",
+     "cents": 20000,
+     "card": "Contoso Card"
+    },
+    {
+     "do": "limit",
+     "card": "Contoso Card",
+     "close": "10",
+     "autopay": "18th"
+    },
+    {
+     "do": "afford",
+     "cents": 20000,
+     "card": "Contoso Card"
+    },
+    {
+     "do": "limit",
+     "card": "Contoso Card",
+     "cents": 120000
+    },
+    {
+     "do": "limit",
+     "card": "Fabrikam Card",
+     "close": "45"
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 4166,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Dec 7)",
+        "$300.00 of $1,200.00, 25%",
+        false,
+        "Contoso Card is at 25%."
+       ],
+       [
+        "  Closes Dec 10, in 2 days",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $180.00 to get down to 10%",
+        "",
+        false,
+        null
+       ],
+       [
+        "Fabrikam Card (confirmed Dec 7)",
+        "$120.00 of $600.00, 20%",
+        false,
+        "Fabrikam Card is at 20%."
+       ],
+       [
+        "All cards",
+        "$420.00 of $1,800.00, 23%",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 7)",
+        "$900.00",
+        false,
+        "Northwind Bank checking is at $900.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Dec 18",
+        "$585.00",
+        false,
+        "Checking dips to $585.00 on Dec 18, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$1,420.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Dec 22",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Dec 18",
+        "$585.00",
+        false,
+        null
+       ],
+       [
+        "Streaming, Dec 10",
+        "-$15.00",
+        false,
+        null
+       ],
+       [
+        "Contoso Card autopay, Dec 18",
+        "-$300.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$900.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$420.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$480.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Streaming on Fabrikam Card, Dec 10",
+        "-$15.00",
+        false,
+        null
+       ],
+       [
+        "Phone plan on Contoso Card, Dec 12",
+        "-$45.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Dec 22",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Tue, Dec 22.\n\nPaid on the 22nd of each month.",
+    "pay_form": {
+     "pattern": "monthly",
+     "days": [
+      22
+     ],
+     "next": "2026-12-22",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      90000
+     ],
+     [
+      "Contoso Card",
+      "Card",
+      30000
+     ],
+     [
+      "Fabrikam Card",
+      "Card",
+      12000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$300.00"
+     ],
+     [
+      "Fabrikam Card",
+      "$120.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Phone plan",
+     "Streaming"
+    ],
+    "bills_line": "Phone plan: $45.00 on the 12th of each month on Contoso Card, next Dec 12\nStreaming: $15.00 on the 10th of each month on Fabrikam Card, next Dec 10",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Phone plan is $45.00 on the 12th of each month on Contoso Card, next due Dec 12",
+     "Streaming is $15.00 on the 10th of each month on Fabrikam Card, next due Dec 10",
+     "Yes, but it's tight. It's more than today's $41.66 safe to spend.\n• On Contoso Card it won't touch checking until you pay it. Checking stays at about $840.00 at its lowest. Set the card's autopay day under Set a card limit to count it.\n• On Contoso Card that's 50% of its limit, up from 30%. Paying $200.00 first keeps it at 30%.\n\nThat assumes these happen: Streaming $15.00 on Dec 10, Phone plan $45.00 on Dec 12, Paycheck $850.00 expected Dec 22. I only know the bills and purchases that reached me.",
+     "Contoso Card closes on the 10th. Autopay is on the 18th",
+     "Yes, but it's tight. It's more than today's $41.66 safe to spend.\n• On Contoso Card it comes out with the Dec 18 autopay, and checking would get as low as about $385.00 on Dec 18.\n• On Contoso Card that's 50% of its limit when it closes Dec 10, up from 30%. Paying $200.00 before then keeps it at 30%.\n\nThat assumes these happen: Streaming $15.00 on Dec 10, Contoso Card autopay $300.00 on Dec 18, Paycheck $850.00 expected Dec 22. I only know the bills and purchases that reached me.",
+     "Contoso Card limit is now $1,200.00",
+     "What day of the month does it close, such as 21?"
+    ]
+   }
+  },
+  {
+   "name": "one_purchase_changes_category_and_the_rest_stay",
+   "about": "Picking Fun for one RIDE CO trip moves that trip alone, and the next one typed isn't placed by it. Picking Fun for every ART moves ART #22 too, and leaves SMART MART and the later one typed alone, since art only sits inside their names.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Meals out",
+      "monthly_cents": 20000,
+      "period": "Month",
+      "position": 1
+     },
+     {
+      "name": "Fun",
+      "monthly_cents": 5000,
+      "period": "Month",
+      "position": 2
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-12-07",
+      "limit_cents": 200000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "RIDE CO TRIP",
+      "due_date": "2026-12-02",
+      "amount_cents": 1800,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-02|RIDE CO TRIP|1800|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-02T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "RIDE CO TRIP",
+      "due_date": "2026-12-03",
+      "amount_cents": 2200,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-03|RIDE CO TRIP|2200|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-03T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Expense",
+      "title": "ART",
+      "due_date": "2026-12-03",
+      "amount_cents": 1500,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-03|ART|1500|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-03T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Expense",
+      "title": "ART #22",
+      "due_date": "2026-12-04",
+      "amount_cents": 900,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-04|ART #22|900|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-04T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 5,
+      "kind": "Expense",
+      "title": "SMART MART",
+      "due_date": "2026-12-05",
+      "amount_cents": 4100,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-05|SMART MART|4100|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-05T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "100000"
+    }
+   },
+   "steps": [
+    {
+     "do": "categorize",
+     "id": 1,
+     "category": "Fun"
+    },
+    {
+     "do": "expense",
+     "title": "RIDE CO TRIP",
+     "cents": 700
+    },
+    {
+     "do": "categorize_every",
+     "id": 3,
+     "category": "Fun"
+    },
+    {
+     "do": "expense",
+     "title": "Smart Mart",
+     "cents": 350
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 2679,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $208.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 20800,
+    "categories": [
+     [
+      "Meals out",
+      20000,
+      "Month"
+     ],
+     [
+      "Fun",
+      5000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     },
+     {
+      "name": "Fun",
+      "cap": 5000,
+      "month_cents": 4200,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-02",
+        "RIDE CO TRIP",
+        1800,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-03",
+        "ART",
+        1500,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-04",
+        "ART #22",
+        900,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Buffer",
+      "cap": null,
+      "month_cents": 6300,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "RIDE CO TRIP",
+        2200,
+        "Buffer",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-05",
+        "SMART MART",
+        4100,
+        "Buffer",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Uncategorized",
+      "cap": null,
+      "month_cents": 1050,
+      "week_cap": null,
+      "week_cents": 1050,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-08",
+        "RIDE CO TRIP",
+        700,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ],
+       [
+        "2026-12-08",
+        "Smart Mart",
+        350,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     },
+     {
+      "name": "Fun",
+      "cap": 5000,
+      "month_cents": 4200,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-02",
+        "RIDE CO TRIP",
+        1800,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-03",
+        "ART",
+        1500,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-04",
+        "ART #22",
+        900,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Buffer",
+      "cap": null,
+      "month_cents": 6300,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "RIDE CO TRIP",
+        2200,
+        "Buffer",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-05",
+        "SMART MART",
+        4100,
+        "Buffer",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Uncategorized",
+      "cap": null,
+      "month_cents": 1050,
+      "week_cap": null,
+      "week_cents": 1050,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-08",
+        "RIDE CO TRIP",
+        700,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ],
+       [
+        "2026-12-08",
+        "Smart Mart",
+        350,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Meals out",
+        "$0.00 of $200.00, $200.00 left",
+        false,
+        "Meals out is -$200.00 over this month's $200.00 budget."
+       ],
+       [
+        "Fun",
+        "$42.00 of $50.00, $8.00 left",
+        false,
+        "Fun is -$8.00 over this month's $50.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Dec 7)",
+        "$300.00 of $2,000.00, 15%",
+        false,
+        "Contoso Card is at 15%."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$300.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "-$300.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": [
+      [
+       "Fun is on pace for about $162.75 this month, against $50.00.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Ride Co Trip (3)",
+       "$47.00",
+       false,
+       null
+      ],
+      [
+       "Smart Mart (2)",
+       "$44.50",
+       false,
+       null
+      ],
+      [
+       "Art (2)",
+       "$24.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Contoso Card",
+      "Card",
+      30000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$300.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Fun",
+        "$42.00  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Buffer",
+        "$63.00  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Uncategorized",
+        "$10.50  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$115.50  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Moved this Ride Co Trip purchase to Fun",
+     "Added $7.00 for RIDE CO TRIP",
+     "Art now counts as Fun (2 moved)",
+     "Added $3.50 for Smart Mart"
+    ]
+   }
+  },
+  {
+   "name": "an_account_is_taken_off_the_budget",
+   "about": "Set a balance's Remove an account takes Contoso Card off: its Phone plan bill counts against checking on the 12th from then on, and its balance no longer leaves checking with an autopay. Lucerne savings, typed by mistake, goes too, and the savings goal still reads $100.00 saved, since taking an account off isn't money spent. A name that isn't an account changes nothing.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 90000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-12-07",
+      "limit_cents": 100000,
+      "close_day": 10,
+      "autopay_day": 18,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Fabrikam cushion",
+      "kind": "Cushion",
+      "balance_cents": 80000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     },
+     {
+      "name": "Lucerne savings",
+      "kind": "Savings",
+      "balance_cents": 20000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 4
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "22",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-01"
+     },
+     {
+      "id": 2,
+      "label": "Phone plan",
+      "amount_cents": -4500,
+      "days": "12",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": "Contoso Card",
+      "added_on": "2026-11-01"
+     }
+    ],
+    "items": [],
+    "preferences": {
+     "monthly_budget_cents": "100000",
+     "savings_goal_cents": "150000",
+     "savings_goal_by": "",
+     "savings_goal_set_on": "2026-11-01",
+     "savings_goal_start_cents": "90000"
+    }
+   },
+   "steps": [
+    {
+     "do": "remove_account",
+     "name": "contoso card"
+    },
+    {
+     "do": "remove_account",
+     "name": "Lucerne savings"
+    },
+    {
+     "do": "remove_account",
+     "name": "Elsewhere"
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 4166,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 7)",
+        "$900.00",
+        false,
+        "Northwind Bank checking is at $900.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Dec 12",
+        "$855.00",
+        false,
+        "Checking dips to $855.00 on Dec 12, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$1,660.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Dec 22",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Dec 12",
+        "$855.00",
+        false,
+        null
+       ],
+       [
+        "Phone plan, Dec 12",
+        "-$45.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Fabrikam cushion (as of Dec 7)",
+        "$800.00",
+        false,
+        "Cushion is -$300.00 short of $500.00."
+       ],
+       [
+        "$500.00 cushion goal",
+        "Met",
+        false,
+        null
+       ],
+       [
+        "Past $600.00, ready to invest",
+        "$200.00",
+        true,
+        "Cushion has $200.00 more than $600.00, ready to invest when you're ready."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,700.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,700.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Phone plan on Contoso Card, Dec 12",
+        "-$45.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Dec 22",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Cushion has $200.00 more than $600.00, ready to invest when you're ready."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Tue, Dec 22.\n\nPaid on the 22nd of each month.",
+    "pay_form": {
+     "pattern": "monthly",
+     "days": [
+      22
+     ],
+     "next": "2026-12-22",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      90000
+     ],
+     [
+      "Fabrikam cushion",
+      "Cushion",
+      80000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": {
+     "saved_cents": 10000,
+     "set_aside_cents": 0,
+     "per_paycheck_cents": null,
+     "per_month_cents": null,
+     "next_payday": null,
+     "has_savings_account": true
+    },
+    "goal_line": "Savings goal: $100.00 of $1,500.00, counting from Nov 1. $1,400.00 to go.",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Phone plan"
+    ],
+    "bills_line": "Phone plan: $45.00 on the 12th of each month on Contoso Card, next Dec 12",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Removed Contoso Card. Its purchases stay. Phone plan now counts against checking.",
+     "Removed Lucerne savings. Its purchases stay.",
+     "There's no account called Elsewhere."
     ]
    }
   }

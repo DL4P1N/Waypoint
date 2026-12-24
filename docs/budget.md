@@ -23,6 +23,8 @@ Say how you're paid ("I get paid on the 1st and 15th, about $850") and Budget sh
 
 Ask **"can I spend $65?"** to see what a purchase does to checking before the next paycheck, and whether checking stays above the **checking minimum** ($150).
 
+**+** then **Set a card limit** also takes a card's closing day and autopay day. With an autopay day, the card's balance and the bills charged to it leave checking that day in the forecast, and "Can I afford this?" on that card says when the purchase would come out. Until a card has one, a bill charged to it counts against checking on the day it's due. Leave a field empty to keep what's there; 0 clears a day.
+
 ## Wait list
 
 "I want headphones for $80" parks a purchase for 48 hours ("make the wait list 24 hours" changes that). When the wait is over, its card has **Bought** and **Skip**.
@@ -34,6 +36,8 @@ The Overview's **Worth a look** says what's going on and what would help: a cate
 ## Importing
 
 **Import card or bank CSV...**, in the tray or on Budget, adds purchases from an export and opens Purchases, which says how many still need a category. Grocery store purchases go in Groceries. Which bank an export belongs to comes from the [bank profiles](settings.md#bank-profiles). When a card is linked through [bank sync](#bank-sync-with-teller) under another name, a card file could be for either, so the PC asks which card it's for, and files that share purchases with that card go there from then on. The phones and Discord can't ask, so they say so and add nothing. Money is never read from email.
+
+On a purchase's menu, **Change category** moves that one purchase and nothing else. **Change category for every Corner Market** moves all of that merchant's purchases, says how many moved, and places later ones too, the same as typing "Corner Market was groceries". A taught name only matches where a word starts, so teaching "Art" leaves "Smart Mart" alone.
 
 A card payment in a card's own export lowers checking straight away as well as paying down the card (rewards and statement credits don't). When a checking export later brings the same payment, its row takes the stand-in's place, so the money only leaves checking once. A transfer to savings in a checking export raises the first savings account.
 
@@ -48,7 +52,7 @@ Waypoint can read your bank and card accounts through [Teller](https://teller.io
 
 Each linked bank shows its accounts and what each counts as (**Change** picks another account of the same kind), **Link again** for when the bank wants you to log in again, and **Remove**. It syncs when Waypoint opens, every few hours, and on **Sync now**.
 
-- Card and checking purchases land like imported ones, pending ones straight away, and refunds come off spending. A pending charge that posts, even under a new ID or with a tip added, stays one purchase.
+- Card and checking purchases land like imported ones, pending ones straight away, and refunds come off spending. A pending charge that posts, even under a new ID or with a tip added, stays one purchase. One you deleted stays deleted when it posts.
 - Other money leaving checking confirms [scheduled transfers](#transfers-the-cushion-and-savings) and moves savings and the cushion.
 - A deposit confirms the paycheck it matches, the way a checking export does.
 - A card's balance and checking's available balance are set from the bank.
@@ -67,6 +71,8 @@ Money that comes in through your payment app (Tailspin Pay in the built-in profi
 - **Money I earned or was given** counts as income.
 - **Moved my own money** isn't counted anywhere.
 
+A repayment you recorded on a purchase yourself (its menu's **Record repayment**, or "Sam paid me back $20 for pizza") has **Undo** on the message, and the purchase's menu has **Take back repayment** afterwards.
+
 Answers from the last 30 days stay under **Answered lately** with **Change**, which asks again and takes back the old answer. Questions and answers sync with the phones, which ask the same way. On Discord you can also reply to the card with a purchase's name ("Oakhaven" finds "OAKHAVEN COF #123"), several names ("lunch and groceries"), "income", "a gift", or "my own money", or type "that was Blue Plate" in Ask. The same money seen twice, by bank sync and a CSV a day or two apart, asks once.
 
 ## Transfers, the cushion, and savings
@@ -77,11 +83,13 @@ The **cushion** is your separate savings, with its own $500 goal. After you set 
 
 ## Savings goal
 
-Set one goal: "I want to save $500 by March", or **+** then **Savings goal**. A date is optional. Progress counts money added to savings, cushion, and invested balances since you set it, and "can I spend $65?" also says whether a purchase would push the goal back. "How's my savings goal?" checks it, and "drop my savings goal" removes it.
+**+** then **Set a balance** can also **Remove an account**: one typed by mistake, a closed card, or the one bank sync made before **Change** pointed that bank account at another. Only the balance goes. Its purchases and bills stay, a bill that was charged to a removed card counts against checking, and a savings goal's progress stays as it was. **Undo** on the message puts it back. An account a linked bank still counts as can't be removed on the PC, since the next sync would add it again; use **Change** or **Remove** under bank sync first. Accounts can't be renamed yet.
+
+Set one goal: "I want to save $500 by March", or **+** then **Savings goal**. A date is optional. Progress counts money added to savings, cushion, and invested balances since you set it (an account you add later starts from what it already held), and "can I spend $65?" also says whether a purchase would push the goal back. "How's my savings goal?" checks it, and "drop my savings goal" removes it.
 
 ## Net worth, history, and credit score
 
-- **Net worth** is recorded once a day. Balances shows the last 90 days and each month's change.
+- **Net worth** is recorded once a day, on whichever of the PC and the phones has Budget opened that day. Balances shows the last 90 days and each month's change.
 - **Monthly summary** compares a month's spending by category with the month before, plus paychecks, income, and net worth. Or ask "how did I do last month?"
 - **"Show spending patterns"** looks at your habits, only when you ask. Spending review ends with **What's helping**: parked purchases you let go, and categories that came down after going over.
 - **Credit score**: "credit score 720 on ScoreCheck", or **+** then **Credit score**. "What's my credit score been?" lists them. Waypoint only keeps what you type and never looks a score up.

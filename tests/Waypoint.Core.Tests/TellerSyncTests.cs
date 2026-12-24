@@ -383,6 +383,24 @@ public sealed class TellerSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task A_pending_charge_that_was_deleted_stays_deleted_when_it_posts_under_a_new_id()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        await Link();
+        _database.DeletePurchase(Assert.Single(Spending(), row => row.Title == "BLUE PLATE").Id, Now.LocalDateTime);
+
+        // The bank posts it the next day under an ID of its own, and the pending one is gone from its list.
+        _cardTransactions.RemoveAt(1);
+        Card_("txn_q", "2026-11-19", "-40.00", "BLUE PLATE");
+        await _sync.SyncAsync();
+        await _sync.SyncAsync();
+
+        Assert.Equal("BRIGHTWATER BISTRO", Assert.Single(Spending()).Title);
+    }
+
+    [Fact]
     public async Task A_pending_charge_that_comes_back_after_its_card_file_was_imported_counts_once()
     {
         SetUp();
@@ -427,6 +445,77 @@ public sealed class TellerSyncTests : IDisposable
         travel.RemoveAt(1);
         await _sync.SyncAsync();
         Assert.Equal(1200 + 2350 + 4000, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public async Task A_linked_card_that_lists_no_transactions_doesnt_keep_its_twins_pending_charges_from_settling()
+    {
+        SetUp();
+        _teller.Json("/accounts", new object[]
+        {
+            FakeTeller.Account("acc_card", "enr_1", Bank, "Rewards Visa", "credit", "credit_card", "9876"),
+            // The bank gives this one a balance and no list of transactions.
+            new
+            {
+                id = "acc_two",
+                enrollment_id = "enr_1",
+                institution = new { id = "harborview_credit_union", name = Bank },
+                name = "Travel Visa",
+                type = "credit",
+                subtype = "credit_card",
+                last_four = "1122",
+                currency = "USD",
+                status = "open",
+                links = new { self = "https://api.teller.io/accounts/acc_two", balances = "https://api.teller.io/accounts/acc_two/balances" },
+            },
+        });
+        _teller.Json("/accounts/acc_two/balances", FakeTeller.Balance("acc_two", "10.00", "900.00"));
+        Card_("txn_0", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        await Link();
+        _sync.SetBudgetName("acc_two", Card);
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        Card_("txn_h", "2026-11-18", "-75.00", "HARBOR FUEL", "pending");
+        await _sync.SyncAsync();
+        Assert.Equal(2350 + 4000 + 7500, Spending().Sum(row => row.AmountCents));
+
+        // One posts under an ID of its own, and the bank drops the other.
+        _cardTransactions.RemoveRange(1, 2);
+        Card_("txn_q", "2026-11-19", "-40.00", "BLUE PLATE");
+        await _sync.SyncAsync();
+        await _sync.SyncAsync();
+
+        Assert.Equal(["BLUE PLATE", "BRIGHTWATER BISTRO"], Spending().Select(row => row.Title).Order());
+        Assert.Equal(2350 + 4000, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public async Task While_a_twin_cards_pending_charges_cant_be_read_a_posted_one_counts_once_and_none_is_dropped()
+    {
+        SetUp();
+        _teller.Json("/accounts", new[]
+        {
+            FakeTeller.Account("acc_card", "enr_1", Bank, "Rewards Visa", "credit", "credit_card", "9876"),
+            FakeTeller.Account("acc_two", "enr_1", Bank, "Travel Visa", "credit", "credit_card", "1122"),
+        });
+        _teller.Json("/accounts/acc_two/transactions", Array.Empty<object>());
+        _teller.Json("/accounts/acc_two/balances", FakeTeller.Balance("acc_two", "10.00", "900.00"));
+        Card_("txn_0", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        Card_("txn_h", "2026-11-18", "-75.00", "HARBOR FUEL", "pending");
+        await Link();
+        _sync.SetBudgetName("acc_two", Card);
+
+        // The other card's pending charges were never remembered, and from here on the bank won't list them.
+        _database.SetPreference(TellerSync.StateKey, _database.GetPreference(TellerSync.StateKey)!.Replace("\"Pending\":[]", "\"Pending\":null", StringComparison.Ordinal));
+        _teller.Json("/accounts/acc_two/transactions", new { error = new { code = "made_up_problem", message = "Made up problem." } }, HttpStatusCode.InternalServerError);
+        _cardTransactions.RemoveRange(1, 2);
+        Card_("txn_q", "2026-11-19", "-40.00", "BLUE PLATE");
+        await _sync.SyncAsync();
+        await _sync.SyncAsync();
+
+        // The hold may be the other card's, still pending there, so it stays. The one that posted counts once.
+        Assert.Equal(["BLUE PLATE", "BRIGHTWATER BISTRO", "HARBOR FUEL"], Spending().Select(row => row.Title).Order());
+        Assert.Equal(2350 + 4000 + 7500, Spending().Sum(row => row.AmountCents));
     }
 
     [Fact]
@@ -642,6 +731,32 @@ public sealed class TellerSyncTests : IDisposable
 
         Assert.Equal(87525, _database.GetBudgetAccounts().Single(account => account.Name == "Lantern Street Checking").BalanceCents);
         Assert.Equal(825, Spending().Single(row => row.Title == "LANTERN BOOKS").AmountCents);
+    }
+
+    [Fact]
+    public async Task After_Change_the_account_sync_made_can_be_removed_and_the_one_the_bank_counts_as_cant()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 0, Today.AddDays(-5)));
+        SetUp();
+        await Link();
+        var made = _sync.State.Links.Single().Accounts.Single(account => account.Id == "acc_card").BudgetName;
+        Assert.Contains(_database.GetBudgetAccounts(), account => account.Name == made);
+
+        // While the bank still counts as it, removing it would only last until the next sync.
+        var (refused, nothing) = _database.RemoveAccount(made, Today);
+        Assert.True(refused.IsAnswer);
+        Assert.Contains("linked through bank sync", refused.Text);
+        Assert.Null(nothing);
+
+        Assert.StartsWith("Saved.", _sync.SetBudgetName("acc_card", "Contoso Card"));
+        await _sync.SyncAsync();
+        Assert.Equal($"Removed {made}. Its purchases stay.", _database.RemoveAccount(made, Today).Reply.Text);
+
+        // It stays gone after another sync, and the card the bank counts as now can't be removed.
+        await _sync.SyncAsync();
+        Assert.DoesNotContain(_database.GetBudgetAccounts(), account => account.Name == made);
+        Assert.Contains("linked through bank sync", _database.RemoveAccount("Contoso Card", Today).Reply.Text);
+        Assert.Contains(_database.GetBudgetAccounts(), account => account.Name == "Contoso Card");
     }
 
     [Fact]

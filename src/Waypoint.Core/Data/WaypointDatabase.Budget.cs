@@ -962,17 +962,52 @@ public sealed partial class WaypointDatabase
         return (long)insert.ExecuteScalar()!;
     }
 
-    /// <summary>The Budget page's Set a card limit, for one card. The reply is the same as setting it in Ask.</summary>
-    public OpReply SetCardLimit(string? card, long? cents, DateOnly today)
+    /// <summary>
+    /// The Budget page's Set a card limit, for one card: its limit, and the days of the month its statement closes
+    /// and its autopay comes out of checking. A field left empty keeps what the card has, and 0 or "none" clears a
+    /// day. With only a limit, the reply is the same as setting it in Ask.
+    /// </summary>
+    public OpReply SetCardLimit(string? card, long? cents, DateOnly today, string? closeDay = null, string? autopayDay = null)
     {
         if (string.IsNullOrWhiteSpace(card))
         {
             return new OpReply("Which card?", true);
         }
 
-        return cents is > 0
-            ? new OpReply(ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetLimit, card, cents, null), today))
-            : new OpReply("What's the card's limit?", true);
+        if (!CardDay.TryRead(closeDay, out var close))
+        {
+            return new OpReply("What day of the month does it close, such as 21?", true);
+        }
+
+        if (!CardDay.TryRead(autopayDay, out var autopay))
+        {
+            return new OpReply("What day of the month is autopay, such as 15?", true);
+        }
+
+        if (cents is <= 0 || (cents is null && close is null && autopay is null))
+        {
+            return new OpReply("What's the card's limit?", true);
+        }
+
+        if (close is null && autopay is null)
+        {
+            return new OpReply(ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetLimit, card, cents, null), today));
+        }
+
+        if (FindAccount(card) is not { } found)
+        {
+            return new OpReply(BudgetAccount.Named(GetBudgetAccounts(), card) is { Count: > 1 } several
+                ? $"Which account: {string.Join(", ", several.Select(account => account.Name))}?"
+                : $"Couldn't update {card}");
+        }
+
+        SaveBudgetAccount(found with
+        {
+            LimitCents = cents ?? found.LimitCents,
+            CloseDay = close is { } closes ? closes.Day : found.CloseDay,
+            AutopayDay = autopay is { } pays ? pays.Day : found.AutopayDay,
+        });
+        return new OpReply(CardDay.Describe(found.Name, cents, close, autopay));
     }
 
     /// <summary>Applies a typed budget update and returns what to tell the user.</summary>
@@ -1050,9 +1085,99 @@ public sealed partial class WaypointDatabase
             return $"{existing.Name} is now {Briefing.Money(cents)}";
         }
 
-        SaveBudgetAccount(new BudgetAccount(trimmed, kind, cents, today, SetAt: SetMoment(today)));
+        // One write, so a savings goal's start can't be left behind the account it has to follow.
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        var added = new BudgetAccount(trimmed, kind, cents, today, SetAt: SetMoment(today));
+        SaveBudgetAccount(connection, added);
+        StartGoalAfter(connection, added);
+        transaction.Commit();
         return $"Added {trimmed} at {Briefing.Money(cents)}";
     }
+
+    /// <summary>
+    /// Takes an account off the budget, from Set a balance's Remove an account: one typed by mistake, a closed card,
+    /// or the one bank sync made before Change pointed the bank at another. Only the balance goes. Its purchases,
+    /// payments and bills stay, and a bill charged to a card that's gone counts against checking. A savings, cushion
+    /// or invested account leaves a running savings goal's progress where it was. One a linked bank still counts as
+    /// isn't removed, since the next sync would add it again. Removed is what <see cref="RestoreAccount"/> puts back.
+    /// </summary>
+    public (OpReply Reply, RemovedAccount? Removed) RemoveAccount(string? name, DateOnly today)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return (new OpReply("Which account?", true), null);
+        }
+
+        if (FindAccount(name) is not { } account)
+        {
+            return (new OpReply(BudgetAccount.Named(GetBudgetAccounts(), name) is { Count: > 1 } several
+                ? $"Which account: {string.Join(", ", several.Select(found => found.Name))}?"
+                : $"There's no account called {name.Trim()}.", true), null);
+        }
+
+        if (Waypoint.Core.Budget.Teller.TellerSync.LinkedNames(GetPreference(Waypoint.Core.Budget.Teller.TellerSync.StateKey)).Contains(account.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            return (new OpReply($"{account.Name} is linked through bank sync, so the next sync would add it again. In Settings, Change makes that bank account count as another one, and Remove takes the bank off.", true), null);
+        }
+
+        // What it holds today, the way the goal counts it, so taking it away leaves what's been saved as it was.
+        var held = GetCurrentAccounts(today).FirstOrDefault(found => found.Name == account.Name)?.BalanceCents ?? account.BalanceCents;
+        var bills = GetBills().Where(bill => bill.Account is { } card && Same(card, account.Name)).Select(bill => bill.Label).ToList();
+        RemovedAccount removed;
+        using (Connect(out var connection))
+        using (var transaction = Begin(connection))
+        {
+            int position;
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "DELETE FROM budget_accounts WHERE name = $name RETURNING position";
+                command.Parameters.AddWithValue("$name", account.Name);
+                if (command.ExecuteScalar() is not long at)
+                {
+                    return (new OpReply($"There's no account called {name.Trim()}.", true), null);
+                }
+
+                position = (int)at;
+            }
+
+            var goal = SavingsPlan.IsSavings(account) ? MoveGoalStart(connection, -held) : 0;
+            removed = new RemovedAccount(account, position, -goal);
+            transaction.Commit();
+        }
+
+        var counted = bills.Count == 0 ? "" : $" {Listed(bills)} now {(bills.Count == 1 ? "counts" : "count")} against checking.";
+        return (new OpReply($"Removed {account.Name}. Its purchases stay.{counted}"), removed);
+    }
+
+    /// <summary>Undo for <see cref="RemoveAccount"/>: the account is back where it stood, with what it held.</summary>
+    public OpReply RestoreAccount(RemovedAccount removed)
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        var account = removed.Account;
+        if (ReadBudgetAccounts(connection).Any(found => Same(found.Name, account.Name)))
+        {
+            return new OpReply($"There's already an account called {account.Name}.");
+        }
+
+        SaveBudgetAccount(connection, account);
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE budget_accounts SET position = $position WHERE name = $name";
+            command.Parameters.AddWithValue("$position", removed.Position);
+            command.Parameters.AddWithValue("$name", account.Name);
+            command.ExecuteNonQuery();
+        }
+
+        MoveGoalStart(connection, removed.GoalStartCents);
+        transaction.Commit();
+        return new OpReply($"Put {account.Name} back");
+    }
+
+    /// <summary>Names as a sentence lists them: "Rent", "Rent and Gym", "Rent, Gym and Phone plan".</summary>
+    private static string Listed(IReadOnlyList<string> names) =>
+        names.Count <= 1 ? string.Concat(names) : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
 
     /// <summary>When a typed balance was set, kept only when it's set for today, since a time on another day means nothing.</summary>
     private static DateTimeOffset? SetMoment(DateOnly day) => DateOnly.FromDateTime(DateTime.Now) == day ? DateTimeOffset.Now : null;
@@ -1153,6 +1278,71 @@ public sealed partial class WaypointDatabase
             : new OpReply("Couldn't find that purchase");
     }
 
+    /// <summary>
+    /// What's recorded as repaid on one purchase, by Record repayment or typing. Payment app money answered as paying
+    /// it back isn't part of it, since that's taken back by changing the answer. Null if it isn't a purchase.
+    /// </summary>
+    public long? GetRecordedRepayment(long itemId)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT reimbursed_cents FROM items WHERE id = $id AND kind = 'Expense' AND canceled = 0";
+        command.Parameters.AddWithValue("$id", itemId);
+        return command.ExecuteScalar() is long cents ? cents : null;
+    }
+
+    /// <summary>
+    /// Sets what's recorded as repaid on one purchase, never past what it cost. It's how a repayment is undone: with
+    /// what was recorded before it, or 0 for none.
+    /// </summary>
+    public OpReply SetRecordedRepayment(long itemId, long cents)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE items SET reimbursed_cents = MAX(0, MIN(COALESCE(amount_cents, 0), $cents))
+            WHERE id = $id AND kind = 'Expense' AND canceled = 0
+            RETURNING title, reimbursed_cents
+            """;
+        command.Parameters.AddWithValue("$cents", cents);
+        command.Parameters.AddWithValue("$id", itemId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return new OpReply("Couldn't find that purchase");
+        }
+
+        var name = MerchantName.Clean(reader.GetString(0));
+        return new OpReply(reader.GetInt64(1) is > 0 and var kept
+            ? $"{Briefing.Money(kept)} is marked repaid on {name}"
+            : $"Nothing is marked repaid on {name} now");
+    }
+
+    /// <summary>
+    /// Takes back what was recorded as repaid on one purchase, from its menu, so it counts in full again. Money from
+    /// the payment app that was answered as paying it back stays, since changing that answer is what takes it back.
+    /// </summary>
+    public OpReply TakeBackRepayment(long itemId)
+    {
+        if (GetRecordedRepayment(itemId) is not { } recorded)
+        {
+            return new OpReply("Couldn't find that purchase");
+        }
+
+        if (recorded <= 0)
+        {
+            return new OpReply(RepaymentWords.NothingRecorded);
+        }
+
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE items SET reimbursed_cents = 0 WHERE id = $id AND kind = 'Expense' AND canceled = 0 RETURNING title";
+        command.Parameters.AddWithValue("$id", itemId);
+        return command.ExecuteScalar() is string title
+            ? new OpReply($"Took back {Briefing.Money(recorded)} repaid on {MerchantName.Clean(title)}")
+            : new OpReply("Couldn't find that purchase");
+    }
+
     /// <summary>A one-off doesn't count against the caps. Turning it off counts it again.</summary>
     public OpReply MarkPurchaseOneOff(long itemId, bool oneOff = true)
     {
@@ -1187,11 +1377,33 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// Moves one purchase to a category and teaches the merchant, the same as typing "Target was groceries".
-    /// The rule uses the merchant's clean name when the raw name holds it, so later charges with new
-    /// store numbers still match.
+    /// Moves one purchase to a category, from its menu's Change category. Only that purchase moves and nothing is
+    /// taught, so the merchant's other purchases, in this month and every other, stay where they are.
     /// </summary>
     public OpReply CategorizePurchase(long itemId, string category)
+    {
+        if (GetCategories().FirstOrDefault(found => Same(found.Name, category)) is not { } target)
+        {
+            return new OpReply($"There's no {category.Trim()} category");
+        }
+
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE items SET category = $category WHERE id = $id AND kind = 'Expense' RETURNING title";
+        command.Parameters.AddWithValue("$category", target.Name);
+        command.Parameters.AddWithValue("$id", itemId);
+        return command.ExecuteScalar() is string title
+            ? new OpReply($"Moved this {MerchantName.Clean(title)} purchase to {target.Name}")
+            : new OpReply("Couldn't find that purchase");
+    }
+
+    /// <summary>
+    /// Moves every purchase from one purchase's merchant to a category and teaches the merchant, the same as typing
+    /// "Target was groceries". It's the menu's Change category for every one of a merchant, so it's asked for by
+    /// name and says how many moved. The rule uses the merchant's clean name when the raw name holds it, so later
+    /// charges with new store numbers still match.
+    /// </summary>
+    public OpReply CategorizeMerchant(long itemId, string category)
     {
         if (GetCategories().FirstOrDefault(found => Same(found.Name, category)) is not { } target)
         {
@@ -1216,10 +1428,11 @@ public sealed partial class WaypointDatabase
         var match = title.Contains(clean, StringComparison.OrdinalIgnoreCase) ? clean : title;
 
         // The rule and the purchases it moves are one write, so a failure between can't leave a rule nothing follows.
+        int moved;
         using (Connect(out var connection))
         using (var transaction = Begin(connection))
         {
-            Categorize(connection, match, target.Name);
+            var followed = Categorize(connection, match, target.Name);
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = "UPDATE items SET category = $category WHERE id = $id";
@@ -1228,10 +1441,11 @@ public sealed partial class WaypointDatabase
                 command.ExecuteNonQuery();
             }
 
+            moved = followed.Contains(itemId) ? followed.Count : followed.Count + 1;
             transaction.Commit();
         }
 
-        return new OpReply($"{clean} now counts as {target.Name}");
+        return new OpReply($"{clean} now counts as {target.Name} ({moved} moved)");
     }
 
     /// <summary>
@@ -1337,18 +1551,31 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
-        var reply = Categorize(connection, merchant, category);
+        var moved = Categorize(connection, merchant, category).Count;
         transaction.Commit();
-        return reply;
+        return $"{merchant} now counts as {category} ({moved} moved)";
     }
 
-    private static string Categorize(SqliteConnection connection, string merchant, string category)
+    /// <summary>Teaches a merchant its category and moves every purchase the rule covers. Returns the ones it covers.</summary>
+    private static List<long> Categorize(SqliteConnection connection, string merchant, string category)
     {
         SaveMerchantRule(connection, merchant, category);
 
-        using var find = connection.CreateCommand();
-        find.CommandText = "SELECT id, title FROM items WHERE kind = 'Expense'";
-        var found = Naming(find, merchant).ToList();
+        var rule = merchant.Trim().ToLowerInvariant();
+        var found = new List<long>();
+        using (var find = connection.CreateCommand())
+        {
+            find.CommandText = "SELECT id, title FROM items WHERE kind = 'Expense'";
+            using var reader = find.ExecuteReader();
+            while (reader.Read())
+            {
+                if (MerchantName.RuleCovers(reader.GetString(1).ToLowerInvariant(), rule))
+                {
+                    found.Add(reader.GetInt64(0));
+                }
+            }
+        }
+
         using var command = connection.CreateCommand();
         command.CommandText = "UPDATE items SET category = $category WHERE id = $id";
         command.Parameters.AddWithValue("$category", category);
@@ -1359,7 +1586,7 @@ public sealed partial class WaypointDatabase
             command.ExecuteNonQuery();
         }
 
-        return $"{merchant} now counts as {category} ({found.Count} moved)";
+        return found;
     }
 
     /// <summary>
@@ -1398,7 +1625,10 @@ public sealed partial class WaypointDatabase
         return names;
     }
 
-    /// <summary>The merchant rule a title holds, the longest first. Rules are kept in .NET's lower case, so the title is read that way too.</summary>
+    /// <summary>
+    /// The merchant rule that covers a title (<see cref="MerchantName.RuleCovers"/>), the longest first. Rules are
+    /// kept in .NET's lower case, so the title is read that way too.
+    /// </summary>
     private static string? MatchCategory(SqliteConnection connection, string title)
     {
         var lower = title.ToLowerInvariant();
@@ -1407,7 +1637,7 @@ public sealed partial class WaypointDatabase
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            if (lower.Contains(reader.GetString(0), StringComparison.Ordinal))
+            if (MerchantName.RuleCovers(lower, reader.GetString(0)))
             {
                 return reader.GetString(1);
             }

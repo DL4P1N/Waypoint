@@ -112,7 +112,9 @@ table, its groups, its references, and the columns that never leave a device.
   delete, someone typed in it on a phone afterwards, and phones go on showing it.
 - **A column the sender doesn't have is left out**, and the receiver keeps its own value for it.
 - **Held values.** A column the receiver has no place for (Android's `remind_before` on the PC, `amount_cents` on the
-  phone) is kept in `sync_fields.held` and sent on unchanged, so nothing is lost when it passes through. A record the
+  phone) is kept in `sync_fields.held` and sent on unchanged, so nothing is lost when it passes through. The phone's Budget
+  forecast reads a to-do's held `amount_cents` from there, so a repeating to-do with an amount is a bill on the phone
+  as it is on the PC. A record the
   receiver can't show yet (an Expense item on the phone, a table it doesn't have) is kept whole in `sync_held` and
   passed on. When a later version gains the column, table or kind, it takes the held values in, with their stamps.
   The phone does this as each merge starts (PhoneCodec.adoptHeldFields and SyncAdopt): a held field moves into its
@@ -461,7 +463,10 @@ syncs too, one way:
   rows with their case, and the `bank_transfers` rows bank sync saw ignoring case, the same money in both once), and the
   brokerage's name counts in transfer names and is said in the transfer check. Until the PC has sent profiles, the
   phone uses none: accounts show their own names, no checking row moves savings or the cushion, and the brokerage is
-  called "brokerage". `shared/budget/vectors.json` has cases with profiles and without, and
+  called "brokerage". The one exception is the built-in checking account: a PC with no profile file sends nothing,
+  keeps a checking export under "Northwind Bank checking" and shows it as "Checking", so a phone with no profiles
+  shows that name as "Checking" too. (That PC still calls the brokerage "Fabrikam", so the transfer note reads
+  "inside Fabrikam" there and "inside brokerage" on the phone.) `shared/budget/vectors.json` has cases with profiles and without, and
   `sync/vectors/wire/bank-profiles-record.json` has the record.
 - Teller's tokens, certificate and setup still never sync. The profiles hold no secret: names, sender domains and
   wording.

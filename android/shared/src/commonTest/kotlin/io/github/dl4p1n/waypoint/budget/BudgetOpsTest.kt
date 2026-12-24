@@ -82,18 +82,60 @@ class BudgetOpsTest {
   }
 
   @Test
-  fun changing_a_purchases_category_teaches_its_merchant_by_its_clean_name() {
-    val data = BudgetData(categories = listOf(food, fun_), expenses = listOf(purchase(3, "PIXEL CINEMA 0004412 ZZ", 1500)))
+  fun changing_one_purchases_category_moves_only_that_purchase_and_teaches_nothing() {
+    // Both clean to "Uber": a ride and the dinner being fixed now.
+    val data = BudgetData(categories = listOf(food, fun_), expenses = listOf(purchase(3, "UBER   TRIP", 1800), purchase(4, "UBER   EATS", 2400)))
 
-    val result = ops(data).categorizePurchase(3, "fun")
+    val result = ops(data).categorizePurchase(4, "fun")
 
-    assertEquals("Pixel Cinema now counts as Fun", result.reply.text)
+    assertEquals("Moved this Uber purchase to Fun", result.reply.text)
+    assertEquals(listOf(BudgetWrite.SetExpenseCategory(4, "Fun")), result.writes)
+    assertEquals(OpResult("There's no Rent category"), ops(data).categorizePurchase(3, " Rent "))
+    assertEquals(OpResult("Couldn't find that purchase"), ops(data).categorizePurchase(42, "Fun"))
+  }
+
+  @Test
+  fun changing_the_category_for_every_one_of_a_merchant_teaches_it_by_its_clean_name_and_says_how_many_moved() {
+    val data = BudgetData(
+      categories = listOf(food, fun_),
+      expenses = listOf(purchase(3, "PIXEL CINEMA 0004412 ZZ", 1500), purchase(4, "Pixel Cinema", 900), purchase(5, "Made up market", 2000)),
+    )
+
+    val result = ops(data).categorizeMerchant(3, "fun")
+
+    assertEquals("Pixel Cinema now counts as Fun (2 moved)", result.reply.text)
     assertEquals(
       listOf(BudgetWrite.SaveMerchantRule("pixel cinema", "Fun"), BudgetWrite.CategorizeMatching("pixel cinema", "Fun"), BudgetWrite.SetExpenseCategory(3, "Fun")),
       result.writes,
     )
-    assertEquals(OpResult("There's no Rent category"), ops(data).categorizePurchase(3, " Rent "))
-    assertEquals(OpResult("Couldn't find that purchase"), ops(data).categorizePurchase(42, "Fun"))
+    assertEquals(OpResult("There's no Rent category"), ops(data).categorizeMerchant(3, " Rent "))
+    assertEquals(OpResult("Couldn't find that purchase"), ops(data).categorizeMerchant(42, "Fun"))
+    assertEquals("Change category for every Pixel Cinema", BudgetOps.everyLabel("PIXEL CINEMA 0004412 ZZ"))
+  }
+
+  @Test
+  fun a_merchants_rule_only_covers_names_where_a_word_starts_with_it() {
+    // "art" is inside Walmart, Kmart and Party City, which have nothing to do with an art shop.
+    val titles = listOf("Art", "ART SUPPLY CO #4", "WALMART #55", "KMART 0042", "PARTY CITY")
+    val data = BudgetData(categories = listOf(food, fun_), expenses = titles.mapIndexed { at, title -> purchase(at + 1L, title, 500) })
+
+    val result = ops(data).categorizeMerchant(1, "Fun")
+
+    assertEquals("Art now counts as Fun (2 moved)", result.reply.text)
+    val moving = result.writes.filterIsInstance<BudgetWrite.CategorizeMatching>().single()
+    assertEquals(listOf(true, true, false, false, false), titles.map(moving::covers))
+    // The rule goes on the same way for what's typed later.
+    val taught = data.copy(merchantRules = listOf(MerchantRuleRow("art", "Fun")))
+    assertEquals(BudgetMath.UNCATEGORIZED, (ops(taught).addExpense("WALMART #71", 2500, null, today).writes.single() as BudgetWrite.AddExpense).category)
+    assertEquals("Fun", (ops(taught).addExpense("ARTS AND CRAFTS", 700, null, today).writes.single() as BudgetWrite.AddExpense).category)
+
+    val cases = listOf(
+      Triple("uber   trip", "uber", true), Triple("sq *uber eats", "uber", true), Triple("trader joes #12", "trader joe", true),
+      Triple("target00012345", "target", true), Triple("walmart #55", "art", false), Triple("party city", "art", false),
+      Triple("caf\u00e9 roma", "caf\u00e9", true), Triple("grancaf\u00e9 roma", "caf\u00e9", false), Triple("shop 7-eleven", "7-eleven", true),
+      Triple("x7-eleven", "7-eleven", true), Triple("anything", "", false),
+    )
+    for ((title, rule, covers) in cases) assertEquals(covers, MerchantName.ruleCovers(title, rule), "$rule in $title")
   }
 
   @Test
@@ -117,6 +159,29 @@ class BudgetOpsTest {
     assertEquals(listOf(BudgetWrite.SetReimbursed(4, 3500)), repaid.writes)
     assertEquals(listOf(BudgetWrite.SetReimbursed(4, 6000)), ops(data).recordRepayment(4, 9000).writes)
     assertEquals(OpResult("Couldn't find that purchase"), ops(data).recordRepayment(9, 100))
+  }
+
+  @Test
+  fun a_repayment_can_be_undone_and_taken_back() {
+    val data = BudgetData(expenses = listOf(purchase(4, "Made up market", 6000, reimbursed = 1000), purchase(5, "Made up cinema", 2400)))
+
+    // Undo puts back what was recorded before, not nothing.
+    val undo = ops(data).recordRepayment(4, 2500).reply.undo!!
+    val undone = ops(data.copy(expenses = listOf(purchase(4, "Made up market", 6000, reimbursed = 3500)))).undo()!!
+    assertEquals("\$10.00 is marked repaid on Made up market", undone.reply.text)
+    assertEquals(listOf(BudgetWrite.SetReimbursed(4, 1000)), undone.writes)
+
+    val taken = ops(data).takeBackRepayment(4)
+    assertEquals("Took back \$10.00 repaid on Made up market", taken.reply.text)
+    assertEquals(listOf(BudgetWrite.SetReimbursed(4, 0)), taken.writes)
+    val back = ops(data.copy(expenses = listOf(purchase(4, "Made up market", 6000)))).run(taken.reply.undo!!)!!
+    assertEquals(listOf(BudgetWrite.SetReimbursed(4, 1000)), back.writes)
+
+    // Nothing recorded: only payment app money could have repaid it, and that's taken back where it was answered.
+    assertEquals(OpResult(BudgetOps.NOTHING_RECORDED), ops(data).takeBackRepayment(5))
+    assertEquals(OpResult("Couldn't find that purchase"), ops(data).takeBackRepayment(9))
+    assertEquals("Nothing is marked repaid on Made up market now", ops(data).setRecordedRepayment(4, 0).reply.text)
+    assertEquals(listOf(BudgetWrite.SetReimbursed(4, 6000)), ops(data).setRecordedRepayment(4, 9000).writes)
   }
 
   // ---- Categories ----
@@ -351,6 +416,42 @@ class BudgetOpsTest {
     assertEquals(OpResult("There are no bills to remove.", true), ops().removeBill("rent"))
   }
 
+  @Test
+  fun an_account_is_removed_with_what_it_meant_for_bills_and_the_goal_and_undo_puts_it_back() {
+    val checking = AccountRow("Made-up Checking", "Checking", 90000, "2026-11-01", position = 1, id = 1)
+    val card = AccountRow("Made-up Card", "Card", 40000, "2026-11-01", limitCents = 200000, closeDay = 9, autopayDay = 20, position = 2, id = 2)
+    val cushion = AccountRow("Made-up Cushion", "Cushion", 80000, "2026-11-01", position = 3, id = 3)
+    val goal = mapOf("savings_goal_cents" to "50000", "savings_goal_set_on" to "2026-10-01", "savings_goal_start_cents" to "70000")
+    val bills = listOf(ScheduleRow(9, "Streaming", -1500, "12", account = "Made-up Card"), ScheduleRow(10, "Gym", -3000, "3", account = "made-up card"), ScheduleRow(11, "Rent", -90000, "1"))
+    val data = BudgetData(accounts = listOf(checking, card, cushion), schedule = bills, preferences = goal)
+
+    // A card: only its row goes, and the bills charged to it are named, since they count against checking now.
+    val gone = ops(data).removeAccount("made-up card")
+    assertEquals("Removed Made-up Card. Its purchases stay. Streaming and Gym now count against checking.", gone.reply.text)
+    assertEquals(listOf<BudgetWrite>(BudgetWrite.DeleteAccount("Made-up Card")), gone.writes)
+
+    // Undo puts back the very row that went, limit and days and place included.
+    val after = data.copy(accounts = listOf(checking, cushion))
+    val back = gone.reply.undo!!.invoke(ops(after))!!
+    assertEquals("Put Made-up Card back", back.reply.text)
+    assertEquals(listOf<BudgetWrite>(BudgetWrite.RestoreAccount(card)), back.writes)
+    assertEquals("There's already an account called Made-up Card.", gone.reply.undo!!.invoke(ops(data))!!.reply.text)
+
+    // A cushion: the goal's start drops by what it held, so what's been saved toward the goal reads the same.
+    val saved = ops(data).removeAccount("Made-up Cushion")
+    assertEquals("Removed Made-up Cushion. Its purchases stay.", saved.reply.text)
+    assertEquals(listOf(BudgetWrite.DeleteAccount("Made-up Cushion"), BudgetWrite.SetPreference("savings_goal_start_cents", "-10000")), saved.writes)
+    val without = data.copy(accounts = listOf(checking, card), preferences = goal + ("savings_goal_start_cents" to "-10000"))
+    assertEquals(
+      listOf(BudgetWrite.RestoreAccount(cushion), BudgetWrite.SetPreference("savings_goal_start_cents", "70000")),
+      saved.reply.undo!!.invoke(ops(without))!!.writes,
+    )
+
+    assertEquals(OpResult("Which account?", true), ops(data).removeAccount(" "))
+    assertEquals(OpResult("There's no account called Elsewhere.", true), ops(data).removeAccount("Elsewhere"))
+    assertEquals(OpResult("Which account: Made-up Checking, Made-up Card, Made-up Cushion?", true), ops(data).removeAccount("made-up"))
+  }
+
   // ---- Savings goal ----
 
   @Test
@@ -385,6 +486,25 @@ class BudgetOpsTest {
     assertEquals("Removed your savings goal", ops(set).clearSavingsGoal().reply.text)
     assertEquals(4, ops(set).clearSavingsGoal().writes.size)
     assertEquals(OpResult("There's no savings goal to remove.", true), ops().clearSavingsGoal())
+  }
+
+  @Test
+  fun a_savings_account_added_after_the_goal_starts_from_its_opening_balance() {
+    val checking = AccountRow("Made-up Checking", "Checking", 90000, "2026-11-01", id = 1)
+    val goal = mapOf("savings_goal_cents" to "50000", "savings_goal_set_on" to "2026-10-01", "savings_goal_start_cents" to "10000")
+    val data = BudgetData(accounts = listOf(checking), preferences = goal)
+
+    // The cushion already held $800 before it was written down here, so none of it was saved toward the goal.
+    val added = ops(data).addAccount("Made-up Cushion", AccountKind.Cushion, 80000)
+    assertEquals("Added Made-up Cushion at \$800.00", added.reply.text)
+    assertEquals(BudgetWrite.SetPreference("savings_goal_start_cents", "90000"), added.writes.last())
+    assertEquals(2, added.writes.size)
+
+    // A card or checking account never moves the start, nor does setting an account that's already there.
+    assertEquals(1, ops(data).addAccount("Made-up Card", AccountKind.Card, 40000).writes.size)
+    assertEquals(1, ops(data).addAccount("made-up checking", AccountKind.Savings, 95000).writes.size)
+    // With no goal there's nothing to move.
+    assertEquals(1, ops(BudgetData(accounts = listOf(checking))).addAccount("Made-up Cushion", AccountKind.Cushion, 80000).writes.size)
   }
 
   // ---- Credit scores ----
