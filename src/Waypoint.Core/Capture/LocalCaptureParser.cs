@@ -54,7 +54,7 @@ public sealed record LocalCapture(
 /// same order, so both read a line alike. The shared cases in tests/vectors/quick-capture.json hold both to that:
 /// a change here or on the phone adds a case there first.
 /// - Dates: today, tonight, tomorrow, the day after tomorrow, weekday names (the next one, or this one when it's
-///   today), "next friday", "friday the 20th", "in 3 days", "in 2 weeks", 11/14, 11/14/2026, 2026-11-14, "Nov 14"
+///   today), "next friday", "friday the 20th", "in 3 days", "in 2 weeks", "a week from friday", "friday next week", 11/14, 11/14/2026, 2026-11-14, "Nov 14"
 ///   and "14 November". A short day name (fri, sat, sun, wed) counts after on, for, due, by, this or next, or when
 ///   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
 ///   "lie in the sun", "the day we wed" and "sun" keep their words.
@@ -86,6 +86,9 @@ public static class LocalCaptureParser
         "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec";
     private const string Numbers = @"\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve";
 
+    /// <summary>What can follow "two weeks from": a day that's always read.</summary>
+    private const string DayAhead = $@"(?:(?:(?:this|next|on)\s+)?(?:{FullDays}|{ShortDays}|today|tomorrow|tmrw|tmr)\b(?!['\u2019])|\d{{1,2}}/\d{{1,2}}\b|\d{{4}}-\d{{1,2}}-\d{{1,2}}\b|(?:{Months})\.?\s+\d)";
+
     /// <summary>"due friday", "by 11/14", "on monday", "for tomorrow", "starting 11/12". Due and by make it a deadline.</summary>
     private const string Lead = @"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for|starting|from)\s+)?";
 
@@ -111,6 +114,23 @@ public static class LocalCaptureParser
 
     private static readonly Regex InHalfHour = Rx(@"\bin\s+half\s+an\s+hour\b");
     private static readonly Regex InSpan = Rx($@"\bin\s+({Numbers})\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)\b");
+
+    /// <summary>"two weeks from today", "a week from friday", "2 days before 12/10": counted from the day after it.</summary>
+    private static readonly Regex SpanFromDay = Rx($@"\b({Numbers}|a\s+couple(?:\s+of)?|the)\s+(days?|weeks?|months?|years?)\s+(?:from|after|(before))\s+(?={DayAhead})");
+    private static readonly Regex VagueSpanFromDay = Rx($@"\b(?:few|several|some)\s+(?:days|weeks|months|years)\s+(?:from|after|before)\s+(?={DayAhead}|now\b)");
+    private static readonly Regex SpanFromNow = Rx($@"\b(?:in\s+)?({Numbers}|a\s+couple(?:\s+of)?)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\s+from\s+(?:now|today)\b(?!['\u2019])");
+
+    /// <summary>"for two weeks from monday" is how long it lasts, but "set for two weeks from monday" is when.</summary>
+    private static readonly Regex LastsFor = Rx(@"\b(?:for|take)\s+$");
+    private static readonly Regex SetFor = Rx(@"\b(?:set|scheduled|booked|planned)\s+for\s+$");
+
+    /// <summary>"next week" beside a weekday moves it to that week, unless it's what the line is about ("plan next week on friday").</summary>
+    private static readonly Regex WeekBesideDay = Rx(@"(?:\bof\s+)?(?:\b(next\s+week)|\b(?:the\s+)?(week\s+after\s+next)|\b(this\s+week))\b(?!['\u2019])");
+    private static readonly Regex EndsAtDay = Rx($@"{DayGap}(?:\s+(?:morning|afternoon|evening|night))?\s*,?\s*$");
+    private static readonly Regex StartsAtDay = Rx($@"^\s*,?\s*{DayGap}");
+    private static readonly Regex WeekAsTopic = Rx(@"\b(?:plan|plans|planning|prep|prepare|review|discuss|schedule|about|outline|organi[sz]e|pack|ready)(?:\s+for)?(?:\s+(?:the|my|our))?\s+$");
+    private static readonly Regex EndsInFor = Rx(@"\bfor\s+$");
+
     private static readonly Regex DayAfterTomorrow = Rx($@"{Lead}\b(?:the\s+)?day\s+after\s+tomorrow\b");
     private static readonly Regex TodayWord = Rx($@"{Lead}\b(today|tonight)\b");
     private static readonly Regex TomorrowWord = Rx($@"{Lead}\b(tomorrow|tmrw|tmr)\b(?:\s+(morning|afternoon|evening|night))?");
@@ -122,7 +142,7 @@ public static class LocalCaptureParser
     private static readonly Regex WeekdayNth = Rx($@"{Lead}\b({FullDays}|{ShortDays})\.?,?\s+the\s+(\d{{1,2}})(?:st|nd|rd|th)?\b");
     private static readonly Regex Weekday = Rx($@"{Lead}\b(?:(this|next)\s+)?({FullDays})\b");
     private static readonly Regex ShortWeekdayLed = Rx($@"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b({ShortDays})\b\.?");
-    private static readonly Regex ShortWeekdayPart = Rx($@"\b({ShortDays})\.?(?=\s+(?:morning|afternoon|evening|night)\b)");
+    private static readonly Regex ShortWeekdayPart = Rx($@"\b({ShortDays})\.?(?=\s+(?:morning|afternoon|evening|night|(?:of\s+)?next\s+week)\b)");
     private static readonly Regex ShortWeekdayLast = Rx($@"\b({ShortDays})\.?\s*$");
 
     /// <summary>Words that make the short day name after them a noun or a verb: "the sun", "we sat", "get wed".</summary>
@@ -223,7 +243,8 @@ public static class LocalCaptureParser
         public Match? TakeDay(Regex regex, Func<Match, string, string, bool>? accept = null) =>
             Take(regex, accept ?? (static (_, _, _) => true), $" {DayGap} ");
 
-        private Match? Take(Regex regex, Func<Match, string, string, bool> accept, string gap)
+        /// <summary>Takes a match as the others do, leaving <paramref name="gap"/> in its place.</summary>
+        public Match? Take(Regex regex, Func<Match, string, string, bool> accept, string gap)
         {
             for (var match = regex.Match(Text); match.Success; match = match.NextMatch())
             {
@@ -298,6 +319,10 @@ public static class LocalCaptureParser
         Clock? clock = null;
         var deadline = false;
 
+        // The weekday named, when it's one that "next week" beside it can move, and whether "on" came before it.
+        DayOfWeek? named = null;
+        var namedAfterOn = false;
+
         void LeadWord(Match match)
         {
             if (match.Groups[1].Value.Length > 0)
@@ -313,7 +338,7 @@ public static class LocalCaptureParser
             date = DateOnly.FromDateTime(at);
             clock = new Clock(at.Hour, at.Minute, true);
         }
-        else if (work.Take(InSpan) is { } span)
+        else if ((work.Take(SpanFromNow, (_, before, _) => !Lasts(before)) ?? work.Take(InSpan)) is { } span)
         {
             var count = Number(span.Groups[1].Value);
             var spanUnit = span.Groups[2].Value.ToLowerInvariant();
@@ -325,12 +350,23 @@ public static class LocalCaptureParser
             }
             else
             {
-                date = today.AddDays(spanUnit.StartsWith('d') ? count : count * 7);
+                date = AddSpan(today, count, spanUnit);
             }
         }
 
         if (date is null)
         {
+            // The span is counted once the day is known. "on" stays in its place, so a short day name is still read.
+            if (work.Take(VagueSpanFromDay) is not null)
+            {
+                throw new HintException(DateHint);
+            }
+
+            var fromDay = work.Take(
+                SpanFromDay,
+                (match, before, _) => !Lasts(before) && (!IsWord(match.Groups[1], "the") || IsWord(match.Groups[2], "day")),
+                " on ");
+
             if (work.TakeDay(DayAfterTomorrow) is { } dayAfter)
             {
                 LeadWord(dayAfter);
@@ -394,20 +430,37 @@ public static class LocalCaptureParser
             else if (work.TakeDay(Weekday) is { } weekday)
             {
                 LeadWord(weekday);
+                named = IsNext(weekday.Groups[2].Value) ? null : WeekdayOf(weekday.Groups[3].Value);
+                namedAfterOn = weekday.Value.StartsWith("on", StringComparison.OrdinalIgnoreCase);
                 date = NextWeekday(WeekdayOf(weekday.Groups[3].Value), IsNext(weekday.Groups[2].Value), today);
             }
             else if (work.TakeDay(ShortWeekdayLed) is { } shortLed)
             {
                 LeadWord(shortLed);
+                named = IsNext(shortLed.Groups[2].Value) ? null : WeekdayOf(shortLed.Groups[3].Value);
+                namedAfterOn = shortLed.Value.StartsWith("on", StringComparison.OrdinalIgnoreCase);
                 date = NextWeekday(WeekdayOf(shortLed.Groups[3].Value), IsNext(shortLed.Groups[2].Value), today);
             }
             else if (work.TakeDay(ShortWeekdayPart, (_, before, _) => !NotADayAfter.IsMatch(before)) is { } shortPart)
             {
+                named = WeekdayOf(shortPart.Groups[1].Value);
                 date = NextWeekday(WeekdayOf(shortPart.Groups[1].Value), false, today);
             }
             else if (ShortDayLast(work, more: false) is { } shortLast)
             {
+                named = shortLast;
                 date = NextWeekday(shortLast, false, today);
+            }
+
+            if (fromDay is not null && date is { } counted)
+            {
+                named = null;
+                var isBefore = fromDay.Groups[3].Value.Length > 0;
+                date = AddSpan(counted, Number(fromDay.Groups[1].Value) * (isBefore ? -1 : 1), fromDay.Groups[2].Value.ToLowerInvariant());
+                if (isBefore && date < today)
+                {
+                    throw new HintException(DateHint);
+                }
             }
         }
 
@@ -463,7 +516,7 @@ public static class LocalCaptureParser
             // "saturday night at 9" and "this evening at 8". With no time, or one that doesn't fit, the word stays.
             if (clock is { } read)
             {
-                var part = work.Take(PartAfterDay, (match, _, _) => Fits(match.Groups[1].Value, read));
+                var part = work.TakeDay(PartAfterDay, (match, _, _) => Fits(match.Groups[1].Value, read));
                 if (part is null && date is null && recurrence is null)
                 {
                     part = work.Take(ThisPart, (match, _, _) => Fits(match.Groups[1].Value, read));
@@ -486,8 +539,23 @@ public static class LocalCaptureParser
         // "dentist fri 3pm": once the time is out, a short day name that ends the line is the day.
         if (date is null && clock is not null && ShortDayLast(work, more: true) is { } dayBeforeTime)
         {
+            named = dayBeforeTime;
             date = NextWeekday(dayBeforeTime, false, today);
         }
+
+        if (named is { } dayName && work.Take(WeekBesideDay, IsBesideDay) is { } week)
+        {
+            if (week.Groups[3].Length == 0)
+            {
+                date = InNextWeek(dayName, week.Groups[2].Length > 0 ? 1 : 0, today);
+            }
+        }
+
+        static bool Lasts(string before) => LastsFor.IsMatch(before) && !SetFor.IsMatch(before);
+
+        bool IsBesideDay(Match match, string before, string after) =>
+            EndsAtDay.IsMatch(before)
+            || (StartsAtDay.IsMatch(after) && !WeekAsTopic.IsMatch(before) && !(namedAfterOn && EndsInFor.IsMatch(before)));
 
         if (date is not null && work.Take(DueWord) is not null)
         {
@@ -785,6 +853,23 @@ public static class LocalCaptureParser
         return today.AddDays(next && ahead == 0 ? 7 : ahead);
     }
 
+    /// <summary>The day in the week after this one, or <paramref name="more"/> weeks on. On a Sunday, next week may start tomorrow or a week later.</summary>
+    private static DateOnly InNextWeek(DayOfWeek day, int more, DateOnly today)
+    {
+        static int FromMonday(DayOfWeek day) => ((int)day + 6) % 7;
+        return today.DayOfWeek == DayOfWeek.Sunday && day != DayOfWeek.Sunday
+            ? throw new HintException(DateHint)
+            : today.AddDays(7 - FromMonday(today.DayOfWeek) + FromMonday(day) + (more * 7));
+    }
+
+    private static DateOnly AddSpan(DateOnly day, int count, string unit) => unit[0] switch
+    {
+        'd' => day.AddDays(count),
+        'w' => day.AddDays(count * 7),
+        'm' => day.AddMonths(count),
+        _ => day.AddYears(count),
+    };
+
     private static DateOnly MakeDate(int? year, int month, int day, DateOnly today)
     {
         var chosen = year ?? today.Year;
@@ -820,6 +905,8 @@ public static class LocalCaptureParser
     private static string Capitalize(string title) =>
         title.Length > 1 && char.IsLower(title[0]) && !char.IsUpper(title[1]) ? char.ToUpperInvariant(title[0]) + title[1..] : title;
 
+    private static bool IsWord(Group group, string word) => group.Value.Equals(word, StringComparison.OrdinalIgnoreCase);
+
     private static bool IsNext(string word) => word.Equals("next", StringComparison.OrdinalIgnoreCase);
 
     private static RecurrenceUnit UnitOf(string word) => word.ToLowerInvariant() switch
@@ -840,7 +927,7 @@ public static class LocalCaptureParser
             ? number
             : word.ToLowerInvariant() switch
             {
-                "a" or "an" or "one" => 1,
+                "a" or "an" or "one" or "the" => 1,
                 "two" => 2,
                 "three" => 3,
                 "four" => 4,
@@ -851,6 +938,7 @@ public static class LocalCaptureParser
                 "nine" => 9,
                 "ten" => 10,
                 "eleven" => 11,
-                _ => 12,
+                "twelve" => 12,
+                _ => 2, // a couple
             };
 }
