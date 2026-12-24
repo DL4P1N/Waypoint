@@ -164,11 +164,14 @@ public sealed class AiFailureTests : IDisposable
         TurnOn(AiProviderKind.Anthropic);
         var gate = new AiGate(_database, new AiRunners(_folder, new AiKeys(_ => new NoKeys(), _folder), preferences: _database));
         var service = new CaptureService(_database, new AiSorter(gate), clock: () => Now);
-        service.Capture("dentist tomorrow 3pm");
+        service.Capture("the shed key is with the neighbor", new DateTimeOffset(Now));
+        // A clear reminder is set without it, since its time may come before a key does.
+        service.Capture("dentist tomorrow 3pm", new DateTimeOffset(Now));
 
         await service.ProcessPendingAsync();
 
-        Assert.Single(_database.GetPendingCaptures());
+        Assert.Equal("the shed key is with the neighbor", Assert.Single(_database.GetPendingCaptures()).Text);
+        Assert.Equal("Dentist", Assert.Single(_database.GetOpenItems()).Title);
         Assert.Equal("AI is on but has no key. Add one in Settings > AI.", service.LastError);
         var notes = await Assert.ThrowsAsync<AiProviderException>(() => gate.Runner.RunAsync(SorterRequest() with { Feature = AiFeature.Notes }, CancellationToken.None));
         Assert.Equal("AI is on but has no key. Add one in Settings > AI.", notes.Message);

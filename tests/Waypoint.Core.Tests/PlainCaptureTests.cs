@@ -426,7 +426,7 @@ public sealed class PlainCaptureTests : IDisposable
     {
         var service = Service(new AiSorter(new AiGate(_database, new NoRunner())));
         AiSettingsStore.Save(_database, new AiSettings { Enabled = true, Provider = AiProviderKind.Anthropic, Features = AiSettings.DefaultFeatures });
-        service.Capture("dentist tomorrow at 3", new DateTimeOffset(Now));
+        service.Capture("the shed key is with the neighbor", new DateTimeOffset(Now));
         await service.ProcessPendingAsync();
         Assert.Single(_database.GetPendingCaptures());
 

@@ -9,7 +9,8 @@ namespace Waypoint.Core.Tests;
 
 /// <summary>
 /// What a page or an import costs once years of made-up things are kept. Each counts the processor time of its own
-/// thread, never the clock, with a limit far above what it takes and far below what reading whole tables did.
+/// thread, never the clock, beside a fixed piece of SQL timed the same way, since a busy computer's processor is slower
+/// too. The limits are far above what each takes and far below what reading whole tables did.
 /// </summary>
 public sealed class LargeDatabaseTests : IDisposable
 {
@@ -37,13 +38,31 @@ public sealed class LargeDatabaseTests : IDisposable
         command.ExecuteNonQuery();
     }
 
-    private static void TakesUnder(int milliseconds, Action action)
+    /// <summary>Fails when something takes more than <paramref name="yardsticks"/> times the work of <see cref="Yardstick"/>.</summary>
+    private static void TakesUnder(double yardsticks, Action action)
+    {
+        var before = Took(Yardstick);
+        var took = Took(action);
+        var yardstick = Math.Max(before, Took(Yardstick));
+        Assert.True(took < yardsticks * yardstick, $"Took {took / yardstick:0.0} yardsticks ({took:0} ms of processor time, {yardstick:0} ms for one).");
+    }
+
+    /// <summary>Has SQLite make and measure 300,000 short texts, about 0.1 s of work on an idle computer.</summary>
+    private static void Yardstick()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "WITH RECURSIVE g(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM g WHERE x < 300000) SELECT SUM(LENGTH(x || ' made up')) FROM g";
+        command.ExecuteScalar();
+    }
+
+    private static double Took(Action action)
     {
         var watch = Stopwatch.StartNew();
         var before = SyncRestoreTests.ThreadCpuTime();
         action();
-        var took = SyncRestoreTests.ThreadCpuTime() - before ?? watch.Elapsed;
-        Assert.True(took < TimeSpan.FromMilliseconds(milliseconds), $"Took {took.TotalMilliseconds:0} ms of processor time.");
+        return (SyncRestoreTests.ThreadCpuTime() - before ?? watch.Elapsed).TotalMilliseconds;
     }
 
     [Fact]
@@ -60,8 +79,8 @@ public sealed class LargeDatabaseTests : IDisposable
                    CASE WHEN x <= 300 THEN date('now', '+' || (2 + x % 30) || ' days') ELSE date('now', '-' || (2 + x % 900) || ' days') END, 'Deadline' FROM n;
             """);
 
-        TakesUnder(600, () => Assert.Equal(300, Database.GetOpenItems().Count));
-        TakesUnder(600, () => Assert.Equal(30, Database.GetCalendarFilters().Sum(filter => filter.Groups!.Count)));
+        TakesUnder(6, () => Assert.Equal(300, Database.GetOpenItems().Count));
+        TakesUnder(6, () => Assert.Equal(30, Database.GetCalendarFilters().Sum(filter => filter.Groups!.Count)));
     }
 
     /// <summary>3,000 notes, every tenth one about 50 KB, as a recorded lecture's is.</summary>
@@ -144,7 +163,7 @@ public sealed class LargeDatabaseTests : IDisposable
 
         // The first read also compiles the code, which takes longer than reading.
         Read();
-        TakesUnder(500, () =>
+        TakesUnder(5, () =>
         {
             for (var read = 0; read < 40; read++)
             {
@@ -179,7 +198,7 @@ public sealed class LargeDatabaseTests : IDisposable
         FillPurchases();
         var file = Enumerable.Range(0, 200).Select(row => new ImportedTransaction(_today.AddDays(-row % 30), $"MADE UP NEW SHOP {row}", 20_000 + row)).ToList();
 
-        TakesUnder(700, () => Assert.Equal(200, Database.ImportTransactions("Northwind", file).Added));
-        TakesUnder(700, () => Assert.Equal(200, Database.ImportTransactions("Northwind", file).Skipped));
+        TakesUnder(25, () => Assert.Equal(200, Database.ImportTransactions("Northwind", file).Added));
+        TakesUnder(4, () => Assert.Equal(200, Database.ImportTransactions("Northwind", file).Skipped));
     }
 }
