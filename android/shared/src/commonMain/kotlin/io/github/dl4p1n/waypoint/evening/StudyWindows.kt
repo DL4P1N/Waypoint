@@ -61,14 +61,15 @@ object StudyWindows {
     return if (plan.isSchoolNight && windDown != null && windDown.isBefore(fallback)) windDown else fallback
   }
 
-  /** What's already booked on [day]: [scheduled] (classes and the like, travel included), shifts with the commute, and timed items. */
+  /**
+   * What's already booked on [day]: [scheduled] (classes and the like, travel included), shifts with the commute, the
+   * night before's too while it still goes on, and timed items.
+   */
   fun busy(day: LocalDate, scheduled: List<BusyTime>, shifts: List<WorkShift>, open: List<ItemEntity>): List<BusyTime> {
     val work =
-      shifts.filter { it.date == day }.map { shift ->
-        // A shift that ends at or before its start runs past midnight.
-        val lastDay = if (shift.end > shift.start) day else day.plusDays(1)
-        BusyTime(shift.leaveAt, lastDay.atTime(shift.end).plusMinutes(shift.commuteMinutes.toLong()))
-      }
+      shifts
+        .filter { it.date == day || (it.date.plusDays(1) == day && it.ends.isAfter(day.atTime(LocalTime(0, 0)))) }
+        .map { BusyTime(it.leaveAt, it.ends.plusMinutes(it.commuteMinutes.toLong())) }
     val timed = open.filter { it.dueOn == day && TodoRows.isScheduled(it) }.mapNotNull { item -> item.dueAt?.let { day.atTime(it) } }.map { BusyTime(it, it.plusHours(TIMED_ITEM_HOURS)) }
     return (scheduled + work + timed).sortedBy { it.start }
   }

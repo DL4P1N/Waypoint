@@ -154,7 +154,7 @@ public partial class TodayView
     {
         var now = DateTime.Now;
         _study = tonight is null
-            ? StudyWindows.ForToday(now, open, _classes, _database.GetShifts(DateOnly.FromDateTime(now)), Bedtime)
+            ? StudyWindows.ForToday(now, open, _classes, WorkShift.Around(DateOnly.FromDateTime(now), _database.GetShifts), Bedtime)
             : null;
     }
 
@@ -222,7 +222,7 @@ public partial class TodayView
     private IReadOnlyList<Commitment> Commitments(DateTime now, IReadOnlyList<StoredItem> open)
     {
         var today = DateOnly.FromDateTime(now);
-        var shifts = _database.GetShifts(today).Concat(_database.GetShifts(today.AddDays(1)));
+        var shifts = WorkShift.Around(today, _database.GetShifts);
         var calendar = _database.GetCalendarWeek(today, today.AddDays(1));
         return NextAction.Commitments(now, _classes, shifts, open, item => Placement(item)?.EndTime, _tonight?.Plan.Bedtime, calendar);
     }

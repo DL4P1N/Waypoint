@@ -18,4 +18,7 @@ public sealed record WorkShift(DateOnly Date, TimeOnly Start, TimeOnly End, int 
     public bool IsRemote => CommuteMinutes == 0;
 
     public bool IsMorning => Start < Noon;
+
+    /// <summary>Every shift that can touch <paramref name="today"/> or tomorrow, starting with yesterday's, since a night shift ends the next morning.</summary>
+    public static List<WorkShift> Around(DateOnly today, Func<DateOnly, IEnumerable<WorkShift>> on) => Enumerable.Range(-1, 3).SelectMany(offset => on(today.AddDays(offset))).ToList();
 }

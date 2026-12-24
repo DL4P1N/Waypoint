@@ -166,7 +166,7 @@ After five finished sessions of a kind it uses how long yours usually run, and s
 
 ### Study windows
 
-When an exam is within a week, or a deadline within three days, the suggestion card shows a line like "Study window: 3:00 PM to 4:00 PM for Calc midterm (Thu)": the first free half hour to an hour today around classes, work, and events, ending at tonight's wind-down or 10 PM. The morning briefing includes it. For an exam, **Practice questions** makes questions from that class's notes. Nothing is counted or kept as a streak.
+When an exam is within a week, or a deadline within three days, the suggestion card shows a line like "Study window: 3:00 PM to 4:00 PM for Calc midterm (Thu)": the first free half hour to an hour today around classes, work (a night shift counts until it ends the next morning), and events, ending at tonight's wind-down or 10 PM. The morning briefing includes it. For an exam, **Practice questions** makes questions from that class's notes. Nothing is counted or kept as a streak.
 
 ### Rows
 

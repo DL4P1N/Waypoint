@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.evening
 
 import io.github.dl4p1n.waypoint.budget.SummaryMoney
+import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.minusMinutes
 import io.github.dl4p1n.waypoint.core.time.plusMinutes
 import io.github.dl4p1n.waypoint.data.ItemEntity
@@ -18,6 +19,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 
 /** The morning briefing, its study window and the Sunday summary against the cases the PC runs too (SummaryVectorsTests.cs). */
@@ -33,7 +35,7 @@ class SummaryVectorsTest {
       val today = now.date
       val items = case.getValue("items").jsonArray.map { item(it.jsonObject) }
       val classes = case.getValue("classes").jsonArray.map { it.jsonObject }
-      val shifts = case.getValue("shifts").jsonArray.map { it.jsonObject }.map { WorkShift(today, it.time("start")!!, it.time("end")!!, it.getValue("commute").jsonPrimitive.int) }
+      val shifts = case.getValue("shifts").jsonArray.map { it.jsonObject }.map { WorkShift(today.minusDays(it["days_ago"]?.jsonPrimitive?.long ?: 0), it.time("start")!!, it.time("end")!!, it.getValue("commute").jsonPrimitive.int) }
       val scheduled = classes.map {
         val travel = it.getValue("travel").jsonPrimitive.int.toLong()
         BusyTime(today.atTime(it.time("start")!!).minusMinutes(travel), today.atTime(it.time("end")!!).plusMinutes(travel))
