@@ -150,11 +150,11 @@ public partial class TodayView
     }
 
     /// <summary>One study window, worked out fresh from what's already known. It's gone during the wind-down.</summary>
-    private void FindStudy(BedtimeStatus? tonight)
+    private void FindStudy(BedtimeStatus? tonight, IReadOnlyList<StoredItem> open)
     {
         var now = DateTime.Now;
         _study = tonight is null
-            ? StudyWindows.ForToday(now, _database.GetOpenItems(), _classes, _database.GetShifts(DateOnly.FromDateTime(now)), Bedtime)
+            ? StudyWindows.ForToday(now, open, _classes, _database.GetShifts(DateOnly.FromDateTime(now)), Bedtime)
             : null;
     }
 
@@ -174,11 +174,12 @@ public partial class TodayView
     /// once it begins or is about to, or whenever nothing else is picked. During a class, shift, or event the card says until when
     /// instead. It hides while a session is going, since Ask has its card, and during the wind-down, which has its own.
     /// </summary>
-    private void ShowSuggestion()
+    private void ShowSuggestion() => ShowSuggestion(_database.GetOpenItems());
+
+    private void ShowSuggestion(IReadOnlyList<StoredItem> open)
     {
         var now = DateTime.Now;
         var today = DateOnly.FromDateTime(now);
-        var open = _database.GetOpenItems();
         _sessionGoing = _database.GetActiveTaskTitle(now) is not null;
         var free = !_sessionGoing && _tonight is null;
         var skipped = NextAction.ReadSkipped(_database.GetPreference(SkippedKey), today);

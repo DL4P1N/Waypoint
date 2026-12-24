@@ -154,6 +154,26 @@ public sealed class LargeDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void Looking_at_to_do_does_not_wait_for_a_write()
+    {
+        Database.CompleteCapture(Database.AddCapture("x"), [new Capture.SortedItem(Capture.ItemKind.Task, "Made up reading", _today, null, Course: "MADE 101")]);
+        var filters = Database.GetToDoFilters();
+        Assert.Equal(["MADE 101", "Personal"], filters.Select(filter => filter.Name));
+
+        using var other = new SqliteConnection($"Data Source={_place.Path_}");
+        other.Open();
+        using var write = other.CreateCommand();
+        write.CommandText = "BEGIN IMMEDIATE";
+        write.ExecuteNonQuery();
+
+        // Waiting for that write would end in SQLite's own error.
+        Assert.Equal(filters, Database.GetToDoFilters());
+        Assert.Equal("Made up reading", Assert.Single(Database.GetOpenItems()).Title);
+        write.CommandText = "ROLLBACK";
+        write.ExecuteNonQuery();
+    }
+
+    [Fact]
     public void Importing_a_bank_file_does_not_read_every_purchase_for_each_row()
     {
         FillPurchases();

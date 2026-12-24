@@ -440,13 +440,16 @@ public partial class TodayView : UserControl
     public void Refresh(BedtimeStatus? tonight)
     {
         _lastSaid = null;
-        ShowFilters();
-        ShowItems();
+
+        // Read once for the whole page, since every part of it goes by the same open items.
+        var open = _database.GetOpenItems();
+        ShowFilters(open: open);
+        ShowItems(open: open);
         ShowCalendarFollows();
         ShowCalendarQuiet();
         _tonight = tonight;
-        FindStudy(tonight);
-        ShowSuggestion();
+        FindStudy(tonight, open);
+        ShowSuggestion(open);
         ShowSetup();
     }
 
@@ -486,7 +489,7 @@ public partial class TodayView : UserControl
     /// Rows only rebuild when something changed and nobody is working in them. Steps stay in the list
     /// so they can show under their parent, and the filter and search only ask about top rows.
     /// </summary>
-    private void ShowItems(bool force = false, bool toTop = false)
+    private void ShowItems(bool force = false, bool toTop = false, IReadOnlyList<StoredItem>? open = null)
     {
         // Rebuilding the rows would take the open menu's row away from under it. A menu's own action runs before
         // the menu has finished closing, so the rebuild it asks for waits here and runs as soon as it's gone.
@@ -508,7 +511,7 @@ public partial class TodayView : UserControl
         LoadWaiting();
         var search = Column.SearchText;
         // Purchases and shopping are stored open but aren't things to do, so neither the rows, the counts, nor the week show them.
-        var everything = ItemGroups.WithFinished(_database.GetOpenItems().Where(ItemGroups.IsToDo), _database.GetFinishedForList(DateTime.Now));
+        var everything = ItemGroups.WithFinished((open ?? _database.GetOpenItems()).Where(ItemGroups.IsToDo), _database.GetFinishedForList(DateTime.Now));
         var all = everything
             .Where(item => !hideFinished || !item.Done)
             .ToList();

@@ -70,24 +70,14 @@ public sealed partial class WaypointDatabase
     public IReadOnlyList<ToDoFilter> GetToDoFilters()
     {
         using var lease = Connect(out var connection);
-        using var transaction = Begin(connection);
         var active = ActiveCourses(connection);
         var filters = ReadFilters(connection);
 
-        var next = filters.Count == 0 ? 0 : filters.Max(filter => filter.Position) + 1;
-        // New classes start in name order, and after that the order is the user's.
-        foreach (var course in active.Order(StringComparer.OrdinalIgnoreCase).Where(course => !filters.Any(filter => filter.Source == FilterSource.Group && filter.Course == course)))
+        // To do reads these every minute, and there's hardly ever one to add, so it doesn't wait its turn to write.
+        if (Missing().Count > 0 || !filters.Any(filter => filter.Source == FilterSource.Personal))
         {
-            InsertFilter(connection, course, FilterSource.Group, course, next++);
+            filters = AddMissing();
         }
-
-        if (!filters.Any(filter => filter.Source == FilterSource.Personal))
-        {
-            InsertFilter(connection, PersonalFilter, FilterSource.Personal, null, next);
-        }
-
-        filters = ReadFilters(connection);
-        transaction.Commit();
 
         return filters
             .Where(filter => filter.Source != FilterSource.Group || active.Contains(filter.Course!))
@@ -95,6 +85,29 @@ public sealed partial class WaypointDatabase
             .ThenBy(filter => filter.Position)
             .ThenBy(filter => filter.Id)
             .ToList();
+
+        // New classes start in name order, and after that the order is the user's.
+        List<string> Missing() => active.Order(StringComparer.OrdinalIgnoreCase).Where(course => !filters.Any(filter => filter.Source == FilterSource.Group && filter.Course == course)).ToList();
+
+        List<ToDoFilter> AddMissing()
+        {
+            using var transaction = Begin(connection);
+            filters = ReadFilters(connection);
+            var next = filters.Count == 0 ? 0 : filters.Max(filter => filter.Position) + 1;
+            foreach (var course in Missing())
+            {
+                InsertFilter(connection, course, FilterSource.Group, course, next++);
+            }
+
+            if (!filters.Any(filter => filter.Source == FilterSource.Personal))
+            {
+                InsertFilter(connection, PersonalFilter, FilterSource.Personal, null, next);
+            }
+
+            filters = ReadFilters(connection);
+            transaction.Commit();
+            return filters;
+        }
     }
 
     /// <summary>
