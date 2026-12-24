@@ -138,7 +138,7 @@ With sync on, the file is read again whenever it changes and its text goes to th
 
 ## Data and backups
 
-Everything lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a day into its `backups` folder and keeps 14 days. **Back up now**, **Restore a backup...**, and **Export notes...** are in the tray menu. A restore saves the current data first, so a wrong pick can be undone. Feedback notes are in the database, so backups keep them, and Export notes also writes them to `Feedback.txt`.
+Everything lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a day into its `backups` folder and keeps 14 days. **Back up now**, **Restore a backup...**, and **Export notes...** are in the tray menu. A restore saves the current data first as a `-before-restore` copy, so a wrong pick can be undone. Those copies all stay for 14 days, however many backups you look through, and the newest three stay longer. A backup that can't be used changes nothing. Feedback notes are in the database, so backups keep them, and Export notes also writes them to `Feedback.txt`.
 
 Problems are shown in plain words, with the details in `errors.log` in the data folder.
 

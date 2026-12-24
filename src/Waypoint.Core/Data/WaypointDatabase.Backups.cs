@@ -23,7 +23,10 @@ public sealed partial class WaypointDatabase
     /// <summary>Copies older than this many days go, but the newest this many always stay.</summary>
     public const int BackupsKept = 14;
 
-    /// <summary>Copies taken just before a restore are kept apart from the daily ones, the newest this many.</summary>
+    /// <summary>
+    /// Copies taken just before a restore are kept apart from the daily ones: all of them for <see cref="BackupsKept"/>
+    /// days, and the newest this many after that.
+    /// </summary>
     public const int BeforeRestoreKept = 3;
 
     private const string BackupFolderName = "backups";
@@ -428,7 +431,8 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Daily copies and before-restore copies are counted apart, so restoring a few times never pushes out a daily
-    /// one. Only the newest few before-restore copies stay.
+    /// one. Both go only by age: looking through several backups in a row leaves a before-restore copy each time, and
+    /// the first of them is the only one holding how things really were.
     /// </summary>
     private void PruneBackups(DateTime now, string? keep = null)
     {
@@ -436,8 +440,9 @@ public sealed partial class WaypointDatabase
         var backups = GetBackups();
         // The copies from before the notes' typed marks were repaired, before calendars came in and before payment app answers are never cleared out,
         // so those changes can always be undone.
-        var old = backups.Where(backup => !backup.KeptApart).Skip(BackupsKept).Where(backup => backup.At.Date <= cutoff)
+        var old = backups.Where(backup => !backup.KeptApart).Skip(BackupsKept)
             .Concat(backups.Where(backup => backup.BeforeRestore).Skip(BeforeRestoreKept))
+            .Where(backup => backup.At.Date <= cutoff)
             .Where(backup => keep is null || !string.Equals(Path.GetFullPath(backup.Path), keep, StringComparison.OrdinalIgnoreCase))
             .ToList();
         foreach (var copy in old)
