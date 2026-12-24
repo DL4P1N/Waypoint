@@ -140,6 +140,18 @@ object QuickCapture {
   private val tomorrowWord = rx("""$LEAD\b($TOMORROW)\b(?:\s+(morning|afternoon|evening|night))?""")
   private val iso = rx("""$LEAD\b(\d{4})-(\d{1,2})-(\d{1,2})\b""")
   private val slashed = rx("""$LEAD\b(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b""")
+
+  /** What shows that "1/2" is an amount: a measure after it, a part of something, a verb that takes an amount, or a whole number before it. */
+  private val measureNext =
+    rx(
+      """^\s*-?\s*(?:cups?|lbs?|pounds?|oz|ounces?|gallons?|gal|quarts?|qts?|pints?|tsps?|teaspoons?|tbsps?|tablespoons?|inch(?:es)?|miles?|mi|yards?|feet|foot|ft|cm|mm|kg|grams?|liters?|acres?|dozen)\b"""
+    )
+  private val partNext = rx("""^\s*(?:of|off|hours?|hrs?|days?|price|full|done|way|size|marathon|sheets?|bags?|box(?:es)?|bottles?|packs?|sticks?|loaf)\b""")
+  private val takesAmount = rx("""\b(?:buy|get|add|use|eat|cut|mix|drink|pour|grab|need|only|about|nearly|almost)\s+$""")
+  private val wholeNumberLast = rx("""\s\d{1,3}\s+$""")
+  private val endsInAt = rx("""\bat\s+$""")
+  private val endsInTake = rx("""\btake\s+$""")
+  private val leadsToDay = rx("""^(?:due|on|from|starting)\b""")
   private val monthDay = rx("""$LEAD\b($MONTHS)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?""")
   private val dayMonth = rx("""$LEAD(?:\bthe\s+)?\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($MONTHS)\b(?:,?\s+(\d{4})\b)?""")
 
@@ -372,7 +384,7 @@ object QuickCapture {
           lead(m)
           date = makeDate(m.groupValues[2].toInt(), m.groupValues[3].toInt(), m.groupValues[4].toInt(), today)
         }
-        ?: work.takeDay(slashed)?.let { m ->
+        ?: work.takeDay(slashed, ::isSlashedDay)?.let { m ->
           lead(m)
           val year = m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt()?.let { if (it < 100) 2000 + it else it }
           date = makeDate(year, m.groupValues[2].toInt(), m.groupValues[3].toInt(), today)
@@ -556,6 +568,27 @@ object QuickCapture {
       any(unreadDay) { _, before, after ->
         !weekAsTopic.containsMatchIn(before) && (dayCanEnd.containsMatchIn(after) || nothingBefore.containsMatchIn(before))
       }
+  }
+
+  /**
+   * Whether "11/14" is a day. "24/7" and "50/50" aren't, and neither is a fraction with something to show it's an
+   * amount: "1/2 gallon milk", "3/4 of chapter 5", "1 1/2 cups". Alone, 1/2 is January 2.
+   */
+  private fun isSlashedDay(match: MatchResult, before: String, after: String): Boolean {
+    val month = match.groupValues[2].toInt()
+    val day = match.groupValues[3].toInt()
+    if (match.groupValues[4].isNotEmpty()) return true
+    if ((month == 24 && day == 7) || (month == day && month > 12)) return false
+    if (month >= day) return true
+    if (measureNext.containsMatchIn(after)) return false
+    if (day !in setOf(2, 3, 4, 5, 6, 8, 16) || leadsToDay.containsMatchIn(match.value)) return true
+    if (partNext.containsMatchIn(after)) return endsInTake.containsMatchIn(before)
+    if (takesAmount.containsMatchIn(before)) return dayCanEnd.containsMatchIn(after)
+
+    // "size 8 1/2", but the 2 in "quiz 2 3/4" and the 3 in "at 3 3/4" belong to the word before them.
+    val whole = wholeNumberLast.find(before) ?: return true
+    val word = before.substring(0, whole.range.first + 1)
+    return numberLabel.containsMatchIn(word) || numbersLabel.containsMatchIn(word) || endsInAt.containsMatchIn(word)
   }
 
   /** Whether a part of the day can hold the time: "saturday morning" can't hold 3pm, and a bare hour fits any. */

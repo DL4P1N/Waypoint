@@ -149,6 +149,15 @@ public static class LocalCaptureParser
     private static readonly Regex TomorrowWord = Rx($@"{Lead}\b({Tomorrow})\b(?:\s+(morning|afternoon|evening|night))?");
     private static readonly Regex Iso = Rx($@"{Lead}\b(\d{{4}})-(\d{{1,2}})-(\d{{1,2}})\b");
     private static readonly Regex Slashed = Rx($@"{Lead}\b(\d{{1,2}})/(\d{{1,2}})(?:/(\d{{4}}|\d{{2}}))?\b");
+
+    /// <summary>What shows that "1/2" is an amount: a measure after it, a part of something, a verb that takes an amount, or a whole number before it.</summary>
+    private static readonly Regex MeasureNext = Rx(@"^\s*-?\s*(?:cups?|lbs?|pounds?|oz|ounces?|gallons?|gal|quarts?|qts?|pints?|tsps?|teaspoons?|tbsps?|tablespoons?|inch(?:es)?|miles?|mi|yards?|feet|foot|ft|cm|mm|kg|grams?|liters?|acres?|dozen)\b");
+    private static readonly Regex PartNext = Rx(@"^\s*(?:of|off|hours?|hrs?|days?|price|full|done|way|size|marathon|sheets?|bags?|box(?:es)?|bottles?|packs?|sticks?|loaf)\b");
+    private static readonly Regex TakesAmount = Rx(@"\b(?:buy|get|add|use|eat|cut|mix|drink|pour|grab|need|only|about|nearly|almost)\s+$");
+    private static readonly Regex WholeNumberLast = Rx(@"\s\d{1,3}\s+$");
+    private static readonly Regex EndsInAt = Rx(@"\bat\s+$");
+    private static readonly Regex EndsInTake = Rx(@"\btake\s+$");
+    private static readonly Regex LeadsToDay = Rx(@"^(?:due|on|from|starting)\b");
     private static readonly Regex MonthDay = Rx($@"{Lead}\b({Months})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?:,?\s+(\d{{4}})\b)?");
     private static readonly Regex DayMonth = Rx($@"{Lead}(?:\bthe\s+)?\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({Months})\b(?:,?\s+(\d{{4}})\b)?");
     /// <summary>"friday the 20th": the coming 20th, which has to be that day.</summary>
@@ -446,7 +455,7 @@ public static class LocalCaptureParser
                 LeadWord(iso);
                 date = MakeDate(Number(iso.Groups[2].Value), Number(iso.Groups[3].Value), Number(iso.Groups[4].Value), today);
             }
-            else if (work.TakeDay(Slashed) is { } slashed)
+            else if (work.TakeDay(Slashed, IsSlashedDay) is { } slashed)
             {
                 LeadWord(slashed);
                 int? year = slashed.Groups[4].Value.Length > 0 ? Number(slashed.Groups[4].Value) : null;
@@ -713,6 +722,55 @@ public static class LocalCaptureParser
 
         bool Any(Regex regex, Func<Match, string, string, bool> accept) =>
             regex.Matches(text).Any(match => accept(match, text[..match.Index], text[(match.Index + match.Length)..]));
+    }
+
+    /// <summary>
+    /// Whether "11/14" is a day. "24/7" and "50/50" aren't, and neither is a fraction with something to show it's an
+    /// amount: "1/2 gallon milk", "3/4 of chapter 5", "1 1/2 cups". Alone, 1/2 is January 2.
+    /// </summary>
+    private static bool IsSlashedDay(Match match, string before, string after)
+    {
+        var (month, day) = (Number(match.Groups[2].Value), Number(match.Groups[3].Value));
+        if (match.Groups[4].Length > 0)
+        {
+            return true;
+        }
+
+        if ((month, day) == (24, 7) || (month == day && month > 12))
+        {
+            return false;
+        }
+
+        if (month >= day)
+        {
+            return true;
+        }
+
+        if (MeasureNext.IsMatch(after))
+        {
+            return false;
+        }
+
+        if (day is not (2 or 3 or 4 or 5 or 6 or 8 or 16) || LeadsToDay.IsMatch(match.Value))
+        {
+            return true;
+        }
+
+        if (PartNext.IsMatch(after))
+        {
+            return EndsInTake.IsMatch(before);
+        }
+
+        if (TakesAmount.IsMatch(before))
+        {
+            return DayCanEnd.IsMatch(after);
+        }
+
+        // "size 8 1/2", but the 2 in "quiz 2 3/4" and the 3 in "at 3 3/4" belong to the word before them.
+        return WholeNumberLast.Match(before) is not { Success: true } whole
+            || NumberLabel.IsMatch(before[..(whole.Index + 1)])
+            || NumbersLabel.IsMatch(before[..(whole.Index + 1)])
+            || EndsInAt.IsMatch(before[..(whole.Index + 1)]);
     }
 
     /// <summary>Whether a part of the day can hold the time: "saturday morning" can't hold 3pm, and a bare hour fits any.</summary>

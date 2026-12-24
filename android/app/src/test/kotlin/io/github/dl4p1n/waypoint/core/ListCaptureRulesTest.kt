@@ -21,6 +21,12 @@ class ListCaptureRulesTest {
   }
 
   @Test
+  fun amounts_and_names_that_look_like_a_day_or_a_repeat_still_go_on_shopping() {
+    assertEquals(ListCapture(Lists.SHOPPING, listOf("1/2 gallon milk"), buying = true), read("buy 1/2 gallon milk"))
+    assertEquals(ListCapture(Lists.SHOPPING, listOf("monthly bus pass"), buying = true), read("buy monthly bus pass"))
+  }
+
+  @Test
   fun and_alone_does_not_split() {
     assertEquals(ListCapture(Lists.SHOPPING, listOf("mac and cheese"), buying = true), read("buy mac and cheese"))
   }

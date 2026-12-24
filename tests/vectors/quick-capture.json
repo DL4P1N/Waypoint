@@ -380,6 +380,24 @@
     { "in": "call grandma weekly on thursday", "kind": "Reminder", "title": "Call grandma", "date": "2026-11-05", "recurs": "Week/1/" },
     { "in": "water plants daily and feed the cat", "kind": "Reminder", "title": "Water plants and feed the cat", "date": "2026-11-03", "recurs": "Day/1/" },
     { "in": "stretch daily 8am", "kind": "Reminder", "title": "Stretch", "date": "2026-11-03", "time": "08:00", "recurs": "Day/1/" },
-    { "in": "stretch daily for 10 minutes", "kind": "Reminder", "title": "Stretch for 10 minutes", "date": "2026-11-03", "recurs": "Day/1/" }
+    { "in": "stretch daily for 10 minutes", "kind": "Reminder", "title": "Stretch for 10 minutes", "date": "2026-11-03", "recurs": "Day/1/" },
+
+    { "in": "buy 1/2 gallon milk", "kind": "Task", "title": "Buy 1/2 gallon milk", "why": "An amount, not January 2. Both used to date this next year and drop the amount." },
+    { "in": "buy 1/2 gallon milk 11/14", "kind": "Task", "title": "Buy 1/2 gallon milk", "date": "2026-11-14" },
+    { "in": "read 3/4 of chapter 5", "kind": "Task", "title": "Read 3/4 of chapter 5" },
+    { "in": "add 1 1/2 cups of flour", "kind": "Task", "title": "Add 1 1/2 cups of flour" },
+    { "in": "cut 1/2 onion for the soup friday", "kind": "Task", "title": "Cut 1/2 onion for the soup", "date": "2026-11-06" },
+    { "in": "run 2 1/2 miles tomorrow", "kind": "Task", "title": "Run 2 1/2 miles", "date": "2026-11-03" },
+    { "in": "soak beans for 1/2 hour", "kind": "Task", "title": "Soak beans for 1/2 hour" },
+    { "in": "sign up for 24/7 gym", "kind": "Task", "title": "Sign up for 24/7 gym", "why": "24/7 can't be a day. Both used to refuse the line." },
+    { "in": "split rent 50/50 with sam", "kind": "Task", "title": "Split rent 50/50 with sam" },
+    { "in": "book the 20/20 vision test friday", "kind": "Task", "title": "Book the 20/20 vision test", "date": "2026-11-06" },
+    { "in": "dentist 1/2", "kind": "Task", "title": "Dentist", "date": "2027-01-02" },
+    { "in": "dentist 3/4 at 3pm", "kind": "Reminder", "title": "Dentist", "date": "2027-03-04", "time": "15:00" },
+    { "in": "made up quiz 2 3/4", "kind": "Task", "title": "Made up quiz 2", "date": "2027-03-04", "why": "The 2 is the quiz, so 3/4 is its day." },
+    { "in": "dentist at 3 3/4", "kind": "Reminder", "title": "Dentist", "date": "2027-03-04", "time": "15:00" },
+    { "in": "take 3/4 off", "kind": "Task", "title": "Take off", "date": "2027-03-04" },
+    { "in": "call jo on 3/4 about the 1/2 price sale", "kind": "Task", "title": "Call jo about the 1/2 price sale", "date": "2027-03-04" },
+    { "in": "made up essay due 12/12", "kind": "Deadline", "title": "Made up essay", "date": "2026-12-12" }
   ]
 }
