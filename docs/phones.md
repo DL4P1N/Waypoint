@@ -81,7 +81,7 @@ The pages work like the PC's, with the same words.
 - **Notes** has folders (nested), search, and an editor with the same Markdown formatting as the PC. Notes save as you type.
 - **History**, with its views and search; unchecking a row puts the item back.
 - **Find** searches To do, lists, notes, History, and purchases at once. A To do item opens in Edit.
-- **Bedtime** shows tonight's bed time and wind-down list, with Not now and Skip tonight, and holds the bedtime settings. It only ever sends notifications; nothing is locked.
+- **Bedtime** shows tonight's bed time and wind-down list, with Not now and Skip tonight (for this phone only), and holds the bedtime settings. It only ever sends notifications; nothing is locked.
 - **Settings** has Look, Work hours, Bedtime, Morning and Sunday summaries, Sync, Backup, and About. Android adds the regular schedule and calendar links (each with its Time to leave) and Feedback. The iPhone gets its calendars and classes from the PC through sync, and has a Time to leave section for them.
 
 ## Reminders and notifications
@@ -92,7 +92,7 @@ The pages work like the PC's, with the same words.
 - **iPhone**: reminders, calendar events, bedtime, and the morning and Sunday summaries are local notifications with the same buttons, which work without opening the app. To do asks once whether to allow them. iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens or in background refresh. A dose's next seven days are set ahead, so a missed day, or a few days without opening Waypoint, doesn't stop the next one.
 - **Time to leave**, on both: for a class, exam, or appointment with minutes to get there, a heads-up 15 minutes before it's time to leave, then "Time to leave". Work shifts never get one.
 
-When a phone is paired and you're at the PC, a reminder that comes due shows on the PC and the phone stays quiet.
+When an Android phone is paired and you're at the PC, a reminder that comes due shows on the PC and the phone stays quiet. An iPhone's notifications are set ahead, so it can't ask the PC first and shows them either way.
 
 ## Widgets and shortcuts
 

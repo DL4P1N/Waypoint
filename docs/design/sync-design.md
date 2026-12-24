@@ -781,7 +781,8 @@ data in one write. If any step fails, or Waypoint is killed before that write, n
 3. Every live restored row gets one fresh stamp for every group (its `born` is set to it, and its `sync_fields` rows
    keep only their held values, with the same stamp), so the restored values win on every device.
 4. Every uid that was live before and is missing now is marked deleted, so it goes from the other devices too.
-   Rows made on the phone that never reached this device aren't in that set, so they stay.
+   Rows made on the phone that never reached this device aren't in that set, so they stay. On a phone, neither are the
+   PC's bank profiles, which its backups leave out, nor a To do item the PC only canceled.
 5. Every peer cursor goes back to 0.
 
 If the backup is from before sync, step 2 first turns sync on for it (1.7), which gives its rows new uids. Steps 3

@@ -262,6 +262,43 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun a_restore_deletes_neither_what_the_pc_canceled_nor_its_bank_profiles() = SyncDbTesting.withDatabase { db ->
+    val kept = MemoryPrivateRows()
+    val store = store(db, kept)
+    val here = "7a000000-0000-4000-8000-000000000071"
+    val onPc = "7a000000-0000-4000-8000-000000000072"
+    db.item(here, "Deleted on this phone")
+    db.item(onPc, "Canceled on the PC")
+    store.turnOn(now)
+    db.exec("UPDATE items SET canceled = 1 WHERE uid = ?", here)
+    db.exec("UPDATE sync_clock SET applying = 1")
+    db.exec("UPDATE items SET done = 1, canceled = 1 WHERE uid = ?", onPc)
+    db.exec("INSERT INTO item_history (happened_at, action, item_id, kind, title, hidden, uid, changed_at) SELECT '2026-12-08T10:00:00', 'Canceled', id, 'Task', title, 0, uid || 'h', '' FROM items WHERE uid = ?", onPc)
+    db.exec("INSERT INTO sync_rows (table_name, uid, born, hlc, seq) VALUES ('item_history', ? || 'h', '1700000060000-0000-3f2a9c1b', '1700000060000-0000-3f2a9c1b', 90)", onPc)
+    db.exec("UPDATE sync_clock SET applying = 0")
+    val stamp = "1796745960000-0000-3f2a9c1b"
+    store.stage(pc, listOf(SyncRecord("preferences", "pref:bank_profiles", stamp, null, mapOf("value" to SyncGroup(stamp, null, JsonObject(mapOf("value" to JsonPrimitive("{}"))))))))
+    assertNull(store.mergeStaged(pc, SyncCursor("pc-epoch", 1), now).refused)
+
+    // A backup with everything in it, made just now, is restored.
+    db.write { sql -> SyncRestore.after(sql, VectorSchema.schema, SyncRestore.before(sql), now.toEpochMilliseconds() + 60_000) }
+    val gone = { uid: String -> "SELECT gone FROM sync_rows WHERE uid = '$uid'" }
+    assertNotNull(db.one(gone(here)), "What was deleted on this phone goes as deleted")
+    assertNull(db.one(gone(onPc)), "What the PC only canceled stays in its History")
+    assertNull(db.one(gone(onPc + "h")))
+    assertNull(db.one(gone("pref:bank_profiles")), "The bank profiles aren't in a backup, so it says nothing about them")
+    assertEquals(stamp, db.one("SELECT hlc FROM sync_rows WHERE uid = 'pref:bank_profiles'"))
+
+    // One from before the PC sent them: they come again with the PC's feed, and aren't deleted anywhere.
+    db.write { sql ->
+      val before = SyncRestore.before(sql)
+      sql.exec("DELETE FROM sync_rows WHERE uid = 'pref:bank_profiles'")
+      SyncRestore.after(sql, VectorSchema.schema, before, now.toEpochMilliseconds() + 120_000)
+    }
+    assertNull(db.one(gone("pref:bank_profiles")))
+  }
+
+  @Test
   fun the_pcs_bank_profiles_stay_out_of_the_database() = SyncDbTesting.withDatabase { db ->
     val kept = MemoryPrivateRows()
     val privateStore = store(db, kept)

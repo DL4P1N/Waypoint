@@ -77,7 +77,7 @@ object SyncRestore {
     val live = stampAll(sql, schema, stamp)
     var next = RoomSyncStore.clock(sql)!!.seq
     for ((key, born) in before.live) {
-      if (key in live || !schema.syncs(key.first, key.second)) continue
+      if (key in live || !schema.syncs(key.first, key.second) || outsideDatabase(schema, key)) continue
       sql.exec("INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)", key.first, key.second, born, stamp, stamp, ++next)
       sql.exec("DELETE FROM sync_fields WHERE table_name = ? AND uid = ?", key.first, key.second)
     }
@@ -103,9 +103,18 @@ object SyncRestore {
   }
 
   /**
+   * Delete on a phone cancels the item and marks its sync_rows gone. One that's canceled and still live there was
+   * canceled on the PC, which keeps it in History.
+   */
+  private const val CANCELED_HERE = "canceled = 1 AND uid NOT IN (SELECT uid FROM sync_rows WHERE table_name = 'items' AND gone IS NULL)"
+
+  /** The PC's bank profiles, which no backup holds (PrivatePhoneDb): one that lacks them doesn't mean they were deleted. */
+  private fun outsideDatabase(schema: SyncSchema, key: Pair<String, String>): Boolean = key.second in schema.table(key.first)?.androidPrivate.orEmpty()
+
+  /**
    * Gives every row of every synced phone table, and every record held whole, the one [stamp] as its birth, keeps only
    * held values in sync_fields (with that stamp), and marks deleted what sync_rows has live but no table holds. A
-   * canceled To do item is sent as deleted, with its History. Returns the live records.
+   * To do item deleted on this phone is sent as deleted, with its History. Returns the live records.
    */
   suspend fun stampAll(sql: SyncSql, schema: SyncSchema, stamp: String): Set<Pair<String, String>> {
     var seq = RoomSyncStore.clock(sql)!!.seq
@@ -113,8 +122,8 @@ object SyncRestore {
     for (target in SyncTriggers.targets(schema) { SyncTriggers.columnsOf(sql, it) }) {
       val gone =
         when (target.phoneTable) {
-          "items" -> "canceled = 1"
-          "item_history" -> "item_id IN (SELECT id FROM items WHERE canceled = 1)"
+          "items" -> CANCELED_HERE
+          "item_history" -> "item_id IN (SELECT id FROM items WHERE $CANCELED_HERE)"
           else -> "0"
         }
       sql.prepared("SELECT uid, $gone FROM `${target.phoneTable}` WHERE uid <> '' ORDER BY id") { c ->
@@ -129,7 +138,7 @@ object SyncRestore {
     }
     val known = sql.rows("SELECT table_name, uid FROM sync_rows WHERE gone IS NULL").map { it["table_name"] as String to it["uid"] as String }
     for (key in known) {
-      if (key in live) continue
+      if (key in live || outsideDatabase(schema, key)) continue
       sql.exec("UPDATE sync_rows SET gone = ?, hlc = ?, seq = ?, via = NULL WHERE table_name = ? AND uid = ?", stamp, stamp, ++seq, key.first, key.second)
     }
     for ((key, gone) in live) {

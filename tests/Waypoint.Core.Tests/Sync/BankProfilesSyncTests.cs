@@ -54,6 +54,18 @@ public sealed class BankProfilesSyncTests : IDisposable
     }
 
     [Fact]
+    public void A_copy_that_was_deleted_from_another_device_is_made_again_from_the_file()
+    {
+        File.WriteAllText(FilePath, Northwind);
+        Copy();
+        _temp.Database.DeletePreference(BankProfilesSync.PreferenceKey);
+
+        Copy();
+        Assert.Equal(Northwind, _temp.Database.GetPreference(BankProfilesSync.PreferenceKey));
+        Assert.Single(_used);
+    }
+
+    [Fact]
     public void An_edit_is_copied_and_one_that_cant_be_read_is_left_out()
     {
         File.WriteAllText(FilePath, Northwind);
