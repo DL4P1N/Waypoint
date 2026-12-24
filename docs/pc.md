@@ -207,7 +207,7 @@ The toolbar has the text style (Normal, Heading 1 to 3), the marks, Clear format
 | --- | --- |
 | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
 | Ctrl+Shift+X | Strikethrough |
-| Ctrl+Alt+1 to 3, Ctrl+Alt+0 | Heading 1 to 3, normal text |
+| Ctrl+Alt+1 to 3, Ctrl+Alt+0 | Heading 1 to 3, normal text. Use the left Alt: AltGr types its own characters, such as @. |
 | Ctrl+Shift+8, 7, 9 | Bulleted list, numbered list, checklist |
 | Ctrl+Space or Ctrl+\ | Clear formatting (keeps links) |
 | Ctrl+K | Add, change, or remove a link. Ctrl+click opens it. |

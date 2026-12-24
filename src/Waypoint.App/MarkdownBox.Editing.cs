@@ -177,17 +177,21 @@ public sealed partial class MarkdownBox
 
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (HandleKey(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers))
+        if (HandleKey(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers, Keyboard.IsKeyDown(Key.RightAlt)))
         {
             e.Handled = true;
         }
     }
 
-    /// <summary>The editor's own keys. True when the key was used, so WPF's own handling is skipped.</summary>
-    internal bool HandleKey(Key key, ModifierKeys modifiers)
+    /// <summary>
+    /// The editor's own keys. True when the key was used, so WPF's own handling is skipped. Many keyboards type with
+    /// AltGr, such as AltGr+2 for @, and Windows reports it as Ctrl and the right Alt held together, so those two never
+    /// make a shortcut. Ctrl with the left Alt still does.
+    /// </summary>
+    internal bool HandleKey(Key key, ModifierKeys modifiers, bool rightAlt = false)
     {
         var e = new KeyResult();
-        if (IsReadOnly)
+        if (IsReadOnly || (rightAlt && modifiers.HasFlag(ModifierKeys.Control | ModifierKeys.Alt)))
         {
             return false;
         }
