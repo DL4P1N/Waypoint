@@ -213,6 +213,10 @@ public partial class NotesView : UserControl
                 {
                     CloseEditor();
                 }
+                else if (stored.Body == _draft.Body)
+                {
+                    TakeTitle(stored);
+                }
                 else
                 {
                     Open(stored, keepMode: true);

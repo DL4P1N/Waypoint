@@ -74,6 +74,19 @@ public partial class NotesView
         }
     }
 
+    /// <summary>
+    /// The open note has another title, and its text is as it is here: it was renamed elsewhere, or saved with no
+    /// title and named after its first line. Only the title is put in, so the text keeps its caret and undo.
+    /// </summary>
+    private void TakeTitle(NoteDetail stored)
+    {
+        _draft.Load(stored);
+        _draftFolder = stored.FolderId;
+        _loading = true;
+        TitleBox.Text = _draft.Title;
+        _loading = false;
+    }
+
     private void CloseEditor()
     {
         _draftPlacement = null;

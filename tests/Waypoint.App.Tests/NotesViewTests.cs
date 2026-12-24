@@ -679,4 +679,53 @@ public sealed class NotesViewTests
         Assert.Equal("Lecture 14", page.Title.Text);
         Assert.Equal(first, UiTest.Prop<long>(page.Notes.SelectedItem!, "Id"));
     });
+
+    [Fact]
+    public void Leaving_a_new_note_with_no_title_names_it_and_leaves_its_text_the_caret_and_undo_alone() => Ui.Run(ui =>
+    {
+        var page = Make(ui);
+        typeof(NotesView).GetMethod("NewNote", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(page.View, null);
+        ui.Pump();
+        ui.Focus(page.Body);
+        Type(page.Body, "First line\r\n\r\nSecond paragraph");
+        page.View.Leave();
+        page.Body.CaretIndex = 5;
+        var caret = page.Body.CaretPosition;
+        Assert.True(page.Body.CanUndo);
+
+        ui.Focus(page.Search);
+        page.View.Refresh();
+        ui.Pump();
+
+        Assert.Equal("First line", page.Title.Text);
+        Assert.True(page.Body.CanUndo);
+        Assert.Equal(0, caret.CompareTo(page.Body.CaretPosition));
+        Assert.Equal(5, page.Body.CaretIndex);
+
+        // It's the note's title now, not an edit still to save.
+        ui.Focus(page.Body);
+        Type(page.Body, "Another first line");
+        page.View.Leave();
+        var note = Assert.Single(ui.Database.GetNotes());
+        Assert.Equal(("First line", "Another first line"), (note.Title, note.Body));
+    });
+
+    [Fact]
+    public void A_note_renamed_elsewhere_takes_the_new_title_and_keeps_undo() => Ui.Run(ui =>
+    {
+        var id = ui.Database.CreateNote("Lab", "first draft", DateTime.Now);
+        var page = Make(ui);
+        OpenInSource(ui, page, id);
+        ui.Focus(page.Body);
+        Type(page.Body, "second draft");
+        page.View.Leave();
+
+        ui.Database.SaveNote(id, "Lab 2", "second draft", DateTime.Now);
+        ui.Focus(page.Search);
+        page.View.Refresh();
+        ui.Pump();
+
+        Assert.Equal("Lab 2", page.Title.Text);
+        Assert.True(page.Body.CanUndo);
+    });
 }
