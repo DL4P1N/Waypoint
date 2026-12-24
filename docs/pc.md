@@ -122,7 +122,7 @@ Type "take my meds at 8am every day" or "allergy pill at 10pm daily" and it beco
 
 Its card reads **Took it**, **Not now**, and **Skip**. Took it keeps the time and moves the reminder on, like Done. Each day counts once: marking it again, from any card, the To do row, `/took`, or typing "I took my vitamin D", says "Already marked taken at 8:12 AM". Marked just after midnight, within six hours of last night's dose and before tonight's, it's about last night's, so marking it again never uses up tonight's.
 
-Ask "did I take my meds?" or "when did I last take my allergy pill?" and the answer comes straight from what was marked, without AI: "Yes, at 8:12 AM today." It only says what was marked, never whether to take one. A missed day is simply gone; only the taken times are kept, for 30 days.
+Ask "did I take my meds?" or "when did I last take my allergy pill?" and the answer comes straight from what was marked, without AI: "Yes, at 8:12 AM today." When a mark was for a different day than the one it was made on, the answer names the day: last night's 10 PM pill marked after midnight reads "Yes, at 12:20 AM today, for yesterday's dose." until six hours after it was due, and after that "Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked." It only says what was marked, never whether to take one. A missed day is simply gone; only the taken times are kept, for 30 days.
 
 ### Waiting on someone
 

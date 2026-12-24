@@ -26,13 +26,17 @@ class DoseQuestionVectorsTest {
 
   @Test
   fun every_shared_case_reads_and_answers_as_expected() {
-    val now = LocalDateTime.parse(root.text("now")!!)
     val cases = root.getValue("cases").jsonArray
-    assertTrue(cases.size >= 12)
+    assertTrue(cases.size >= 30)
+    // Without cases asked at their own time, about a mark made the day after its dose, the file can't tell a right
+    // answer just after midnight from a wrong one.
+    assertTrue(cases.count { it.jsonObject.text("now") != null && lateMark(it.jsonObject) } >= 3)
     val problems =
       cases.mapIndexedNotNull { index, element ->
         val case = element.jsonObject
         val text = case.text("in")!!
+        // A case's own "now" is when it's asked, so the hours around midnight are covered. Otherwise the file's.
+        val now = LocalDateTime.parse(case.text("now") ?: root.text("now")!!)
         val question = Doses.parseQuestion(text)
         when {
           case["question"] is JsonNull -> if (question != null) "$index '$text': read as a question about ${question.subject}" else null
@@ -50,10 +54,13 @@ class DoseQuestionVectorsTest {
   }
 
   private fun dose(id: Long, json: JsonObject, now: LocalDateTime): DoseRecord {
-    val item = ItemEntity(id = id, kind = "Reminder", title = json.text("title")!!, dueDate = now.date.plusDays(1).toString(), recurrence = "Day/1/", dose = true)
+    val item = ItemEntity(id = id, kind = "Reminder", title = json.text("title")!!, dueDate = now.date.plusDays(1).toString(), dueTime = json.text("time"), recurrence = "Day/1/", dose = true)
     val taken = (json["taken"] as JsonArray).map { t -> DoseTaken(LocalDate.parse(t.jsonObject.text("due_on")!!), LocalDateTime.parse(t.jsonObject.text("taken_at")!!)) }
     return DoseRecord(item, taken)
   }
+
+  private fun lateMark(case: JsonObject): Boolean =
+    (case["doses"] as? JsonArray).orEmpty().any { d -> (d.jsonObject["taken"] as JsonArray).any { t -> !t.jsonObject.text("taken_at")!!.startsWith(t.jsonObject.text("due_on")!!) } }
 
   private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 }

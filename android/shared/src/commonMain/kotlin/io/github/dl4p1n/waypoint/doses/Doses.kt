@@ -120,14 +120,52 @@ object Doses {
     }
   }
 
-  /** "Yes, at 8:12 AM today." or "Not marked today. Last marked yesterday at 8:05 AM." Only what was marked. */
+  /**
+   * "Yes, at 8:12 AM today." or "Not marked today. Last marked yesterday at 8:05 AM." Only what was marked.
+   *
+   * A mark is kept for the day of the dose it answered, which isn't always the day it was made: last night's dose can
+   * be marked after midnight, and a card can be answered the next day. So:
+   * - Just after midnight ([askedNight]) the question is still about last night's dose, and a mark for it is a Yes.
+   * - A mark made on another day than its dose says which dose it was for: "Yes, at 12:20 AM today, for yesterday's dose."
+   * - A mark made today is never answered with "Not marked today". When it was for an earlier dose and the question is
+   *   about today's, it comes first: "Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked."
+   */
   fun answer(dose: DoseRecord, asksWhen: Boolean, now: LocalDateTime): String {
     val today = now.date
     val latest = dose.taken.maxByOrNull { it.takenAt }
     val none = "Nothing marked in the last $KEEP_DAYS days."
-    if (asksWhen) return if (latest == null) none else "Last marked ${whenOf(latest.takenAt, now)} at ${time(latest.takenAt)}."
-    dose.taken.firstOrNull { it.dueOn == today }?.let { return "Yes, at ${time(it.takenAt)} ${whenOf(it.takenAt, now)}." }
-    return if (latest == null) "Not marked today. $none" else "Not marked today. Last marked ${whenOf(latest.takenAt, now)} at ${time(latest.takenAt)}."
+    if (asksWhen) return if (latest == null) none else "Last marked ${whenOf(latest.takenAt, now)} at ${time(latest.takenAt)}${forDose(latest, now)}."
+    val asked = dose.taken.firstOrNull { it.dueOn == today } ?: askedNight(dose.item.dueAt, now)?.let { night -> dose.taken.firstOrNull { it.dueOn == night } }
+    if (asked != null) return "Yes, at ${time(asked.takenAt)} ${whenOf(asked.takenAt, now)}${forDose(asked, now)}."
+    if (latest == null) return "Not marked today. $none"
+    if (latest.takenAt.date == today) return "Marked at ${time(latest.takenAt)} today${forDose(latest, now)}. Today's isn't marked."
+    return "Not marked today. Last marked ${whenOf(latest.takenAt, now)} at ${time(latest.takenAt)}${forDose(latest, now)}."
+  }
+
+  /**
+   * Yesterday, while a question asked just after midnight is still about last night's dose: its time of day ([dueAt])
+   * went by less than [LATE_HOURS] ago and today's is still ahead. Someone asking at 12:30 AM about a 10 PM dose means
+   * the one from two and a half hours ago, not tonight's. Null otherwise, and for a dose with no time of day.
+   */
+  fun askedNight(dueAt: LocalTime?, now: LocalDateTime): LocalDate? {
+    val time = dueAt ?: return null
+    val today = now.date
+    if (!LocalDateTime(today, time).isAfter(now)) return null
+    val yesterday = today.minusDays(1)
+    return if (LocalDateTime(yesterday, time).plusHours(LATE_HOURS).isAfter(now)) yesterday else null
+  }
+
+  /** ", for yesterday's dose" after the time of a mark made on another day than the dose it answered. Empty otherwise. */
+  private fun forDose(taken: DoseTaken, now: LocalDateTime): String {
+    if (taken.dueOn == taken.takenAt.date) return ""
+    val day =
+      when (val days = taken.dueOn.daysTo(now.date)) {
+        0L -> "today's"
+        1L -> "yesterday's"
+        in 2L..6L -> TodoWords.weekday(taken.dueOn) + "'s"
+        else -> "the " + TodoWords.day(taken.dueOn).substringAfter(", ")
+      }
+    return ", for $day dose"
   }
 
   fun marked(title: String, at: LocalDateTime) = "$title: marked taken at ${time(at)}."
@@ -168,14 +206,7 @@ object Doses {
    * tonight's and its reminder would never come. The caller still looks at yesterday's: one that went past untaken is
    * taken now, and one already marked stays as it is ([DoseStore.take]). Null otherwise.
    */
-  fun lateDay(dueOn: LocalDate?, dueAt: LocalTime?, now: LocalDateTime): LocalDate? {
-    val time = dueAt ?: return null
-    val today = now.date
-    if (dueOn != today || !LocalDateTime(today, time).isAfter(now)) return null
-    val yesterday = today.minusDays(1)
-    val missed = LocalDateTime(yesterday, time)
-    return if (missed.isBefore(now) && missed.plusHours(LATE_HOURS).isAfter(now)) yesterday else null
-  }
+  fun lateDay(dueOn: LocalDate?, dueAt: LocalTime?, now: LocalDateTime): LocalDate? = if (dueOn == now.date) askedNight(dueAt, now) else null
 
   fun lateDay(item: ItemEntity, now: LocalDateTime): LocalDate? = lateDay(item.dueOn, item.dueAt, now)
 
