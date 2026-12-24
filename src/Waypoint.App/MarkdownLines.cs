@@ -275,6 +275,10 @@ internal static partial class MarkdownLines
                     var line = Lines(rule).First;
                     Put(line, new ParsedBlock(new LineInfo { Kind = LineKind.Rule, Source = lines[line] }, []));
                     break;
+                case LinkReferenceDefinitionGroup:
+                    // Markdig's own collection of the note's "[1]: address" lines, which says it's at the top of the
+                    // note wherever they are. The lines themselves aren't claimed by anything, so Build keeps them.
+                    break;
                 default:
                     Raw(block);
                     break;
@@ -350,6 +354,13 @@ internal static partial class MarkdownLines
                 if (item.Count == 0)
                 {
                     var marker = ItemPrefix().Match(lines[line]);
+                    if (marker.Success && lines[line][marker.Length..].Trim().Length > 0)
+                    {
+                        // All it holds is a link definition, which isn't text an item shows, so it's kept as Markdown.
+                        RawLines(line, line);
+                        continue;
+                    }
+
                     Put(line, Line(info, lines[line], marker.Success ? marker.Length : lines[line].Length, [], verbatim: false));
                     continue;
                 }
