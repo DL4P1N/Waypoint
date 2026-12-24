@@ -476,6 +476,15 @@
     { "in": "Dentist at 3 p.m.", "kind": "Reminder", "title": "Dentist", "date": "2026-11-02", "time": "15:00" },
     { "in": "Buy stamps.", "kind": "Task", "title": "Buy stamps" },
     { "in": "Dentist tomorrow. Bring the made up card", "kind": "Task", "title": "Dentist. Bring the made up card", "date": "2026-11-03" },
-    { "in": "Dentist tomorrow at 3?", "kind": "Reminder", "title": "Dentist", "date": "2026-11-03", "time": "15:00" }
+    { "in": "Dentist tomorrow at 3?", "kind": "Reminder", "title": "Dentist", "date": "2026-11-03", "time": "15:00" },
+
+    { "in": "wed 2-3pm lab", "kind": "Reminder", "title": "Lab", "date": "2026-11-04", "time": "14:00", "why": "A short day name with a time right after it is the day, wherever it comes." },
+    { "in": "call mon 3pm about rent", "kind": "Reminder", "title": "Call about rent", "date": "2026-11-02", "time": "15:00" },
+    { "in": "lie in the sun 3pm with jo", "kind": "Reminder", "title": "Lie in the sun with jo", "date": "2026-11-02", "time": "15:00" },
+    { "in": "dentist friday in two weeks at 2pm", "kind": "Reminder", "title": "Dentist", "date": "2026-11-20", "time": "14:00", "why": "Both used to put this on the Monday." },
+    { "in": "dentist in 2 weeks on friday", "kind": "Task", "title": "Dentist", "date": "2026-11-20" },
+    { "in": "pick up the made up order 3-5 days from now", "kind": "Task", "title": "Pick up the made up order 3-5 days from now", "why": "Which day can't be told." },
+    { "in": "dentist 2-3 weeks from friday", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14." },
+    { "in": "water plants every 3rd day at 8am", "hint": "Try a repeat like every friday, every other week, or the 1st of each month." }
   ]
 }

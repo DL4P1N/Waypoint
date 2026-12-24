@@ -120,7 +120,7 @@ object QuickCapture {
   /** A repeat left unread ("every year", "every 4 hours") and days that repeat ("tuesdays"). */
   private val unreadRepeat =
     rx(
-      """\b(?:every|each)\s+(?:(?:$NUMBERS|few|couple|of|other|single|second|third|half)\s+){0,3}(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|quarter|semester)\b(?!['\u2019])"""
+      """\b(?:every|each)\s+(?:(?:$NUMBERS|few|couple|of|other|single|second|third|half|\d{1,2}(?:st|nd|rd|th))\s+){0,3}(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|quarter|semester)\b(?!['\u2019])"""
     )
   private val pluralWeekday = rx("""\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s\b""")
 
@@ -143,6 +143,13 @@ object QuickCapture {
   /** "two weeks from today", "a week from friday", "2 days before 12/10": counted from the day after it. */
   private val spanFromDay = rx("""\b($NUMBERS|a\s+couple(?:\s+of)?|the)\s+(days?|weeks?|months?|years?)\s+(?:from|after|(before))\s+(?=$DAY_AHEAD)""")
   private val vagueSpanFromDay = rx("""\b(?:few|several|some)\s+(?:days|weeks|months|years)\s+(?:from|after|before)\s+(?=$DAY_AHEAD|now\b)""")
+  private val endsInRange = rx("""\d\s*(?:[-\u2013\u2014]|to|or)\s*$""")
+
+  /** "friday in two weeks" and "in 2 weeks on friday": that weekday, so many weeks on. */
+  private val weekdayInWeeks =
+    rx(
+      """\b($FULL_DAYS|$SHORT_DAYS)\s+(?=in\s+(?:$NUMBERS)\s+weeks?\b)|\bin\s+(?:$NUMBERS)\s+weeks?\s+(?:on\s+)?($FULL_DAYS|$SHORT_DAYS)\b(?!['\u2019])"""
+    )
   private val spanFromNow = rx("""\b(?:in\s+)?($NUMBERS|a\s+couple(?:\s+of)?)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\s+from\s+(?:now|today)\b(?!['\u2019])""")
 
   /** "for two weeks from monday" is how long it lasts, but "set for two weeks from monday" is when. */
@@ -190,6 +197,7 @@ object QuickCapture {
   private val doesThing = rx("""\b(?:for|about|of|finish|do|read|review|plan|print|start|pack|write|prep|prepare|check|cook|buy|edit|send|study|submit|make)(?:\s+(?:the|my|our))?\s+$""")
   private val shortWeekdayLed = rx("""(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b($SHORT_DAYS)\b(?!['\u2019]s\b)\.?""")
   private val shortWeekdayPart = rx("""\b($SHORT_DAYS)\.?(?=\s+(?:morning|afternoon|evening|night|(?:of\s+)?next\s+week)\b)""")
+  private val shortWeekdayAtTime = rx("""\b($SHORT_DAYS)\.?(?=\s+$TIME_GAP)""")
   private val shortWeekdayLast = rx("""\b($SHORT_DAYS)\.?[\s$TIME_GAP]*$""")
 
   /** What comes before SAT the test ("study for SAT", "take SAT 8am"), and after a "for sat" or "for sun" that isn't a day ("for sun hat"). */
@@ -399,13 +407,23 @@ object QuickCapture {
     var named: DayOfWeek? = null
     var namedAfterOn = false
 
-    fun lasts(before: String) = lastsFor.containsMatchIn(before) && !setFor.containsMatchIn(before)
+    fun lasts(before: String) =
+      endsInRange.containsMatchIn(before) || (lastsFor.containsMatchIn(before) && !setFor.containsMatchIn(before))
 
     fun lead(m: MatchResult) {
       if (m.groupValues[1].isNotEmpty()) deadline = true
       // "remind me rent is due friday" is a reminder that rent is due.
       if (asksToRemind && m.groupValues[1].equals("due", true)) work.keepBeforeDay("due")
     }
+
+    // "friday in two weeks" and "in two weeks on friday": the weekday is taken first, leaving the weeks to count.
+    val beside =
+      weekdayInWeeks.find(work.text)?.let { m ->
+        val name = m.groupValues[1].ifEmpty { m.groupValues[2] }
+        val at = if (m.groupValues[1].isEmpty()) m.range.last + 1 - name.length else m.range.first
+        work.text = work.text.replaceRange(at, at + name.length, " ")
+        weekdayOf(name)
+      }
 
     // "in 20 minutes" and "in 2 hours" are a moment; "in 3 days" is a day.
     work.take(inHalfHour)?.let { now.plusMinutes(30).let { at -> date = at.date; clock = Clock(at.hour, at.minute, true) } }
@@ -415,14 +433,15 @@ object QuickCapture {
         when {
           unit.startsWith("min") -> now.plusMinutes(count.toLong()).let { date = it.date; clock = Clock(it.hour, it.minute, true) }
           unit.startsWith("h") -> now.plusHours(count.toLong()).let { date = it.date; clock = Clock(it.hour, it.minute, true) }
-          else -> date = addSpan(today, count, unit)
+          // "friday in two weeks" is that week's Friday.
+          else -> date = addSpan(beside?.let { nextWeekday(it, false, today) } ?: today, count, unit)
         }
       }
 
     var fromDay: MatchResult? = null
     if (date == null) {
       // The span is counted once the day is known. "on" stays in its place, so a short day name is still read.
-      if (work.take(vagueSpanFromDay) != null) throw Hint(CaptureWords.DATE_HINT)
+      if (work.take(vagueSpanFromDay) != null || work.take(spanFromDay) { _, before, _ -> endsInRange.containsMatchIn(before) } != null) throw Hint(CaptureWords.DATE_HINT)
       fromDay =
         work.take(spanFromDay, " on ") { m, before, _ ->
           !lasts(before) && (!m.groupValues[1].equals("the", true) || m.groupValues[2].equals("day", true))
@@ -535,7 +554,7 @@ object QuickCapture {
     }
 
     // "dentist fri 3pm": once the time is out, a short day name that ends the line is the day.
-    if (date == null && clock != null) shortDayLast(work, more = true)?.let { named = it; date = nextWeekday(it, false, today) }
+    if (date == null && clock != null) (shortDayLast(work, more = true) ?: shortDayBeforeTime(work))?.let { named = it; date = nextWeekday(it, false, today) }
 
     // "finish today's reading" is for today, with its words kept.
     if (date == null && recurrence == null) {
@@ -819,6 +838,12 @@ object QuickCapture {
         !notADayAfter.containsMatchIn(before) &&
           if (isTest) more && !testNext.containsMatchIn(before) else more || (before + after).isNotBlank()
       }
+      ?.let { weekdayOf(it.groupValues[1]) }
+
+  /** "wed 3pm lab": a short day name right before the time. */
+  private fun shortDayBeforeTime(work: Work): DayOfWeek? =
+    work
+      .takeDay(shortWeekdayAtTime) { m, before, after -> !notADayAfter.containsMatchIn(before) && !isSatTest(m.groupValues[1], before, after) }
       ?.let { weekdayOf(it.groupValues[1]) }
 
   /** "on the 20th": the coming 20th (this month's, or the next month's that has one). For "friday the 20th" it has to be a Friday. */

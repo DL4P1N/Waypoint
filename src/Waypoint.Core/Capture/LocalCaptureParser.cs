@@ -126,7 +126,7 @@ public static class LocalCaptureParser
 
     /// <summary>A repeat left unread ("every year", "every 4 hours") and days that repeat ("tuesdays").</summary>
     private static readonly Regex UnreadRepeat = Rx(
-        $@"\b(?:every|each)\s+(?:(?:{Numbers}|few|couple|of|other|single|second|third|half)\s+){{0,3}}(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|quarter|semester)\b(?!['\u2019])");
+        $@"\b(?:every|each)\s+(?:(?:{Numbers}|few|couple|of|other|single|second|third|half|\d{{1,2}}(?:st|nd|rd|th))\s+){{0,3}}(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|quarter|semester)\b(?!['\u2019])");
     private static readonly Regex PluralWeekday = Rx(@"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s\b");
 
     private static readonly Regex EveryN = Rx(@"\b(?:every|each)\s+(\d{1,2}|other|second|2nd|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(day|week|month)s?\b");
@@ -148,6 +148,10 @@ public static class LocalCaptureParser
     /// <summary>"two weeks from today", "a week from friday", "2 days before 12/10": counted from the day after it.</summary>
     private static readonly Regex SpanFromDay = Rx($@"\b({Numbers}|a\s+couple(?:\s+of)?|the)\s+(days?|weeks?|months?|years?)\s+(?:from|after|(before))\s+(?={DayAhead})");
     private static readonly Regex VagueSpanFromDay = Rx($@"\b(?:few|several|some)\s+(?:days|weeks|months|years)\s+(?:from|after|before)\s+(?={DayAhead}|now\b)");
+    private static readonly Regex EndsInRange = Rx(@"\d\s*(?:[-\u2013\u2014]|to|or)\s*$");
+
+    /// <summary>"friday in two weeks" and "in 2 weeks on friday": that weekday, so many weeks on.</summary>
+    private static readonly Regex WeekdayInWeeks = Rx($@"\b({FullDays}|{ShortDays})\s+(?=in\s+(?:{Numbers})\s+weeks?\b)|\bin\s+(?:{Numbers})\s+weeks?\s+(?:on\s+)?({FullDays}|{ShortDays})\b(?!['\u2019])");
     private static readonly Regex SpanFromNow = Rx($@"\b(?:in\s+)?({Numbers}|a\s+couple(?:\s+of)?)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\s+from\s+(?:now|today)\b(?!['\u2019])");
 
     /// <summary>"for two weeks from monday" is how long it lasts, but "set for two weeks from monday" is when.</summary>
@@ -191,6 +195,7 @@ public static class LocalCaptureParser
     private static readonly Regex DoesThing = Rx(@"\b(?:for|about|of|finish|do|read|review|plan|print|start|pack|write|prep|prepare|check|cook|buy|edit|send|study|submit|make)(?:\s+(?:the|my|our))?\s+$");
     private static readonly Regex ShortWeekdayLed = Rx($@"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b({ShortDays})\b(?!['\u2019]s\b)\.?");
     private static readonly Regex ShortWeekdayPart = Rx($@"\b({ShortDays})\.?(?=\s+(?:morning|afternoon|evening|night|(?:of\s+)?next\s+week)\b)");
+    private static readonly Regex ShortWeekdayAtTime = Rx($@"\b({ShortDays})\.?(?=\s+{TimeGap})");
     private static readonly Regex ShortWeekdayLast = Rx($@"\b({ShortDays})\.?[\s{TimeGap}]*$");
 
     /// <summary>What comes before SAT the test ("study for SAT", "take SAT 8am"), and after a "for sat" or "for sun" that isn't a day ("for sun hat").</summary>
@@ -341,6 +346,9 @@ public static class LocalCaptureParser
         public Match? TakeDay(Regex regex, Func<Match, string, string, bool>? accept = null) =>
             Take(regex, accept ?? (static (_, _, _) => true), $" {DayGap} ");
 
+        /// <summary>Takes out just this part of the text.</summary>
+        public void Cut(Group part) => Text = Text[..part.Index] + " " + Text[(part.Index + part.Length)..];
+
         /// <summary>Puts back a word that went with the day.</summary>
         public void KeepBeforeDay(string word) => Text = Text.Replace(DayGap, $"{word} {DayGap}", StringComparison.Ordinal);
 
@@ -450,6 +458,15 @@ public static class LocalCaptureParser
             }
         }
 
+        // "friday in two weeks" and "in two weeks on friday": the weekday is taken first, leaving the weeks to count.
+        DayOfWeek? beside = null;
+        if (WeekdayInWeeks.Match(work.Text) is { Success: true } inWeeks)
+        {
+            var name = inWeeks.Groups[1].Length > 0 ? inWeeks.Groups[1] : inWeeks.Groups[2];
+            beside = WeekdayOf(name.Value);
+            work.Cut(name);
+        }
+
         // "in 20 minutes" and "in 2 hours" are a moment; "in 3 days" is a day.
         if (work.Take(InHalfHour) is not null)
         {
@@ -469,14 +486,15 @@ public static class LocalCaptureParser
             }
             else
             {
-                date = AddSpan(today, count, spanUnit);
+                // "friday in two weeks" is that week's Friday.
+                date = AddSpan(beside is { } day ? NextWeekday(day, false, today) : today, count, spanUnit);
             }
         }
 
         if (date is null)
         {
             // The span is counted once the day is known. "on" stays in its place, so a short day name is still read.
-            if (work.Take(VagueSpanFromDay) is not null)
+            if (work.Take(VagueSpanFromDay) is not null || work.Take(SpanFromDay, (_, before, _) => EndsInRange.IsMatch(before)) is not null)
             {
                 throw new HintException(DateHint);
             }
@@ -653,7 +671,7 @@ public static class LocalCaptureParser
         }
 
         // "dentist fri 3pm": once the time is out, a short day name that ends the line is the day.
-        if (date is null && clock is not null && ShortDayLast(work, more: true) is { } dayBeforeTime)
+        if (date is null && clock is not null && (ShortDayLast(work, more: true) ?? ShortDayBeforeTime(work)) is { } dayBeforeTime)
         {
             named = dayBeforeTime;
             date = NextWeekday(dayBeforeTime, false, today);
@@ -674,7 +692,7 @@ public static class LocalCaptureParser
             }
         }
 
-        static bool Lasts(string before) => LastsFor.IsMatch(before) && !SetFor.IsMatch(before);
+        static bool Lasts(string before) => EndsInRange.IsMatch(before) || (LastsFor.IsMatch(before) && !SetFor.IsMatch(before));
 
         // An unled 1st to 5th may be the first to the fifth of something, so it takes "on" or "due" to be a day.
         bool IsNthDay(Match match, string before, string after) =>
@@ -1072,6 +1090,12 @@ public static class LocalCaptureParser
             ShortWeekdayLast,
             (day, before, after) => !NotADayAfter.IsMatch(before)
                 && (IsSatTest(day.Groups[1].Value, before, after) ? more && !TestNext.IsMatch(before) : more || !string.IsNullOrWhiteSpace(before + after))) is { } match
+            ? WeekdayOf(match.Groups[1].Value)
+            : null;
+
+    /// <summary>"wed 3pm lab": a short day name right before the time.</summary>
+    private static DayOfWeek? ShortDayBeforeTime(Work work) =>
+        work.TakeDay(ShortWeekdayAtTime, (day, before, after) => !NotADayAfter.IsMatch(before) && !IsSatTest(day.Groups[1].Value, before, after)) is { } match
             ? WeekdayOf(match.Groups[1].Value)
             : null;
 
