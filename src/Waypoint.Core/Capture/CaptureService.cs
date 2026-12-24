@@ -238,6 +238,9 @@ public sealed partial class CaptureService(
 
         public long? LastFailed { get; set; }
 
+        /// <summary>What went wrong when the sorter can't be used right now, rather than when it couldn't read one capture.</summary>
+        public Exception? Unusable { get; set; }
+
         /// <summary>Why a request to start or for a smaller step got no answer, for when the rest of it still waits.</summary>
         public Exception? Rescue { get; set; }
 
@@ -266,9 +269,16 @@ public sealed partial class CaptureService(
     {
         if (sorter is null || round.SorterDown)
         {
+            // The one it failed on may have been read without it, and this one waits all the same.
+            if (_error is null && round.Unusable is { } down)
+            {
+                NoteError(down);
+            }
+
             return null;
         }
 
+        round.Unusable = null;
         try
         {
             var result = await sorter.SortAsync(text, capture.CreatedAt.ToLocalTime().DateTime, context, cancellationToken);
@@ -315,6 +325,7 @@ public sealed partial class CaptureService(
                 round.LastSortFailed = true;
             }
 
+            round.Unusable = round.SorterDown || trouble == AiTroubleKind.Slow ? exception : null;
             return null;
         }
     }
@@ -413,6 +424,7 @@ public sealed partial class CaptureService(
             return;
         }
 
+        var errorBefore = (_error, _problem);
         var result = wantsSmaller || wantsStart
             ? await SortWithLimitAsync(capture, context, round, cancellationToken)
             : await SortAsync(capture, capture.Text, context, round, cancellationToken);
@@ -452,6 +464,12 @@ public sealed partial class CaptureService(
 
         if (result is null)
         {
+            // Nothing is left waiting because of this one then, so its failure isn't what the status line says.
+            if (round.Unusable is { } unusable && TryReadReminder(capture, unusable, round))
+            {
+                (_error, _problem) = errorBefore;
+            }
+
             return;
         }
 
@@ -506,7 +524,7 @@ public sealed partial class CaptureService(
         {
             await ProcessOneAsync(capture, round, cancellationToken);
         }
-        else if (sorter is not null)
+        else if (sorter is not null && !(round.Rescue is { } trouble && AiTrouble.Of(trouble) is AiTroubleKind.Provider or AiTroubleKind.Offline or AiTroubleKind.Slow && TryReadReminder(capture with { Text = rest }, trouble, round)))
         {
             RecordError(round.Rescue ?? new TimeoutException());
         }

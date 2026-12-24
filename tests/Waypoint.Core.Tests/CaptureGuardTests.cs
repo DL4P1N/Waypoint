@@ -42,12 +42,12 @@ public sealed class CaptureGuardTests : IDisposable
 
     private static ItemChange Cancel(StoredItem item) => new(item.Source, item.Id, ChangeAction.Cancel);
 
-    private async Task<CaptureOutcome> Say(string text, Func<string, AssistantContext, CaptureResult?> sort)
+    private async Task<CaptureOutcome> Say(string text, Func<string, AssistantContext, CaptureResult?> sort, DateTimeOffset? writtenAt = null)
     {
         CaptureOutcome? said = null;
         var service = new CaptureService(_database, new Sorter(sort), clock: () => Now);
         service.Sorted += outcome => said = outcome;
-        service.Capture(text);
+        service.Capture(text, writtenAt);
         await service.ProcessPendingAsync();
         return said!;
     }
@@ -171,9 +171,9 @@ public sealed class CaptureGuardTests : IDisposable
         Add("Paper #2");
         var away = true;
         var service = new CaptureService(_database, new Sorter((_, _) => away ? throw new TimeoutException() : new CaptureResult(
-            [new SortedItem(ItemKind.Reminder, "Email Dr. Quill", new DateOnly(2026, 11, 4), null, new TimeOnly(18, 0))],
+            [new SortedItem(ItemKind.Shopping, "Oat milk", null, null)],
             Ops: [new AssistantOp(AssistantOpKind.ActivationStart, null, "Open it")])), clock: () => Now);
-        service.Capture("help me start the paper and remind me at 6 to email Dr. Quill");
+        service.Capture("buy oat milk. I just can't get started on the paper");
 
         await service.ProcessPendingAsync();
 
@@ -184,9 +184,21 @@ public sealed class CaptureGuardTests : IDisposable
         away = false;
         await service.ProcessPendingAsync();
 
-        Assert.Contains("Email Dr. Quill", _database.GetOpenItems().Select(item => item.Title));
+        Assert.Contains("Oat milk", _database.GetOpenItems().Select(item => item.Title));
         Assert.Empty(_database.GetPendingCaptures());
         Assert.Equal(session.Action, _database.GetActiveSession(Now)!.Action);
+    }
+
+    [Fact]
+    public async Task A_reminder_beside_a_start_is_set_at_once_when_the_sorter_does_not_answer()
+    {
+        Add("Paper #2");
+
+        await Say("help me start the paper and remind me at 6pm to email Dr. Quill", (_, _) => throw new TimeoutException(), new DateTimeOffset(Now));
+
+        Assert.Equal("Paper #2", _database.GetActiveSession(Now)!.TaskTitle);
+        Assert.Contains("Quill", _database.GetDueReminders(new DateTime(2026, 11, 4, 18, 0, 0)).Single().Item.Title);
+        Assert.Empty(_database.GetPendingCaptures());
     }
 
     [Theory]
