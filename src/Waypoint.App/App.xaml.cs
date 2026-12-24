@@ -365,7 +365,10 @@ public partial class App : System.Windows.Application
                     Guarded(CheckRecordOffer);
                 }
             };
-            _alertTimer.Start();
+
+            // Added after Discord's start, so at sign-in, when both wait a minute, no round runs before Discord has been
+            // asked for. One that did would show the morning briefing here, cut short, and count it as sent.
+            _later.Add(_alertTimer.Start);
         }
 
         _tray = CreateTray();

@@ -317,6 +317,9 @@ public sealed class DiscordClaimTests : IDisposable
         var host = new Host();
         var worker = Worker(channel, host);
 
+        // At sign-in Discord is asked for a minute after Waypoint starts, and it's set up all along.
+        Assert.StartsWith("Set up, but not connected yet.", worker.DescribeConnections()[0].State);
+
         worker.StartDiscord();
         await worker.CheckDiscordClaimAsync();
         worker.CheckAlerts();
