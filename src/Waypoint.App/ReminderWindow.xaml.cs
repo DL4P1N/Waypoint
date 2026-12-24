@@ -137,6 +137,7 @@ public partial class ReminderWindow : Window, ICornerCard
             main.IsDefault = true;
         }
 
+        NameForScreenReader();
         CornerCards.Track(this);
         Kind.ToolTip = CornerCards.KeyHint;
         System.Windows.Automation.AutomationProperties.SetHelpText(this, CornerCards.KeyHint);
@@ -148,6 +149,23 @@ public partial class ReminderWindow : Window, ICornerCard
                 Dismiss();
             }
         };
+    }
+
+    /// <summary>
+    /// A screen reader says what the card is about as it goes up, and again when it's brought forward: the window and
+    /// each button carry the title, so with two dose cards up it's clear which one Took it answers.
+    /// </summary>
+    private void NameForScreenReader()
+    {
+        var about = $"{Kind.Text}: {ItemTitle.Text}";
+        System.Windows.Automation.AutomationProperties.SetName(this, Details.Text.Length > 0 ? $"{about}. {Details.Text}" : about);
+        System.Windows.Automation.AutomationProperties.SetName(ItemTitle, about);
+        foreach (var button in Buttons.Children.OfType<Button>().Append(SaveSpot))
+        {
+            System.Windows.Automation.AutomationProperties.SetName(button, $"{button.Content}, {ItemTitle.Text}");
+        }
+
+        Loaded += (_, _) => LiveRegion.Announce(ItemTitle);
     }
 
     /// <summary>
