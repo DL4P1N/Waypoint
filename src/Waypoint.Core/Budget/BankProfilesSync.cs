@@ -27,8 +27,10 @@ public static class BankProfilesSync
     /// profiles here too. Returns what happened, for the log, or null when nothing changed.
     /// </summary>
     /// <param name="use">Takes the profiles now in use. Tests pass their own, so the profiles every other test reads stay put.</param>
-    public static string? Copy(WaypointDatabase database, string directory, Action<BankProfiles>? use = null)
+    /// <param name="held">The file couldn't be used at the start, so it's taken up again even if its text was copied before.</param>
+    public static string? Copy(WaypointDatabase database, string directory, Action<BankProfiles>? use = null, bool? held = null)
     {
+        held ??= BankProfiles.Current.Problem is not null;
         use ??= BankProfiles.Adopt;
         var path = Path.Combine(directory, BankProfiles.FileName);
         string? text;
@@ -47,6 +49,11 @@ public static class BankProfilesSync
         {
             if (string.IsNullOrEmpty(copied))
             {
+                if (held.Value)
+                {
+                    use(new BankProfiles());
+                }
+
                 return null;
             }
 
@@ -57,7 +64,7 @@ public static class BankProfilesSync
         }
 
         var hash = Hash(text);
-        if (hash == copied)
+        if (hash == copied && !held.Value)
         {
             return null;
         }

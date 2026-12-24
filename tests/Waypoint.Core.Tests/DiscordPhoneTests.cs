@@ -411,6 +411,19 @@ public sealed partial class DiscordPhoneTests : IDisposable
     }
 
     [Fact]
+    public void Importing_waits_while_the_bank_profiles_cannot_be_read()
+    {
+        var worker = Worker();
+        const string csv = "Posted On,Purchase Date,Category,Description,Amount\n10/02/2026,10/01/2026,Restaurants,LUNCH SPOT,12.00\n";
+        using (Waypoint.Core.Budget.BankProfiles.Use(new Waypoint.Core.Budget.BankProfiles { Problem = "Made up problem." }))
+        {
+            Assert.StartsWith("Nothing was imported. Waiting for bank-profiles.json", worker.ImportStatementsReply([csv]));
+        }
+
+        Assert.Equal("Added 1 purchase to Budget.", worker.ImportStatementsReply([csv]));
+    }
+
+    [Fact]
     public void Importing_a_file_with_rows_that_cannot_be_read_says_how_many_were_left_out()
     {
         var worker = Worker();

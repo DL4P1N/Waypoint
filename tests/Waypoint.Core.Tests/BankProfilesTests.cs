@@ -153,12 +153,43 @@ public sealed class BankProfilesTests : IDisposable
     }
 
     [Fact]
-    public void A_profile_that_cant_be_used_stops_the_start()
+    public void A_profile_that_cant_be_used_is_turned_down()
     {
+        Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "card": null }"""));
         Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("{ not json"));
         Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "card": { "name": "" } }"""));
         Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "card": { "name": "Same" }, "rewardsCard": { "name": "same" } }"""));
     }
+
+    [Theory]
+    [InlineData("{\n  \"checking\": { \"name\": \"Northwind\" }\n  \"card\": { \"name\": \"Contoso\" }\n}", "line 3")]
+    [InlineData("{ \"checking\": { \"purchasePrefix\": \"(\" } }", "PurchasePrefix")]
+    [InlineData("{ \"card\": { \"name\": \"Same\" }, \"rewardsCard\": { \"name\": \"same\" } }", "must each be different")]
+    public void A_slip_in_the_file_starts_without_it_says_where_and_leaves_it_as_it_was(string broken, string says)
+    {
+        var folder = Directory.CreateTempSubdirectory("waypoint-profiles-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, BankProfiles.FileName);
+            File.WriteAllText(path, broken);
+
+            var profiles = BankProfiles.Read(folder);
+
+            Assert.NotNull(profiles.Problem);
+            Assert.Contains(says, profiles.Problem);
+            Assert.Contains(path, profiles.Problem);
+            Assert.DoesNotContain("\u2014", profiles.Problem);
+            Assert.Equal(broken, File.ReadAllText(path));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public void The_file_cant_say_it_has_a_problem() =>
+        Assert.Null(BankProfiles.Parse("""{ "problem": "made up" }""").Problem);
 
     [Fact]
     public void Without_a_file_the_built_in_profiles_are_used()

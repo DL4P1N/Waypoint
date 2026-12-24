@@ -73,6 +73,19 @@ public sealed class BankProfilesSyncTests : IDisposable
     }
 
     [Fact]
+    public void A_file_put_right_after_a_start_without_it_is_used_even_if_it_was_copied_before()
+    {
+        File.WriteAllText(FilePath, Northwind);
+        Copy();
+
+        // Broken, Waypoint started without it, and then it's put back exactly as it was.
+        Assert.NotNull(BankProfilesSync.Copy(_temp.Database, _temp.Folder, _used.Add, held: true));
+        Assert.Equal(2, _used.Count);
+        Assert.Equal("Contoso", _used[^1].Card.ShortName);
+        Assert.Null(_used[^1].Problem);
+    }
+
+    [Fact]
     public void Taking_the_file_away_takes_the_profiles_away()
     {
         File.WriteAllText(FilePath, Northwind);

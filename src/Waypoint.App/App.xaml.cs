@@ -115,8 +115,9 @@ public partial class App : System.Windows.Application
         }
 
         var dataDirectory = GetDataDirectory();
-        // Before anything reads a statement or an alert, so purchases go under the account names the profiles give.
-        Waypoint.Core.Budget.BankProfiles.Load(dataDirectory);
+        // Before anything reads a statement or an alert, so purchases go under the account names the profiles give. A
+        // slip in the hand-edited file starts Waypoint without it, and Ask says where once the window is made.
+        var profilesProblem = Waypoint.Core.Budget.BankProfiles.Load(dataDirectory).Problem;
         if (OpenDatabase(Path.Combine(dataDirectory, "waypoint.db"), out var putBackSaid) is not { } database)
         {
             Shutdown();
@@ -169,6 +170,12 @@ public partial class App : System.Windows.Application
         {
             LogText(settingsProblem);
             _itemsWindow.ShowNotice(settingsProblem);
+        }
+
+        if (profilesProblem is not null)
+        {
+            LogText(profilesProblem);
+            _itemsWindow.ShowNotice(profilesProblem);
         }
 
         // A bot token in settings.json is kept encrypted now, so Ask says once that its line can go.

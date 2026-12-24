@@ -132,7 +132,7 @@ To map them to your own banks, copy [`bank-profiles.example.json`](../bank-profi
 | `csvColumns`, `csvDoneStatuses` | The payment app's own export |
 | `merchantNames` | Readable merchant names, as pairs of statement text and the name to show |
 
-It's read at startup, and anything left out keeps its built-in value. Keys older copies used for alert emails are ignored. The names are the account names purchases are kept under, so keep them the same as your accounts in Waypoint.
+It's read at startup, and anything left out keeps its built-in value. If it can't be read, Waypoint starts without it, leaves the file as it is, and says in Ask what to fix. Bank files and bank sync wait until then, so nothing goes under the wrong account. Keys older copies used for alert emails are ignored. The names are the account names purchases are kept under, so keep them the same as your accounts in Waypoint.
 
 With sync on, the file is read again whenever it changes and its text goes to the phones, so their Budget names accounts and reads bank files the same way. The PC's file stays the one to edit: nothing from a phone is written to it. `bank-profiles.json` is in `.gitignore`.
 
