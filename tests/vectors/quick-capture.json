@@ -436,6 +436,21 @@
     { "in": "physical chemistry exam friday", "kind": "Exam", "title": "Physical chemistry exam", "date": "2026-11-06" },
     { "in": "make-up exam friday", "kind": "Exam", "title": "Make-up exam", "date": "2026-11-06" },
     { "in": "exam: chapters 1 to 4 friday", "kind": "Exam", "title": "Exam: chapters 1 to 4", "date": "2026-11-06" },
-    { "in": "bio midterm exam friday", "kind": "Exam", "title": "Bio midterm exam", "date": "2026-11-06" }
+    { "in": "bio midterm exam friday", "kind": "Exam", "title": "Bio midterm exam", "date": "2026-11-06" },
+
+    { "in": "study for SAT", "kind": "Task", "title": "Study for SAT", "why": "SAT in capitals is the test. Both used to date this Saturday and drop the word." },
+    { "in": "sign up for SAT", "kind": "Task", "title": "Sign up for SAT" },
+    { "in": "take SAT", "kind": "Task", "title": "Take SAT" },
+    { "in": "take SAT friday", "kind": "Task", "title": "Take SAT", "date": "2026-11-06" },
+    { "in": "study for SAT prep", "kind": "Task", "title": "Study for SAT prep" },
+    { "in": "shop for sun hat", "kind": "Task", "title": "Shop for sun hat" },
+    { "in": "shop for sun hat at 3pm", "kind": "Reminder", "title": "Shop for sun hat", "date": "2026-11-02", "time": "15:00" },
+    { "in": "groceries for sat", "kind": "Task", "title": "Groceries", "date": "2026-11-07" },
+    { "in": "dinner for sun at 6", "kind": "Reminder", "title": "Dinner", "date": "2026-11-08", "time": "18:00" },
+    { "in": "dentist SAT 3pm", "kind": "Reminder", "title": "Dentist", "date": "2026-11-07", "time": "15:00" },
+    { "in": "party on SAT", "kind": "Task", "title": "Party", "date": "2026-11-07" },
+    { "in": "DENTIST SAT", "kind": "Task", "title": "DENTIST", "date": "2026-11-07", "why": "In a line all in capitals, SAT is a day like any other." },
+    { "in": "slides for wed meeting", "kind": "Task", "title": "Slides meeting", "date": "2026-11-04" },
+    { "in": "food for sat party at 3pm", "kind": "Reminder", "title": "Food party", "date": "2026-11-07", "time": "15:00" }
   ]
 }

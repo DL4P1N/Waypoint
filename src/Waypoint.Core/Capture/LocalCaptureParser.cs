@@ -57,7 +57,7 @@ public sealed record LocalCapture(
 ///   today), "next friday", "friday the 20th", "on the 15th", "in 3 days", "in 2 weeks", "a week from friday", "friday next week", 11/14, 11/14/2026, 2026-11-14, "Nov 14"
 ///   and "14 November". A short day name (fri, sat, sun, wed) counts after on, for, due, by, this or next, or when
 ///   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
-///   "lie in the sun", "the day we wed" and "sun" keep their words.
+///   "lie in the sun", "the day we wed" and "sun" keep their words, as do "study for SAT" and "shop for sun hat".
 /// - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
     ///   Morning, afternoon, evening or night after a day settles which half a bare hour is in ("saturday night at 9").
     ///   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
@@ -187,6 +187,12 @@ public static class LocalCaptureParser
     private static readonly Regex ShortWeekdayLed = Rx($@"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b({ShortDays})\b\.?");
     private static readonly Regex ShortWeekdayPart = Rx($@"\b({ShortDays})\.?(?=\s+(?:morning|afternoon|evening|night|(?:of\s+)?next\s+week)\b)");
     private static readonly Regex ShortWeekdayLast = Rx($@"\b({ShortDays})\.?[\s{TimeGap}]*$");
+
+    /// <summary>What comes before SAT the test ("study for SAT", "take SAT 8am"), and after a "for sat" or "for sun" that isn't a day ("for sun hat").</summary>
+    private static readonly Regex TestNext = Rx(@"\b(?:take|taking|retake|retaking|pass|book|for|about|study|studying|prep|practice|schedule|on|my)\s+$");
+    private static readonly Regex WorkNext = Rx(@"\b(?:work|working|focus|focusing|early|late)\s+$");
+    private static readonly Regex SatOrSunThing = Rx(@"^\s*(?:prep|tests?|exam|scores?|tutor|tutoring|practice|words|math|registration|class|course|vocab|hat|hats|cream|screen|protection|lotion|block|exposure|damage|care|salutations?|dress|shade|glasses|umbrella|visor|lamp|room|burn)\b");
+    private static readonly Regex WeekNext = Rx(@"^\s*(?:next|this)\b");
 
     /// <summary>Words that make the short day name after them a noun or a verb: "the sun", "we sat", "get wed".</summary>
     private static readonly Regex NotADayAfter = Rx(@"\b(?:the|a|an|my|our|your|his|her|their|its|i|we|you|he|she|they|be|get|got|getting|newly)\s*$");
@@ -522,7 +528,7 @@ public static class LocalCaptureParser
                 namedAfterOn = weekday.Value.StartsWith("on", StringComparison.OrdinalIgnoreCase);
                 date = NextWeekday(WeekdayOf(weekday.Groups[3].Value), IsNext(weekday.Groups[2].Value), today);
             }
-            else if (work.TakeDay(ShortWeekdayLed) is { } shortLed)
+            else if (work.TakeDay(ShortWeekdayLed, IsLedShortDay) is { } shortLed)
             {
                 LeadWord(shortLed);
                 named = IsNext(shortLed.Groups[2].Value) ? null : WeekdayOf(shortLed.Groups[3].Value);
@@ -761,6 +767,31 @@ public static class LocalCaptureParser
 
         bool Any(Regex regex, Func<Match, string, string, bool> accept) =>
             regex.Matches(text).Any(match => accept(match, text[..match.Index], text[(match.Index + match.Length)..]));
+    }
+
+    /// <summary>SAT in capitals, in a line that isn't all capitals, is likely the test.</summary>
+    private static bool IsSatTest(string day, string before, string after) => day == "SAT" && (before + after).Any(char.IsLower);
+
+    /// <summary>
+    /// Whether a short name after "on", "for" or "due" is a day. "Study for SAT" is about the test, and "shop for sun hat"
+    /// about a hat. With a time in the line, only a known thing after it says so, since "food for sat party at 3pm" is a day.
+    /// </summary>
+    private static bool IsLedShortDay(Match match, string before, string after)
+    {
+        var day = match.Groups[3].Value;
+        var isFor = match.Value.StartsWith("for", StringComparison.OrdinalIgnoreCase);
+        var isOn = match.Value.StartsWith("on", StringComparison.OrdinalIgnoreCase);
+        if (IsSatTest(day, before, after) && (isFor || (isOn && WorkNext.IsMatch(before))))
+        {
+            return false;
+        }
+
+        if (!isFor || !(day.Equals("sat", StringComparison.OrdinalIgnoreCase) || day.Equals("sun", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return !SatOrSunThing.IsMatch(after) && (DayCanEnd.IsMatch(after) || WeekNext.IsMatch(after) || HasTime(before + after));
     }
 
     /// <summary>
@@ -1010,7 +1041,10 @@ public static class LocalCaptureParser
     /// it's the only thing typed and nothing <paramref name="more"/>, such as a time, came with it.
     /// </summary>
     private static DayOfWeek? ShortDayLast(Work work, bool more) =>
-        work.TakeDay(ShortWeekdayLast, (_, before, after) => !NotADayAfter.IsMatch(before) && (more || !string.IsNullOrWhiteSpace(before + after))) is { } match
+        work.TakeDay(
+            ShortWeekdayLast,
+            (day, before, after) => !NotADayAfter.IsMatch(before)
+                && (IsSatTest(day.Groups[1].Value, before, after) ? more && !TestNext.IsMatch(before) : more || !string.IsNullOrWhiteSpace(before + after))) is { } match
             ? WeekdayOf(match.Groups[1].Value)
             : null;
 

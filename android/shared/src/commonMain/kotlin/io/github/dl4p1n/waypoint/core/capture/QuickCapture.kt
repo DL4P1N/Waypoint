@@ -54,7 +54,7 @@ sealed interface CaptureResult {
  *   today), "next friday", "friday the 20th", "on the 15th", "in 3 days", "in 2 weeks", "a week from friday", "friday next week", 11/14, 11/14/2026, 2026-11-14, "Nov 14"
  *   and "14 November". A short day name (fri, sat, sun, wed) counts after on, for, due, by, this or next, or when
  *   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
- *   "lie in the sun", "the day we wed" and "sun" keep their words.
+ *   "lie in the sun", "the day we wed" and "sun" keep their words, as do "study for SAT" and "shop for sun hat".
  * - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
  *   Morning, afternoon, evening or night after a day settles which half a bare hour is in ("saturday night at 9").
  *   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
@@ -186,6 +186,15 @@ object QuickCapture {
   private val shortWeekdayLed = rx("""(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b($SHORT_DAYS)\b\.?""")
   private val shortWeekdayPart = rx("""\b($SHORT_DAYS)\.?(?=\s+(?:morning|afternoon|evening|night|(?:of\s+)?next\s+week)\b)""")
   private val shortWeekdayLast = rx("""\b($SHORT_DAYS)\.?[\s$TIME_GAP]*$""")
+
+  /** What comes before SAT the test ("study for SAT", "take SAT 8am"), and after a "for sat" or "for sun" that isn't a day ("for sun hat"). */
+  private val testNext = rx("""\b(?:take|taking|retake|retaking|pass|book|for|about|study|studying|prep|practice|schedule|on|my)\s+$""")
+  private val workNext = rx("""\b(?:work|working|focus|focusing|early|late)\s+$""")
+  private val satOrSunThing =
+    rx(
+      """^\s*(?:prep|tests?|exam|scores?|tutor|tutoring|practice|words|math|registration|class|course|vocab|hat|hats|cream|screen|protection|lotion|block|exposure|damage|care|salutations?|dress|shade|glasses|umbrella|visor|lamp|room|burn)\b"""
+    )
+  private val weekNext = rx("""^\s*(?:next|this)\b""")
 
   /** Words that make the short day name after them a noun or a verb: "the sun", "we sat", "get wed". */
   private val notADayAfter = rx("""\b(?:the|a|an|my|our|your|his|her|their|its|i|we|you|he|she|they|be|get|got|getting|newly)\s*$""")
@@ -437,7 +446,7 @@ object QuickCapture {
           lead(m)
           date = comingDay(m.groupValues[3].toInt(), weekdayOf(m.groupValues[2]), today)
         }
-        ?: (work.takeDay(weekday) ?: work.takeDay(shortWeekdayLed))?.let { m ->
+        ?: (work.takeDay(weekday) ?: work.takeDay(shortWeekdayLed, ::isLedShortDay))?.let { m ->
           lead(m)
           val isNext = m.groupValues[2].equals("next", true)
           val day = weekdayOf(m.groupValues[3])
@@ -610,6 +619,22 @@ object QuickCapture {
       }
   }
 
+  /** SAT in capitals, in a line that isn't all capitals, is likely the test. */
+  private fun isSatTest(day: String, before: String, after: String): Boolean = day == "SAT" && (before + after).any { it.isLowerCase() }
+
+  /**
+   * Whether a short name after "on", "for" or "due" is a day. "Study for SAT" is about the test, and "shop for sun hat"
+   * about a hat. With a time in the line, only a known thing after it says so, since "food for sat party at 3pm" is a day.
+   */
+  private fun isLedShortDay(match: MatchResult, before: String, after: String): Boolean {
+    val day = match.groupValues[3]
+    val isFor = match.value.startsWith("for", true)
+    if (isSatTest(day, before, after) && (isFor || (match.value.startsWith("on", true) && workNext.containsMatchIn(before)))) return false
+    if (!isFor || day.lowercase() !in setOf("sat", "sun")) return true
+    return !satOrSunThing.containsMatchIn(after) &&
+      (dayCanEnd.containsMatchIn(after) || weekNext.containsMatchIn(after) || hasTime(before + after))
+  }
+
   /**
    * Whether "11/14" is a day. "24/7" and "50/50" aren't, and neither is a fraction with something to show it's an
    * amount: "1/2 gallon milk", "3/4 of chapter 5", "1 1/2 cups". Alone, 1/2 is January 2.
@@ -763,7 +788,12 @@ object QuickCapture {
    * it's the only thing typed and nothing [more], such as a time, came with it.
    */
   private fun shortDayLast(work: Work, more: Boolean): DayOfWeek? =
-    work.takeDay(shortWeekdayLast) { _, before, after -> !notADayAfter.containsMatchIn(before) && (more || (before + after).isNotBlank()) }
+    work
+      .takeDay(shortWeekdayLast) { m, before, after ->
+        val isTest = isSatTest(m.groupValues[1], before, after)
+        !notADayAfter.containsMatchIn(before) &&
+          if (isTest) more && !testNext.containsMatchIn(before) else more || (before + after).isNotBlank()
+      }
       ?.let { weekdayOf(it.groupValues[1]) }
 
   /** "on the 20th": the coming 20th (this month's, or the next month's that has one). For "friday the 20th" it has to be a Friday. */
