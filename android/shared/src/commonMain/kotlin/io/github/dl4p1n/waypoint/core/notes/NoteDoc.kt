@@ -218,7 +218,10 @@ class NoteDoc(markdown: String, val raw: Boolean = false) {
     while (start < before.size && start < all.size && before[start] === all[start]) start++
     var end = 0
     while (end < before.size - start && end < all.size - start && before[before.size - 1 - end] === all[all.size - 1 - end]) end++
-    if (start < all.size) renumber(start, all.size - 1 - end)
+    if (start < all.size) {
+      renumber(start, all.size - 1 - end)
+      if (!raw) keepNested(start, all.size - 1 - end)
+    }
     commit(before, caretBefore, typing)
   }
 
@@ -257,6 +260,31 @@ class NoteDoc(markdown: String, val raw: Boolean = false) {
       counters[level] = info.type to (number to info.delimiter)
       if (info.type == ItemType.Number && info.number != number) all[i] = all[i].with(info = info.copy(number = number))
       i++
+    }
+  }
+
+  /**
+   * Lines under a list item whose marker got wider, such as "1." for "-", or 10 for 9, stay under it when the note is
+   * read again: the lists around [from] to [to] are looked at, and a line that would no longer be under its item
+   * gets other spaces before it. As on the PC (MarkdownBox.KeepNested).
+   */
+  private fun keepNested(from: Int, to: Int) {
+    fun empty(index: Int) = all[index].info.kind.isTextLike && all[index].text.isEmpty()
+    fun nests(index: Int): Boolean {
+      val info = all[index].info
+      return info.kind == LineKind.Item || info.kind == LineKind.More || info.kind == LineKind.Raw && info.level > 0 ||
+        info.kind == LineKind.Text && empty(index)
+    }
+    var start = from.coerceIn(0, all.size - 1)
+    while (start > 0 && nests(start - 1)) start--
+    var end = start
+    while (end < all.size && (end <= to || nests(end))) end++
+    if ((start until end).none { all[it].info.kind == LineKind.Item }) return
+    val kept = MarkdownLines.keepNested((start until end).map { all[it].info to empty(it) })
+    for ((offset, info) in kept.withIndex()) {
+      val line = all[start + offset]
+      // What the editor keeps as it is shows its Markdown, so that's what moved.
+      if (info !== line.info) all[start + offset] = line.with(info = info, code = if (info.kind == LineKind.Raw) info.source ?: line.code else line.code)
     }
   }
 

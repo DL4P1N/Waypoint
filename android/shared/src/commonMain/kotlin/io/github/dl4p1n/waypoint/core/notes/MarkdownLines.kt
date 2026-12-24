@@ -229,6 +229,10 @@ object MarkdownLines {
         }
       }
 
+      for (k in blocks.indices) blocks[k] = blocks[k].copy(info = blocks[k].info.copy(loadedShape = blocks[k].info.shape))
+      val nested = nest(blocks.map { it.info to it.segments.isEmpty() }, loading = true)
+      for (k in blocks.indices) blocks[k] = blocks[k].copy(info = nested[k])
+
       for (k in 1 until blocks.size) {
         val before = blocks[k - 1]
         val block = blocks[k]
@@ -252,7 +256,6 @@ object MarkdownLines {
         }
       }
 
-      for (k in blocks.indices) blocks[k] = blocks[k].copy(info = blocks[k].info.copy(loadedShape = blocks[k].info.shape))
       val infos = blocks.map { it.info }
       for (k in blocks.indices) {
         val block = blocks[k]
@@ -334,14 +337,15 @@ object MarkdownLines {
       LineKind.Code -> return writeCode(info, text)
       else -> Unit
     }
-    val keepPrefix = info.prefix != null && info.loadedShape == info.shape
+    val keepPrefix = info.keepsPrefix
+    val moved = info.indent
     val prefix =
       if (keepPrefix) info.prefix!!
       else
         when (info.kind) {
           LineKind.Heading -> "#".repeat(info.level.coerceIn(1, 6)) + " "
           LineKind.Item -> itemIndent(info, parent) + marker(info) + " "
-          LineKind.More -> itemIndent(maxOf(0, info.level), parent)
+          LineKind.More -> if (moved != null && info.indentLevel == info.level) moved else itemIndent(maxOf(0, info.level), parent)
           LineKind.Quote -> "> "
           else -> ""
         }
@@ -387,6 +391,145 @@ object MarkdownLines {
     val known = item.indent
     val indent = if (known != null && item.indentLevel == item.level) known else " ".repeat(level * 2)
     return indent + " ".repeat(markerWidth(item))
+  }
+
+  /**
+   * Moves lines of a list that would no longer be under the item they're shown under, once its marker is wider or
+   * narrower ("- " is 2 characters, "1. " 3, "10. " 4) or another item is above them. Markdown goes by the column a
+   * line starts at. A line that still fits stays as it is, and one that's moved keeps all but the spaces before it.
+   * [lines] are a list's lines in order, each with whether it's empty. Gives each line's record back: the very same
+   * one where nothing moved, and a new one for a line that did. As on the PC (MarkdownLines.KeepNested).
+   */
+  fun keepNested(lines: List<Pair<LineInfo, Boolean>>): List<LineInfo> = nest(lines, loading = false)
+
+  /** A list item the next line could be under: how deep it is, and the column its text starts at. */
+  private class OpenItem(val level: Int, val text: Int)
+
+  /** With [loading], nothing moves: how each line was loaded is noted instead. */
+  private fun nest(lines: List<Pair<LineInfo, Boolean>>, loading: Boolean): List<LineInfo> {
+    // The items the next line could be under, outermost first.
+    val open = ArrayList<OpenItem>()
+    var underText = false
+    val out = ArrayList<LineInfo>(lines.size)
+    for ((given, empty) in lines) {
+      var info = given
+      // A blank line doesn't end a list.
+      if (info.kind == LineKind.Text && empty) {
+        underText = false
+        out.add(info)
+        continue
+      }
+
+      if (info.kind == LineKind.Raw && loading) {
+        // Nothing says which item it's in but its column.
+        val column = column(info.source ?: "")
+        val inside = open.indexOfLast { it.text <= column }
+        info = info.copy(level = if (inside < 0) 0 else open[inside].level + 1, inset = if (inside < 0) 0 else column - open[inside].text)
+      }
+
+      // How many items deep the line is. Anything that isn't in a list ends it.
+      val depth =
+        when (info.kind) {
+          LineKind.Item, LineKind.Raw -> info.level
+          LineKind.More -> info.level + 1
+          else -> 0
+        }
+      if (info.kind != LineKind.Item && depth <= 0) {
+        open.clear()
+        underText = false
+        out.add(info)
+        continue
+      }
+
+      // Where the text of the item before it in the same list starts. From there on it would be under that one.
+      val beside = if (info.kind == LineKind.Item) open.firstOrNull { it.level == depth }?.text else null
+      open.removeAll { it.level >= depth }
+      val known = info.indent
+      var current =
+        when {
+          info.kind == LineKind.Raw -> leading(info.source ?: "")
+          info.keepsPrefix -> leading(info.prefix!!)
+          known != null && info.indentLevel == info.level -> known
+          else -> null
+        }
+      if (open.isNotEmpty() || depth <= 0) {
+        val least = open.lastOrNull()?.text ?: 0
+        val leave = info.loose && info.keepsPrefix && (underText || !info.looseUnderText)
+        val kind = info.kind
+        val inset = info.inset
+        val under = underText
+        fun fits(spaces: String?): Boolean {
+          if (spaces == null) return false
+          val column = column(spaces)
+          return when {
+            kind == LineKind.Raw && inset > 3 -> column == least + inset
+            (kind == LineKind.Item || kind == LineKind.More) && leave -> true
+            kind == LineKind.More && under -> column >= least
+            else -> column >= least && column <= least + 3 && !(beside != null && column >= beside)
+          }
+        }
+
+        if (loading) {
+          info = info.copy(loadedIndent = current, loose = !fits(current), looseUnderText = underText)
+        } else {
+          val wanted =
+            when {
+              fits(info.loadedIndent) -> info.loadedIndent!!
+              fits(current) -> current!!
+              else -> " ".repeat(least + if (kind == LineKind.Raw) inset else 0)
+            }
+          if (wanted != current) {
+            info = move(info, wanted)
+            current = wanted
+          }
+        }
+      }
+
+      if (info.kind == LineKind.Item) {
+        open.add(OpenItem(depth, if (info.keepsPrefix) textColumn(info.prefix!!, empty) else column(current ?: "") + markerWidth(info)))
+      }
+      underText = info.kind != LineKind.Raw && !empty
+      out.add(info)
+    }
+    return out
+  }
+
+  /** The line with other spaces before it, and the rest of what it was loaded from as it is. */
+  private fun move(info: LineInfo, spaces: String): LineInfo {
+    if (info.kind == LineKind.Raw) {
+      val by = column(spaces) - column(info.source ?: "")
+      val moved =
+        (info.source ?: "").split('\n').joinToString("\n") { line ->
+          if (line.isBlank()) line else " ".repeat(maxOf(0, column(line) + by)) + line.substring(leading(line).length)
+        }
+      return info.copy(source = moved, fresh = moved)
+    }
+    if (!info.keepsPrefix) return info.copy(indent = spaces, indentLevel = info.level)
+    fun moved(text: String?): String? = text?.let { spaces + it.substring(leading(it).length) }
+    return info.copy(indent = spaces, indentLevel = info.level, prefix = moved(info.prefix), source = moved(info.source), fresh = moved(info.fresh))
+  }
+
+  private fun leading(text: String): String = spaces.find(text)?.value ?: ""
+
+  /** The column a line's text starts at, with a tab going on to the next multiple of 4 as in Markdown. */
+  private fun column(text: String, from: Int = 0, start: Int = 0): Int {
+    var column = start
+    var i = from
+    while (i < text.length && (text[i] == ' ' || text[i] == '\t')) {
+      column = if (text[i] == '\t') column + 4 - column % 4 else column + 1
+      i++
+    }
+    return column
+  }
+
+  /** The column an item's text starts at, from the prefix it was loaded with. More than 4 spaces after the marker count as one. */
+  private fun textColumn(prefix: String, empty: Boolean): Int {
+    val spaces = leading(prefix).length
+    var end = spaces
+    while (end < prefix.length && prefix[end] != ' ' && prefix[end] != '\t') end++
+    val marker = column(prefix) + end - spaces
+    val text = column(prefix, end, marker)
+    return if (text == marker || text > marker + 4 || empty && prefix.trim().length == end - spaces) marker + 1 else text
   }
 
   private fun writeCode(info: LineInfo, text: String): String {

@@ -1,0 +1,53 @@
+{
+  "about": "Lists in a note, edited in the formatted editor: the PC's MarkdownBox and the phones' NoteDoc run every case (MarkdownBoxListVectorsTests.cs, ListVectorsTest.kt). Markdown goes by the column a line starts at, so a line under a list item moves when the item's marker gets wider or narrower, or it would be read as part of another item. A step is one of: caret (a line and a place in its text, both from 0), do (number, bullet, indent, outdent, soft-enter), or type (text typed key by key, a new line being Enter). After the steps the note is expected, and read again it has the same lines under the same items. Everything in it is made up.",
+  "cases": [
+    {
+      "name": "numbering a bullet keeps its sub-items under it",
+      "note": "- Fruit\n  - Apple\n    - __Red__\n  - Pear\n- Veg",
+      "steps": [{"caret": [0, 2]}, {"do": "number"}],
+      "expected": "1. Fruit\n   - Apple\n     - __Red__\n   - Pear\n- Veg"
+    },
+    {
+      "name": "making it a bullet again gives its sub-items their own indent back",
+      "note": "- Fruit\n  - Apple\n- Veg",
+      "steps": [{"caret": [0, 2]}, {"do": "number"}, {"do": "bullet"}],
+      "expected": "- Fruit\n  - Apple\n- Veg"
+    },
+    {
+      "name": "numbering a list typed just now keeps its sub-items under it",
+      "note": "",
+      "steps": [{"type": "- Fruit\n"}, {"do": "indent"}, {"type": "Apple"}, {"do": "soft-enter"}, {"type": "green"}, {"caret": [0, 2]}, {"do": "number"}],
+      "expected": "1. Fruit\n   - Apple\n     green"
+    },
+    {
+      "name": "an item that goes from 9 to 10 keeps its sub-items under it",
+      "note": "1. item 1\n2. item 2\n3. item 3\n4. item 4\n5. item 5\n6. item 6\n7. item 7\n8. item 8\n9. item 9\n   - under nine\n\n     more of it",
+      "steps": [{"caret": [0, 6]}, {"type": "\nnew"}],
+      "expected": "1. item 1\n2. new\n3. item 2\n4. item 3\n5. item 4\n6. item 5\n7. item 6\n8. item 7\n9. item 8\n10. item 9\n    - under nine\n\n      more of it"
+    },
+    {
+      "name": "code and paragraphs inside an item stay inside it when its marker gets wider",
+      "note": "- Fruit\nlazy line\n\n  second paragraph\n  ```\n  code\n    more\n\n  ```\n  - Apple\n\n        indented code\n- Veg",
+      "steps": [{"caret": [0, 2]}, {"do": "number"}],
+      "expected": "1. Fruit\nlazy line\n\n   second paragraph\n   ```\n   code\n     more\n\n   ```\n   - Apple\n\n         indented code\n- Veg"
+    },
+    {
+      "name": "a sub-item that is still under its item stays as it was",
+      "note": "10. ten\n    - under it",
+      "steps": [{"caret": [0, 2]}, {"do": "bullet"}, {"do": "number"}],
+      "expected": "1. ten\n    - under it"
+    },
+    {
+      "name": "an item put under a numbered one goes under its text, and so does the item after it",
+      "note": "1. Fruit\n- Apple\n  - Red",
+      "steps": [{"caret": [1, 0]}, {"do": "indent"}],
+      "expected": "1. Fruit\n   - Apple\n   - Red"
+    },
+    {
+      "name": "typing in a list leaves a line that carries on a sub-item's text where it is",
+      "note": "-   wide\n\n      still its text\n    - under\nlazy\n\n        code\n-\n  - under an empty one\n",
+      "steps": [{"caret": [0, 4]}, {"type": "r"}],
+      "expected": "-   wider\n\n      still its text\n    - under\nlazy\n\n        code\n-\n  - under an empty one\n"
+    }
+  ]
+}
