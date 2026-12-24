@@ -124,7 +124,7 @@ The PC, Android, and the iPhone read the same vector files (`sync/`, `shared/`, 
 | Job | Runs |
 | --- | --- |
 | PC Core tests, PC App tests (Windows) | `dotnet test` for each, side by side, with animations off |
-| Phone tests (JVM) | `:shared:jvmTest :app:testDebugUnitTest` |
+| Phone tests (JVM) | `:shared:jvmTest :app:testDebugUnitTest`, and `:app:compileDebugAndroidTestKotlin`, which compiles the device tests without running them |
 | Live sync interop | The [interop test](#live-sync-interop-test) |
 
 `.github/workflows/ios.yml` runs on pushes to `main` that touch `android/shared`, `android/composeApp`, `android/iosApp`, the shared vectors, the Gradle files, or the workflow, and can be started by hand. It:

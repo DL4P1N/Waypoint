@@ -1,5 +1,6 @@
 # Runs the tests on every push to main and every pull request: the PC's tests on Windows, the phone's tests on the JVM,
-# and the live sync interop test (the PC's real sync listener against the phone's real sync engine).
+# and the live sync interop test (the PC's real sync listener against the phone's real sync engine). The Android app's
+# device tests are compiled, not run.
 # Nothing here needs a secret, an emulator, or the real database or app.
 name: CI
 
@@ -85,10 +86,11 @@ jobs:
             ci-gradle-${{ runner.os }}-
 
       # The Android SDK is already on the runner, and Gradle finds it through ANDROID_HOME, so no local.properties is
-      # needed. No emulator: the instrumented tests stay local.
-      - name: Run the shared and app unit tests
+      # needed. No emulator: the instrumented tests (app/src/androidTest) are run on a device by hand. They are
+      # compiled here, so a change that stops them building is caught on the push that makes it.
+      - name: Run the shared and app unit tests, and compile the device tests
         # gradlew is not marked executable in git, so run it through bash.
-        run: bash ./gradlew :shared:jvmTest :app:testDebugUnitTest --stacktrace
+        run: bash ./gradlew :shared:jvmTest :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin --stacktrace
 
       - name: Keep the test reports
         if: failure()

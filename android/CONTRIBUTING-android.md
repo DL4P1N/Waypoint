@@ -28,7 +28,8 @@ Tests follow the same split:
   `testDebugUnitTest`) and on an iPhone simulator in CI. `androidHostTest`, `jvmTest` and `iosTest` hold what only
   one of them can run. These tests read the same vector files the PC reads (`sync/`, `shared/`, `tests/vectors/`).
 - `app/src/test` holds JVM tests for the Android app's own logic. `app/src/testShared` holds helpers they share.
-- `app/src/androidTest` holds instrumented tests (Room, migrations, Compose) for a device or emulator.
+- `app/src/androidTest` holds instrumented tests (Room, migrations, Compose) for a device or emulator. CI compiles
+  them and doesn't run them, so run them on a device when you change what they cover.
 - The iPhone's tests run on GitHub Actions (`.github/workflows/ios.yml`), since Apple's tools need a Mac.
 
 ## Pages and navigation
