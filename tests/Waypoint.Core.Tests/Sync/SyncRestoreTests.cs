@@ -290,6 +290,25 @@ public sealed class SyncRestoreTests : IDisposable
     [Fact]
     public void TurningSyncOnForTenThousandItemsAndTwentyThousandHistoryRowsTakesUnderThreeSeconds()
     {
+        FillWithThirtyThousandRows();
+
+        // Turning sync on runs on this thread, so the bound is on the CPU time this thread spends on it. A machine at
+        // full load only stretches the wall clock, which says nothing about whether the work is quick enough.
+        var wall = Stopwatch.StartNew();
+        var cpuBefore = ThreadCpuTime();
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var cpu = ThreadCpuTime() - cpuBefore;
+        wall.Stop();
+        var clock = new { Elapsed = cpu ?? wall.Elapsed };
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Turning sync on took {clock.Elapsed.TotalSeconds:0.00} s of CPU.");
+        var records = Database.SyncClock.Seq;
+        Assert.True(records >= 30_000, $"Only {records} births were logged.");
+        Console.WriteLine($"Turning sync on for 10,000 items and 20,000 History rows took {clock.Elapsed.TotalMilliseconds:0} ms.");
+    }
+
+    private void FillWithThirtyThousandRows()
+    {
         using (var connection = new SqliteConnection($"Data Source={_place.Path_}"))
         {
             connection.Open();
@@ -307,20 +326,29 @@ public sealed class SyncRestoreTests : IDisposable
             command.ExecuteNonQuery();
             transaction.Commit();
         }
+    }
 
-        // Turning sync on runs on this thread, so the bound is on the CPU time this thread spends on it. A machine at
-        // full load only stretches the wall clock, which says nothing about whether the work is quick enough.
+    [Fact]
+    public void ARestoreWithThirtyThousandSyncedRowsNumbersThemInOnePass()
+    {
+        FillWithThirtyThousandRows();
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var backup = Database.BackUpNow(Now);
+
+        // On this thread, and measured in its CPU time, as above.
         var wall = Stopwatch.StartNew();
         var cpuBefore = ThreadCpuTime();
-        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
-        var cpu = ThreadCpuTime() - cpuBefore;
-        wall.Stop();
-        var clock = new { Elapsed = cpu ?? wall.Elapsed };
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+        var took = ThreadCpuTime() - cpuBefore ?? wall.Elapsed;
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Turning sync on took {clock.Elapsed.TotalSeconds:0.00} s of CPU.");
-        var records = Database.SyncClock.Seq;
-        Assert.True(records >= 30_000, $"Only {records} births were logged.");
-        Console.WriteLine($"Turning sync on for 10,000 items and 20,000 History rows took {clock.Elapsed.TotalMilliseconds:0} ms.");
+        Assert.True(took < TimeSpan.FromSeconds(6), $"The restore took {took.TotalSeconds:0.00} s of CPU.");
+        using var connection = new SqliteConnection($"Data Source={_place.Path_}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) || ' ' || COUNT(DISTINCT seq) || ' ' || (MAX(seq) - MIN(seq) + 1) || ' ' || (MAX(seq) = (SELECT seq FROM sync_clock)) FROM sync_rows WHERE gone IS NULL";
+        var numbered = ((string)command.ExecuteScalar()!).Split(' ');
+        Assert.True(long.Parse(numbered[0]) >= 30_000);
+        Assert.Equal([numbered[0], numbered[0], "1"], numbered[1..]);
     }
 
     /// <summary>The CPU time the calling thread has used, or null where this can't be read, so the caller falls back to the wall clock.</summary>

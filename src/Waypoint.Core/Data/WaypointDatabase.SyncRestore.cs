@@ -79,11 +79,12 @@ public sealed partial class WaypointDatabase
         LogMissingBirths(connection);
 
         // Every live restored row gets one fresh stamp for every group, so the restored values win on every device.
+        // They're numbered in one pass: counting the rows before each one takes minutes with years of them.
         var (stamp, _) = TickSyncClock(connection);
         RunSql(connection, $"""
-            UPDATE sync_rows SET born = '{stamp}', hlc = '{stamp}', via = NULL,
-              seq = (SELECT seq FROM sync_clock) + (SELECT COUNT(*) FROM sync_rows r WHERE r.gone IS NULL AND r.rowid <= sync_rows.rowid)
-              WHERE gone IS NULL;
+            UPDATE sync_rows SET born = '{stamp}', hlc = '{stamp}', via = NULL, seq = (SELECT seq FROM sync_clock) + live.number
+              FROM (SELECT rowid AS id, ROW_NUMBER() OVER (ORDER BY rowid) AS number FROM sync_rows WHERE gone IS NULL) AS live
+              WHERE sync_rows.rowid = live.id;
             UPDATE sync_clock SET seq = seq + (SELECT COUNT(*) FROM sync_rows WHERE gone IS NULL);
             DELETE FROM sync_fields WHERE held IS NULL OR NOT EXISTS (
               SELECT 1 FROM sync_rows r WHERE r.table_name = sync_fields.table_name AND r.uid = sync_fields.uid AND r.gone IS NULL);
