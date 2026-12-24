@@ -453,7 +453,7 @@
                             Visibility="Collapsed"
                             AutomationProperties.Name="Things to try"
                             Click="OnThingsToTryClicked">
-                        <TextBlock FontSize="12" Text="Things to try" Foreground="{DynamicResource SecondaryText}" />
+                        <TextBlock FontSize="12" Text="Things to try" />
                     </Button>
 
                     <!-- Messages typed here that are waiting, said once, here, rather than across every page. The detail
@@ -484,11 +484,11 @@
                                         local:Motion.FadeOnShow="True"
                                         Margin="0,4,0,0"
                                         Padding="0,2"
-                                        Style="{StaticResource LinkButton}"
+                                        Style="{StaticResource AccentLink}"
                                         Cursor="Hand"
                                         AutomationProperties.Name="Try again"
                                         Click="OnSortRetryClicked">
-                                    <TextBlock FontSize="12" TextDecorations="Underline" Text="Try again" Foreground="{DynamicResource Accent}" />
+                                    <TextBlock FontSize="12" TextDecorations="Underline" Text="Try again" />
                                 </Button>
                             </StackPanel>
                         </DockPanel>
@@ -517,15 +517,14 @@
                                                 <ItemsControl ItemsSource="{Binding Links}" Visibility="{Binding LinksVisibility}" Margin="0,4,0,0">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Button Style="{StaticResource LinkButton}"
+                                                            <Button Style="{StaticResource AccentLink}"
                                                                     Padding="0,2"
                                                                     Cursor="Hand"
                                                                     Click="OnChatLinkClicked">
                                                                 <TextBlock FontSize="12"
                                                                            TextWrapping="Wrap"
                                                                            TextDecorations="Underline"
-                                                                           Text="{Binding Label}"
-                                                                           Foreground="{DynamicResource Accent}" />
+                                                                           Text="{Binding Label}" />
                                                             </Button>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
@@ -551,7 +550,7 @@
                                                 Cursor="Hand"
                                                 AutomationProperties.Name="{Binding}"
                                                 Click="OnExampleClicked">
-                                            <TextBlock FontSize="13" TextDecorations="Underline" Text="{Binding}" Foreground="{DynamicResource SecondaryText}" />
+                                            <TextBlock FontSize="13" TextDecorations="Underline" Text="{Binding}" />
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

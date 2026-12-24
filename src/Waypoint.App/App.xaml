@@ -224,6 +224,16 @@
             <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
         </Style>
 
+        <!-- A link in the accent. The color belongs here and never on the button or the text inside it: only a style's
+             color gives way to the one that reads on the hover fill. -->
+        <Style x:Key="AccentLink" TargetType="Button" BasedOn="{StaticResource LinkButton}">
+            <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+        </Style>
+
+        <Style x:Key="PrimaryLink" TargetType="Button" BasedOn="{StaticResource LinkButton}">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+        </Style>
+
         <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="8,2" />

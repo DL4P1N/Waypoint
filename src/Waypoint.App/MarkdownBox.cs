@@ -591,8 +591,7 @@ public sealed partial class MarkdownBox : RichTextBox
                     Focusable = false,
                     ToolTip = "Show the answer under this question",
                 };
-                show.SetResourceReference(StyleProperty, "LinkButton");
-                show.SetResourceReference(Control.ForegroundProperty, "Accent");
+                show.SetResourceReference(StyleProperty, "AccentLink");
                 content = show;
                 break;
             default:
