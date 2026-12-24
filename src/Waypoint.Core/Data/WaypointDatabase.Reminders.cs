@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Discord;
@@ -399,10 +400,36 @@ public sealed partial class WaypointDatabase
 
         // A repeating item only keeps coming back if it still has a reminder to snooze.
         var plan = kept.Count == 0 ? after with { RepeatMinutes = ReadRepeatMinutes(connection, before.Id) } : after;
-        foreach (var reminder in ReminderPlan.Build(plan, now).Where(reminder => !kept.Contains(reminder.At)))
+        var asked = PhonesRemindMe(connection, before.Id, ReminderPlan.DueMoment(after.DueDate!.Value, after.DueTime), now);
+        foreach (var reminder in ReminderPlan.Build(plan, now).Concat(asked).DistinctBy(reminder => reminder.At).Where(reminder => !kept.Contains(reminder.At)))
         {
             AddReminder(connection, before.Id, reminder);
         }
+    }
+
+    /// <summary>
+    /// The reminder picked under "Remind me" on a phone, for an item due at <paramref name="due"/>, or none. This PC
+    /// has no such choice for an item and only holds the phone's (sync_fields.held), but the date it moves an item to
+    /// takes its reminders with it, so without this the phone's would be gone from then on.
+    /// </summary>
+    private static List<PlannedReminder> PhonesRemindMe(SqliteConnection connection, long itemId, DateTime due, DateTime now)
+    {
+        if (!SyncIsOnIn(connection))
+        {
+            return [];
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT f.held FROM sync_fields f JOIN items i ON i.uid = f.uid
+            WHERE f.table_name = 'items' AND f.grp = 'schedule' AND f.held IS NOT NULL AND i.id = $id
+            """;
+        command.Parameters.AddWithValue("$id", itemId);
+        return command.ExecuteScalar() is string held
+            && JsonNode.Parse(held)?["remind_before"] is JsonValue before && before.TryGetValue<int>(out var minutes)
+            && due.AddMinutes(-minutes) is var at && at > now
+            ? [new PlannedReminder(at, null)]
+            : [];
     }
 
     private static void MoveStepReminders(SqliteConnection connection, long parentId, TimeSpan shift, DateTime now, string parentColumn = "parent_item_id")

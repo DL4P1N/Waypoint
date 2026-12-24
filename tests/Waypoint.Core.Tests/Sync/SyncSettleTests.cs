@@ -88,6 +88,42 @@ public sealed class SyncSettleTests : IDisposable
         Assert.True(HlcStamp.Compare(schedule.Stamp, Stamp(_start.AddSeconds(1))) < 0);
     }
 
+    [Theory]
+    [InlineData("Task", 0, false)]
+    [InlineData("Task", 60, true)]
+    [InlineData("Reminder", 1440, false)]
+    public void ARemindMePickedOnThePhoneIsKeptWhenThePcMovesTheItemOn(string kind, int before, bool alreadyWentOff)
+    {
+        Database.TurnSyncOn(Device, _start);
+        var store = new PcSyncStore(Database, Device, Path.Combine(_place.Folder, "sync-cursors.json"));
+        const string uid = "1a000000-0000-4000-8000-000000000043";
+        var due = _today.AddDays(2);
+        var record = Record(uid, _start, null, due, "Week/1/");
+        record.Groups["kind"].Value["kind"] = kind;
+        var schedule = record.Groups["schedule"].Value;
+        (schedule["due_time"], schedule["remind_before"]) = ("19:00", (long)before);
+        var dueAt = due.ToDateTime(new TimeOnly(19, 0));
+        schedule["reminders"] = alreadyWentOff ? new JsonArray() : new JsonArray(new JsonObject { ["at"] = $"{dueAt.AddMinutes(-before):yyyy-MM-ddTHH:mm:ss}", ["message"] = null, ["follow_up"] = false });
+        Merge(store, record);
+
+        Database.SetDone(Database.GetOpenItems().Single(), true);
+
+        var next = Database.GetOpenItems().Single();
+        Assert.True(next.DueDate > due);
+        var nextAt = next.DueDate!.Value.ToDateTime(new TimeOnly(19, 0));
+        List<DateTime> wanted = kind == "Reminder" ? [nextAt.AddMinutes(-before), nextAt] : [nextAt.AddMinutes(-before)];
+        Assert.Equal(wanted, Reminders(store, uid));
+
+        // Moved to another day here, it keeps it too, even once this date's has gone off.
+        Database.SettleSentReminder(Database.GetDueReminders(nextAt.AddMinutes(-before))[0], nextAt.AddMinutes(-before));
+        var moved = Database.GetOpenItems().Single();
+        Database.ChangeItem(new ItemChange(moved.Source, moved.Id, ChangeAction.Update, DueDate: moved.DueDate!.Value.AddDays(1), DueTime: new TimeOnly(20, 0)), DateTime.Now);
+        Assert.Contains(moved.DueDate!.Value.AddDays(1).ToDateTime(new TimeOnly(20, 0)).AddMinutes(-before), Reminders(store, uid));
+    }
+
+    private List<DateTime> Reminders(PcSyncStore store, string uid) =>
+        [.. Database.ReadSyncRecord("items", uid)!.Groups["schedule"].Value["reminders"]!.AsArray().Select(reminder => DateTime.Parse(reminder!["at"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture))];
+
     [Fact]
     public void ADoseThatWentPastDoesNotUndoANewTimeSetOnThePhone()
     {
