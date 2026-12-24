@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Waypoint.Core.Capture;
 
 namespace Waypoint.Core.Budget;
 
@@ -43,6 +44,10 @@ public static partial class MerchantName
 
         return text.Any(char.IsLower) ? text : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(text.ToLowerInvariant());
     }
+
+    /// <summary>Whether two names for one purchase share a word, such as "Target" and "TARGET #12".</summary>
+    public static bool Same(string one, string other) =>
+        SearchIndex.Mentions(other, Clean(one)) || SearchIndex.Mentions(one, Clean(other));
 
     [GeneratedRegex(@"\s{2,}")]
     private static partial Regex ColumnGap();

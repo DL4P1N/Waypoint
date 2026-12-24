@@ -428,13 +428,12 @@ public sealed partial class WaypointDatabase
         command.CommandText = $"""
             SELECT COALESCE(SUM(i.amount_cents), 0) FROM items i JOIN captures c ON c.id = i.capture_id
             WHERE c.text = $source AND i.kind = 'Expense' AND i.canceled = 0 AND i.due_date = $day AND {OnCardSql("i")}
-              AND substr(i.import_key, 1, length($file)) <> $file AND substr(i.import_key, 1, length($checking)) <> $checking
+              AND i.import_key NOT GLOB $file
               AND julianday(c.created_at) > julianday($setAt)
             """;
         command.Parameters.AddWithValue("$source", $"{SpendingRow.ImportedPrefix}{card.Name}");
         command.Parameters.AddWithValue("$day", card.UpdatedOn.ToString("O", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$file", $"{card.Name}|");
-        command.Parameters.AddWithValue("$checking", CheckingKeyPrefix);
+        command.Parameters.AddWithValue("$file", "*|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]|*");
         command.Parameters.AddWithValue("$setAt", setAt.ToString("O", CultureInfo.InvariantCulture));
         return (long)command.ExecuteScalar()!;
     }
@@ -855,7 +854,8 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>The import itself, inside the caller's write. The wait list is read beforehand, so nothing else opens meanwhile.</summary>
-    private static ImportResult ImportTransactions(SqliteConnection connection, string account, IReadOnlyList<ImportedTransaction> transactions, List<WaitItem> waiting)
+    /// <param name="fileCard">The bank profile's name for the card a file is for, which starts its keys whichever card it's filed under.</param>
+    private static ImportResult ImportTransactions(SqliteConnection connection, string account, IReadOnlyList<ImportedTransaction> transactions, List<WaitItem> waiting, string? fileCard = null)
     {
         using var capture = connection.CreateCommand();
         capture.CommandText = "INSERT INTO captures (text, created_at, sorted_at) VALUES ($text, $now, $now) RETURNING id";
@@ -865,16 +865,8 @@ public sealed partial class WaypointDatabase
 
         var added = 0;
         var skipped = 0;
-        var repeats = new Dictionary<string, int>();
         var waitsResolved = 0;
-
-        var keyed = new List<(ImportedTransaction Row, string Key)>();
-        foreach (var row in transactions)
-        {
-            var key = string.Create(CultureInfo.InvariantCulture, $"{account}|{row.Date:O}|{row.Description}|{row.AmountCents}");
-            repeats[key] = repeats.GetValueOrDefault(key) + 1;
-            keyed.Add((row, row.Key ?? $"{key}|{repeats[key]}"));
-        }
+        var keyed = transactions.Zip(ImportKeys(fileCard ?? account, transactions)).ToList();
 
         // Every new row is kept, so a match can be let go later. One that matched a purchase already counted is
         // kept out of the budget by its match. Merchant matches go first, so a row with only the amount in common
@@ -918,6 +910,21 @@ public sealed partial class WaypointDatabase
         }
 
         return new ImportResult(added, skipped, waitsResolved);
+    }
+
+    /// <summary>The key of each row: its own, or one made from its card and fields, with like rows numbered.</summary>
+    private static List<string> ImportKeys(string account, IReadOnlyList<ImportedTransaction> transactions)
+    {
+        var repeats = new Dictionary<string, int>();
+        var keys = new List<string>();
+        foreach (var row in transactions)
+        {
+            var key = string.Create(CultureInfo.InvariantCulture, $"{account}|{row.Date:O}|{row.Description}|{row.AmountCents}");
+            repeats[key] = repeats.GetValueOrDefault(key) + 1;
+            keys.Add(row.Key ?? $"{key}|{repeats[key]}");
+        }
+
+        return keys;
     }
 
     private static long InsertImported(SqliteConnection connection, long captureId, ImportedTransaction row, string importKey)

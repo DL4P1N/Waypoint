@@ -29,7 +29,8 @@ public sealed partial class WaypointWorker
     }
 
     /// <summary>Imports bank exports and says what came of it.</summary>
-    public string ImportStatementsReply(IEnumerable<string> statements)
+    /// <param name="whichCard">Asks which card a file is for when that isn't certain, or null when nobody can be asked. It answers null to leave the file out.</param>
+    public string ImportStatementsReply(IEnumerable<string> statements, Func<CardFileUnclear, string?>? whichCard = null)
     {
         if (BankProfiles.Current.Problem is not null)
         {
@@ -50,7 +51,21 @@ public sealed partial class WaypointWorker
                     break;
                 }
 
-                results.Add(_database.ImportStatement(files.Current));
+                try
+                {
+                    results.Add(_database.ImportStatement(files.Current));
+                }
+                catch (CardFileUnclear unclear) when (whichCard is not null)
+                {
+                    if (whichCard(unclear) is { } card)
+                    {
+                        results.Add(_database.ImportStatement(files.Current, card));
+                    }
+                    else
+                    {
+                        problems.Add("No card was picked for it.");
+                    }
+                }
             }
             catch (Exception exception) when (exception is FormatException or IOException or UnauthorizedAccessException)
             {

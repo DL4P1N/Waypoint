@@ -374,6 +374,329 @@
      ["teller|txn-made-up-96", "Tailspin Pay", 4500, null, "2026-12-11", "pending", "bank|2026-12-11|4500|1", "checking|2026-12-11|TAILSPIN PAY CASHOUT MADE UP ME|4500|1"]
     ]
    }
+  },
+  {
+   "name": "card_file_with_the_card_linked_under_another_name",
+   "about": "Bank sync reads the card as Fabrikam Rewards Visa, and the profile's name for the file is Contoso Card. The file's purchases are the ones bank sync has, so which card it's for isn't certain: nothing is added, and the reply says what it could be for.",
+   "today": "2026-03-11",
+   "files": ["contoso-card.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Fabrikam Rewards Visa", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-10", "limit_cents": 200000, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "BLUE KETTLE CAFE", "due_date": "2026-03-03", "amount_cents": 1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-1", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-03T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "TST* HARBOR NOODLE BAR", "due_date": "2026-03-04", "amount_cents": 2340, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-2", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-04T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "MAPLE HARDWARE", "due_date": "2026-03-06", "amount_cents": 6107, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-3", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-06T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Couldn't import that file. That card file could be for Fabrikam Rewards Visa or another card. Import it on Budget on the PC, which asks which card it's for.",
+    "purchases": [
+     ["2026-03-03", "BLUE KETTLE CAFE", 1250, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-2"],
+     ["2026-03-06", "MAPLE HARDWARE", 6107, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-3"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_with_nothing_to_go_on",
+   "about": "An older file, from before bank sync's first purchase, with the only card linked under another name. It could be that card or another, so nothing is added.",
+   "today": "2026-03-11",
+   "files": ["contoso-older.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Fabrikam Rewards Visa", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-10", "limit_cents": 200000, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "BLUE KETTLE CAFE", "due_date": "2026-03-03", "amount_cents": 1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-1", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-03T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "TST* HARBOR NOODLE BAR", "due_date": "2026-03-04", "amount_cents": 2340, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-2", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-04T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "MAPLE HARDWARE", "due_date": "2026-03-06", "amount_cents": 6107, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-3", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-06T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Couldn't import that file. That card file could be for Fabrikam Rewards Visa or another card. Import it on Budget on the PC, which asks which card it's for.",
+    "purchases": [
+     ["2026-03-03", "BLUE KETTLE CAFE", 1250, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-2"],
+     ["2026-03-06", "MAPLE HARDWARE", 6107, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-3"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_whose_card_was_picked_before",
+   "about": "An older file was filed under Fabrikam Rewards Visa when the PC asked. A new one shows the same purchases as bank sync on that card, so it goes there too, with its keys still starting with the profile's name. The purchases bank sync has count once, and the payment counts on that card.",
+   "today": "2026-03-11",
+   "files": ["contoso-card.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Fabrikam Rewards Visa", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-10", "limit_cents": 200000, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "BLUE KETTLE CAFE", "due_date": "2026-03-03", "amount_cents": 1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-1", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-03T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "TST* HARBOR NOODLE BAR", "due_date": "2026-03-04", "amount_cents": 2340, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-2", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-04T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "MAPLE HARDWARE", "due_date": "2026-03-06", "amount_cents": 6107, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-3", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-06T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 4, "kind": "Expense", "title": "COPPER LANTERN DINER", "due_date": "2026-01-12", "amount_cents": 3175, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-01-12|COPPER LANTERN DINER|3175|1", "account": "Fabrikam Rewards Visa", "created_at": "2026-01-12T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Added 4 purchases to Budget. 3 were already counted. 1 row couldn't be read, so it was left out.",
+    "purchases": [
+     ["2026-03-03", "BLUE KETTLE CAFE", 1250, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-2"],
+     ["2026-03-06", "MAPLE HARDWARE", 6107, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-3"],
+     ["2026-01-12", "COPPER LANTERN DINER", 3175, "Buffer", "Fabrikam Rewards Visa", "Contoso Card|2026-01-12|COPPER LANTERN DINER|3175|1"],
+     ["2026-03-02", "PINECREST GROCER #114", 4218, "Buffer", "Fabrikam Rewards Visa", "Contoso Card|2026-03-02|PINECREST GROCER #114|4218|1"],
+     ["2026-03-03", "BLUE KETTLE CAFE, MAIN ST", 1250, "", "Fabrikam Rewards Visa", "Contoso Card|2026-03-03|BLUE KETTLE CAFE, MAIN ST|1250|1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "", "Fabrikam Rewards Visa", "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1"],
+     ["2026-03-05", "MAPLE HARDWARE 0042", 6107, "Buffer", "Fabrikam Rewards Visa", "Contoso Card|2026-03-05|MAPLE HARDWARE 0042|6107|1"],
+     ["2026-03-08", "EVERGREEN STREAMING", 1599, "Buffer", "Fabrikam Rewards Visa", "Contoso Card|2026-03-08|EVERGREEN STREAMING|1599|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Fabrikam Rewards Visa", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Fabrikam Rewards Visa", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|2"]
+    ],
+    "matches": [
+     ["Contoso Card|2026-03-03|BLUE KETTLE CAFE, MAIN ST|1250|1", "teller|txn-made-up-1", false],
+     ["Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1", "teller|txn-made-up-2", false],
+     ["Contoso Card|2026-03-05|MAPLE HARDWARE 0042|6107|1", "teller|txn-made-up-3", false]
+    ],
+    "checking": [
+     ["alert|Contoso Card|export|2026-03-06|PAYMENT THANK YOU|25000|1", "2026-03-06", "PAYMENT THANK YOU", -25000]
+    ],
+    "card_payments": [
+     ["Fabrikam Rewards Visa|2026-03-06|PAYMENT THANK YOU|25000|1", "Fabrikam Rewards Visa", "2026-03-06", 25000],
+     ["Fabrikam Rewards Visa|2026-03-07|REWARD CREDIT|500|1", "Fabrikam Rewards Visa", "2026-03-07", 500]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "older_card_file_partly_imported_before",
+   "about": "One of this older file's purchases is already filed under Fabrikam Rewards Visa, from another file with the same days, so the rest goes there too. That one was deleted since, and stays deleted.",
+   "today": "2026-03-11",
+   "files": ["contoso-older.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Fabrikam Rewards Visa", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-10", "limit_cents": 200000, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "BLUE KETTLE CAFE", "due_date": "2026-03-03", "amount_cents": 1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-1", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-03T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "TST* HARBOR NOODLE BAR", "due_date": "2026-03-04", "amount_cents": 2340, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-2", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-04T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "MAPLE HARDWARE", "due_date": "2026-03-06", "amount_cents": 6107, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-3", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-06T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 4, "kind": "Expense", "title": "COPPER LANTERN DINER", "due_date": "2026-01-12", "amount_cents": 3175, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-01-12|COPPER LANTERN DINER|3175|1", "account": "Fabrikam Rewards Visa", "created_at": "2026-01-12T18:00:00", "canceled": 1, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Added 1 purchase to Budget. 1 was already counted.",
+    "purchases": [
+     ["2026-03-03", "BLUE KETTLE CAFE", 1250, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-2"],
+     ["2026-03-06", "MAPLE HARDWARE", 6107, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-3"],
+     ["2026-01-12", "COPPER LANTERN DINER", 3175, "Buffer", "Fabrikam Rewards Visa", "Contoso Card|2026-01-12|COPPER LANTERN DINER|3175|1"],
+     ["2026-01-20", "TIDEWATER HARDWARE", 1840, "Buffer", "Fabrikam Rewards Visa", "Contoso Card|2026-01-20|TIDEWATER HARDWARE|1840|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "older_card_file_whose_card_was_picked_before",
+   "about": "Nothing in this older file has been seen, but the only linked card has a file of this shape and nothing was ever filed under the profile's own name, so it goes to that card too.",
+   "today": "2026-03-11",
+   "files": ["contoso-older.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Fabrikam Rewards Visa", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-10", "limit_cents": 200000, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "BLUE KETTLE CAFE", "due_date": "2026-03-03", "amount_cents": 1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-1", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-03T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "TST* HARBOR NOODLE BAR", "due_date": "2026-03-04", "amount_cents": 2340, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-2", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-04T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "MAPLE HARDWARE", "due_date": "2026-03-06", "amount_cents": 6107, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-3", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-06T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 4, "kind": "Expense", "title": "HOLLOW OAK GARDEN", "due_date": "2026-02-08", "amount_cents": 2200, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-02-08|HOLLOW OAK GARDEN|2200|1", "account": "Fabrikam Rewards Visa", "created_at": "2026-02-08T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Added 2 purchases to Budget.",
+    "purchases": [
+     ["2026-03-03", "BLUE KETTLE CAFE", 1250, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-2"],
+     ["2026-03-06", "MAPLE HARDWARE", 6107, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-3"],
+     ["2026-02-08", "HOLLOW OAK GARDEN", 2200, "Buffer", "Fabrikam Rewards Visa", "Contoso Card|2026-02-08|HOLLOW OAK GARDEN|2200|1"],
+     ["2026-01-12", "COPPER LANTERN DINER", 3175, "", "Fabrikam Rewards Visa", "Contoso Card|2026-01-12|COPPER LANTERN DINER|3175|1"],
+     ["2026-01-20", "TIDEWATER HARDWARE", 1840, "Buffer", "Fabrikam Rewards Visa", "Contoso Card|2026-01-20|TIDEWATER HARDWARE|1840|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_already_imported_under_the_profile_name",
+   "about": "Before files were checked against bank sync, this one was filed under Contoso Card. Importing it again adds nothing.",
+   "today": "2026-03-11",
+   "files": ["contoso-card.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Fabrikam Rewards Visa", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-10", "limit_cents": 200000, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "BLUE KETTLE CAFE", "due_date": "2026-03-03", "amount_cents": 1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-1", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-03T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "TST* HARBOR NOODLE BAR", "due_date": "2026-03-04", "amount_cents": 2340, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-2", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-04T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "MAPLE HARDWARE", "due_date": "2026-03-06", "amount_cents": 6107, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-3", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-06T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 4, "kind": "Expense", "title": "PINECREST GROCER #114", "due_date": "2026-03-02", "amount_cents": 4218, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-02|PINECREST GROCER #114|4218|1", "account": "Contoso Card", "created_at": "2026-03-02T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 5, "kind": "Expense", "title": "BLUE KETTLE CAFE, MAIN ST", "due_date": "2026-03-03", "amount_cents": 1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-03|BLUE KETTLE CAFE, MAIN ST|1250|1", "account": "Contoso Card", "created_at": "2026-03-03T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 6, "kind": "Expense", "title": "TST* HARBOR NOODLE BAR", "due_date": "2026-03-04", "amount_cents": 2340, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1", "account": "Contoso Card", "created_at": "2026-03-04T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 7, "kind": "Expense", "title": "MAPLE HARDWARE 0042", "due_date": "2026-03-05", "amount_cents": 6107, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-05|MAPLE HARDWARE 0042|6107|1", "account": "Contoso Card", "created_at": "2026-03-05T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 8, "kind": "Expense", "title": "EVERGREEN STREAMING", "due_date": "2026-03-08", "amount_cents": 1599, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-08|EVERGREEN STREAMING|1599|1", "account": "Contoso Card", "created_at": "2026-03-08T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 9, "kind": "Expense", "title": "RIVERSIDE BOOKS", "due_date": "2026-03-09", "amount_cents": 825, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|1", "account": "Contoso Card", "created_at": "2026-03-09T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 10, "kind": "Expense", "title": "RIVERSIDE BOOKS", "due_date": "2026-03-09", "amount_cents": 825, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|2", "account": "Contoso Card", "created_at": "2026-03-09T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "card_payments": [
+     {"import_key": "Contoso Card|2026-03-06|PAYMENT THANK YOU|25000|1", "account": "Contoso Card", "paid_on": "2026-03-06", "cents": 25000},
+     {"import_key": "Contoso Card|2026-03-07|REWARD CREDIT|500|1", "account": "Contoso Card", "paid_on": "2026-03-07", "cents": 500}
+    ]
+   },
+   "expected": {
+    "reply": "Nothing new. All 7 were already counted. 1 row couldn't be read, so it was left out.",
+    "purchases": [
+     ["2026-03-03", "BLUE KETTLE CAFE", 1250, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-2"],
+     ["2026-03-06", "MAPLE HARDWARE", 6107, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-3"],
+     ["2026-03-02", "PINECREST GROCER #114", 4218, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|PINECREST GROCER #114|4218|1"],
+     ["2026-03-03", "BLUE KETTLE CAFE, MAIN ST", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|BLUE KETTLE CAFE, MAIN ST|1250|1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "Buffer", "Contoso Card", "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1"],
+     ["2026-03-05", "MAPLE HARDWARE 0042", 6107, "Buffer", "Contoso Card", "Contoso Card|2026-03-05|MAPLE HARDWARE 0042|6107|1"],
+     ["2026-03-08", "EVERGREEN STREAMING", 1599, "Buffer", "Contoso Card", "Contoso Card|2026-03-08|EVERGREEN STREAMING|1599|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|2"]
+    ],
+    "matches": [],
+    "checking": [
+     ["alert|Contoso Card|export|2026-03-06|PAYMENT THANK YOU|25000|1", "2026-03-06", "PAYMENT THANK YOU", -25000]
+    ],
+    "card_payments": [
+     ["Contoso Card|2026-03-06|PAYMENT THANK YOU|25000|1", "Contoso Card", "2026-03-06", 25000],
+     ["Contoso Card|2026-03-07|REWARD CREDIT|500|1", "Contoso Card", "2026-03-07", 500]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_of_a_card_that_isnt_linked",
+   "about": "Another card is linked, and Contoso Card has imported purchases of its own that aren't on it. Nothing in the file is on the linked card either, so it's filed under Contoso Card as always.",
+   "today": "2026-03-11",
+   "files": ["contoso-card.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Fabrikam Rewards Visa", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-10", "limit_cents": 200000, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 2},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 3}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "HOLLOW OAK GARDEN", "due_date": "2026-03-03", "amount_cents": 2200, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-1", "account": "Fabrikam Rewards Visa", "created_at": "2026-03-03T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "COPPER LANTERN DINER", "due_date": "2026-01-12", "amount_cents": 3175, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-01-12|COPPER LANTERN DINER|3175|1", "account": "Contoso Card", "created_at": "2026-01-12T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Added 7 purchases to Budget. 1 row couldn't be read, so it was left out.",
+    "purchases": [
+     ["2026-03-03", "HOLLOW OAK GARDEN", 2200, "Buffer", "Fabrikam Rewards Visa", "teller|txn-made-up-1"],
+     ["2026-01-12", "COPPER LANTERN DINER", 3175, "Buffer", "Contoso Card", "Contoso Card|2026-01-12|COPPER LANTERN DINER|3175|1"],
+     ["2026-03-02", "PINECREST GROCER #114", 4218, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|PINECREST GROCER #114|4218|1"],
+     ["2026-03-03", "BLUE KETTLE CAFE, MAIN ST", 1250, "", "Contoso Card", "Contoso Card|2026-03-03|BLUE KETTLE CAFE, MAIN ST|1250|1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "", "Contoso Card", "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1"],
+     ["2026-03-05", "MAPLE HARDWARE 0042", 6107, "Buffer", "Contoso Card", "Contoso Card|2026-03-05|MAPLE HARDWARE 0042|6107|1"],
+     ["2026-03-08", "EVERGREEN STREAMING", 1599, "Buffer", "Contoso Card", "Contoso Card|2026-03-08|EVERGREEN STREAMING|1599|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|2"]
+    ],
+    "matches": [],
+    "checking": [
+     ["alert|Contoso Card|export|2026-03-06|PAYMENT THANK YOU|25000|1", "2026-03-06", "PAYMENT THANK YOU", -25000]
+    ],
+    "card_payments": [
+     ["Contoso Card|2026-03-06|PAYMENT THANK YOU|25000|1", "Contoso Card", "2026-03-06", 25000],
+     ["Contoso Card|2026-03-07|REWARD CREDIT|500|1", "Contoso Card", "2026-03-07", 500]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_of_the_linked_card",
+   "about": "The linked card counts as Contoso Card, the profile's own name, so its file goes there and the purchases bank sync has count once.",
+   "today": "2026-03-11",
+   "files": ["contoso-card.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-10", "limit_cents": 200000, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "BLUE KETTLE CAFE", "due_date": "2026-03-03", "amount_cents": 1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-1", "account": "Contoso Card", "created_at": "2026-03-03T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "TST* HARBOR NOODLE BAR", "due_date": "2026-03-04", "amount_cents": 2340, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-2", "account": "Contoso Card", "created_at": "2026-03-04T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 3, "kind": "Expense", "title": "MAPLE HARDWARE", "due_date": "2026-03-06", "amount_cents": 6107, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "teller|txn-made-up-3", "account": "Contoso Card", "created_at": "2026-03-06T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Added 4 purchases to Budget. 3 were already counted. 1 row couldn't be read, so it was left out.",
+    "purchases": [
+     ["2026-03-03", "BLUE KETTLE CAFE", 1250, "Buffer", "Contoso Card", "teller|txn-made-up-1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "Buffer", "Contoso Card", "teller|txn-made-up-2"],
+     ["2026-03-06", "MAPLE HARDWARE", 6107, "Buffer", "Contoso Card", "teller|txn-made-up-3"],
+     ["2026-03-02", "PINECREST GROCER #114", 4218, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|PINECREST GROCER #114|4218|1"],
+     ["2026-03-03", "BLUE KETTLE CAFE, MAIN ST", 1250, "", "Contoso Card", "Contoso Card|2026-03-03|BLUE KETTLE CAFE, MAIN ST|1250|1"],
+     ["2026-03-04", "TST* HARBOR NOODLE BAR", 2340, "", "Contoso Card", "Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1"],
+     ["2026-03-05", "MAPLE HARDWARE 0042", 6107, "Buffer", "Contoso Card", "Contoso Card|2026-03-05|MAPLE HARDWARE 0042|6107|1"],
+     ["2026-03-08", "EVERGREEN STREAMING", 1599, "Buffer", "Contoso Card", "Contoso Card|2026-03-08|EVERGREEN STREAMING|1599|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|1"],
+     ["2026-03-09", "RIVERSIDE BOOKS", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|RIVERSIDE BOOKS|825|2"]
+    ],
+    "matches": [
+     ["Contoso Card|2026-03-03|BLUE KETTLE CAFE, MAIN ST|1250|1", "teller|txn-made-up-1", false],
+     ["Contoso Card|2026-03-04|TST* HARBOR NOODLE BAR|2340|1", "teller|txn-made-up-2", false],
+     ["Contoso Card|2026-03-05|MAPLE HARDWARE 0042|6107|1", "teller|txn-made-up-3", false]
+    ],
+    "checking": [
+     ["alert|Contoso Card|export|2026-03-06|PAYMENT THANK YOU|25000|1", "2026-03-06", "PAYMENT THANK YOU", -25000]
+    ],
+    "card_payments": [
+     ["Contoso Card|2026-03-06|PAYMENT THANK YOU|25000|1", "Contoso Card", "2026-03-06", 25000],
+     ["Contoso Card|2026-03-07|REWARD CREDIT|500|1", "Contoso Card", "2026-03-07", 500]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
   }
  ]
 }

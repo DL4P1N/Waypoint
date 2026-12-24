@@ -411,6 +411,35 @@ public sealed partial class DiscordPhoneTests : IDisposable
     }
 
     [Fact]
+    public void Importing_a_card_file_that_could_be_for_two_cards_asks_which_and_doesnt_ask_again()
+    {
+        var worker = Worker();
+        _database.ImportTransactions("Fabrikam Rewards Visa", [new(new DateOnly(2026, 10, 1), "LUNCH SPOT", 1200, "teller|txn-made-up-1")]);
+        const string header = "Posted On,Purchase Date,Category,Description,Amount\n";
+        const string october = header + "10/02/2026,10/01/2026,Restaurants,LUNCH SPOT,12.00\n10/04/2026,10/03/2026,Shopping,LANTERN BOOKS,24.10\n";
+        var asked = new List<Waypoint.Core.Budget.CardFileUnclear>();
+
+        // Discord can't ask, so it says so and keeps nothing.
+        Assert.Equal(
+            "Couldn't import that file. That card file could be for Fabrikam Rewards Visa or another card. Import it on Budget on the PC, which asks which card it's for.",
+            worker.ImportStatementsReply([october]));
+        Assert.Equal("Couldn't import that file. No card was picked for it.", worker.ImportStatementsReply([october], file =>
+        {
+            asked.Add(file);
+            return null;
+        }));
+        Assert.Equal("Fabrikam Rewards Visa", Assert.Single(Assert.Single(asked).Cards));
+        Assert.Equal(("Contoso Card", 2), (asked[0].ProfileCard, asked[0].Purchases.Count));
+        Assert.Single(_database.GetSpending(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31)));
+
+        Assert.Equal("Added 1 purchase to Budget. 1 was already counted.", worker.ImportStatementsReply([october], _ => "Fabrikam Rewards Visa"));
+        Assert.Equal(3610, _database.GetSpending(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31)).Sum(row => row.AmountCents));
+
+        Assert.Equal("Nothing new. All 2 were already counted.", worker.ImportStatementsReply([october]));
+        Assert.Equal("Added 1 purchase to Budget. 1 was already counted.", worker.ImportStatementsReply([header + "10/04/2026,10/03/2026,Shopping,LANTERN BOOKS,24.10\n10/06/2026,10/05/2026,Shopping,KIOSK,4.00\n"]));
+    }
+
+    [Fact]
     public void Importing_waits_while_the_bank_profiles_cannot_be_read()
     {
         var worker = Worker();

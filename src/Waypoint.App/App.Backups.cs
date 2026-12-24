@@ -157,7 +157,14 @@ public partial class App
         ImportStatements(dialog.FileNames.Select(File.ReadAllText));
     }
 
-    private void ImportStatements(IEnumerable<string> statements) => ShowImported(_worker.ImportStatementsReply(statements));
+    private void ImportStatements(IEnumerable<string> statements) => ShowImported(_worker.ImportStatementsReply(statements, AskWhichCard));
+
+    /// <summary>Asked over Budget, which may not be open yet when the file came from the tray.</summary>
+    private string? AskWhichCard(Waypoint.Core.Budget.CardFileUnclear file)
+    {
+        _itemsWindow.ShowPurchases();
+        return CardFileForm.Ask(_itemsWindow, file, DateOnly.FromDateTime(DateTime.Now));
+    }
 
     /// <summary>What an import said, then Purchases, when it added any, so they're seen where they went.</summary>
     private void ShowImported(string reply)

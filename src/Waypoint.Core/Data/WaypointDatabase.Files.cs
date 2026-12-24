@@ -15,7 +15,9 @@ public sealed partial class WaypointDatabase
     private static readonly TimeSpan PayProposalLife = TimeSpan.FromDays(7);
 
     /// <summary>Imports a card or checking export, skipping anything already counted.</summary>
-    public ImportResult ImportStatement(string csv)
+    /// <param name="card">The card a card file is for, once the person said.</param>
+    /// <exception cref="CardFileUnclear">The file could be for more than one card, so nothing of it was kept.</exception>
+    public ImportResult ImportStatement(string csv, string? card = null)
     {
         // The payment app's own export only brings money that came in, to ask what each was.
         if (PaymentAppImport.IsExport(csv))
@@ -35,19 +37,67 @@ public sealed partial class WaypointDatabase
         }
 
         var profiles = BankProfiles.Current;
-        var account = CsvImport.IsTypeColumnExport(csv) ? profiles.RewardsCard.Name : profiles.Card.Name;
+        var profileCard = CsvImport.IsTypeColumnExport(csv) ? profiles.RewardsCard.Name : profiles.Card.Name;
         var export = CsvImport.Read(csv);
+        var account = card ?? CardOf(profileCard, export.Purchases);
         var waiting = GetWaitList().ToList();
 
         // The purchases and the payments are one write, so a failure partway leaves neither and the file can be imported again.
-        // A payment came out of checking, so checking stands it in until its own export shows it.
+        // A payment came out of checking, so checking stands it in until its own export shows it, under the profile's
+        // name, which is what a checking export calls the card it paid.
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
-        var result = ImportTransactions(connection, account, export.Purchases, waiting);
+        var result = ImportTransactions(connection, account, export.Purchases, waiting, profileCard);
         AddCardPayments(connection, account, export.Payments);
-        AddExportPaymentStandIns(connection, account, export.Payments);
+        AddExportPaymentStandIns(connection, profileCard, export.Payments);
         transaction.Commit();
         return result with { Unreadable = export.Unreadable };
+    }
+
+    /// <summary>The card a card file is for, by what's already kept (<see cref="CardFile"/>), or asks by throwing.</summary>
+    private string CardOf(string profileCard, IReadOnlyList<ImportedTransaction> purchases)
+    {
+        var kept = GetFiledPurchases();
+        var accounts = GetBudgetAccounts();
+        bool IsCard(string name) => name != CheckingImport.CheckingAccount && accounts.FirstOrDefault(account => account.Name == name) is null or { Kind: AccountKind.Card };
+        var linked = kept.Where(row => row.Key.StartsWith(BankKeyPrefix, StringComparison.Ordinal)).Select(row => row.Account).Distinct().Where(IsCard).ToList();
+        if (CardFile.For(profileCard, purchases, ImportKeys(profileCard, purchases), kept, linked) is { } card)
+        {
+            return card;
+        }
+
+        var cards = linked
+            .Concat(accounts.Where(account => account.Kind == AccountKind.Card).Select(account => account.Name))
+            .Concat(kept.Where(row => row.Account == profileCard).Select(row => row.Account))
+            .Distinct().Order(StringComparer.Ordinal).ToList();
+        throw new CardFileUnclear(cards, profileCard, purchases);
+    }
+
+    /// <summary>Every imported purchase, deleted ones too, since a file that has them was still imported.</summary>
+    private List<FiledPurchase> GetFiledPurchases()
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT c.text, i.import_key, i.title, i.due_date, i.amount_cents, i.canceled FROM items i JOIN captures c ON c.id = i.capture_id
+            WHERE i.kind = 'Expense' AND i.import_key IS NOT NULL AND i.due_date IS NOT NULL AND i.amount_cents IS NOT NULL
+              AND substr(c.text, 1, length($prefix)) = $prefix
+            """;
+        command.Parameters.AddWithValue("$prefix", SpendingRow.ImportedPrefix);
+        var kept = new List<FiledPurchase>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            kept.Add(new FiledPurchase(
+                reader.GetString(0)[SpendingRow.ImportedPrefix.Length..],
+                reader.GetString(1),
+                reader.GetString(2),
+                DateOnly.Parse(reader.GetString(3), CultureInfo.InvariantCulture),
+                reader.GetInt64(4),
+                reader.GetInt64(5) != 0));
+        }
+
+        return kept;
     }
 
     /// <summary>Holds pay dates until the user says yes, since they replace what the forecast expects.</summary>
