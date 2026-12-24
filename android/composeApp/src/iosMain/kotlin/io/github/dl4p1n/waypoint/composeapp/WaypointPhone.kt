@@ -271,6 +271,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
           }
           // Back after midnight: Budget and Home's money read the new day now, not at the next minute's look.
           budget.checkDay()
+          // To do's date and groups, Waiting on's follow-ups and Week's week are only worked out when a row changes.
+          checkDay()
           requestRefill(checkDue = true)
           scheduleBackgroundRefresh()
         } catch (e: Throwable) {
@@ -298,13 +300,26 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     }
   }
 
-  /** With the app open past midnight, a dose whose day just ended moves on then, as Android's does (NotificationRefill). */
+  /** The pages that keep today's date look at it again: back at the front, or open past midnight. */
+  private fun checkDay() {
+    todo.checkDay()
+    waiting.checkDay()
+    week.checkDay()
+  }
+
+  /**
+   * With the app open past midnight, a dose whose day just ended moves on then, as Android's does (NotificationRefill),
+   * and To do, Waiting on and Week move to the new day.
+   */
   private suspend fun watchMidnight() {
     var day = localNow().date
     while (true) {
       delay(MIDNIGHT_LOOK_MILLIS)
       val today = localNow().date
-      if (today != day) requestRefill()
+      if (today != day) {
+        requestRefill()
+        checkDay()
+      }
       day = today
     }
   }

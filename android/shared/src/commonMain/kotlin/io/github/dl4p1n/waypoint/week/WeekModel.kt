@@ -44,6 +44,9 @@ class WeekModel(
   private val start = MutableStateFlow(WeekLayout.startOf(store.now().date))
   private val picked = MutableStateFlow(pickedFilterId)
 
+  // The week that was this week when the clock was last looked at.
+  private var currentWeek = start.value
+
   val state: StateFlow<WeekState> =
     start
       .flatMapLatest { week -> store.observeWeek(week, picked, times).map { WeekState(week, it) } }
@@ -63,7 +66,18 @@ class WeekModel(
   }
 
   fun thisWeek() {
-    start.value = WeekLayout.startOf(store.now().date)
+    currentWeek = WeekLayout.startOf(store.now().date)
+    start.value = currentWeek
+  }
+
+  /**
+   * Looks at the phone's date now. A page left on this week moves on to the new one once the week has turned, such
+   * as after a Saturday night in the back; a week someone went to stays on show.
+   */
+  fun checkDay() {
+    val now = WeekLayout.startOf(store.now().date)
+    if (now != currentWeek && start.value == currentWeek) start.value = now
+    currentWeek = now
   }
 
   /** The week [date] is in, for a date picked to jump to. */

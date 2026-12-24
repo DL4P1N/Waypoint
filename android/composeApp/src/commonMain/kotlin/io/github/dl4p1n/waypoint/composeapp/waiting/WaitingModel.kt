@@ -47,9 +47,17 @@ data class WaitingState(
 class WaitingModel(private val store: WaitingStore, private val scope: CoroutineScope, private val today: () -> LocalDate) {
   private val bar = MutableStateFlow<TodoBar?>(null)
 
+  // The day the waits were last read for. A new one has them read again, though no wait changed (see TodoModel).
+  private val checkedDay = MutableStateFlow(today.invoke())
+
   val state: StateFlow<WaitingState> =
-    combine(store.observeList(), bar) { waits, bar -> WaitingState(loaded = true, today = today(), waits = waits, bar = bar) }
+    combine(store.observeList(), bar, checkedDay) { waits, bar, _ -> WaitingState(loaded = true, today = today(), waits = waits, bar = bar) }
       .stateIn(scope, SharingStarted.Eagerly, WaitingState())
+
+  /** Looks at the phone's date now, so a follow-up day that has come is due after a night in the back. */
+  fun checkDay() {
+    checkedDay.value = today()
+  }
 
   fun today(): LocalDate = today.invoke()
 

@@ -38,6 +38,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.push
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.sync.engine.SyncWords
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -84,7 +85,13 @@ fun SettingsScreen(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -> Unit
 @Composable
 private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -> Unit, onPair: () -> Unit) {
   val evening = deps.evening
-  val today = remember(evening) { evening.now().date }
+  // Looked at again each half minute, so the page is right after midnight or a night in the back.
+  val today by produceState(evening.now().date, evening) {
+    while (true) {
+      delay(30_000)
+      value = evening.now().date
+    }
+  }
   var shiftDate by remember { mutableStateOf(today) }
   var pickingDate by remember { mutableStateOf(false) }
   var stopFor by remember { mutableStateOf<String?>(null) }
