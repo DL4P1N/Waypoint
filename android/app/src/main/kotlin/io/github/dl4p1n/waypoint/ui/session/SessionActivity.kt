@@ -48,6 +48,7 @@ import io.github.dl4p1n.waypoint.core.cards.CardLabels
 import io.github.dl4p1n.waypoint.core.session.Activation
 import io.github.dl4p1n.waypoint.core.session.SafeResource
 import io.github.dl4p1n.waypoint.core.session.Session
+import io.github.dl4p1n.waypoint.core.session.onCard
 import io.github.dl4p1n.waypoint.core.session.SessionStatus
 import io.github.dl4p1n.waypoint.data.cards.CardRef
 import io.github.dl4p1n.waypoint.data.session.SessionReply
@@ -121,7 +122,11 @@ class SessionViewModel(private val app: WaypointApp) : ViewModel() {
   }
 
   fun refresh() {
-    viewModelScope.launch { state = state.copy(loaded = true, session = app.sessions.current()) }
+    viewModelScope.launch {
+      // While no notification can show, the card says "Two minutes are up." itself.
+      val checkIn = app.checkIn.forCard()
+      state = state.copy(loaded = true, session = app.sessions.current(), reply = checkIn?.onCard() ?: state.reply)
+    }
   }
 
   fun didIt() = act(bringBackHeld = true) { app.sessions.didIt() }
