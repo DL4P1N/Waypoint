@@ -485,6 +485,11 @@
     { "in": "dentist in 2 weeks on friday", "kind": "Task", "title": "Dentist", "date": "2026-11-20" },
     { "in": "pick up the made up order 3-5 days from now", "kind": "Task", "title": "Pick up the made up order 3-5 days from now", "why": "Which day can't be told." },
     { "in": "dentist 2-3 weeks from friday", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14." },
-    { "in": "water plants every 3rd day at 8am", "hint": "Try a repeat like every friday, every other week, or the 1st of each month." }
+    { "in": "water plants every 3rd day at 8am", "hint": "Try a repeat like every friday, every other week, or the 1st of each month." },
+
+    { "in": "remind me tomorrow morning to call jo", "kind": "Reminder", "title": "Call jo", "date": "2026-11-03", "why": "At the start of the line the part of the day would read as part of the task." },
+    { "in": "remind me friday night to call jo", "kind": "Reminder", "title": "Call jo", "date": "2026-11-06" },
+    { "in": "tomorrow evening call mom", "kind": "Task", "title": "Call mom", "date": "2026-11-03" },
+    { "in": "friday night dinner", "kind": "Task", "title": "Night dinner", "date": "2026-11-06" }
   ]
 }

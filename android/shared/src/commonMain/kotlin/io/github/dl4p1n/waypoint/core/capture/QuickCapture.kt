@@ -237,6 +237,8 @@ object QuickCapture {
 
   /** The part of the day right after a day that was taken out ("saturday night"), or "this evening" with a time. */
   private val partAfterDay = rx("""$DAY_GAP[\s$TIME_GAP]+(morning|afternoon|evening|night)\b(?!['\u2019])""")
+  private val partFirst = rx("""^\s*$DAY_GAP\s+(?:morning|afternoon|evening|night)\b""")
+  private val toNext = rx("""^\s+to\b""")
   private val thisPart = rx("""\bthis\s+(morning|afternoon|evening)\b(?!['\u2019])""")
 
   /**
@@ -405,6 +407,7 @@ object QuickCapture {
 
     // The weekday named, when it's one that "next week" beside it can move, and whether "on" came before it.
     var named: DayOfWeek? = null
+    var isTomorrow = false
     var namedAfterOn = false
 
     fun lasts(before: String) =
@@ -455,6 +458,7 @@ object QuickCapture {
         }
         ?: work.takeDay(tomorrowWord)?.let { m ->
           lead(m)
+          isTomorrow = true
           date = today.plusDays(1)
         }
         ?: work.takeDay(iso)?.let { m ->
@@ -580,6 +584,9 @@ object QuickCapture {
     if (date == null && recurrence == null && clock != null && namesUnreadDay(work.text)) throw Hint(CaptureWords.DATE_HINT)
 
     if (date != null && !asksToRemind && work.take(dueWord) != null) deadline = true
+
+    // "remind me tomorrow morning to call jo" is to call jo, not "morning to call jo".
+    if (clock == null) work.take(partFirst) { _, _, after -> isTomorrow || toNext.containsMatchIn(after) }
 
     // "log on" and "stop by at 5" end in a word that was typed as part of it, not one left behind by a day.
     val keepsLast = endsInFiller.containsMatchIn(head) || (work.isTimeLed && fillerBeforeTime.containsMatchIn(work.text))

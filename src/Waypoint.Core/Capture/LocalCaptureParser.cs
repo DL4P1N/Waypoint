@@ -230,6 +230,8 @@ public static class LocalCaptureParser
 
     /// <summary>The part of the day right after a day that was taken out ("saturday night"), or "this evening" with a time.</summary>
     private static readonly Regex PartAfterDay = Rx($@"{DayGap}[\s{TimeGap}]+(morning|afternoon|evening|night)\b(?!['\u2019])");
+    private static readonly Regex PartFirst = Rx($@"^\s*{DayGap}\s+(?:morning|afternoon|evening|night)\b");
+    private static readonly Regex ToNext = Rx(@"^\s+to\b");
     private static readonly Regex ThisPart = Rx(@"\bthis\s+(morning|afternoon|evening)\b(?!['\u2019])");
 
     /// <summary>
@@ -442,6 +444,7 @@ public static class LocalCaptureParser
 
         // The weekday named, when it's one that "next week" beside it can move, and whether "on" came before it.
         DayOfWeek? named = null;
+        var isTomorrow = false;
         var namedAfterOn = false;
 
         void LeadWord(Match match)
@@ -521,6 +524,7 @@ public static class LocalCaptureParser
             else if (work.TakeDay(TomorrowWord) is { } tomorrow)
             {
                 LeadWord(tomorrow);
+                isTomorrow = true;
                 date = today.AddDays(1);
             }
             else if (work.TakeDay(Iso) is { } iso)
@@ -717,6 +721,12 @@ public static class LocalCaptureParser
         if (date is not null && !remindMe && work.Take(DueWord) is not null)
         {
             deadline = true;
+        }
+
+        // "remind me tomorrow morning to call jo" is to call jo, not "morning to call jo".
+        if (clock is null)
+        {
+            work.Take(PartFirst, (_, _, after) => isTomorrow || ToNext.IsMatch(after));
         }
 
         // "log on" and "stop by at 5" end in a word that was typed as part of it, not one left behind by a day.
