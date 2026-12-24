@@ -32,9 +32,10 @@ public class ClaudeCliProcessTests : IDisposable
 
     /// <summary>
     /// Only so a hung test fails rather than hangs. Nothing here waits on the wall clock otherwise: the time limit
-    /// runs out when the test says, so a slow machine only makes a test later, never wrong.
+    /// runs out when the test says, so a slow machine only makes a test later, never wrong. On GitHub a child has once
+    /// taken over a minute to get going, so this is long, and a child sleeps well past it.
     /// </summary>
-    private static readonly TimeSpan Hung = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan Hung = TimeSpan.FromMinutes(4);
 
     /// <summary>A clock whose timers go off only when the test calls <see cref="RunOut"/>, never on their own.</summary>
     private sealed class HandClock : TimeProvider
@@ -145,7 +146,7 @@ public class ClaudeCliProcessTests : IDisposable
     [Fact]
     public async Task A_child_that_never_reads_its_input_times_out_and_is_killed()
     {
-        var start = Child("Start-Sleep -Seconds 120", out var pidFile);
+        var start = Child("Start-Sleep -Seconds 900", out var pidFile);
         var clock = new HandClock();
         var running = Task.Run(() => ClaudeCliProcess.RunAsync(start, new string('x', 8_000_000), TimeSpan.FromSeconds(4), clock, CancellationToken.None));
 
@@ -162,7 +163,7 @@ public class ClaudeCliProcessTests : IDisposable
     public async Task A_child_that_reads_everything_but_never_exits_times_out_and_is_killed()
     {
         var readFile = Path.Combine(_folder, "read.txt");
-        var start = Child($"[Console]::In.ReadToEnd() | Out-Null; 'read' | Set-Content -LiteralPath '{readFile}'; Start-Sleep -Seconds 120", out var pidFile);
+        var start = Child($"[Console]::In.ReadToEnd() | Out-Null; 'read' | Set-Content -LiteralPath '{readFile}'; Start-Sleep -Seconds 900", out var pidFile);
         var clock = new HandClock();
         var running = Task.Run(() => ClaudeCliProcess.RunAsync(start, "hello", TimeSpan.FromSeconds(4), clock, CancellationToken.None));
 
@@ -179,7 +180,7 @@ public class ClaudeCliProcessTests : IDisposable
     [Fact]
     public async Task Cancelling_while_the_child_is_not_reading_stops_it_and_is_not_a_timeout()
     {
-        var start = Child("Start-Sleep -Seconds 120", out var pidFile);
+        var start = Child("Start-Sleep -Seconds 900", out var pidFile);
         using var cancel = new CancellationTokenSource();
 
         // The time limit never runs out here, so only the cancel can end it.

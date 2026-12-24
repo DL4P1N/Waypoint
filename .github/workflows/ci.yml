@@ -27,7 +27,12 @@ concurrency:
 
 jobs:
   pc:
-    name: PC tests (Windows)
+    # Core and App side by side, so a failure in one still leaves the other's result.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [Core, App]
+    name: PC ${{ matrix.suite }} tests (Windows)
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -42,17 +47,14 @@ jobs:
 
       # The Whisper test, the screenshot test and the pending sync vectors skip themselves unless their
       # WAYPOINT_* variables are set, and none is set here.
-      - name: Run the Core tests
-        run: dotnet test tests/Waypoint.Core.Tests --nologo --blame-hang-timeout 10m --results-directory "$env:RUNNER_TEMP/test-results"
-
-      - name: Run the App tests
-        run: dotnet test tests/Waypoint.App.Tests --nologo --blame-hang-timeout 10m --results-directory "$env:RUNNER_TEMP/test-results"
+      - name: Run the ${{ matrix.suite }} tests
+        run: dotnet test tests/Waypoint.${{ matrix.suite }}.Tests --nologo --blame-hang-timeout 10m --results-directory "$env:RUNNER_TEMP/test-results"
 
       - name: Keep the test results
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: pc-test-results
+          name: pc-${{ matrix.suite }}-test-results
           path: ${{ runner.temp }}/test-results
           if-no-files-found: warn
 

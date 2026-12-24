@@ -123,7 +123,7 @@ The PC, Android, and the iPhone read the same vector files (`sync/`, `shared/`, 
 
 | Job | Runs |
 | --- | --- |
-| PC tests (Windows) | `dotnet test` for Core and App, with animations off |
+| PC Core tests, PC App tests (Windows) | `dotnet test` for each, side by side, with animations off |
 | Phone tests (JVM) | `:shared:jvmTest :app:testDebugUnitTest` |
 | Live sync interop | The [interop test](#live-sync-interop-test) |
 
