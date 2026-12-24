@@ -46,19 +46,7 @@ public sealed partial class DiscordPhoneTests : IDisposable
             }).GetAwaiter().GetResult();
         }
 
-        for (var attempt = 0; ; attempt++)
-        {
-            SqliteConnection.ClearAllPools();
-            try
-            {
-                Directory.Delete(_folder, recursive: true);
-                return;
-            }
-            catch (IOException) when (attempt < 50)
-            {
-                Thread.Sleep(100);
-            }
-        }
+        TempFolders.Delete(_folder);
     }
 
     /// <summary>Gives each posted message the next ID, answers 404 for messages in Missing, and keeps every request.</summary>

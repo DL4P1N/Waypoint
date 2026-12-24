@@ -32,7 +32,7 @@ public sealed class CultureTests : IDisposable
     {
         SqliteConnection.ClearAllPools();
         File.Delete(_path);
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     public static TheoryData<string> Regions => ["de-DE", "fi-FI", "sv-SE", "th-TH", "ar-SA"];

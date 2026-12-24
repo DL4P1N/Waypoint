@@ -100,7 +100,7 @@ internal sealed class TempDatabase : IDisposable
         SqliteConnection.ClearAllPools();
         try
         {
-            Directory.Delete(Folder, recursive: true);
+            TempFolders.Delete(Folder);
         }
         catch (IOException)
         {

@@ -28,7 +28,7 @@ public sealed class StudyAndTimestampsTests : IDisposable
     {
         SqliteConnection.ClearAllPools();
         File.Delete(_path);
-        Directory.Delete(_data, recursive: true);
+        TempFolders.Delete(_data);
     }
 
     private const string WhisperJson = """

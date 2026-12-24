@@ -25,8 +25,7 @@ public sealed class DiscordFileTokenTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     private sealed class Store(string? saved = null, bool works = true) : ITokenStore

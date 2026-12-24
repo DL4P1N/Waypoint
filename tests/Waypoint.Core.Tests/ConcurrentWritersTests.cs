@@ -34,19 +34,7 @@ public sealed class ConcurrentWritersTests : IDisposable
 
     public void Dispose()
     {
-        for (var attempt = 0; ; attempt++)
-        {
-            SqliteConnection.ClearAllPools();
-            try
-            {
-                Directory.Delete(_folder, recursive: true);
-                return;
-            }
-            catch (IOException) when (attempt < 50)
-            {
-                Thread.Sleep(100);
-            }
-        }
+        TempFolders.Delete(_folder);
     }
 
     /// <summary>Runs each writer on its own thread, all let go at once, and returns anything any of them threw.</summary>

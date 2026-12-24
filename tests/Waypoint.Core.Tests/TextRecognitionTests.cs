@@ -9,7 +9,7 @@ public sealed class TextRecognitionTests : IDisposable
 
     public TextRecognitionTests() => Directory.CreateDirectory(_folder);
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => TempFolders.Delete(_folder);
 
     /// <summary>Reads every picture as the same text, or nothing with a reason when it isn't set up.</summary>
     private sealed class FakeRecognizer(string? text, string? unavailable = null) : ITextRecognizer

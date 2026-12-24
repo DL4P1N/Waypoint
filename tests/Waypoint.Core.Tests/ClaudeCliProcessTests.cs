@@ -9,7 +9,7 @@ public class ClaudeCliProcessTests : IDisposable
 
     public ClaudeCliProcessTests() => Directory.CreateDirectory(_folder);
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => TempFolders.Delete(_folder);
 
     private ProcessStartInfo Child(string body, out string pidFile)
     {

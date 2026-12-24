@@ -38,7 +38,7 @@ public sealed class NoteFilesIdleTests : IDisposable
 
         if (Directory.Exists(_root))
         {
-            Directory.Delete(_root, recursive: true);
+            TempFolders.Delete(_root);
         }
     }
 

@@ -37,7 +37,7 @@ public sealed class NotesWithoutAiTests : IDisposable
     {
         SqliteConnection.ClearAllPools();
         File.Delete(_path);
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     private sealed class FakeWriter : INoteWriter

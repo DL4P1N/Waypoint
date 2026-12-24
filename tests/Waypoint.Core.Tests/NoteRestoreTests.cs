@@ -23,8 +23,7 @@ public sealed class NoteRestoreTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     private string File_(string relative) => Path.Combine(_root, relative);

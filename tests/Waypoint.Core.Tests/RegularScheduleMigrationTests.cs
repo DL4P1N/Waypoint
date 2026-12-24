@@ -30,8 +30,7 @@ public sealed class RegularScheduleMigrationTests : IDisposable
     public void Dispose()
     {
         WaypointDatabase.ScheduleMigrationStep = null;
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     private string Dump(string sql)

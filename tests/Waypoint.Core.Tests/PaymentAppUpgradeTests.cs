@@ -26,8 +26,7 @@ public sealed class PaymentAppUpgradeTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     private void Run(string sql, params (string Name, object Value)[] values)

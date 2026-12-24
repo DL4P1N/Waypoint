@@ -35,7 +35,7 @@ public sealed class NotesFromFilesTests : IDisposable
     {
         SqliteConnection.ClearAllPools();
         File.Delete(_path);
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     private NoteMaker Maker(ClassSchedule? schedule = null) => new(_database, new NoteWriter(_runner), schedule);

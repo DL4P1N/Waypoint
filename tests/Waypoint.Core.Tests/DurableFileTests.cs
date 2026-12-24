@@ -15,7 +15,7 @@ public sealed class DurableFileTests : IDisposable
             File.SetAttributes(file, FileAttributes.Normal);
         }
 
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     [Fact]

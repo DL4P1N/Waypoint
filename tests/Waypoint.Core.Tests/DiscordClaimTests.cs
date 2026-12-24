@@ -27,8 +27,7 @@ public sealed class DiscordClaimTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     /// <summary>The alerts channel: its messages, which are pinned, and every call made to it.</summary>

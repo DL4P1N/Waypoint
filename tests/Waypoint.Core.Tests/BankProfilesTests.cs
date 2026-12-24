@@ -183,7 +183,7 @@ public sealed class BankProfilesTests : IDisposable
         }
         finally
         {
-            Directory.Delete(folder, true);
+            TempFolders.Delete(folder);
         }
     }
 
@@ -203,7 +203,7 @@ public sealed class BankProfilesTests : IDisposable
         }
         finally
         {
-            Directory.Delete(folder, true);
+            TempFolders.Delete(folder);
         }
     }
 

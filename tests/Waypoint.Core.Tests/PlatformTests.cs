@@ -9,7 +9,7 @@ public sealed class PlatformTests : IDisposable
 
     public PlatformTests() => Directory.CreateDirectory(_folder);
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => TempFolders.Delete(_folder);
 
     [Fact]
     public void A_token_file_keeps_what_was_saved()

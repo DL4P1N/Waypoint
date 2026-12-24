@@ -30,8 +30,7 @@ public sealed class AiSetupTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     /// <summary>Keeps a token in memory, and marks its file so removing the key is seen.</summary>

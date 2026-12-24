@@ -41,8 +41,7 @@ public sealed class TranscriptionTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     private NoteMaker Maker() => new(_database, _writer, null);
@@ -965,8 +964,7 @@ public sealed class WhisperIntegrationTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            Directory.Delete(data, recursive: true);
+            TempFolders.Delete(data);
         }
     }
 

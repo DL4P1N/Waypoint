@@ -30,8 +30,7 @@ public sealed class RecorderTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     private static ClassSchedule Schedule() => new(

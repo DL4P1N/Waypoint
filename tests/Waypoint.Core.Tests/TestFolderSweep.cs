@@ -53,7 +53,7 @@ public sealed class TestFolderSweepTests : IDisposable
 
     public TestFolderSweepTests() => Directory.CreateDirectory(_temp);
 
-    public void Dispose() => Directory.Delete(_temp, recursive: true);
+    public void Dispose() => TempFolders.Delete(_temp);
 
     [Fact]
     public void Only_old_waypoint_entries_directly_in_the_folder_are_removed()

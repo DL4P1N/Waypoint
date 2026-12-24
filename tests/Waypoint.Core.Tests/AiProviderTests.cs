@@ -31,8 +31,7 @@ public sealed class AiProviderTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     /// <summary>One request as it was sent.</summary>

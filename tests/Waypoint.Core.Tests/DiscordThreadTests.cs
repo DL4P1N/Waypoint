@@ -35,19 +35,7 @@ public sealed partial class DiscordThreadTests : IDisposable
 
     public void Dispose()
     {
-        for (var attempt = 0; ; attempt++)
-        {
-            SqliteConnection.ClearAllPools();
-            try
-            {
-                Directory.Delete(_folder, recursive: true);
-                return;
-            }
-            catch (IOException) when (attempt < 50)
-            {
-                Thread.Sleep(100);
-            }
-        }
+        TempFolders.Delete(_folder);
     }
 
     private sealed class Message

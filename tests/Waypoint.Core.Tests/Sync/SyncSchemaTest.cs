@@ -26,7 +26,7 @@ public sealed class SyncSchemaTest : IDisposable
         SqliteConnection.ClearAllPools();
         try
         {
-            Directory.Delete(_folder, recursive: true);
+            TempFolders.Delete(_folder);
         }
         catch (IOException)
         {

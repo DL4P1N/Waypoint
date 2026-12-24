@@ -25,7 +25,7 @@ public sealed class NoteFilesTests : IDisposable
         File.Delete(_path);
         if (Directory.Exists(_root))
         {
-            Directory.Delete(_root, recursive: true);
+            TempFolders.Delete(_root);
         }
     }
 
@@ -183,7 +183,7 @@ public sealed class NoteFilesTests : IDisposable
         }
         finally
         {
-            Directory.Delete(hidden, recursive: true);
+            TempFolders.Delete(hidden);
         }
 
         Assert.Equal(ids, _database.GetNotes().Select(note => note.Id).Order());
@@ -540,7 +540,7 @@ public sealed class NoteFilesTests : IDisposable
         _database.CreateNote("Two", "2", Now);
         _files.Sync(Now);
 
-        Directory.Delete(_root, recursive: true);
+        TempFolders.Delete(_root);
         _files.Sync(Now);
 
         Assert.Equal(2, _database.GetNotes().Count);
@@ -563,7 +563,7 @@ public sealed class NoteFilesTests : IDisposable
         }
         finally
         {
-            Directory.Delete(_root + "-moved", recursive: true);
+            TempFolders.Delete(_root + "-moved");
         }
     }
 
@@ -604,7 +604,7 @@ public sealed class NoteFilesTests : IDisposable
         _database.CreateNote("Three", "3", Now);
         _files.Sync(Now);
 
-        Directory.Delete(_root, recursive: true);
+        TempFolders.Delete(_root);
         SyncPastGrace(_files);
 
         Assert.Equal(3, _database.GetNotes().Count);
@@ -695,7 +695,7 @@ public sealed class NoteFilesTests : IDisposable
         {
             if (Directory.Exists(other))
             {
-                Directory.Delete(other, recursive: true);
+                TempFolders.Delete(other);
             }
         }
     }

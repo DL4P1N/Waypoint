@@ -25,8 +25,7 @@ public sealed class PutBackTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     private static void AddTask(WaypointDatabase database, string title) =>

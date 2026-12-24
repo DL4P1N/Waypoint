@@ -26,8 +26,7 @@ public sealed class AiCoreTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     /// <summary>Answers each call with the next reply, as JSON text, and keeps every request it gets.</summary>

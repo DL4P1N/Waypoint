@@ -15,8 +15,7 @@ public sealed class BudgetPeriodTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_directory, true);
+        TempFolders.Delete(_directory);
     }
 
     [Fact]

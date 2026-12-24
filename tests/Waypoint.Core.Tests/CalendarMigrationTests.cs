@@ -26,8 +26,7 @@ public sealed class CalendarMigrationTests : IDisposable
     public void Dispose()
     {
         WaypointDatabase.CalendarMigrationStep = null;
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        TempFolders.Delete(_folder);
     }
 
     /// <summary>

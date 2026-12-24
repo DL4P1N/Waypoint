@@ -7,7 +7,7 @@ public sealed class WaypointSettingsTests : IDisposable
 
     public WaypointSettingsTests() => Directory.CreateDirectory(_folder);
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => TempFolders.Delete(_folder);
 
     private string Write(string json)
     {

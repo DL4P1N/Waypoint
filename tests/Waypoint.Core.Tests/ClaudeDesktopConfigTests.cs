@@ -15,7 +15,7 @@ public sealed class ClaudeDesktopConfigTests : IDisposable
 
     private string ConfigPath => Path.Combine(_folder, ClaudeDesktopConfig.FileName);
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => TempFolders.Delete(_folder);
 
     private static string Text(byte[] bytes) => Encoding.UTF8.GetString(bytes);
 
