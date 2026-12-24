@@ -73,7 +73,7 @@ public sealed class WithoutAiViewTests
         ui.Database.AddByHand(new HandAddedItem(ItemKind.Task, "Paper", DateOnly.FromDateTime(DateTime.Now)), DateTime.Now);
         var sent = new List<string>();
         var view = new TodayView { BreaksDownWithAi = () => ai };
-        view.Connect(ui.Database, () => { }, sent.Add, _ => { }, () => { });
+        view.Connect(ui.Database, () => { }, item => sent.Add(item.Title), _ => { }, () => { });
         ui.Host(view);
         view.Refresh(null);
         ui.Pump();
@@ -146,13 +146,13 @@ public sealed class WithoutAiViewTests
     });
 
     [Fact]
-    public void Break_down_with_ai_is_still_typed_for_the_sorter() => Ui.Run(ui =>
+    public void Break_down_with_ai_asks_for_that_item() => Ui.Run(ui =>
     {
         var (view, sent) = ToDo(ui, ai: true);
 
         Assert.Equal(0, WithStepsBox(() => ui.Choose(ui.RightClick(Row(view, "Paper"))!, "Break down"), _ => { }));
 
-        Assert.Equal(["break down Paper"], sent);
+        Assert.Equal(["Paper"], sent);
     });
 
     [Fact]

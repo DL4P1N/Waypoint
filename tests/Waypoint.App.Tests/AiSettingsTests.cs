@@ -28,15 +28,17 @@ public sealed class AiSettingsTests
     }
 
     /// <summary>A made-up provider that answers every call with the same status and body.</summary>
-    private sealed class FakeProvider(HttpStatusCode status, string body) : HttpMessageHandler
+    /// <param name="sorted">The answer to Test it's made-up message, when it isn't the same as the rest.</param>
+    private sealed class FakeProvider(HttpStatusCode status, string body, string? sorted = null) : HttpMessageHandler
     {
         public int Calls;
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Calls);
-            var text = request.Method == HttpMethod.Get && status == HttpStatusCode.OK ? """{"data":[{"id":"claude-haiku-5-5"},{"id":"claude-sonnet-5-5"}]}""" : body;
-            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(text, Encoding.UTF8, "application/json") });
+            var sent = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            var text = request.Method == HttpMethod.Get && status == HttpStatusCode.OK ? """{"data":[{"id":"claude-haiku-5-5"},{"id":"claude-sonnet-5-5"}]}""" : sent.Contains("oat milk", StringComparison.Ordinal) ? sorted ?? body : body;
+            return new HttpResponseMessage(status) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
         }
     }
 
@@ -252,13 +254,14 @@ public sealed class AiSettingsTests
     [Fact]
     public void Test_it_says_its_working_and_lists_the_models() => Ui.Run(ui =>
     {
-        var answer = JsonSerializer.Serialize(new
+        static string Answer(string text) => JsonSerializer.Serialize(new
         {
             stop_reason = "end_turn",
-            content = new[] { new { type = "text", text = """{"ok":true}""" } },
+            content = new[] { new { type = "text", text } },
             usage = new { input_tokens = 20, output_tokens = 5 },
         });
-        var view = Open(ui, new Parts(ui, new FakeProvider(HttpStatusCode.OK, answer)).Setup());
+        var provider = new FakeProvider(HttpStatusCode.OK, Answer("""{"ok":true}"""), Answer("""{"items":[{"kind":"shopping","title":"Oat milk"}]}"""));
+        var view = Open(ui, new Parts(ui, provider).Setup());
         UiTest.Named<RadioButton>(view, "AiUseAnthropic").IsChecked = true;
         UiTest.Named<PasswordBox>(view, "AiKey").Password = MadeUpKey;
 

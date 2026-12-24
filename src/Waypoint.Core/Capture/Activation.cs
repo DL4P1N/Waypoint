@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Waypoint.Core.Capture;
 
 public enum SessionStatus
@@ -51,7 +53,7 @@ public sealed record Handoff(long Id, string Project, string? Stopped, string? N
 public sealed record SessionPrompt(string Headline, string Text);
 
 /// <summary>The rules that need no sorter, so getting started never depends on a reply from it.</summary>
-public static class Activation
+public static partial class Activation
 {
     public const string TrialOffer = "Try it for two minutes";
     public const string KeepGoing = "Keep going, or stop here";
@@ -90,11 +92,21 @@ public static class Activation
         "Say out loud what the very first bit is",
     ];
 
-    private static readonly string[] StartWords =
-    [
-        "can't start", "cant start", "can not start", "cannot start", "can't get started", "cant get started",
-        "help me begin", "help me start", "help me get started", "start with me",
-    ];
+    private static readonly string[] StartWords = ["help me begin", "help me start", "help me get started", "start with me"];
+
+    /// <summary>"I can't start", or "can't start" opening a sentence. "My car can't start" is about the car.</summary>
+    [GeneratedRegex(@"(?:\bi(?:'m)?(?:\s+(?:just|still|really|honestly|literally|also|simply|even|so))*|(?:^|[,;.!?\n]|\b(?:and|but|so|ugh))(?:\s*(?:just|still|really|honestly|literally))*)\s*\b(?:can't start|cant start|can not start|cannot start|can't get started|cant get started|can not get started|cannot get started)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex CannotStart();
+
+    /// <summary>Where the part of a note that asks to start ends and something else begins.</summary>
+    [GeneratedRegex(@"[,;\n]|[.!?](?=\s)|\s(?:and|but|then|also)\s", RegexOptions.IgnoreCase)]
+    private static partial Regex ClauseEnd();
+
+    [GeneratedRegex(@"^(?:and |but |then |also |so |oh |can you |could you |please )*(?:remind|add|buy|call|email|text|message|get|grab|pick up|pay|cancel|move|set|put|note|write down|don't let|dont let|i need|i have to|i've got to|i got|i spent|i bought|spent|bought|done|finished|mark)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AsksForMore();
+
+    [GeneratedRegex(@"^(?:and |but |so |then )*(?:i'm|im|i am|i feel|i keep|i don't|i dont|i just|it's|its|it is|it feels|because|cause|since|please|thanks|thank you|ugh|idk|due|which)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex OnlySaysWhy();
 
     /// <summary>Only whole replies count, so "done with the paper" still goes to the sorter.</summary>
     private static readonly Dictionary<string, SessionWord> Words = new()
@@ -137,8 +149,51 @@ public static class Activation
 
     private static string Clean(string text) => text.Trim().TrimEnd('.', '!', '?').Trim().Replace('’', '\'').ToLowerInvariant();
 
-    public static bool AsksToStart(string text) =>
-        StartWords.Any(word => text.Replace('’', '\'').Contains(word, StringComparison.OrdinalIgnoreCase));
+    public static bool AsksToStart(string text) => StartAt(text) is not null;
+
+    private static int? StartAt(string text)
+    {
+        var plain = text.Replace('’', '\'');
+        var asked = StartWords.Select(word => plain.IndexOf(word, StringComparison.OrdinalIgnoreCase)).Append(CannotStart().Match(plain) is { Success: true } match ? match.Index + match.Length - 1 : -1);
+        return asked.Where(at => at >= 0).Select(at => (int?)at).Min();
+    }
+
+    /// <summary>
+    /// What a note that asks to start says besides that, such as "remind me at 6 to email Dr. Quill", or null when there's
+    /// nothing more to it than why. <paramref name="saysMore"/> judges a part that doesn't open with a word like "remind".
+    /// </summary>
+    public static string? BesideStart(string text, Func<string, bool> saysMore)
+    {
+        if (StartAt(text) is not { } at)
+        {
+            return null;
+        }
+
+        var ends = ClauseEnd().Matches(text);
+        var before = ends.Where(end => end.Index + end.Length <= at).Select(end => text[..end.Index]).LastOrDefault();
+        var after = ends.Where(end => end.Index > at).Select(end => text[(end.Index + end.Length)..]).FirstOrDefault();
+        var kept = new[] { before, after }.Select(part => More(part, saysMore)).OfType<string>().ToList();
+        return kept.Count > 0 ? string.Join(", ", kept) : null;
+    }
+
+    /// <summary>From where <paramref name="part"/> asks for something on, past any "I'm so tired" before it.</summary>
+    private static string? More(string? part, Func<string, bool> saysMore)
+    {
+        var text = (part ?? "").Trim(' ', ',', ';', '\n', '\r');
+        if (!text.Contains(' '))
+        {
+            return null;
+        }
+
+        if (!OnlySaysWhy().IsMatch(Clean(text)) && saysMore(text))
+        {
+            return text;
+        }
+
+        return ClauseEnd().Matches(text).Select(end => end.Index + end.Length).Prepend(0)
+            .Select(start => text[start..].Trim())
+            .FirstOrDefault(rest => AsksForMore().IsMatch(Clean(rest)));
+    }
 
     /// <summary>The quick picks for bringing a session back later. Ones that have already gone by today are left out.</summary>
     private const int NightEndsHour = 5;

@@ -255,6 +255,7 @@ public partial class App : System.Windows.Application
         _captures.Failed += LogSortFailure;
         _captures.Sorted += _ => _loggedSortFailure = null;
         _itemsWindow.RetrySorting = () => _ = _captures.ProcessPendingAsync();
+        _itemsWindow.BreakDown = OnBreakDown;
 
         // A trial run starts none of this, since its data folder is often a copy of the installed one's.
         // A feed can also be set up later on the Settings page, so the hourly sync runs either way and does nothing
@@ -348,7 +349,12 @@ public partial class App : System.Windows.Application
         StartPhoneSync(dataDirectory);
 
         _statusTimer = new DispatcherTimer { Interval = StatusRefreshInterval };
-        _statusTimer.Tick += (_, _) => RefreshStatus();
+        _statusTimer.Tick += (_, _) =>
+        {
+            // Here rather than with the alerts, so what was typed is tried again even while another PC sends those.
+            Guarded(_worker.RetryCaptures);
+            RefreshStatus();
+        };
         _statusTimer.Start();
 
         if (Trial.StartsAlerts)
@@ -617,7 +623,8 @@ public partial class App : System.Windows.Application
             _worker.Discord?.LastError ?? _worker.Outlook?.LastError,
             _schedule?.GetNextClass(DateTime.Now),
             _bedtimeSchedule is { } bedtime ? BedtimeRoutine.GetStatus(_database, bedtime, DateTime.Now) : null,
-            notice);
+            notice,
+            _captures.LastProblem);
     }
 
     /// <summary>
@@ -627,6 +634,10 @@ public partial class App : System.Windows.Application
     private Waypoint.Core.Ai.AiSetup AiSetupFor(string dataDirectory)
     {
         var keys = new Waypoint.Core.Ai.AiKeys(path => new ProtectedTokenStore(path), dataDirectory);
-        return new Waypoint.Core.Ai.AiSetup(_database, keys, new Waypoint.Core.Ai.AiRunners(dataDirectory, keys, preferences: _database));
+        var setup = new Waypoint.Core.Ai.AiSetup(_database, keys, new Waypoint.Core.Ai.AiRunners(dataDirectory, keys, preferences: _database));
+
+        // What waited for a key or a provider is sorted as soon as there's one, not at the next try.
+        setup.Changed += () => _ = _captures.ProcessPendingAsync();
+        return setup;
     }
 }

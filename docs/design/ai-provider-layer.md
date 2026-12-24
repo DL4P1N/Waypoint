@@ -14,6 +14,8 @@ This is where the other AI tasks in `docs/design/ai-plan.md` plug in. Everything
 - `AiFeature`, one per tick: `Ask`, `Money`, `Sessions`, `Notes`, `Study`, `Nudges`, `MorningPlan`, `WeeklyReview`.
 - `AiSize`: `Quick` or `Writing`.
 - A runner throws `AiInvalidReplyException` for a reply it couldn't use: not JSON, or no answer. The guard asks once more. Anything else it throws (a timeout, no sign-in, a refusal) is not asked again.
+- A runner that was paid for a reply it couldn't use puts the tokens on the exception (`IUsedTokens`), so the month's count has them.
+- `AiTrouble.Of(exception)` says whose trouble a failure is: the request's own, too much for the model, slow, offline, or the provider's.
 - `AiOffException` comes from `AiGate.Runner` when the gate is closed. `PlainProblem` shows its message: "AI is off for this. It can be turned on in Settings > AI."
 
 ## The gate
@@ -21,7 +23,7 @@ This is where the other AI tasks in `docs/design/ai-plan.md` plug in. Everything
 `AiGate(IPreferences, IAiRunnerFactory, clock)`. The worker makes one, as `WaypointWorker.Ai`, and every touchpoint uses that.
 
 - `For(feature)` returns a runner, or null. Null means use the fallback. It reads the settings fresh on every call, so a change on the Settings page applies straight away. Calls through the runner it returns are added to the monthly token count.
-- `Runner` is a runner to hand to code that takes one up front: `NoteWriter`, `StudyMaker` and `LocalNotesData`. Each call asks `For(request.Feature)`. When the gate is closed it throws `AiOffException`, which today's failure handling shows.
+- `Runner` is a runner to hand to code that takes one up front: `NoteWriter`, `StudyMaker` and `LocalNotesData`. Each call asks `Require(request.Feature)`. When the gate is closed it throws `AiOffException`, which today's failure handling shows. When AI is on with no key, address or model, it throws `AiProviderException` with `NotSetUp`, whose message says what to add in Settings > AI.
 - `SharesBudgetNumbers` is true only when AI is on and "Share budget numbers" is ticked.
 
 Where it's wired:
@@ -35,7 +37,9 @@ Where it's wired:
 - Break down, Make it smaller and Start with me ask for `Sessions`. See `AiSorter.FeatureFor`.
 - Everything else asks for `Ask`, money included, because one call reads it all.
 - Nudges ask for `Nudges`.
-- A closed gate means the sorter declines and returns null. The capture stays pending and is not counted as a failure. The nudges wait for the next sync.
+- A closed gate means the sorter declines and returns null. The capture is read the plain way. When AI is on but isn't set up, the capture waits, and Ask says what's missing. The nudges wait for the next sync, with 7 PM the evening before standing in for each deadline.
+
+A capture that failed is tried again by `CaptureService.RetryIfDueAsync`, which the app's one-minute timer calls through `WaypointWorker.RetryCaptures`. The waits are 1, 2, 5, 10, 20, 40 and 60 minutes, at most 5 while offline, and are kept with the failure counts in the `capture.retry` preference. Only the request's own trouble counts toward parking (3 times, or 12 for running out of time). An answer too long for the model parks it at the next round.
 
 ## The retry-once guard
 

@@ -12,7 +12,7 @@ namespace Waypoint.Core.Ai;
 /// </summary>
 /// <remarks>
 /// Endpoints differ in how they hold an answer to a schema, so it tries a ladder of three rungs and remembers the
-/// first that works for each address and model: (1) a strict json_schema, (2) json_object with the schema in the
+/// first that gave an answer in the right shape for each address and model: (1) a strict json_schema, (2) json_object with the schema in the
 /// system prompt, (3) plain text asking for only the JSON, taking the first <c>{...}</c> from the reply. A key is
 /// only sent over https, or over http to this PC.
 /// </remarks>
@@ -40,6 +40,9 @@ public sealed class OpenAiCompatibleRunner(
     /// <summary>The rung that worked on the last call, for Test it to report and remember.</summary>
     public int? LastRung { get; private set; }
 
+    /// <summary>Where this one starts, once a reply showed the rung before it isn't held to.</summary>
+    private int? _from;
+
     private bool Local => AiTimeouts.IsLocal(BaseUrl);
 
     public string ModelFor(AiSize size) =>
@@ -48,16 +51,42 @@ public sealed class OpenAiCompatibleRunner(
     public async Task<AiReply> RunAsync(AiRequest request, CancellationToken cancellationToken)
     {
         var model = ModelFor(request.Size);
-        var rung = preferences is null ? 1 : AiSettingsStore.GetRung(preferences, BaseUrl, model) ?? 1;
+        var rung = _from ?? (preferences is null ? 1 : AiSettingsStore.GetRung(preferences, BaseUrl, model) ?? 1);
+        AiUsage? spent = null;
         var schema = SchemaLowering.Needed(BaseUrl) ? SchemaLowering.Lower(request.Schema) : request.Schema;
         while (true)
         {
             var (status, text) = await SendAsync("chat/completions", HttpMethod.Post, Body(request, model, rung, schema), AiTimeouts.For(request.Size, Local), cancellationToken);
             if (status == HttpStatusCode.OK)
             {
-                var reply = ReadReply(text, model);
-                Remember(model, rung);
-                return reply;
+                AiReply reply;
+                try
+                {
+                    reply = ReadReply(text, model);
+                }
+                catch (AiInvalidReplyException invalid) when (rung == 1)
+                {
+                    spent = AiUsage.Sum(spent, invalid.Usage);
+                    _from = ++rung;
+                    continue;
+                }
+
+                // An endpoint can take a strict schema and ignore it: OpenRouter passes one on to models that don't
+                // support it (openrouter.ai/docs/guides/routing/provider-selection). The model never saw the schema
+                // then, so it's asked again with it in the prompt.
+                if (rung == 1 && AiSchema.Validate(reply.Json, request.Schema, requireAll: true) is not null)
+                {
+                    spent = AiUsage.Sum(spent, reply.Usage);
+                    _from = ++rung;
+                    continue;
+                }
+
+                if (AiJson.Check(reply.Json, request.Schema) is null)
+                {
+                    Remember(model, rung);
+                }
+
+                return reply with { Usage = AiUsage.Sum(spent, reply.Usage) };
             }
 
             if (rung < 3 && IsFormatRefused(status, text))
@@ -118,9 +147,12 @@ public sealed class OpenAiCompatibleRunner(
     {
         using var document = JsonDocument.Parse(body);
         var root = document.RootElement;
+        AiUsage? usage = root.TryGetProperty("usage", out var counts) && counts.ValueKind == JsonValueKind.Object
+            ? new AiUsage(AiHttp.Count(counts, "prompt_tokens"), AiHttp.Count(counts, "completion_tokens"))
+            : null;
         if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
         {
-            throw new AiInvalidReplyException("there was no answer");
+            throw new AiInvalidReplyException("there was no answer") { Usage = usage };
         }
 
         var choice = choices[0];
@@ -129,25 +161,18 @@ public sealed class OpenAiCompatibleRunner(
         if (finish == "content_filter"
             || (message.ValueKind == JsonValueKind.Object && message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind == JsonValueKind.String && refusal.GetString() is { Length: > 0 }))
         {
-            throw new AiProviderException(AiProblem.Refused, "The AI declined to answer that one.", $"finish_reason {finish}");
+            throw new AiProviderException(AiProblem.Refused, "The AI declined to answer that one.", $"finish_reason {finish}") { Usage = usage };
         }
 
         if (finish == "length")
         {
-            throw new AiProviderException(AiProblem.CutOff, "The answer was too long and got cut off. A model with a larger context may help.", "finish_reason length");
+            throw new AiProviderException(AiProblem.CutOff, "The answer was too long and got cut off. A model with a larger context may help.", "finish_reason length") { Usage = usage };
         }
 
         var text = message.ValueKind == JsonValueKind.Object && message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String
             ? content.GetString()
             : null;
-        var answer = AiHttp.ReadAnswer(text, findObject: true);
-
-        AiUsage? usage = null;
-        if (root.TryGetProperty("usage", out var counts) && counts.ValueKind == JsonValueKind.Object)
-        {
-            usage = new AiUsage(AiHttp.Count(counts, "prompt_tokens"), AiHttp.Count(counts, "completion_tokens"));
-        }
-
+        var answer = AiHttp.ReadAnswer(text, findObject: true, usage);
         var answeredBy = root.TryGetProperty("model", out var named) && named.ValueKind == JsonValueKind.String && named.GetString() is { Length: > 0 } name ? name : model;
         return new AiReply(answer, answeredBy, usage);
     }

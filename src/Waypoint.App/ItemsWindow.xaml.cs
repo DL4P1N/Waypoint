@@ -146,7 +146,7 @@ public partial class ItemsWindow : Window
         notes ??= new LocalNotesData(database);
         budget ??= new LocalBudgetData(database);
         history ??= new LocalHistoryData(database);
-        TodayPage.Connect(toDo, () => ShowPage(Page.Budget), submitted, ShowReply, OnDataChanged);
+        TodayPage.Connect(toDo, () => ShowPage(Page.Budget), item => BreakDown?.Invoke(item), ShowReply, OnDataChanged);
         TodayPage.Sessions = _sessions;
         TodayPage.WeekShownChanged += FitAsk;
         TodayPage.SettingsRequested += section =>
@@ -1038,7 +1038,8 @@ public partial class ItemsWindow : Window
             : null;
 
     /// <param name="notice">Shown first on the status line, such as which PC is using Discord.</param>
-    public void Refresh(int pending, string? sortError, string? calendarError, string? nudgeError, string? discordError, ClassOccurrence? nextClass, BedtimeStatus? tonight = null, string? notice = null)
+    /// <param name="sortProblem">Why sorting failed, as a plain sentence for the person. Null says only that it failed.</param>
+    public void Refresh(int pending, string? sortError, string? calendarError, string? nudgeError, string? discordError, ClassOccurrence? nextClass, BedtimeStatus? tonight = null, string? notice = null, string? sortProblem = null)
     {
         TodayLabel.Text = DateTime.Now.ToString("dddd, MMMM d", CultureInfo.InvariantCulture);
         ShowNextClass(nextClass);
@@ -1047,7 +1048,7 @@ public partial class ItemsWindow : Window
         ShowSession();
         ShowPayProposal();
 
-        ShowSortNotice(pending, sortError is not null);
+        ShowSortNotice(pending, sortError is not null, sortProblem);
 
         var messages = new[]
         {
@@ -1065,11 +1066,14 @@ public partial class ItemsWindow : Window
     /// <summary>Runs when Try again is chosen under a failed sort.</summary>
     public Action? RetrySorting { get; set; }
 
+    /// <summary>Break down on a row in To do, with AI on for it.</summary>
+    public Action<StoredItem>? BreakDown { get; set; }
+
     /// <summary>
     /// Said once, in Ask, above the box: how many messages are waiting, or that sorting failed and they're saved.
     /// Never the error itself, which goes to errors.log. Closing it keeps it away until something about it changes.
     /// </summary>
-    private void ShowSortNotice(int pending, bool failed)
+    private void ShowSortNotice(int pending, bool failed, string? problem)
     {
         // Once sorting failed or nothing is waiting, no reply is on its way, so "Sorting..." goes.
         if (failed || pending == 0)
@@ -1079,8 +1083,8 @@ public partial class ItemsWindow : Window
 
         // While "Sorting..." shows under a message, it says the same as the waiting count would.
         var working = _chat.Any(row => row.Kind == ChatKind.Working);
-        var text = failed || !working ? SortStatus.Notice(pending, failed) : null;
-        var key = $"{failed}|{pending}";
+        var text = failed || !working ? SortStatus.Notice(pending, failed, problem) : null;
+        var key = $"{failed}|{pending}|{problem}";
         if (key != _dismissedNotice)
         {
             _dismissedNotice = null;

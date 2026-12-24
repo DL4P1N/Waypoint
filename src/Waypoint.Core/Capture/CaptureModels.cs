@@ -157,7 +157,7 @@ public sealed record CaptureResult(
 /// <summary>What actually happened to a capture, for the reply.</summary>
 public sealed record CaptureOutcome(IReadOnlyList<SortedItem> Items, IReadOnlyList<AppliedChange> Changes, string? Answer, long? MonthlyBudgetCents = null, CaptureOrigin Origin = CaptureOrigin.App, IReadOnlyList<string>? BudgetReplies = null, IReadOnlyList<string>? OpReplies = null, ActivationSession? Activation = null, long? CaptureId = null);
 
-/// <summary>What the sorter can see when reading a capture.</summary>
+/// <summary>What the sorter can see when reading a capture. About is the one item a row's Break down is for.</summary>
 public sealed record AssistantContext(
     DateTime Now,
     IReadOnlyList<StoredItem> OpenItems,
@@ -176,7 +176,8 @@ public sealed record AssistantContext(
     IReadOnlyList<PaymentAppRepayment>? WaitingRepayments = null,
     IReadOnlyList<NoteDetail>? EditedNotes = null,
     IReadOnlyList<string>? Balances = null,
-    IReadOnlyList<WaitingItem>? Waiting = null);
+    IReadOnlyList<WaitingItem>? Waiting = null,
+    string? About = null);
 
 /// <summary>One note and its reply. Refs are the items it acted on or suggested, so "that" can find them.</summary>
 public sealed record Exchange(DateTime At, string Note, string Reply, IReadOnlyList<string> Refs);

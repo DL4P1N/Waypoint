@@ -68,7 +68,7 @@ public partial class TodayView : UserControl
     private IReadOnlyDictionary<long, Waypoint.Core.Calendar.CalendarStandIn> _standIns = new Dictionary<long, Waypoint.Core.Calendar.CalendarStandIn>();
     private IToDoData _database = null!;
     private Action _openMoney = null!;
-    private Action<string> _submit = null!;
+    private Action<StoredItem> _breakDown = null!;
     private Action<string> _reply = null!;
     private Action _changed = null!;
     private BedtimeStatus? _tonight;
@@ -178,18 +178,19 @@ public partial class TodayView : UserControl
         set => _feedback = value;
     }
 
-    public void Connect(WaypointDatabase database, Action openMoney, Action<string> submit, Action<string> reply, Action changed)
+    /// <param name="breakDown">Asks AI for the steps of one item.</param>
+    public void Connect(WaypointDatabase database, Action openMoney, Action<StoredItem> breakDown, Action<string> reply, Action changed)
     {
         _localDatabase = database;
-        Connect(new LocalToDoData(database), openMoney, submit, reply, changed);
+        Connect(new LocalToDoData(database), openMoney, breakDown, reply, changed);
     }
 
     /// <summary>The page reads and changes everything through <paramref name="database"/>, which is this PC's database.</summary>
-    public void Connect(IToDoData database, Action openMoney, Action<string> submit, Action<string> reply, Action changed)
+    public void Connect(IToDoData database, Action openMoney, Action<StoredItem> breakDown, Action<string> reply, Action changed)
     {
         _database = database;
         _openMoney = openMoney;
-        _submit = submit;
+        _breakDown = breakDown;
         _reply = reply;
         _changed = changed;
 

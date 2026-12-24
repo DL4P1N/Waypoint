@@ -264,6 +264,18 @@ public sealed partial class WaypointWorker
         Guarded(CheckBackup);
     }
 
+    /// <summary>
+    /// Tries captures that couldn't be sorted again, when they're due. The host calls it about once a minute, and it does
+    /// nothing in between. The answers go out as usual, so one from Discord is still answered there.
+    /// </summary>
+    public void RetryCaptures()
+    {
+        if (Captures.RetryDue)
+        {
+            _ = Tracked(() => Captures.RetryIfDueAsync(_workStop.Token));
+        }
+    }
+
     private readonly Lock _alertRoundGate = new();
     private Task _alertRound = Task.CompletedTask;
 

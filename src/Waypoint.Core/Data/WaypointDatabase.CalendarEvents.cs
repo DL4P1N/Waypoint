@@ -113,6 +113,43 @@ public sealed partial class WaypointDatabase
         return events;
     }
 
+    /// <summary>
+    /// SQL that is true for a reminder <paramref name="r"/> standing in on event <paramref name="e"/> until the AI has
+    /// planned it: no words of its own, at 7 PM the evening before. Once the event moves to another day it no longer is.
+    /// </summary>
+    private static string StandsIn(string r, string e) => $"""
+        ({r}.message IS NULL AND {r}.follow_up = 0 AND time({r}.remind_at) = '19:00:00'
+         AND date({r}.remind_at) = date(COALESCE({e}.due_override, {e}.due_date), '-1 day'))
+        """;
+
+    /// <summary>
+    /// Stores reminders for deadlines that aren't planned yet, so one the AI can't be reached for still gets something.
+    /// They stay unplanned, and planning them replaces these. One that has a reminder already is left as it is.
+    /// </summary>
+    public void SaveStandInNudges(IReadOnlyList<EventNudges> plans)
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        foreach (var plan in plans)
+        {
+            foreach (var reminder in plan.Reminders)
+            {
+                using var insert = connection.CreateCommand();
+                insert.CommandText = """
+                    INSERT INTO calendar_reminders (event_id, remind_at, message)
+                    SELECT id, $remindAt, $message FROM calendar_events
+                    WHERE id = $eventId AND nudges IS NULL AND NOT EXISTS (SELECT 1 FROM calendar_reminders r WHERE r.event_id = $eventId AND r.follow_up = 0)
+                    """;
+                insert.Parameters.AddWithValue("$eventId", plan.EventId);
+                insert.Parameters.AddWithValue("$remindAt", FormatReminder(reminder.At));
+                insert.Parameters.AddWithValue("$message", (object?)reminder.Message ?? DBNull.Value);
+                insert.ExecuteNonQuery();
+            }
+        }
+
+        transaction.Commit();
+    }
+
     /// <summary>Stores planned nudges. An event the user skipped in the meantime stays skipped.</summary>
     public void SaveNudges(IReadOnlyList<EventNudges> plans)
     {
@@ -133,6 +170,16 @@ public sealed partial class WaypointDatabase
             if (mark.ExecuteNonQuery() == 0)
             {
                 continue;
+            }
+
+            using (var standIn = connection.CreateCommand())
+            {
+                standIn.CommandText = $"""
+                    DELETE FROM calendar_reminders WHERE id IN (
+                        SELECT r.id FROM calendar_reminders r JOIN calendar_events e ON e.id = r.event_id WHERE e.id = $id AND {StandsIn("r", "e")})
+                    """;
+                standIn.Parameters.AddWithValue("$id", plan.EventId);
+                standIn.ExecuteNonQuery();
             }
 
             foreach (var reminder in plan.Reminders)
@@ -409,8 +456,11 @@ public sealed partial class WaypointDatabase
                 SELECT {EventDueDate} || 'T00:00:00', 'Past', 'Calendar', id, CASE type WHEN 'Exam' THEN 'Exam' ELSE 'Deadline' END, title, course, {EventDueDate}
                 FROM calendar_events
                 WHERE id IN (SELECT id FROM gone_events) AND done = 0 AND type IN ('Deadline', 'Exam') AND {EventLastDay} < $today;
-                DELETE FROM calendar_reminders WHERE event_id IN (
-                    SELECT id FROM calendar_events WHERE calendar_id = $calendar AND (nudges IS NULL OR id IN (SELECT id FROM gone_events)));
+                -- What an unplanned event has is left from before it moved, unless it stands in until it's planned.
+                DELETE FROM calendar_reminders WHERE id IN (
+                    SELECT r.id FROM calendar_reminders r JOIN calendar_events e ON e.id = r.event_id
+                    WHERE e.calendar_id = $calendar
+                      AND ((e.nudges IS NULL AND NOT {StandsIn("r", "e")}) OR e.id IN (SELECT id FROM gone_events)));
                 DELETE FROM calendar_events WHERE id IN (SELECT id FROM gone_events);
                 DROP TABLE gone_events;
                 DROP TABLE current_events;

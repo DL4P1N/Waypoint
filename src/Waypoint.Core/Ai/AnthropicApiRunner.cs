@@ -24,8 +24,11 @@ public sealed class AnthropicApiRunner(Func<HttpClient> http, string key, string
     /// <summary>The model offered for Writing, for better notes at a higher price.</summary>
     public const string BetterWriting = "claude-sonnet-5-5";
 
-    public const int QuickMaxTokens = 4_000;
-    public const int WritingMaxTokens = 16_000;
+    /// <summary>
+    /// The most one answer may be, thinking included, since Claude Haiku 5.5 thinks by default and that counts too. Only
+    /// what's used is paid for, so a short note costs the same. A syllabus needs the room.
+    /// </summary>
+    public const int MaxTokens = 16_000;
 
     public AiProviderKind Kind => AiProviderKind.Anthropic;
 
@@ -54,7 +57,8 @@ public sealed class AnthropicApiRunner(Func<HttpClient> http, string key, string
             throw AiHttp.Problem(status, text, key, model);
         }
 
-        return ReadReply(text, model);
+        var reply = ReadReply(text, model);
+        return reply with { Json = AnthropicSchema.Restore(reply.Json, request.Schema) };
     }
 
     /// <summary>The models this key can use, newest first as the API lists them.</summary>
@@ -71,14 +75,20 @@ public sealed class AnthropicApiRunner(Func<HttpClient> http, string key, string
     }
 
     /// <summary>The request body, kept apart so tests can compare it with the expected JSON.</summary>
-    public static JsonObject Body(AiRequest request, string model) => new()
+    public static JsonObject Body(AiRequest request, string model)
+    {
+        var schema = AnthropicSchema.Fit(request.Schema);
+        return Body(request, model, schema, schema == request.Schema ? request.SystemPrompt : $"{request.SystemPrompt}\n\n{AnthropicSchema.BlankLine}");
+    }
+
+    private static JsonObject Body(AiRequest request, string model, string schema, string system) => new()
     {
         ["model"] = model,
-        ["max_tokens"] = request.Size == AiSize.Writing ? WritingMaxTokens : QuickMaxTokens,
+        ["max_tokens"] = MaxTokens,
         ["system"] = new JsonArray(new JsonObject
         {
             ["type"] = "text",
-            ["text"] = request.SystemPrompt,
+            ["text"] = system,
             ["cache_control"] = new JsonObject { ["type"] = "ephemeral" },
         }),
         ["messages"] = new JsonArray(new JsonObject
@@ -92,7 +102,7 @@ public sealed class AnthropicApiRunner(Func<HttpClient> http, string key, string
             ["format"] = new JsonObject
             {
                 ["type"] = "json_schema",
-                ["schema"] = JsonNode.Parse(request.Schema),
+                ["schema"] = JsonNode.Parse(schema),
             },
         },
     };
@@ -113,13 +123,14 @@ public sealed class AnthropicApiRunner(Func<HttpClient> http, string key, string
     {
         using var document = JsonDocument.Parse(body);
         var root = document.RootElement;
+        var usage = ReadUsage(root);
         var stop = root.TryGetProperty("stop_reason", out var reason) ? reason.GetString() : null;
         switch (stop)
         {
             case "refusal":
-                throw new AiProviderException(AiProblem.Refused, "The AI declined to answer that one.", "stop_reason refusal");
+                throw new AiProviderException(AiProblem.Refused, "The AI declined to answer that one.", "stop_reason refusal") { Usage = usage };
             case "max_tokens":
-                throw new AiProviderException(AiProblem.CutOff, "The answer was too long and got cut off.", "stop_reason max_tokens");
+                throw new AiProviderException(AiProblem.CutOff, "The answer was too long and got cut off.", "stop_reason max_tokens") { Usage = usage };
         }
 
         var text = root.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array
@@ -127,16 +138,19 @@ public sealed class AnthropicApiRunner(Func<HttpClient> http, string key, string
                 .Where(block => block.TryGetProperty("type", out var type) && type.GetString() == "text")
                 .Select(block => block.TryGetProperty("text", out var words) ? words.GetString() : null))
             : null;
-        var answer = AiHttp.ReadAnswer(text, findObject: false);
-
-        AiUsage? usage = null;
-        if (root.TryGetProperty("usage", out var counts) && counts.ValueKind == JsonValueKind.Object)
-        {
-            var sent = AiHttp.Count(counts, "input_tokens") + AiHttp.Count(counts, "cache_creation_input_tokens") + AiHttp.Count(counts, "cache_read_input_tokens");
-            usage = new AiUsage(sent, AiHttp.Count(counts, "output_tokens"));
-        }
-
+        var answer = AiHttp.ReadAnswer(text, findObject: false, usage);
         var answeredBy = root.TryGetProperty("model", out var named) && named.GetString() is { Length: > 0 } name ? name : model;
         return new AiReply(answer, answeredBy, usage);
+    }
+
+    private static AiUsage? ReadUsage(JsonElement root)
+    {
+        if (!root.TryGetProperty("usage", out var counts) || counts.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var sent = AiHttp.Count(counts, "input_tokens") + AiHttp.Count(counts, "cache_creation_input_tokens") + AiHttp.Count(counts, "cache_read_input_tokens");
+        return new AiUsage(sent, AiHttp.Count(counts, "output_tokens"));
     }
 }

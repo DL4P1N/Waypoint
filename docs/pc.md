@@ -64,7 +64,7 @@ Animations are short and calm, and follow Windows' Animation effects setting.
 
 Type whatever is on your mind into the Ask box on the right of the window, or choose **Ask Waypoint...** in the tray, and press Enter. Ask stays open on every page, and its example prompts can be clicked to fill the box.
 
-Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words, and anything it couldn't sort is tried again at the next capture or app start. Without AI, Waypoint reads what you type on its own, straight away:
+Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words, and anything it couldn't sort is saved and tried again on its own: after a minute, then at growing waits up to an hour (every 5 minutes while there's no connection), and right away when you type something else, restart Waypoint, or change the AI settings. The line above the box says why it's waiting, such as no credit left. A message that itself can't be sorted after a few tries is read without AI if it has a day in it, or else kept as a note, and the reply says so. Without AI, Waypoint reads what you type on its own, straight away:
 
 | Type | Without AI |
 | --- | --- |
@@ -94,9 +94,11 @@ Most of these need AI:
 | Look back | "what did I need to buy?", "what did I write about the project?", "what did I finish last week?" |
 | Change the look | "use the amber theme", "sepia" |
 
+Something is only canceled or deleted when your message names it, or clearly means it, such as "scrap that". Titles from calendars are never taken as requests. If AI tries to cancel anything else, Waypoint leaves it alone and says so.
+
 ### Getting started on things
 
-- **"I can't start"** gives you one tiny action, with **Did it**, **Make it smaller**, **Try 2 minutes** (once it's begun), **Pause** (which keeps your place), and **End**. A reminder's **Start** button does the same.
+- **"I can't start"** gives you one tiny action, with **Did it**, **Make it smaller**, **Try 2 minutes** (once it's begun), **Pause** (which keeps your place), and **End**. A reminder's **Start** button does the same. Anything else in the same message, such as "and remind me at 6 to email Dr. Quill", is still added, right after or once AI can be reached.
 - **"What do I do now?"** picks the most pressing thing, and breaks it down first when it's big.
 - **Save my spot** (tray, To do, or typed) remembers where you stopped and what's next. Starting that task later tells you where you stopped, makes the saved next step your first action, and opens the saved link.
 
@@ -172,7 +174,7 @@ Rows are grouped by day: **Overdue** (one quiet group, never red and never count
 
 Right-click a row, or press the menu key, to mark it done, start, reschedule, rename, break down, stop its reminders, copy its title, or delete it. **Start with a tiny step** starts on its first tiny action straight away, without AI.
 
-- **Break down** has AI write the steps. Without AI it opens **Add steps**: three lines to type them in, and **+** for more, up to eight at a time. They go after any steps the item already has, with Undo.
+- **Break down** has AI write the steps for that row, and does nothing else whatever its title says. Without AI it opens **Add steps**: three lines to type them in, and **+** for more, up to eight at a time. They go after any steps the item already has, with Undo.
 - **Delete** offers Undo, and a deleted open task stays in History as canceled.
 - **Rescheduling** something that repeats moves that one time only.
 - **Finished** things stay crossed out until their date passes, then move to **History**, where unchecking a row puts it back.

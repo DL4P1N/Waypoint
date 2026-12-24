@@ -38,6 +38,9 @@ public enum AiProblem
 
     /// <summary>The request was turned down for another reason.</summary>
     Rejected,
+
+    /// <summary>AI is on, but something it needs isn't there yet: a key, an address, or a model. Nothing was sent.</summary>
+    NotSetUp,
 }
 
 /// <summary>
@@ -45,9 +48,17 @@ public enum AiProblem
 /// The provider's own words, with any key taken out, are only in the inner exception, for the log.
 /// </summary>
 public sealed class AiProviderException(AiProblem problem, string message, string? detail = null)
-    : Exception(message, detail is null ? null : new AiProviderDetail(detail))
+    : Exception(message, detail is null ? null : new AiProviderDetail(detail)), IUsedTokens
 {
+    public AiUsage? Usage { get; init; }
+
     public AiProblem Problem { get; } = problem;
+}
+
+/// <summary>A failed call the provider still counted tokens for, such as an answer cut off at the limit.</summary>
+public interface IUsedTokens
+{
+    AiUsage? Usage { get; }
 }
 
 /// <summary>The provider's status and error words, for errors.log only. Never holds a key.</summary>

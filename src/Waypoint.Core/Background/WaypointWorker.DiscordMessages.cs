@@ -237,7 +237,7 @@ public sealed partial class WaypointWorker
 
             _discordReplies[id] = target with { ToldWaiting = true };
             // The error itself is for the log and the PC's status line, and can be long or hold paths.
-            var notice = DiscordText.Notice("Saved", "Sorting isn't working right now, so this is kept and will be sorted once it is.", CardTone.Attention);
+            var notice = DiscordText.Notice("Saved", $"{Captures.LastProblem ?? "Sorting isn't working right now."} This is kept, and Waypoint will try again on its own.", CardTone.Attention);
             await discord.ReplyAsync(target.MessageId, target.Heard is { } heard ? notice with { Fields = [.. notice.Fields, DiscordText.HeardField(heard)] } : notice);
         }
     }

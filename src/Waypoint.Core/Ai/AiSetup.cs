@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using Waypoint.Core.Capture;
 using Waypoint.Core.Remote;
 
 namespace Waypoint.Core.Ai;
@@ -30,6 +31,11 @@ public sealed class AiSetup(
     public const string ContextTooShort =
         "It answered, but missed the end of a long message, so its context is too short. Raise its context length to at least 16,000 tokens, then test again.";
 
+    public const string CannotSort = "It answered, but not in the way Waypoint needs to sort a message. Try another model.";
+
+    /// <summary>The made-up message Test it has sorted.</summary>
+    private const string SampleMessage = "buy oat milk";
+
     /// <summary>The tiny call Test it makes. It asks for <c>{"ok": true}</c>.</summary>
     public const string OkSchema = """{"type":"object","additionalProperties":false,"required":["ok"],"properties":{"ok":{"type":"boolean"}}}""";
 
@@ -40,6 +46,9 @@ public sealed class AiSetup(
 
     private static readonly string[] CodeWords = ["lantern", "harbor", "meadow", "pebble", "thistle", "compass", "orchard", "ember"];
 
+    /// <summary>Raised after AI is turned on or off, or a provider, key or tick is saved, so what waited on it can go.</summary>
+    public event Action? Changed;
+
     public AiSettings Load() => AiSettingsStore.Load(preferences);
 
     /// <summary>"Use AI": saved as soon as it's clicked. AI stays off until a provider is picked and saved too.</summary>
@@ -47,6 +56,7 @@ public sealed class AiSetup(
     {
         var settings = Load() with { Enabled = on };
         AiSettingsStore.Save(preferences, settings);
+        Changed?.Invoke();
         return !on ? "AI is off. Everything uses what Waypoint does on its own."
             : settings.Provider is null ? "Pick a provider below and press Save. AI stays off until one is saved."
             : $"AI is on, with {AiChoices.ProviderName(settings.Provider.Value)}.";
@@ -66,6 +76,7 @@ public sealed class AiSetup(
         }
 
         AiSettingsStore.Save(preferences, settings with { Features = features });
+        Changed?.Invoke();
     }
 
     public void SetShareBudget(bool on) => AiSettingsStore.Save(preferences, Load() with { ShareBudgetNumbers = on });
@@ -139,6 +150,7 @@ public sealed class AiSetup(
             WritingModel = Clean(form.WritingModel),
         };
         AiSettingsStore.Save(preferences, settings);
+        Changed?.Invoke();
         if (!settings.Enabled)
         {
             notes.Add("Turn on Use AI above to start using it.");
@@ -173,7 +185,8 @@ public sealed class AiSetup(
 
     /// <summary>
     /// Tests what's on the page, saved or not, with the key typed or the one saved: it lists the models, makes one
-    /// tiny call, and for a model on this PC checks that a long message is read to its end.
+    /// tiny call, has a made-up message sorted the way Ask does, and for a model on this PC checks that a long message is
+    /// read to its end.
     /// </summary>
     public async Task<AiTestResult> TestAsync(AiProviderForm form, string? typedKey, CancellationToken cancellationToken)
     {
@@ -231,7 +244,7 @@ public sealed class AiSetup(
 
         var runner = runners.Anthropic(settings, key);
         var models = await runner.ListModelsAsync(cancellationToken);
-        return await OkAsync(runner, models, cancellationToken);
+        return await SortsAsync(runner, await OkAsync(runner, models, cancellationToken), cancellationToken);
     }
 
     private async Task<AiTestResult> TestOpenAiAsync(AiSettings settings, string? typedKey, CancellationToken cancellationToken)
@@ -264,7 +277,7 @@ public sealed class AiSetup(
         }
 
         var runner = runners.OpenAi(settings, key)!;
-        var result = await OkAsync(runner, models, cancellationToken);
+        var result = await SortsAsync(runner, await OkAsync(runner, models, cancellationToken), cancellationToken);
         if (!result.Working || !AiTimeouts.IsLocal(settings.BaseUrl))
         {
             return result;
@@ -282,6 +295,30 @@ public sealed class AiSetup(
         return ok
             ? new AiTestResult(true, seconds == 1 ? "Working. Took 1 second." : $"Working. Took {seconds} seconds.", models)
             : new AiTestResult(false, "It answered, but not as asked. Try another model.", models);
+    }
+
+    /// <summary>
+    /// <paramref name="soFar"/>, once the model has also sorted a made-up message with Ask's own rules and format, none
+    /// of what's saved in it. A model or key can manage the tiny call and still turn down or miss the shape of that one.
+    /// </summary>
+    private async Task<AiTestResult> SortsAsync(IAiRunner runner, AiTestResult soFar, CancellationToken cancellationToken)
+    {
+        if (!soFar.Working)
+        {
+            return soFar;
+        }
+
+        var now = clock?.Invoke() ?? DateTime.Now;
+        var request = new AiRequest(AiFeature.Ask, AiSorter.SystemPrompt, AiSorter.BuildPrompt(SampleMessage, now, new AssistantContext(now, [], [])), AiSorter.Schema, AiSize.Quick);
+        try
+        {
+            var sorted = await AiJson.RunAsync(runner, request, SortedItemParser.ParseResult, cancellationToken);
+            return sorted.Items.Count > 0 ? soFar : soFar with { Working = false, Line = CannotSort };
+        }
+        catch (AiInvalidReplyException)
+        {
+            return soFar with { Working = false, Line = CannotSort };
+        }
     }
 
     /// <summary>Sends a long message with a code word at its very end, which a model with a cut-short context never sees.</summary>

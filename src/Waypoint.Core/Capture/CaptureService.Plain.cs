@@ -214,7 +214,7 @@ public sealed partial class CaptureService
             Keep(write, capture, finished);
             return finished;
         });
-        _failures.Remove(capture.Id);
+        Forget(capture.Id);
         AnnouncePlain(capture, outcome, round);
     }
 

@@ -109,6 +109,50 @@ public sealed class WorkerTests : IDisposable
             RetryWait = _ => Task.CompletedTask,
         };
 
+    private sealed class AwaySorter : ICaptureSorter
+    {
+        public bool Away { get; set; } = true;
+
+        public int Asked { get; private set; }
+
+        public Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default)
+        {
+            Asked++;
+            return Away
+                ? throw new Ai.AiProviderException(Ai.AiProblem.NoCredit, "The account has no credit left.")
+                : Task.FromResult<CaptureResult?>(new CaptureResult([new SortedItem(ItemKind.Task, text, null, null)]));
+        }
+    }
+
+    [Fact]
+    public async Task What_was_typed_while_the_provider_was_away_is_sorted_by_the_minute_check_once_it_is_back()
+    {
+        var sorter = new AwaySorter();
+        var worker = new WaypointWorker(_database, new WaypointSettings(), _folder, _host, exception => throw exception, new WorkerParts(
+            _ => new NoTokens(),
+            Clock: () => _now,
+            Http: () => new HttpClient(new FakeDiscord(works: false)),
+            CaptureSorter: sorter,
+            NudgePlanner: null,
+            ConnectGateway: false));
+        worker.Captures.Capture("Call the garage");
+        await worker.Captures.ProcessPendingAsync();
+
+        // Checked again straight away, it does nothing.
+        worker.RetryCaptures();
+        await worker.Captures.SortsSettledAsync();
+        Assert.Equal(1, sorter.Asked);
+
+        sorter.Away = false;
+        _now = _now.AddMinutes(1);
+        worker.RetryCaptures();
+        await worker.Captures.SortsSettledAsync();
+
+        Assert.Equal(2, sorter.Asked);
+        Assert.Equal("Call the garage", _database.GetOpenItems().Single().Title);
+        Assert.False(worker.Captures.RetryDue);
+    }
+
     private static readonly WaypointSettings WithDiscord = new(Discord: new DiscordSettings("token", "owner", "capture", "alerts", "budget"));
 
     private void AddReminder(string title, DateTime at) =>

@@ -381,7 +381,7 @@ Calendar events never get reminders when their calendar's **Reminders** is off, 
 
 | Type | Default reminders | Card buttons |
 |---|---|---|
-| Deadline | 7 PM the evening before (`ForDeadline`, today's `ForAssignment` fallback). On the PC with AI set up, up to 3 planned nudges instead (today's `AssignmentNudges`). | Done, Start, 10 more minutes, **Skip these** |
+| Deadline | 7 PM the evening before (`ForDeadline`, today's `ForAssignment` fallback). On the PC with AI set up, up to 3 planned nudges instead (today's `AssignmentNudges`), with the evening before standing in until they're planned. | Done, Start, 10 more minutes, **Skip these** |
 | Exam | 1 day before and 45 minutes before (`ExamLeadTimes`). Study windows and practice questions as today. | **Got it** |
 | Appointment | 7 PM the evening before ("Tomorrow: Dentist at 10:00 AM"). Then Time to leave when there are minutes to get there, else 30 minutes before. | Got it |
 | Class | Only Time to leave, when the calendar or the entry has it on. | Got it |
