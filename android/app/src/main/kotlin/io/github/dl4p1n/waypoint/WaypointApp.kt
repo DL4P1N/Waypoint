@@ -23,6 +23,9 @@ import io.github.dl4p1n.waypoint.data.budget.BankProfilesSource
 import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.data.cards.CardRepository
 import io.github.dl4p1n.waypoint.alarms.EveningNotifier
+import io.github.dl4p1n.waypoint.alarms.MoneyNotifier
+import io.github.dl4p1n.waypoint.budget.BudgetSection
+import io.github.dl4p1n.waypoint.notify.MoneyNotices
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.data.evening.EveningPrefs
 import io.github.dl4p1n.waypoint.data.evening.ScheduleEveningCalendar
@@ -43,6 +46,8 @@ import io.github.dl4p1n.waypoint.ui.todo.UiMessage
 import io.github.dl4p1n.waypoint.core.calendar.CalendarFollow
 import io.github.dl4p1n.waypoint.widget.WidgetUpdates
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import io.github.dl4p1n.waypoint.data.sync.PrivateSyncRows
@@ -157,6 +162,8 @@ class WaypointApp : Application() {
       runCatching { schedule.afterSync(summary.written) }
       // A dose day the PC marked taken, which this phone had moved the dose onto, isn't asked about again.
       runCatching { doses.catchUp() }
+      // What the budget brought is said now, before Android can put the app away. The PC isn't asked in the middle of its own sync.
+      runCatching { moneyNotices.check(moneyNotifier) }
       alarms.rearm()
       notifier.cancel(summary.itemsClosed)
     }
@@ -240,6 +247,7 @@ class WaypointApp : Application() {
       calendar = ScheduleEveningCalendar(schedule),
       lastSpotSaved = { sessions.lastSpotSaved()?.toKotlinLocalDateTime() },
       working = { sessions.activeTaskTitle() },
+      budget = { budget.current() },
     )
   }
 
@@ -247,6 +255,39 @@ class WaypointApp : Application() {
 
   /** Posts the evening's due notices. A paired phone asks the PC before a bedtime stage buzzes: while it's in use, it shows its own. */
   suspend fun checkEvening() = evening.checkDue(eveningNotifier) { sync.pairState() == PairState.PAIRED && sync.pcInUse() }
+
+  /** The budget's notifications: a waiting purchase whose wait is over, payment app money to ask about, and a pay calendar about to run out. */
+  val moneyNotices: MoneyNotices by lazy { MoneyNotices(budget, evening, KeyValues(this, "money_notices")) }
+
+  /** [notifier] makes the channels it shares: Replies, and the quiet one for what's on the PC. */
+  val moneyNotifier: MoneyNotifier by lazy { notifier.let { MoneyNotifier(this) } }
+
+  /** Shows what the budget has to say and takes down what was answered. A wait goes quietly while a paired PC in use says it too. */
+  suspend fun checkMoney() = moneyNotices.check(moneyNotifier) { sync.pairState() == PairState.PAIRED && sync.pcInUse() }
+
+  /** The section of Budget a tapped notification asked for, until the navigation takes it, then until Budget shows it. */
+  val openBudget = MutableStateFlow<BudgetSection?>(null)
+  val budgetSection = MutableStateFlow<BudgetSection?>(null)
+
+  /** A purchase set to wait, or one or a payment answered in the app or on another device, sets the alarm again and takes its notification away. */
+  private fun checkMoneyWhenItChanges() {
+    val changes = Channel<Unit>(Channel.CONFLATED)
+    database.invalidationTracker.addObserver(
+      object : InvalidationTracker.Observer(arrayOf("wait_list", "repayments", "budget_schedule", "pay_calendar")) {
+        override fun onInvalidated(tables: Set<String>) {
+          changes.trySend(Unit)
+        }
+      }
+    )
+    scope.launch {
+      for (ignored in changes) {
+        // Many changes in a row are looked at once.
+        delay(MONEY_SETTLE_MS)
+        runCatching { checkMoney() }
+        runCatching { alarms.rearm() }
+      }
+    }
+  }
 
   /** A waypoint://pair link the phone's camera app opened, waiting for the pairing screen to take it. */
   val pairLink = MutableStateFlow<String?>(null)
@@ -321,6 +362,7 @@ class WaypointApp : Application() {
     // The home-screen widget redraws whenever the items change, wherever the change came from.
     WidgetUpdates.watch(this)
     matchWhenItemsChange()
+    checkMoneyWhenItChanges()
     sayFollows()
     // Calendar links are read only once the user turned reading on and added one.
     if (calendarLinks.readLinks) {
@@ -438,13 +480,14 @@ class WaypointApp : Application() {
     runCatching { leaveAlerts() }
     runCatching { calendarReminders() }
     runCatching { checkEvening() }
+    runCatching { checkMoney() }
     alarms.rearm()
     backups.backUpIfDue()
   }
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
   private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull()).minOrNull()
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { moneyNotices.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull()).minOrNull()
 
   /** Which of these reminders' items wait on someone, so their cards offer Follow up and Still waiting. */
   private suspend fun waitingAmong(fired: List<FiredReminder>): Set<Long> =
@@ -452,6 +495,7 @@ class WaypointApp : Application() {
 
   companion object {
     private const val SENT = "sent"
+    private const val MONEY_SETTLE_MS = 500L
 
     fun of(context: Context): WaypointApp = context.applicationContext as WaypointApp
   }

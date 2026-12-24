@@ -178,6 +178,18 @@ fun MainNavigation() {
   val pairLink by app.pairLink.collectAsStateWithLifecycle()
   LaunchedEffect(pairLink) { if (pairLink != null && backStack.lastOrNull() != SyncPair) nav.open(SyncPair) }
 
+  // A tapped budget notification: Budget comes forward, and shows the section it's about. A screen open over the page
+  // stays open, as for something shared, so nothing typed there is lost.
+  val openBudget by app.openBudget.collectAsStateWithLifecycle()
+  LaunchedEffect(openBudget) {
+    val section = openBudget ?: return@LaunchedEffect
+    app.budgetSection.value = section
+    moreOpen = false
+    moves.move = Move.Switch
+    showUnderScreens(backStack, Route.Budget)
+    app.openBudget.value = null
+  }
+
   // Something shared to Waypoint, or the Quick Settings tile: To do comes forward, where its capture box takes it. A
   // screen open over the page stays open, with To do under it (see showTodoForCapture).
   val captureDraft by CaptureActivity.pending.collectAsStateWithLifecycle()
@@ -381,13 +393,16 @@ internal fun showPage(backStack: NavBackStack<NavKey>, page: NavKey) {
  * it, so nothing typed there is lost and Back from it lands on To do with the draft in the box. With only pages open,
  * To do simply shows.
  */
-internal fun showTodoForCapture(backStack: NavBackStack<NavKey>) {
+internal fun showTodoForCapture(backStack: NavBackStack<NavKey>) = showUnderScreens(backStack, Route.Todo)
+
+/** Shows [page], one on the bar, keeping any screens open over the pages on top of it. */
+internal fun showUnderScreens(backStack: NavBackStack<NavKey>, page: Route) {
   val screens = backStack.takeLastWhile { it !is Route }
-  if (screens.isEmpty() || screens.size == backStack.size) return showPage(backStack, Route.Todo)
+  if (screens.isEmpty() || screens.size == backStack.size) return showPage(backStack, page)
   val keep = backStack.size - screens.size
-  // The pages under the screens go, and To do takes their place.
+  // The pages under the screens go, and the page takes their place.
   if (keep > 1) repeat(keep - 1) { backStack.removeAt(1) }
-  if (backStack[0] != Route.Todo) backStack[0] = Route.Todo
+  if (backStack[0] != page) backStack[0] = page
 }
 
 /**

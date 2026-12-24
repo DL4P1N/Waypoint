@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.evening
 
+import io.github.dl4p1n.waypoint.budget.SummaryMoney
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.time.daysTo
 import io.github.dl4p1n.waypoint.core.time.isAfter
@@ -21,9 +22,9 @@ import kotlinx.datetime.atTime
 data class BriefingClass(val title: String, val start: LocalTime)
 
 /**
- * The morning briefing and the Sunday summary, worked out on the phone from what's on it, as the PC's Briefing. The
- * phone has no budget yet, so there's no safe to spend line. Items are the database's To do rows, as the shared
- * stores read them.
+ * The morning briefing and the Sunday summary, worked out on the phone from what's on it, as the PC's Briefing, with
+ * the budget's lines when it has them ([SummaryMoney]). Items are the database's To do rows, as the shared stores read
+ * them.
  */
 object Briefing {
   /** The notification titles, as the PC's: "Today" in the morning, "Your week" on Sunday. */
@@ -35,8 +36,15 @@ object Briefing {
   private const val MAX_LISTED = 3
   private const val GET_AHEAD_DAYS = 3
 
-  /** The morning briefing. [items] are the open items; [classes] today's classes. */
-  fun build(now: LocalDateTime, items: List<ItemEntity>, classes: List<BriefingClass>): String {
+  /** The whole morning notification, as the PC's CheckBriefing puts it together: the briefing, the [study] window, then what the budget needs attention for. */
+  fun morning(now: LocalDateTime, items: List<ItemEntity>, classes: List<BriefingClass>, money: SummaryMoney?, study: String?): String =
+    (listOfNotNull(build(now, items, classes, money), study) + money?.lines.orEmpty()).joinToString("\n")
+
+  /** The whole Sunday notification, as the PC's CheckWeeklyReset: the week, what the budget needs attention for, then the spending review. */
+  fun week(now: LocalDateTime, items: List<ItemEntity>, money: SummaryMoney?): String = (listOf(buildWeek(now, items)) + money?.lines.orEmpty()).joinToString("\n")
+
+  /** The morning briefing. [items] are the open items; [classes] today's classes; [money] the budget's, for its safe to spend line. */
+  fun build(now: LocalDateTime, items: List<ItemEntity>, classes: List<BriefingClass>, money: SummaryMoney? = null): String {
     val today = now.date
     val lines =
       listOf(
@@ -45,6 +53,7 @@ object Briefing {
         line("Due today", titles(items, today)),
         line("Scheduled tomorrow", scheduled(items, today.plusDays(1))),
         line("Due tomorrow", titles(items, today.plusDays(1))),
+        money?.safeToSpendLine,
       )
     val text = lines.filterNotNull().joinToString("\n")
     return text.ifEmpty { NOTHING_TODAY }

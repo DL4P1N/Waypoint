@@ -8,6 +8,7 @@ import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -36,6 +37,8 @@ class StoredEveningCalendar(private val db: WaypointDatabase, private val course
   override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
     commitments(day, day, zone).on(day).filter { it.type == EventType.Class }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time) }
 
+  override suspend fun busyOn(day: LocalDate, zone: TimeZone): List<BusyTime> = commitments(day, day, zone).busyOn(day, zone)
+
   /** The regular schedule and the stored occurrences from [first] to [last], a day either side, joined. Time to leave reads it too. */
   suspend fun commitments(first: LocalDate, last: LocalDate, zone: TimeZone): Commitments {
     val entries = db.regularSchedule().active().mapNotNull { it.toEntry() }
@@ -49,3 +52,7 @@ class StoredEveningCalendar(private val db: WaypointDatabase, private val course
     const val COURSE_CODE = "\\b[A-Z]{2,5}[ -]?[0-9]{3,4}[A-Z]?\\b"
   }
 }
+
+/** A day's commitments as the time they take, with the way there and back. */
+fun Commitments.busyOn(day: LocalDate, zone: TimeZone): List<BusyTime> =
+  on(day).map { BusyTime(it.start.minus(it.travelMinutes.minutes).toLocalDateTime(zone), it.end.plus(it.travelMinutes.minutes).toLocalDateTime(zone)) }

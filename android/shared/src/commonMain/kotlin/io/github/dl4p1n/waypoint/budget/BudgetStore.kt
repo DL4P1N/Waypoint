@@ -57,6 +57,9 @@ class BudgetStore(
 
   fun now(): LocalDateTime = clock()
 
+  /** Told of payment app money read from a file on this phone, before it's kept: its reply says so, so no notification does (notify.MoneyNotices). */
+  var paymentsImported: suspend (List<RepaymentRow>) -> Unit = {}
+
   /** The budget as it is, again after every change to it, to the work hours, or to the bank profiles. */
   fun observe(): Flow<BudgetData> =
     combine(dao.observeChanges(), db.evening().observeWeekly(), profiles) { changes, _, bank ->
@@ -93,6 +96,22 @@ class BudgetStore(
     val data = snapshot()
     val today = clock().date
     return FindPurchaseSearch { words, limit -> BudgetLinks.find(data, words, today, limit, zone) }
+  }
+
+  /** Everything the budget reads as it is now, with the bank profiles the PC sent: for what's read outside the page, such as notifications. */
+  suspend fun current(): BudgetData {
+    BankProfiles.adopt(profiles.first())
+    return snapshot()
+  }
+
+  /**
+   * Marks the wait [uid] as checked in, as the PC's TakeWaitCheckIns, which syncs. True only for the call that marked it,
+   * so one wait is said to be over once.
+   */
+  suspend fun checkInWait(uid: String): Boolean = write {
+    val wait = dao.allWaits().firstOrNull { it.uid == uid && !it.checkedIn } ?: return@write false
+    dao.updateWait(wait.copy(checkedIn = true))
+    true
   }
 
   /**
@@ -151,6 +170,7 @@ class BudgetStore(
           }
           engine.writes.toList()
         }
+      writes.filterIsInstance<BudgetWrite.AddRepayment>().takeIf { it.isNotEmpty() }?.let { added -> paymentsImported(added.map { it.row }) }
       writes.forEach { apply(it) }
       ImportDone(ImportReply.describe(results, problems), results.sumOf { it.questions })
     }
@@ -164,7 +184,7 @@ class BudgetStore(
       categories = dao.allCategorys().map { CategoryRow(it.name, it.monthlyCents, it.period, it.position, it.id) },
       accounts = dao.allAccounts().map { AccountRow(it.name, it.kind, it.balanceCents, it.updatedOn, it.limitCents, it.closeDay, it.autopayDay, it.alertCents, it.setAt, it.position, it.id) },
       merchantRules = dao.allMerchantRules().map { MerchantRuleRow(it.match, it.category, it.id) },
-      waitList = dao.allWaits().map { WaitRow(it.id, it.description, it.priceCents, it.addedAt, it.hours, it.reason, it.decision, it.checkedIn) },
+      waitList = dao.allWaits().map { WaitRow(it.id, it.description, it.priceCents, it.addedAt, it.hours, it.reason, it.decision, it.checkedIn, it.uid) },
       otherIncome = dao.allOtherIncomes().map { OtherIncomeRow(it.id, it.receivedOn, it.source, it.amountCents) },
       checkingActivity = dao.allCheckingActivitys().map { CheckingActivityRow(it.importKey, it.postedOn, it.description, it.cents, it.id) },
       cardPayments = dao.allCardPayments().map { CardPaymentRow(it.importKey, it.account, it.paidOn, it.cents, it.id) },

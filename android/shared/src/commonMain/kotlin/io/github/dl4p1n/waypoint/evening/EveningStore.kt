@@ -2,6 +2,8 @@ package io.github.dl4p1n.waypoint.evening
 
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
+import io.github.dl4p1n.waypoint.budget.BudgetData
+import io.github.dl4p1n.waypoint.budget.SummaryMoney
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.data.ItemEntity
@@ -12,6 +14,7 @@ import io.github.dl4p1n.waypoint.data.evening.PreferenceEntity
 import io.github.dl4p1n.waypoint.data.evening.WorkDateEntity
 import io.github.dl4p1n.waypoint.data.evening.WorkHoursEntity
 import io.github.dl4p1n.waypoint.core.time.plusMinutes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.DayOfWeek
@@ -22,13 +25,16 @@ import kotlinx.datetime.TimeZone
 
 /**
  * What the evening learns from the schedule and calendar: the day's first commitment that plans the night (main's
- * Commitments.firstOn with planNightOnly) and the day's classes, read in [zone]. The regular schedule and calendar
- * aren't in the shared code yet, so the default has nothing, and bedtime runs from work hours alone.
+ * Commitments.firstOn with planNightOnly), the day's classes and when it's busy, read in [zone]. The default has
+ * nothing, and bedtime runs from work hours alone.
  */
 interface EveningCalendar {
   suspend fun firstMorning(day: LocalDate, zone: TimeZone): MorningCommitment? = null
 
   suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> = emptyList()
+
+  /** When [day] is taken by the schedule and calendar, with the way there and back, for the briefing's study window. */
+  suspend fun busyOn(day: LocalDate, zone: TimeZone): List<BusyTime> = emptyList()
 
   /**
    * [firstMorning] for each of [days], for one build of the bedtime schedule. An implementation that has to read the
@@ -71,7 +77,8 @@ data class EveningSnapshot(
  * locked, and every night can be skipped.
  *
  * [clock] is the phone's local time and [zone] its zone. [lastSpotSaved] is when a spot was last saved and [working]
- * the task in progress, both optional.
+ * the task in progress, both optional. [budget] reads the budget for the summaries' lines about it, only when one is
+ * due or planned; without it they leave those lines out.
  */
 class EveningStore(
   private val db: WaypointDatabase,
@@ -81,6 +88,7 @@ class EveningStore(
   private val calendar: EveningCalendar = EveningCalendar.NONE,
   private val lastSpotSaved: suspend () -> LocalDateTime? = { null },
   private val working: suspend () -> String? = { null },
+  private val budget: suspend () -> BudgetData? = { null },
 ) {
   private val dao = db.evening()
 
@@ -247,7 +255,40 @@ class EveningStore(
     val schedule = bedtimeSchedule()
     val items = openItems()
     val classes = classesOn(now.date)
-    return plan(schedule).due(now, lastSpotSaved(), working(), briefing = { Briefing.build(now, items, classes) }, week = { Briefing.buildWeek(now, items) })
+    val quiet = schedule.isQuiet(now)
+    val briefingDue = local.briefingOn && Summaries.briefingDue(now, local.lastBriefing, quiet)
+    val money = if (briefingDue || (local.weekOn && Summaries.weekDue(now, local.lastWeek, quiet))) readBudget() else null
+    val study = if (briefingDue) studyLine(now, items, schedule) else null
+    return plan(schedule)
+      .due(
+        now,
+        lastSpotSaved(),
+        working(),
+        briefing = { Briefing.morning(now, items, classes, summaryMoney(money, now, now.date, week = false), study) },
+        week = { Briefing.week(now, items, summaryMoney(money, now, now.date, week = true)) },
+      )
+  }
+
+  /** The budget for the summaries. One that can't be read leaves its lines out rather than the summary. */
+  private suspend fun readBudget(): BudgetData? =
+    try {
+      budget()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
+
+  /** The budget's figures for a summary that goes out [at], written [today]; null when there are none, or they can't be worked out. */
+  private fun summaryMoney(data: BudgetData?, at: LocalDateTime, today: LocalDate, week: Boolean): SummaryMoney? =
+    data?.let { runCatching { SummaryMoney.read(it, at, today, zone(), week) }.getOrNull() }
+
+  /** The study window for a briefing that goes out at [at], as the PC's StudyWindows.ForToday. */
+  private suspend fun studyLine(at: LocalDateTime, items: List<ItemEntity>, schedule: BedtimeSchedule): String? {
+    if (StudyWindows.pickTarget(items, at) == null) return null
+    val day = at.date
+    val busy = StudyWindows.busy(day, calendar.busyOn(day, zone()), Work.shiftsOn(day, weekly(), dates(), commuteMinutes()), items)
+    return StudyWindows.line(at, items, busy, StudyWindows.dayEnd(at, schedule))
   }
 
   /**
@@ -270,10 +311,13 @@ class EveningStore(
     val schedule = bedtimeSchedule(nights)
     val items = openItems()
     val classes = HashMap<LocalDate, List<BriefingClass>>()
+    val study = HashMap<LocalDate, String?>()
     for (offset in 0 until nights.coerceAtLeast(1)) {
       val day = now.date.plusDays(offset.toLong())
       classes[day] = classesOn(day)
+      if (local.briefingOn) study[day] = EveningNotifications.briefingAt(schedule, day)?.takeIf { it > now }?.let { studyLine(it, items, schedule) }
     }
+    val money = if (local.briefingOn || local.weekOn) readBudget() else null
     return EveningNotifications.plan(
       now,
       schedule,
@@ -282,8 +326,14 @@ class EveningStore(
       nights,
       lastSpotSaved(),
       working(),
-      briefing = { day -> Briefing.build(day.atStartOfBriefing(), items, classes[day].orEmpty()) },
-      week = { day -> Briefing.buildWeek(day.atStartOfWeek(), items) },
+      briefing = { day ->
+        val at = day.atStartOfBriefing()
+        Briefing.morning(at, items, classes[day].orEmpty(), summaryMoney(money, at, now.date, week = false), study[day])
+      },
+      week = { day ->
+        val at = day.atStartOfWeek()
+        Briefing.week(at, items, summaryMoney(money, at, now.date, week = true))
+      },
       limit = limit,
     )
   }

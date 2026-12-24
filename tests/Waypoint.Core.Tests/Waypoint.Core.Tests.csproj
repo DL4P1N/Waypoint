@@ -23,6 +23,8 @@
     <None Include="..\..\shared\calendar\**\*" LinkBase="shared\calendar" CopyToOutputDirectory="PreserveNewest" />
     <!-- The shared budget cases, also read by the Android tests. -->
     <None Include="..\..\shared\budget\**\*" LinkBase="shared\budget" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The shared briefing, study window and Sunday summary cases, also read by the phone tests. -->
+    <None Include="..\..\shared\evening\**\*" LinkBase="shared\evening" CopyToOutputDirectory="PreserveNewest" />
     <!-- The shared backgrounds and accents, also read by the phone tests. -->
     <None Include="..\..\shared\look\**\*" LinkBase="shared\look" CopyToOutputDirectory="PreserveNewest" />
     <None Include="CalendarFixtures\*.ics" CopyToOutputDirectory="PreserveNewest" />

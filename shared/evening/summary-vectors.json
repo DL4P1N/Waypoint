@@ -1,0 +1,113 @@
+{
+  "about": "The morning briefing, its study window and the Sunday summary, the same on the PC and the phones. Everything here is made up. Dec 7 2026 is a Monday. Each case gives the open items, the day's classes and shifts, the budget's safe to spend and its stale balances, and when the day's suggestions stop (the wind-down, or 10 PM when it's null).",
+  "cases": [
+    {
+      "name": "a day with a class, a shift and an exam this week",
+      "now": "2026-12-07T07:30:00",
+      "items": [
+        { "id": 1, "kind": "Exam", "title": "Made-up midterm", "due": "2026-12-10", "time": "10:00" },
+        { "id": 2, "kind": "Deadline", "title": "Essay draft", "due": "2026-12-08" },
+        { "id": 3, "kind": "Event", "title": "Book club", "due": "2026-12-07", "time": "15:00" }
+      ],
+      "classes": [{ "title": "CS 101", "start": "09:00", "end": "09:50", "travel": 10 }],
+      "shifts": [{ "start": "13:00", "end": "17:00", "commute": 15 }],
+      "safe_to_spend_cents": 1200,
+      "stale_balances": "Checking last set 9 days ago",
+      "day_end": null,
+      "expected": {
+        "briefing": "Class: CS 101 at 9:00 AM\nScheduled today: Book club at 3:00 PM\nDue tomorrow: Essay draft\nSafe to spend today: $12.00. Checking last set 9 days ago",
+        "study": "Study window: 8:00 AM to 8:50 AM for Made-up midterm (Thu)",
+        "week": "Exams: Made-up midterm (Thu)\nDeadlines: 1\nGet ahead on: Made-up midterm"
+      }
+    },
+    {
+      "name": "the only room is after work and before the wind-down",
+      "now": "2026-12-08T07:30:00",
+      "items": [
+        { "id": 1, "kind": "Deadline", "title": "Lab report", "due": "2026-12-10" },
+        { "id": 2, "kind": "Task", "title": "Buy stamps", "due": "2026-12-08" }
+      ],
+      "classes": [{ "title": "BIO 110", "start": "08:00", "end": "11:55", "travel": 10 }],
+      "shifts": [{ "start": "12:30", "end": "20:00", "commute": 15 }],
+      "safe_to_spend_cents": null,
+      "stale_balances": null,
+      "day_end": "21:00",
+      "expected": {
+        "briefing": "Class: BIO 110 at 8:00 AM\nDue today: Buy stamps",
+        "study": "Study window: 8:15 PM to 9:00 PM for Lab report (Thu)",
+        "week": "Deadlines: 1"
+      }
+    },
+    {
+      "name": "past exams, far ones and steps are left alone",
+      "now": "2026-12-07T09:02:00",
+      "items": [
+        { "id": 1, "kind": "Exam", "title": "This morning's quiz", "due": "2026-12-07", "time": "09:00" },
+        { "id": 2, "kind": "Exam", "title": "Final", "due": "2026-12-15" },
+        { "id": 3, "kind": "Deadline", "title": "Too far off", "due": "2026-12-11" },
+        { "id": 4, "kind": "Deadline", "title": "Outline", "due": "2026-12-08", "parent": 3 },
+        { "id": 5, "kind": "Deadline", "title": "Reading log", "due": "2026-12-10" },
+        { "id": 6, "kind": "Deadline", "title": "Problem set", "due": "2026-12-10", "time": "17:00" }
+      ],
+      "classes": [],
+      "shifts": [],
+      "safe_to_spend_cents": 0,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": {
+        "briefing": "Scheduled today: This morning's quiz at 9:00 AM\nSafe to spend today: $0.00",
+        "study": "Study window: 10:00 AM to 11:00 AM for Problem set (Thu)",
+        "week": "Exams: This morning's quiz (Mon)\nDeadlines: 3\nBusiest day: Thursday (2 due)\nGet ahead on: Reading log"
+      }
+    },
+    {
+      "name": "no room at all",
+      "now": "2026-12-09T07:30:00",
+      "items": [{ "id": 1, "kind": "Deadline", "title": "Worksheet", "due": "2026-12-09" }],
+      "classes": [],
+      "shifts": [{ "start": "08:15", "end": "21:20", "commute": 15 }],
+      "safe_to_spend_cents": 123456,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": {
+        "briefing": "Due today: Worksheet\nSafe to spend today: $1,234.56",
+        "study": null,
+        "week": "Deadlines: 1"
+      }
+    },
+    {
+      "name": "nothing on at all",
+      "now": "2026-12-12T07:30:00",
+      "items": [],
+      "classes": [],
+      "shifts": [],
+      "safe_to_spend_cents": null,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": { "briefing": "Nothing on the schedule today.", "study": null, "week": "Nothing due in the week ahead." }
+    },
+    {
+      "name": "a Sunday looks at Monday to Sunday",
+      "now": "2026-12-06T18:00:00",
+      "items": [
+        { "id": 1, "kind": "Exam", "title": "Final A", "due": "2026-12-08" },
+        { "id": 2, "kind": "Exam", "title": "Final B", "due": "2026-12-09" },
+        { "id": 3, "kind": "Exam", "title": "Final C", "due": "2026-12-10" },
+        { "id": 4, "kind": "Exam", "title": "Final D", "due": "2026-12-13" },
+        { "id": 5, "kind": "Deadline", "title": "Portfolio", "due": "2026-12-10" },
+        { "id": 6, "kind": "Deadline", "title": "Late one", "due": "2026-12-06" },
+        { "id": 7, "kind": "Deadline", "title": "Next week's", "due": "2026-12-14" }
+      ],
+      "classes": [],
+      "shifts": [],
+      "safe_to_spend_cents": null,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": {
+        "briefing": "Due today: Late one",
+        "study": "Study window: 6:00 PM to 7:00 PM for Final A (Tue)",
+        "week": "Exams: Final A (Tue), Final B (Wed), Final C (Thu), and 1 more\nDeadlines: 1\nBusiest day: Thursday (2 due)\nGet ahead on: Final B"
+      }
+    }
+  ]
+}

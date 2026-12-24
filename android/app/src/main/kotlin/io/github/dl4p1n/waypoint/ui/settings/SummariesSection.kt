@@ -22,8 +22,8 @@ object SummariesTags {
 
 object SummariesWords {
   const val TITLE = "Morning and Sunday summaries"
-  const val MORNING = "Morning briefing at 7:30 AM: today's classes and what's scheduled and due today and tomorrow"
-  const val SUNDAY = "Sunday summary at 6:00 PM: the week ahead's exams and deadlines"
+  const val MORNING = "Morning briefing at 7:30 AM: today's classes, what's scheduled and due today and tomorrow, safe to spend, and what your budget needs attention for"
+  const val SUNDAY = "Sunday summary at 6:00 PM: the week ahead's exams and deadlines, what your budget needs attention for, and your spending review"
   const val NOTE = "Both are put together on this phone. If it's off at the time, the briefing comes later that morning and the summary on Monday morning."
 }
 

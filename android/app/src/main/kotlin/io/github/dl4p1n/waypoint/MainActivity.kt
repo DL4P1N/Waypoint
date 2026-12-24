@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import io.github.dl4p1n.waypoint.budget.BudgetSection
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.ui.theme.applyBackground
 import kotlinx.coroutines.launch
@@ -22,7 +24,10 @@ class MainActivity : ComponentActivity() {
     applyBackground(app.look.background.value)
     // Only a fresh start reads the link: one recreated (the phone turned) or brought back from Recents carries the
     // same intent, whose link was taken already.
-    if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) takePairLink(intent)
+    if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+      takePairLink(intent)
+      takeBudget(intent)
+    }
     setContent {
       WaypointTheme(app.look) { Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { MainNavigation() } }
     }
@@ -32,6 +37,7 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     takePairLink(intent)
+    takeBudget(intent)
   }
 
   /**
@@ -46,6 +52,12 @@ class MainActivity : ComponentActivity() {
     WaypointApp.of(this).takePairLink(data.toString(), System.currentTimeMillis())
   }
 
+  /** A tapped budget notification opens Budget at what it's about. */
+  private fun takeBudget(intent: Intent?) {
+    val name = intent?.getStringExtra(BUDGET_SECTION) ?: return
+    WaypointApp.of(this).openBudget.value = BudgetSection.entries.firstOrNull { it.name == name } ?: BudgetSection.Overview
+  }
+
   /** Each time the app is opened, anything that came due while it couldn't run goes out, and the alarm is set again. */
   override fun onStart() {
     super.onStart()
@@ -57,7 +69,12 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  private companion object {
-    const val PAIR_LINK_TAKEN = "io.github.dl4p1n.waypoint.pair_link_taken"
+  companion object {
+    private const val PAIR_LINK_TAKEN = "io.github.dl4p1n.waypoint.pair_link_taken"
+    private const val BUDGET_SECTION = "io.github.dl4p1n.waypoint.budget_section"
+
+    /** Opens Budget at [section], a BudgetSection's name. */
+    fun budgetIntent(context: Context, section: String?): Intent =
+      Intent(context, MainActivity::class.java).putExtra(BUDGET_SECTION, section ?: BudgetSection.Overview.name)
   }
 }

@@ -58,16 +58,17 @@ data class RefillReport(
   val evening: Int,
   val calendar: Int = 0,
   val leave: Int = 0,
+  val money: Int = 0,
   val cut: Boolean,
   /** How many were handed to the phone, and how many it holds afterwards. */
   val set: Int,
   val pending: Int,
-  /** Evening notifications due right now (EveningStore.checkDue), shown straight away. */
+  /** The evening's (EveningStore.checkDue) and the budget's (MoneyLook.due) due right now, shown straight away. */
   val shownNow: Int,
   val problems: List<String> = emptyList(),
 ) {
   fun describe(): String =
-    "access=$access planned=$planned todo=$todo evening=$evening calendar=$calendar leave=$leave cut=$cut set=$set pending=$pending shownNow=$shownNow" +
+    "access=$access planned=$planned todo=$todo evening=$evening calendar=$calendar leave=$leave money=$money cut=$cut set=$set pending=$pending shownNow=$shownNow" +
       if (problems.isEmpty()) "" else " problems=${problems.distinct().joinToString("; ")}"
 }
 
@@ -86,6 +87,8 @@ data class RefillReport(
  * 5. Keeps one card per reminder that keeps reminding: when a later return is in the phone's list, the older ones go.
  *    The returns are separate requests set ahead, so the phone itself never replaces one with the next; this runs
  *    whenever the app opens or comes back, on the background refresh, when a notification is shown or answered.
+ * 6. Does the same for the budget's own ([MoneyNotices]): what's due and unsaid is shown (after a sync too), what was
+ *    answered on any device leaves the phone's list, and the rest take only places reminders leave free.
  *
  * Nothing is set until notifications are allowed. Bedtime stays gentle: notifications only, nothing is locked, and
  * every stage has Skip tonight. [answer] runs a notification's button.
@@ -98,6 +101,7 @@ class NotificationRefill(
   private val nights: Int = 3,
   private val calendar: CalendarPhoneReminders? = null,
   private val leave: LeavePhoneReminders? = null,
+  private val money: MoneyNotices? = null,
 ) {
   private val lock = Mutex()
 
@@ -134,16 +138,34 @@ class NotificationRefill(
         }
       }
 
+      // The budget's too, whatever asked for this refill: a sync may have brought one. A budget that can't be read stops nothing else.
+      val moneyLook = money?.let { notices -> runCatching { notices.look() }.onFailure { problems += "the budget couldn't be read: $it" }.getOrNull() }
+      val moneyShown = ArrayList<String>()
+      if (access == NotificationAccess.Allowed && money != null && moneyLook != null) {
+        moneyLook.answered(delivered).takeIf { it.isNotEmpty() }?.let { center.removeDelivered(it) }
+        for (n in moneyLook.due) {
+          if (n.id in delivered || going.any { it.first == n.id }) continue
+          val problem = center.add(n, now = true)
+          if (problem == null) {
+            money.take(n.id)
+            moneyShown += n.id
+            shownNow++
+          } else {
+            problems += problem
+          }
+        }
+      }
+
       val (rows, items) = reminders.open()
       val todo = reminders.planned(now)
       if (access == NotificationAccess.Allowed) clearClosed(delivered, rows, items)
       val eveningList = evening.notifications(nights).map(EveningPhoneNotifications::of)
       val calendarList = calendar?.planned(now).orEmpty()
       val leaveList = leave?.planned(now).orEmpty()
-      val list = NotificationSchedule.merge(todo, eveningList, calendarList, leaveList)
+      val list = NotificationSchedule.merge(todo, eveningList, calendarList, leaveList, money = moneyLook?.ahead.orEmpty())
       var set = 0
       if (access == NotificationAccess.Allowed) {
-        val keep = list.map { it.id }.toSet() + immediate.map { it.id } + going.map { it.first }
+        val keep = list.map { it.id }.toSet() + immediate.map { it.id } + moneyShown + going.map { it.first }
         pending.filter { it !in keep }.takeIf { it.isNotEmpty() }?.let { center.remove(it) }
         val setNow = ArrayList<Pair<String, LocalDateTime>>()
         for (n in list) {
@@ -166,6 +188,7 @@ class NotificationRefill(
           evening = list.count { it.kind == PhoneKind.Evening },
           calendar = list.count { it.kind == PhoneKind.Calendar },
           leave = list.count { it.kind == PhoneKind.Leave },
+          money = list.count { it.kind == PhoneKind.Money },
           cut = list.any { it.id == NotificationSchedule.MORE_ID },
           set = set,
           pending = if (access == NotificationAccess.Allowed) center.pending().size else pending.size,
@@ -256,6 +279,7 @@ class NotificationRefill(
         PhoneActions.BEDTIME_DONE -> extras[PhoneActions.STEP]?.let { evening.markStep(it, true, morning).text }
         PhoneActions.BEDTIME_NOT_NOW -> evening.snooze().text
         PhoneActions.BEDTIME_SKIP -> evening.skip(morning).text
+        PhoneActions.WAIT_BOUGHT, PhoneActions.WAIT_LET_GO -> money?.answer(action, id)
         else -> null
       }
     refill(checkDue = false)
@@ -299,7 +323,7 @@ class NotificationRefill(
    * that aren't waiting any more (shown, and maybe swiped away since). Returns those set before whose time has passed
    * but that are still waiting, as the phone is about to show them.
    */
-  private fun settleDelivered(delivered: List<String>, pending: List<String>, now: LocalDateTime): List<Pair<String, LocalDateTime>> {
+  private suspend fun settleDelivered(delivered: List<String>, pending: List<String>, now: LocalDateTime): List<Pair<String, LocalDateTime>> {
     for (id in delivered) settle(id, now)
     val waiting = pending.toSet()
     val going = ArrayList<Pair<String, LocalDateTime>>()
@@ -312,15 +336,17 @@ class NotificationRefill(
 
   /**
    * Marks one evening notification as gone out, only ever forward: the snooze once its time has come (a snooze set
-   * again since keeps its own), and a summary only when it's newer than the last one sent.
+   * again since keeps its own), and a summary only when it's newer than the last one sent. The budget's are marked as
+   * said ([MoneyNotices.take]), so no other device says them again.
    */
-  private fun settle(id: String, now: LocalDateTime) {
+  private suspend fun settle(id: String, now: LocalDateTime) {
     val local = evening.local
     when {
       id == EveningNotifications.SNOOZE_ID -> if (local.snoozedUntil?.isAfter(now) == false) evening.delivered(id)
       id.startsWith(BRIEFING) -> if (newer(id.removePrefix(BRIEFING), local.lastBriefing)) evening.delivered(id)
       id.startsWith(WEEK) -> if (newer(id.removePrefix(WEEK), local.lastWeek)) evening.delivered(id)
       id.startsWith(BEDTIME) -> evening.delivered(id)
+      MoneyNotifications.isMoney(id) -> money?.take(id)
     }
   }
 
@@ -372,7 +398,7 @@ class NotificationRefill(
     private const val WEEK = "week:"
     private const val BEDTIME = "bedtime:"
 
-    /** The tables whose changes can change the list: To do's items, reminders and doses taken, the evening's, and the schedule. */
+    /** The tables whose changes can change the list: To do's items, reminders and doses taken, the evening's, the schedule, and the budget's, whose figures the summaries say. */
     val TABLES =
       arrayOf(
         "items",
@@ -386,6 +412,19 @@ class NotificationRefill(
         "calendar_occurrences",
         "calendar_type_rules",
         "regular_schedule",
+        "wait_list",
+        "expenses",
+        "budget_categories",
+        "budget_accounts",
+        "budget_schedule",
+        "checking_activity",
+        "card_payments",
+        "import_matches",
+        "other_income",
+        "pay_calendar",
+        "pay_deposits",
+        "repayments",
+        "repayment_shares",
       )
 
     /** Each change to [TABLES], for a phone to set the list again (debounced by the caller). */

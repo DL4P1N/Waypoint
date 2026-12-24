@@ -55,7 +55,9 @@ data class WaitRow(
   val hours: Int = 48,
   val reason: String? = null,
   val decision: String? = null,
+  /** Whether some device already said the wait is over. It syncs, so only one does. */
   val checkedIn: Boolean = false,
+  val uid: String = "",
 )
 
 data class OtherIncomeRow(val id: Long, val receivedOn: String, val source: String, val amountCents: Long)

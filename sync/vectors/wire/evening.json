@@ -489,6 +489,64 @@
         }
       },
       "why": "theme is the accent and theme_background the background, under the PC's own keys and names, so a pick on the phone and one on the PC are the same record."
+    },
+    {
+      "name": "the pay calendar's end, said on the phone",
+      "records": [
+        {
+          "t": "preferences",
+          "u": "pref:pay_calendar_notice",
+          "born": "1796828460000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796828460000-0000-77d0e1aa",
+              "v": {
+                "value": "2027-01-20"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "key": "pay_calendar_notice",
+              "value": "2027-01-20"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:pay_calendar_notice": {
+            "born": "1796828460000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "id": 1,
+              "value": "2027-01-20",
+              "uid": "pref:pay_calendar_notice",
+              "changed_at": "2026-12-09T15:01:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:pay_calendar_notice": {
+            "born": "1796828460000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "The last pay date the pay calendar running out was said for. The PC and the phones keep it under the PC's own key, so only the first device to say it does."
     }
   ]
 }

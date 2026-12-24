@@ -136,6 +136,16 @@ fun EntryProviderScope<NavKey>.budgetEntries() {
 fun BudgetScreen(found: Long? = null) {
   val app = WaypointApp.of(LocalContext.current)
   val budget = viewModel { BudgetViewModel(app.budget, found) }
+  // The section a tapped notification asked for. A purchase Find opened has a screen of its own, which stays as it is.
+  val asked by app.budgetSection.collectAsStateWithLifecycle()
+  if (found == null) {
+    LaunchedEffect(asked) {
+      asked?.let {
+        budget.select(it)
+        app.budgetSection.value = null
+      }
+    }
+  }
   BudgetRoute(budget)
 }
 
