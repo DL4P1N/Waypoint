@@ -163,6 +163,10 @@ fun MainNavigation() {
           backStack.removeAt(backStack.lastIndex)
         }
 
+        override fun close(key: NavKey) {
+          if (backStack.lastOrNull() == key) back()
+        }
+
         override fun goTo(page: NavKey) {
           moreOpen = false
           moves.move = Move.Switch
@@ -308,7 +312,7 @@ fun MainNavigation() {
               // Screens any page can open.
               entry<Edit> { key ->
                 val edit = viewModel { EditViewModel(app.repository, app.doses, app.messages, key.itemId, createSavedStateHandle()) }
-                EditRoute(edit, onClose = { if (backStack.lastOrNull() == key) nav.back() })
+                EditRoute(edit, onClose = { nav.close(key) })
               }
             },
         )
