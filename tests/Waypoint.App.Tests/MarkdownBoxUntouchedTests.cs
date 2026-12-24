@@ -22,9 +22,18 @@ public sealed partial class MarkdownBoxTests
         ["Text\n\n[1]:\n  https://example.com/docs\n  \"A title\"\n\nsee [it][1]\n"],
     ];
 
+    public static IEnumerable<object[]> NotesWithOddLists() =>
+    [
+        ["- a\n  ```\n  x\n  ```\n  <div>\n  y\n  </div>\n- b\n"],
+        ["-   wide\n\n      still its text\n    - under\nlazy\n\n        code\n-\n  - under an empty one\n"],
+        ["-\ttab\n\t- under\n\t\t1. deeper\n\n\t\t   text\n"],
+        ["9. nine\n   - under\n10. ten\n    - under\n\n    > quote\n"],
+    ];
+
     /// <summary>What's typed is on one line, and every other line is exactly as it was loaded.</summary>
     [Theory]
     [MemberData(nameof(NotesWithLinkDefinitions))]
+    [MemberData(nameof(NotesWithOddLists))]
     [MemberData(nameof(Corpus))]
     [MemberData(nameof(OddNotes))]
     public void Typing_on_a_line_leaves_every_other_line_as_it_was(string note) => Ui.Run(ui =>
@@ -193,5 +202,112 @@ public sealed partial class MarkdownBoxTests
         box.Paste(copied, plain: false);
 
         Assert.Equal("```\none\ntwo\n\n| a |\n| - |\n| 1 |\n\nend\n```", Md(box));
+    });
+
+    private static string Levels(MarkdownBox box) =>
+        string.Join(" ", box.Document.Blocks.Select(MarkdownBox.Info).Where(info => info.Kind is LineKind.Item or LineKind.More or LineKind.Raw)
+            .Select(info => $"{info.Kind}{(info.Kind == LineKind.Raw ? "" : info.Level)}"));
+
+    /// <summary>The note as saved and read again has the same lines under the same items as the editor showed.</summary>
+    private static void ReadsAsShown(UiTest ui, MarkdownBox box) => Assert.Equal(Levels(box), Levels(Open(ui, box.Text)));
+
+    [Fact]
+    public void Numbering_a_bullet_keeps_its_sub_items_under_it() => Ui.Run(ui =>
+    {
+        var box = Open(ui, "- Fruit\n  - Apple\n    - __Red__\n  - Pear\n- Veg");
+        Caret(box, 0, 2);
+
+        Press(box, Key.D7, ModifierKeys.Control | ModifierKeys.Shift);
+        Assert.Equal("1. Fruit\n   - Apple\n     - __Red__\n   - Pear\n- Veg", Md(box));
+        ReadsAsShown(ui, box);
+
+        ApplicationCommands.Undo.Execute(null, box);
+        Assert.Equal("- Fruit\n  - Apple\n    - __Red__\n  - Pear\n- Veg", Md(box));
+    });
+
+    [Fact]
+    public void Making_it_a_bullet_again_gives_its_sub_items_their_own_indent_back() => Ui.Run(ui =>
+    {
+        const string note = "- Fruit\n  - Apple\n- Veg";
+        var box = Open(ui, note);
+        Caret(box, 0, 2);
+
+        Press(box, Key.D7, ModifierKeys.Control | ModifierKeys.Shift);
+        Press(box, Key.D8, ModifierKeys.Control | ModifierKeys.Shift);
+
+        Assert.Equal(note, Md(box));
+    });
+
+    [Fact]
+    public void Numbering_a_whole_nested_list_keeps_it_nested() => Ui.Run(ui =>
+    {
+        var box = Open(ui, "- Fruit\n  - Apple\n  - Pear\n- Veg");
+        box.SelectAll();
+
+        Press(box, Key.D7, ModifierKeys.Control | ModifierKeys.Shift);
+
+        Assert.Equal("1. Fruit\n   1. Apple\n   2. Pear\n2. Veg", Md(box));
+        ReadsAsShown(ui, box);
+    });
+
+    [Fact]
+    public void Numbering_a_list_typed_just_now_keeps_its_sub_items_under_it() => Ui.Run(ui =>
+    {
+        var box = Open(ui, "");
+        Type(box, "- Fruit\n");
+        Press(box, Key.Tab);
+        Type(box, "Apple");
+        Press(box, Key.Enter, ModifierKeys.Shift);
+        Type(box, "green");
+        Assert.Equal("- Fruit\n  - Apple\n    green", Md(box));
+        Caret(box, 0, 2);
+
+        Press(box, Key.D7, ModifierKeys.Control | ModifierKeys.Shift);
+
+        Assert.Equal("1. Fruit\n   - Apple\n     green", Md(box));
+        ReadsAsShown(ui, box);
+    });
+
+    [Fact]
+    public void An_item_that_goes_from_9_to_10_keeps_its_sub_items_under_it() => Ui.Run(ui =>
+    {
+        var box = Open(ui, string.Join("\n", Enumerable.Range(1, 9).Select(n => $"{n}. item {n}")) + "\n   - under nine\n\n     more of it");
+        Caret(box, 0, 6);
+
+        Type(box, "\nnew");
+
+        Assert.EndsWith("\n9. item 8\n10. item 9\n    - under nine\n\n      more of it", Md(box), StringComparison.Ordinal);
+        ReadsAsShown(ui, box);
+    });
+
+    [Fact]
+    public void Code_and_paragraphs_inside_an_item_stay_inside_it_when_its_marker_gets_wider() => Ui.Run(ui =>
+    {
+        var box = Open(ui, "- Fruit\nlazy line\n\n  second paragraph\n  ```\n  code\n    more\n\n  ```\n  - Apple\n\n        indented code\n- Veg");
+        var before = Levels(box);
+        Caret(box, 0, 2);
+
+        Press(box, Key.D7, ModifierKeys.Control | ModifierKeys.Shift);
+
+        Assert.Equal("1. Fruit\nlazy line\n\n   second paragraph\n   ```\n   code\n     more\n\n   ```\n   - Apple\n\n         indented code\n- Veg", Md(box));
+        Assert.Equal(before, Levels(box));
+        ReadsAsShown(ui, box);
+    });
+
+    [Theory]
+    [InlineData("-\ttabbed\n\t- under it")]
+    [InlineData("-   wide\n    - under it")]
+    [InlineData("10. ten\n    - under it")]
+    [InlineData(" - odd\n    - under it")]
+    public void Changing_an_item_leaves_a_line_that_is_still_under_it_as_it_was(string note) => Ui.Run(ui =>
+    {
+        var box = Open(ui, note);
+        Caret(box, 0, 2);
+
+        Press(box, Key.D8, ModifierKeys.Control | ModifierKeys.Shift);
+        Press(box, Key.D7, ModifierKeys.Control | ModifierKeys.Shift);
+
+        Assert.Equal(note.Split('\n')[1], Md(box).Split('\n')[1]);
+        ReadsAsShown(ui, box);
     });
 }

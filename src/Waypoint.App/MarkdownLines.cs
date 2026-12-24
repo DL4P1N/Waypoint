@@ -89,9 +89,24 @@ internal sealed class LineInfo
     public string? Prefix;
     public string? LoadedShape;
 
-    /// <summary>The spaces before an item's marker, valid while <see cref="IndentLevel"/> is its level.</summary>
+    /// <summary>The spaces before an item's marker, or before a line inside an item, valid while <see cref="IndentLevel"/> is its level.</summary>
     public string? Indent;
     public int IndentLevel = -1;
+
+    /// <summary>The spaces a line of a list was loaded with, gone back to when they fit the item above again.</summary>
+    public string? LoadedIndent;
+
+    /// <summary>
+    /// Loaded with other spaces than the item it's in asks for, as Markdown lets a line right under an item's text
+    /// have fewer. It was read as part of the list like that, so it's left like that.
+    /// </summary>
+    public bool Loose;
+
+    /// <summary>It's <see cref="Loose"/> because it was right under text, so it has to move if it no longer is.</summary>
+    public bool LooseUnderText;
+
+    /// <summary>How far Markdown kept inside a list item, such as code, was loaded past where the item's text starts.</summary>
+    public int Inset;
 
     public string? Markdown;
     public bool Dirty = true;
@@ -99,6 +114,9 @@ internal sealed class LineInfo
     public string Shape => $"{Kind}|{Level}|{Type}|{Checked}|{Number}|{Bullet}|{Delimiter}";
 
     public bool IsTextLike => Kind is LineKind.Text or LineKind.Heading or LineKind.Item or LineKind.More or LineKind.Quote;
+
+    /// <summary>Still the kind of line it was loaded as, so it's written with the prefix it was loaded with.</summary>
+    public bool KeepsPrefix => Prefix is not null && LoadedShape == Shape;
 
     public bool IsAtomic => Kind is LineKind.Raw or LineKind.Rule or LineKind.Answer;
 
@@ -591,6 +609,12 @@ internal static partial class MarkdownLines
                 }
             }
 
+            foreach (var block in blocks)
+            {
+                block.Info.LoadedShape = block.Info.Shape;
+            }
+
+            Nest(blocks.Select(block => (block.Info, block.Segments.Count == 0)), loading: true);
             for (var i = 1; i < blocks.Count; i++)
             {
                 blocks[i].Info.JoinsRaw = blocks[i - 1].Info.Kind is LineKind.Raw or LineKind.Answer && !IsBlank(blocks[i]) ? blocks[i].Info.Shape : null;
@@ -607,11 +631,6 @@ internal static partial class MarkdownLines
                 {
                     blocks.RemoveAt(i);
                 }
-            }
-
-            foreach (var block in blocks)
-            {
-                block.Info.LoadedShape = block.Info.Shape;
             }
 
             for (var i = 0; i < blocks.Count; i++)
@@ -730,11 +749,12 @@ internal static partial class MarkdownLines
                 return WriteCode(info, text);
         }
 
-        var keepPrefix = info.Prefix is not null && info.LoadedShape == info.Shape;
+        var keepPrefix = info.KeepsPrefix;
         var prefix = keepPrefix ? info.Prefix! : info.Kind switch
         {
             LineKind.Heading => new string('#', Math.Clamp(info.Level, 1, 6)) + " ",
             LineKind.Item => ItemIndent(info, parent) + Marker(info) + " ",
+            LineKind.More when info.Indent is not null && info.IndentLevel == info.Level => info.Indent,
             LineKind.More => ItemIndent(Math.Max(0, info.Level), parent, more: true),
             LineKind.Quote => "> ",
             _ => "",
@@ -787,6 +807,150 @@ internal static partial class MarkdownLines
 
         var indent = item.Indent is not null && item.IndentLevel == item.Level ? item.Indent : new string(' ', level * 2);
         return indent + new string(' ', MarkerWidth(item));
+    }
+
+    /// <summary>
+    /// Moves lines of a list that would no longer be under the item they're shown under, once its marker is wider or
+    /// narrower ("- " is 2 characters, "1. " 3, "10. " 4) or another item is above them. Markdown goes by the column a
+    /// line starts at. A line that still fits stays as it is, and one that's moved keeps all but the spaces before it.
+    /// <paramref name="lines"/> are a list's lines in order, each with whether it's empty.
+    /// </summary>
+    public static void KeepNested(IEnumerable<(LineInfo Info, bool Empty)> lines) => Nest(lines, loading: false);
+
+    /// <summary>With <paramref name="loading"/>, nothing moves: how each line was loaded is noted instead.</summary>
+    private static void Nest(IEnumerable<(LineInfo Info, bool Empty)> lines, bool loading)
+    {
+        // The items the next line could be under, outermost first, with the columns their marker and text start at.
+        var open = new List<(int Level, int Text)>();
+        var underText = false;
+        foreach (var (info, empty) in lines)
+        {
+            // A blank line doesn't end a list.
+            if (info.Kind == LineKind.Text && empty)
+            {
+                underText = false;
+                continue;
+            }
+
+            if (info.Kind == LineKind.Raw && loading)
+            {
+                // Nothing says which item it's in but its column.
+                var column = Column(info.Source ?? "");
+                var inside = open.FindLastIndex(item => item.Text <= column);
+                info.Level = inside < 0 ? 0 : open[inside].Level + 1;
+                info.Inset = inside < 0 ? 0 : column - open[inside].Text;
+            }
+
+            // How many items deep the line is. Anything that isn't in a list ends it.
+            var depth = info.Kind switch
+            {
+                LineKind.Item or LineKind.Raw => info.Level,
+                LineKind.More => info.Level + 1,
+                _ => 0,
+            };
+            if (info.Kind != LineKind.Item && depth <= 0)
+            {
+                open.Clear();
+                underText = false;
+                continue;
+            }
+
+            // Where the text of the item before it in the same list starts. From there on it would be under that one.
+            int? beside = info.Kind == LineKind.Item && open.FindIndex(item => item.Level == depth) is >= 0 and var same ? open[same].Text : null;
+            open.RemoveAll(item => item.Level >= depth);
+            var current = info.Kind == LineKind.Raw ? Leading(info.Source ?? "")
+                : info.KeepsPrefix ? Leading(info.Prefix!)
+                : info.Indent is not null && info.IndentLevel == info.Level ? info.Indent
+                : null;
+            if (open.Count > 0 || depth <= 0)
+            {
+                var least = open.Count > 0 ? open[^1].Text : 0;
+                var leave = info.Loose && info.KeepsPrefix && (underText || !info.LooseUnderText);
+                bool Fits(string? spaces) => spaces is not null && Column(spaces) is var column && info.Kind switch
+                {
+                    LineKind.Raw when info.Inset > 3 => column == least + info.Inset,
+                    LineKind.Item or LineKind.More when leave => true,
+                    LineKind.More when underText => column >= least,
+                    _ => column >= least && column <= least + 3 && !(column >= beside),
+                };
+
+                if (loading)
+                {
+                    info.LoadedIndent = current;
+                    info.Loose = !Fits(current);
+                    info.LooseUnderText = underText;
+                }
+                else
+                {
+                    var wanted = Fits(info.LoadedIndent) ? info.LoadedIndent! : Fits(current) ? current! : new string(' ', least + (info.Kind == LineKind.Raw ? info.Inset : 0));
+                    if (wanted != current)
+                    {
+                        Move(info, wanted);
+                        current = wanted;
+                    }
+                }
+            }
+
+            if (info.Kind == LineKind.Item)
+            {
+                open.Add((depth, info.KeepsPrefix ? TextColumn(info.Prefix!, empty) : Column(current ?? "") + MarkerWidth(info)));
+            }
+
+            underText = info.Kind != LineKind.Raw && !empty;
+        }
+    }
+
+    /// <summary>Gives a line other spaces before it, and leaves the rest of what it was loaded from as it is.</summary>
+    private static void Move(LineInfo info, string spaces)
+    {
+        if (info.Kind == LineKind.Raw)
+        {
+            var by = Column(spaces) - Column(info.Source ?? "");
+            info.Source = info.Fresh = string.Join("\n", (info.Source ?? "").Split('\n')
+                .Select(line => line.Trim().Length == 0 ? line : new string(' ', Math.Max(0, Column(line) + by)) + line[Leading(line).Length..]));
+        }
+        else
+        {
+            info.Indent = spaces;
+            info.IndentLevel = info.Level;
+            if (info.KeepsPrefix)
+            {
+                string? Moved(string? text) => text is null ? null : spaces + text[Leading(text).Length..];
+                info.Prefix = Moved(info.Prefix);
+                info.Source = Moved(info.Source);
+                info.Fresh = Moved(info.Fresh);
+            }
+        }
+
+        info.Dirty = true;
+    }
+
+    private static string Leading(string text) => Spaces().Match(text).Value;
+
+    /// <summary>The column a line's text starts at, with a tab going on to the next multiple of 4 as in Markdown.</summary>
+    private static int Column(string text, int from = 0, int column = 0)
+    {
+        for (var i = from; i < text.Length && text[i] is ' ' or '\t'; i++)
+        {
+            column = text[i] == '\t' ? column + 4 - column % 4 : column + 1;
+        }
+
+        return column;
+    }
+
+    /// <summary>The column an item's text starts at, from the prefix it was loaded with. More than 4 spaces after the marker count as one.</summary>
+    private static int TextColumn(string prefix, bool empty)
+    {
+        var spaces = Leading(prefix).Length;
+        var end = spaces;
+        while (end < prefix.Length && prefix[end] is not (' ' or '\t'))
+        {
+            end++;
+        }
+
+        var marker = Column(prefix) + end - spaces;
+        var text = Column(prefix, end, marker);
+        return text == marker || text > marker + 4 || empty && prefix.Trim().Length == end - spaces ? marker + 1 : text;
     }
 
     private static string WriteCode(LineInfo info, string text)
