@@ -54,7 +54,7 @@ public sealed record LocalCapture(
 /// same order, so both read a line alike. The shared cases in tests/vectors/quick-capture.json hold both to that:
 /// a change here or on the phone adds a case there first.
 /// - Dates: today, tonight, tomorrow, the day after tomorrow, weekday names (the next one, or this one when it's
-///   today), "next friday", "friday the 20th", "in 3 days", "in 2 weeks", "a week from friday", "friday next week", 11/14, 11/14/2026, 2026-11-14, "Nov 14"
+///   today), "next friday", "friday the 20th", "on the 15th", "in 3 days", "in 2 weeks", "a week from friday", "friday next week", 11/14, 11/14/2026, 2026-11-14, "Nov 14"
 ///   and "14 November". A short day name (fri, sat, sun, wed) counts after on, for, due, by, this or next, or when
 ///   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
 ///   "lie in the sun", "the day we wed" and "sun" keep their words.
@@ -67,7 +67,7 @@ public sealed record LocalCapture(
 /// - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
 /// - "due" or "by" before a date makes a Deadline, and "exam" or "midterm" with a date makes an Exam.
 /// A date is never made up: with no date words there's no date, except a time alone, which means today, or
-/// tomorrow once that time has passed.
+/// tomorrow once that time has passed. A time beside a day that can't be read ("next week at noon") gives a hint.
 /// </summary>
 public static class LocalCaptureParser
 {
@@ -80,20 +80,27 @@ public static class LocalCaptureParser
     /// <summary>How often "keep reminding me" comes back, as on the phone.</summary>
     public const int KeepRemindingMinutes = 30;
 
-    private const string FullDays = "monday|tuesday|wednesday|thursday|friday|saturday|sunday";
-    private const string ShortDays = "mon|tues|tue|wed|thurs|thur|thu|fri|sat|sun";
+    private const string FullDays = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+        + "|wednsday|wendsday|wensday|wedneday|thurday|thrusday|tuseday|tusday|teusday|saterday|satuday|satruday|firday";
+    private const string ShortDays = "mon|tues|tue|weds|wed|thurs|thur|thu|fri|sat|sun";
+
+    /// <summary>Tomorrow, its short forms, and the ways it's often misspelt ("tommorow", "tomarrow", "tmw").</summary>
+    private const string Tomorrow = "tomorrow|to?m+[aor]{0,7}w|tom+or+o|tmr|2mor+ow?|2moro|2mrw";
     private const string Months =
         "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec";
     private const string Numbers = @"\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve";
 
     /// <summary>What can follow "two weeks from": a day that's always read.</summary>
-    private const string DayAhead = $@"(?:(?:(?:this|next|on)\s+)?(?:{FullDays}|{ShortDays}|today|tomorrow|tmrw|tmr)\b(?!['\u2019])|\d{{1,2}}/\d{{1,2}}\b|\d{{4}}-\d{{1,2}}-\d{{1,2}}\b|(?:{Months})\.?\s+\d)";
+    private const string DayAhead = $@"(?:(?:(?:this|next|on)\s+)?(?:{FullDays}|{ShortDays}|today|{Tomorrow})\b(?!['\u2019])|the\s+\d{{1,2}}(?:st|nd|rd|th)\b|\d{{1,2}}/\d{{1,2}}\b|\d{{4}}-\d{{1,2}}-\d{{1,2}}\b|(?:{Months})\.?\s+\d)";
 
     /// <summary>"due friday", "by 11/14", "on monday", "for tomorrow", "starting 11/12". Due and by make it a deadline.</summary>
     private const string Lead = @"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for|starting|from)\s+)?";
 
     /// <summary>Marks where a day was taken out of the line, so the words right beside it can still be told apart.</summary>
     private const string DayGap = "\u0001";
+
+    /// <summary>Marks where a time was taken out.</summary>
+    private const string TimeGap = "\u0002";
 
     /// <summary>A date with no year that's this far behind means next year's, as on the PC.</summary>
     private const int PastDaysBeforeNextYear = 30;
@@ -126,24 +133,28 @@ public static class LocalCaptureParser
 
     /// <summary>"next week" beside a weekday moves it to that week, unless it's what the line is about ("plan next week on friday").</summary>
     private static readonly Regex WeekBesideDay = Rx(@"(?:\bof\s+)?(?:\b(next\s+week)|\b(?:the\s+)?(week\s+after\s+next)|\b(this\s+week))\b(?!['\u2019])");
-    private static readonly Regex EndsAtDay = Rx($@"{DayGap}(?:\s+(?:morning|afternoon|evening|night))?\s*,?\s*$");
-    private static readonly Regex StartsAtDay = Rx($@"^\s*,?\s*{DayGap}");
+    private static readonly Regex EndsAtDay = Rx($@"{DayGap}(?:\s+(?:morning|afternoon|evening|night))?[\s,{TimeGap}]*$");
+    private static readonly Regex StartsAtDay = Rx($@"^[\s,{TimeGap}]*{DayGap}");
     private static readonly Regex WeekAsTopic = Rx(@"\b(?:plan|plans|planning|prep|prepare|review|discuss|schedule|about|outline|organi[sz]e|pack|ready)(?:\s+for)?(?:\s+(?:the|my|our))?\s+$");
     private static readonly Regex EndsInFor = Rx(@"\bfor\s+$");
 
-    private static readonly Regex DayAfterTomorrow = Rx($@"{Lead}\b(?:the\s+)?day\s+after\s+tomorrow\b");
+    private static readonly Regex DayAfterTomorrow = Rx($@"{Lead}\b(?:the\s+)?day\s+after\s+(?:{Tomorrow})\b");
     private static readonly Regex TodayWord = Rx($@"{Lead}\b(today|tonight)\b");
-    private static readonly Regex TomorrowWord = Rx($@"{Lead}\b(tomorrow|tmrw|tmr)\b(?:\s+(morning|afternoon|evening|night))?");
+    private static readonly Regex TomorrowWord = Rx($@"{Lead}\b({Tomorrow})\b(?:\s+(morning|afternoon|evening|night))?");
     private static readonly Regex Iso = Rx($@"{Lead}\b(\d{{4}})-(\d{{1,2}})-(\d{{1,2}})\b");
     private static readonly Regex Slashed = Rx($@"{Lead}\b(\d{{1,2}})/(\d{{1,2}})(?:/(\d{{4}}|\d{{2}}))?\b");
     private static readonly Regex MonthDay = Rx($@"{Lead}\b({Months})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?:,?\s+(\d{{4}})\b)?");
-    private static readonly Regex DayMonth = Rx($@"{Lead}\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({Months})\b(?:,?\s+(\d{{4}})\b)?");
+    private static readonly Regex DayMonth = Rx($@"{Lead}(?:\bthe\s+)?\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({Months})\b(?:,?\s+(\d{{4}})\b)?");
     /// <summary>"friday the 20th": the coming 20th, which has to be that day.</summary>
     private static readonly Regex WeekdayNth = Rx($@"{Lead}\b({FullDays}|{ShortDays})\.?,?\s+the\s+(\d{{1,2}})(?:st|nd|rd|th)?\b");
+
+    /// <summary>"on the 15th" and "due the 15th", and "the 15th" when a time comes with it, with nothing after that makes it something else.</summary>
+    private static readonly Regex NthDay = Rx($@"{Lead}(?:\b(the)\s+)(\d{{1,2}})(?:st|nd|rd|th)\b");
+    private static readonly Regex DayCanEnd = Rx($@"^\s*(?:$|{TimeGap}|[,.;:!?)]|\d{{1,2}}(?:[:.]\d{{2}})?\s*(?:[ap]\.?\s?m\b|[:\u2013-]\d)|(?:at|by|from|between|around|until|till|with|for|in|if|because|noon|midday|midnight|morning|afternoon|evening|night|and(?!\s+(?:the\s+)?\d))\b)");
     private static readonly Regex Weekday = Rx($@"{Lead}\b(?:(this|next)\s+)?({FullDays})\b");
     private static readonly Regex ShortWeekdayLed = Rx($@"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b({ShortDays})\b\.?");
     private static readonly Regex ShortWeekdayPart = Rx($@"\b({ShortDays})\.?(?=\s+(?:morning|afternoon|evening|night|(?:of\s+)?next\s+week)\b)");
-    private static readonly Regex ShortWeekdayLast = Rx($@"\b({ShortDays})\.?\s*$");
+    private static readonly Regex ShortWeekdayLast = Rx($@"\b({ShortDays})\.?[\s{TimeGap}]*$");
 
     /// <summary>Words that make the short day name after them a noun or a verb: "the sun", "we sat", "get wed".</summary>
     private static readonly Regex NotADayAfter = Rx(@"\b(?:the|a|an|my|our|your|his|her|their|its|i|we|you|he|she|they|be|get|got|getting|newly)\s*$");
@@ -170,8 +181,17 @@ public static class LocalCaptureParser
     private static readonly Regex Period = Rx(@"\b(?:in\s+the\s+(morning|afternoon|evening)|at\s+(night))\b");
 
     /// <summary>The part of the day right after a day that was taken out ("saturday night"), or "this evening" with a time.</summary>
-    private static readonly Regex PartAfterDay = Rx($@"{DayGap}\s+(morning|afternoon|evening|night)\b(?!['\u2019])");
+    private static readonly Regex PartAfterDay = Rx($@"{DayGap}[\s{TimeGap}]+(morning|afternoon|evening|night)\b(?!['\u2019])");
     private static readonly Regex ThisPart = Rx(@"\bthis\s+(morning|afternoon|evening)\b(?!['\u2019])");
+
+    /// <summary>
+    /// Words for a day the parser can't read, left in a line that has a time. The time must not make it today then:
+    /// "lunch next week at noon", "dentist on the 15th of next month at 3".
+    /// </summary>
+    private static readonly Regex UnreadNth = Rx(@"\b((?:on|by|due|for|from|starting)\s+)?the\s+\d{1,2}(?:st|nd|rd|th)\b");
+    private static readonly Regex NthOfThings = Rx(@"^\s*(?:floor|street|st|ave|avenue|time|row|page|chapter|hole|level|try|attempt|round|period|one|line|shelf|half|quarter|draft|version|step|part|set|inning|stop|door|house|exit|platform|place|grad(?:e|ers?)|graders?|birthday|anniversary|edition|section|unit|lab|quiz|exam|test|paper|problem|question)s?\b");
+    private static readonly Regex UnreadDay = Rx($@"\b(?:(?:next|this)\s+(?:week|weekend)|the\s+weekend|next\s+(?:month|year|semester)|(?:on|by|due)\s+(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])|in\s+(?:{Months})|in\s+(?:a\s+)?(?:few|couple(?:\s+of)?|several|{Numbers})\s+(?:days|weeks|months?|years?))\b(?!['\u2019%/-])");
+    private static readonly Regex NothingBefore = Rx($@"^[\s{TimeGap}]*$");
 
     private static readonly Regex DueWord = Rx(@"\bdue\b");
     private static readonly Regex ExamWord = Rx(@"\b(?:exam|midterm)s?\b");
@@ -183,9 +203,14 @@ public static class LocalCaptureParser
     {
         ["mon"] = DayOfWeek.Monday,
         ["tue"] = DayOfWeek.Tuesday,
+        ["tus"] = DayOfWeek.Tuesday,
+        ["teu"] = DayOfWeek.Tuesday,
         ["wed"] = DayOfWeek.Wednesday,
+        ["wen"] = DayOfWeek.Wednesday,
         ["thu"] = DayOfWeek.Thursday,
+        ["thr"] = DayOfWeek.Thursday,
         ["fri"] = DayOfWeek.Friday,
+        ["fir"] = DayOfWeek.Friday,
         ["sat"] = DayOfWeek.Saturday,
         ["sun"] = DayOfWeek.Sunday,
     };
@@ -238,6 +263,10 @@ public static class LocalCaptureParser
 
         /// <summary>Takes the first match <paramref name="accept"/> agrees to, given the text before and after it.</summary>
         public Match? Take(Regex regex, Func<Match, string, string, bool> accept) => Take(regex, accept, " ");
+
+        /// <summary>Takes a time, leaving <see cref="TimeGap"/> where it was.</summary>
+        public Match? TakeTime(Regex regex, Func<Match, string, string, bool>? accept = null) =>
+            Take(regex, accept ?? (static (_, _, _) => true), $" {TimeGap} ");
 
         /// <summary>Takes a day, leaving <see cref="DayGap"/> where it was.</summary>
         public Match? TakeDay(Regex regex, Func<Match, string, string, bool>? accept = null) =>
@@ -441,6 +470,11 @@ public static class LocalCaptureParser
                 namedAfterOn = shortLed.Value.StartsWith("on", StringComparison.OrdinalIgnoreCase);
                 date = NextWeekday(WeekdayOf(shortLed.Groups[3].Value), IsNext(shortLed.Groups[2].Value), today);
             }
+            else if (work.TakeDay(NthDay, IsNthDay) is { } nthDay)
+            {
+                LeadWord(nthDay);
+                date = ComingDay(Number(nthDay.Groups[3].Value), null, today);
+            }
             else if (work.TakeDay(ShortWeekdayPart, (_, before, _) => !NotADayAfter.IsMatch(before)) is { } shortPart)
             {
                 named = WeekdayOf(shortPart.Groups[1].Value);
@@ -452,8 +486,9 @@ public static class LocalCaptureParser
                 date = NextWeekday(shortLast, false, today);
             }
 
-            if (fromDay is not null && date is { } counted)
+            if (fromDay is not null)
             {
+                var counted = date ?? throw new HintException(DateHint);
                 named = null;
                 var isBefore = fromDay.Groups[3].Value.Length > 0;
                 date = AddSpan(counted, Number(fromDay.Groups[1].Value) * (isBefore ? -1 : 1), fromDay.Groups[2].Value.ToLowerInvariant());
@@ -466,15 +501,15 @@ public static class LocalCaptureParser
 
         if (clock is null)
         {
-            if (work.Take(TimeRange, (match, before, _) => RangeStart(match, before) is not null) is { } range)
+            if (work.TakeTime(TimeRange, (match, before, _) => RangeStart(match, before) is not null) is { } range)
             {
                 clock = RangeStart(range, "");
             }
-            else if (work.Take(TimeWord) is { } word)
+            else if (work.TakeTime(TimeWord) is { } word)
             {
                 clock = word.Groups[1].Value.Equals("midnight", StringComparison.OrdinalIgnoreCase) ? new Clock(0, 0, true) : new Clock(12, 0, true);
             }
-            else if (work.Take(TimeHalf) is { } half)
+            else if (work.TakeTime(TimeHalf) is { } half)
             {
                 var hour = Number(half.Groups[1].Value);
                 var minute = OptionalNumber(half.Groups[2].Value) ?? 0;
@@ -485,7 +520,7 @@ public static class LocalCaptureParser
 
                 clock = new Clock((hour % 12) + (half.Groups[3].Value.Equals("p", StringComparison.OrdinalIgnoreCase) ? 12 : 0), minute, true);
             }
-            else if (work.Take(TimeColon) is { } colon)
+            else if (work.TakeTime(TimeColon) is { } colon)
             {
                 var hour = Number(colon.Groups[1].Value);
                 var minute = Number(colon.Groups[2].Value);
@@ -496,7 +531,7 @@ public static class LocalCaptureParser
 
                 clock = new Clock(hour, minute, hour == 0 || hour > 12 || colon.Groups[1].Value.StartsWith('0'));
             }
-            else if (work.Take(TimeAt) is { } at)
+            else if (work.TakeTime(TimeAt) is { } at)
             {
                 var hour = Number(at.Groups[1].Value);
                 if (hour > 23)
@@ -553,16 +588,27 @@ public static class LocalCaptureParser
 
         static bool Lasts(string before) => LastsFor.IsMatch(before) && !SetFor.IsMatch(before);
 
+        // An unled 1st to 5th may be the first to the fifth of something, so it takes "on" or "due" to be a day.
+        bool IsNthDay(Match match, string before, string after) =>
+            Number(match.Groups[3].Value) is >= 1 and <= 31
+            && DayCanEnd.IsMatch(after)
+            && (match.Groups[2].Index > match.Index || (Number(match.Groups[3].Value) > 5 && HasTime(work.Text)));
+
         bool IsBesideDay(Match match, string before, string after) =>
             EndsAtDay.IsMatch(before)
             || (StartsAtDay.IsMatch(after) && !WeekAsTopic.IsMatch(before) && !(namedAfterOn && EndsInFor.IsMatch(before)));
+
+        if (date is null && recurrence is null && clock is not null && NamesUnreadDay(work.Text))
+        {
+            throw new HintException(DateHint);
+        }
 
         if (date is not null && work.Take(DueWord) is not null)
         {
             deadline = true;
         }
 
-        var title = Tidy(work.Text.Replace(DayGap, " ", StringComparison.Ordinal), wantsReminder);
+        var title = Tidy(work.Text.Replace(DayGap, " ", StringComparison.Ordinal).Replace(TimeGap, " ", StringComparison.Ordinal), wantsReminder);
         title = Capitalize(title.Length == 0 ? head.Trim() : title);
         var exam = ExamWord.IsMatch(title);
 
@@ -624,6 +670,18 @@ public static class LocalCaptureParser
             : time is not null ? ItemKind.Reminder
             : ItemKind.Task;
         return new LocalCapture(kind, title, null, date, time, recurrence, repeatMinutes);
+    }
+
+    private static bool HasTime(string text) => TimeWord.IsMatch(text) || TimeHalf.IsMatch(text) || TimeColon.IsMatch(text) || TimeAt.IsMatch(text);
+
+    /// <summary>Whether a day the parser can't read is left in the text, where it's when to do it rather than what to do.</summary>
+    private static bool NamesUnreadDay(string text)
+    {
+        return Any(UnreadNth, (match, _, after) => match.Groups[1].Length > 0 ? !NthOfThings.IsMatch(after) : DayCanEnd.IsMatch(after))
+            || Any(UnreadDay, (_, before, after) => !WeekAsTopic.IsMatch(before) && (DayCanEnd.IsMatch(after) || NothingBefore.IsMatch(before)));
+
+        bool Any(Regex regex, Func<Match, string, string, bool> accept) =>
+            regex.Matches(text).Any(match => accept(match, text[..match.Index], text[(match.Index + match.Length)..]));
     }
 
     /// <summary>Whether a part of the day can hold the time: "saturday morning" can't hold 3pm, and a bare hour fits any.</summary>
@@ -828,8 +886,8 @@ public static class LocalCaptureParser
             ? WeekdayOf(match.Groups[1].Value)
             : null;
 
-    /// <summary>"friday the 20th": the coming 20th (this month's, or the next month's that has one), which has to be a Friday.</summary>
-    private static DateOnly ComingDay(int day, DayOfWeek weekday, DateOnly today)
+    /// <summary>"on the 20th": the coming 20th (this month's, or the next month's that has one). For "friday the 20th" it has to be a Friday.</summary>
+    private static DateOnly ComingDay(int day, DayOfWeek? weekday, DateOnly today)
     {
         if (day is < 1 or > 31)
         {
@@ -843,7 +901,7 @@ public static class LocalCaptureParser
         }
 
         var date = new DateOnly(month.Year, month.Month, day);
-        return date.DayOfWeek == weekday ? date : throw new HintException(DateHint);
+        return weekday is null || date.DayOfWeek == weekday ? date : throw new HintException(DateHint);
     }
 
     /// <summary>Weekday names mean the next one, and today's own name means today, as on the PC. "next friday" on a Friday is a week on.</summary>

@@ -51,7 +51,7 @@ sealed interface CaptureResult {
  * Reads a typed line the plain way, on the phone, with no AI, shared by both phones. On the PC Claude reads captures;
  * this follows the same rules with fixed patterns:
  * - Dates: today, tonight, tomorrow, the day after tomorrow, weekday names (the next one, or this one when it's
- *   today), "next friday", "friday the 20th", "in 3 days", "in 2 weeks", "a week from friday", "friday next week", 11/14, 11/14/2026, 2026-11-14, "Nov 14"
+ *   today), "next friday", "friday the 20th", "on the 15th", "in 3 days", "in 2 weeks", "a week from friday", "friday next week", 11/14, 11/14/2026, 2026-11-14, "Nov 14"
  *   and "14 November". A short day name (fri, sat, sun, wed) counts after on, for, due, by, this or next, or when
  *   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
  *   "lie in the sun", "the day we wed" and "sun" keep their words.
@@ -64,23 +64,31 @@ sealed interface CaptureResult {
  * - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
  * - "due" or "by" before a date makes a Deadline, and "exam" or "midterm" with a date makes an Exam.
  * A date is never made up: with no date words there's no date, except a time alone, which means today, or
- * tomorrow once that time has passed.
+ * tomorrow once that time has passed. A time beside a day that can't be read ("next week at noon") gives a hint.
  */
 object QuickCapture {
-  private const val FULL_DAYS = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
-  private const val SHORT_DAYS = "mon|tues|tue|wed|thurs|thur|thu|fri|sat|sun"
+  private const val FULL_DAYS =
+    "monday|tuesday|wednesday|thursday|friday|saturday|sunday" +
+      "|wednsday|wendsday|wensday|wedneday|thurday|thrusday|tuseday|tusday|teusday|saterday|satuday|satruday|firday"
+  private const val SHORT_DAYS = "mon|tues|tue|weds|wed|thurs|thur|thu|fri|sat|sun"
+
+  /** Tomorrow, its short forms, and the ways it's often misspelt ("tommorow", "tomarrow", "tmw"). */
+  private const val TOMORROW = "tomorrow|to?m+[aor]{0,7}w|tom+or+o|tmr|2mor+ow?|2moro|2mrw"
   private const val MONTHS =
     "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec"
   private const val NUMBERS = "\\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
 
   /** What can follow "two weeks from": a day that's always read. */
-  private const val DAY_AHEAD = """(?:(?:(?:this|next|on)\s+)?(?:$FULL_DAYS|$SHORT_DAYS|today|tomorrow|tmrw|tmr)\b(?!['\u2019])|\d{1,2}/\d{1,2}\b|\d{4}-\d{1,2}-\d{1,2}\b|(?:$MONTHS)\.?\s+\d)"""
+  private const val DAY_AHEAD = """(?:(?:(?:this|next|on)\s+)?(?:$FULL_DAYS|$SHORT_DAYS|today|$TOMORROW)\b(?!['\u2019])|the\s+\d{1,2}(?:st|nd|rd|th)\b|\d{1,2}/\d{1,2}\b|\d{4}-\d{1,2}-\d{1,2}\b|(?:$MONTHS)\.?\s+\d)"""
 
   /** "due friday", "by 11/14", "on monday", "for tomorrow", "starting 11/12". Due and by make it a deadline. */
   private const val LEAD = """(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for|starting|from)\s+)?"""
 
   /** Marks where a day was taken out of the line, so the words right beside it can still be told apart. */
   private const val DAY_GAP = "\u0001"
+
+  /** Marks where a time was taken out. */
+  private const val TIME_GAP = "\u0002"
 
   /** A date with no year that's this far behind means next year's, as on the PC. */
   private const val PAST_DAYS_BEFORE_NEXT_YEAR = 30L
@@ -116,25 +124,29 @@ object QuickCapture {
 
   /** "next week" beside a weekday moves it to that week, unless it's what the line is about ("plan next week on friday"). */
   private val weekBesideDay = rx("""(?:\bof\s+)?(?:\b(next\s+week)|\b(?:the\s+)?(week\s+after\s+next)|\b(this\s+week))\b(?!['\u2019])""")
-  private val endsAtDay = rx("""$DAY_GAP(?:\s+(?:morning|afternoon|evening|night))?\s*,?\s*$""")
-  private val startsAtDay = rx("""^\s*,?\s*$DAY_GAP""")
+  private val endsAtDay = rx("""$DAY_GAP(?:\s+(?:morning|afternoon|evening|night))?[\s,$TIME_GAP]*$""")
+  private val startsAtDay = rx("""^[\s,$TIME_GAP]*$DAY_GAP""")
   private val weekAsTopic = rx("""\b(?:plan|plans|planning|prep|prepare|review|discuss|schedule|about|outline|organi[sz]e|pack|ready)(?:\s+for)?(?:\s+(?:the|my|our))?\s+$""")
   private val endsInFor = rx("""\bfor\s+$""")
 
-  private val dayAfterTomorrow = rx("""$LEAD\b(?:the\s+)?day\s+after\s+tomorrow\b""")
+  private val dayAfterTomorrow = rx("""$LEAD\b(?:the\s+)?day\s+after\s+(?:$TOMORROW)\b""")
   private val todayWord = rx("""$LEAD\b(today|tonight)\b""")
-  private val tomorrowWord = rx("""$LEAD\b(tomorrow|tmrw|tmr)\b(?:\s+(morning|afternoon|evening|night))?""")
+  private val tomorrowWord = rx("""$LEAD\b($TOMORROW)\b(?:\s+(morning|afternoon|evening|night))?""")
   private val iso = rx("""$LEAD\b(\d{4})-(\d{1,2})-(\d{1,2})\b""")
   private val slashed = rx("""$LEAD\b(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b""")
   private val monthDay = rx("""$LEAD\b($MONTHS)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?""")
-  private val dayMonth = rx("""$LEAD\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($MONTHS)\b(?:,?\s+(\d{4})\b)?""")
+  private val dayMonth = rx("""$LEAD(?:\bthe\s+)?\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($MONTHS)\b(?:,?\s+(\d{4})\b)?""")
 
   /** "friday the 20th": the coming 20th, which has to be that day. */
   private val weekdayNth = rx("""$LEAD\b($FULL_DAYS|$SHORT_DAYS)\.?,?\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b""")
+
+  /** "on the 15th" and "due the 15th", and "the 15th" when a time comes with it, with nothing after that makes it something else. */
+  private val nthDay = rx("""$LEAD(?:\b(the)\s+)(\d{1,2})(?:st|nd|rd|th)\b""")
+  private val dayCanEnd = rx("""^\s*(?:$|$TIME_GAP|[,.;:!?)]|\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?\s?m\b|[:\u2013-]\d)|(?:at|by|from|between|around|until|till|with|for|in|if|because|noon|midday|midnight|morning|afternoon|evening|night|and(?!\s+(?:the\s+)?\d))\b)""")
   private val weekday = rx("""$LEAD\b(?:(this|next)\s+)?($FULL_DAYS)\b""")
   private val shortWeekdayLed = rx("""(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b($SHORT_DAYS)\b\.?""")
   private val shortWeekdayPart = rx("""\b($SHORT_DAYS)\.?(?=\s+(?:morning|afternoon|evening|night|(?:of\s+)?next\s+week)\b)""")
-  private val shortWeekdayLast = rx("""\b($SHORT_DAYS)\.?\s*$""")
+  private val shortWeekdayLast = rx("""\b($SHORT_DAYS)\.?[\s$TIME_GAP]*$""")
 
   /** Words that make the short day name after them a noun or a verb: "the sun", "we sat", "get wed". */
   private val notADayAfter = rx("""\b(?:the|a|an|my|our|your|his|her|their|its|i|we|you|he|she|they|be|get|got|getting|newly)\s*$""")
@@ -163,8 +175,20 @@ object QuickCapture {
   private val period = rx("""\b(?:in\s+the\s+(morning|afternoon|evening)|at\s+(night))\b""")
 
   /** The part of the day right after a day that was taken out ("saturday night"), or "this evening" with a time. */
-  private val partAfterDay = rx("""$DAY_GAP\s+(morning|afternoon|evening|night)\b(?!['\u2019])""")
+  private val partAfterDay = rx("""$DAY_GAP[\s$TIME_GAP]+(morning|afternoon|evening|night)\b(?!['\u2019])""")
   private val thisPart = rx("""\bthis\s+(morning|afternoon|evening)\b(?!['\u2019])""")
+
+  /**
+   * Words for a day the parser can't read, left in a line that has a time. The time must not make it today then:
+   * "lunch next week at noon", "dentist on the 15th of next month at 3".
+   */
+  private val unreadNth = rx("""\b((?:on|by|due|for|from|starting)\s+)?the\s+\d{1,2}(?:st|nd|rd|th)\b""")
+  private val nthOfThings = rx("""^\s*(?:floor|street|st|ave|avenue|time|row|page|chapter|hole|level|try|attempt|round|period|one|line|shelf|half|quarter|draft|version|step|part|set|inning|stop|door|house|exit|platform|place|grad(?:e|ers?)|graders?|birthday|anniversary|edition|section|unit|lab|quiz|exam|test|paper|problem|question)s?\b""")
+  private val unreadDay =
+    rx(
+      """\b(?:(?:next|this)\s+(?:week|weekend)|the\s+weekend|next\s+(?:month|year|semester)|(?:on|by|due)\s+(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])|in\s+(?:$MONTHS)|in\s+(?:a\s+)?(?:few|couple(?:\s+of)?|several|$NUMBERS)\s+(?:days|weeks|months?|years?))\b(?!['\u2019%/-])"""
+    )
+  private val nothingBefore = rx("""^[\s$TIME_GAP]*$""")
 
   private val dueWord = rx("""\bdue\b""")
   private val examWord = rx("""\b(?:exam|midterm)s?\b""")
@@ -176,9 +200,14 @@ object QuickCapture {
     mapOf(
       "mon" to DayOfWeek.MONDAY,
       "tue" to DayOfWeek.TUESDAY,
+      "tus" to DayOfWeek.TUESDAY,
+      "teu" to DayOfWeek.TUESDAY,
       "wed" to DayOfWeek.WEDNESDAY,
+      "wen" to DayOfWeek.WEDNESDAY,
       "thu" to DayOfWeek.THURSDAY,
+      "thr" to DayOfWeek.THURSDAY,
       "fri" to DayOfWeek.FRIDAY,
+      "fir" to DayOfWeek.FRIDAY,
       "sat" to DayOfWeek.SATURDAY,
       "sun" to DayOfWeek.SUNDAY,
     )
@@ -197,6 +226,10 @@ object QuickCapture {
 
     /** Takes the first match [accept] agrees to, given the text before and after it. */
     fun take(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean): MatchResult? = take(regex, " ", accept)
+
+    /** Takes a time, leaving [TIME_GAP] where it was. */
+    fun takeTime(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean = { _, _, _ -> true }): MatchResult? =
+      take(regex, " $TIME_GAP ", accept)
 
     /** Takes a day, leaving [DAY_GAP] where it was. */
     fun takeDay(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean = { _, _, _ -> true }): MatchResult? =
@@ -297,10 +330,11 @@ object QuickCapture {
         }
       }
 
+    var fromDay: MatchResult? = null
     if (date == null) {
       // The span is counted once the day is known. "on" stays in its place, so a short day name is still read.
       if (work.take(vagueSpanFromDay) != null) throw Hint(CaptureWords.DATE_HINT)
-      val fromDay =
+      fromDay =
         work.take(spanFromDay, " on ") { m, before, _ ->
           !lasts(before) && (!m.groupValues[1].equals("the", true) || m.groupValues[2].equals("day", true))
         }
@@ -349,42 +383,49 @@ object QuickCapture {
           namedAfterOn = m.value.startsWith("on", true)
           date = nextWeekday(day, isNext, today)
         }
+        ?: work
+          .takeDay(nthDay) { m, _, after ->
+            // An unled 1st to 5th may be the first to the fifth of something, so it takes "on" or "due" to be a day.
+            val nth = m.groupValues[3].toInt()
+            nth in 1..31 && dayCanEnd.containsMatchIn(after) && (!m.value.startsWith("the", true) || (nth > 5 && hasTime(work.text)))
+          }
+          ?.let { m -> lead(m); date = comingDay(m.groupValues[3].toInt(), null, today) }
         ?: work.takeDay(shortWeekdayPart) { _, before, _ -> !notADayAfter.containsMatchIn(before) }
           ?.let { m -> named = weekdayOf(m.groupValues[1]); date = nextWeekday(weekdayOf(m.groupValues[1]), false, today) }
         ?: shortDayLast(work, more = false)?.let { named = it; date = nextWeekday(it, false, today) }
+    }
 
-      val counted = date
-      if (fromDay != null && counted != null) {
-        named = null
-        val isBefore = fromDay.groupValues[3].isNotEmpty()
-        val day = addSpan(counted, numberOf(fromDay.groupValues[1]) * if (isBefore) -1 else 1, fromDay.groupValues[2].lowercase())
-        if (isBefore && day.isBefore(today)) throw Hint(CaptureWords.DATE_HINT)
-        date = day
-      }
+    fromDay?.let { m ->
+      val counted = date ?: throw Hint(CaptureWords.DATE_HINT)
+      named = null
+      val isBefore = m.groupValues[3].isNotEmpty()
+      val day = addSpan(counted, numberOf(m.groupValues[1]) * if (isBefore) -1 else 1, m.groupValues[2].lowercase())
+      if (isBefore && day.isBefore(today)) throw Hint(CaptureWords.DATE_HINT)
+      date = day
     }
 
     if (clock == null) {
       clock =
-        work.take(timeRange) { m, before, _ -> rangeStart(m, before) != null }?.let { rangeStart(it, "") }
-          ?: work.take(timeWord)?.let { m ->
+        work.takeTime(timeRange) { m, before, _ -> rangeStart(m, before) != null }?.let { rangeStart(it, "") }
+          ?: work.takeTime(timeWord)?.let { m ->
             when (m.groupValues[1].lowercase()) {
               "midnight" -> Clock(0, 0, true)
               else -> Clock(12, 0, true)
             }
           }
-          ?: work.take(timeHalf)?.let { m ->
+          ?: work.takeTime(timeHalf)?.let { m ->
             val hour = m.groupValues[1].toInt()
             val minute = m.groupValues[2].takeIf { it.isNotEmpty() }?.toInt() ?: 0
             if (hour !in 1..12 || minute > 59) throw Hint(CaptureWords.TIME_HINT)
             Clock(hour % 12 + if (m.groupValues[3].equals("p", true)) 12 else 0, minute, true)
           }
-          ?: work.take(timeColon)?.let { m ->
+          ?: work.takeTime(timeColon)?.let { m ->
             val hour = m.groupValues[1].toInt()
             val minute = m.groupValues[2].toInt()
             if (hour > 23 || minute > 59) throw Hint(CaptureWords.TIME_HINT)
             Clock(hour, minute, exact = hour == 0 || hour > 12 || m.groupValues[1].startsWith("0"))
           }
-          ?: work.take(timeAt)?.let { m ->
+          ?: work.takeTime(timeAt)?.let { m ->
             val hour = m.groupValues[1].toInt()
             if (hour > 23) throw Hint(CaptureWords.TIME_HINT)
             Clock(hour, 0, exact = hour == 0 || hour > 12)
@@ -420,9 +461,11 @@ object QuickCapture {
         ?.let { m -> if (m.groupValues[3].isEmpty()) date = inNextWeek(day, if (m.groupValues[2].isEmpty()) 0 else 1, today) }
     }
 
+    if (date == null && recurrence == null && clock != null && namesUnreadDay(work.text)) throw Hint(CaptureWords.DATE_HINT)
+
     if (date != null && work.take(dueWord) != null) deadline = true
 
-    val title = tidy(work.text.replace(DAY_GAP, " "), wantsReminder).ifEmpty { head.trim() }.let(::capitalize)
+    val title = tidy(work.text.replace(DAY_GAP, " ").replace(TIME_GAP, " "), wantsReminder).ifEmpty { head.trim() }.let(::capitalize)
     val exam = examWord.containsMatchIn(title)
 
     // Which day and time it is, now that everything's been read.
@@ -477,6 +520,20 @@ object QuickCapture {
   }
 
   private val MIDNIGHT = LocalTime(0, 0)
+
+  private fun hasTime(text: String): Boolean = listOf(timeWord, timeHalf, timeColon, timeAt).any { it.containsMatchIn(text) }
+
+  /** Whether a day the parser can't read is left in the text, where it's when to do it rather than what to do. */
+  private fun namesUnreadDay(text: String): Boolean {
+    fun any(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean) =
+      regex.findAll(text).any { accept(it, text.substring(0, it.range.first), text.substring(it.range.last + 1)) }
+    return any(unreadNth) { m, _, after ->
+      if (m.groupValues[1].isNotEmpty()) !nthOfThings.containsMatchIn(after) else dayCanEnd.containsMatchIn(after)
+    } ||
+      any(unreadDay) { _, before, after ->
+        !weekAsTopic.containsMatchIn(before) && (dayCanEnd.containsMatchIn(after) || nothingBefore.containsMatchIn(before))
+      }
+  }
 
   /** Whether a part of the day can hold the time: "saturday morning" can't hold 3pm, and a bare hour fits any. */
   private fun fits(part: String, clock: Clock): Boolean =
@@ -613,12 +670,12 @@ object QuickCapture {
     work.takeDay(shortWeekdayLast) { _, before, after -> !notADayAfter.containsMatchIn(before) && (more || (before + after).isNotBlank()) }
       ?.let { weekdayOf(it.groupValues[1]) }
 
-  /** "friday the 20th": the coming 20th (this month's, or the next month's that has one), which has to be a Friday. */
-  private fun comingDay(day: Int, weekday: DayOfWeek, today: LocalDate): LocalDate {
+  /** "on the 20th": the coming 20th (this month's, or the next month's that has one). For "friday the 20th" it has to be a Friday. */
+  private fun comingDay(day: Int, weekday: DayOfWeek?, today: LocalDate): LocalDate {
     if (day !in 1..31) throw Hint(CaptureWords.DATE_HINT)
     var month = today.yearMonth
     while (day > month.lengthOfMonth() || month.atDay(day).isBefore(today)) month = month.plusMonths(1)
-    return month.atDay(day).takeIf { it.dayOfWeek == weekday } ?: throw Hint(CaptureWords.DATE_HINT)
+    return month.atDay(day).takeIf { weekday == null || it.dayOfWeek == weekday } ?: throw Hint(CaptureWords.DATE_HINT)
   }
 
   /** Weekday names mean the next one, and today's own name means today, as on the PC. "next friday" on a Friday is a week on. */
