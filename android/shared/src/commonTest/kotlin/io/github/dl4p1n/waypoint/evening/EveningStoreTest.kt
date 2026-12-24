@@ -76,7 +76,7 @@ class EveningStoreTest {
     assertEquals(7, list.count { it.kind == NotificationKind.Stage })
     assertEquals(LocalDateTime(2026, 12, 7, 21, 45), list.first().at)
     val briefing = list.single { it.kind == NotificationKind.Briefing && it.at == LocalDateTime(2026, 12, 8, 7, 30) }
-    assertEquals("Due today: Made up essay", briefing.body)
+    assertEquals("Due today: Made up essay\nStudy window: 4:00 PM to 5:00 PM for Made up essay (Tue)", briefing.body)
 
     // Shown by the system: it isn't sent again by a check at that moment, nor listed again.
     assertTrue(store.delivered(list.first().id))

@@ -42,6 +42,8 @@ class StoredEveningCalendarTest {
     // Wednesday: the calendar's class at 9:00 Chicago time; the evening errand doesn't plan the night.
     assertEquals(MorningCommitment(LocalDateTime(2026, 12, 9, 9, 0), "Made-up lab", 0), calendar.firstMorning(LocalDate(2026, 12, 9), zone))
     assertEquals(listOf(BriefingClass("Made-up lab", LocalTime(9, 0))), calendar.classesOn(LocalDate(2026, 12, 9), zone))
+    // Tuesday is taken from leaving for the class to being back from it.
+    assertEquals(listOf(BusyTime(LocalDateTime(2026, 12, 8, 7, 50), LocalDateTime(2026, 12, 8, 9, 25))), calendar.busyOn(LocalDate(2026, 12, 8), zone))
     // Thursday: only something that doesn't plan the night.
     assertNull(calendar.firstMorning(LocalDate(2026, 12, 10), zone))
   }

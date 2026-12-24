@@ -127,7 +127,7 @@ object EveningNotifications {
     if (summaries.briefingOn) {
       for (day in days) {
         if (day == summaries.lastBriefing) continue
-        val at = heldPastQuiet(schedule, day.atTime(Summaries.BRIEFING_TIME), day.atTime(Summaries.BRIEFING_CUTOFF)) ?: continue
+        val at = briefingAt(schedule, day) ?: continue
         if (at.isAfter(now)) out += PlannedNotification(briefingId(day), at, Briefing.MORNING_TITLE, briefing(day), NotificationKind.Briefing)
       }
     }
@@ -172,6 +172,9 @@ object EveningNotifications {
       }
       .getOrDefault(false)
   }
+
+  /** When [day]'s briefing goes out: its time, or the end of the quiet night it falls in; null when that's too late for it. */
+  fun briefingAt(schedule: BedtimeSchedule, day: LocalDate): LocalDateTime? = heldPastQuiet(schedule, day.atTime(Summaries.BRIEFING_TIME), day.atTime(Summaries.BRIEFING_CUTOFF))
 
   /** A summary's time, or the end of the quiet night it falls in when that's before [cutoff]; null when it isn't. */
   private fun heldPastQuiet(schedule: BedtimeSchedule, at: LocalDateTime, cutoff: LocalDateTime): LocalDateTime? {

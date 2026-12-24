@@ -6,10 +6,12 @@ import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.home.NightAhead
 import io.github.dl4p1n.waypoint.core.prefs.SharedPreferencesKeyValues
 import io.github.dl4p1n.waypoint.evening.BriefingClass
+import io.github.dl4p1n.waypoint.evening.BusyTime
 import io.github.dl4p1n.waypoint.evening.EveningCalendar
 import io.github.dl4p1n.waypoint.evening.EveningLocal
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.MorningCommitment
+import io.github.dl4p1n.waypoint.evening.busyOn
 import java.time.ZoneId
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -43,6 +45,8 @@ class ScheduleEveningCalendar(private val schedule: ScheduleSource) : EveningCal
 
   override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
     schedule.commitments(zone.toJavaZoneId())?.on(day).orEmpty().filter { it.type == EventType.Class }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time) }
+
+  override suspend fun busyOn(day: LocalDate, zone: TimeZone): List<BusyTime> = schedule.commitments(zone.toJavaZoneId())?.busyOn(day, zone).orEmpty()
 }
 
 /** This phone's evening values, as they've always been kept on Android. */

@@ -398,7 +398,7 @@ class NotificationRefill(
     private const val WEEK = "week:"
     private const val BEDTIME = "bedtime:"
 
-    /** The tables whose changes can change the list: To do's items, reminders and doses taken, the evening's, the schedule, and the budget's. */
+    /** The tables whose changes can change the list: To do's items, reminders and doses taken, the evening's, the schedule, and the budget's, whose figures the summaries say. */
     val TABLES =
       arrayOf(
         "items",
@@ -413,6 +413,18 @@ class NotificationRefill(
         "calendar_type_rules",
         "regular_schedule",
         "wait_list",
+        "expenses",
+        "budget_categories",
+        "budget_accounts",
+        "budget_schedule",
+        "checking_activity",
+        "card_payments",
+        "import_matches",
+        "other_income",
+        "pay_calendar",
+        "pay_deposits",
+        "repayments",
+        "repayment_shares",
       )
 
     /** Each change to [TABLES], for a phone to set the list again (debounced by the caller). */

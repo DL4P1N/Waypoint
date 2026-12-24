@@ -247,6 +247,7 @@ class WaypointApp : Application() {
       calendar = ScheduleEveningCalendar(schedule),
       lastSpotSaved = { sessions.lastSpotSaved()?.toKotlinLocalDateTime() },
       working = { sessions.activeTaskTitle() },
+      budget = { budget.current() },
     )
   }
 

@@ -162,7 +162,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   val budgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
   val budget = BudgetModel(budgetStore, scope)
   val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch), scope)
-  val evening = EveningStore(db, ::localNow, EveningLocal(prefs), calendar = StoredEveningCalendar(db))
+  val evening = EveningStore(db, ::localNow, EveningLocal(prefs), calendar = StoredEveningCalendar(db), budget = { budgetStore.current() })
   val bedtime = BedtimeModel(evening, scope, changed = { requestRefill() })
 
   /**
