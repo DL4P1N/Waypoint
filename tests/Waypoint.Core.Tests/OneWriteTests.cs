@@ -187,13 +187,13 @@ public sealed class OneWriteTests : IDisposable
     public void A_single_statement_write_on_the_database_itself_inside_a_write_is_refused_at_once_and_reads_still_work()
     {
         _database.SetPreference("made_up_kept", "1");
-        var timer = System.Diagnostics.Stopwatch.StartNew();
         string? read = null;
         object? shift = "not read yet";
 
         _database.InOneWrite(write =>
         {
             write.SetPreference("made_up_inside", "1");
+            // Waiting its turn instead would end in SQLite's own error, so this one says it was refused without a wait.
             Assert.Throws<InvalidOperationException>(() => _database.SetPreference("made_up_root", "1"));
             Assert.Throws<InvalidOperationException>(() => _database.AddCapture("made up errand"));
 
@@ -202,7 +202,6 @@ public sealed class OneWriteTests : IDisposable
             shift = _database.GetFirstShift(new DateOnly(2030, 3, 12));
         });
 
-        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(10));
         Assert.Equal("1", read);
         Assert.Null(shift);
         Assert.Equal("1", _database.GetPreference("made_up_inside"));
@@ -272,7 +271,6 @@ public sealed class OneWriteTests : IDisposable
         Exception? begun = null;
         Exception? nested = null;
         string? read = null;
-        var waited = System.Diagnostics.Stopwatch.StartNew();
         _database.InOneWrite(database =>
         {
             database.SetPreference("made_up_inside", "yes");
@@ -282,11 +280,10 @@ public sealed class OneWriteTests : IDisposable
             // A read on the database itself still works, on a connection of its own, as the bedtime shift lookup does.
             read = _database.GetPreference("made_up_before");
         });
-        waited.Stop();
 
+        // Waiting its turn instead would end in SQLite's own error, so these say it was refused without a wait.
         Assert.IsType<InvalidOperationException>(begun);
         Assert.IsType<InvalidOperationException>(nested);
-        Assert.True(waited.Elapsed < TimeSpan.FromSeconds(10), $"Took {waited.Elapsed} to refuse.");
         Assert.Equal("yes", read);
         Assert.Equal("yes", _database.GetPreference("made_up_inside"));
         Assert.Null(_database.GetPreference("made_up_refused"));

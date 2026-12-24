@@ -15,8 +15,17 @@ public sealed class SyncSettleTests : IDisposable
     private const string Phone = "77d0e1aa2b3c4d5e8f60718293a4b5c6";
 
     private readonly TempDatabase _place = new();
-    private readonly DateTimeOffset _start = DateTimeOffset.UtcNow.AddHours(-3);
-    private readonly DateOnly _today = DateOnly.FromDateTime(DateTime.Now);
+    // One moment for the whole test, so one running as midnight passes still sees one day.
+    private readonly DateTime _now;
+    private readonly DateTimeOffset _start;
+    private readonly DateOnly _today;
+
+    public SyncSettleTests()
+    {
+        _now = DateTime.Now;
+        _start = new DateTimeOffset(_now).ToUniversalTime().AddHours(-3);
+        _today = DateOnly.FromDateTime(_now);
+    }
 
     private WaypointDatabase Database => _place.Database;
 
@@ -63,8 +72,8 @@ public sealed class SyncSettleTests : IDisposable
     public void AReminderThatWentOutDoesNotUndoAMoveMadeOnThePhone(string? recurrence)
     {
         var (uid, store) = FromPhone(recurrence);
-        Database.SettleSentReminder(Database.GetDueReminders(DateTime.Now).Single(), DateTime.Now);
-        Assert.Empty(Database.GetDueReminders(DateTime.Now));
+        Database.SettleSentReminder(Database.GetDueReminders(_now).Single(), _now);
+        Assert.Empty(Database.GetDueReminders(_now));
 
         // An hour before it went out, the phone had moved it to tomorrow, and only syncs now.
         var tomorrow = _today.AddDays(1);
@@ -78,7 +87,7 @@ public sealed class SyncSettleTests : IDisposable
     public void TheOtherDevicesStillHearThatItWentOut()
     {
         var (uid, _) = FromPhone(null);
-        Database.SettleSentReminder(Database.GetDueReminders(DateTime.Now).Single(), DateTime.Now);
+        Database.SettleSentReminder(Database.GetDueReminders(_now).Single(), _now);
 
         var sent = Database.ReadSyncFeed(Phone, new SyncCursor("old", 0), 1000, 1 << 20).Records.Single(record => record.Uid == uid);
         var schedule = sent.Groups["schedule"];
@@ -117,7 +126,7 @@ public sealed class SyncSettleTests : IDisposable
         // Moved to another day here, it keeps it too, even once this date's has gone off.
         Database.SettleSentReminder(Database.GetDueReminders(nextAt.AddMinutes(-before))[0], nextAt.AddMinutes(-before));
         var moved = Database.GetOpenItems().Single();
-        Database.ChangeItem(new ItemChange(moved.Source, moved.Id, ChangeAction.Update, DueDate: moved.DueDate!.Value.AddDays(1), DueTime: new TimeOnly(20, 0)), DateTime.Now);
+        Database.ChangeItem(new ItemChange(moved.Source, moved.Id, ChangeAction.Update, DueDate: moved.DueDate!.Value.AddDays(1), DueTime: new TimeOnly(20, 0)), _now);
         Assert.Contains(moved.DueDate!.Value.AddDays(1).ToDateTime(new TimeOnly(20, 0)).AddMinutes(-before), Reminders(store, uid));
     }
 
@@ -139,11 +148,11 @@ public sealed class SyncSettleTests : IDisposable
         }
 
         Merge(store, Dose(_start, "08:00"));
-        Database.MoveOnPastDoses(DateTime.Now);
+        Database.MoveOnPastDoses(_now);
         Assert.Equal(_today, Database.GetOpenItems().Single().DueDate);
 
         Merge(store, Dose(_start.AddHours(2), "21:00"));
-        Database.MoveOnPastDoses(DateTime.Now);
+        Database.MoveOnPastDoses(_now);
 
         var item = Database.GetOpenItems().Single();
         Assert.Equal(_today, item.DueDate);
