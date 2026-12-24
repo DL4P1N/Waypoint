@@ -76,6 +76,17 @@
       }
     },
     {
+      "name": "a night shift that ends tomorrow",
+      "now": "2026-12-09T20:30:00",
+      "items": [{ "id": 1, "kind": "Deadline", "title": "Worksheet", "due": "2026-12-09" }],
+      "classes": [],
+      "shifts": [{ "start": "20:00", "end": "04:00", "commute": 15 }],
+      "safe_to_spend_cents": null,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": { "briefing": "Due today: Worksheet", "study": null, "week": "Deadlines: 1" }
+    },
+    {
       "name": "nothing on at all",
       "now": "2026-12-12T07:30:00",
       "items": [],

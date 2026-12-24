@@ -9,6 +9,9 @@ public sealed record WorkShift(DateOnly Date, TimeOnly Start, TimeOnly End, int 
 
     public DateTime Starts => Date.ToDateTime(Start);
 
+    /// <summary>One that ends at or before the time it starts runs past midnight.</summary>
+    public DateTime Ends => (End > Start ? Date : Date.AddDays(1)).ToDateTime(End);
+
     public DateTime LeaveAt => Starts.AddMinutes(-CommuteMinutes);
 
     /// <summary>Working from home: no commute, so there is nothing to leave for.</summary>

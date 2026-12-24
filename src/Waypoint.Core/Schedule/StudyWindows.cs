@@ -75,7 +75,7 @@ public static class StudyWindows
 
         foreach (var shift in shifts.Where(shift => shift.Date == day))
         {
-            busy.Add((shift.LeaveAt, day.ToDateTime(shift.End).AddMinutes(shift.CommuteMinutes)));
+            busy.Add((shift.LeaveAt, shift.Ends.AddMinutes(shift.CommuteMinutes)));
         }
 
         foreach (var item in open.Where(item => item.DueDate == day && item.DueAt is not null && ItemGroups.IsScheduled(item)))
