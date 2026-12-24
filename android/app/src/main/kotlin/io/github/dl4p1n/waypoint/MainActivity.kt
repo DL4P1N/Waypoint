@@ -12,6 +12,12 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.ui.theme.applyBackground
 import kotlinx.coroutines.launch
 
+/**
+ * Whether a screen should do what its intent asks. One made again ([restored]) or brought back from Recents carries the
+ * same intent, which was done already.
+ */
+fun freshStart(restored: Boolean, flags: Int): Boolean = !restored && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -20,9 +26,7 @@ class MainActivity : ComponentActivity() {
     // Light and Sepia. The window is the page's colour from the first frame.
     val app = WaypointApp.of(this)
     applyBackground(app.look.background.value)
-    // Only a fresh start reads the link: one recreated (the phone turned) or brought back from Recents carries the
-    // same intent, whose link was taken already.
-    if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) takePairLink(intent)
+    if (freshStart(savedInstanceState != null, intent.flags)) takePairLink(intent)
     setContent {
       WaypointTheme(app.look) { Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { MainNavigation() } }
     }

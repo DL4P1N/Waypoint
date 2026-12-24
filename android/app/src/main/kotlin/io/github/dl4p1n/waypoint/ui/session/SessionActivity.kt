@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.session
 
+import io.github.dl4p1n.waypoint.freshStart
 import io.github.dl4p1n.waypoint.ui.common.CalmChange
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -174,7 +175,8 @@ class SessionActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     applyBackground(WaypointApp.of(this).look.background.value)
-    if (savedInstanceState == null) model.handle(intent) else model.refresh()
+    // Reopened from Recents, it only shows how things are: Start was already done when it was tapped.
+    if (freshStart(savedInstanceState != null, intent.flags)) model.handle(intent) else model.refresh()
     setContent {
       WaypointTheme(WaypointApp.of(this).look) {
         LaunchedEffect(Unit) {
