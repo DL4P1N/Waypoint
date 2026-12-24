@@ -31,7 +31,7 @@ class MoneyNotifier(private val context: Context) : MoneyCards {
   init {
     system.createNotificationChannel(
       NotificationChannel(CHANNEL_BUDGET, "Budget", NotificationManager.IMPORTANCE_DEFAULT).apply {
-        description = "When a waiting purchase is ready to decide on."
+        description = "When a waiting purchase is ready to decide on, and when payment app money comes in."
       }
     )
   }

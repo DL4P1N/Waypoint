@@ -57,6 +57,9 @@ class BudgetStore(
 
   fun now(): LocalDateTime = clock()
 
+  /** Told of payment app money read from a file on this phone, before it's kept: its reply says so, so no notification does (notify.MoneyNotices). */
+  var paymentsImported: suspend (List<RepaymentRow>) -> Unit = {}
+
   /** The budget as it is, again after every change to it, to the work hours, or to the bank profiles. */
   fun observe(): Flow<BudgetData> =
     combine(dao.observeChanges(), db.evening().observeWeekly(), profiles) { changes, _, bank ->
@@ -167,6 +170,7 @@ class BudgetStore(
           }
           engine.writes.toList()
         }
+      writes.filterIsInstance<BudgetWrite.AddRepayment>().takeIf { it.isNotEmpty() }?.let { added -> paymentsImported(added.map { it.row }) }
       writes.forEach { apply(it) }
       ImportDone(ImportReply.describe(results, problems), results.sumOf { it.questions })
     }
