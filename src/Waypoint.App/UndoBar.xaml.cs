@@ -60,6 +60,9 @@ public partial class UndoBar : UserControl
         LiveRegion.Announce(Message);
     }
 
+    /// <summary>The Undo button while there's something to undo, for giving it the keyboard.</summary>
+    public UIElement? ShownUndo => _undo is null ? null : UndoButton;
+
     /// <summary>
     /// The page changed data. A message from an earlier action goes, since an Undo for it may no longer put things
     /// back the way they were. A message the same action just showed stays.

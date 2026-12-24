@@ -92,8 +92,7 @@ public partial class SettingsView
             said = $"Claude Desktop's settings couldn't be changed. {Waypoint.Core.PlainProblem.Report(problem)} Copy the snippet below instead.";
         }
 
-        AiAppsNote.Text = said;
-        AiAppsNote.Visibility = Visibility.Visible;
+        ShowNote(AiAppsNote, said);
     }
 
     private void OnAiAppsSnippetCopied(object sender, RoutedEventArgs e) => RowMenu.Copy(AiAppsSnippet.Text);

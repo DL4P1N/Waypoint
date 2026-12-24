@@ -73,9 +73,14 @@ internal sealed class MemorySettings : ISettingsData
         return new($"{date.ToString("dddd, MMM d", CultureInfo.InvariantCulture)} is back to the usual hours.");
     }
 
-    public OpReply SetCommute(string? minutes) => new("");
+    /// <summary>What saving the commute and hourly pay answer. An answer is a question, so nothing was saved.</summary>
+    public Func<string?, OpReply> CommuteReply { get; init; } = _ => new("");
 
-    public OpReply SetHourlyRate(decimal? dollars) => new("");
+    public Func<decimal?, OpReply> RateReply { get; init; } = _ => new("");
+
+    public OpReply SetCommute(string? minutes) => CommuteReply(minutes);
+
+    public OpReply SetHourlyRate(decimal? dollars) => RateReply(dollars);
 
     public DiscordForm GetDiscord() => new(null, null, null, null, false);
 

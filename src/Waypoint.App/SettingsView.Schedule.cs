@@ -32,6 +32,27 @@ public partial class SettingsView
     /// <summary>The calendar whose own options are open under its row.</summary>
     private long? _calendarOptionsOpen;
 
+    /// <summary>What's picked in the open options and not saved, kept while the rows are filled again.</summary>
+    private CalendarOptionsDraft? _calendarOptions;
+
+    private void OpenCalendarOptions(long? id)
+    {
+        _calendarOptionsOpen = id;
+        _calendarOptions = null;
+    }
+
+    private static IEnumerable<Button> Buttons(DependencyObject within)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(within); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(within, i);
+            foreach (var button in child is Button found ? [found] : Buttons(child))
+            {
+                yield return button;
+            }
+        }
+    }
+
     /// <summary>One line of the regular schedule: what, when and where, then its type, days and how early to leave.</summary>
     public sealed class EntryRow(ClassMeeting entry)
     {
@@ -52,6 +73,9 @@ public partial class SettingsView
     /// <summary>A series under Check these, with the six types and Hide.</summary>
     public sealed record CheckRow(UnsureSeries Series, string Line, IReadOnlyList<CheckChoice> Choices)
     {
+        /// <summary>Which row it is when the list is filled again.</summary>
+        public object Key => (Series.CalendarId, Series.EventUid);
+
         public override string ToString() => Line;
     }
 
@@ -64,6 +88,8 @@ public partial class SettingsView
     /// <summary>A hidden series, with Show again.</summary>
     public sealed record HiddenRow(HiddenSeries Series, string Line)
     {
+        public long Key => Series.RuleId;
+
         public string ShowLabel => $"{CorrectionWords.ShowAgain}, {Series.Title}";
 
         public override string ToString() => Line;
@@ -105,7 +131,11 @@ public partial class SettingsView
             EntryEditCancel.Visibility = Visibility.Collapsed;
         }
 
-        EntryRows.ItemsSource = _entries.Select(entry => new EntryRow(entry)).ToList();
+        KeptRows.Fill(
+            EntryRows,
+            _entries.Select(entry => new EntryRow(entry)).ToList(),
+            row => $"{row.Id} {row.Label} {row.Detail} {row.EditLabel}",
+            () => ScheduleBar.ShownUndo ?? EntryName);
         NoEntries.Visibility = _entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -293,6 +323,12 @@ public partial class SettingsView
 
     private void OnEntryEditCancelled(object sender, RoutedEventArgs e)
     {
+        // Cancel goes away with the change, so the keyboard goes back to the top of the form.
+        if (EntryEditCancel.IsKeyboardFocused)
+        {
+            EntryName.Focus();
+        }
+
         ClearEntryForm();
         _entryEdits.Filled();
     }
@@ -332,13 +368,13 @@ public partial class SettingsView
     private void OnCalendarOptionsOpened(object sender, RoutedEventArgs e)
     {
         var row = (CalendarRowView)((FrameworkElement)sender).DataContext;
-        _calendarOptionsOpen = _calendarOptionsOpen == row.Id ? null : row.Id;
+        OpenCalendarOptions(_calendarOptionsOpen == row.Id ? null : row.Id);
         ShowCalendars();
     }
 
     private void OnCalendarOptionsClosed(object sender, RoutedEventArgs e)
     {
-        _calendarOptionsOpen = null;
+        OpenCalendarOptions(null);
         ShowCalendars();
     }
 
@@ -369,6 +405,7 @@ public partial class SettingsView
         CalendarBar.Show(reply.Text);
         if (reply.Ok)
         {
+            _calendarOptions = null;
             Work.Peek(ShowCalendars);
             ShowAfterChanges();
             _changed();
@@ -386,7 +423,7 @@ public partial class SettingsView
         var unsure = _settings.GetUnsureSeries();
         CheckThesePart.Visibility = unsure.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         CheckTheseTitle.Text = CorrectionWords.CheckTheseTitle(unsure.Count);
-        CheckRows.ItemsSource = unsure.Select(series => new CheckRow(
+        var checks = unsure.Select(series => new CheckRow(
             series,
             CorrectionWords.CheckLine(series.Title, series.CalendarName, series.Guess),
             [
@@ -398,10 +435,15 @@ public partial class SettingsView
                     type == series.Guess ? FontWeights.SemiBold : FontWeights.Normal)),
                 new CheckChoice(series, null, CorrectionWords.Hide, $"{CorrectionWords.Hide}, {series.Title}", FontWeights.Normal),
             ])).ToList();
+        KeptRows.Fill(CheckRows, checks, row => $"{row.Series}", () => CalendarBar.ShownUndo ?? CalendarLink);
 
         var hidden = _settings.GetHiddenSeries();
         HiddenPart.Visibility = hidden.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        HiddenRows.ItemsSource = hidden.Select(series => new HiddenRow(series, CorrectionWords.HiddenLine(series.Title, series.CalendarName))).ToList();
+        KeptRows.Fill(
+            HiddenRows,
+            hidden.Select(series => new HiddenRow(series, CorrectionWords.HiddenLine(series.Title, series.CalendarName))).ToList(),
+            row => $"{row.Series}",
+            () => CalendarBar.ShownUndo ?? CalendarLink);
     }
 
     /// <summary>A pick under Check these: it sticks for the whole series, with Undo and Also for N like it.</summary>

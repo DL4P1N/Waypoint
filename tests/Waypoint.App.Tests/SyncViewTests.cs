@@ -446,6 +446,49 @@ public sealed class SyncViewTests : IDisposable
         Assert.Equal("Made up study PC", sync.Name);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_pc_name_being_typed_is_never_replaced_until_its_saved(bool paired) => Ui.Run(ui =>
+    {
+        var sync = paired ? Paired(ui) : Sync(ui);
+        var view = Open(ui, sync);
+        var box = UiTest.Named<TextBox>(view, "SyncName");
+        var saved = sync.Name;
+        Assert.Equal(saved, box.Text);
+
+        // The minute's refresh, and a phone's session ending, while a name is half typed.
+        box.Text = "Made up stu";
+        view.Refresh();
+        UiTest.Call(view, "ShowSync");
+        Assert.Equal("Made up stu", box.Text);
+
+        // Another page and back keeps it, and says it isn't saved.
+        view.Load();
+        Assert.Equal("Made up stu", box.Text);
+        var note = UiTest.Named<TextBlock>(view, "SyncNote");
+        Assert.Equal((Visibility.Visible, SettingsView.NotSavedYet), (note.Visibility, note.Text));
+
+        // One that's turned away stays to be fixed.
+        box.Text = "  ";
+        UiTest.Call(view, "OnSyncNameSaved", view, new RoutedEventArgs());
+        view.Refresh();
+        Assert.Equal("  ", box.Text);
+        Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite, System.Windows.Automation.AutomationProperties.GetLiveSetting(note));
+
+        box.Text = "Made up study PC";
+        UiTest.Call(view, "OnSyncNameSaved", view, new RoutedEventArgs());
+        view.Load();
+        Assert.Equal("Made up study PC", box.Text);
+        Assert.NotEqual(SettingsView.NotSavedYet, note.Text);
+        if (!paired)
+        {
+            sync.TurnOn("Made up study PC", new BedtimeSettings());
+        }
+
+        Assert.Equal("Made up study PC", sync.Name);
+    });
+
     [Fact]
     public void The_discord_choice_is_kept_on_this_pc() => Ui.Run(ui =>
     {

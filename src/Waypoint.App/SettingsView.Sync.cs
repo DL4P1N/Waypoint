@@ -16,7 +16,9 @@ namespace Waypoint.App;
 public partial class SettingsView
 {
     private PcSync? _sync;
-    private bool _syncNameEdited;
+
+    /// <summary>A name saved before sync was turned on, kept in the box until then.</summary>
+    private bool _syncNameWaits;
 
     /// <summary>A phone's row: its name and when it last synced, a note when something needs saying, and Remove.</summary>
     public sealed record SyncPhoneRow(string Id, string Name, string Label, string? Note)
@@ -68,14 +70,19 @@ public partial class SettingsView
             SyncState.Text += $"\n\n{SyncWords.Trial}";
         }
 
-        SyncPhones.ItemsSource = phones.Select(phone =>
-        {
-            var seen = sync.SeenOf(phone.Id);
-            return new SyncPhoneRow(phone.Id, phone.Name, SyncWords.Row(phone.Name, seen.At, now), SyncWords.Note(phone.Name, seen));
-        }).ToList();
-        if (!_syncNameEdited)
+        KeptRows.Fill(
+            SyncPhones,
+            phones.Select(phone =>
+            {
+                var seen = sync.SeenOf(phone.Id);
+                return new SyncPhoneRow(phone.Id, phone.Name, SyncWords.Row(phone.Name, seen.At, now), SyncWords.Note(phone.Name, seen));
+            }).ToList(),
+            row => $"{row}",
+            () => SyncPair);
+        if (!_syncNameWaits && !_syncNameEdits.Edited)
         {
             SyncName.Text = sync.Name;
+            _syncNameEdits.Filled();
         }
 
         SyncPair.Content = phones.Count == 0 ? "Pair a phone" : "Pair another phone";
@@ -84,11 +91,7 @@ public partial class SettingsView
         SyncStartOverRow.Visibility = sync.IsOn ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void ShowSyncNote(string? text)
-    {
-        SyncNote.Text = text ?? "";
-        SyncNote.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
-    }
+    private void ShowSyncNote(string? text) => ShowNote(SyncNote, text ?? "");
 
     /// <summary>
     /// Pair a phone. The first time, sync is turned on first, off the window's thread since giving every row its uid
@@ -124,7 +127,8 @@ public partial class SettingsView
                 SyncPair.IsEnabled = true;
             }
 
-            _syncNameEdited = false;
+            _syncNameWaits = false;
+            _syncNameEdits.Filled();
             ShowSyncNote(null);
             ShowSync();
         }
@@ -154,13 +158,22 @@ public partial class SettingsView
         if (!sync.IsOn)
         {
             // Kept in the box until sync is turned on, which takes it then.
-            _syncNameEdited = true;
-            ShowSyncNote(PcSync.CleanName(SyncName.Text) is null ? "Give this PC a name, like Desk PC." : "Saved. Your phone sees it when you pair.");
+            _syncNameWaits = PcSync.CleanName(SyncName.Text) is not null;
+            if (_syncNameWaits)
+            {
+                _syncNameEdits.Filled();
+            }
+
+            ShowSyncNote(_syncNameWaits ? "Saved. Your phone sees it when you pair." : "Give this PC a name, like Desk PC.");
             return;
         }
 
         var problem = sync.Rename(SyncName.Text);
-        _syncNameEdited = problem is not null;
+        if (problem is null)
+        {
+            _syncNameEdits.Filled();
+        }
+
         ShowSyncNote(problem ?? "Saved. Your phone sees the new name at its next sync.");
     }
 
