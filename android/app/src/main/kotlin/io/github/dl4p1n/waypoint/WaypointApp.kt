@@ -256,7 +256,7 @@ class WaypointApp : Application() {
   /** Posts the evening's due notices. A paired phone asks the PC before a bedtime stage buzzes: while it's in use, it shows its own. */
   suspend fun checkEvening() = evening.checkDue(eveningNotifier) { sync.pairState() == PairState.PAIRED && sync.pcInUse() }
 
-  /** The budget's notifications: a waiting purchase whose wait is over, and payment app money to ask about. */
+  /** The budget's notifications: a waiting purchase whose wait is over, payment app money to ask about, and a pay calendar about to run out. */
   val moneyNotices: MoneyNotices by lazy { MoneyNotices(budget, evening, KeyValues(this, "money_notices")) }
 
   /** [notifier] makes the channels it shares: Replies, and the quiet one for what's on the PC. */
@@ -273,7 +273,7 @@ class WaypointApp : Application() {
   private fun checkMoneyWhenItChanges() {
     val changes = Channel<Unit>(Channel.CONFLATED)
     database.invalidationTracker.addObserver(
-      object : InvalidationTracker.Observer(arrayOf("wait_list", "repayments")) {
+      object : InvalidationTracker.Observer(arrayOf("wait_list", "repayments", "budget_schedule", "pay_calendar")) {
         override fun onInvalidated(tables: Set<String>) {
           changes.trySend(Unit)
         }

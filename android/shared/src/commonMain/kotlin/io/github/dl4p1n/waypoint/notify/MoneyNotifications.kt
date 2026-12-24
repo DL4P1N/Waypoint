@@ -14,18 +14,22 @@ import io.github.dl4p1n.waypoint.budget.WaitRow
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.core.time.isAfter
 import io.github.dl4p1n.waypoint.core.time.minusDays
+import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.core.time.plusHours
 import io.github.dl4p1n.waypoint.evening.BedtimeSchedule
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
 import kotlinx.datetime.daysUntil
 
 /**
  * The budget's notifications, with the PC's words (WaypointWorker.Checks.cs and WaypointWorker.Email.cs): a waiting
- * purchase whose wait is over, and payment app money that came in, asking what it was.
+ * purchase whose wait is over, payment app money that came in, asking what it was, and a pay calendar about to run out.
  * Each id names what it asks about for good, so setting it again replaces it. A tap opens Budget at [PhoneActions.SECTION].
  */
 object MoneyNotifications {
@@ -34,6 +38,7 @@ object MoneyNotifications {
 
   private const val WAIT = "wait:"
   private const val PAYMENT = "payment:"
+  private const val PAY_CALENDAR = "paycalendar:"
 
   fun waitId(uid: String) = "$WAIT$uid"
 
@@ -46,7 +51,26 @@ object MoneyNotifications {
   fun isPayment(id: String) = id.startsWith(PAYMENT)
 
   /** Whether an id is one of the budget's. */
-  fun isMoney(id: String) = waitOf(id) != null || isPayment(id)
+  fun isMoney(id: String) = waitOf(id) != null || isPayment(id) || payCalendarOf(id) != null
+
+  fun payCalendarId(last: LocalDate) = "$PAY_CALENDAR$last"
+
+  /** The last pay date an id is about, as it's stored, or null for another kind. */
+  fun payCalendarOf(id: String): String? = if (id.startsWith(PAY_CALENDAR)) id.removePrefix(PAY_CALENDAR) else null
+
+  /** The pay dates read from a file run out on [last]. New ones are read on the PC, so it says where. */
+  fun payCalendar(last: LocalDate, at: LocalDateTime) =
+    PhoneNotification(
+      id = payCalendarId(last),
+      at = at,
+      title = "Pay calendar",
+      body =
+        "Your pay calendar runs through ${BudgetText.short(last)} ${last.year}. Drop next year's into the Ask window on your PC when you have it. " +
+          "Until then, forecasts go back to your usual pattern.",
+      kind = PhoneKind.Money,
+      extras = extras(BudgetSection.Payday),
+      thread = THREAD,
+    )
 
   /** "Wait's over: Desk lamp", why it was wanted, its price, and Bought it and Let it go. */
   fun wait(row: WaitRow, at: LocalDateTime): PhoneNotification {
@@ -114,6 +138,8 @@ interface MoneyCards {
  * - A payment is asked about when it reaches this phone, and kept in [prefs] as seen. Its keys cover the same money read
  *   another way, so a sync that joins the two doesn't ask again. One read from a file here isn't asked about, since the
  *   import says so, nor are those already waiting the first time this runs or that came in over [ASK_DAYS] days ago.
+ * - The pay calendar running out is said about a month before, in the day. Its last date is kept in the PC's own
+ *   preference [PAY_CALENDAR_KEY], which syncs, so whichever device says it first is the only one.
  *
  * Nothing goes out in the quiet part of a night before an early start; it waits for the night's end, as on the PC.
  */
@@ -134,12 +160,22 @@ class MoneyNotices(private val budget: BudgetStore, private val evening: Evening
 
     val book = BudgetBook(data, budget.zone, now)
     val payments = data.repayments.map { it to book.repayment(it) }.filter { it.second.isWaiting }
+    val lastPayDate = book.mainPaycheck()?.dates?.lastOrNull()?.takeIf { it >= now.date }
 
     val all =
       waits.filter { !it.first.checkedIn }.map { (row, ready) -> MoneyNotifications.wait(row, heldPastQuiet(schedule, ready, now)) } +
-        unasked(payments, now).map { MoneyNotifications.payment(it, heldPastQuiet(schedule, now, now)) }
+        unasked(payments, now).map { MoneyNotifications.payment(it, heldPastQuiet(schedule, now, now)) } +
+        listOfNotNull(
+          lastPayDate
+            ?.takeIf { evening.preference(PAY_CALENDAR_KEY) != it.toString() }
+            ?.let { MoneyNotifications.payCalendar(it, heldPastQuiet(schedule, inTheDay(it.minusDays(PAY_CALENDAR_DAYS), now), now)) }
+        )
     val (ahead, due) = all.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id }).partition { it.at.isAfter(now) }
-    return MoneyLook(due, ahead, asking = (waits.map { MoneyNotifications.waitId(it.first.uid) } + payments.flatMap { (row, _) -> listOfNotNull(row.importKey, row.alsoKey).map(MoneyNotifications::paymentId) }).toSet())
+    val asking =
+      waits.map { MoneyNotifications.waitId(it.first.uid) } +
+        payments.flatMap { (row, _) -> listOfNotNull(row.importKey, row.alsoKey).map(MoneyNotifications::paymentId) } +
+        listOfNotNull(lastPayDate?.let(MoneyNotifications::payCalendarId))
+    return MoneyLook(due, ahead, asking.toSet())
   }
 
   /** The waiting payments to ask about, newest first. A few at a time: the rest of a pile that came at once is left to Budget, which lists them all. */
@@ -177,6 +213,11 @@ class MoneyNotices(private val budget: BudgetStore, private val evening: Evening
   /** Marks one as said. True only for the call that marked it, so it's shown once. */
   suspend fun take(id: String): Boolean {
     MoneyNotifications.waitOf(id)?.let { return budget.checkInWait(it) }
+    MoneyNotifications.payCalendarOf(id)?.let { last ->
+      if (evening.preference(PAY_CALENDAR_KEY) == last) return false
+      evening.setPreference(PAY_CALENDAR_KEY, last)
+      return true
+    }
     if (!MoneyNotifications.isPayment(id) || seen().any { MoneyNotifications.paymentId(it) == id }) return false
     val row = budget.current().repayments.firstOrNull { MoneyNotifications.paymentId(it.importKey) == id } ?: return false
     return saw(keysOf(row))
@@ -217,6 +258,16 @@ class MoneyNotices(private val budget: BudgetStore, private val evening: Evening
   private fun waits(data: BudgetData, zone: TimeZone): List<Pair<WaitRow, LocalDateTime>> =
     data.waitList.filter { it.decision == null && it.uid.isNotEmpty() }.mapNotNull { row -> BudgetText.wallTime(row.addedAt, zone)?.let { row to it.plusHours(row.hours.toLong()) } }
 
+  /** [day] in the morning, or now when that's past; not in the evening or at night, as nothing about it is urgent. */
+  private fun inTheDay(day: LocalDate, now: LocalDateTime): LocalDateTime {
+    val morning = maxOf(day, now.date).atTime(DAY_FROM)
+    return when {
+      morning.isAfter(now) -> morning
+      now.time < DAY_UNTIL -> now
+      else -> now.date.plusDays(1).atTime(DAY_FROM)
+    }
+  }
+
   /** When something due [at] goes out: then, or now when that's past, or the end of the quiet night it falls in. */
   private fun heldPastQuiet(schedule: BedtimeSchedule, at: LocalDateTime, now: LocalDateTime): LocalDateTime {
     val time = if (at.isAfter(now)) at else now
@@ -230,6 +281,14 @@ class MoneyNotices(private val budget: BudgetStore, private val evening: Evening
     /** How far back a payment is still worth asking about, as the PC's AskInDiscordDays. */
     const val ASK_DAYS = 14L
     private const val MAX_QUESTIONS = 3
+
+    /** The last pay date the running out was said for: the PC's PayCalendarNoticeKey, in only_keys (sync/schema.json). */
+    const val PAY_CALENDAR_KEY = "pay_calendar_notice"
+
+    /** How long before the last date it's said, as the PC's PayCalendarNoticeDays. */
+    const val PAY_CALENDAR_DAYS = 30L
+    private val DAY_FROM = LocalTime(9, 0)
+    private val DAY_UNTIL = LocalTime(21, 0)
     private const val MAX_SEEN = 600
 
     /** How many days of the schedule are read: enough for the furthest wait, within reason. */

@@ -5,7 +5,9 @@ import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.budget.StatementFile
 import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.budget.PayCalendarEntity
 import io.github.dl4p1n.waypoint.data.budget.RepaymentEntity
+import io.github.dl4p1n.waypoint.data.budget.ScheduleEntity
 import io.github.dl4p1n.waypoint.data.budget.WaitEntity
 import io.github.dl4p1n.waypoint.data.databaseTestPlace
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
@@ -21,9 +23,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The budget's notifications on both phones: set ahead (the iPhone's stand-in center) and shown when the phone wakes
@@ -249,6 +256,68 @@ class MoneyNoticesTest {
   }
 
   @Test
+  fun a_pay_calendar_running_out_is_said_a_month_before_in_the_day() = withPhone { phone ->
+    phone.payDates("2026-12-24", "2027-01-20")
+    phone.refill.refill()
+    val id = MoneyNotifications.payCalendarId(LocalDate(2027, 1, 20))
+    val set = phone.center.pending.getValue(id)
+    assertEquals(LocalDateTime(2026, 12, 21, 9, 0), set.at)
+    assertEquals("Pay calendar", set.title)
+    assertEquals(
+      "Your pay calendar runs through Jan 20 2027. Drop next year's into the Ask window on your PC when you have it. Until then, forecasts go back to your usual pattern.",
+      set.body,
+    )
+    assertEquals(mapOf(PhoneActions.PAGE to "Budget", PhoneActions.SECTION to "Payday"), set.extras)
+    assertNull(phone.evening.preference(MoneyNotices.PAY_CALENDAR_KEY))
+
+    now = LocalDateTime(2026, 12, 21, 9, 0)
+    phone.refill.refill()
+    assertEquals(listOf(id), phone.money())
+    // Kept where the PC keeps it, so no other device says it again.
+    assertEquals("2027-01-20", phone.evening.preference(MoneyNotices.PAY_CALENDAR_KEY))
+    phone.center.delivered.clear()
+    phone.refill.refill()
+    assertTrue(phone.money().isEmpty())
+    assertFalse(id in phone.center.pending)
+  }
+
+  @Test
+  fun a_pay_calendar_said_on_another_device_or_already_over_is_not_said_here() = withPhone { phone ->
+    phone.payDates("2026-12-04", "2026-12-24")
+    phone.evening.setPreference(MoneyNotices.PAY_CALENDAR_KEY, "2026-12-24")
+    val cards = Cards()
+    phone.notices.check(cards)
+    assertTrue(cards.log.isEmpty())
+    assertNull(phone.notices.nextAt())
+
+    // Last year's was the one said: this one is news, but not late in the evening.
+    phone.evening.setPreference(MoneyNotices.PAY_CALENDAR_KEY, "2025-12-24")
+    now = LocalDateTime(2026, 12, 7, 21, 30)
+    phone.notices.check(cards)
+    assertTrue(cards.log.isEmpty())
+    assertEquals(LocalDateTime(2026, 12, 8, 9, 0), phone.notices.nextAt())
+    now = LocalDateTime(2026, 12, 8, 9, 0)
+    phone.notices.check(cards)
+    phone.notices.check(cards)
+    val id = MoneyNotifications.payCalendarId(LocalDate(2026, 12, 24))
+    assertEquals(listOf("show $id"), cards.log)
+
+    // Next year's dates came in: it's answered.
+    phone.payDates("2027-12-22")
+    phone.notices.check(cards)
+    assertEquals("clear $id", cards.log.last())
+    assertTrue(phone.notices.nextAt()!! > LocalDateTime(2027, 11, 1, 0, 0))
+  }
+
+  @Test
+  fun the_pay_calendars_key_is_the_pcs_and_synced_in_the_schema() {
+    val schema = Json.parseToJsonElement(RepoFiles.text("sync/schema.json")).jsonObject
+    val preferences = schema.getValue("tables").jsonArray.map { it.jsonObject }.single { it["name"]?.jsonPrimitive?.content == "preferences" }
+    assertEquals("pay_calendar_notice", MoneyNotices.PAY_CALENDAR_KEY)
+    assertTrue(MoneyNotices.PAY_CALENDAR_KEY in preferences.getValue("only_keys").jsonArray.map { it.jsonPrimitive.content })
+  }
+
+  @Test
   fun the_budgets_notifications_never_take_a_reminders_place() {
     fun at(id: String, minute: Int, kind: PhoneKind) = PhoneNotification(id, LocalDateTime(2026, 12, 7, 9 + minute / 60, minute % 60), id, "", kind)
     val reminders = (0 until 64).map { at("todo:$it", it + 10, PhoneKind.Todo) }
@@ -299,6 +368,12 @@ class MoneyNoticesTest {
     /** Payment app money as a sync leaves it. */
     suspend fun payment(key: String, cents: Long, on: String = "2026-12-07", note: String? = null) {
       db.budget().insertRepayment(RepaymentEntity(importKey = key, payer = "Alex Example", cents = cents, note = note, receivedOn = on, sameMoney = key))
+    }
+
+    /** Pay dates read from a pay calendar on the PC, for the one paycheck. */
+    suspend fun payDates(vararg dates: String) {
+      val paycheck = db.budget().allSchedules().firstOrNull()?.id ?: db.budget().insertSchedule(ScheduleEntity(label = "Fabrikam paycheck", amountCents = 85_000, days = "10,25"))
+      dates.forEach { db.budget().insertPayCalendar(PayCalendarEntity(scheduleId = paycheck, payOn = it)) }
     }
 
     suspend fun earlyTuesday() {

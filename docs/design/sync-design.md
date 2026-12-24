@@ -322,7 +322,9 @@ again later merges cleanly.
   bank-profiles.json, sent one way, see 1.9), and `bank_transfers` (what bank sync on the PC saw leave checking, as
   JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`, where negative cents is money back from
   savings; only the PC writes it, and the phone's transfer check, savings and cushion read it), and `theme` and
-  `theme_background` (the accent and background picked in Settings, Look on any device). Each key is a whole value, newest wins.
+  `theme_background` (the accent and background picked in Settings, Look on any device), and `pay_calendar_notice`
+  (the last pay date the pay calendar running out was said for, so one device says it and the others don't). Each key
+  is a whole value, newest wins.
 - **Only those keys, both ways.** They are `only_keys` in `sync/schema.json`, which both apps read. A `preferences`
   record whose uid isn't exactly `pref:<key>` for one of them is refused: by the merge on either side, when either
   reads its feed to send, when a phone stages what came in, and when a phone restores a backup. That covers a delete
