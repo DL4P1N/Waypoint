@@ -63,6 +63,32 @@ public sealed class LargeDatabaseTests : IDisposable
         TakesUnder(600, () => Assert.Equal(30, Database.GetCalendarFilters().Sum(filter => filter.Groups!.Count)));
     }
 
+    /// <summary>3,000 notes, every tenth one about 50 KB, as a recorded lecture's is.</summary>
+    private void FillNotes() => Fill(3_000, """
+        INSERT INTO captures (id, text, created_at, sorted_at) SELECT 100000 + x, 'made up', '2026-01-01T09:00:00.0000000-06:00', '2026-01-01T09:00:00.0000000-06:00' FROM n;
+        INSERT INTO items (capture_id, kind, title, body)
+        SELECT 100000 + x, 'Note', 'Made up lecture ' || x, 'Opening words ' || x || char(10) || CASE WHEN x % 10 = 0 THEN replace(hex(zeroblob(3200)), '00', 'more made up ab' || char(10)) ELSE 'short' END FROM n;
+        """);
+
+    [Fact]
+    public void What_the_sorter_is_shown_of_the_notes_stops_at_enough_of_them()
+    {
+        FillNotes();
+        var id = Database.CreateNote("Made up errands", "Dentist: bring the FORM " + new string('x', 700), DateTime.Now);
+        Database.CreateNote("Made up café", "Ask for the été menu", DateTime.Now);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(5, Database.GetEditedNotesMentioning("opening").Count);
+
+        // Reading every note's text made more than 60 MB of it.
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 2_000_000);
+        var found = Database.GetEditedNotesMentioning("call the dentist friday 3pm");
+        Assert.Equal(id, Assert.Single(found).Id);
+        Assert.Equal(600, found[0].Body.Length);
+        Assert.Equal("Made up café", Assert.Single(Database.GetEditedNotesMentioning("ÉTÉ plans")).Title);
+        Assert.Empty(Database.GetEditedNotesMentioning("the"));
+    }
+
     /// <summary>Purchases on the Northwind card, one or more on every day of the last four years, beside as many finished tasks.</summary>
     private void FillPurchases() => Fill(15_000, """
         INSERT INTO captures (id, text, created_at, sorted_at) VALUES (900001, 'Imported: Northwind', '2026-01-01T09:00:00.0000000-06:00', '2026-01-01T09:00:00.0000000-06:00');

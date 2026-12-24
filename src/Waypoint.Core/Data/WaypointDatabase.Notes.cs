@@ -21,9 +21,13 @@ public sealed partial class WaypointDatabase
 
     public NoteDetail? GetNote(long id) => ReadNotes("AND i.id = $id", id).FirstOrDefault();
 
-    /// <summary>Hand-edited notes the sorter should know about. Their text only lives on the note, not in any capture.</summary>
+    /// <summary>
+    /// Hand-edited notes the sorter should know about. Their text only lives on the note, not in any capture. It's asked
+    /// for with everything typed, so notes are read one at a time, and only until there are enough. Looking for the words
+    /// with LIKE first takes longer than reading the notes does.
+    /// </summary>
     public IReadOnlyList<NoteDetail> GetEditedNotesMentioning(string text) =>
-        ReadNotes("AND i.body IS NOT NULL")
+        SearchIndex.Words(text).Count == 0 ? [] : EachNote("AND i.body IS NOT NULL", 0, null)
             .Where(note => SearchIndex.Mentions($"{note.Title} {note.Body}", text))
             .Take(MaxNotesForSorter)
             .Select(note => note.Body.Length > MaxNoteForSorter ? note with { Body = note.Body[..MaxNoteForSorter] } : note)
@@ -154,7 +158,10 @@ public sealed partial class WaypointDatabase
     }
 
     /// <param name="patterns">The values of $p0, $p1, and so on in <paramref name="condition"/>, if it has any.</param>
-    private List<NoteDetail> ReadNotes(string condition, long id = 0, IReadOnlyList<string>? patterns = null)
+    private List<NoteDetail> ReadNotes(string condition, long id = 0, IReadOnlyList<string>? patterns = null) => EachNote(condition, id, patterns).ToList();
+
+    /// <summary>The same, read one at a time as they're asked for.</summary>
+    private IEnumerable<NoteDetail> EachNote(string condition, long id, IReadOnlyList<string>? patterns)
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
@@ -166,14 +173,11 @@ public sealed partial class WaypointDatabase
         command.Parameters.AddWithValue("$id", id);
         AddPatterns(command, patterns ?? []);
 
-        var notes = new List<NoteDetail>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            notes.Add(ReadNote(reader));
+            yield return ReadNote(reader);
         }
-
-        return notes;
     }
 
     /// <summary>A note from a row of <see cref="NoteColumns"/>.</summary>
