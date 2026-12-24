@@ -63,7 +63,7 @@ public sealed class CaptureGuardTests : IDisposable
         var outcome = await Say("buy milk", (_, _) => new CaptureResult(
             [new SortedItem(ItemKind.Shopping, "milk", null, null)],
             [Cancel(gym), Cancel(paper)],
-            Ops: [new AssistantOp(AssistantOpKind.ListDelete, "Packing")]));
+            Ops: [new AssistantOp(AssistantOpKind.ListDelete, "Packing"), new AssistantOp(AssistantOpKind.SavingsGoalClear, null)]));
 
         var open = _database.GetOpenItems().Select(item => item.Title).ToList();
         Assert.Contains("Gym membership", open);
@@ -71,6 +71,45 @@ public sealed class CaptureGuardTests : IDisposable
         Assert.Contains("milk", open);
         Assert.Contains("Packing", _database.GetListNames());
         Assert.Contains("Gym membership", outcome.Answer);
+    }
+
+    [Theory]
+    [InlineData(AssistantOpKind.ListDelete, "the Packing list")]
+    [InlineData(AssistantOpKind.ListRemove, "hat and 1 more on Packing")]
+    [InlineData(AssistantOpKind.BillRemove, "the Packing bill")]
+    [InlineData(AssistantOpKind.SavingsGoalClear, "your savings goal")]
+    [InlineData(AssistantOpKind.WorkHoursRemove, "your work hours")]
+    public async Task Something_not_removed_is_said_rather_than_dropped(AssistantOpKind kind, string named)
+    {
+        _database.AddToList("Packing", ["socks", "hat"], Used(), Now);
+
+        var outcome = await Say("buy milk", (_, _) => new CaptureResult(
+            [new SortedItem(ItemKind.Shopping, "milk", null, null)],
+            Ops: [new AssistantOp(kind, "Packing", Entries: ["hat", "socks"])]));
+
+        Assert.Equal(2, _database.GetListEntries("Packing").Count);
+        Assert.Contains($"I left {named} alone", outcome.Answer);
+    }
+
+    [Fact]
+    public async Task A_balance_that_was_not_typed_is_said_to_be_left()
+    {
+        var outcome = await Say("buy milk", (_, _) => new CaptureResult([new SortedItem(ItemKind.Shopping, "milk", null, null)], BudgetOps: [new Budget.BudgetOp(Budget.BudgetOpKind.SetBalance, "Savings", 1, null)]));
+
+        Assert.Contains("I left the Savings balance alone", outcome.Answer);
+    }
+
+    [Theory]
+    [InlineData("got everything except eggs")]
+    [InlineData("I bought all of it but the eggs")]
+    public async Task Getting_everything_but_one_thing_takes_the_rest_off_the_list(string typed)
+    {
+        _database.AddToList("Costco run", ["milk", "bread", "eggs"], Used(), Now);
+        Add("Paper #2");
+
+        await Say(typed, (_, _) => new CaptureResult([], Ops: [new AssistantOp(AssistantOpKind.ListRemove, "Costco run", Entries: ["milk", "bread"])]));
+
+        Assert.Equal("eggs", _database.GetListEntries("Costco run").Single().Text);
     }
 
     [Theory]

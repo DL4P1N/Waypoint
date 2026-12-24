@@ -532,7 +532,7 @@ public sealed partial class CaptureService(
 
     /// <summary>
     /// Takes out of a reply whatever would cancel or remove something the note doesn't ask for, since words in a title can
-    /// come from someone else (<see cref="AskedFor"/>). Says which items were left alone, and how to cancel one.
+    /// come from someone else (<see cref="AskedFor"/>). Says what was left alone, and how to cancel or remove it.
     /// </summary>
     private static (CaptureResult Result, List<ItemChange> Changes, string? LeftAlone) OnlyAsked(string note, CaptureResult result, List<ItemChange> changes, AssistantContext context)
     {
@@ -552,17 +552,25 @@ public sealed partial class CaptureService(
             left.Add(item.Title);
             return false;
         }).ToList();
+        var kept = (result.Ops ?? []).Where(op => !AskedFor.ToRun(note, op, context)).Select(AskedFor.Named).Distinct().ToList();
+        var balances = (result.BudgetOps ?? []).Where(op => !AskedFor.ToRun(note, op)).Select(op => $"the {op.Name} balance").Distinct().ToList();
         result = result with
         {
             Ops = result.Ops?.Where(op => AskedFor.ToRun(note, op, context)).ToList(),
             BudgetOps = result.BudgetOps?.Where(op => AskedFor.ToRun(note, op)).ToList(),
         };
-        return (result, asked, left.Count switch
+        var said = new[]
         {
-            0 => null,
-            1 => $"I left {left[0]} alone, since your message didn't name it. To cancel it, say its name.",
-            _ => $"I left {left[0]} and {left.Count - 1} more alone, since your message didn't name them. To cancel one, say its name.",
-        });
+            left.Count switch
+            {
+                0 => null,
+                1 => $"I left {left[0]} alone, since your message didn't name it. To cancel it, say its name.",
+                _ => $"I left {left[0]} and {left.Count - 1} more alone, since your message didn't name them. To cancel one, say its name.",
+            },
+            kept.Count == 0 ? null : $"I left {string.Join(", ", kept)} alone, since your message didn't ask for that. To remove something, say its name.",
+            balances.Count == 0 ? null : $"I left {string.Join(", ", balances)} alone, since your message had no amount in it.",
+        }.OfType<string>().ToList();
+        return (result, asked, said.Count == 0 ? null : string.Join("\n", said));
     }
 
     /// <summary>

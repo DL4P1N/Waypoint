@@ -27,6 +27,10 @@ public static partial class AskedFor
     [GeneratedRegex(@"\b(all|everything|every|both|whole|rest|them|those|these)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ManyWords();
 
+    /// <summary>"Got everything except eggs" says the rest of a list is done with, though it names none of it.</summary>
+    [GeneratedRegex(@"\b(got|gotten|bought|grabbed|packed|picked up|found|have|done with|finished)\b.{0,20}\b(all|everything|every|both|rest|whole)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex GotManyWords();
+
     [GeneratedRegex(@"\d|\b(zero|nothing|empty|broke|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|grand)\b", RegexOptions.IgnoreCase)]
     private static partial Regex NumberWords();
 
@@ -77,8 +81,20 @@ public static partial class AskedFor
             || (about is not null && Names(note, about))
             || (op.Entries ?? []).Any(entry => Names(note, entry))
             || AnswersAbout(note, null, op.Name, context)
+            || (op.Kind == AssistantOpKind.ListRemove && GotManyWords().IsMatch(note))
             || (TakesAway(note) && !NamesAny(note, context));
     }
+
+    /// <summary>What an op that wasn't asked for would have taken away, in words that follow "I left".</summary>
+    public static string Named(AssistantOp op) => op.Kind switch
+    {
+        AssistantOpKind.ListRemove when op.Entries is [var only] => $"{only} on {op.Name}",
+        AssistantOpKind.ListRemove when op.Entries is [var first, ..] => $"{first} and {op.Entries.Count - 1} more on {op.Name}",
+        AssistantOpKind.BillRemove => $"the {op.Name} bill",
+        AssistantOpKind.SavingsGoalClear => "your savings goal",
+        AssistantOpKind.WorkHoursRemove => "your work hours",
+        _ => $"the {op.Name} list",
+    };
 
     /// <summary>A balance is only ever set to an amount that was typed.</summary>
     public static bool ToRun(string note, BudgetOp op) => op.Kind != BudgetOpKind.SetBalance || HasNumber(note);
