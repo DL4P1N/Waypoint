@@ -313,6 +313,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     todo.checkDay()
     waiting.checkDay()
     week.checkDay()
+    settings.checkDay()
   }
 
   /**
