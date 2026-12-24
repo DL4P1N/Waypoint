@@ -27,6 +27,22 @@ object MerchantName {
     if (text.isEmpty()) return raw.trim()
     return if (text.any { it.category == CharCategory.LOWERCASE_LETTER }) text else BudgetText.titleCase(BudgetText.fold(text))
   }
+
+  /**
+   * Whether a merchant rule covers a purchase's name, both in lower case ([BudgetText.fold]): the name holds the
+   * rule's text where a word starts. So "art" covers "art supply co" and "arts and crafts" but not "walmart" or
+   * "instacart", which only happen to have those letters inside them, and "trader joe" still covers "trader joes". An
+   * empty rule covers nothing. The PC's MerchantName.RuleCovers is the same.
+   */
+  fun ruleCovers(lowerTitle: String, rule: String): Boolean {
+    if (rule.isEmpty()) return false
+    var at = lowerTitle.indexOf(rule)
+    while (at >= 0) {
+      if (at == 0 || !lowerTitle[at - 1].isLetter() || !rule[0].isLetter()) return true
+      at = lowerTitle.indexOf(rule, at + 1)
+    }
+    return false
+  }
 }
 
 /** The PC's SearchIndex.Words and Mentions: plain local word matching. */

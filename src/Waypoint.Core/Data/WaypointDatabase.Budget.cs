@@ -1228,11 +1228,33 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// Moves one purchase to a category and teaches the merchant, the same as typing "Target was groceries".
-    /// The rule uses the merchant's clean name when the raw name holds it, so later charges with new
-    /// store numbers still match.
+    /// Moves one purchase to a category, from its menu's Change category. Only that purchase moves and nothing is
+    /// taught, so the merchant's other purchases, in this month and every other, stay where they are.
     /// </summary>
     public OpReply CategorizePurchase(long itemId, string category)
+    {
+        if (GetCategories().FirstOrDefault(found => Same(found.Name, category)) is not { } target)
+        {
+            return new OpReply($"There's no {category.Trim()} category");
+        }
+
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE items SET category = $category WHERE id = $id AND kind = 'Expense' RETURNING title";
+        command.Parameters.AddWithValue("$category", target.Name);
+        command.Parameters.AddWithValue("$id", itemId);
+        return command.ExecuteScalar() is string title
+            ? new OpReply($"Moved this {MerchantName.Clean(title)} purchase to {target.Name}")
+            : new OpReply("Couldn't find that purchase");
+    }
+
+    /// <summary>
+    /// Moves every purchase from one purchase's merchant to a category and teaches the merchant, the same as typing
+    /// "Target was groceries". It's the menu's Change category for every one of a merchant, so it's asked for by
+    /// name and says how many moved. The rule uses the merchant's clean name when the raw name holds it, so later
+    /// charges with new store numbers still match.
+    /// </summary>
+    public OpReply CategorizeMerchant(long itemId, string category)
     {
         if (GetCategories().FirstOrDefault(found => Same(found.Name, category)) is not { } target)
         {
@@ -1257,10 +1279,11 @@ public sealed partial class WaypointDatabase
         var match = title.Contains(clean, StringComparison.OrdinalIgnoreCase) ? clean : title;
 
         // The rule and the purchases it moves are one write, so a failure between can't leave a rule nothing follows.
+        int moved;
         using (Connect(out var connection))
         using (var transaction = Begin(connection))
         {
-            Categorize(connection, match, target.Name);
+            var followed = Categorize(connection, match, target.Name);
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = "UPDATE items SET category = $category WHERE id = $id";
@@ -1269,10 +1292,11 @@ public sealed partial class WaypointDatabase
                 command.ExecuteNonQuery();
             }
 
+            moved = followed.Contains(itemId) ? followed.Count : followed.Count + 1;
             transaction.Commit();
         }
 
-        return new OpReply($"{clean} now counts as {target.Name}");
+        return new OpReply($"{clean} now counts as {target.Name} ({moved} moved)");
     }
 
     /// <summary>
@@ -1378,18 +1402,31 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
-        var reply = Categorize(connection, merchant, category);
+        var moved = Categorize(connection, merchant, category).Count;
         transaction.Commit();
-        return reply;
+        return $"{merchant} now counts as {category} ({moved} moved)";
     }
 
-    private static string Categorize(SqliteConnection connection, string merchant, string category)
+    /// <summary>Teaches a merchant its category and moves every purchase the rule covers. Returns the ones it covers.</summary>
+    private static List<long> Categorize(SqliteConnection connection, string merchant, string category)
     {
         SaveMerchantRule(connection, merchant, category);
 
-        using var find = connection.CreateCommand();
-        find.CommandText = "SELECT id, title FROM items WHERE kind = 'Expense'";
-        var found = Naming(find, merchant).ToList();
+        var rule = merchant.Trim().ToLowerInvariant();
+        var found = new List<long>();
+        using (var find = connection.CreateCommand())
+        {
+            find.CommandText = "SELECT id, title FROM items WHERE kind = 'Expense'";
+            using var reader = find.ExecuteReader();
+            while (reader.Read())
+            {
+                if (MerchantName.RuleCovers(reader.GetString(1).ToLowerInvariant(), rule))
+                {
+                    found.Add(reader.GetInt64(0));
+                }
+            }
+        }
+
         using var command = connection.CreateCommand();
         command.CommandText = "UPDATE items SET category = $category WHERE id = $id";
         command.Parameters.AddWithValue("$category", category);
@@ -1400,7 +1437,7 @@ public sealed partial class WaypointDatabase
             command.ExecuteNonQuery();
         }
 
-        return $"{merchant} now counts as {category} ({found.Count} moved)";
+        return found;
     }
 
     /// <summary>
@@ -1439,7 +1476,10 @@ public sealed partial class WaypointDatabase
         return names;
     }
 
-    /// <summary>The merchant rule a title holds, the longest first. Rules are kept in .NET's lower case, so the title is read that way too.</summary>
+    /// <summary>
+    /// The merchant rule that covers a title (<see cref="MerchantName.RuleCovers"/>), the longest first. Rules are
+    /// kept in .NET's lower case, so the title is read that way too.
+    /// </summary>
     private static string? MatchCategory(SqliteConnection connection, string title)
     {
         var lower = title.ToLowerInvariant();
@@ -1448,7 +1488,7 @@ public sealed partial class WaypointDatabase
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            if (lower.Contains(reader.GetString(0), StringComparison.Ordinal))
+            if (MerchantName.RuleCovers(lower, reader.GetString(0)))
             {
                 return reader.GetString(1);
             }

@@ -370,10 +370,10 @@ class StatementImport(
 
   private fun findCategoryName(name: String): String? = categories.firstOrNull { sqlLower(it.name) == sqlLower(name.trim()) }?.name
 
-  /** The merchant rule a title holds, the longest first. */
+  /** The merchant rule that covers a title, the longest first. */
   private fun matchCategory(title: String): String? {
     val lower = BudgetText.fold(title)
-    return rules.filter { lower.contains(it.match) }.maxByOrNull { it.match.length }?.category
+    return rules.filter { MerchantName.ruleCovers(lower, it.match) }.maxByOrNull { it.match.length }?.category
   }
 
   /**

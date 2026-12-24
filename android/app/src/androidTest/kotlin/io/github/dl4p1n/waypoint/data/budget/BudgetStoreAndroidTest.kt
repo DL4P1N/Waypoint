@@ -60,7 +60,7 @@ class BudgetStoreAndroidTest {
     val first = repo.change { addExpense("MADE UP MARKET 0004412 ZZ", 1250, null, today) }!!.itemId!!
     repo.change { addExpense("Made up market", 900, null, today) }
 
-    assertEquals("Made Up Market now counts as Groceries", repo.change { categorizePurchase(first, "Groceries") }!!.text)
+    assertEquals("Made Up Market now counts as Groceries (2 moved)", repo.change { categorizeMerchant(first, "Groceries") }!!.text)
     assertEquals(listOf("Groceries", "Groceries"), db.budget().allExpenses().map { it.category })
     assertEquals("made up market", db.budget().allMerchantRules().single().match)
 

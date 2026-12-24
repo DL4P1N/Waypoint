@@ -122,17 +122,69 @@ public sealed class BudgetControlsTests : IDisposable
     }
 
     [Fact]
-    public void Changing_one_purchase_category_teaches_the_merchant()
+    public void Changing_one_purchases_category_moves_only_that_purchase_and_teaches_nothing()
     {
-        var target = Spend("TARGET #12", 2500);
+        // Both clean to "Uber": a ride from months ago and the dinner being fixed now.
+        var ride = Spend("UBER   TRIP", 1800, "Fun", daysAgo: 70);
+        var dinner = Spend("UBER   EATS", 2400, "Fun");
 
-        var reply = _database.CategorizePurchase(target.Id, "groceries");
-        Assert.Equal("Groceries", Row(target.Title).Category);
-        Assert.Contains("Groceries", reply.Text);
+        var reply = _database.CategorizePurchase(dinner.Id, "meals out");
 
+        Assert.Equal(new OpReply("Moved this Uber purchase to Meals out"), reply);
+        Assert.Equal("Meals out", Row(dinner.Title).Category);
+        Assert.Equal("Fun", Row(ride.Title).Category);
+        // Nothing was taught, so a later ride isn't filed as a meal out.
+        Assert.Equal("Fun", Spend("UBER   POOL", 900).Category);
+        Assert.Equal(new OpReply("Couldn't find that purchase"), _database.CategorizePurchase(987654, "Meals out"));
+    }
+
+    [Fact]
+    public void Changing_the_category_for_every_one_of_a_merchant_moves_them_all_says_how_many_and_teaches_it()
+    {
+        var first = Spend("TARGET #12", 2500);
+        Spend("TARGET 00099999", 4000, daysAgo: 70);
+        Spend("Lantern Books", 1500);
+
+        var reply = _database.CategorizeMerchant(first.Id, "groceries");
+
+        Assert.Equal(new OpReply("Target now counts as Groceries (2 moved)"), reply);
+        Assert.Equal(["Groceries", "Groceries", "Fun"], new[] { "TARGET #12", "TARGET 00099999", "Lantern Books" }.Select(title => Row(title).Category));
         // A later charge with a new store number follows the rule.
         Assert.Equal("Groceries", Spend("TARGET 00077777", 1200).Category);
     }
+
+    [Fact]
+    public void A_merchants_rule_only_covers_names_where_a_word_starts_with_it()
+    {
+        // "art" is inside Walmart, Kmart and Party City, which have nothing to do with an art shop.
+        var art = Spend("Art", 500);
+        Spend("ART SUPPLY CO #4", 1200);
+        Spend("WALMART #55", 3000);
+        Spend("KMART 0042", 2000);
+        Spend("PARTY CITY", 900);
+
+        Assert.Equal(new OpReply("Art now counts as Groceries (2 moved)"), _database.CategorizeMerchant(art.Id, "Groceries"));
+
+        Assert.Equal(["Groceries", "Groceries", "Fun", "Fun", "Fun"], new[] { "Art", "ART SUPPLY CO #4", "WALMART #55", "KMART 0042", "PARTY CITY" }.Select(title => Row(title).Category));
+        // The rule goes on the same way: a later Walmart isn't taken for the art shop, and Arts and Crafts is.
+        Assert.Equal("Fun", Spend("WALMART #71", 2500).Category);
+        Assert.Equal("Groceries", Spend("ARTS AND CRAFTS", 700).Category);
+    }
+
+    [Theory]
+    [InlineData("uber   trip", "uber", true)]
+    [InlineData("sq *uber eats", "uber", true)]
+    [InlineData("trader joes #12", "trader joe", true)]
+    [InlineData("target00012345", "target", true)]
+    [InlineData("walmart #55", "art", false)]
+    [InlineData("party city", "art", false)]
+    [InlineData("café roma", "café", true)]
+    [InlineData("grancafé roma", "café", false)]
+    [InlineData("shop 7-eleven", "7-eleven", true)]
+    [InlineData("x7-eleven", "7-eleven", true)]
+    [InlineData("anything", "", false)]
+    public void A_rule_covers_a_name_from_the_start_of_a_word(string lowerTitle, string rule, bool covers) =>
+        Assert.Equal(covers, MerchantName.RuleCovers(lowerTitle, rule));
 
     [Fact]
     public void Changing_to_a_missing_category_changes_nothing()

@@ -1182,6 +1182,15 @@ public partial class BudgetView : UserControl
             entries.Add(new RowMenuEntry("Change category", Children: categories));
         }
 
+        // Changing one purchase leaves the merchant's others alone. Moving them all, and teaching the merchant, is
+        // its own entry that names the merchant, and what it says back counts how many moved.
+        if (BudgetCategories.Count > 0)
+        {
+            entries.Add(new RowMenuEntry(EveryLabel(purchase.Title), Children: BudgetCategories
+                .Select(category => new RowMenuEntry(category.Name, () => Fire(() => _database.CategorizeMerchant(purchase.Id, category.Name).Text)))
+                .ToList()));
+        }
+
         entries.Add(purchase.OneOff
             ? new RowMenuEntry("Count against budgets again", () => Fire(() => _database.MarkPurchaseOneOff(purchase.Id, false).Text))
             : new RowMenuEntry("Mark one-off", () => Fire(() => _database.MarkPurchaseOneOff(purchase.Id, true).Text)));
@@ -1194,6 +1203,9 @@ public partial class BudgetView : UserControl
         entries.Add(new RowMenuEntry("Delete", () => DeletePurchase(purchase)));
         return entries;
     }
+
+    /// <summary>The menu entry that moves every purchase from a purchase's merchant, such as "Change category for every Uber".</summary>
+    internal static string EveryLabel(string title) => $"Change category for every {MerchantName.Clean(title)}";
 
     /// <summary>
     /// Takes the purchase off the budget, and undo puts it back. An imported one stays known to the import, so the

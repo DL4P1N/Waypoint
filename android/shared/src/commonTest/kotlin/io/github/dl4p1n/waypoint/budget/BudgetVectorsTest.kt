@@ -83,6 +83,7 @@ class BudgetVectorsTest {
     "bill" -> ops.setBill(step.string("name"), step.long("cents"), null, listOf(step.string("day")!!), null, step.string("account"))
     "afford" -> OpResult(ops.checkAffordable(step.long("cents"), step.string("card")))
     "categorize" -> ops.categorizePurchase(step.long("id")!!, step.string("category")!!)
+    "categorize_every" -> ops.categorizeMerchant(step.long("id")!!, step.string("category")!!)
     "expense" -> ops.addExpense(step.string("title")!!, step.long("cents"), null, today)
     else -> error("No step called $kind")
   }

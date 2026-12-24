@@ -82,18 +82,60 @@ class BudgetOpsTest {
   }
 
   @Test
-  fun changing_a_purchases_category_teaches_its_merchant_by_its_clean_name() {
-    val data = BudgetData(categories = listOf(food, fun_), expenses = listOf(purchase(3, "PIXEL CINEMA 0004412 ZZ", 1500)))
+  fun changing_one_purchases_category_moves_only_that_purchase_and_teaches_nothing() {
+    // Both clean to "Uber": a ride and the dinner being fixed now.
+    val data = BudgetData(categories = listOf(food, fun_), expenses = listOf(purchase(3, "UBER   TRIP", 1800), purchase(4, "UBER   EATS", 2400)))
 
-    val result = ops(data).categorizePurchase(3, "fun")
+    val result = ops(data).categorizePurchase(4, "fun")
 
-    assertEquals("Pixel Cinema now counts as Fun", result.reply.text)
+    assertEquals("Moved this Uber purchase to Fun", result.reply.text)
+    assertEquals(listOf(BudgetWrite.SetExpenseCategory(4, "Fun")), result.writes)
+    assertEquals(OpResult("There's no Rent category"), ops(data).categorizePurchase(3, " Rent "))
+    assertEquals(OpResult("Couldn't find that purchase"), ops(data).categorizePurchase(42, "Fun"))
+  }
+
+  @Test
+  fun changing_the_category_for_every_one_of_a_merchant_teaches_it_by_its_clean_name_and_says_how_many_moved() {
+    val data = BudgetData(
+      categories = listOf(food, fun_),
+      expenses = listOf(purchase(3, "PIXEL CINEMA 0004412 ZZ", 1500), purchase(4, "Pixel Cinema", 900), purchase(5, "Made up market", 2000)),
+    )
+
+    val result = ops(data).categorizeMerchant(3, "fun")
+
+    assertEquals("Pixel Cinema now counts as Fun (2 moved)", result.reply.text)
     assertEquals(
       listOf(BudgetWrite.SaveMerchantRule("pixel cinema", "Fun"), BudgetWrite.CategorizeMatching("pixel cinema", "Fun"), BudgetWrite.SetExpenseCategory(3, "Fun")),
       result.writes,
     )
-    assertEquals(OpResult("There's no Rent category"), ops(data).categorizePurchase(3, " Rent "))
-    assertEquals(OpResult("Couldn't find that purchase"), ops(data).categorizePurchase(42, "Fun"))
+    assertEquals(OpResult("There's no Rent category"), ops(data).categorizeMerchant(3, " Rent "))
+    assertEquals(OpResult("Couldn't find that purchase"), ops(data).categorizeMerchant(42, "Fun"))
+    assertEquals("Change category for every Pixel Cinema", BudgetOps.everyLabel("PIXEL CINEMA 0004412 ZZ"))
+  }
+
+  @Test
+  fun a_merchants_rule_only_covers_names_where_a_word_starts_with_it() {
+    // "art" is inside Walmart, Kmart and Party City, which have nothing to do with an art shop.
+    val titles = listOf("Art", "ART SUPPLY CO #4", "WALMART #55", "KMART 0042", "PARTY CITY")
+    val data = BudgetData(categories = listOf(food, fun_), expenses = titles.mapIndexed { at, title -> purchase(at + 1L, title, 500) })
+
+    val result = ops(data).categorizeMerchant(1, "Fun")
+
+    assertEquals("Art now counts as Fun (2 moved)", result.reply.text)
+    val moving = result.writes.filterIsInstance<BudgetWrite.CategorizeMatching>().single()
+    assertEquals(listOf(true, true, false, false, false), titles.map(moving::covers))
+    // The rule goes on the same way for what's typed later.
+    val taught = data.copy(merchantRules = listOf(MerchantRuleRow("art", "Fun")))
+    assertEquals(BudgetMath.UNCATEGORIZED, (ops(taught).addExpense("WALMART #71", 2500, null, today).writes.single() as BudgetWrite.AddExpense).category)
+    assertEquals("Fun", (ops(taught).addExpense("ARTS AND CRAFTS", 700, null, today).writes.single() as BudgetWrite.AddExpense).category)
+
+    val cases = listOf(
+      Triple("uber   trip", "uber", true), Triple("sq *uber eats", "uber", true), Triple("trader joes #12", "trader joe", true),
+      Triple("target00012345", "target", true), Triple("walmart #55", "art", false), Triple("party city", "art", false),
+      Triple("caf\u00e9 roma", "caf\u00e9", true), Triple("grancaf\u00e9 roma", "caf\u00e9", false), Triple("shop 7-eleven", "7-eleven", true),
+      Triple("x7-eleven", "7-eleven", true), Triple("anything", "", false),
+    )
+    for ((title, rule, covers) in cases) assertEquals(covers, MerchantName.ruleCovers(title, rule), "$rule in $title")
   }
 
   @Test

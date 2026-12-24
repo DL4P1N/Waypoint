@@ -54,6 +54,9 @@ public interface IBudgetData : IPreferences
 
     OpReply CategorizePurchase(long itemId, string category);
 
+    /// <summary>Every purchase from this purchase's merchant, and new ones, the menu's Change category for every one.</summary>
+    OpReply CategorizeMerchant(long itemId, string category);
+
     OpReply MarkPurchaseOneOff(long itemId, bool oneOff);
 
     OpReply RecordRepayment(long itemId, long? cents);
@@ -129,6 +132,8 @@ public sealed class LocalBudgetData(WaypointDatabase database) : IBudgetData
     public OpReply SetCardLimit(string? card, long? cents, DateOnly today, string? closeDay = null, string? autopayDay = null) => database.SetCardLimit(card, cents, today, closeDay, autopayDay);
 
     public OpReply CategorizePurchase(long itemId, string category) => database.CategorizePurchase(itemId, category);
+
+    public OpReply CategorizeMerchant(long itemId, string category) => database.CategorizeMerchant(itemId, category);
 
     public OpReply MarkPurchaseOneOff(long itemId, bool oneOff) => database.MarkPurchaseOneOff(itemId, oneOff);
 

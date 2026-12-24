@@ -24,9 +24,9 @@ sealed interface BudgetWrite {
 
   data class SetExpenseCategory(val id: Long, val category: String) : BudgetWrite
 
-  /** Every purchase whose title holds [match] (lower case) moves to [category]. */
+  /** Every purchase the merchant rule [match] (lower case) covers moves to [category] ([MerchantName.ruleCovers]). */
   data class CategorizeMatching(val match: String, val category: String) : BudgetWrite {
-    fun covers(title: String): Boolean = BudgetText.fold(title).contains(match)
+    fun covers(title: String): Boolean = MerchantName.ruleCovers(BudgetText.fold(title), match)
   }
 
   data class SetOneOff(val id: Long, val oneOff: Boolean) : BudgetWrite
@@ -159,18 +159,31 @@ class BudgetOps(
   fun takeBack(id: Long): OpResult = deletePurchase(id)?.copy(reply = OpReply("Took it back off the budget")) ?: OpResult("That purchase is already gone")
 
   /**
-   * Moves one purchase to a category and teaches the merchant, the same as typing "Target was groceries". The rule
-   * uses the merchant's clean name when the raw name holds it, so later charges with new store numbers still match.
+   * Moves one purchase to a category, from its menu's Change category. Only that purchase moves and nothing is taught,
+   * so the merchant's other purchases, in this month and every other, stay where they are.
    */
   fun categorizePurchase(id: Long, category: String): OpResult {
     val target = data.categories.firstOrNull { same(it.name, category) } ?: return OpResult("There's no ${category.trim()} category")
     val title = data.expenses.firstOrNull { it.id == id }?.title ?: return OpResult("Couldn't find that purchase")
+    return OpResult(OpReply("Moved this ${MerchantName.clean(title)} purchase to ${target.name}"), listOf(BudgetWrite.SetExpenseCategory(id, target.name)))
+  }
+
+  /**
+   * Moves every purchase from one purchase's merchant to a category and teaches the merchant, the same as typing
+   * "Target was groceries" on the PC (CategorizeMerchant). It's the menu's Change category for every one of a
+   * merchant, and says how many moved. The rule uses the merchant's clean name when the raw name holds it, so later
+   * charges with new store numbers still match.
+   */
+  fun categorizeMerchant(id: Long, category: String): OpResult {
+    val target = data.categories.firstOrNull { same(it.name, category) } ?: return OpResult("There's no ${category.trim()} category")
+    val title = data.expenses.firstOrNull { it.id == id }?.title ?: return OpResult("Couldn't find that purchase")
     val clean = MerchantName.clean(title)
     val match = if (title.contains(clean, ignoreCase = true)) clean else title
-    val rule = BudgetText.fold(match.trim())
+    val moving = BudgetWrite.CategorizeMatching(BudgetText.fold(match.trim()), target.name)
+    val moved = data.expenses.count { it.id == id || moving.covers(it.title) }
     return OpResult(
-      OpReply("$clean now counts as ${target.name}"),
-      listOf(BudgetWrite.SaveMerchantRule(BudgetText.fold(match), target.name), BudgetWrite.CategorizeMatching(rule, target.name), BudgetWrite.SetExpenseCategory(id, target.name)),
+      OpReply("$clean now counts as ${target.name} ($moved moved)"),
+      listOf(BudgetWrite.SaveMerchantRule(BudgetText.fold(match), target.name), moving, BudgetWrite.SetExpenseCategory(id, target.name)),
     )
   }
 
@@ -663,10 +676,10 @@ class BudgetOps(
     return income.firstOrNull { it.label.contains("pay", ignoreCase = true) } ?: income.firstOrNull()
   }
 
-  /** The merchant rule a title holds, the longest first, as the PC's MatchCategory. */
+  /** The merchant rule that covers a title, the longest first, as the PC's MatchCategory. */
   private fun matchCategory(title: String): String? {
     val lower = BudgetText.fold(title)
-    return data.merchantRules.filter { lower.contains(it.match) }.maxByOrNull { it.match.length }?.category
+    return data.merchantRules.filter { MerchantName.ruleCovers(lower, it.match) }.maxByOrNull { it.match.length }?.category
   }
 
   private fun accountsNamed(name: String): List<AccountRow> = BudgetAccount.named(data.accounts.sortedWith(accountOrder), name) { it.name }
@@ -716,6 +729,9 @@ class BudgetOps(
 
     /** Words between purchase names typed together, as in "lunch and groceries" or "Deli, Pizza". */
     private val NAME_SEPARATORS = arrayOf(" and ", ",", "&", "+", ";", " plus ")
+
+    /** The menu entry that moves every purchase from a purchase's merchant, such as "Change category for every Uber". */
+    fun everyLabel(title: String): String = "Change category for every ${MerchantName.clean(title)}"
 
     /** Said when Set a card limit is picked with no card yet. */
     const val NO_CARDS_FOR_LIMIT = "Add a credit card with Set a balance first, then set its limit."

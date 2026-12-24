@@ -10768,7 +10768,7 @@
    },
    "steps": [
     {
-     "do": "categorize",
+     "do": "categorize_every",
      "id": 1,
      "category": "Meals out"
     },
@@ -10778,12 +10778,12 @@
      "cents": 450
     },
     {
-     "do": "categorize",
+     "do": "categorize_every",
      "id": 4,
      "category": "Fun"
     },
     {
-     "do": "categorize",
+     "do": "categorize_every",
      "id": 6,
      "category": "Meals out"
     }
@@ -11248,10 +11248,10 @@
     "default_wait_hours": 48,
     "searches": [],
     "replies": [
-     "Café Roma now counts as Meals out",
+     "Café Roma now counts as Meals out (2 moved)",
      "Added $4.50 for CAFÉ ROMA",
-     "Οδοσ now counts as Fun",
-     "İzmİr Kebap now counts as Meals out"
+     "Οδοσ now counts as Fun (2 moved)",
+     "İzmİr Kebap now counts as Meals out (2 moved)"
     ]
    }
   },
@@ -11691,6 +11691,607 @@
      "Yes, but it's tight. It's more than today's $41.66 safe to spend.\n• On Contoso Card it comes out with the Dec 18 autopay, and checking would get as low as about $385.00 on Dec 18.\n• On Contoso Card that's 50% of its limit when it closes Dec 10, up from 30%. Paying $200.00 before then keeps it at 30%.\n\nThat assumes these happen: Streaming $15.00 on Dec 10, Contoso Card autopay $300.00 on Dec 18, Paycheck $850.00 expected Dec 22. I only know the bills and purchases that reached me.",
      "Contoso Card limit is now $1,200.00",
      "What day of the month does it close, such as 21?"
+    ]
+   }
+  },
+  {
+   "name": "one_purchase_changes_category_and_the_rest_stay",
+   "about": "Picking Fun for one RIDE CO trip moves that trip alone, and the next one typed isn't placed by it. Picking Fun for every ART moves ART #22 too, and leaves SMART MART and the later one typed alone, since art only sits inside their names.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Meals out",
+      "monthly_cents": 20000,
+      "period": "Month",
+      "position": 1
+     },
+     {
+      "name": "Fun",
+      "monthly_cents": 5000,
+      "period": "Month",
+      "position": 2
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-12-07",
+      "limit_cents": 200000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "RIDE CO TRIP",
+      "due_date": "2026-12-02",
+      "amount_cents": 1800,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-02|RIDE CO TRIP|1800|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-02T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "RIDE CO TRIP",
+      "due_date": "2026-12-03",
+      "amount_cents": 2200,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-03|RIDE CO TRIP|2200|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-03T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Expense",
+      "title": "ART",
+      "due_date": "2026-12-03",
+      "amount_cents": 1500,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-03|ART|1500|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-03T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Expense",
+      "title": "ART #22",
+      "due_date": "2026-12-04",
+      "amount_cents": 900,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-04|ART #22|900|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-04T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 5,
+      "kind": "Expense",
+      "title": "SMART MART",
+      "due_date": "2026-12-05",
+      "amount_cents": 4100,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-05|SMART MART|4100|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-05T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "100000"
+    }
+   },
+   "steps": [
+    {
+     "do": "categorize",
+     "id": 1,
+     "category": "Fun"
+    },
+    {
+     "do": "expense",
+     "title": "RIDE CO TRIP",
+     "cents": 700
+    },
+    {
+     "do": "categorize_every",
+     "id": 3,
+     "category": "Fun"
+    },
+    {
+     "do": "expense",
+     "title": "Smart Mart",
+     "cents": 350
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 2679,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $208.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 20800,
+    "categories": [
+     [
+      "Meals out",
+      20000,
+      "Month"
+     ],
+     [
+      "Fun",
+      5000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     },
+     {
+      "name": "Fun",
+      "cap": 5000,
+      "month_cents": 4200,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-02",
+        "RIDE CO TRIP",
+        1800,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-03",
+        "ART",
+        1500,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-04",
+        "ART #22",
+        900,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Buffer",
+      "cap": null,
+      "month_cents": 6300,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "RIDE CO TRIP",
+        2200,
+        "Buffer",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-05",
+        "SMART MART",
+        4100,
+        "Buffer",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Uncategorized",
+      "cap": null,
+      "month_cents": 1050,
+      "week_cap": null,
+      "week_cents": 1050,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-08",
+        "RIDE CO TRIP",
+        700,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ],
+       [
+        "2026-12-08",
+        "Smart Mart",
+        350,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     },
+     {
+      "name": "Fun",
+      "cap": 5000,
+      "month_cents": 4200,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-02",
+        "RIDE CO TRIP",
+        1800,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-03",
+        "ART",
+        1500,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-04",
+        "ART #22",
+        900,
+        "Fun",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Buffer",
+      "cap": null,
+      "month_cents": 6300,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "RIDE CO TRIP",
+        2200,
+        "Buffer",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-05",
+        "SMART MART",
+        4100,
+        "Buffer",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     },
+     {
+      "name": "Uncategorized",
+      "cap": null,
+      "month_cents": 1050,
+      "week_cap": null,
+      "week_cents": 1050,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-08",
+        "RIDE CO TRIP",
+        700,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ],
+       [
+        "2026-12-08",
+        "Smart Mart",
+        350,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Meals out",
+        "$0.00 of $200.00, $200.00 left",
+        false,
+        "Meals out is -$200.00 over this month's $200.00 budget."
+       ],
+       [
+        "Fun",
+        "$42.00 of $50.00, $8.00 left",
+        false,
+        "Fun is -$8.00 over this month's $50.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Dec 7)",
+        "$300.00 of $2,000.00, 15%",
+        false,
+        "Contoso Card is at 15%."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$300.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "-$300.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": [
+      [
+       "Fun is on pace for about $162.75 this month, against $50.00.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Ride Co Trip (3)",
+       "$47.00",
+       false,
+       null
+      ],
+      [
+       "Smart Mart (2)",
+       "$44.50",
+       false,
+       null
+      ],
+      [
+       "Art (2)",
+       "$24.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Contoso Card",
+      "Card",
+      30000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$300.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Fun",
+        "$42.00  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Buffer",
+        "$63.00  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Uncategorized",
+        "$10.50  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$115.50  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Moved this Ride Co Trip purchase to Fun",
+     "Added $7.00 for RIDE CO TRIP",
+     "Art now counts as Fun (2 moved)",
+     "Added $3.50 for Smart Mart"
     ]
    }
   }

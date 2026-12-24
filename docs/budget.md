@@ -37,6 +37,8 @@ The Overview's **Worth a look** says what's going on and what would help: a cate
 
 **Import card or bank CSV...**, in the tray or on Budget, adds purchases from an export and opens Purchases, which says how many still need a category. Grocery store purchases go in Groceries. Which bank an export belongs to comes from the [bank profiles](settings.md#bank-profiles). When a card is linked through [bank sync](#bank-sync-with-teller) under another name, a card file could be for either, so the PC asks which card it's for, and files that share purchases with that card go there from then on. The phones and Discord can't ask, so they say so and add nothing. Money is never read from email.
 
+On a purchase's menu, **Change category** moves that one purchase and nothing else. **Change category for every Corner Market** moves all of that merchant's purchases, says how many moved, and places later ones too, the same as typing "Corner Market was groceries". A taught name only matches where a word starts, so teaching "Art" leaves "Smart Mart" alone.
+
 A card payment in a card's own export lowers checking straight away as well as paying down the card (rewards and statement credits don't). When a checking export later brings the same payment, its row takes the stand-in's place, so the money only leaves checking once. A transfer to savings in a checking export raises the first savings account.
 
 ## Bank sync with Teller
