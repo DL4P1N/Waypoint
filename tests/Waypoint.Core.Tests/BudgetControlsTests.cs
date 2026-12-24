@@ -226,6 +226,33 @@ public sealed class BudgetControlsTests : IDisposable
     }
 
     [Fact]
+    public void A_repayment_recorded_on_the_wrong_purchase_can_be_undone_and_taken_back()
+    {
+        var lunch = Spend("Blue Plate lunch", 2400);
+        _database.RecordRepayment(lunch.Id, 1000);
+
+        // Undo puts back what was recorded before the change, not nothing.
+        var before = _database.GetRecordedRepayment(lunch.Id);
+        _database.RecordRepayment(lunch.Id, 1400);
+        Assert.Equal(2400, Row(lunch.Title).ReimbursedCents);
+        Assert.Equal(new OpReply("$10.00 is marked repaid on Blue Plate lunch"), _database.SetRecordedRepayment(lunch.Id, before!.Value));
+        Assert.Equal(1000, Row(lunch.Title).ReimbursedCents);
+
+        // Take back repayment clears it, so the purchase counts in full again, and its Undo puts it back.
+        Assert.Equal(new OpReply("Took back $10.00 repaid on Blue Plate lunch"), _database.TakeBackRepayment(lunch.Id));
+        Assert.Equal((0L, 2400L), (Row(lunch.Title).ReimbursedCents, Row(lunch.Title).NetCents));
+        _database.SetRecordedRepayment(lunch.Id, 1000);
+        Assert.Equal(1000, Row(lunch.Title).ReimbursedCents);
+
+        Assert.Equal(new OpReply("Nothing is marked repaid on Blue Plate lunch now"), _database.SetRecordedRepayment(lunch.Id, 0));
+        Assert.Equal(new OpReply(RepaymentWords.NothingRecorded), _database.TakeBackRepayment(lunch.Id));
+        _database.SetRecordedRepayment(lunch.Id, 99999);
+        Assert.Equal(2400, Row(lunch.Title).ReimbursedCents);
+        Assert.Equal(new OpReply("Couldn't find that purchase"), _database.TakeBackRepayment(987654));
+        Assert.Null(_database.GetRecordedRepayment(987654));
+    }
+
+    [Fact]
     public void Typed_repayments_and_one_offs_still_find_the_newest_charge()
     {
         _ = Spend("Quickride trip", 1500, daysAgo: 5);

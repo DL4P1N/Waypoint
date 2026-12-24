@@ -1199,6 +1199,11 @@ public partial class BudgetView : UserControl
             entries.Add(new RowMenuEntry("Record repayment", () => RecordRepayment(purchase)));
         }
 
+        if (purchase.ReimbursedCents > 0)
+        {
+            entries.Add(new RowMenuEntry(RepaymentWords.TakeBack, () => TakeBackRepayment(purchase)));
+        }
+
         entries.Add(new RowMenuEntry("Copy merchant", () => RowMenu.Copy(MerchantName.Clean(purchase.Title))));
         entries.Add(new RowMenuEntry("Delete", () => DeletePurchase(purchase)));
         return entries;
@@ -1239,8 +1244,45 @@ public partial class BudgetView : UserControl
         var form = Form($"Repaid on {MerchantName.Clean(purchase.Title)}", "Save");
         form.AddNote($"{Briefing.Money(purchase.NetCents)} of {Briefing.Money(purchase.AmountCents)} is still unrepaid.");
         form.AddMoney("amount", "Amount paid back", purchase.NetCents);
-        form.Submit = values => _database.RecordRepayment(purchase.Id, values.Cents("amount"));
-        Open(form);
+        long? before = null;
+        form.Submit = values =>
+        {
+            before = _database.GetRecordedRepayment(purchase.Id);
+            return _database.RecordRepayment(purchase.Id, values.Cents("amount"));
+        };
+        if (form.ShowDialog() != true)
+        {
+            return;
+        }
+
+        if (before is not { } was)
+        {
+            Changed(form.Reply);
+            return;
+        }
+
+        // The wrong row or the wrong amount is easiest to fix straight away, so the message offers to take it back.
+        Bar.Show(form.Reply ?? "Marked it repaid", () => Fire(() => _database.SetRecordedRepayment(purchase.Id, was).Text));
+        Work.ShowAfterChanges(nameof(Refresh), () => Refresh(force: true), () => Refresh(force: false));
+    }
+
+    /// <summary>Take back repayment: the purchase counts in full again, and Undo puts the repayment back.</summary>
+    private async void TakeBackRepayment(SpendingRow purchase)
+    {
+        long? before = null;
+        string? reply = null;
+        if (!await Change(() =>
+        {
+            before = _database.GetRecordedRepayment(purchase.Id);
+            reply = _database.TakeBackRepayment(purchase.Id).Text;
+            return before is > 0 ? null : reply;
+        }) || before is not > 0 || reply is null)
+        {
+            return;
+        }
+
+        var was = before.Value;
+        Bar.Show(reply, () => Fire(() => _database.SetRecordedRepayment(purchase.Id, was).Text));
     }
 
     private void OnWaitMenuOpening(object sender, ContextMenuEventArgs e)

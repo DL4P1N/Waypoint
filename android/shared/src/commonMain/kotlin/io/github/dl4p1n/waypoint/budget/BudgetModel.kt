@@ -158,8 +158,11 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
 
   fun closeBar() = ui.update { it.copy(bar = null) }
 
-  /** A change from a menu: what it said goes in the bar, replacing an earlier message and its Undo. */
-  fun run(op: BudgetOps.() -> OpResult?): Job = scope.launch { show(store.change(op)?.text) }
+  /**
+   * A change from a menu: what it said goes in the bar, replacing an earlier message and its Undo. One that can be
+   * taken back, such as Take back repayment, brings its own Undo.
+   */
+  fun run(op: BudgetOps.() -> OpResult?): Job = scope.launch { show(store.change(op)) }
 
   /** A form's save. Null closes nothing; an answer stays in the form. */
   suspend fun submit(op: BudgetOps.() -> OpResult?): OpReply? = store.change(op)
@@ -170,11 +173,11 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
   /** Says something in the bar, such as why a form can't open yet. */
   fun say(text: String) = show(text)
 
-  /** A form closed after saving: its reply, and for a purchase just added, Undo to take it back. */
+  /** A form closed after saving: its reply, and Undo for a purchase just added or a change that says how to take it back. */
   fun formDone(reply: OpReply?) {
     val added = reply?.itemId
     if (added == null) {
-      show(reply?.text)
+      show(reply)
       return
     }
     ui.update { state -> state.copy(bar = BudgetBar(reply.text.ifEmpty { "Added it" }) { show(store.change { takeBack(added) }?.text) }) }
@@ -230,6 +233,13 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
   fun lookForPatterns(): Job = scope.launch { ui.update { it.copy(patterns = store.ask { spendingPatterns() }) } }
 
   private fun show(text: String?) = ui.update { it.copy(bar = if (text.isNullOrBlank()) null else BudgetBar(text)) }
+
+  /** What a change said, with Undo when it says how to take it back ([OpReply.undo]). */
+  private fun show(reply: OpReply?) {
+    val undo = reply?.undo
+    if (reply == null || undo == null || reply.text.isBlank()) return show(reply?.text)
+    ui.update { it.copy(bar = BudgetBar(reply.text) { show(store.change(undo)?.text) }) }
+  }
 
   companion object {
     /** How often the day is looked at while the page is kept. */

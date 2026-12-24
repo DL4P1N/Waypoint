@@ -161,6 +161,29 @@ class BudgetOpsTest {
     assertEquals(OpResult("Couldn't find that purchase"), ops(data).recordRepayment(9, 100))
   }
 
+  @Test
+  fun a_repayment_can_be_undone_and_taken_back() {
+    val data = BudgetData(expenses = listOf(purchase(4, "Made up market", 6000, reimbursed = 1000), purchase(5, "Made up cinema", 2400)))
+
+    // Undo puts back what was recorded before, not nothing.
+    val undo = ops(data).recordRepayment(4, 2500).reply.undo!!
+    val undone = ops(data.copy(expenses = listOf(purchase(4, "Made up market", 6000, reimbursed = 3500)))).undo()!!
+    assertEquals("\$10.00 is marked repaid on Made up market", undone.reply.text)
+    assertEquals(listOf(BudgetWrite.SetReimbursed(4, 1000)), undone.writes)
+
+    val taken = ops(data).takeBackRepayment(4)
+    assertEquals("Took back \$10.00 repaid on Made up market", taken.reply.text)
+    assertEquals(listOf(BudgetWrite.SetReimbursed(4, 0)), taken.writes)
+    val back = ops(data.copy(expenses = listOf(purchase(4, "Made up market", 6000)))).run(taken.reply.undo!!)!!
+    assertEquals(listOf(BudgetWrite.SetReimbursed(4, 1000)), back.writes)
+
+    // Nothing recorded: only payment app money could have repaid it, and that's taken back where it was answered.
+    assertEquals(OpResult(BudgetOps.NOTHING_RECORDED), ops(data).takeBackRepayment(5))
+    assertEquals(OpResult("Couldn't find that purchase"), ops(data).takeBackRepayment(9))
+    assertEquals("Nothing is marked repaid on Made up market now", ops(data).setRecordedRepayment(4, 0).reply.text)
+    assertEquals(listOf(BudgetWrite.SetReimbursed(4, 6000)), ops(data).setRecordedRepayment(4, 9000).writes)
+  }
+
   // ---- Categories ----
 
   @Test

@@ -58,6 +58,33 @@ class BudgetModelTest {
   }
 
   @Test
+  fun a_repayment_recorded_or_taken_back_can_be_undone_from_the_bar() = withModel { store, scope ->
+    store.change { addCategory("Fun", 5000, BudgetPeriod.Month) }
+    val id = store.change { addExpense("Made up cinema", 2400, "Fun", LocalDate(2026, 12, 3)) }!!.itemId!!
+    val model = BudgetModel(store, scope)
+    model.state.first { it.loaded }
+    suspend fun recorded() = store.snapshot().expenses.single { it.id == id }.reimbursedCents
+
+    // The form's save: the wrong amount is one tap from being taken back.
+    model.formDone(model.submit { recordRepayment(id, 2400) })
+    assertEquals(2400L, recorded())
+    val saved = assertNotNull(model.state.value.bar)
+    assertEquals("Marked \$24.00 repaid on Made up cinema", saved.text)
+    model.undo(saved)!!.join()
+    assertEquals(0L, recorded())
+    assertEquals("Nothing is marked repaid on Made up cinema now", model.state.value.bar?.text)
+
+    // The menu's Take back repayment, and its Undo.
+    model.submit { recordRepayment(id, 1000) }
+    model.run { takeBackRepayment(id) }.join()
+    assertEquals(0L, recorded())
+    val taken = assertNotNull(model.state.value.bar)
+    assertEquals("Took back \$10.00 repaid on Made up cinema", taken.text)
+    model.undo(taken)!!.join()
+    assertEquals(1000L, recorded())
+  }
+
+  @Test
   fun a_purchase_find_opened_shows_in_its_month_with_its_category_open() = withModel { store, scope ->
     store.change { addCategory("Fun", 5000, BudgetPeriod.Month) }
     val id = store.change { addExpense("Made up arcade", 900, "Fun", LocalDate(2026, 10, 3)) }!!.itemId!!

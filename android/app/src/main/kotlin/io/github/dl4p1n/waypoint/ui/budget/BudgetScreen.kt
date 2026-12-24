@@ -245,6 +245,7 @@ class BudgetActions(val viewModel: BudgetViewModel, val forms: BudgetForms, val 
       else MenuEntry("Mark one-off") { viewModel.run { markPurchaseOneOff(purchase.id, true) } }
     )
     if (purchase.netCents > 0) add(MenuEntry("Record repayment") { open(forms.recordRepayment(purchase)) })
+    if (purchase.reimbursedCents > 0) add(MenuEntry(BudgetOps.TAKE_BACK_REPAYMENT) { viewModel.run { takeBackRepayment(purchase.id) } })
     add(MenuEntry("Copy merchant", copy = MerchantName.clean(purchase.title)))
     add(MenuEntry("Delete", deletes = true) { viewModel.delete(purchase) })
   }

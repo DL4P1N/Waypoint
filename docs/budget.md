@@ -71,6 +71,8 @@ Money that comes in through your payment app (Tailspin Pay in the built-in profi
 - **Money I earned or was given** counts as income.
 - **Moved my own money** isn't counted anywhere.
 
+A repayment you recorded on a purchase yourself (its menu's **Record repayment**, or "Sam paid me back $20 for pizza") has **Undo** on the message, and the purchase's menu has **Take back repayment** afterwards.
+
 Answers from the last 30 days stay under **Answered lately** with **Change**, which asks again and takes back the old answer. Questions and answers sync with the phones, which ask the same way. On Discord you can also reply to the card with a purchase's name ("Oakhaven" finds "OAKHAVEN COF #123"), several names ("lunch and groceries"), "income", "a gift", or "my own money", or type "that was Blue Plate" in Ask. The same money seen twice, by bank sync and a CSV a day or two apart, asks once.
 
 ## Transfers, the cushion, and savings

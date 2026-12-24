@@ -1194,6 +1194,71 @@ public sealed partial class WaypointDatabase
             : new OpReply("Couldn't find that purchase");
     }
 
+    /// <summary>
+    /// What's recorded as repaid on one purchase, by Record repayment or typing. Payment app money answered as paying
+    /// it back isn't part of it, since that's taken back by changing the answer. Null if it isn't a purchase.
+    /// </summary>
+    public long? GetRecordedRepayment(long itemId)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT reimbursed_cents FROM items WHERE id = $id AND kind = 'Expense' AND canceled = 0";
+        command.Parameters.AddWithValue("$id", itemId);
+        return command.ExecuteScalar() is long cents ? cents : null;
+    }
+
+    /// <summary>
+    /// Sets what's recorded as repaid on one purchase, never past what it cost. It's how a repayment is undone: with
+    /// what was recorded before it, or 0 for none.
+    /// </summary>
+    public OpReply SetRecordedRepayment(long itemId, long cents)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE items SET reimbursed_cents = MAX(0, MIN(COALESCE(amount_cents, 0), $cents))
+            WHERE id = $id AND kind = 'Expense' AND canceled = 0
+            RETURNING title, reimbursed_cents
+            """;
+        command.Parameters.AddWithValue("$cents", cents);
+        command.Parameters.AddWithValue("$id", itemId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return new OpReply("Couldn't find that purchase");
+        }
+
+        var name = MerchantName.Clean(reader.GetString(0));
+        return new OpReply(reader.GetInt64(1) is > 0 and var kept
+            ? $"{Briefing.Money(kept)} is marked repaid on {name}"
+            : $"Nothing is marked repaid on {name} now");
+    }
+
+    /// <summary>
+    /// Takes back what was recorded as repaid on one purchase, from its menu, so it counts in full again. Money from
+    /// the payment app that was answered as paying it back stays, since changing that answer is what takes it back.
+    /// </summary>
+    public OpReply TakeBackRepayment(long itemId)
+    {
+        if (GetRecordedRepayment(itemId) is not { } recorded)
+        {
+            return new OpReply("Couldn't find that purchase");
+        }
+
+        if (recorded <= 0)
+        {
+            return new OpReply(RepaymentWords.NothingRecorded);
+        }
+
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE items SET reimbursed_cents = 0 WHERE id = $id AND kind = 'Expense' AND canceled = 0 RETURNING title";
+        command.Parameters.AddWithValue("$id", itemId);
+        return command.ExecuteScalar() is string title
+            ? new OpReply($"Took back {Briefing.Money(recorded)} repaid on {MerchantName.Clean(title)}")
+            : new OpReply("Couldn't find that purchase");
+    }
+
     /// <summary>A one-off doesn't count against the caps. Turning it off counts it again.</summary>
     public OpReply MarkPurchaseOneOff(long itemId, bool oneOff = true)
     {

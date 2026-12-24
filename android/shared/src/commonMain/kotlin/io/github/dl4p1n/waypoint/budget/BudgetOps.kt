@@ -10,9 +10,10 @@ import kotlinx.datetime.TimeZone
 
 /**
  * What a change said, as the PC's OpReply: [isAnswer] keeps a form open to show it (a question back, or an answer
- * such as "Can I afford this?"), and [itemId] is the purchase it added, so the page can offer to take it back.
+ * such as "Can I afford this?"), and [itemId] is the purchase it added, so the page can offer to take it back. [undo]
+ * is the change that takes this one back, when the page should offer Undo for it, such as after a repayment.
  */
-data class OpReply(val text: String, val isAnswer: Boolean = false, val itemId: Long? = null)
+data class OpReply(val text: String, val isAnswer: Boolean = false, val itemId: Long? = null, val undo: (BudgetOps.() -> OpResult?)? = null)
 
 /**
  * One write a change makes, in the PC's terms. BudgetStore turns each into a plain Room write, so the sync
@@ -194,12 +195,42 @@ class BudgetOps(
     return OpResult(OpReply(if (oneOff) "$name won't count against your budgets" else "$name counts against your budgets again"), listOf(BudgetWrite.SetOneOff(id, oneOff)))
   }
 
-  /** Money paid back on one purchase, never past what it cost. */
+  /** Money paid back on one purchase, never past what it cost. Undo puts what was recorded back as it was. */
   fun recordRepayment(id: Long, cents: Long?): OpResult {
     if (cents == null || cents <= 0) return OpResult("How much was paid back?", true)
     val purchase = data.expenses.firstOrNull { it.id == id && !it.canceled } ?: return OpResult("Couldn't find that purchase")
-    val repaid = (purchase.reimbursedCents + cents).let { total -> purchase.amountCents?.let { minOf(it, total) } ?: total }
-    return OpResult(OpReply("Marked ${money(cents)} repaid on ${MerchantName.clean(purchase.title)}"), listOf(BudgetWrite.SetReimbursed(id, repaid)))
+    val before = purchase.reimbursedCents
+    val repaid = (before + cents).let { total -> purchase.amountCents?.let { minOf(it, total) } ?: total }
+    return OpResult(
+      OpReply("Marked ${money(cents)} repaid on ${MerchantName.clean(purchase.title)}", undo = { setRecordedRepayment(id, before) }),
+      listOf(BudgetWrite.SetReimbursed(id, repaid)),
+    )
+  }
+
+  /**
+   * Sets what's recorded as repaid on one purchase, never past what it cost (SetRecordedRepayment). It's how a
+   * repayment is undone: with what was recorded before it, or 0 for none.
+   */
+  fun setRecordedRepayment(id: Long, cents: Long): OpResult {
+    val purchase = data.expenses.firstOrNull { it.id == id && !it.canceled } ?: return OpResult("Couldn't find that purchase")
+    val kept = maxOf(0L, minOf(purchase.amountCents ?: 0L, cents))
+    val name = MerchantName.clean(purchase.title)
+    return OpResult(OpReply(if (kept > 0) "${money(kept)} is marked repaid on $name" else "Nothing is marked repaid on $name now"), listOf(BudgetWrite.SetReimbursed(id, kept)))
+  }
+
+  /**
+   * Takes back what was recorded as repaid on one purchase, from its menu, so it counts in full again
+   * (TakeBackRepayment). Money from the payment app that was answered as paying it back stays, since changing that
+   * answer is what takes it back. Undo puts the repayment back.
+   */
+  fun takeBackRepayment(id: Long): OpResult {
+    val purchase = data.expenses.firstOrNull { it.id == id && !it.canceled } ?: return OpResult("Couldn't find that purchase")
+    val recorded = purchase.reimbursedCents
+    if (recorded <= 0) return OpResult(NOTHING_RECORDED)
+    return OpResult(
+      OpReply("Took back ${money(recorded)} repaid on ${MerchantName.clean(purchase.title)}", undo = { setRecordedRepayment(id, recorded) }),
+      listOf(BudgetWrite.SetReimbursed(id, 0)),
+    )
   }
 
   // ---- Payment app money ----
@@ -729,6 +760,12 @@ class BudgetOps(
 
     /** Words between purchase names typed together, as in "lunch and groceries" or "Deli, Pizza". */
     private val NAME_SEPARATORS = arrayOf(" and ", ",", "&", "+", ";", " plus ")
+
+    /** The purchase menu's entry, shown once anything is repaid on it (RepaymentWords.TakeBack). */
+    const val TAKE_BACK_REPAYMENT = "Take back repayment"
+
+    /** Said when the only money repaid on a purchase came from the payment app, which is taken back where it was answered. */
+    const val NOTHING_RECORDED = "That was paid back with payment app money. To take it back, use Change under Answered lately on Overview."
 
     /** The menu entry that moves every purchase from a purchase's merchant, such as "Change category for every Uber". */
     fun everyLabel(title: String): String = "Change category for every ${MerchantName.clean(title)}"
