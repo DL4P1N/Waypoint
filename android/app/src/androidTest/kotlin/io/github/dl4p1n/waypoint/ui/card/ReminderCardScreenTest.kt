@@ -191,6 +191,25 @@ class ReminderCardScreenTest {
   }
 
   @Test
+  fun save_my_spot_opens_with_what_was_typed_before_it_was_closed_from_outside() {
+    var draft: SpotForm? = null
+    var open by mutableStateOf(true)
+    compose.setContent {
+      WaypointTheme { if (open) SaveSpotForm("Made up essay", save = { null }, onCancel = {}, draft = draft, onTyped = { draft = it }) }
+    }
+    compose.onNodeWithTag("Stopped at").performTextInput("second paragraph")
+    compose.waitForIdle()
+
+    open = false
+    compose.waitForIdle()
+    open = true
+    compose.waitForIdle()
+
+    compose.onNodeWithTag("Stopped at").assertTextContains("second paragraph")
+    assertEquals("Made up essay", draft?.project)
+  }
+
+  @Test
   fun save_my_spot_asks_for_something_then_hands_over_the_form() {
     val saved = mutableListOf<SpotForm>()
     compose.setContent {

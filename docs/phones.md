@@ -98,7 +98,7 @@ When an Android phone is paired and you're at the PC, a reminder that comes due 
 ## Widgets and shortcuts
 
 - **Up next widget**, on both: the next few open items with their day and time, marked like To do. On Android, its boxes check items off. On the iPhone, tapping it opens Waypoint. On the iPhone it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
-- **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box.
+- **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box. If you were in the middle of **Save my spot**, what you typed is there when you open it again.
 
 ## Sync with the PC
 

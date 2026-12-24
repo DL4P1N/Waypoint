@@ -11,7 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /**
  * The way into To do's capture box from outside the app. It shows nothing: it hands the text over and brings Waypoint
  * forward on To do, with the box ready to type in. Shared text comes in as ACTION_SEND; the Quick Settings tile sends
- * [ACTION_CAPTURE], which opens the box empty.
+ * [ACTION_CAPTURE], which opens the box empty. Save my spot and the session card are closed over To do on the way; what
+ * was typed in Save my spot is there again the next time it's opened (WaypointApp.spotDraft).
  */
 class CaptureActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {

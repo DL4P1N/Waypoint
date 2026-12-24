@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint
 
 import io.github.dl4p1n.waypoint.alarms.ReminderRound
 import io.github.dl4p1n.waypoint.alarms.ReminderWork
+import io.github.dl4p1n.waypoint.core.session.SpotForm
 import io.github.dl4p1n.waypoint.notify.NotificationsOff
 import kotlin.time.toKotlinInstant
 import android.app.Application
@@ -97,6 +98,13 @@ class WaypointApp : Application() {
 
   /** Start sessions and saved spots. Start them from anywhere with ui.session.Sessions. */
   val sessions: SessionRepository by lazy { SessionRepository(database, TodoRepository.systemNow, repository, alarms).also { it.suggestion = suggestion } }
+
+  /**
+   * What's typed in Save my spot while it's open. Sharing to Waypoint, the Quick Settings tile and most notifications
+   * bring To do forward and close whatever is over it, so the form fills itself in from here when it's opened again.
+   * Save, Cancel and Back let go of it.
+   */
+  var spotDraft: SpotForm? = null
 
   /** What the suggestion on To do remembers and learns from: reminder answers, Not now, and passes for today. */
   val suggestion: SuggestionStore by lazy { SuggestionStore(database.suggestion(), SuggestionMemory.Prefs(getSharedPreferences("settings", MODE_PRIVATE))) }
