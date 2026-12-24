@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.session
 
+import io.github.dl4p1n.waypoint.MainActivity
+import io.github.dl4p1n.waypoint.backOpensApp
 import io.github.dl4p1n.waypoint.freshStart
 import io.github.dl4p1n.waypoint.ui.common.CalmChange
 import android.content.ActivityNotFoundException
@@ -8,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
@@ -186,9 +189,10 @@ class SessionActivity : ComponentActivity() {
             if (!model.state.busy) model.refresh()
           }
         }
+        BackHandler { leave() }
         SessionScreen(
           state = model.state,
-          onBack = ::finish,
+          onBack = ::leave,
           onDidIt = model::didIt,
           onSmaller = model::smaller,
           onPause = model::pause,
@@ -207,6 +211,15 @@ class SessionActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     model.handle(intent)
+  }
+
+  /**
+   * Back, by the arrow or the phone's own. Opened by a notification with Waypoint closed, there's no page under the
+   * card to go back to, so the app opens where it always does instead of the phone's home screen.
+   */
+  private fun leave() {
+    if (backOpensApp(isTaskRoot)) startActivity(Intent(this, MainActivity::class.java))
+    finish()
   }
 
   private fun openWork(link: String) {

@@ -20,4 +20,21 @@ class FreshStartTest {
     val source = java.io.File("src/main/kotlin/io/github/dl4p1n/waypoint/ui/session/SessionActivity.kt").readText()
     assertTrue("if (freshStart(savedInstanceState != null, intent.flags)) model.handle(intent)" in source)
   }
+
+  @Test
+  fun back_opens_the_app_only_when_nothing_of_waypoints_is_under_the_screen() {
+    // A notification opened it with the app closed: Back shows the app's first page, not the launcher.
+    assertTrue(backOpensApp(taskRoot = true))
+    // Opened from To do: Back is that page again.
+    assertFalse(backOpensApp(taskRoot = false))
+  }
+
+  @Test
+  fun the_session_card_goes_back_by_that_rule_from_its_arrow_and_the_phones_back() {
+    val source = java.io.File("src/main/kotlin/io/github/dl4p1n/waypoint/ui/session/SessionActivity.kt").readText()
+    assertTrue("if (backOpensApp(isTaskRoot)) startActivity(Intent(this, MainActivity::class.java))" in source)
+    assertTrue("BackHandler { leave() }" in source)
+    assertTrue("onBack = ::leave" in source)
+    assertFalse("onBack = ::finish" in source)
+  }
 }
