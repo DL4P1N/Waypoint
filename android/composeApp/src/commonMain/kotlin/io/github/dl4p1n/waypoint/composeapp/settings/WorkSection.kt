@@ -32,6 +32,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.PanelLine
 import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.WeekdayPicker
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
+import io.github.dl4p1n.waypoint.composeapp.ui.savingClick
 import io.github.dl4p1n.waypoint.budget.TypedMoney
 import io.github.dl4p1n.waypoint.evening.EveningReply
 import io.github.dl4p1n.waypoint.evening.EveningStore
@@ -137,7 +138,7 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
       Field(weeklyEnd, { weeklyEnd = it }, Modifier.weight(1f), hint = "Ends", description = "Regular hours end")
       OutlinedButton(
         "Save",
-        onClick = {
+        onClick = savingClick {
           val days = Work.WEEK.filter { it in picked }
           val hours = Work.readHours(weeklyStart, weeklyEnd)
           when {
@@ -189,7 +190,7 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       OutlinedButton(
         "Add shift",
-        onClick = {
+        onClick = savingClick {
           val hours = Work.readHours(shiftStart, shiftEnd)
           if (hours == null) {
             shiftStatus = Work.TIMES_HINT
@@ -203,7 +204,7 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
           }
         },
       )
-      OutlinedButton("Day off", onClick = { run({ evening.setDayOff(shiftDate) }, { shiftStatus = it }) })
+      OutlinedButton("Day off", onClick = savingClick { run({ evening.setDayOff(shiftDate) }, { shiftStatus = it }) })
     }
     Appearing(shiftStatus?.takeIf { it.isNotEmpty() }) { StatusNote(it) }
   }
@@ -218,7 +219,7 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
       MoneyField(rateText, { rateText = it }, Modifier.width(140.dp), hint = "20.00", description = "Hourly pay in dollars")
       OutlinedButton(
         "Save",
-        onClick = {
+        onClick = savingClick {
           rateHint = null
           // Something the box can't use is answered under it with an example, as on the PC.
           // A comma can be the decimal mark ("15,50"), and a rate that could be two ("1,000") is asked about.

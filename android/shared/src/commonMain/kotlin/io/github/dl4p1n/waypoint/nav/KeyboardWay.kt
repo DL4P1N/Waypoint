@@ -39,4 +39,12 @@ object KeyboardWay {
       ActionKey.Next, ActionKey.NewLine -> false
       ActionKey.Done, ActionKey.Search, ActionKey.Go, ActionKey.Send -> !several || typed.isBlank()
     }
+
+  /**
+   * Whether the keyboard goes away as a button beside the boxes is pressed. Save, or another button that keeps what
+   * the boxes hold (Add shift), ends the typing the way the keyboard's own Done does, and what it says back is under
+   * it, where the keyboard would cover it. A button beside a box that takes one line after another ([several]: a
+   * list's Add) leaves the keyboard up for the next line.
+   */
+  fun closesOnButton(several: Boolean = false): Boolean = !several
 }

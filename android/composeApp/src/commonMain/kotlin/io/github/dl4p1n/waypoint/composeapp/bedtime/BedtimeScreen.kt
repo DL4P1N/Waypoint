@@ -56,6 +56,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.TickBox
 import io.github.dl4p1n.waypoint.composeapp.ui.UndoBarHost
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
+import io.github.dl4p1n.waypoint.composeapp.ui.savingClick
 import io.github.dl4p1n.waypoint.evening.BedtimeChoices
 import io.github.dl4p1n.waypoint.evening.BedtimePlan
 import io.github.dl4p1n.waypoint.evening.BedtimeRoutine
@@ -322,7 +323,7 @@ private fun BedtimeForm(settings: BedtimeSettings, saved: BedtimeChoices, save: 
 
     PrimaryButton(
       "Save",
-      onClick = {
+      onClick = savingClick {
         val problem = BedtimeWords.typedProblem(sleep, ready, latest)
         if (problem != null) {
           note = problem

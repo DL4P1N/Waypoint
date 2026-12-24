@@ -122,6 +122,8 @@ tasks.withType<Test>().configureEach {
   for (folder in listOf("sync", "shared/calendar", "shared/budget", "shared/evening", "shared/look", "tests/vectors")) {
     inputs.dir(rootDir.resolve("../$folder").normalize()).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repo-$folder")
   }
+  // KeyboardWayTest reads the iPhone screens' own code, which has no tests of its own.
+  inputs.dir(rootDir.resolve("composeApp/src/commonMain")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("iphone-screens")
 }
 
 // -PsyncInteropHost=<path to SyncInteropHost.dll> runs LiveInteropTest against the PC's real listener in that host

@@ -27,6 +27,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.GroupHeading
 import io.github.dl4p1n.waypoint.composeapp.ui.OutlinedButton
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
+import io.github.dl4p1n.waypoint.composeapp.ui.savingClick
 import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import kotlinx.coroutines.launch
 
@@ -75,7 +76,7 @@ private fun LeavePlaceRow(settings: LeaveSettings, place: LeavePlace, last: Bool
         keyboardType = KeyboardType.Number,
         onAction = ::save,
       )
-      OutlinedButton("Save", onClick = ::save, description = "Save ${place.name}")
+      OutlinedButton("Save", onClick = savingClick(::save), description = "Save ${place.name}")
     }
   }
   CheckRow(
