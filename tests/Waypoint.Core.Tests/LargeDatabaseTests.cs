@@ -10,8 +10,10 @@ namespace Waypoint.Core.Tests;
 /// <summary>
 /// What a page or an import costs once years of made-up things are kept. Each counts the processor time of its own
 /// thread, never the clock, beside a fixed piece of SQL timed the same way, since a busy computer's processor is slower
-/// too. The limits are far above what each takes and far below what reading whole tables did.
+/// too, and they run by themselves once the other tests are done. The limits are far above what each takes and far below
+/// what reading whole tables did.
 /// </summary>
+[Collection(TimedTests.Name)]
 public sealed class LargeDatabaseTests : IDisposable
 {
     private readonly TempDatabase _place = new();
