@@ -25,7 +25,7 @@ The installer:
 2. builds `Waypoint.exe` and `waypoint-mcp.exe` into `%LOCALAPPDATA%\Programs\Waypoint`;
 3. adds a Start Menu shortcut, starts the app, and sets it to run at sign-in the first time (later installs leave that as you set it).
 
-Run it again after changing the code. To try changes without installing, use `dotnet run --project src/Waypoint.App`.
+Run it again after changing the code. To try changes without installing, use `dotnet run --project src/Waypoint.App`. That copy opens your real data, so exit the installed Waypoint from its tray icon first; to try it on a folder of its own instead, see [environment variables](settings.md#environment-variables). Either way **Start with Windows** keeps pointing at the installed copy.
 
 An update can't leave a half-copied install behind:
 

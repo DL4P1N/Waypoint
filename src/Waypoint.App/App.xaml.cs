@@ -411,7 +411,8 @@ public partial class App : System.Windows.Application
 
         StartLater(e.Args.Contains(StartupSetting.AtLoginArgument));
         // Only the installed copy keeps the sign-in entry, so a copy on its own data folder, trial or not, never
-        // points it at itself.
+        // points it at itself. Refresh also leaves it alone for a copy run from outside the install folder, such as
+        // dotnet run on the real data.
         if (ChosenDataDirectory is null)
         {
             StartupSetting.Refresh();
