@@ -68,14 +68,14 @@ Captures are saved before they're sorted, so nothing is lost offline. With [AI](
 
 | Type | Without AI |
 | --- | --- |
-| "dentist tomorrow at 3", "paper due friday", "water the plants every day at 9" | Adds one item with its date, time, or repeat |
+| "dentist tomorrow at 3", "paper due friday", "water the plants every day at 9" | Adds one item with its date, time, or repeat. A time range such as "2-3pm" is set for its start. |
 | "$12 lunch", "12.50 gas", "spent 12 on lunch" | Adds a purchase with no category |
 | "buy milk", "note: the wifi name" | Adds it to Shopping, or to Notes |
 | "done paper", "I finished the paper" | Checks the item off when exactly one open item's title has those words. History can undo it. |
 | "when is the recital?" | Shows up to five matches from **Find** |
 | "can I afford $65?", "what's my balance?" | Answers from your [budget](budget.md) |
 
-Anything else is added as a new item, so nothing typed is lost. A date that can't be, such as 13/45, or a repeat on several days is kept as typed, and the reply says how to write it. Messages an earlier version left waiting are read when Waypoint starts, as of the day they were written, with one reply for all of them.
+Anything else is added as a new item, so nothing typed is lost. A date that can't be, such as 13/45, a day it can't work out ("lunch next week at noon"), or a repeat it can't hold (several days, or the first Monday of each month) is kept as typed, and the reply says how to write it. Messages an earlier version left waiting are read when Waypoint starts, as of the day they were written, with one reply for all of them.
 
 "break down Paper #2" opens a box to [type the steps yourself](#rows).
 

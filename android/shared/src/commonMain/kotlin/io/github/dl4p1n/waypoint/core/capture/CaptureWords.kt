@@ -14,6 +14,9 @@ object CaptureWords {
   /** A repeat holds one day of the week, so "every monday and wednesday" is two captures. */
   const val REPEAT_DAYS_HINT = "A repeat can be on one day of the week. Add one for each day, like gym every monday."
 
+  /** For a repeat no item can hold, such as "the first monday of each month" or "every year". */
+  const val REPEAT_HINT = "Try a repeat like every friday, every other week, or the 1st of each month."
+
   /**
    * What quick capture says it made: "Added Call the bank to To do, with no date", "..., for Fri, Nov 14 at 3:00 PM",
    * "..., due Fri, Nov 14" for a deadline, and "..., every week, for Mon, Nov 16 at 9:00 AM" for one that repeats.

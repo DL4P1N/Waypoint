@@ -48,6 +48,8 @@ internal fun YearMonth.atDay(day: Int): LocalDate = LocalDate(year, month, day)
 
 internal fun YearMonth.lengthOfMonth(): Int = numberOfDays
 
+internal fun LocalDate.plusMonths(months: Long): LocalDate = plus(months, DateTimeUnit.MONTH)
+
 internal fun LocalDate.plusYears(years: Long): LocalDate = plus(years, DateTimeUnit.YEAR)
 
 /** LocalDateTime.plusMinutes: the wall clock moved on, with no zone, so no gap or overlap comes into it. */
