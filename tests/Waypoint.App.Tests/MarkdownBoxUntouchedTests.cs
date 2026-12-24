@@ -78,4 +78,71 @@ public sealed partial class MarkdownBoxTests
 
         Assert.StartsWith(answer, Md(box), StringComparison.Ordinal);
     });
+
+    /// <summary>What Ctrl+C puts on the clipboard for the selection, as far as pasting it back here goes.</summary>
+    private static DataObject Copied(MarkdownBox box)
+    {
+        var data = Clip(text: box.Selection.Text);
+        data.SetData(MarkdownBox.MarkdownFormat, box.SelectionMarkdown());
+        return data;
+    }
+
+    private const string ThreeLines = "```\na = 1\n    b = __2__\nc = 3\n```";
+
+    [Fact]
+    public void Part_of_a_line_of_code_pastes_into_a_sentence_as_just_that_text() => Ui.Run(ui =>
+    {
+        var box = Open(ui, ThreeLines + "\n\nSet  first.");
+        Select(box, 0, 10, 19);
+        Assert.Equal("b = __2__", box.Selection.Text);
+        var copied = Copied(box);
+        Caret(box, 2, 4);
+
+        box.Paste(copied, plain: false);
+
+        Assert.StartsWith(ThreeLines + "\n\nSet b = ", Md(box), StringComparison.Ordinal);
+        var line = Open(ui, box.Text).Document.Blocks.LastBlock;
+        Assert.Equal("Set b = __2__ first.", new TextRange(line.ContentStart, line.ContentEnd).Text);
+    });
+
+    [Fact]
+    public void Some_lines_of_a_code_block_paste_elsewhere_as_a_code_block_of_those_lines() => Ui.Run(ui =>
+    {
+        var box = Open(ui, "```python\na = 1\n    b = __2__\nc = 3\n```\n\n");
+        Select(box, 0, 6, 25);
+        var copied = Copied(box);
+        AtEnd(box);
+
+        box.Paste(copied, plain: false);
+
+        Assert.Equal("```python\na = 1\n    b = __2__\nc = 3\n```\n\n```python\n    b = __2__\nc = 3\n```", Md(box).TrimEnd('\n'));
+    });
+
+    [Fact]
+    public void A_line_cut_from_a_code_block_and_pasted_lower_down_moves_only_that_line() => Ui.Run(ui =>
+    {
+        var box = Open(ui, "```\na = 1\nb = 2\nc = 3\nd = 4\n```");
+        Select(box, 0, 6, 12);
+        var copied = Copied(box);
+        box.Selection.Text = "";
+        Assert.Equal("```\na = 1\nc = 3\nd = 4\n```", Md(box));
+        Caret(box, 0, 12);
+
+        box.Paste(copied, plain: false);
+
+        Assert.Equal("```\na = 1\nc = 3\nb = 2\nd = 4\n```", Md(box));
+    });
+
+    [Fact]
+    public void A_copy_that_starts_or_ends_inside_code_carries_only_the_lines_selected() => Ui.Run(ui =>
+    {
+        var box = Open(ui, ThreeLines + "\n\nbetween\n\n" + ThreeLines);
+        var paragraphs = box.Document.Blocks.SelectMany(Paragraphs).ToList();
+        box.Selection.Select(MarkdownBox.PointerAt(paragraphs[0], 20), MarkdownBox.PointerAt(paragraphs[^1], 5));
+
+        Assert.Equal("```\nc = 3\n```\n\nbetween\n\n```\na = 1\n```", box.SelectionMarkdown());
+
+        box.Selection.Select(paragraphs[0].ContentStart, paragraphs[0].ContentEnd);
+        Assert.Equal(ThreeLines, box.SelectionMarkdown());
+    });
 }

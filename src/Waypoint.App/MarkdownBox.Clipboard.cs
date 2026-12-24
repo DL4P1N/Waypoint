@@ -468,6 +468,15 @@ public sealed partial class MarkdownBox
         }
     }
 
+    /// <summary>A code block's text between two places in it, or from its start or to its end.</summary>
+    private static string CodePart(Paragraph paragraph, TextPointer? from, TextPointer? to)
+    {
+        var text = CodeText(paragraph);
+        var start = from is null ? 0 : Math.Min(text.Length, CharOffset(paragraph, from));
+        var end = to is null ? text.Length : Math.Min(text.Length, CharOffset(paragraph, to));
+        return text[start..Math.Max(start, end)];
+    }
+
     internal string SelectionMarkdown()
     {
         var start = Selection.Start;
@@ -482,16 +491,31 @@ public sealed partial class MarkdownBox
             return MarkdownLines.WriteInlines(Segments(only, start, end), Info(first).Verbatim, MarkdownLines.LineStart.Text);
         }
 
+        if (first == last && TextPara(first) is { } code && CodePart(code, start, end) is var piece && piece != CodeText(code) && !piece.Contains('\n'))
+        {
+            // Part of one line of code goes into a sentence as that text. Whole lines stay a code block, below.
+            return MarkdownLines.WriteInlines([new Segment(piece, default)], verbatim: false, MarkdownLines.LineStart.Text);
+        }
+
         var lines = new List<string>();
         Block? previous = null;
         string? previousMarkdown = null;
         for (var block = first; block is not null; block = block.NextBlock)
         {
             var markdown = MarkdownOf(block);
-            if ((block == first || block == last) && TextPara(block) is { } para && Info(block).Kind != LineKind.Code)
+            if ((block == first || block == last) && TextPara(block) is { } para)
             {
                 var info = Info(block);
-                markdown = MarkdownLines.Write(info, Segments(para, block == first ? start : null, block == last ? end : null), "", level => ParentItem(block, level));
+                var from = block == first ? start : null;
+                var to = block == last ? end : null;
+                if (info.Kind != LineKind.Code)
+                {
+                    markdown = MarkdownLines.Write(info, Segments(para, from, to), "", level => ParentItem(block, level));
+                }
+                else if (CodePart(para, from, to) is var part && part != CodeText(para))
+                {
+                    markdown = part.Length == 0 ? "" : MarkdownLines.Write(info, [], part, _ => null);
+                }
             }
 
             if (previous is not null && Blank(previous, previousMarkdown!, block, markdown))
