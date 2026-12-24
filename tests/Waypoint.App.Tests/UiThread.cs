@@ -113,6 +113,8 @@ internal static class Ui
 
                 // Every change lands at once, so a test reads the end of a fade, never the middle of one.
                 Motion.Off = true;
+                // Tests' windows are the same size whatever screen they run on.
+                ItemsWindow.ScreenSizeOf = _ => new Size(1920, 1040);
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.Resources = AppResources();
                 app.DispatcherUnhandledException += (_, e) =>

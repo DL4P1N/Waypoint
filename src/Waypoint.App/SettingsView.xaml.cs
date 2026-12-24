@@ -5,6 +5,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using Waypoint.Core.Background;
 using Waypoint.Core.Budget;
@@ -81,6 +83,7 @@ public partial class SettingsView : UserControl
     private readonly Unsaved _discordEdits;
     private readonly Unsaved _feedEdits;
     private readonly Unsaved _emailEdits;
+    private readonly Unsaved _syncNameEdits;
 
     public SettingsView()
     {
@@ -97,6 +100,10 @@ public partial class SettingsView : UserControl
             DiscordOwner.Text, DiscordCapture.Text, DiscordAlerts.Text, DiscordBudget.Text, DiscordNotesForum.Text, DiscordListsForum.Text, DiscordToken.Password));
         _feedEdits = new(CalendarStatus, () => Unsaved.Join(CalendarLink.Text, CalendarRenameRow.Visibility == Visibility.Visible ? CalendarNewName.Text : ""));
         _emailEdits = new(EmailNote, () => Unsaved.Join(EmailClientId.Text));
+        _syncNameEdits = new(SyncNote, () => SyncName.Text);
+
+        // After a row's Remove the keyboard goes to the next row's, so Enter held down would remove that one too.
+        PreviewKeyDown += (_, e) => e.Handled |= e.Key == Key.Enter && e.IsRepeat && e.OriginalSource is ButtonBase;
         Column.SelectionChanged += entry => ShowSection(entry.Key);
         Column.SearchChanged += OnSearched;
     }
@@ -299,11 +306,12 @@ public partial class SettingsView : UserControl
 
     /// <summary>
     /// One section's note at a time: saving or testing in one section replaces what another section last said,
-    /// so an old "saved" or problem isn't left on screen next to the new one.
+    /// so an old "saved" or problem isn't left on screen next to the new one. An example under a field stays until that
+    /// field is saved, since what's typed there still isn't.
     /// </summary>
     private void ShowNote(TextBlock note, string text)
     {
-        foreach (var other in new[] { WeeklyStatus, ShiftStatus, WorkStatus, EntryStatus, BedtimeNote, AiNote, DiscordNote, CalendarStatus, EmailNote, TellerNote })
+        foreach (var other in new[] { WeeklyStatus, ShiftStatus, WorkStatus, EntryStatus, BedtimeNote, AiNote, AiAppsNote, DiscordNote, CalendarStatus, EmailNote, TellerNote, SyncNote })
         {
             if (!ReferenceEquals(other, note))
             {
@@ -361,19 +369,27 @@ public partial class SettingsView : UserControl
         var today = DateOnly.FromDateTime(DateTime.Now);
         ShowShiftDate();
         var weekly = _settings.GetWeeklyHours();
-        WeeklyRows.ItemsSource = weekly.Select(hours => new WorkRow($"{hours.Day}  {Hours(hours.Start, hours.End)}", $"Remove {hours.Day}", weekly: hours)).ToList();
+        KeptRows.Fill(
+            WeeklyRows,
+            weekly.Select(hours => new WorkRow($"{hours.Day}  {Hours(hours.Start, hours.End)}", $"Remove {hours.Day}", weekly: hours)).ToList(),
+            row => row.Label,
+            () => WorkBar.ShownUndo ?? WeeklyStart);
         NoWeekly.Visibility = weekly.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         var dates = _settings.GetWorkDates(today);
-        DateRows.ItemsSource = dates.Select(date => new WorkRow(
-            $"{date.Date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)}  {(date.IsDayOff ? "off" : Hours(date.Start!.Value, date.End!.Value))}",
-            $"Remove {date.Date.ToString("MMM d", CultureInfo.InvariantCulture)}",
-            dates: dates.Where(other => other.Date == date.Date).ToList())).ToList();
+        KeptRows.Fill(
+            DateRows,
+            dates.Select(date => new WorkRow(
+                $"{date.Date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)}  {(date.IsDayOff ? "off" : Hours(date.Start!.Value, date.End!.Value))}",
+                $"Remove {date.Date.ToString("MMM d", CultureInfo.InvariantCulture)}",
+                dates: dates.Where(other => other.Date == date.Date).ToList())).ToList(),
+            row => $"{row.Label} {row.Dates![0].Date:o}",
+            () => WorkBar.ShownUndo ?? ShiftDate);
         NoDates.Visibility = dates.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         Tonight.Text = _settings.DescribeTonight(DateTime.Now);
         var connections = _connections();
-        Connections.ItemsSource = ConnectionRows(connections);
+        KeptRows.Fill(Connections, ConnectionRows(connections), row => row.ToString());
         DiscordState.Text = connections.FirstOrDefault(connection => connection.Name == DiscordName)?.State ?? NotSetUp;
         NotesFolderPath.Text = _notesFolder();
         ShowTheme();
@@ -390,7 +406,7 @@ public partial class SettingsView : UserControl
     private void ShowFeedback()
     {
         var entries = FeedbackData?.GetFeedback() ?? [];
-        FeedbackRows.ItemsSource = entries.Select(Feedback.Describe).ToList();
+        KeptRows.Fill(FeedbackRows, entries.Select(Feedback.Describe).ToList(), line => line);
         NoFeedback.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         FeedbackClear.Visibility = entries.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -419,10 +435,16 @@ public partial class SettingsView : UserControl
         }
 
         NoFeedback.Text = "Nothing yet.";
+        var hadKeyboard = FeedbackClear.IsKeyboardFocused;
         Work.Show(ShowFeedback);
         if (cleared.Count > 0)
         {
             FeedbackBar.Show(cleared.Count == 1 ? "Cleared 1 entry." : $"Cleared {cleared.Count} entries.", () => RestoreFeedback(cleared));
+            if (hadKeyboard)
+            {
+                // Clear all went away with the list.
+                FeedbackBar.ShownUndo?.Focus();
+            }
         }
     }
 
@@ -480,7 +502,7 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        var kept = new[] { _commuteEdits, _rateEdits, _bedtimeEdits, _entryEdits, _discordEdits, _feedEdits, _emailEdits }.Where(part => part.Edited).ToList();
+        var kept = new[] { _commuteEdits, _rateEdits, _bedtimeEdits, _entryEdits, _discordEdits, _feedEdits, _emailEdits, _syncNameEdits }.Where(part => part.Edited).ToList();
         if (_commuteEdits.Edited)
         {
             WorkRemote.IsChecked = _settings.GetCommuteMinutes() == 0;
@@ -550,6 +572,7 @@ public partial class SettingsView : UserControl
         {
             part.Note.Text = NotSavedYet;
             part.Note.Visibility = Visibility.Visible;
+            LiveRegion.Announce(part.Note);
         }
     }
 
@@ -595,11 +618,11 @@ public partial class SettingsView : UserControl
                 row.Name,
                 row.Host.Length > 0 ? $"{row.Host} · {row.Status}" : row.Status,
                 row.HasLink,
-                CalendarOptionsDraft.Of(row.Options ?? new CalendarOptions(null, 0, true, true)),
+                row.Id == _calendarOptionsOpen ? _calendarOptions ??= Draft(row) : Draft(row),
                 row.Id == _calendarOptionsOpen))
             .ToList();
         // A link removed folds away, and one added fades in.
-        Motion.Show(CalendarRows, rows);
+        Motion.Change(CalendarRows, rows, () => KeptRows.Keep(CalendarRows, () => CalendarRows.ItemsSource = rows, () => CalendarBar.ShownUndo ?? CalendarLink));
         NoCalendars.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_renamingCalendar is { } renaming && rows.All(row => row.Id != renaming))
         {
@@ -608,10 +631,12 @@ public partial class SettingsView : UserControl
 
         if (_calendarOptionsOpen is { } open && rows.All(row => row.Id != open))
         {
-            _calendarOptionsOpen = null;
+            OpenCalendarOptions(null);
         }
 
         ShowCorrections();
+
+        static CalendarOptionsDraft Draft(CalendarLinkRow row) => CalendarOptionsDraft.Of(row.Options ?? new CalendarOptions(null, 0, true, true));
     }
 
     /// <summary>Reads the pasted link once straight away. One that was taken is cleared, since it's never shown again.</summary>
@@ -703,6 +728,12 @@ public partial class SettingsView : UserControl
 
     private void StopRenamingCalendar()
     {
+        // The box goes away, so the keyboard goes back to the Rename it came from.
+        if (CalendarRenameRow.IsKeyboardFocusWithin && _renamingCalendar is { } id)
+        {
+            Buttons(CalendarRows).FirstOrDefault(button => button.DataContext is CalendarRowView row && row.Id == id && button.Content is "Rename")?.Focus();
+        }
+
         _renamingCalendar = null;
         CalendarRenameRow.Visibility = Visibility.Collapsed;
         CalendarNewName.Clear();
@@ -732,14 +763,15 @@ public partial class SettingsView : UserControl
     private void ShowTheme()
     {
         var current = _database.GetTheme();
+        // Filled again only when a shade changed, so picking one with the arrow keys can go on to the next.
         var pages = Themes.Backgrounds.Select(page => new Swatch(page.Label, page.Background)).ToList();
         // Each accent as it looks on the picked background, since each background has its own shade of it.
         var swatches = Themes.On(current.Page).Select(theme => new Swatch(theme.Name, theme.Accent)).ToList();
         _loading = true;
-        Backgrounds.ItemsSource = pages;
-        Backgrounds.SelectedItem = pages.FirstOrDefault(swatch => swatch.Name == current.Page.Label);
-        Swatches.ItemsSource = swatches;
-        Swatches.SelectedItem = swatches.FirstOrDefault(swatch => swatch.Name == current.Name);
+        KeptRows.Fill(Backgrounds, pages, swatch => $"{swatch.Name} {swatch.Fill}");
+        Backgrounds.SelectedItem = Backgrounds.Items.Cast<Swatch>().FirstOrDefault(swatch => swatch.Name == current.Page.Label);
+        KeptRows.Fill(Swatches, swatches, swatch => $"{swatch.Name} {swatch.Fill}");
+        Swatches.SelectedItem = Swatches.Items.Cast<Swatch>().FirstOrDefault(swatch => swatch.Name == current.Name);
         CardSoundOn.IsChecked = CornerCards.SoundOn(_database.GetPreference(CornerCards.SoundPreference));
         _loading = false;
     }
@@ -905,8 +937,7 @@ public partial class SettingsView : UserControl
         // The setters only answer with a question when what was typed couldn't be used, and then nothing is saved.
         if (reply.IsAnswer)
         {
-            hint.Text = tryThis;
-            hint.Visibility = Visibility.Visible;
+            ShowNote(hint, tryThis);
             return;
         }
 
@@ -1250,6 +1281,9 @@ public partial class SettingsView : UserControl
 
         public WeeklyHours? Weekly => weekly;
 
+        /// <summary>Which row it is when the list is filled again, whatever its hours are now.</summary>
+        public object Key => weekly is not null ? weekly.Day : dates![0].Date;
+
         /// <summary>Everything set for the row's date, since removing it takes them all away.</summary>
         public IReadOnlyList<WorkDate>? Dates => dates;
 
@@ -1260,6 +1294,8 @@ public partial class SettingsView : UserControl
     private sealed class Swatch(string name, string accent)
     {
         public string Name => name;
+
+        public string Key => name;
 
         public Brush Fill { get; } = new SolidColorBrush((Color)ColorConverter.ConvertFromString(accent));
 

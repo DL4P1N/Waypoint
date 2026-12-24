@@ -10,6 +10,9 @@ public interface IWorkerHost
     /// <summary>A notification that couldn't go to Discord, because it isn't set up or still can't be reached.</summary>
     void ShowNotice(string title, string text);
 
+    /// <summary>The daily backup isn't working. Shown where it stays to be read, since it's said once.</summary>
+    void ShowBackupProblem(string text) => ShowNotice("Backup didn't work", text);
+
     /// <summary>
     /// A reminder that couldn't go to Discord. Call <paramref name="closed"/> once it's dealt with or given up on,
     /// so the same reminder can come up again if it's still due.

@@ -1,5 +1,8 @@
 using Microsoft.Data.Sqlite;
+using Waypoint.Core.Background;
+using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
+using Waypoint.Core.Email;
 
 namespace Waypoint.Core.Tests;
 
@@ -316,5 +319,169 @@ public sealed class BackupTests : IDisposable
         var names = Directory.GetFiles(Path.Combine(output, "Unfiled")).Select(Path.GetFileName).ToList();
         Assert.Contains("What- A-B- test.md", names);
         Assert.Contains("CON note.md", names);
+    }
+
+    /// <summary>Damages a table nothing reads, as a bad spot on the disk would.</summary>
+    private void Damage()
+    {
+        long page, size;
+        using (var connection = new SqliteConnection($"Data Source={_database.DatabasePath};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TABLE made_up_rows (text TEXT); INSERT INTO made_up_rows VALUES ('made up'); SELECT rootpage FROM sqlite_master WHERE name = 'made_up_rows'";
+            page = (long)command.ExecuteScalar()!;
+            command.CommandText = "PRAGMA page_size";
+            size = (long)command.ExecuteScalar()!;
+        }
+
+        SqliteConnection.ClearAllPools();
+        using (var connection = new SqliteConnection($"Data Source={_database.DatabasePath};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
+            command.ExecuteNonQuery();
+        }
+
+        using var file = new FileStream(_database.DatabasePath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        file.Position = (page - 1) * size;
+        file.Write(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+    }
+
+    [Fact]
+    public void ADamagedDatabaseMakesNoCopyAndClearsNoGoodOneOut()
+    {
+        var good = Enumerable.Range(0, WaypointDatabase.BackupsKept + 2).Select(day => _database.BackUpNow(Now.AddDays(day).AddYears(1))).ToList();
+        Damage();
+        var kept = _database.GetBackups().Count;
+
+        Assert.Throws<BackupDamagedException>(() => _database.BackUpNow(Now.AddYears(2)));
+
+        Assert.Equal(kept, _database.GetBackups().Count);
+        Assert.Empty(Directory.GetFiles(_database.BackupFolder, "*.partial*"));
+
+        // The way out is still open: a restore saves how things are first, damaged or not.
+        Assert.True(_database.RestoreBackup(good[^1], Now.AddYears(2)).Restored);
+        Assert.NotNull(_database.BackUpNow(Now.AddYears(2).AddMinutes(1)));
+    }
+
+    private readonly List<string> _said = [];
+    private readonly List<Exception> _logged = [];
+    private DateTime _clock = Now;
+
+    private WaypointWorker Worker() =>
+        new(_database, new WaypointSettings(), _folder, new Host(_said), _logged.Add, new WorkerParts(
+            _ => new NoTokens(), Clock: () => _clock, CaptureSorter: new NullSorter(), ConnectGateway: false));
+
+    /// <summary>A file where the backups folder goes, so no copy can be made.</summary>
+    private void Block() => File.WriteAllText(_database.BackupFolder, "in the way");
+
+    [Fact]
+    public void ADailyBackupThatFailedIsTriedAgainTheSameDay()
+    {
+        Block();
+        var worker = Worker();
+        worker.CheckAlerts();
+        Assert.Single(_logged);
+
+        File.Delete(_database.BackupFolder);
+        _clock = Now.AddMinutes(5);
+        worker.CheckAlerts();
+        Assert.Empty(_database.GetBackups());
+
+        _clock = Now.AddMinutes(61);
+        worker.CheckAlerts();
+        Assert.Single(_database.GetBackups());
+        Assert.Empty(_said);
+    }
+
+    [Fact]
+    public void BackupsThatKeepFailingAreSaidOnceWhenTheNewestIsDaysOld()
+    {
+        var worker = Worker();
+        worker.CheckAlerts();
+        Assert.Single(_database.GetBackups());
+
+        // The folder can still be read here, but no copy can be written: a folder has the name of each partial file.
+        void BlockAt(DateTime at)
+        {
+            _clock = at;
+            Directory.CreateDirectory(Path.Combine(_database.BackupFolder, $"waypoint-{at:yyyy-MM-dd-HHmmss}.db.partial"));
+            worker.CheckAlerts();
+        }
+
+        for (var day = 1; day <= 6; day++)
+        {
+            BlockAt(Now.AddDays(day));
+            BlockAt(Now.AddDays(day).AddHours(2));
+            Assert.Equal(day < 4 ? 0 : 1, _said.Count);
+        }
+
+        Assert.Contains("Tuesday, Nov 3", Assert.Single(_said));
+
+        // Working again, and then failing again for days, is a new thing to say.
+        _clock = Now.AddDays(7);
+        worker.CheckAlerts();
+        Assert.Equal(2, _database.GetBackups().Count);
+        BlockAt(Now.AddDays(12));
+        BlockAt(Now.AddDays(12).AddHours(2));
+        Assert.Equal(2, _said.Count);
+    }
+
+    [Fact]
+    public void DamagedDataIsSaidOnceAndStraightAway()
+    {
+        _database.BackUpNow(Now.AddDays(-1));
+        Damage();
+        var worker = Worker();
+        worker.CheckAlerts();
+        _clock = Now.AddHours(2);
+        worker.CheckAlerts();
+
+        // Not again after a restart either.
+        _clock = Now.AddDays(1);
+        Worker().CheckAlerts();
+
+        Assert.Contains("damaged", Assert.Single(_said));
+        Assert.Single(_database.GetBackups());
+    }
+
+    private sealed class Host(List<string> said) : IWorkerHost
+    {
+        public void ShowNotice(string title, string text)
+        {
+        }
+
+        public void ShowBackupProblem(string text) => said.Add(text);
+
+        public void ShowReminder(DueReminder reminder, Action closed)
+        {
+        }
+
+        public void ShowWeeklyReset(string text)
+        {
+        }
+
+        public void Changed()
+        {
+        }
+
+        public void Post(Action action) => action();
+    }
+
+    private sealed class NoTokens : ITokenStore
+    {
+        public string? Load() => null;
+
+        public void Save(string token)
+        {
+        }
+    }
+
+    private sealed class NullSorter : ICaptureSorter
+    {
+        public Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CaptureResult?>(null);
     }
 }

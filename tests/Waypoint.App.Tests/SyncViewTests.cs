@@ -446,6 +446,49 @@ public sealed class SyncViewTests : IDisposable
         Assert.Equal("Made up study PC", sync.Name);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_pc_name_being_typed_is_never_replaced_until_its_saved(bool paired) => Ui.Run(ui =>
+    {
+        var sync = paired ? Paired(ui) : Sync(ui);
+        var view = Open(ui, sync);
+        var box = UiTest.Named<TextBox>(view, "SyncName");
+        var saved = sync.Name;
+        Assert.Equal(saved, box.Text);
+
+        // The minute's refresh, and a phone's session ending, while a name is half typed.
+        box.Text = "Made up stu";
+        view.Refresh();
+        UiTest.Call(view, "ShowSync");
+        Assert.Equal("Made up stu", box.Text);
+
+        // Another page and back keeps it, and says it isn't saved.
+        view.Load();
+        Assert.Equal("Made up stu", box.Text);
+        var note = UiTest.Named<TextBlock>(view, "SyncNote");
+        Assert.Equal((Visibility.Visible, SettingsView.NotSavedYet), (note.Visibility, note.Text));
+
+        // One that's turned away stays to be fixed.
+        box.Text = "  ";
+        UiTest.Call(view, "OnSyncNameSaved", view, new RoutedEventArgs());
+        view.Refresh();
+        Assert.Equal("  ", box.Text);
+        Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite, System.Windows.Automation.AutomationProperties.GetLiveSetting(note));
+
+        box.Text = "Made up study PC";
+        UiTest.Call(view, "OnSyncNameSaved", view, new RoutedEventArgs());
+        view.Load();
+        Assert.Equal("Made up study PC", box.Text);
+        Assert.NotEqual(SettingsView.NotSavedYet, note.Text);
+        if (!paired)
+        {
+            sync.TurnOn("Made up study PC", new BedtimeSettings());
+        }
+
+        Assert.Equal("Made up study PC", sync.Name);
+    });
+
     [Fact]
     public void The_discord_choice_is_kept_on_this_pc() => Ui.Run(ui =>
     {
@@ -629,6 +672,47 @@ public sealed class SyncViewTests : IDisposable
         }
 
         Assert.Null(advertiser.Current);
+    });
+
+    [Fact]
+    public void A_pc_that_moves_to_another_network_tells_its_phones_its_new_address() => Ui.Run(ui =>
+    {
+        var advertiser = new SilentAdvertiser();
+        var first = Sync(ui, listens: false);
+        first.TurnOn("Made up desk", new BedtimeSettings());
+        PairPhone(first, first.BeginPairing()).End();
+
+        IReadOnlyList<string> addresses = ["10.0.0.7"];
+        var sync = Sync(ui, listens: true, advertiser: advertiser);
+        sync.Addresses = () => addresses;
+        sync.OpenIfOn();
+        try
+        {
+            Assert.Equal(["10.0.0.7"], sync.Service!.Identity.Self!.Addresses);
+            Assert.Equal("10.0.0.7", advertiser.Current!.Address);
+            var version = sync.Service.Identity.Members.Version;
+
+            // On the way there's no network at all, and nothing is thrown away for that.
+            addresses = [];
+            sync.AddressesChanged();
+            Assert.Equal(["10.0.0.7"], sync.Service.Identity.Self!.Addresses);
+
+            addresses = ["192.168.4.20", "100.101.102.103"];
+            sync.AddressesChanged();
+            Assert.Equal(addresses, sync.Service.Identity.Self!.Addresses);
+            Assert.Equal("192.168.4.20", advertiser.Current!.Address);
+            // Phones take a member list only when it's newer than theirs.
+            Assert.True(sync.Service.Identity.Members.Version > version);
+
+            // A code shown after another move has the address of that moment, however soon.
+            addresses = ["192.168.8.8"];
+            var invite = PairInvite.Parse(sync.BeginPairing(), DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Invite!;
+            Assert.Equal(addresses, invite.Addresses);
+        }
+        finally
+        {
+            Wait(ui, sync.DisposeAsync().AsTask());
+        }
     });
 
     [Fact]

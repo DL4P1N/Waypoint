@@ -154,8 +154,7 @@
                                                         <DataTemplate>
                                                             <Button Margin="0,2"
                                                                     Padding="0,2"
-                                                                    Style="{StaticResource LinkButton}"
-                                                                    Foreground="{DynamicResource PrimaryText}"
+                                                                    Style="{StaticResource PrimaryLink}"
                                                                     Content="{Binding Label}"
                                                                     AutomationProperties.Name="{Binding Label}"
                                                                     Click="OnRepaymentPicked" />

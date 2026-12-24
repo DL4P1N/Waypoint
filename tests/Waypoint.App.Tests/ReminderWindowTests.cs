@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using Waypoint.App;
 using Waypoint.Core.Capture;
@@ -199,5 +200,24 @@ public sealed class ReminderWindowTests
         var repeating = new ReminderWindow(new DueReminder(1, call, null, 30, IsFollowUp: true), "Done", 30, () => { }, () => { });
         Assert.Equal(["Done", "Not now"], VisibleButtons(repeating).Select(button => (string)button.Content));
         Assert.Equal("Back in 30 minutes", UiTest.Named<Button>(repeating, "Snooze").ToolTip);
+    });
+
+    [Fact]
+    public void A_screen_reader_hears_which_item_a_card_is_for_as_it_goes_up_and_on_its_buttons() => Ui.Run(ui =>
+    {
+        ui.Database.CompleteCapture(ui.Database.AddCapture("Vitamin D"),
+            [new SortedItem(ItemKind.Reminder, "Vitamin D", DateOnly.FromDateTime(DateTime.Now), null, Recurs: new Recurrence(RecurrenceUnit.Day), Dose: true)]);
+        var item = Assert.Single(ui.Database.GetOpenItems());
+        var card = new ReminderWindow(new DueReminder(1, item, null, null), "Took it", 10, () => { }, () => { }, dose: new ReminderDose(true, () => { }));
+        card.Show();
+        ui.Pump();
+
+        Assert.Equal("Reminder: Vitamin D. Today  ·  Every day", AutomationProperties.GetName(card));
+        Assert.Equal("Took it, Vitamin D", AutomationProperties.GetName(card.MainButton!));
+        Assert.Equal("Not now, Vitamin D", AutomationProperties.GetName(UiTest.Named<Button>(card, "Snooze")));
+        var title = UiTest.Named<TextBlock>(card, "ItemTitle");
+        Assert.Equal("Reminder: Vitamin D", AutomationProperties.GetName(title));
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(title));
+        card.Close();
     });
 }

@@ -343,6 +343,59 @@ public sealed class SyncOnSpeedTests
     {
         using var place = new TempDatabase();
         var database = place.Database;
+        Fill(place);
+
+        var wall = Stopwatch.StartNew();
+        var before = SyncRestoreTests.ThreadCpuTime();
+        database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var took = SyncRestoreTests.ThreadCpuTime() - before ?? wall.Elapsed;
+        var records = database.SyncClock.Seq;
+        Assert.True(records >= 30_000, $"Only {records} births were logged.");
+        return took;
+    }
+
+    /// <summary>Restoring while sync is on numbers every row again. It has taken over 40 seconds here, comparing each row with every other.</summary>
+    [Fact]
+    public void ARestoreWithThirtyThousandSyncedRowsNumbersThemInOnePass()
+    {
+        var limit = TimeSpan.FromSeconds(6);
+        var fastest = TimeSpan.MaxValue;
+        for (var run = 0; run < 2 && fastest >= limit; run++)
+        {
+            var took = RestoreTime();
+            fastest = took < fastest ? took : fastest;
+        }
+
+        Assert.True(fastest < limit, $"The restore took {fastest.TotalSeconds:0.00} s of CPU at best.");
+        Console.WriteLine($"Restoring 30,000 synced rows took {fastest.TotalMilliseconds:0} ms.");
+    }
+
+    private static TimeSpan RestoreTime()
+    {
+        var now = new DateTime(2026, 12, 8, 9, 0, 0);
+        using var place = new TempDatabase();
+        Fill(place);
+        place.Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var backup = place.Database.BackUpNow(now);
+
+        var wall = Stopwatch.StartNew();
+        var before = SyncRestoreTests.ThreadCpuTime();
+        Assert.True(place.Database.RestoreBackup(backup, now.AddMinutes(5)).Restored);
+        var took = SyncRestoreTests.ThreadCpuTime() - before ?? wall.Elapsed;
+
+        // Each row has its own number, with none skipped, and the last one is where the clock stands.
+        using var connection = new SqliteConnection($"Data Source={place.Path_}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) || ' ' || COUNT(DISTINCT seq) || ' ' || (MAX(seq) - MIN(seq) + 1) || ' ' || (MAX(seq) = (SELECT seq FROM sync_clock)) FROM sync_rows WHERE gone IS NULL";
+        var numbered = ((string)command.ExecuteScalar()!).Split(' ');
+        Assert.True(long.Parse(numbered[0]) >= 30_000);
+        Assert.Equal([numbered[0], numbered[0], "1"], numbered[1..]);
+        return took;
+    }
+
+    private static void Fill(TempDatabase place)
+    {
         using (var connection = new SqliteConnection($"Data Source={place.Path_}"))
         {
             connection.Open();
@@ -360,13 +413,5 @@ public sealed class SyncOnSpeedTests
             command.ExecuteNonQuery();
             transaction.Commit();
         }
-
-        var wall = Stopwatch.StartNew();
-        var before = SyncRestoreTests.ThreadCpuTime();
-        database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
-        var took = SyncRestoreTests.ThreadCpuTime() - before ?? wall.Elapsed;
-        var records = database.SyncClock.Seq;
-        Assert.True(records >= 30_000, $"Only {records} births were logged.");
-        return took;
     }
 }

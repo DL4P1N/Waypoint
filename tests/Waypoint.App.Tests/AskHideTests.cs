@@ -56,6 +56,63 @@ public sealed class AskHideTests
         third.Close();
     });
 
+    [Theory]
+    // 1366 x 768 at 150%, and 1920 x 1080 at 200%, less the taskbar.
+    [InlineData(911, 464)]
+    [InlineData(960, 492)]
+    public void On_a_screen_too_narrow_for_Ask_it_starts_to_the_side_and_the_window_never_passes_the_screen(double width, double height) => Ui.Run(ui =>
+    {
+        var usual = ItemsWindow.ScreenSizeOf;
+        ItemsWindow.ScreenSizeOf = _ => new Size(width, height);
+        try
+        {
+            var window = Shown(ui);
+            Assert.False(window.AskShown);
+            // Less than one over is Windows rounding to whole pixels.
+            Assert.True(window.ActualWidth < width + 1, $"{window.ActualWidth} wide");
+            Assert.True(window.ActualHeight < height + 1, $"{window.ActualHeight} high");
+            Assert.Equal(780, window.MinWidth);
+
+            Click(UiTest.Named<Button>(window, "AskShow"));
+            ui.Pump();
+            Assert.Equal(width, window.MinWidth);
+            Assert.Equal(width, window.ActualWidth, 1.0);
+
+            // All of Ask is inside the window.
+            var ask = UiTest.Named<Border>(window, "AskColumn");
+            Assert.True(ask.TranslatePoint(new Point(ask.ActualWidth, 0), window).X <= window.ActualWidth);
+            window.Close();
+
+            // Opened there once, it's open there next time.
+            var again = Shown(ui);
+            Assert.True(again.AskShown);
+            again.Close();
+        }
+        finally
+        {
+            ItemsWindow.ScreenSizeOf = usual;
+        }
+    });
+
+    [Fact]
+    public void On_a_1366_by_768_screen_the_whole_window_fits_with_Ask_open() => Ui.Run(ui =>
+    {
+        var usual = ItemsWindow.ScreenSizeOf;
+        ItemsWindow.ScreenSizeOf = _ => new Size(1366, 728);
+        try
+        {
+            var window = Shown(ui);
+            Assert.True(window.AskShown);
+            Assert.Equal(new Size(1280, 728), new Size(window.ActualWidth, window.ActualHeight));
+            Assert.Equal(ItemsWindow.AskOpenMinWidth, window.MinWidth);
+            window.Close();
+        }
+        finally
+        {
+            ItemsWindow.ScreenSizeOf = usual;
+        }
+    });
+
     [Fact]
     public void A_reply_while_Ask_is_to_the_side_marks_its_strip_until_it_opens() => Ui.Run(ui =>
     {

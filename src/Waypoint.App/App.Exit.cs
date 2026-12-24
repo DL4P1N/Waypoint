@@ -208,6 +208,7 @@ public partial class App
             {
                 CornerCards.Changed -= OnCornerCardsChanged;
                 ReleasePhoneSync();
+                _zoneWatch?.Dispose();
                 _cardKey?.Dispose();
                 _cardKey = null;
                 _tray?.Dispose();

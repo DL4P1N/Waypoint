@@ -57,6 +57,9 @@ public sealed class SyncService : IAsyncDisposable
     /// <summary>A session ended, for status lines. Raised on the session's thread.</summary>
     public event EventHandler<SyncSessionReport>? SessionEnded;
 
+    /// <summary>This PC's addresses now. Tests give their own.</summary>
+    public Func<IReadOnlyList<string>> CurrentAddresses { get; set; } = SyncAddresses.Current;
+
     /// <summary>The port the listener got, or 0 while it isn't listening.</summary>
     public int Port => _listener?.Port ?? 0;
 
@@ -109,8 +112,31 @@ public sealed class SyncService : IAsyncDisposable
         _lastStart = (address, addresses, port);
         _listener = new SyncListener(State, _certificate, _options, _log);
         var got = _listener.Start(address, port ?? Identity.Port);
-        State.Update(identity => identity.WithEndpoint(addresses ?? SyncAddresses.Current(), got));
+        NameEndpoint(got);
         return got;
+    }
+
+    /// <summary>
+    /// Puts this device's addresses as they are now in the member list, for when the PC has moved to another network
+    /// since it started listening. Phones get the list at their next sync. Returns whether they had changed.
+    /// </summary>
+    public bool RefreshAddresses()
+    {
+        if (!IsListening)
+        {
+            return false;
+        }
+
+        var before = Identity;
+        NameEndpoint(Port);
+        return !ReferenceEquals(before, Identity);
+    }
+
+    /// <summary>With no network at all the last addresses stay, since the PC often comes back to the same ones.</summary>
+    private void NameEndpoint(int port)
+    {
+        var addresses = _lastStart.Addresses ?? CurrentAddresses();
+        State.Update(identity => identity.WithEndpoint(addresses.Count == 0 && identity.Self is { } self ? self.Addresses : addresses, port));
     }
 
     public async Task StopListeningAsync()
@@ -125,6 +151,7 @@ public sealed class SyncService : IAsyncDisposable
     /// <summary>A new pairing QR, live for 10 minutes, naming this device's addresses and the port it listens on.</summary>
     public string NewQr()
     {
+        RefreshAddresses();
         var now = _time.GetUtcNow();
         var code = Pairing.NewQr(now);
         var self = Identity.Self!;

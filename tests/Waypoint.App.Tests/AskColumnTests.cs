@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Waypoint.App;
@@ -262,5 +263,84 @@ public sealed class SortStatusTests
         retry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, retry));
         Assert.Equal(1, retried);
         window.Close();
+    });
+
+    /// <summary>
+    /// Pointing at a link fills it with the accent, and its words turn to the color that reads on that. Words with a
+    /// color of their own don't turn, and an accent link would vanish.
+    /// </summary>
+    [Fact]
+    public void Links_in_Ask_can_be_read_while_pointed_at() => Ui.Run(ui =>
+    {
+        var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { })
+        {
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+        };
+        window.Show();
+        ui.Pump();
+        var example = UiTest.Descendants<Button>(UiTest.Named<ItemsControl>(window, "Examples")).First();
+        Assert.Same(window.FindResource("SecondaryText"), Words(example).Foreground);
+        PointAt(example);
+        Assert.Same(window.FindResource("OnAccent"), Words(example).Foreground);
+
+        window.ShowReply("Added.", [new StoredItem(1, ItemKind.Task, "Call the bank", null, null, false)]);
+        UiTest.Named<Button>(window, "SortRetry").Visibility = Visibility.Visible;
+        UiTest.Named<Border>(window, "SortNotice").Visibility = Visibility.Visible;
+        ui.Pump();
+        var link = UiTest.Descendants<Button>(UiTest.Named<ItemsControl>(window, "Chat")).Single();
+        foreach (var button in new[] { link, UiTest.Named<Button>(window, "SortRetry") })
+        {
+            Assert.Same(window.FindResource("Accent"), Words(button).Foreground);
+            PointAt(button);
+            Assert.Same(window.FindResource("OnAccent"), Words(button).Foreground);
+        }
+
+        var again = UiTest.Named<Button>(window, "ThingsToTry");
+        PointAt(again);
+        Assert.Same(window.FindResource("OnAccent"), Words(again).Foreground);
+        window.Hide();
+
+        static TextBlock Words(Button button) => UiTest.Descendants<TextBlock>(button).First();
+    });
+
+    /// <summary>What Windows would set with the mouse over it. The tests never move the real one.</summary>
+    private static void PointAt(Button button)
+    {
+        var key = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        button.SetValue(key, true);
+        button.UpdateLayout();
+    }
+
+    /// <summary>A link's color set on the button or the words inside it can't turn as it's pointed at, so it's only ever a style's.</summary>
+    [Fact]
+    public void No_link_button_sets_its_own_color()
+    {
+        System.Xml.Linq.XNamespace ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        var pages = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Waypoint.App"), "*.xaml");
+        Assert.True(pages.Length > 5);
+        var colored = from page in pages
+                      from button in System.Xml.Linq.XDocument.Load(page).Descendants(ui + "Button")
+                      where ((string?)button.Attribute("Style"))?.Contains("Link", StringComparison.Ordinal) == true
+                      from part in button.DescendantsAndSelf()
+                      where part.Attribute("Foreground") is not null
+                      select $"{Path.GetFileName(page)}: {(string?)button.Attribute("Click")}";
+        Assert.Empty(colored);
+    }
+
+    [Fact]
+    public void The_chat_keeps_its_newest_lines_and_lets_old_ones_go() => Ui.Run(ui =>
+    {
+        var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { });
+        var chat = UiTest.Named<ItemsControl>(window, "Chat");
+        for (var i = 1; i <= 340; i++)
+        {
+            window.ShowReply($"Reply {i}");
+        }
+
+        Assert.Equal(300, chat.Items.Count);
+        Assert.Equal("Reply 41", UiTest.Prop<string>(chat.Items[0]!, "Text"));
+        Assert.Equal("Reply 340", UiTest.Prop<string>(chat.Items[299]!, "Text"));
     });
 }

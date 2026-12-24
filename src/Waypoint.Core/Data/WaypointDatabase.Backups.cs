@@ -18,6 +18,9 @@ public sealed record BackupFile(string Path, DateTime At, bool BeforeRestore, bo
 /// </summary>
 public sealed record RestoreResult(bool Restored, string? SafetyCopy, string? Problem = null, string? Warning = null);
 
+/// <summary>The copy just made is damaged, which means the data it came from is. No copy was kept, and no older one was cleared out.</summary>
+public sealed class BackupDamagedException() : Exception("Part of Waypoint's data is damaged, so no backup was made. The older ones are all kept.");
+
 public sealed partial class WaypointDatabase
 {
     /// <summary>Copies older than this many days go, but the newest this many always stay.</summary>
@@ -107,11 +110,13 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Copies the database with SQLite's online backup, which is safe while the app has it open, then
-    /// clears out old copies. Returns the new copy's path.
+    /// clears out old copies. Returns the new copy's path. A damaged copy isn't kept and clears nothing out, so the
+    /// good ones from before the damage stay however long it lasts.
     /// </summary>
+    /// <exception cref="BackupDamagedException">The copy, and so the data in use, is damaged.</exception>
     public string BackUpNow(DateTime now)
     {
-        var path = SaveCopy(now, "");
+        var path = SaveCopy(now, "", check: true);
         PruneBackups(now);
         return path;
     }
@@ -392,7 +397,11 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>Writes to a partial file first, so a copy cut short never looks like a finished backup.</summary>
-    private string SaveCopy(DateTime now, string suffix)
+    /// <param name="check">
+    /// Whether a damaged copy is refused. Not for the copy taken just before a restore: damaged data is a good reason to
+    /// restore, and that copy is still the only one of how things were.
+    /// </param>
+    private string SaveCopy(DateTime now, string suffix, bool check = false)
     {
         Directory.CreateDirectory(BackupFolder);
         // Two copies in the same second get the next free second, so every name still reads as a time.
@@ -422,6 +431,12 @@ public sealed partial class WaypointDatabase
                 using var plain = target.CreateCommand();
                 plain.CommandText = "PRAGMA journal_mode = DELETE";
                 plain.ExecuteScalar();
+
+                // SQLite copies pages without reading what's in them, so damage nothing has run into yet comes along.
+                if (check && !IsSound(target))
+                {
+                    throw new BackupDamagedException();
+                }
             }
 
             File.Move(partial, path);
@@ -432,6 +447,21 @@ public sealed partial class WaypointDatabase
             // A copy that didn't finish, such as with the disk full, goes with its journal.
             Platform.PartFiles.TryDelete(partial);
             Platform.PartFiles.TryDelete(partial + "-journal");
+        }
+    }
+
+    private static bool IsSound(SqliteConnection connection)
+    {
+        try
+        {
+            using var check = connection.CreateCommand();
+            check.CommandText = "PRAGMA quick_check(1)";
+            return check.ExecuteScalar() as string == "ok";
+        }
+        catch (SqliteException exception) when (exception.SqliteErrorCode is 11 or 26)
+        {
+            // SQLITE_CORRUPT and SQLITE_NOTADB: too damaged to even look through.
+            return false;
         }
     }
 

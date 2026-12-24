@@ -32,7 +32,8 @@ public sealed class CalendarLinkSync(
     private readonly TimeSpan _readTime = readTime ?? ReadTime;
     private readonly Lazy<CalendarLinkFetcher> _fetcher = new(() => new CalendarLinkFetcher(http()));
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.Now);
-    private readonly TimeZoneInfo _zone = zone ?? TimeZoneInfo.Local;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, string> _readIn = new();
+    private readonly string _startedIn = (zone ?? TimeZoneInfo.Local).Id;
     private readonly EventGuesser _guesser = guesser ?? EventGuesser.Packed;
     private readonly SemaphoreSlim _reading = new(1, 1);
 
@@ -40,6 +41,9 @@ public sealed class CalendarLinkSync(
         : this(() => http, database, clock, zone, guesser, readTime, timers)
     {
     }
+
+    /// <summary>The PC's zone is looked up each time, as it can change while Waypoint runs.</summary>
+    internal TimeZoneInfo Zone => zone ?? TimeZoneInfo.Local;
 
     /// <summary>Raised after a calendar was read or added, possibly on a background thread.</summary>
     public event Action? Changed;
@@ -151,7 +155,7 @@ public sealed class CalendarLinkSync(
                 : "Its link isn't on this PC.";
         }
 
-        string At(DateTimeOffset? at) => at is { } time ? TimeZoneInfo.ConvertTime(time, _zone).ToString("h:mm tt", CultureInfo.InvariantCulture) : "the next hour";
+        string At(DateTimeOffset? at) => at is { } time ? TimeZoneInfo.ConvertTime(time, Zone).ToString("h:mm tt", CultureInfo.InvariantCulture) : "the next hour";
         if (calendar.State.LastError is { } error)
         {
             var quiet = calendar.State.FailingTooLong(_clock(), new DateTimeOffset(calendar.AddedAt))
@@ -184,7 +188,9 @@ public sealed class CalendarLinkSync(
             var before = calendar.State;
 
             // The first read of a day asks for the whole calendar, so repeats are worked out again for the moved window.
-            var asked = calendar.ReadOn == today ? before : before with { ETag = null, LastModified = null, BodyHash = null };
+            // So does the first one in another time zone, as the days events are kept under go by the zone.
+            var zoneNow = Zone.Id;
+            var asked = calendar.ReadOn == today && _readIn.GetValueOrDefault(calendarId, _startedIn) == zoneNow ? before : before with { ETag = null, LastModified = null, BodyHash = null };
             var fetch = await _fetcher.Value.FetchAsync(link, asked, now, cancellationToken);
             if (fetch.Outcome != CalendarFetchOutcome.Changed)
             {
@@ -200,6 +206,7 @@ public sealed class CalendarLinkSync(
                 // Usually changed while this was worked out, so the next read still takes the whole calendar again.
                 var sameUsually = database.GetCalendar(calendarId)?.Usually == calendar.Usually;
                 database.SaveCalendarRead(calendarId, fetch.State, now, typed.Count, read.Notes, sameUsually ? today : null);
+                _readIn[calendarId] = zoneNow;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -230,14 +237,15 @@ public sealed class CalendarLinkSync(
         using var limit = new CancellationTokenSource(_readTime, timers ?? TimeProvider.System);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         var stop = either.Token;
+        var here = Zone;
         try
         {
             return await Task.Run(
                 () =>
                 {
-                    var read = IcsParser.Read(body, IcsReadOptions.For(now, _zone) with { Stop = stop });
+                    var read = IcsParser.Read(body, IcsReadOptions.For(now, here) with { Stop = stop });
                     var titled = read.Events.Where(occurrence => occurrence.Title.Length > 0).ToList();
-                    return (read, CalendarTyping.Type(titled, calendar(read), _zone, _guesser, rules, stop));
+                    return (read, CalendarTyping.Type(titled, calendar(read), here, _guesser, rules, stop));
                 },
                 stop);
         }
@@ -249,7 +257,7 @@ public sealed class CalendarLinkSync(
 
     /// <summary>Keeps one read's occurrences, off the caller's thread.</summary>
     private Task StoreAsync(long calendarId, IReadOnlyList<TypedOccurrence> typed, DateTimeOffset now) =>
-        Task.Run(() => database.ReplaceCalendarEvents(calendarId, typed, CalendarWindow.For(now, _zone)));
+        Task.Run(() => database.ReplaceCalendarEvents(calendarId, typed, CalendarWindow.For(now, Zone)));
 
-    private DateOnly Today(DateTimeOffset now) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, _zone).DateTime);
+    private DateOnly Today(DateTimeOffset now) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Zone).DateTime);
 }

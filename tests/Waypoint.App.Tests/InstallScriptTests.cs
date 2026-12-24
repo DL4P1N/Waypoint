@@ -21,13 +21,20 @@ public sealed class InstallScriptTests : IDisposable
 
     public void Dispose()
     {
-        try
+        // A made-up Waypoint.exe that was started closes by itself soon, and can't be deleted before that.
+        SpinWait.SpinUntil(() =>
         {
-            Directory.Delete(_folder, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
+            try
+            {
+                Directory.Delete(_folder, recursive: true);
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(200);
+                return false;
+            }
+        }, TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -111,6 +118,137 @@ public sealed class InstallScriptTests : IDisposable
         Assert.Equal("20300101-000001-a", File.ReadAllText(Path.Combine(_root, "current.txt")).Trim());
     }
 
+    [Fact]
+    public void The_usual_folder_is_only_used_when_whats_in_it_is_Waypoints()
+    {
+        string Check(string setUp) => RunFunctions($$"""
+            $root = '{{_root}}'
+            New-Item -ItemType Directory -Force $root | Out-Null
+            {{setUp}}
+            try { Assert-OwnFolder $root @('versions') $true 'Move it.'; 'fine' } catch { "$_" }
+            """);
+
+        Assert.Equal("fine", Check(""));
+        Assert.Equal("fine", Check("New-Item -ItemType Directory (Join-Path $root versions) | Out-Null"));
+
+        // Another program's Waypoint.exe, or only its files.
+        var turnedDown = Check("Set-Content (Join-Path $root Waypoint.exe) 'made-up other program'");
+        Assert.Contains("isn't a Waypoint install", turnedDown);
+        Assert.Contains("Move it.", turnedDown);
+        Assert.Contains("isn't a Waypoint install", Check("Remove-Item (Join-Path $root Waypoint.exe); Set-Content (Join-Path $root notes.txt) 'made up'"));
+
+        // This project's own exe, from before versions were kept, and then an install with a version noted.
+        Assert.Equal("fine", Check($"Copy-Item '{Path.Combine(AppContext.BaseDirectory, "Waypoint.exe")}' $root"));
+        Assert.Equal("fine", Check("Set-Content (Join-Path $root Waypoint.exe) 'x'; Set-Content (Join-Path $root current.txt) 'one'"));
+    }
+
+    [Fact]
+    public void An_update_keeps_to_the_data_folder_chosen_for_the_user_and_not_one_left_in_the_session()
+    {
+        var output = RunFunctions("""
+            $env:WAYPOINT_DATA_DIR = 'C:\left over'
+            $childEnvironment = @{ WAYPOINT_DATA_DIR = (Get-SavedDataDir { param($scope) if ($scope -eq 'User') { 'C:\made up' } else { 'C:\other' } }); WAYPOINT_TRIAL = $null }
+            Get-InstanceName
+            Get-SavedDataDir { param($scope) if ($scope -eq 'Machine') { 'C:\other' } }
+            $childEnvironment = @{ WAYPOINT_DATA_DIR = (Get-SavedDataDir { }); WAYPOINT_TRIAL = $null }
+            Get-InstanceName
+            """);
+
+        Assert.Equal(
+            [Waypoint.Core.Mcp.McpPipe.InstanceName(@"C:\made up"), @"C:\other", Waypoint.Core.Mcp.McpPipe.InstanceName(null)],
+            output.Split('\n').Select(line => line.Trim()));
+        Assert.Contains("WAYPOINT_DATA_DIR = (Get-SavedDataDir)", File.ReadAllText(Script()));
+    }
+
+    [Fact]
+    public void Whats_missing_of_dotnet_is_asked_for_by_name()
+    {
+        string Missing(string sdk, string runtime, string machine = "AMD64") => RunFunctions($"Get-DotnetProblem ${sdk} ${runtime} '{machine}'");
+
+        Assert.Empty(Missing("true", "true"));
+        // The SDK brings the runtime with it, so it's the one thing to install.
+        var both = Missing("false", "false");
+        Assert.Contains("Microsoft.DotNet.SDK.10", both);
+        Assert.DoesNotContain("DesktopRuntime", both);
+        Assert.Contains("Microsoft.DotNet.SDK.10", Missing("false", "true"));
+        Assert.DoesNotContain("SDK", Missing("true", "false"));
+        // Not on ARM64, where the SDK's own runtime isn't the x64 one.
+        Assert.Contains("DesktopRuntime.10 --architecture x64", Missing("false", "false", "ARM64"));
+    }
+
+    [Theory]
+    [InlineData("10.0.100 [C:\\made up]", "True")]
+    [InlineData("8.0.100 [C:\\made up]", "False")]
+    [InlineData("", "False")]
+    public void Only_an_SDK_that_can_build_it_counts(string listed, string expected) =>
+        Assert.Equal(expected, RunFunctions($"function dotnet {{ '{listed}' }}; Test-Sdk"));
+
+    [Fact]
+    public void The_runtime_has_to_be_the_x64_one()
+    {
+        // As on an ARM64 PC: its own runtime in dotnet, and the x64 one in dotnet\x64.
+        var programs = Path.Combine(_folder, "programs");
+        Directory.CreateDirectory(Path.Combine(programs, "dotnet", "shared", "Microsoft.WindowsDesktop.App", "10.0.1"));
+        Directory.CreateDirectory(Path.Combine(programs, "dotnet", "x64", "shared", "Microsoft.WindowsDesktop.App", "9.0.1"));
+        string Found(string machine) => RunFunctions($$"""
+            function Get-ItemProperty { }
+            $env:ProgramW6432 = '{{programs}}'; $env:DOTNET_ROOT = ''; $env:DOTNET_ROOT_X64 = ''
+            Test-DesktopRuntime (Get-X64DotnetFolders '{{machine}}')
+            """);
+
+        Assert.Equal("True", Found("AMD64"));
+        Assert.Equal("False", Found("ARM64"));
+        Directory.CreateDirectory(Path.Combine(programs, "dotnet", "x64", "shared", "Microsoft.WindowsDesktop.App", "10.0.1"));
+        Assert.Equal("True", Found("ARM64"));
+    }
+
+    [Fact]
+    public void A_first_install_opens_the_window_and_an_update_doesnt()
+    {
+        // A made-up Waypoint.exe that notes each start beside it and closes by itself after a few seconds.
+        var build = MakeBuild("started");
+        RunFunctions($$"""
+            Remove-Item '{{build}}\Waypoint.exe'
+            Add-Type -OutputType WindowsApplication -OutputAssembly '{{build}}\Waypoint.exe' -TypeDefinition @'
+            public static class MadeUp
+            {
+                public static void Main()
+                {
+                    System.IO.File.AppendAllText(@"{{_folder}}\starts.txt", "started " + System.Environment.GetEnvironmentVariable("WAYPOINT_TRIAL") + "\n");
+                    System.Threading.Thread.Sleep(3000);
+                }
+            }
+            '@
+            """);
+        string[] Starts() => File.ReadAllLines(Path.Combine(_folder, "starts.txt"));
+
+        var (exitCode, output) = RunInstall("-PublishedFolder", build);
+        Assert.True(exitCode == 0, output);
+        Assert.Contains("in the tray", output);
+        Assert.True(SpinWait.SpinUntil(() => Starts().Length == 2, TimeSpan.FromSeconds(10)));
+        Assert.Equal(["started 1", "started 1"], Starts());
+
+        (exitCode, output) = RunInstall("-PublishedFolder", build);
+        Assert.True(exitCode == 0, output);
+        Assert.DoesNotContain("in the tray", output);
+        Assert.Equal(3, Starts().Length);
+    }
+
+    /// <summary>Loads only install.ps1's functions, so nothing of an install runs, and gives back what the commands print.</summary>
+    private string RunFunctions(string commands)
+    {
+        var file = Path.Combine(_folder, $"functions-{Guid.NewGuid():N}.ps1");
+        File.WriteAllText(file, $$"""
+            $ErrorActionPreference = 'Stop'
+            $tree = [Management.Automation.Language.Parser]::ParseFile('{{Script()}}', [ref]$null, [ref]$null)
+            $tree.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
+
+            """ + commands, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        var (exitCode, output) = RunPowerShell(file);
+        Assert.True(exitCode == 0, output);
+        return output.Trim();
+    }
+
     private string MakeBuild(string text, params (string Name, string Text)[] extra)
     {
         var folder = Path.Combine(_folder, $"build-{text}");
@@ -144,7 +282,10 @@ public sealed class InstallScriptTests : IDisposable
     private string[] Versions() =>
         Directory.GetDirectories(Path.Combine(_root, "versions")).Select(Path.GetFileName).OfType<string>().ToArray();
 
-    private (int ExitCode, string Output) RunInstall(params string[] arguments)
+    private (int ExitCode, string Output) RunInstall(params string[] arguments) =>
+        RunPowerShell([Script(), "-InstallRoot", _root, "-DataDir", Path.Combine(_folder, "data"), "-StartCheckSeconds", "1", .. arguments]);
+
+    private static (int ExitCode, string Output) RunPowerShell(params string[] fileAndArguments)
     {
         var start = new ProcessStartInfo("powershell.exe")
         {
@@ -153,8 +294,7 @@ public sealed class InstallScriptTests : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Script(),
-                     "-InstallRoot", _root, "-DataDir", Path.Combine(_folder, "data"), "-StartCheckSeconds", "1" }.Concat(arguments))
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File" }.Concat(fileAndArguments))
         {
             start.ArgumentList.Add(argument);
         }

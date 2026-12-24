@@ -100,6 +100,8 @@ public sealed partial class WaypointWorker
     private readonly HashSet<(ItemSource Source, long Id)> _activeReminders = [];
     private readonly HashSet<string> _leaveAlertsSent = [];
     private DateOnly? _backupCheckedOn;
+    private DateTime? _backupFailedAt;
+    private bool _backupFailedBefore;
 
     public WaypointWorker(WaypointDatabase database, WaypointSettings settings, string dataDirectory, IWorkerHost host, Action<Exception> logError, WorkerParts parts)
     {

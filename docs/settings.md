@@ -140,7 +140,7 @@ With sync on, the file is read again whenever it changes and its text goes to th
 
 ## Data and backups
 
-Everything lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a day into its `backups` folder and keeps 14 days. **Back up now**, **Restore a backup...**, and **Export notes...** are in the tray menu. A restore saves the current data first as a `-before-restore` copy, so a wrong pick can be undone. Those copies all stay for 14 days, however many backups you look through, and the newest three stay longer. A backup that can't be used changes nothing. Feedback notes are in the database, so backups keep them, and Export notes also writes them to `Feedback.txt`.
+Everything lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a day into its `backups` folder and keeps 14 days. Each copy is checked before it's kept, and if backups stop working for a few days, or the data turns out to be damaged, Ask says so. **Back up now**, **Restore a backup...**, and **Export notes...** are in the tray menu. A restore saves the current data first as a `-before-restore` copy, so a wrong pick can be undone. Those copies all stay for 14 days, however many backups you look through, and the newest three stay longer. A backup that can't be used changes nothing. Feedback notes are in the database, so backups keep them, and Export notes also writes them to `Feedback.txt`.
 
 **If Waypoint can't open your data** at start, a window says why. When the file is damaged, it finds the newest good backup and **Put this backup back** uses it. The damaged file is never deleted: it's renamed to `waypoint-unreadable-` and the date, in the same folder. With a phone paired, newer changes on the phone come back at the next sync, though things made on the PC after that backup stay only on the phone until they're edited there.
 
@@ -154,7 +154,7 @@ The phones keep their own backups: see [phones.md](phones.md#backups).
 
 | Variable | Does |
 | --- | --- |
-| `WAYPOINT_DATA_DIR` | Use a different data folder. A copy with its own folder runs beside the installed one. |
+| `WAYPOINT_DATA_DIR` | Use a different data folder. A copy with its own folder runs beside the installed one. Set for your Windows user, it's the installed copy's folder too, and `install.ps1` keeps to it. |
 | `WAYPOINT_TRIAL=1` | With its own data folder, a rehearsal: notes stay in that folder, the start-with-Windows entry is left alone, and no reminders, alerts, Discord, email, calendar, bank sync, or record offers start. |
 | `WAYPOINT_TRIAL_ALERTS=1` | In a trial run, turns reminders and alerts back on, and nothing else |
 | `WAYPOINT_REDUCE_MOTION=1` | Turns off Waypoint's animations, as Windows' Animation effects being off does |

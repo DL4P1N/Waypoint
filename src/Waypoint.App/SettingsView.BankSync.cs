@@ -106,7 +106,11 @@ public partial class SettingsView
 
         var rows = state.Links.Select(link => new TellerLinkRow(link)).ToList();
         TellerLinksLabel.Visibility = Visibility.Visible;
-        TellerLinks.ItemsSource = rows;
+        KeptRows.Fill(
+            TellerLinks,
+            rows,
+            row => string.Join('\u001f', [row.EnrollmentId, row.Institution, row.State, .. row.Accounts.Select(account => $"{account.Id} {account.Kind} {account.Line} {account.BudgetName}")]),
+            () => TellerLink);
         NoTellerLinks.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         TellerSyncNow.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         TellerSyncNow.IsEnabled = !bank.IsSyncing;
@@ -301,6 +305,9 @@ public partial class SettingsView
     internal sealed class TellerLinkRow(TellerLink link)
     {
         public string EnrollmentId { get; } = link.EnrollmentId;
+
+        /// <summary>Which row it is when the list is filled again.</summary>
+        public string Key => EnrollmentId;
 
         public string Institution { get; } = link.Institution;
 

@@ -47,6 +47,8 @@ internal sealed class PcSync : IAsyncDisposable
     private SyncService? _service;
     private PcSyncStore? _store;
     private FileSystemWatcher? _profilesWatcher;
+    private static readonly TimeSpan AddressesSettle = TimeSpan.FromSeconds(2);
+    private System.Threading.Timer? _addressesSettle;
     private string? _typedFind;
     private bool _pairing;
 
@@ -69,6 +71,9 @@ internal sealed class PcSync : IAsyncDisposable
 
     /// <summary>A port to ask for instead of the usual 5281. Tests ask for any free one with 0.</summary>
     internal int? ListenPort { get; set; }
+
+    /// <summary>This PC's addresses now. Tests give their own.</summary>
+    internal Func<IReadOnlyList<string>> Addresses { get; set; } = SyncAddresses.Current;
 
     /// <summary>settings.json couldn't be read, so the bedtime in use isn't the file's and isn't copied for the phone yet.</summary>
     public bool SettingsCouldNotBeRead { get; init; }
@@ -272,6 +277,8 @@ internal sealed class PcSync : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+        _addressesSettle?.Dispose();
         _profilesWatcher?.Dispose();
         _advertiser.Dispose();
         if (_service is { } service)
@@ -293,8 +300,10 @@ internal sealed class PcSync : IAsyncDisposable
         var service = SyncService.Open(_folder, _keys(), store, _presence, name, log: _log);
         store.Changed += (_, change) => _post(() => Merged?.Invoke(change));
         _store = store;
+        service.CurrentAddresses = () => Addresses();
         _service = service;
         Hook(service);
+        WatchAddresses();
         WatchBankProfiles();
     }
 
@@ -336,6 +345,42 @@ internal sealed class PcSync : IAsyncDisposable
         watcher.Renamed += (_, _) => _post(CopyBankProfiles);
         watcher.EnableRaisingEvents = true;
         _profilesWatcher = watcher;
+    }
+
+    /// <summary>
+    /// Follows the PC to another network, such as a laptop opened somewhere else. Windows tells of one move several
+    /// times over, so it's looked at once things have settled.
+    /// </summary>
+    private void WatchAddresses()
+    {
+        if (!Listens || _addressesSettle is not null)
+        {
+            return;
+        }
+
+        _addressesSettle = new System.Threading.Timer(_ => _post(AddressesChanged));
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
+    }
+
+    private void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        try
+        {
+            _addressesSettle?.Change(AddressesSettle, System.Threading.Timeout.InfiniteTimeSpan);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Closing.
+        }
+    }
+
+    /// <summary>Names this PC's new addresses to its phones, on the home network and in the member list.</summary>
+    internal void AddressesChanged()
+    {
+        if (_service?.RefreshAddresses() == true)
+        {
+            Advertise();
+        }
     }
 
     /// <summary>Follows the service's events, which keep coming through after Start over.</summary>
@@ -399,7 +444,8 @@ internal sealed class PcSync : IAsyncDisposable
             find = _typedFind is not null && service.Pairing.AnyLive(DateTimeOffset.UtcNow) ? _typedFind : null;
         }
 
-        _advertiser.Advertise(SyncAdvert.For(service.Identity, service.Port, find));
+        var home = Addresses().FirstOrDefault(address => SyncAddresses.IsHome(System.Net.IPAddress.Parse(address)));
+        _advertiser.Advertise(SyncAdvert.For(service.Identity, service.Port, find) with { Address = home });
     }
 
     /// <summary>

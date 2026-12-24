@@ -40,6 +40,7 @@ public partial class App : System.Windows.Application
     private ClassSchedule? _schedule;
     private DispatcherTimer? _calendarTimer;
     private DispatcherTimer? _statusTimer;
+    private ZoneWatch? _zoneWatch;
     private DispatcherTimer? _alertTimer;
     private BedtimeSchedule? _bedtimeSchedule;
 
@@ -348,9 +349,12 @@ public partial class App : System.Windows.Application
         // Sync with a phone listens only once one is paired, and never in a trial run.
         StartPhoneSync(dataDirectory);
 
+        _zoneWatch = new ZoneWatch(() => Dispatcher.BeginInvoke(() => Guarded(RefreshStatus)));
         _statusTimer = new DispatcherTimer { Interval = StatusRefreshInterval };
         _statusTimer.Tick += (_, _) =>
         {
+            Guarded(_zoneWatch.Check);
+
             // Here rather than with the alerts, so what was typed is tried again even while another PC sends those.
             Guarded(_worker.RetryCaptures);
             RefreshStatus();
