@@ -201,7 +201,7 @@ public sealed partial class WaypointDatabase
     {
         var spending = rows
             .Where(row => row.Kind == CheckingKind.Spending)
-            .Select(row => new ImportedTransaction(row.Date, CheckingImport.PurchaseTitle(row.Description), -row.Cents, $"{CheckingKeyPrefix}{row.Date:O}|{row.Description}|{row.Cents}"))
+            .Select(row => new ImportedTransaction(row.Date, CheckingImport.PurchaseTitle(row.Description), -row.Cents, string.Create(CultureInfo.InvariantCulture, $"{CheckingKeyPrefix}{row.Date:O}|{row.Description}|{row.Cents}")))
             .ToList();
         var waiting = GetWaitList().ToList();
         var deposits = PlanDeposits(rows);
@@ -212,7 +212,7 @@ public sealed partial class WaypointDatabase
         var questions = 0;
         foreach (var row in rows)
         {
-            var key = $"{row.Date:O}|{row.Description}|{row.Cents}";
+            var key = string.Create(CultureInfo.InvariantCulture, $"{row.Date:O}|{row.Description}|{row.Cents}");
             repeats[key] = repeats.GetValueOrDefault(key) + 1;
 
             using var command = connection.CreateCommand();
@@ -274,7 +274,7 @@ public sealed partial class WaypointDatabase
         var repeats = new Dictionary<string, int>();
         foreach (var payment in payments.Where(payment => !CsvImport.IsCardCredit(payment.Description)))
         {
-            var key = $"export|{payment.Date:O}|{payment.Description}|{payment.AmountCents}";
+            var key = string.Create(CultureInfo.InvariantCulture, $"export|{payment.Date:O}|{payment.Description}|{payment.AmountCents}");
             repeats[key] = repeats.GetValueOrDefault(key) + 1;
             AddStandIn(connection, CardStandIn(account), $"{key}|{repeats[key]}", payment.Date, payment.Description, -payment.AmountCents, PaymentMatchDays, repeats[key]);
         }
@@ -365,7 +365,7 @@ public sealed partial class WaypointDatabase
         var repeats = new Dictionary<string, int>();
         foreach (var payment in payments)
         {
-            var key = $"{account}|{payment.Date:O}|{payment.Description}|{payment.AmountCents}";
+            var key = string.Create(CultureInfo.InvariantCulture, $"{account}|{payment.Date:O}|{payment.Description}|{payment.AmountCents}");
             repeats[key] = repeats.GetValueOrDefault(key) + 1;
             if (PaymentSeen(connection, account, payment, $"{key}|{repeats[key]}"))
             {
@@ -395,7 +395,7 @@ public sealed partial class WaypointDatabase
         command.Parameters.AddWithValue("$cents", payment.AmountCents);
         command.Parameters.AddWithValue("$from", payment.Date.AddDays(-PaymentMatchDays).ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$through", payment.Date.AddDays(PaymentMatchDays).ToString("O", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$sameFile", $"{account}|{payment.Date:O}|{payment.Description}|{payment.AmountCents}|%");
+        command.Parameters.AddWithValue("$sameFile", string.Create(CultureInfo.InvariantCulture, $"{account}|{payment.Date:O}|{payment.Description}|{payment.AmountCents}|%"));
         return (long)command.ExecuteScalar()! > 0;
     }
 
@@ -871,7 +871,7 @@ public sealed partial class WaypointDatabase
         var keyed = new List<(ImportedTransaction Row, string Key)>();
         foreach (var row in transactions)
         {
-            var key = $"{account}|{row.Date:O}|{row.Description}|{row.AmountCents}";
+            var key = string.Create(CultureInfo.InvariantCulture, $"{account}|{row.Date:O}|{row.Description}|{row.AmountCents}");
             repeats[key] = repeats.GetValueOrDefault(key) + 1;
             keyed.Add((row, row.Key ?? $"{key}|{repeats[key]}"));
         }

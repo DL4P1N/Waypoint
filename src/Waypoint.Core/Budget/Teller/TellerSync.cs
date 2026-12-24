@@ -356,6 +356,12 @@ public sealed class TellerSync
             return "";
         }
 
+        // Teller still has it all next time, so nothing is missed by waiting.
+        if (BankProfiles.Current.Problem is not null)
+        {
+            return Stop(BankProfiles.Waits, certificate: false);
+        }
+
         if (_secrets.Certificate() is not { } pair)
         {
             return "Pick your teller.zip first.";

@@ -216,6 +216,31 @@ public sealed class SettingsViewTests
     });
 
     [Fact]
+    public void A_bot_token_stays_in_its_box_until_its_saved() => Ui.Run(ui =>
+    {
+        const string token = "made-up-token";
+        var settings = new MemorySettings { DiscordReply = "Your user ID should be only digits." };
+        var view = new SettingsView();
+        view.Connect(settings, ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        ui.Host(view);
+        view.Load();
+        ui.Pump();
+        var box = UiTest.Named<PasswordBox>(view, "DiscordToken");
+        box.Password = token;
+
+        UiTest.Call(view, "OnDiscordSaved", view, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Equal("Your user ID should be only digits.", UiTest.Named<TextBlock>(view, "DiscordNote").Text);
+        Assert.Equal(token, box.Password);
+
+        settings.DiscordReply = "Saved. Connecting to Discord now.";
+        UiTest.Call(view, "OnDiscordSaved", view, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Equal([token, token], settings.DiscordTokens);
+        Assert.Equal("", box.Password);
+    });
+
+    [Fact]
     public void Feedback_sits_last_and_lists_and_clears_what_was_kept() => Ui.Run(ui =>
     {
         ui.Database.AddFeedback(Feedback.Reminder, null, "too early", new DateTime(2026, 11, 11, 15, 5, 0));

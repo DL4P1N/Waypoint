@@ -751,8 +751,12 @@ for example `1765201509120-0000-3f2a9c1b`. Fixed widths make string order equal 
 
 **A restore on the PC** (`RestoreBackup`):
 
-1. Just before copying the backup in, it reads the live `sync_clock` and the set of live uids per table.
-2. After the copy, `sync_clock` gets this device's id, a `wall`, `counter` and `seq` at least as high as before, and a
+Steps 2 to 4 happen on a working copy of the backup (`waypoint.db.restoring`), opened first the way a start opens it, so
+an older version's tables are brought up to date before sync looks at them. The working copy then replaces the live
+data in one write. If any step fails, or Waypoint is killed before that write, nothing has changed.
+
+1. Before anything else, it reads the live `sync_clock` and the set of live uids per table.
+2. In the working copy, `sync_clock` gets this device's id, a `wall`, `counter` and `seq` at least as high as before, and a
    new epoch. This sits next to the existing `ForgetChangeStamps()`.
 3. Every live restored row gets one fresh stamp for every group (its `born` is set to it, and its `sync_fields` rows
    keep only their held values, with the same stamp), so the restored values win on every device.

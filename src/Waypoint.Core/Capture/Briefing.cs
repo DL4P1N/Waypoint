@@ -80,7 +80,7 @@ public static class Briefing
             return "Nothing due in the week ahead.";
         }
 
-        var exams = due.Where(item => item.Kind == ItemKind.Exam).Select(item => $"{item.Title} ({item.DueDate:ddd})");
+        var exams = due.Where(item => item.Kind == ItemKind.Exam).Select(item => string.Create(CultureInfo.InvariantCulture, $"{item.Title} ({item.DueDate:ddd})"));
         var deadlines = due.Count(item => item.Kind == ItemKind.Deadline);
         var busiest = due.GroupBy(item => item.DueDate!.Value).OrderByDescending(day => day.Count()).ThenBy(day => day.Key).First();
         var ahead = due.Where(item => item.DueDate!.Value.DayNumber - today.DayNumber >= GetAheadDays).OrderBy(item => item.Kind != ItemKind.Exam).ThenBy(item => item.DueDate).FirstOrDefault();

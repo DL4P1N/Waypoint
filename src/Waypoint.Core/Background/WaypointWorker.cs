@@ -349,7 +349,9 @@ public sealed partial class WaypointWorker
 
         if (Discord is not { } bridge)
         {
-            return "Not set up. Fill it in below.";
+            return DiscordSettings is null
+                ? "Not set up. Fill it in below."
+                : "Set up, but not connected yet. It connects within a minute or two of Waypoint starting.";
         }
 
         var problems = problem(_gateway?.LastError ?? bridge.LastError) + (bridge.PinProblem is { } pin ? $" {pin}" : "")

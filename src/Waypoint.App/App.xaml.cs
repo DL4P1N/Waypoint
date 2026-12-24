@@ -115,9 +115,16 @@ public partial class App : System.Windows.Application
         }
 
         var dataDirectory = GetDataDirectory();
-        // Before anything reads a statement or an alert, so purchases go under the account names the profiles give.
-        Waypoint.Core.Budget.BankProfiles.Load(dataDirectory);
-        _database = new WaypointDatabase(Path.Combine(dataDirectory, "waypoint.db"));
+        // Before anything reads a statement or an alert, so purchases go under the account names the profiles give. A
+        // slip in the hand-edited file starts Waypoint without it, and Ask says where once the window is made.
+        var profilesProblem = Waypoint.Core.Budget.BankProfiles.Load(dataDirectory).Problem;
+        if (OpenDatabase(Path.Combine(dataDirectory, "waypoint.db"), out var putBackSaid) is not { } database)
+        {
+            Shutdown();
+            return;
+        }
+
+        _database = database;
         // A slip in the hand-edited file starts Waypoint without it, and Ask says where once the window is made.
         var settings = WaypointSettings.Load(Path.Combine(dataDirectory, "settings.json"), out var settingsProblem);
 
@@ -163,6 +170,12 @@ public partial class App : System.Windows.Application
         {
             LogText(settingsProblem);
             _itemsWindow.ShowNotice(settingsProblem);
+        }
+
+        if (profilesProblem is not null)
+        {
+            LogText(profilesProblem);
+            _itemsWindow.ShowNotice(profilesProblem);
         }
 
         // A bot token in settings.json is kept encrypted now, so Ask says once that its line can go.
@@ -352,7 +365,10 @@ public partial class App : System.Windows.Application
                     Guarded(CheckRecordOffer);
                 }
             };
-            _alertTimer.Start();
+
+            // Added after Discord's start, so at sign-in, when both wait a minute, no round runs before Discord has been
+            // asked for. One that did would show the morning briefing here, cut short, and count it as sent.
+            _later.Add(_alertTimer.Start);
         }
 
         _tray = CreateTray();
@@ -404,6 +420,44 @@ public partial class App : System.Windows.Application
         if (afterRestore is not null)
         {
             Dispatcher.BeginInvoke(() => NoteConfirmWindow.Tell(null, RestoreTitle, afterRestore), DispatcherPriority.ApplicationIdle);
+        }
+
+        if (putBackSaid is not null)
+        {
+            Dispatcher.BeginInvoke(() => NoteConfirmWindow.Tell(null, RestoreTitle, putBackSaid), DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    /// <summary>
+    /// Opens the database, first finishing a backup being put back that was cut off. When it can't be opened, a window
+    /// says so and offers the newest good backup, as the tray menu isn't there yet. Null when the person closes Waypoint.
+    /// </summary>
+    private static WaypointDatabase? OpenDatabase(string path, out string? said)
+    {
+        said = null;
+        while (true)
+        {
+            try
+            {
+                if (WaypointDatabase.FinishPutBack(path) is { } finished)
+                {
+                    said = DatabaseProblemWindow.SaidOf(null, finished);
+                }
+
+                return new WaypointDatabase(path);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                LogError(exception);
+                var window = new DatabaseProblemWindow(path, Waypoint.Core.Data.OpenProblem.From(exception));
+                window.ShowDialog();
+                if (!window.Again)
+                {
+                    return null;
+                }
+
+                said = window.Said ?? said;
+            }
         }
     }
 

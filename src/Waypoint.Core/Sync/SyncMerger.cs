@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -1128,7 +1129,7 @@ public sealed class SyncMerger
     private MergeRecord? NearOnly(SyncTableSpec table, SyncNearJoinSpec near, MergeRecord record, Func<MergeRecord, bool> paired)
     {
         var kind = NearKind(near, record);
-        if (kind is null || !DateOnly.TryParseExact(record.Text(near.Day), "yyyy-MM-dd", out var day))
+        if (kind is null || !DateOnly.TryParseExact(record.Text(near.Day), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
         {
             return null;
         }
@@ -1142,7 +1143,7 @@ public sealed class SyncMerger
             .Where(other => other.Live && other.Table == table.Name)
             .Where(other => other.Key != record.Key && Open(near, other) && !paired(other) && NearKind(near, other) is { } theirs && theirs != kind
                 && near.Same.All(field => FieldString(other, field) is { } value && value == FieldString(record, field))
-                && DateOnly.TryParseExact(other.Text(near.Day), "yyyy-MM-dd", out var otherDay)
+                && DateOnly.TryParseExact(other.Text(near.Day), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var otherDay)
                 && Math.Abs(otherDay.DayNumber - day.DayNumber) is var apart && apart >= 1 && apart <= near.Days)
             .Take(2)
             .ToList();

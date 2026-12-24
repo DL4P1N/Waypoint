@@ -160,6 +160,133 @@ public sealed class SyncRestoreTests : IDisposable
         Assert.All(record.Groups.Values, group => Assert.Equal(record.Born, group.Stamp));
     }
 
+    /// <summary>Runs SQL straight on a backup file, to give it the shape an older version left it in.</summary>
+    private static void Change(string file, string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={file};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    [Fact]
+    public void ABackupFromBeforeASyncedTableAndBeforeSyncDoesNotDouble()
+    {
+        if (Environment.GetEnvironmentVariable(WaypointDatabase.SyncAlwaysOnSwitch) == "1")
+        {
+            // With sync on at every open there's no backup from before sync to restore.
+            return;
+        }
+
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+        Change(backup, "DROP TABLE regular_schedule; DROP TABLE repayment_shares;");
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var before = ItemUid("Made up errand")!;
+
+        var result = Database.RestoreBackup(backup, Now.AddMinutes(5));
+
+        Assert.True(result.Restored);
+        Assert.Null(result.Warning);
+        Assert.True(Database.SyncIsOn);
+        Assert.False(Database.ReadSyncRecord("items", before)!.Live);
+
+        // The next start finds sync on already, so nothing gets a second uid.
+        var after = ItemUid("Made up errand")!;
+        var next = new WaypointDatabase(_place.Path_);
+        _ = new PcSyncStore(next, Device, Path.Combine(_place.Folder, "sync-cursors.json"));
+        Assert.Equal(after, ItemUid("Made up errand"));
+        Assert.Equal([after], next.ReadAllSyncRecords().Where(record => record.Table == "items" && record.Live).Select(record => record.Uid));
+    }
+
+    [Fact]
+    public void ASyncedBackupFromBeforeASyncedTableStillWinsEverywhere()
+    {
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var kept = Add("Made up errand")!;
+        var backup = Database.BackUpNow(Now);
+        Change(backup, "DROP TABLE regular_schedule; DROP TABLE repayment_shares;");
+        var added = Add("Made up call")!;
+        var before = Database.SyncClock;
+
+        var result = Database.RestoreBackup(backup, Now.AddMinutes(5));
+
+        Assert.True(result.Restored);
+        Assert.Null(result.Warning);
+        var after = Database.SyncClock;
+        Assert.NotEqual(before.Epoch, after.Epoch);
+        Assert.True(after.Seq > before.Seq);
+        Assert.True(Database.ReadSyncRecord("items", kept)!.Live);
+        Assert.False(Database.ReadSyncRecord("items", added)!.Live);
+    }
+
+    [Fact]
+    public void ABackupFromBeforeCalendarsIsMovedToThemBeforeSyncComesOn()
+    {
+        if (Environment.GetEnvironmentVariable(WaypointDatabase.SyncAlwaysOnSwitch) == "1")
+        {
+            return;
+        }
+
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+        Change(backup, """
+            PRAGMA foreign_keys = OFF;
+            DROP TABLE regular_schedule; DROP TABLE repayment_shares; DROP TABLE calendars; DROP TABLE calendar_type_rules; DROP TABLE calendar_events;
+            CREATE TABLE calendar_events (id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, title TEXT NOT NULL, course TEXT, due_date TEXT NOT NULL,
+                due_at TEXT, done INTEGER NOT NULL DEFAULT 0, done_at TEXT, nudges TEXT, canceled INTEGER NOT NULL DEFAULT 0, due_override TEXT,
+                due_override_at TEXT, reopened INTEGER NOT NULL DEFAULT 0);
+            INSERT INTO calendar_events (id, uid, title, course, due_date) VALUES (14, 'made-up-4', 'Made up project', 'MADE 102', '2030-03-08');
+            DELETE FROM preferences WHERE key = 'calendars_migration';
+            """);
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+
+        var result = Database.RestoreBackup(backup, Now.AddMinutes(5));
+
+        Assert.True(result.Restored);
+        Assert.Null(result.Warning);
+        Assert.True(Database.SyncIsOn);
+        var restored = new WaypointDatabase(_place.Path_);
+        Assert.Single(restored.GetCalendars());
+        Assert.True(restored.ReadSyncRecord("calendar_events", "made-up-4")!.Live);
+    }
+
+    [Fact]
+    public void ABackupThatCannotBeBroughtUpToDateChangesNothing()
+    {
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+
+        // Stands where a table has to go, so the steps that bring the copy up to date fail.
+        Change(backup, "DROP TABLE regular_schedule; CREATE VIEW regular_schedule AS SELECT 1 AS id;");
+        Add("Made up call");
+        var before = Database.SyncClock;
+
+        var result = Database.RestoreBackup(backup, Now.AddMinutes(5));
+
+        Assert.False(result.Restored);
+        Assert.NotNull(result.Problem);
+        Assert.NotNull(ItemUid("Made up call"));
+        Assert.Equal(before, Database.SyncClock);
+        Assert.DoesNotContain(Database.GetBackups(), copy => copy.BeforeRestore);
+        Assert.Equal(["waypoint.db"], Directory.GetFiles(_place.Folder).Select(Path.GetFileName).Where(name => !name!.EndsWith("-wal", StringComparison.Ordinal) && !name.EndsWith("-shm", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ARestoreLeavesNoWorkingCopyBehind()
+    {
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+
+        // One left by a restore that was cut off. The next restore starts over from the backup.
+        File.WriteAllText(_place.Path_ + ".restoring", "half a copy");
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+        Assert.Empty(Directory.GetFiles(_place.Folder, "*.restoring*"));
+    }
+
     [Fact]
     public void TurningSyncOnForTenThousandItemsAndTwentyThousandHistoryRowsTakesUnderThreeSeconds()
     {

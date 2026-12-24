@@ -185,10 +185,33 @@ public sealed class BackupTests : IDisposable
         Assert.Equal("Made up lecture 1", Assert.Single(_database.GetNotes()).Title);
         Assert.True(File.Exists(oldest.Path));
 
-        // The next pass clears it out, now that it isn't being restored from.
-        _database.BackUpNow(Now.AddHours(6));
+        // It's cleared out once it's as old as the daily ones get, now that it isn't being restored from.
+        _database.BackUpNow(Now.AddDays(WaypointDatabase.BackupsKept + 1));
         Assert.False(File.Exists(oldest.Path));
         Assert.Equal(WaypointDatabase.BeforeRestoreKept, _database.GetBackups().Count(backup => backup.BeforeRestore));
+    }
+
+    [Fact]
+    public void LookingThroughSeveralBackupsKeepsTheCopyFromBeforeTheFirstRestore()
+    {
+        var older = _database.BackUpNow(Now.AddDays(-1));
+        _database.CreateNote("Made up lecture from today", "Made up notes", Now);
+
+        for (var restore = 1; restore <= WaypointDatabase.BeforeRestoreKept + 3; restore++)
+        {
+            Assert.True(_database.RestoreBackup(older, Now.AddMinutes(restore)).Restored);
+        }
+
+        // The daily copies of the next two weeks leave it too.
+        for (var day = 1; day < WaypointDatabase.BackupsKept; day++)
+        {
+            _database.BackUpIfDue(Now.AddDays(day));
+        }
+
+        var first = _database.GetBackups().Where(backup => backup.BeforeRestore).ToList()[^1];
+        Assert.Equal(Now.AddMinutes(1), first.At);
+        Assert.True(_database.RestoreBackup(first.Path, Now.AddDays(WaypointDatabase.BackupsKept - 1)).Restored);
+        Assert.Equal("Made up lecture from today", Assert.Single(_database.GetNotes()).Title);
     }
 
     [Fact]

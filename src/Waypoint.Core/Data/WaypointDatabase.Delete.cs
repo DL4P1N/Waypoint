@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Capture;
 
@@ -103,7 +104,7 @@ public sealed partial class WaypointDatabase
         using var command = connection.CreateCommand();
         if (ids is not null)
         {
-            command.CommandText = $"UPDATE item_history SET hidden = $hidden WHERE id IN ({string.Join(',', ids.Prepend(-1))}) RETURNING id";
+            command.CommandText = $"UPDATE item_history SET hidden = $hidden WHERE id IN ({string.Join(',', ids.Prepend(-1).Select(id => id.ToString(CultureInfo.InvariantCulture)))}) RETURNING id";
         }
         else
         {

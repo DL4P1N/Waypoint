@@ -11,7 +11,7 @@ public sealed partial class WaypointDatabase
 
         // Asked for on every open, so it doesn't rest on how the bundled SQLite was built or on what a pooled
         // connection was last set to. None of the keys cascade: a row still pointed at can't be deleted.
-        _connectionString = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ToString();
+        _connectionString = ConnectionStringFor(path);
         UseWriteAheadLog();
         RenameOldRepaymentsTable();
         Execute("""
@@ -263,6 +263,16 @@ public sealed partial class WaypointDatabase
         CreateChangeStamps();
         CreateAppChanges();
         KeepSyncCurrent();
+    }
+
+    private static string ConnectionStringFor(string path) =>
+        new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ToString();
+
+    /// <summary>Closes the pooled connections to a file, even one that couldn't be opened whole, so it can be moved or deleted.</summary>
+    private static void LetGo(string path)
+    {
+        using var connection = new SqliteConnection(ConnectionStringFor(path));
+        SqliteConnection.ClearPool(connection);
     }
 
     /// <summary>

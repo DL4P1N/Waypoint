@@ -302,12 +302,12 @@ public sealed partial class WaypointDatabase
     /// <summary>The day is named once it isn't today, so a time picked for later in the week reads right.</summary>
     private static string WhenBack(DateTime time, DateTime now)
     {
-        var clock = time.ToString("h:mm tt", CultureInfo.CurrentCulture);
+        var clock = time.ToString("h:mm tt", CultureInfo.InvariantCulture);
         return (time.Date - now.Date).Days switch
         {
             0 => $"at {clock}",
             1 => $"tomorrow at {clock}",
-            _ => $"on {time.ToString("dddd, MMM d", CultureInfo.CurrentCulture)} at {clock}",
+            _ => $"on {time.ToString("dddd, MMM d", CultureInfo.InvariantCulture)} at {clock}",
         };
     }
 

@@ -275,6 +275,25 @@ public sealed class TellerSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task With_bank_profiles_that_cant_be_read_it_waits_and_catches_up_once_theyre_fixed()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO", category: "dining");
+        using (BankProfiles.Use(new BankProfiles { Problem = "Made up problem." }))
+        {
+            await Link();
+
+            Assert.Empty(Spending());
+            Assert.Equal(BankProfiles.Waits, _sync.LastProblem);
+        }
+
+        await _sync.SyncAsync();
+
+        Assert.Single(Spending());
+        Assert.Null(_sync.LastProblem);
+    }
+
+    [Fact]
     public async Task Bank_categories_find_the_budget_categories_that_go_by_them()
     {
         _database.SaveCategory(new BudgetCategory("Groceries", 40000));

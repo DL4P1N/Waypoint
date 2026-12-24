@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Waypoint.Core.Budget;
@@ -48,19 +49,54 @@ public sealed class BankProfiles
     /// <summary>The profiles in use: those read at startup, or the built-in ones when there's no file.</summary>
     public static BankProfiles Current => Scoped.Value ?? Volatile.Read(ref _loaded);
 
+    /// <summary>
+    /// Why bank-profiles.json couldn't be used at the start, or null. While it's set these are only the built-in example
+    /// banks, so bank files and bank sync wait: they'd put purchases under the wrong account names.
+    /// </summary>
+    [JsonIgnore]
+    public string? Problem { get; init; }
+
+    /// <summary>What an import or a sync says while it waits for the file to be fixed.</summary>
+    public const string Waits = $"Waiting for {FileName} to be fixed, so nothing goes under the wrong account. Fix it and restart Waypoint, then try again.";
+
     /// <summary>The cards by account name, alert card first.</summary>
     public IEnumerable<CardProfile> Cards => [Card, RewardsCard];
 
     /// <summary>
     /// Reads bank-profiles.json from the data folder and uses it from now on. Without one, the built-in profiles are
-    /// used. A file that can't be read stops the start rather than filing purchases under the wrong names.
+    /// used. A file that can't be read is left as it is and never stops the start: <see cref="Problem"/> says plainly
+    /// where it went wrong, and importing waits rather than file purchases under the wrong names.
     /// </summary>
     public static BankProfiles Load(string directory)
     {
-        var path = Path.Combine(directory, FileName);
-        var profiles = File.Exists(path) ? Parse(File.ReadAllText(path)) : new BankProfiles();
+        var profiles = Read(directory);
         Volatile.Write(ref _loaded, profiles);
         return profiles;
+    }
+
+    internal static BankProfiles Read(string directory)
+    {
+        var path = Path.Combine(directory, FileName);
+        string problem;
+        try
+        {
+            return File.Exists(path) ? Parse(File.ReadAllText(path)) : new BankProfiles();
+        }
+        catch (InvalidDataException exception)
+        {
+            problem = exception.InnerException is JsonException json
+                ? $"{FileName} couldn't be read{(json.LineNumber is { } line ? $" near line {line + 1}, position {(json.BytePositionInLine ?? 0) + 1}" : "")}."
+                : exception.Message.TrimEnd('.') + ".";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            problem = $"{FileName} couldn't be opened ({exception.Message.TrimEnd('.')}).";
+        }
+
+        return new BankProfiles
+        {
+            Problem = $"{problem} Waypoint started without it, and bank files and bank sync wait until it's fixed, so nothing goes under the wrong account. The file wasn't changed: fix it at {path} and restart Waypoint.",
+        };
     }
 
     /// <summary>Uses these profiles from now on, for a file that changed while Waypoint runs (<see cref="BankProfilesSync"/>).</summary>
@@ -80,6 +116,11 @@ public sealed class BankProfiles
         }
 
         profiles ??= new BankProfiles();
+        if (new object?[] { profiles.Checking, profiles.Card, profiles.RewardsCard, profiles.Brokerage, profiles.PaymentApp }.Contains(null))
+        {
+            throw new InvalidDataException($"A profile in {FileName} is null. Leave it out to keep the built-in one.");
+        }
+
         var names = new[] { profiles.Checking.Name, profiles.Card.Name, profiles.RewardsCard.Name, profiles.Brokerage.Name, profiles.PaymentApp.Name };
         if (names.Any(string.IsNullOrWhiteSpace))
         {

@@ -18,7 +18,7 @@ public sealed partial class WaypointWorker
         if (alert.Stage == ClassAlertStage.Warning)
         {
             var meeting = alert.Class.Meeting;
-            var leaveAt = alert.LeaveAt.ToString("h:mm tt", CultureInfo.CurrentCulture);
+            var leaveAt = alert.LeaveAt.ToString("h:mm tt", CultureInfo.InvariantCulture);
             _ = NotifyAsync($"{meeting.Course} coming up", string.IsNullOrWhiteSpace(meeting.Room) ? $"Leave by {leaveAt}." : $"Leave by {leaveAt}. {meeting.Room.Trim()}", CardTone.Attention);
             return;
         }

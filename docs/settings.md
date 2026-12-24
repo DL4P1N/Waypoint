@@ -132,13 +132,17 @@ To map them to your own banks, copy [`bank-profiles.example.json`](../bank-profi
 | `csvColumns`, `csvDoneStatuses` | The payment app's own export |
 | `merchantNames` | Readable merchant names, as pairs of statement text and the name to show |
 
-It's read at startup, and anything left out keeps its built-in value. Keys older copies used for alert emails are ignored. The names are the account names purchases are kept under, so keep them the same as your accounts in Waypoint.
+It's read at startup, and anything left out keeps its built-in value. If it can't be read, Waypoint starts without it, leaves the file as it is, and says in Ask what to fix. Bank files and bank sync wait until then, so nothing goes under the wrong account. Keys older copies used for alert emails are ignored. The names are the account names purchases are kept under, so keep them the same as your accounts in Waypoint.
 
 With sync on, the file is read again whenever it changes and its text goes to the phones, so their Budget names accounts and reads bank files the same way. The PC's file stays the one to edit: nothing from a phone is written to it. `bank-profiles.json` is in `.gitignore`.
 
 ## Data and backups
 
-Everything lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a day into its `backups` folder and keeps 14 days. **Back up now**, **Restore a backup...**, and **Export notes...** are in the tray menu. A restore saves the current data first, so a wrong pick can be undone. Feedback notes are in the database, so backups keep them, and Export notes also writes them to `Feedback.txt`.
+Everything lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a day into its `backups` folder and keeps 14 days. **Back up now**, **Restore a backup...**, and **Export notes...** are in the tray menu. A restore saves the current data first as a `-before-restore` copy, so a wrong pick can be undone. Those copies all stay for 14 days, however many backups you look through, and the newest three stay longer. A backup that can't be used changes nothing. Feedback notes are in the database, so backups keep them, and Export notes also writes them to `Feedback.txt`.
+
+**If Waypoint can't open your data** at start, a window says why. When the file is damaged, it finds the newest good backup and **Put this backup back** uses it. The damaged file is never deleted: it's renamed to `waypoint-unreadable-` and the date, in the same folder. With a phone paired, newer changes on the phone come back at the next sync, though things made on the PC after that backup stay only on the phone until they're edited there.
+
+To do it by hand, close Waypoint, move `waypoint.db`, `waypoint.db-wal`, and `waypoint.db-shm` out of the data folder, copy a file from `backups` in, and rename it to `waypoint.db`. With a phone paired, use the window instead, since it gets sync ready for the older copy too.
 
 Problems are shown in plain words, with the details in `errors.log` in the data folder.
 

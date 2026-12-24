@@ -80,7 +80,7 @@ public sealed class TellerClient(HttpClient http)
         string? before = null;
         for (var page = 0; page < MaxPages; page++)
         {
-            var query = $"count={PageSize}&start_date={from:yyyy-MM-dd}" + (before is null ? "" : $"&from_id={Uri.EscapeDataString(before)}");
+            var query = string.Create(CultureInfo.InvariantCulture, $"count={PageSize}&start_date={from:yyyy-MM-dd}") + (before is null ? "" : $"&from_id={Uri.EscapeDataString(before)}");
             using var document = await GetAsync($"/accounts/{Uri.EscapeDataString(accountId)}/transactions?{query}", accessToken, cancellationToken);
             var rows = document.RootElement.EnumerateArray().Select(element => ReadTransaction(element, accountId)).ToList();
             var added = 0;

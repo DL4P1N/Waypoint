@@ -98,6 +98,22 @@ public sealed partial class MarkdownBoxTests
         Assert.Equal("*make* bold here", Md(box));
     });
 
+    [Theory]
+    [InlineData(Key.D2)]
+    [InlineData(Key.D3)]
+    [InlineData(Key.D0)]
+    public void AltGr_types_its_character_instead_of_making_a_heading(Key key) => Ui.Run(ui =>
+    {
+        var box = Open(ui, "# alpha");
+        Caret(box, 0, 2);
+
+        Assert.False(box.HandleKey(key, ModifierKeys.Control | ModifierKeys.Alt, rightAlt: true));
+        Assert.Equal("# alpha", Md(box));
+
+        // The right Alt on its own isn't AltGr.
+        Assert.True(box.HandleKey(Key.D5, ModifierKeys.Alt | ModifierKeys.Shift, rightAlt: true));
+    });
+
     [Fact]
     public void Style_keys_make_headings_lists_and_normal_text() => Ui.Run(ui =>
     {

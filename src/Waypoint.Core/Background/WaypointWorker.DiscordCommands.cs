@@ -31,6 +31,11 @@ public sealed partial class WaypointWorker
     /// <summary>Imports bank exports and says what came of it.</summary>
     public string ImportStatementsReply(IEnumerable<string> statements)
     {
+        if (BankProfiles.Current.Problem is not null)
+        {
+            return $"Nothing was imported. {BankProfiles.Waits}";
+        }
+
         // Each file is its own import, so one that can't be read doesn't hide the ones that were.
         var results = new List<ImportResult>();
         var problems = new List<string>();

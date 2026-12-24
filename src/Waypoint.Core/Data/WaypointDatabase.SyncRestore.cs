@@ -35,9 +35,9 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// Run once the backup is in, in one write. A backup from before sync is turned on first, with new uids. With sync
-    /// off before but on in the backup, the restored copy takes a new device id, as on the phone, so it never reuses
-    /// stamps the backup's device already sent.
+    /// Run on the backup once its tables are up to date, in one write. A backup from before sync is turned on first,
+    /// with new uids. With sync off before but on in the backup, the restored copy takes a new device id, as on the
+    /// phone, so it never reuses stamps the backup's device already sent.
     /// </summary>
     private void RestoreSync(SyncBeforeRestore? before)
     {
@@ -124,5 +124,26 @@ public sealed partial class WaypointDatabase
         }
 
         transaction.Commit();
+    }
+
+    /// <summary>
+    /// For a backup put in place of a database that couldn't be read. Nobody chose to go back in time, and the phone may
+    /// have newer changes, so nothing is stamped again or sent as deleted: only the epoch is new, so both sides read
+    /// each other's feed from the start and the newest of each thing wins.
+    /// </summary>
+    /// <param name="device">This device's id from its identity file, or null when it has none.</param>
+    private void StartFeedOver(string? device)
+    {
+        using var lease = Connect(out var connection);
+        if (!SyncIsOnIn(connection))
+        {
+            return;
+        }
+
+        using var set = connection.CreateCommand();
+        set.CommandText = "UPDATE sync_clock SET device = COALESCE($device, device), applying = 0, epoch = $epoch";
+        set.Parameters.AddWithValue("$device", (object?)device?[..8] ?? DBNull.Value);
+        set.Parameters.AddWithValue("$epoch", NewEpoch());
+        set.ExecuteNonQuery();
     }
 }

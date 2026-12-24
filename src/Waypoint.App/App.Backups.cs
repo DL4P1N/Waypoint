@@ -135,7 +135,7 @@ public partial class App
         try
         {
             _itemsWindow.SaveDrafts();
-            var name = $"Waypoint notes {DateTime.Now:yyyy-MM-dd HHmm}";
+            var name = string.Create(CultureInfo.InvariantCulture, $"Waypoint notes {DateTime.Now:yyyy-MM-dd HHmm}");
             var destination = Path.Combine(dialog.SelectedPath, name);
             var count = _database.ExportNotes(destination);
             ShowToast("Notes exported", $"Saved {count} {(count == 1 ? "note" : "notes")} in {name}");
