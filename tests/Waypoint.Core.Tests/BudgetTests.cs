@@ -737,6 +737,20 @@ public sealed class BudgetTests : IDisposable
     }
 
     [Fact]
+    public void A_charge_or_a_wait_with_an_accented_capital_is_found_by_its_name()
+    {
+        _database.SaveCategory(new BudgetCategory("Buffer", 12500));
+        _database.CompleteCapture(_database.AddCapture("x"), [new SortedItem(ItemKind.Expense, "CAFÉ ROMA #12", Today, 1250)]);
+        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddWait, "ÉTOILE lamp", 8000, null, 48), Today);
+
+        Assert.Equal("Café Roma won't count against your budgets", _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.MarkOneOff, "Café Roma", null, null), Today));
+        Assert.Equal("étoile is off the wait list", _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.ResolveWait, "étoile", null, "skipped"), Today));
+
+        Assert.True(_database.GetSpending(Today, Today).Single().OneOff);
+        Assert.Empty(_database.GetWaitList());
+    }
+
+    [Fact]
     public void Review_is_empty_without_spending()
     {
         Assert.Empty(BudgetCoach.Review(new DateOnly(2026, 11, 2), [new BudgetCategory("Food", 8000)], []).Rows);

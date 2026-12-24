@@ -806,6 +806,36 @@
     "wait_list": [],
     "questions": []
    }
+  },
+  {
+   "name": "card_file_with_accented_capitals",
+   "about": "Merchant rules are kept in lower case, and a file has names in capitals. An accented capital finds its rule like any other letter, and so does a Greek sigma, which only ever has the one lower case here.",
+   "today": "2026-12-08",
+   "files": ["contoso-accents.csv"],
+   "tables": {
+    "budget_categories": [
+     {"name": "Meals out", "monthly_cents": 20000, "period": "Month", "position": 1},
+     {"name": "Fun", "monthly_cents": 5000, "period": "Month", "position": 2}
+    ],
+    "merchant_rules": [
+     {"match": "café roma", "category": "Meals out"},
+     {"match": "οδοσα", "category": "Fun"}
+    ]
+   },
+   "expected": {
+    "reply": "Added 3 purchases to Budget.",
+    "purchases": [
+     ["2026-12-03", "CAFÉ ROMA #14", 1250, "Meals out", "Contoso Card", "Contoso Card|2026-12-03|CAFÉ ROMA #14|1250|1"],
+     ["2026-12-04", "ΟΔΟΣΑ ΓΡΙΛ", 800, "Fun", "Contoso Card", "Contoso Card|2026-12-04|ΟΔΟΣΑ ΓΡΙΛ|800|1"],
+     ["2026-12-05", "JALAPEÑO HOUSE", 925, "Buffer", "Contoso Card", "Contoso Card|2026-12-05|JALAPEÑO HOUSE|925|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
   }
  ]
 }

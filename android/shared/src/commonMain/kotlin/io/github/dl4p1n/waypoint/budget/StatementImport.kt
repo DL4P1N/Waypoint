@@ -372,7 +372,7 @@ class StatementImport(
 
   /** The merchant rule a title holds, the longest first. */
   private fun matchCategory(title: String): String? {
-    val lower = sqlLower(title)
+    val lower = BudgetText.fold(title)
     return rules.filter { lower.contains(it.match) }.maxByOrNull { it.match.length }?.category
   }
 

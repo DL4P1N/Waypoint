@@ -25,7 +25,9 @@ sealed interface BudgetWrite {
   data class SetExpenseCategory(val id: Long, val category: String) : BudgetWrite
 
   /** Every purchase whose title holds [match] (lower case) moves to [category]. */
-  data class CategorizeMatching(val match: String, val category: String) : BudgetWrite
+  data class CategorizeMatching(val match: String, val category: String) : BudgetWrite {
+    fun covers(title: String): Boolean = BudgetText.fold(title).contains(match)
+  }
 
   data class SetOneOff(val id: Long, val oneOff: Boolean) : BudgetWrite
 
@@ -165,10 +167,10 @@ class BudgetOps(
     val title = data.expenses.firstOrNull { it.id == id }?.title ?: return OpResult("Couldn't find that purchase")
     val clean = MerchantName.clean(title)
     val match = if (title.contains(clean, ignoreCase = true)) clean else title
-    val rule = match.trim().lowercase()
+    val rule = BudgetText.fold(match.trim())
     return OpResult(
       OpReply("$clean now counts as ${target.name}"),
-      listOf(BudgetWrite.SaveMerchantRule(match.lowercase(), target.name), BudgetWrite.CategorizeMatching(rule, target.name), BudgetWrite.SetExpenseCategory(id, target.name)),
+      listOf(BudgetWrite.SaveMerchantRule(BudgetText.fold(match), target.name), BudgetWrite.CategorizeMatching(rule, target.name), BudgetWrite.SetExpenseCategory(id, target.name)),
     )
   }
 
@@ -645,7 +647,7 @@ class BudgetOps(
 
   /** The merchant rule a title holds, the longest first, as the PC's MatchCategory. */
   private fun matchCategory(title: String): String? {
-    val lower = title.lowercase()
+    val lower = BudgetText.fold(title)
     return data.merchantRules.filter { lower.contains(it.match) }.maxByOrNull { it.match.length }?.category
   }
 

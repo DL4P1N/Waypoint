@@ -153,6 +153,12 @@ object BudgetText {
 
   // ---- Text ----
 
+  /**
+   * Text in lower case as .NET's ToLowerInvariant has it, for finding a merchant whatever its case: each letter on its
+   * own, so a Greek sigma is the same letter at the end of a word, and a dotted capital I stays as it is.
+   */
+  fun fold(text: String): String = buildString(text.length) { for (char in text) append(if (char == '\u0130') char else char.lowercaseChar()) }
+
   /** TextInfo.ToTitleCase on lower-case text: each word's first letter up, where digits and apostrophes stay inside a word. */
   fun titleCase(lower: String): String {
     val out = StringBuilder()

@@ -1089,15 +1089,31 @@ public sealed partial class WaypointDatabase
 
         using var command = connection.CreateCommand();
         command.CommandText = $"""
-            SELECT i.id FROM items i JOIN captures c ON c.id = i.capture_id
-            WHERE i.kind = 'Expense' AND i.canceled = 0 AND ($all = 1 OR i.one_off = 0) AND instr(lower(i.title), $match) > 0 AND {SpendDay} >= $from
+            SELECT i.id, i.title FROM items i JOIN captures c ON c.id = i.capture_id
+            WHERE i.kind = 'Expense' AND i.canceled = 0 AND ($all = 1 OR i.one_off = 0) AND {SpendDay} >= $from
               AND {CountedSql("i")}
-            ORDER BY {SpendDay} DESC, i.id DESC LIMIT 1
+            ORDER BY {SpendDay} DESC, i.id DESC
             """;
         command.Parameters.AddWithValue("$all", onlyCounted ? 0 : 1);
-        command.Parameters.AddWithValue("$match", merchant.Trim().ToLowerInvariant());
         command.Parameters.AddWithValue("$from", from.ToString("O", CultureInfo.InvariantCulture));
-        return command.ExecuteScalar() is long id ? id : null;
+        return Naming(command, merchant).Select(id => (long?)id).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The ids, from a query for ids and names, of the rows whose name holds a text in any case. SQLite's lower() only
+    /// knows A to Z, so "CAFÉ" would never be found by "café" there. The phone's BudgetText.fold reads letters the same.
+    /// </summary>
+    private static IEnumerable<long> Naming(SqliteCommand command, string text)
+    {
+        var match = text.Trim().ToLowerInvariant();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (reader.GetString(1).ToLowerInvariant().Contains(match, StringComparison.Ordinal))
+            {
+                yield return reader.GetInt64(0);
+            }
+        }
     }
 
     /// <summary>Adds repaid money to one charge, never past what it cost. Returns its title, or null if it isn't a purchase.</summary>
@@ -1295,14 +1311,15 @@ public sealed partial class WaypointDatabase
     private string ResolveWait(string name, string decision)
     {
         using var lease = Connect(out var connection);
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE wait_list SET decision = $decision
-            WHERE id = (SELECT id FROM wait_list WHERE decision IS NULL AND instr(lower(description), $match) > 0 ORDER BY added_at LIMIT 1)
-            """;
-        command.Parameters.AddWithValue("$decision", decision);
-        command.Parameters.AddWithValue("$match", name.Trim().ToLowerInvariant());
-        return command.ExecuteNonQuery() > 0 ? $"{name} is off the wait list" : $"Couldn't find {name} on the wait list";
+        using var find = connection.CreateCommand();
+        find.CommandText = "SELECT id, description FROM wait_list WHERE decision IS NULL ORDER BY added_at";
+        if (Naming(find, name).Select(found => (long?)found).FirstOrDefault() is not { } id)
+        {
+            return $"Couldn't find {name} on the wait list";
+        }
+
+        SettleWait(connection, id, decision);
+        return $"{name} is off the wait list";
     }
 
     private void AddIncome(string source, long cents, DateOnly today)
@@ -1329,12 +1346,20 @@ public sealed partial class WaypointDatabase
     {
         SaveMerchantRule(connection, merchant, category);
 
+        using var find = connection.CreateCommand();
+        find.CommandText = "SELECT id, title FROM items WHERE kind = 'Expense'";
+        var found = Naming(find, merchant).ToList();
         using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE items SET category = $category WHERE kind = 'Expense' AND instr(lower(title), $match) > 0";
+        command.CommandText = "UPDATE items SET category = $category WHERE id = $id";
         command.Parameters.AddWithValue("$category", category);
-        command.Parameters.AddWithValue("$match", merchant.Trim().ToLowerInvariant());
-        var changed = command.ExecuteNonQuery();
-        return $"{merchant} now counts as {category} ({changed} moved)";
+        var id = command.Parameters.Add("$id", SqliteType.Integer);
+        foreach (var itemId in found)
+        {
+            id.Value = itemId;
+            command.ExecuteNonQuery();
+        }
+
+        return $"{merchant} now counts as {category} ({found.Count} moved)";
     }
 
     /// <summary>
@@ -1373,11 +1398,21 @@ public sealed partial class WaypointDatabase
         return names;
     }
 
+    /// <summary>The merchant rule a title holds, the longest first. Rules are kept in .NET's lower case, so the title is read that way too.</summary>
     private static string? MatchCategory(SqliteConnection connection, string title)
     {
+        var lower = title.ToLowerInvariant();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT category FROM merchant_rules WHERE instr(lower($title), match) > 0 ORDER BY length(match) DESC LIMIT 1";
-        command.Parameters.AddWithValue("$title", title);
-        return command.ExecuteScalar() as string;
+        command.CommandText = "SELECT match, category FROM merchant_rules ORDER BY length(match) DESC";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (lower.Contains(reader.GetString(0), StringComparison.Ordinal))
+            {
+                return reader.GetString(1);
+            }
+        }
+
+        return null;
     }
 }

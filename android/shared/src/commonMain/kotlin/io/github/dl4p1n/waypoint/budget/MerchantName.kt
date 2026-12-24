@@ -25,7 +25,7 @@ object MerchantName {
 
     val text = prefix.replace(tail.replace(columnGap.split(raw.trim())[0], ""), "").trim()
     if (text.isEmpty()) return raw.trim()
-    return if (text.any { it.category == CharCategory.LOWERCASE_LETTER }) text else BudgetText.titleCase(text.lowercase())
+    return if (text.any { it.category == CharCategory.LOWERCASE_LETTER }) text else BudgetText.titleCase(BudgetText.fold(text))
   }
 }
 
