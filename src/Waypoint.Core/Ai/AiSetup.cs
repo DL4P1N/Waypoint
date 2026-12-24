@@ -40,6 +40,9 @@ public sealed class AiSetup(
 
     private static readonly string[] CodeWords = ["lantern", "harbor", "meadow", "pebble", "thistle", "compass", "orchard", "ember"];
 
+    /// <summary>Raised after AI is turned on or off, or a provider, key or tick is saved, so what waited on it can go.</summary>
+    public event Action? Changed;
+
     public AiSettings Load() => AiSettingsStore.Load(preferences);
 
     /// <summary>"Use AI": saved as soon as it's clicked. AI stays off until a provider is picked and saved too.</summary>
@@ -47,6 +50,7 @@ public sealed class AiSetup(
     {
         var settings = Load() with { Enabled = on };
         AiSettingsStore.Save(preferences, settings);
+        Changed?.Invoke();
         return !on ? "AI is off. Everything uses what Waypoint does on its own."
             : settings.Provider is null ? "Pick a provider below and press Save. AI stays off until one is saved."
             : $"AI is on, with {AiChoices.ProviderName(settings.Provider.Value)}.";
@@ -66,6 +70,7 @@ public sealed class AiSetup(
         }
 
         AiSettingsStore.Save(preferences, settings with { Features = features });
+        Changed?.Invoke();
     }
 
     public void SetShareBudget(bool on) => AiSettingsStore.Save(preferences, Load() with { ShareBudgetNumbers = on });
@@ -139,6 +144,7 @@ public sealed class AiSetup(
             WritingModel = Clean(form.WritingModel),
         };
         AiSettingsStore.Save(preferences, settings);
+        Changed?.Invoke();
         if (!settings.Enabled)
         {
             notes.Add("Turn on Use AI above to start using it.");

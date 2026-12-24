@@ -29,7 +29,7 @@ public static class AiTrouble
         {
             AiProblem.Offline => AiTroubleKind.Offline,
             AiProblem.RateLimited or AiProblem.Busy or AiProblem.BadKey or AiProblem.NoCredit
-                or AiProblem.ModelNotFound or AiProblem.Redirected => AiTroubleKind.Provider,
+                or AiProblem.ModelNotFound or AiProblem.Redirected or AiProblem.NotSetUp => AiTroubleKind.Provider,
             AiProblem.TooLong or AiProblem.CutOff => AiTroubleKind.TooMuch,
             _ => AiTroubleKind.Request,
         },

@@ -25,6 +25,25 @@ public sealed class AiGate(IPreferences preferences, IAiRunnerFactory runners, F
         return settings.Allows(feature) && runners.Create(settings) is { } runner ? new Counted(runner, preferences, clock) : null;
     }
 
+    /// <summary>The same, or an exception saying why there isn't one: AI is off for it, or on with something still missing.</summary>
+    public IAiRunner Require(AiFeature feature) => For(feature) ?? throw Missing(feature);
+
+    private Exception Missing(AiFeature feature)
+    {
+        var settings = Settings;
+        if (!settings.Allows(feature))
+        {
+            return new AiOffException(feature);
+        }
+
+        return new AiProviderException(AiProblem.NotSetUp, settings.Provider switch
+        {
+            AiProviderKind.OpenAiCompatible when string.IsNullOrWhiteSpace(settings.BaseUrl) => "AI is on but has no address to use. Add one in Settings > AI.",
+            AiProviderKind.OpenAiCompatible when string.IsNullOrWhiteSpace(settings.QuickModel) => "AI is on but no model is picked. Pick one in Settings > AI.",
+            _ => "AI is on but has no key. Add one in Settings > AI.",
+        });
+    }
+
     public bool IsOn(AiFeature feature) => For(feature) is not null;
 
     /// <summary>
@@ -38,8 +57,8 @@ public sealed class AiGate(IPreferences preferences, IAiRunnerFactory runners, F
 
     /// <summary>
     /// A runner to hand to code that takes one up front, such as <see cref="Notes.NoteWriter"/>. Each call asks the
-    /// gate for the request's feature, and throws <see cref="AiOffException"/> when the gate is closed, which that
-    /// code treats as a failure. Code with a fallback asks <see cref="For"/> instead.
+    /// gate for the request's feature, and throws as <see cref="Require"/> does when there's none, which that code
+    /// treats as a failure. Code with a fallback asks <see cref="For"/> instead.
     /// </summary>
     public IAiRunner Runner => new Gated(this);
 
@@ -48,9 +67,7 @@ public sealed class AiGate(IPreferences preferences, IAiRunnerFactory runners, F
         public AiProviderKind Kind => gate.Settings.Provider ?? AiProviderKind.ClaudeCli;
 
         public Task<AiReply> RunAsync(AiRequest request, CancellationToken cancellationToken) =>
-            gate.For(request.Feature) is { } runner
-                ? runner.RunAsync(request, cancellationToken)
-                : throw new AiOffException(request.Feature);
+            gate.Require(request.Feature).RunAsync(request, cancellationToken);
     }
 
     /// <summary>Adds the tokens of each reply, and of each one that couldn't be used, to this month's count.</summary>

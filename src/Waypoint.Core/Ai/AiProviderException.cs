@@ -38,6 +38,9 @@ public enum AiProblem
 
     /// <summary>The request was turned down for another reason.</summary>
     Rejected,
+
+    /// <summary>AI is on, but something it needs isn't there yet: a key, an address, or a model. Nothing was sent.</summary>
+    NotSetUp,
 }
 
 /// <summary>

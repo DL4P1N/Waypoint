@@ -209,6 +209,20 @@ public sealed class AiSetupTests : IDisposable
         Assert.Null(_keys.AnthropicKey());
     }
 
+    [Fact]
+    public void Saving_a_key_says_so_to_whoever_waits_for_ai()
+    {
+        var setup = Setup();
+        var changed = 0;
+        setup.Changed += () => changed++;
+
+        setup.SetEnabled(true);
+        setup.Save(new AiProviderForm(AiProviderKind.Anthropic, null, null, null, null), MadeUpKey);
+        setup.SetFeature(AiFeature.Nudges, true);
+
+        Assert.Equal(3, changed);
+    }
+
     [Theory]
     [InlineData(401, """{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}""", "That key wasn't accepted.")]
     [InlineData(400, """{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}""", "The account has no credit left.")]

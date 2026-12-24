@@ -156,6 +156,35 @@ public sealed class AiFailureTests : IDisposable
         Assert.Equal(new SortedItem(ItemKind.Task, "Buy oat milk", null, null), item);
     }
 
+    // On, with nothing to use
+
+    [Fact]
+    public async Task Ask_says_what_is_missing_when_ai_is_on_with_no_key()
+    {
+        TurnOn(AiProviderKind.Anthropic);
+        var gate = new AiGate(_database, new AiRunners(_folder, new AiKeys(_ => new NoKeys(), _folder), preferences: _database));
+        var service = new CaptureService(_database, new AiSorter(gate), clock: () => Now);
+        service.Capture("dentist tomorrow 3pm");
+
+        await service.ProcessPendingAsync();
+
+        Assert.Single(_database.GetPendingCaptures());
+        Assert.Equal("AI is on but has no key. Add one in Settings > AI.", service.LastError);
+        var notes = await Assert.ThrowsAsync<AiProviderException>(() => gate.Runner.RunAsync(SorterRequest() with { Feature = AiFeature.Notes }, CancellationToken.None));
+        Assert.Equal("AI is on but has no key. Add one in Settings > AI.", notes.Message);
+    }
+
+    [Fact]
+    public async Task Ask_says_when_no_model_is_picked()
+    {
+        AiSettingsStore.Save(_database, new AiSettings { Enabled = true, Provider = AiProviderKind.OpenAiCompatible, BaseUrl = BaseUrl, Features = AiSettings.DefaultFeatures });
+        var gate = new AiGate(_database, new AiRunners(_folder, new AiKeys(_ => new NoKeys(), _folder), preferences: _database));
+
+        var problem = await Assert.ThrowsAsync<AiProviderException>(() => new AiSorter(gate).SortAsync("dentist tomorrow 3pm", Now, new AssistantContext(Now, [], [])));
+
+        Assert.Equal("AI is on but no model is picked. Pick one in Settings > AI.", problem.Message);
+    }
+
     // Long answers
 
     [Fact]

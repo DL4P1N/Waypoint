@@ -308,10 +308,13 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
     public async Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default)
     {
         var feature = FeatureFor(text, context);
-        if (gate.For(feature) is not { } runner)
+        if (!gate.Allows(feature))
         {
             return null;
         }
+
+        // Throws, saying what's missing, when AI is on with no key or model, so Ask can say it.
+        var runner = gate.Require(feature);
 
         // Ask's tick is what lets the whole list go. Without it, only what this tick says goes.
         var itemOnly = feature == AiFeature.Sessions && !gate.Allows(AiFeature.Ask);

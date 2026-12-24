@@ -633,6 +633,10 @@ public partial class App : System.Windows.Application
     private Waypoint.Core.Ai.AiSetup AiSetupFor(string dataDirectory)
     {
         var keys = new Waypoint.Core.Ai.AiKeys(path => new ProtectedTokenStore(path), dataDirectory);
-        return new Waypoint.Core.Ai.AiSetup(_database, keys, new Waypoint.Core.Ai.AiRunners(dataDirectory, keys, preferences: _database));
+        var setup = new Waypoint.Core.Ai.AiSetup(_database, keys, new Waypoint.Core.Ai.AiRunners(dataDirectory, keys, preferences: _database));
+
+        // What waited for a key or a provider is sorted as soon as there's one, not at the next try.
+        setup.Changed += () => _ = _captures.ProcessPendingAsync();
+        return setup;
     }
 }
