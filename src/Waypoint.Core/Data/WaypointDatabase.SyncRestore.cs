@@ -35,11 +35,14 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// Run once the backup is in, in one write. A backup from before sync is turned on first, with new uids. With sync
-    /// off before but on in the backup, the restored copy takes a new device id, as on the phone, so it never reuses
-    /// stamps the backup's device already sent.
+    /// Run on the backup once its tables are up to date, in one write. A backup from before sync is turned on first,
+    /// with new uids. With sync off before but on in the backup, the restored copy takes a new device id, as on the
+    /// phone, so it never reuses stamps the backup's device already sent.
     /// </summary>
-    private void RestoreSync(SyncBeforeRestore? before)
+    /// <param name="ownDevice">
+    /// This device's id when it has sync on but what was there before couldn't be read, so the copy stays this device's.
+    /// </param>
+    private void RestoreSync(SyncBeforeRestore? before, string? ownDevice = null)
     {
         using var lease = Connect(out var connection);
         if (before is null && !SyncIsOnIn(connection))
@@ -49,7 +52,7 @@ public sealed partial class WaypointDatabase
 
         using var transaction = Begin(connection);
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var device = before?.Device ?? NewSyncDevice()[..8];
+        var device = before?.Device ?? (ownDevice ?? NewSyncDevice())[..8];
         if (!SyncIsOnIn(connection))
         {
             TurnSyncOn(connection, device, nowMs);

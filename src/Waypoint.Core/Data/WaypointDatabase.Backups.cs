@@ -120,67 +120,123 @@ public sealed partial class WaypointDatabase
             return new RestoreResult(false, null, problem);
         }
 
-        // A copy that fails partway is undone by SQLite, so up to here nothing has changed.
-        var safetyCopy = SaveCopy(now, BeforeRestoreSuffix);
+        // Everything the backup needs is done on a working copy: brought up to date, and made ready for sync. Only then
+        // does it go in, as one write. So a step that fails, or Waypoint being killed, leaves the current data as it was.
+        var working = DatabasePath + WorkingCopySuffix;
         var repaired = GetPreference(TypedMarksRepairedKey);
         var syncBefore = ReadSyncBeforeRestore();
-        using (var backup = OpenFile(source, SqliteOpenMode.ReadOnly))
-        using (Connect(out var live))
+        string safetyCopy;
+        bool marked;
+        try
         {
-            backup.BackupDatabase(live);
+            try
+            {
+                marked = MakeReady(source, working, syncBefore, repaired);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                return new RestoreResult(false, null, $"That backup couldn't be made ready for this version of Waypoint, so nothing was changed. {PlainProblem.Report(exception)}");
+            }
+
+            safetyCopy = SaveCopy(now, BeforeRestoreSuffix);
+            using var ready = OpenFile(working, SqliteOpenMode.ReadWrite);
+            using (Connect(out var live))
+            {
+                ready.BackupDatabase(live);
+            }
+        }
+        finally
+        {
+            DeleteWorkingCopy(working);
         }
 
         // From here the restored data is in, and a step after that failing doesn't take it back out, so the restore
         // is still told as done, with what didn't finish.
-        static bool Then(Action step)
-        {
-            try
-            {
-                step();
-                return true;
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                PlainProblem.Report(exception);
-                return false;
-            }
-        }
-
-        // An older copy doesn't know its notes' typed marks were already repaired here, and would repair them and say
-        // so again. Whatever came of the repair carries over, and a copy that has its own answer keeps it.
-        Then(() =>
-        {
-            if (repaired is not null && GetPreference(TypedMarksRepairedKey) is null)
-            {
-                SetPreference(TypedMarksRepairedKey, repaired);
-            }
-        });
-
-        // With sync on, the restored data wins on every device, and what the backup doesn't have goes from them too.
-        var synced = Then(() => RestoreSync(syncBefore));
-
-        // The notes folder still holds the notes from before. Its next sync writes the restored ones over it.
         ForgetChangeStamps();
-        var marked = Then(MarkNotesRestored);
 
         // The restored pages went through the log. Folding them into the file and emptying the log leaves nothing
         // from before the restore in it, so the file on its own is the restored copy.
-        var tidied = Then(() => Execute("PRAGMA wal_checkpoint(TRUNCATE)"));
+        var tidied = Tried(() => Execute("PRAGMA wal_checkpoint(TRUNCATE)"));
 
         // Old copies go only once the restore is in, and never the one it came from, even when that's the oldest.
-        tidied &= Then(() => PruneBackups(now, keep: source));
+        tidied &= Tried(() => PruneBackups(now, keep: source));
 
         // Marking the notes matters most, so it's tried once more after the rest.
-        marked = marked || Then(MarkNotesRestored);
+        marked = marked || Tried(MarkNotesRestored);
 
-        return new RestoreResult(true, safetyCopy, Warning: !marked ? NotesNotMarked : !synced ? SyncNotRestored : !tidied ? TidyingNotDone : null);
+        return new RestoreResult(true, safetyCopy, Warning: !marked ? NotesNotMarked : !tidied ? TidyingNotDone : null);
+    }
+
+    /// <summary>The ending of the copy a restore is made ready in, beside the database. Never the only copy of anything.</summary>
+    private const string WorkingCopySuffix = ".restoring";
+
+    /// <summary>
+    /// Copies a backup to <paramref name="working"/> and does there everything it needs before it's used: opening it
+    /// brings an older version's tables up to date and runs the one-time moves, which have to come before sync is
+    /// turned on, and then the restore rule for sync. Throws when any of that fails, so a backup that couldn't be used
+    /// never goes in. Returns whether the notes were marked as restored, which can be tried again later.
+    /// </summary>
+    /// <param name="ownDevice">This device's id, for a database that couldn't be read: see <see cref="RestoreSync"/>.</param>
+    private static bool MakeReady(string source, string working, SyncBeforeRestore? syncBefore, string? repaired, string? ownDevice = null)
+    {
+        DeleteWorkingCopy(working);
+        using (var backup = OpenFile(source, SqliteOpenMode.ReadOnly))
+        using (var copy = OpenFile(working, SqliteOpenMode.ReadWriteCreate))
+        {
+            backup.BackupDatabase(copy);
+        }
+
+        try
+        {
+            var database = new WaypointDatabase(working);
+
+            // An older copy doesn't know its notes' typed marks were already repaired here, and would repair them and
+            // say so again. Whatever came of the repair carries over, and a copy that has its own answer keeps it.
+            Tried(() =>
+            {
+                if (repaired is not null && database.GetPreference(TypedMarksRepairedKey) is null)
+                {
+                    database.SetPreference(TypedMarksRepairedKey, repaired);
+                }
+            });
+
+            // With sync on, the restored data wins on every device, and what the backup doesn't have goes from them too.
+            database.RestoreSync(syncBefore, ownDevice);
+
+            // The notes folder still holds the notes from before. Its next sync writes the restored ones over it.
+            return Tried(database.MarkNotesRestored);
+        }
+        finally
+        {
+            // Lets go of the file, which also folds its log in.
+            LetGo(working);
+        }
+    }
+
+    private static bool Tried(Action step)
+    {
+        try
+        {
+            step();
+            return true;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            PlainProblem.Report(exception);
+            return false;
+        }
+    }
+
+    private static void DeleteWorkingCopy(string working)
+    {
+        foreach (var ending in new[] { "", "-wal", "-shm", "-journal" })
+        {
+            Platform.PartFiles.TryDelete(working + ending);
+        }
     }
 
     private const string NotesNotMarked =
         "Waypoint couldn't mark the notes as restored, so the notes folder may still hold the notes from before. Check it before editing notes there.";
-
-    private const string SyncNotRestored =
-        "Waypoint couldn't get sync ready for the restored data, so your phone may not take it until you pair it again.";
 
     private const string TidyingNotDone = "Waypoint couldn't tidy up after it, which doesn't change what was restored.";
 
@@ -338,6 +394,8 @@ public sealed partial class WaypointDatabase
 
         // A copy cut off by a crash before, at any time, is never finished, so it goes with its journal rather than fill the disk.
         Platform.PartFiles.SweepStale(BackupFolder, name => name.EndsWith(".partial", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".partial-journal", StringComparison.OrdinalIgnoreCase), Platform.PartFiles.StaleAfter);
+        // So is a restore's working copy left by a crash. The backup it came from is still there.
+        Platform.PartFiles.SweepStale(Path.GetDirectoryName(DatabasePath)!, name => name.Contains($".db{WorkingCopySuffix}", StringComparison.OrdinalIgnoreCase), Platform.PartFiles.StaleAfter);
         var partial = $"{path}.partial";
         File.Delete(partial);
         try
