@@ -79,7 +79,7 @@ class BudgetVectorsTest {
   /** One change made from the Budget page before it's read, as the PC test's Do makes it. */
   private fun run(ops: BudgetOps, step: JsonObject, today: LocalDate): OpResult = when (val kind = step.string("do")) {
     "balance" -> ops.setBalance(step.string("account")!!, step.long("cents")!!)
-    "limit" -> ops.setCardLimit(step.string("card"), step.long("cents"))
+    "limit" -> ops.setCardLimit(step.string("card"), step.long("cents"), step.string("close"), step.string("autopay"))
     "bill" -> ops.setBill(step.string("name"), step.long("cents"), null, listOf(step.string("day")!!), null, step.string("account"))
     "afford" -> OpResult(ops.checkAffordable(step.long("cents"), step.string("card")))
     "categorize" -> ops.categorizePurchase(step.long("id")!!, step.string("category")!!)

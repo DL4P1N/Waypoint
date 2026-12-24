@@ -173,6 +173,68 @@ public sealed class BillTests : IDisposable
     }
 
     [Fact]
+    public void A_bill_on_a_card_with_no_autopay_day_counts_against_checking_on_its_due_date()
+    {
+        // Nothing says when this card is paid, so its bill can't wait for an autopay that never comes.
+        var card = Contoso() with { CloseDay = null, AutopayDay = null };
+        ScheduledItem[] bills = [new("Streamco", -1500, [8], Account: "Contoso Card")];
+
+        var flow = Assert.Single(BudgetMath.Flows(Today, BudgetMath.ForecastDays, bills, [card]));
+        Assert.Equal((new DateOnly(2026, 11, 8), "Streamco", -1500L, false), (flow.Date, flow.Label, flow.Cents, flow.IsCard));
+        Assert.Equal((48500L, new DateOnly(2026, 11, 8)), BudgetMath.LowestAhead(50000, Today, BudgetMath.ForecastDays, bills, [card])!.Value);
+    }
+
+    [Fact]
+    public void A_cards_closing_and_autopay_days_are_set_with_its_limit_and_its_bills_then_leave_with_the_autopay()
+    {
+        SeedChecking();
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 30000, Today));
+        Say("Streamco", 1500, ["8"], account: "Contoso Card");
+        Assert.Contains("won't touch checking until you pay it", _database.CheckAffordable(20000, "Contoso Card", Today).Text);
+
+        var reply = _database.SetCardLimit("Contoso Card", 250000, Today, "10", "20th");
+
+        Assert.Equal(new OpReply("Contoso Card limit is now $2,500.00. It closes on the 10th. Autopay is on the 20th"), reply);
+        var card = _database.GetBudgetAccounts().Single(account => account.Kind == AccountKind.Card);
+        Assert.Equal((250000L, 10, 20), (card.LimitCents!.Value, card.CloseDay!.Value, card.AutopayDay!.Value));
+        // The card's balance and the bill charged by the close now leave checking on the 20th.
+        var autopay = Assert.Single(BudgetMath.Flows(Today, BudgetMath.ForecastDays, _database.GetBills(), [card]));
+        Assert.Equal((new DateOnly(2026, 11, 20), -31500L, true), (autopay.Date, autopay.Cents, autopay.IsCard));
+        Assert.Contains("comes out with the Nov 20 autopay", _database.CheckAffordable(20000, "Contoso Card", Today).Text);
+    }
+
+    [Fact]
+    public void A_cards_days_can_be_set_without_its_limit_and_cleared_again()
+    {
+        // An empty field keeps what's there, and 0 or none clears a day.
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 30000, Today, 250000));
+
+        Assert.Equal(new OpReply("Contoso Card autopay is on the 3rd"), _database.SetCardLimit("Contoso Card", null, Today, "", "3"));
+        Assert.Equal(new OpReply("Contoso Card closes on the 22nd"), _database.SetCardLimit("Contoso Card", null, Today, "22", null));
+        var card = _database.GetBudgetAccounts().Single();
+        Assert.Equal((250000L, 22, 3), (card.LimitCents!.Value, card.CloseDay!.Value, card.AutopayDay!.Value));
+
+        Assert.Equal(new OpReply("Contoso Card has no closing day now. Autopay is off"), _database.SetCardLimit("Contoso Card", null, Today, "0", "None"));
+        card = _database.GetBudgetAccounts().Single();
+        Assert.Equal((250000L, (int?)null, (int?)null), (card.LimitCents!.Value, card.CloseDay, card.AutopayDay));
+    }
+
+    [Theory]
+    [InlineData("32", "", "What day of the month does it close, such as 21?")]
+    [InlineData("soon", "", "What day of the month does it close, such as 21?")]
+    [InlineData("", "40", "What day of the month is autopay, such as 15?")]
+    [InlineData("10", "the end", "What day of the month is autopay, such as 15?")]
+    [InlineData("", "", "What's the card's limit?")]
+    public void A_cards_day_that_isnt_a_day_of_the_month_is_asked_about_and_nothing_changes(string close, string autopay, string asked)
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 30000, Today, 250000, 9, 3));
+
+        Assert.Equal(new OpReply(asked, true), _database.SetCardLimit("Contoso Card", null, Today, close, autopay));
+        var card = _database.GetBudgetAccounts().Single();
+        Assert.Equal((250000L, 9, 3), (card.LimitCents!.Value, card.CloseDay!.Value, card.AutopayDay!.Value));
+    }
+
+    [Fact]
     public void A_bill_on_a_card_thats_gone_counts_against_checking()
     {
         ScheduledItem[] bills = [new("Gym", -3000, [15], Account: "Old card")];

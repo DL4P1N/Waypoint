@@ -324,6 +324,37 @@ class PaymentAppMoneyTest {
     assertEquals(OpResult("Couldn't update Other card"), ops(data).setCardLimit("Other card", 200000))
   }
 
+  @Test
+  fun a_cards_closing_and_autopay_days_are_set_with_or_without_its_limit_and_cleared_with_0() {
+    val card = AccountRow("Made-up Card", "Card", 23540, today.toString(), limitCents = 250000, position = 1)
+    val data = BudgetData(accounts = listOf(card))
+
+    val all = ops(data).setCardLimit("Made-up Card", 300000, "10", "20th")
+    assertEquals("Made-up Card limit is now \$3,000.00. It closes on the 10th. Autopay is on the 20th", all.reply.text)
+    assertEquals(listOf(BudgetWrite.SaveAccount(card.copy(limitCents = 300000, closeDay = 10, autopayDay = 20))), all.writes)
+
+    // An empty field keeps what's there.
+    val autopay = ops(data).setCardLimit("Made-up Card", null, "", "3")
+    assertEquals("Made-up Card autopay is on the 3rd", autopay.reply.text)
+    assertEquals(listOf(BudgetWrite.SaveAccount(card.copy(autopayDay = 3))), autopay.writes)
+    assertEquals("Made-up Card closes on the 22nd", ops(data).setCardLimit("Made-up Card", null, "22", null).reply.text)
+
+    val set = BudgetData(accounts = listOf(card.copy(closeDay = 22, autopayDay = 3)))
+    val cleared = ops(set).setCardLimit("Made-up Card", null, "0", "None")
+    assertEquals("Made-up Card has no closing day now. Autopay is off", cleared.reply.text)
+    assertEquals(listOf(BudgetWrite.SaveAccount(card)), cleared.writes)
+  }
+
+  @Test
+  fun a_cards_day_that_isnt_a_day_of_the_month_is_asked_about_and_nothing_changes() {
+    val data = BudgetData(accounts = listOf(AccountRow("Made-up Card", "Card", 23540, today.toString(), limitCents = 250000, closeDay = 9, autopayDay = 3, position = 1)))
+    assertEquals(OpResult("What day of the month does it close, such as 21?", true), ops(data).setCardLimit("Made-up Card", null, "32", ""))
+    assertEquals(OpResult("What day of the month does it close, such as 21?", true), ops(data).setCardLimit("Made-up Card", 300000, "soon", ""))
+    assertEquals(OpResult("What day of the month is autopay, such as 15?", true), ops(data).setCardLimit("Made-up Card", null, "", "40"))
+    assertEquals(OpResult("What day of the month is autopay, such as 15?", true), ops(data).setCardLimit("Made-up Card", null, "10", "the end"))
+    assertEquals(OpResult("What's the card's limit?", true), ops(data).setCardLimit("Made-up Card", null, "", ""))
+  }
+
   // ---- Bank profiles ----
 
   @Test

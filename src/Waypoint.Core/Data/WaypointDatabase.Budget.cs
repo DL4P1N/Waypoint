@@ -962,17 +962,52 @@ public sealed partial class WaypointDatabase
         return (long)insert.ExecuteScalar()!;
     }
 
-    /// <summary>The Budget page's Set a card limit, for one card. The reply is the same as setting it in Ask.</summary>
-    public OpReply SetCardLimit(string? card, long? cents, DateOnly today)
+    /// <summary>
+    /// The Budget page's Set a card limit, for one card: its limit, and the days of the month its statement closes
+    /// and its autopay comes out of checking. A field left empty keeps what the card has, and 0 or "none" clears a
+    /// day. With only a limit, the reply is the same as setting it in Ask.
+    /// </summary>
+    public OpReply SetCardLimit(string? card, long? cents, DateOnly today, string? closeDay = null, string? autopayDay = null)
     {
         if (string.IsNullOrWhiteSpace(card))
         {
             return new OpReply("Which card?", true);
         }
 
-        return cents is > 0
-            ? new OpReply(ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetLimit, card, cents, null), today))
-            : new OpReply("What's the card's limit?", true);
+        if (!CardDay.TryRead(closeDay, out var close))
+        {
+            return new OpReply("What day of the month does it close, such as 21?", true);
+        }
+
+        if (!CardDay.TryRead(autopayDay, out var autopay))
+        {
+            return new OpReply("What day of the month is autopay, such as 15?", true);
+        }
+
+        if (cents is <= 0 || (cents is null && close is null && autopay is null))
+        {
+            return new OpReply("What's the card's limit?", true);
+        }
+
+        if (close is null && autopay is null)
+        {
+            return new OpReply(ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetLimit, card, cents, null), today));
+        }
+
+        if (FindAccount(card) is not { } found)
+        {
+            return new OpReply(BudgetAccount.Named(GetBudgetAccounts(), card) is { Count: > 1 } several
+                ? $"Which account: {string.Join(", ", several.Select(account => account.Name))}?"
+                : $"Couldn't update {card}");
+        }
+
+        SaveBudgetAccount(found with
+        {
+            LimitCents = cents ?? found.LimitCents,
+            CloseDay = close is { } closes ? closes.Day : found.CloseDay,
+            AutopayDay = autopay is { } pays ? pays.Day : found.AutopayDay,
+        });
+        return new OpReply(CardDay.Describe(found.Name, cents, close, autopay));
     }
 
     /// <summary>Applies a typed budget update and returns what to tell the user.</summary>

@@ -75,7 +75,8 @@ object BudgetMath {
   /**
    * What's expected after today, in date order. Anything already received is left out. A bill charged to a card
    * doesn't touch checking itself: it's added to that card's next autopay when it lands on the statement the
-   * autopay pays, and later ones wait for a statement that hasn't happened yet.
+   * autopay pays, and later ones wait for a statement that hasn't happened yet. A card with no autopay day has no
+   * day its bills reach checking, so each counts against checking the day it's due.
    */
   fun flows(today: LocalDate, days: Int, items: List<ScheduledItem>, cards: List<BudgetAccount>, received: List<PayDeposit>? = null): List<CashFlow> {
     val flows = mutableListOf<CashFlow>()
@@ -91,7 +92,7 @@ object BudgetMath {
       val day = today.plusDays(offset.toLong())
       for (item in items.filter { falls(it, day) && !arrived(it, day, received) }) {
         val card = chargedTo(item, cards)
-        if (card == null) {
+        if (card == null || card.autopayDay == null) {
           flows += CashFlow(day, item.label, item.amountOn(day))
         } else if (card in unpaid && day <= statementCutoff(card, today)) {
           setCharged(card.name, chargedOn(card.name) - item.amountOn(day))

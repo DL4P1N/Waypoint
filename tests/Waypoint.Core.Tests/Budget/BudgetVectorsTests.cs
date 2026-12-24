@@ -110,10 +110,11 @@ public sealed class BudgetVectorsTests
     {
         string? Text(string key) => step[key]?.GetValue<string>();
         long Cents() => step["cents"]!.GetValue<long>();
+        long? MaybeCents() => step["cents"]?.GetValue<long>();
         return Text("do") switch
         {
             "balance" => database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetBalance, Text("account")!, Cents(), null), today),
-            "limit" => database.SetCardLimit(Text("card"), Cents(), today).Text,
+            "limit" => database.SetCardLimit(Text("card"), MaybeCents(), today, Text("close"), Text("autopay")).Text,
             "bill" => database.SetBill(Text("name"), Cents(), null, [Text("day")!], null, Text("account"), today).Text,
             "afford" => database.CheckAffordable(Cents(), Text("card"), today).Text,
             "categorize" => database.CategorizePurchase(step["id"]!.GetValue<long>(), Text("category")!).Text,

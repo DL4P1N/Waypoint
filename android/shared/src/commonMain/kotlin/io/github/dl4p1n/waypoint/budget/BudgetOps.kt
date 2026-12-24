@@ -392,12 +392,23 @@ class BudgetOps(
     else -> addAccount(name, kind ?: AccountKind.Checking, cents)
   }
 
-  /** The Budget page's Set a card limit, for one card (SetCardLimit with ApplyBudgetOp's SetLimit). */
-  fun setCardLimit(card: String?, cents: Long?): OpResult {
+  /**
+   * The Budget page's Set a card limit, for one card (SetCardLimit): its limit, and the days of the month its
+   * statement closes and its autopay comes out of checking. A field left empty keeps what the card has, and 0 or
+   * "none" clears a day.
+   */
+  fun setCardLimit(card: String?, cents: Long?, closeDay: String? = null, autopayDay: String? = null): OpResult {
     if (card.isNullOrBlank()) return OpResult("Which card?", true)
-    if (cents == null || cents <= 0) return OpResult("What's the card's limit?", true)
+    val close = CardDay.read(closeDay) ?: return OpResult("What day of the month does it close, such as 21?", true)
+    val autopay = CardDay.read(autopayDay) ?: return OpResult("What day of the month is autopay, such as 15?", true)
+    if ((cents != null && cents <= 0) || (cents == null && close == CardDay.KEEP && autopay == CardDay.KEEP)) return OpResult("What's the card's limit?", true)
     val account = findAccount(card) ?: return noAccount(card)
-    return OpResult(OpReply("${account.name} limit is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(account.copy(limitCents = cents))))
+    val changed = account.copy(
+      limitCents = cents ?: account.limitCents,
+      closeDay = if (close == CardDay.KEEP) account.closeDay else close.day,
+      autopayDay = if (autopay == CardDay.KEEP) account.autopayDay else autopay.day,
+    )
+    return OpResult(OpReply(CardDay.describe(account.name, cents, close, autopay)), listOf(BudgetWrite.SaveAccount(changed)))
   }
 
   // ---- Income and the wait list ----

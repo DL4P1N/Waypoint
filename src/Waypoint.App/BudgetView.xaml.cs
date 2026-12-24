@@ -605,7 +605,11 @@ public partial class BudgetView : UserControl
         }
     }
 
-    /// <summary>A card's credit limit, which the card's share of it is worked out from. The phone's Set a card limit is the same.</summary>
+    /// <summary>
+    /// A card's credit limit, which the card's share of it is worked out from, and the days its statement closes and
+    /// its autopay comes out of checking, which the forecast and "Can I afford this?" go by. The phone's Set a card
+    /// limit is the same.
+    /// </summary>
     private void SetLimit()
     {
         var cards = _shown.CurrentAccounts.Where(account => account.Kind == AccountKind.Card).ToList();
@@ -618,12 +622,21 @@ public partial class BudgetView : UserControl
         var form = Form("Set a card limit", "Save");
         form.AddChoice("card", "Card", cards.Select(card => new FormChoice(LimitLabel(card), card.Name)).ToList(), cards[0].Name);
         form.AddMoney("amount", "Limit, such as 2000");
-        form.Submit = values => _database.SetCardLimit(values.Choice("card") as string, values.Cents("amount"), Today);
+        form.AddText("close", "Closing day of the month, such as 21, optional");
+        form.AddText("autopay", "Autopay day of the month, such as 15, optional");
+        form.AddNote(CardDay.FormNote);
+        form.Submit = values => _database.SetCardLimit(values.Choice("card") as string, values.Cents("amount"), Today, values.Text("close"), values.Text("autopay"));
         Open(form);
     }
 
-    private static string LimitLabel(BudgetAccount card) =>
-        card.LimitCents is { } cents ? $"{card.Name}  ·  {Briefing.Money(cents)} limit" : card.Name;
+    /// <summary>A card as Set a card limit lists it, with its limit and days when it has them.</summary>
+    internal static string LimitLabel(BudgetAccount card) => string.Join("  ·  ", new[]
+    {
+        card.Name,
+        card.LimitCents is { } cents ? $"{Briefing.Money(cents)} limit" : null,
+        card.CloseDay is { } close ? $"closes on the {CardDay.Ordinal(close)}" : null,
+        card.AutopayDay is { } autopay ? $"autopay on the {CardDay.Ordinal(autopay)}" : null,
+    }.Where(part => part is not null));
 
     private void AddExpense(string title = "", long? cents = null)
     {

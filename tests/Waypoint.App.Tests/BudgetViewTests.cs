@@ -168,6 +168,38 @@ public sealed class BudgetViewTests
     });
 
     [Fact]
+    public void Set_a_card_limit_also_takes_the_cards_closing_and_autopay_days() => Ui.Run(ui =>
+    {
+        _ = FormsWatched.Value;
+        ui.Database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 30000, Today, 250000, 9));
+        string? listed = null;
+        _formShown = form =>
+        {
+            listed = (UiTest.Descendants<ListBox>(form).Single().SelectedItem as FormChoice)?.Label;
+            // The limit is left empty, so it stays as it is.
+            var boxes = UiTest.Descendants<TextBox>(form).ToList();
+            boxes[1].Text = "10";
+            boxes[2].Text = "20";
+            UiTest.Call(form, "OnDoneClicked", form, new RoutedEventArgs());
+        };
+
+        try
+        {
+            var (view, _, _, _) = Make(ui);
+            UiTest.Call(view, "OnAddChosen", "limit");
+        }
+        finally
+        {
+            _formShown = null;
+        }
+
+        Assert.Equal("Contoso Card  ·  $2,500.00 limit  ·  closes on the 9th", listed);
+        var card = ui.Database.GetBudgetAccounts().Single();
+        Assert.Equal((250000L, 10, 20), (card.LimitCents!.Value, card.CloseDay!.Value, card.AutopayDay!.Value));
+        Assert.Equal("Contoso Card  ·  $2,500.00 limit  ·  closes on the 10th  ·  autopay on the 20th", BudgetView.LimitLabel(card));
+    });
+
+    [Fact]
     public void The_toolbar_keeps_two_buttons_and_the_rest_are_under_plus() => Ui.Run(ui =>
     {
         var (view, column, _, _) = Make(ui);

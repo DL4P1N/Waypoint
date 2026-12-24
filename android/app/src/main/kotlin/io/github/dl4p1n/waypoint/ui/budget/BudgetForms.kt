@@ -15,6 +15,7 @@ import io.github.dl4p1n.waypoint.budget.OpReply
 import io.github.dl4p1n.waypoint.budget.SpendingRow
 import io.github.dl4p1n.waypoint.budget.BudgetState
 import io.github.dl4p1n.waypoint.budget.BudgetText
+import io.github.dl4p1n.waypoint.budget.CardDay
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.plus
@@ -291,8 +292,11 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetViewMode
       listOf(
         ChoiceBox("card", "Card", cards.map { FormChoice(limitLabel(it), it.name) }, cards[0].name),
         TextBox("amount", "Limit, such as 2000", money = true),
+        TextBox("close", "Closing day of the month, such as 21, optional", number = true),
+        TextBox("autopay", "Autopay day of the month, such as 15, optional", number = true),
+        NoteLine(CardDay.FORM_NOTE),
       ),
-    ) { values -> vm.submit { setCardLimit(values.choice("card") as? String, values.cents("amount")) } }
+    ) { values -> vm.submit { setCardLimit(values.choice("card") as? String, values.cents("amount"), values.text("close"), values.text("autopay")) } }
   }
 
   /**
@@ -366,8 +370,13 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetViewMode
     /** A money box's starting text: "12.50", or nothing. */
     fun money(cents: Long?): String = cents?.let { Decimal.of(it).movePointLeft(2).setScale(2).toPlainString() } ?: ""
 
-    /** A card as Set a card limit lists it, with its limit when it has one. */
-    fun limitLabel(card: BudgetAccount): String = card.limitCents?.let { "${card.name}  ·  ${Briefing.money(it)} limit" } ?: card.name
+    /** A card as Set a card limit lists it, with its limit and days when it has them. */
+    fun limitLabel(card: BudgetAccount): String = listOfNotNull(
+      card.name,
+      card.limitCents?.let { "${Briefing.money(it)} limit" },
+      card.closeDay?.let { "closes on the ${BudgetText.ordinal(it)}" },
+      card.autopayDay?.let { "autopay on the ${BudgetText.ordinal(it)}" },
+    ).joinToString("  ·  ")
 
     fun capLabel(category: BudgetCategory): String = category.monthlyCents?.let { "${category.name}  ·  ${Briefing.money(it)}" } ?: category.name
 

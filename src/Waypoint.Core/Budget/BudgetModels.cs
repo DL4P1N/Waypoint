@@ -255,7 +255,9 @@ public static class BudgetMath
     /// <summary>
     /// What's expected after today, in date order. Anything already received is left out, so it can't count twice.
     /// A bill charged to a card doesn't touch checking itself. It's added to that card's next autopay when it lands
-    /// on the statement the autopay pays, and later ones wait for a statement that hasn't happened yet.
+    /// on the statement the autopay pays, and later ones wait for a statement that hasn't happened yet. A card with
+    /// no autopay day has no day its bills reach checking, so each counts against checking the day it's due, rather
+    /// than being left out of every forecast.
     /// </summary>
     public static IReadOnlyList<CashFlow> Flows(DateOnly today, int days, IReadOnlyList<ScheduledItem> items, IReadOnlyList<BudgetAccount> cards, IReadOnlyList<PayDeposit>? received = null)
     {
@@ -268,7 +270,7 @@ public static class BudgetMath
             var day = today.AddDays(offset);
             foreach (var item in items.Where(item => Falls(item, day) && !Arrived(item, day, received)))
             {
-                if (ChargedTo(item, cards) is not { } card)
+                if (ChargedTo(item, cards) is not { AutopayDay: not null } card)
                 {
                     flows.Add(new CashFlow(day, item.Label, item.AmountOn(day)));
                 }

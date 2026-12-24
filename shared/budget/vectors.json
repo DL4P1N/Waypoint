@@ -10123,14 +10123,14 @@
         "Northwind Bank checking is at $900.00, under your $150.00 checking minimum."
        ],
        [
-        "Lowest ahead",
-        "Nothing scheduled",
+        "Lowest ahead, Jan 12",
+        "$810.00",
         false,
-        null
+        "Checking dips to $810.00 on Jan 12, under your $150.00 checking minimum."
        ],
        [
         "Projected Jan 12",
-        "$900.00",
+        "$810.00",
         false,
         null
        ]
@@ -10307,7 +10307,7 @@
      "Savings is now $350.00",
      "Contoso Card limit is now $600.00",
      "Phone plan is $45.00 on the 12th of each month on Contoso Card, next due Dec 12",
-     "Yes, but it's tight. It's more than today's $41.66 safe to spend.\n• On Contoso Card it won't touch checking until you pay it. Checking stays at about $900.00 at its lowest.\n• On Contoso Card that's 28% of its limit, up from 17%.\n\nNothing else is scheduled before then. Checking was last confirmed Dec 1, and I only know the bills and purchases that reached me, so treat this as rough.",
+     "Yes, but it's tight. It's more than today's $41.66 safe to spend.\n• On Contoso Card it won't touch checking until you pay it. Checking stays at about $810.00 at its lowest. Set the card's autopay day under Set a card limit to count it.\n• On Contoso Card that's 28% of its limit, up from 17%.\n\nThat assumes these happen: Phone plan $45.00 on Dec 12, Phone plan $45.00 on Jan 12. Checking was last confirmed Dec 1, and I only know the bills and purchases that reached me, so treat this as rough.",
      "Vacation Savings is now $1,250.00",
      "Which account: Contoso Card Plus, Contoso Card?"
     ]
@@ -11252,6 +11252,445 @@
      "Added $4.50 for CAFÉ ROMA",
      "Οδοσ now counts as Fun",
      "İzmİr Kebap now counts as Meals out"
+    ]
+   }
+  },
+  {
+   "name": "a_card_gets_its_closing_and_autopay_days",
+   "about": "Neither card has an autopay day at first. A bill charged to one counts against checking on the day it's due, and Can I afford this? on that card says it can't count the purchase. Set a card limit then gives Contoso Card its closing and autopay days with no limit typed: its balance leaves checking with the Dec 18 autopay, the purchase asked about comes out with it, and its Phone plan, due after the close, waits for the next statement. Setting only the limit afterwards keeps the days. Fabrikam Card never gets a day, so its Streaming bill still counts against checking on the 10th.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 90000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-12-07",
+      "limit_cents": 100000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Fabrikam Card",
+      "kind": "Card",
+      "balance_cents": 12000,
+      "updated_on": "2026-12-07",
+      "limit_cents": 60000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "22",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-01"
+     }
+    ],
+    "items": [],
+    "preferences": {
+     "monthly_budget_cents": "100000"
+    }
+   },
+   "steps": [
+    {
+     "do": "bill",
+     "name": "Phone plan",
+     "cents": 4500,
+     "day": "12",
+     "account": "Contoso Card"
+    },
+    {
+     "do": "bill",
+     "name": "Streaming",
+     "cents": 1500,
+     "day": "10",
+     "account": "Fabrikam Card"
+    },
+    {
+     "do": "afford",
+     "cents": 20000,
+     "card": "Contoso Card"
+    },
+    {
+     "do": "limit",
+     "card": "Contoso Card",
+     "close": "10",
+     "autopay": "18th"
+    },
+    {
+     "do": "afford",
+     "cents": 20000,
+     "card": "Contoso Card"
+    },
+    {
+     "do": "limit",
+     "card": "Contoso Card",
+     "cents": 120000
+    },
+    {
+     "do": "limit",
+     "card": "Fabrikam Card",
+     "close": "45"
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 4166,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Dec 7)",
+        "$300.00 of $1,200.00, 25%",
+        false,
+        "Contoso Card is at 25%."
+       ],
+       [
+        "  Closes Dec 10, in 2 days",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $180.00 to get down to 10%",
+        "",
+        false,
+        null
+       ],
+       [
+        "Fabrikam Card (confirmed Dec 7)",
+        "$120.00 of $600.00, 20%",
+        false,
+        "Fabrikam Card is at 20%."
+       ],
+       [
+        "All cards",
+        "$420.00 of $1,800.00, 23%",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 7)",
+        "$900.00",
+        false,
+        "Northwind Bank checking is at $900.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Dec 18",
+        "$585.00",
+        false,
+        "Checking dips to $585.00 on Dec 18, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$1,420.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Dec 22",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Dec 18",
+        "$585.00",
+        false,
+        null
+       ],
+       [
+        "Streaming, Dec 10",
+        "-$15.00",
+        false,
+        null
+       ],
+       [
+        "Contoso Card autopay, Dec 18",
+        "-$300.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$900.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$420.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$480.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Streaming on Fabrikam Card, Dec 10",
+        "-$15.00",
+        false,
+        null
+       ],
+       [
+        "Phone plan on Contoso Card, Dec 12",
+        "-$45.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Dec 22",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Tue, Dec 22.\n\nPaid on the 22nd of each month.",
+    "pay_form": {
+     "pattern": "monthly",
+     "days": [
+      22
+     ],
+     "next": "2026-12-22",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      90000
+     ],
+     [
+      "Contoso Card",
+      "Card",
+      30000
+     ],
+     [
+      "Fabrikam Card",
+      "Card",
+      12000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$300.00"
+     ],
+     [
+      "Fabrikam Card",
+      "$120.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Phone plan",
+     "Streaming"
+    ],
+    "bills_line": "Phone plan: $45.00 on the 12th of each month on Contoso Card, next Dec 12\nStreaming: $15.00 on the 10th of each month on Fabrikam Card, next Dec 10",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Phone plan is $45.00 on the 12th of each month on Contoso Card, next due Dec 12",
+     "Streaming is $15.00 on the 10th of each month on Fabrikam Card, next due Dec 10",
+     "Yes, but it's tight. It's more than today's $41.66 safe to spend.\n• On Contoso Card it won't touch checking until you pay it. Checking stays at about $840.00 at its lowest. Set the card's autopay day under Set a card limit to count it.\n• On Contoso Card that's 50% of its limit, up from 30%. Paying $200.00 first keeps it at 30%.\n\nThat assumes these happen: Streaming $15.00 on Dec 10, Phone plan $45.00 on Dec 12, Paycheck $850.00 expected Dec 22. I only know the bills and purchases that reached me.",
+     "Contoso Card closes on the 10th. Autopay is on the 18th",
+     "Yes, but it's tight. It's more than today's $41.66 safe to spend.\n• On Contoso Card it comes out with the Dec 18 autopay, and checking would get as low as about $385.00 on Dec 18.\n• On Contoso Card that's 50% of its limit when it closes Dec 10, up from 30%. Paying $200.00 before then keeps it at 30%.\n\nThat assumes these happen: Streaming $15.00 on Dec 10, Contoso Card autopay $300.00 on Dec 18, Paycheck $850.00 expected Dec 22. I only know the bills and purchases that reached me.",
+     "Contoso Card limit is now $1,200.00",
+     "What day of the month does it close, such as 21?"
     ]
    }
   }

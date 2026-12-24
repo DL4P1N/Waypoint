@@ -255,6 +255,17 @@ class BudgetMathTest {
   }
 
   @Test
+  fun a_bill_on_a_card_with_no_autopay_day_counts_against_checking_on_its_due_date() {
+    // Nothing says when this card is paid, so its bill can't wait for an autopay that never comes.
+    val card = contoso(closeDay = null).copy(autopayDay = null)
+    val bills = listOf(ScheduledItem("Streamco", -1500, listOf(8), account = "Contoso Card"))
+
+    val flow = BudgetMath.flows(today, BudgetMath.FORECAST_DAYS, bills, listOf(card)).single()
+    assertEquals(CashFlow(LocalDate(2026, 11, 8), "Streamco", -1500L), flow)
+    assertEquals(48500L to LocalDate(2026, 11, 8), BudgetMath.lowestAhead(50000, today, BudgetMath.FORECAST_DAYS, bills, listOf(card)))
+  }
+
+  @Test
   fun a_bill_on_a_card_thats_gone_counts_against_checking() {
     val bills = listOf(ScheduledItem("Gym", -3000, listOf(15), account = "Old card"))
 

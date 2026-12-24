@@ -50,7 +50,7 @@ public interface IBudgetData : IPreferences
     OpReply ReopenRepayment(string messageId);
 
     /// <summary>A card's credit limit, as Set limit on the Budget page or in Ask sets it.</summary>
-    OpReply SetCardLimit(string? card, long? cents, DateOnly today);
+    OpReply SetCardLimit(string? card, long? cents, DateOnly today, string? closeDay = null, string? autopayDay = null);
 
     OpReply CategorizePurchase(long itemId, string category);
 
@@ -126,7 +126,7 @@ public sealed class LocalBudgetData(WaypointDatabase database) : IBudgetData
 
     public OpReply ReopenRepayment(string messageId) => database.ReopenRepayment(messageId);
 
-    public OpReply SetCardLimit(string? card, long? cents, DateOnly today) => database.SetCardLimit(card, cents, today);
+    public OpReply SetCardLimit(string? card, long? cents, DateOnly today, string? closeDay = null, string? autopayDay = null) => database.SetCardLimit(card, cents, today, closeDay, autopayDay);
 
     public OpReply CategorizePurchase(long itemId, string category) => database.CategorizePurchase(itemId, category);
 

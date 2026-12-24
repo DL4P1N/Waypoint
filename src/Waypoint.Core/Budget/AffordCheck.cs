@@ -135,7 +135,7 @@ public static class AffordCheck
         var before = BudgetMath.Forecast(checking.BalanceCents, request.Today, BudgetMath.ForecastDays, request.Schedule, request.Cards, request.Received);
         if (card.AutopayDay is not { } autopayDay)
         {
-            return (before.LowestCents, $"On {card.Name} it won't touch checking until you pay it. Checking stays at about {Briefing.Money(before.LowestCents)} at its lowest.");
+            return (before.LowestCents, $"On {card.Name} it won't touch checking until you pay it. Checking stays at about {Briefing.Money(before.LowestCents)} at its lowest. Set the card's autopay day under Set a card limit to count it.");
         }
 
         var autopay = BudgetMath.NextMonthDay(request.Today.AddDays(1), autopayDay);
