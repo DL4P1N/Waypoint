@@ -20,7 +20,7 @@ public sealed class PcSyncStore : ISyncStore
 {
     private readonly WaypointDatabase _database;
     private readonly string _cursorFile;
-    private readonly TimeZoneInfo _zone;
+    private readonly TimeZoneInfo? _zone;
     private readonly Dictionary<string, List<SyncRecord>> _staged = new(StringComparer.Ordinal);
     private readonly object _gate = new();
 
@@ -32,7 +32,7 @@ public sealed class PcSyncStore : ISyncStore
         _database = database;
         Device = device;
         _cursorFile = cursorFile;
-        _zone = zone ?? TimeZoneInfo.Local;
+        _zone = zone;
         if (!database.SyncIsOn)
         {
             database.TurnSyncOn(device, DateTimeOffset.UtcNow);
@@ -40,6 +40,9 @@ public sealed class PcSyncStore : ISyncStore
 
         DeviceKind = stamp => stamp == device[..8] ? "pc" : "phone";
     }
+
+    /// <summary>The PC's zone is looked up each time, as it can change while Waypoint runs.</summary>
+    internal TimeZoneInfo Zone => _zone ?? TimeZoneInfo.Local;
 
     public string Device { get; }
 
@@ -94,7 +97,7 @@ public sealed class PcSyncStore : ISyncStore
 
         // A record sent twice in one session counts once, as its latest copy.
         var latest = records.GroupBy(record => (record.Table, record.Uid)).Select(group => group.Last()).ToList();
-        var outcome = _database.MergeSync(peer, latest, now.ToUnixTimeMilliseconds(), DeviceKind, _zone, Log);
+        var outcome = _database.MergeSync(peer, latest, now.ToUnixTimeMilliseconds(), DeviceKind, Zone, Log);
         if (outcome.Refused is not null)
         {
             return new SyncMergeResult(0, [], outcome.Refused);
