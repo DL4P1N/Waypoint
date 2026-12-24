@@ -64,7 +64,7 @@ Animations are short and calm, and follow Windows' Animation effects setting.
 
 Type whatever is on your mind into the Ask box on the right of the window, or choose **Ask Waypoint...** in the tray, and press Enter. Ask stays open on every page, and its example prompts can be clicked to fill the box.
 
-Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words, and anything it couldn't sort is tried again at the next capture or app start. Without AI, Waypoint reads what you type on its own, straight away:
+Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words, and anything it couldn't sort is saved and tried again on its own: after a minute, then at growing waits up to an hour (every 5 minutes while there's no connection), and right away when you type something else, restart Waypoint, or change the AI settings. The line above the box says why it's waiting, such as no credit left. A message that itself can't be sorted after a few tries is read without AI if it has a day in it, or else kept as a note, and the reply says so. Without AI, Waypoint reads what you type on its own, straight away:
 
 | Type | Without AI |
 | --- | --- |

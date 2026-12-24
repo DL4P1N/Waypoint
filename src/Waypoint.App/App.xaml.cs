@@ -348,7 +348,12 @@ public partial class App : System.Windows.Application
         StartPhoneSync(dataDirectory);
 
         _statusTimer = new DispatcherTimer { Interval = StatusRefreshInterval };
-        _statusTimer.Tick += (_, _) => RefreshStatus();
+        _statusTimer.Tick += (_, _) =>
+        {
+            // Here rather than with the alerts, so what was typed is tried again even while another PC sends those.
+            Guarded(_worker.RetryCaptures);
+            RefreshStatus();
+        };
         _statusTimer.Start();
 
         if (Trial.StartsAlerts)
@@ -617,7 +622,8 @@ public partial class App : System.Windows.Application
             _worker.Discord?.LastError ?? _worker.Outlook?.LastError,
             _schedule?.GetNextClass(DateTime.Now),
             _bedtimeSchedule is { } bedtime ? BedtimeRoutine.GetStatus(_database, bedtime, DateTime.Now) : null,
-            notice);
+            notice,
+            _captures.LastProblem);
     }
 
     /// <summary>

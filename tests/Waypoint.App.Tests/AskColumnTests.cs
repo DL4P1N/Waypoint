@@ -205,8 +205,8 @@ public sealed class SortStatusTests
     [Fact]
     public void A_failure_is_said_plainly_without_the_error()
     {
-        Assert.Equal("Sorting failed for now. Your message is saved and will be sorted once Claude can be reached.", SortStatus.Notice(1, failed: true));
-        Assert.Equal("Sorting failed for now. Your 2 messages are saved and will be sorted once Claude can be reached.", SortStatus.Notice(2, failed: true));
+        Assert.Equal("Sorting failed for now. Your message is saved, and Waypoint will try again on its own.", SortStatus.Notice(1, failed: true));
+        Assert.Equal("Sorting failed for now. The account has no credit left. Your 2 messages are saved, and Waypoint will try again on its own.", SortStatus.Notice(2, failed: true, "The account has no credit left."));
         Assert.Equal("Waypoint: sorting failed, 2 messages saved", SortStatus.TrayTip(2, failed: true));
     }
 

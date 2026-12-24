@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Waypoint.Core.Ai;
 using Waypoint.Core.Budget;
 using Waypoint.Core.Data;
 using Waypoint.Core.Files;
@@ -37,7 +38,17 @@ public sealed partial class CaptureService(
     /// <summary>Raised with what came of a capture, possibly on a background thread.</summary>
     public event Action<CaptureOutcome>? Sorted;
 
-    public string? LastError { get; private set; }
+    /// <summary>What went wrong last, for the log. Null once a round goes through. A retry under way still shows the one before it.</summary>
+    public string? LastError => _error ?? (_retrying ? _errorBefore : null);
+
+    /// <summary>The same as a plain sentence, for the person.</summary>
+    public string? LastProblem => _error is not null ? _problem : _retrying ? _problemBefore : null;
+
+    private string? _error;
+    private string? _problem;
+    private string? _errorBefore;
+    private string? _problemBefore;
+    private volatile bool _retrying;
 
     /// <summary>Raised with the error when sorting fails, possibly on a background thread. The captures stay pending.</summary>
     public event Action<string>? Failed;
@@ -96,7 +107,10 @@ public sealed partial class CaptureService(
         return id;
     }
 
-    public async Task ProcessPendingAsync(CancellationToken cancellationToken = default)
+    /// <summary>Sorts what's waiting now, as when something was typed or Try again was pressed.</summary>
+    public Task ProcessPendingAsync(CancellationToken cancellationToken = default) => RunRoundAsync(timed: false, cancellationToken);
+
+    private async Task RunRoundAsync(bool timed, CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
         try
@@ -111,18 +125,21 @@ public sealed partial class CaptureService(
         cancellationToken = linked.Token;
         try
         {
-            if (_stop.IsCancellationRequested)
+            // Looked at again here, since a round that was running may have just dealt with it or put it off.
+            if (_stop.IsCancellationRequested || (timed && !RetryDue))
             {
                 return;
             }
 
-            LastError = null;
+            (_errorBefore, _problemBefore) = (_error, _problem);
+            _retrying = timed;
+            (_error, _problem) = (null, null);
             var pending = database.GetPendingCaptures();
             var round = new SortRound { Crowded = CrowdedBy(pending) };
             foreach (var capture in InTurn(pending))
             {
-                // One that kept failing is let go as a note, so it can't hold up the ones after it round after round.
-                if (_failures.GetValueOrDefault(capture.Id) >= MaxFailures)
+                // One that kept failing is let go, so it can't hold up the ones after it round after round.
+                if (_failures.GetValueOrDefault(capture.Id) >= MaxFailures || _timeouts.GetValueOrDefault(capture.Id) >= MaxTimeouts)
                 {
                     TryPark(capture);
                     continue;
@@ -138,7 +155,7 @@ public sealed partial class CaptureService(
                 {
                     // Trouble with the database, or with reading what the sorter is shown, is the same for every
                     // capture, so it isn't held against this one.
-                    RecordError(exception.Message);
+                    RecordError(exception);
                     if (!round.BuildingContext && exception is not SqliteException)
                     {
                         CountFailure(capture.Id);
@@ -150,6 +167,8 @@ public sealed partial class CaptureService(
 
             TellEarlier(round);
             _startAfter = round.LastFailed;
+            PlanRetry(round, timed);
+            _retrying = false;
 
             if (LastError is not null)
             {
@@ -162,27 +181,32 @@ public sealed partial class CaptureService(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            LastError = exception.Message;
+            RecordError(exception);
+            PlanRetry(null, timed);
+            _retrying = false;
             Changed?.Invoke();
-            Failed?.Invoke(exception.Message);
         }
         finally
         {
+            _retrying = false;
             _processing.Release();
         }
     }
 
-    /// <summary>How many times a capture can fail before it's kept as a note instead of being tried again.</summary>
+    /// <summary>
+    /// How many times a capture itself can fail before it's kept without the sorter instead of being tried again. The
+    /// provider being away, busy, out of credit or signed out isn't the capture's doing and is never counted.
+    /// </summary>
     public const int MaxFailures = 3;
 
     /// <summary>Said when a capture that kept failing is kept as a note just as it was written.</summary>
     public const string Parked = "I couldn't sort this after a few tries, so I kept it as a note just as you wrote it.";
 
+    /// <summary>Said when a capture that kept failing was read the plain way instead.</summary>
+    public const string ParkedAsRead = "I couldn't sort this after a few tries, so I read it without AI. Check that it's right.";
+
     /// <summary>Said when a capture whose steps had begun kept failing to finish.</summary>
     public const string ParkedPartway = "This kept stopping partway, so I stopped trying. Check that it went through.";
-
-    /// <summary>How many times each capture has failed in this run, kept until it's sorted or let go.</summary>
-    private readonly Dictionary<long, int> _failures = [];
 
     /// <summary>
     /// Where the next round starts: after the last capture the sorter failed on, so the ones behind a failing pair
@@ -195,15 +219,22 @@ public sealed partial class CaptureService(
         _startAfter is { } after ? pending.Where(capture => capture.Id > after).Concat(pending.Where(capture => capture.Id <= after)) : pending;
 
     /// <summary>
-    /// One round's view of the sorter, fresh each round. A sort that throws counts against its capture. A second
-    /// throw straight after means the sorter itself is down: that one isn't counted, and the rest of the round leaves
-    /// sorting alone, with those captures pending as they were. The next round starts after the last one that failed.
+    /// One round's view of the sorter, fresh each round. A sort that throws counts against its capture, unless what
+    /// went wrong is the provider's. That, or a second throw straight after the first, means the sorter itself is down:
+    /// it isn't counted, and the rest of the round leaves sorting alone, with those captures pending as they were. The
+    /// next round starts after the last one that failed.
     /// </summary>
     private sealed class SortRound
     {
         public bool SorterDown { get; set; }
 
         public bool LastSortFailed { get; set; }
+
+        /// <summary>Set once the sorter answered this round, so the next wait starts short again.</summary>
+        public bool Answered { get; set; }
+
+        /// <summary>Set when what failed was reaching the provider at all, which costs nothing to try again.</summary>
+        public bool Offline { get; set; }
 
         public long? LastFailed { get; set; }
 
@@ -217,11 +248,13 @@ public sealed partial class CaptureService(
         public Dictionary<CaptureOrigin, List<string>> Earlier { get; } = [];
     }
 
-    private void RecordError(string message)
+    private void RecordError(Exception exception)
     {
-        LastError = message;
-        Failed?.Invoke(message);
+        NoteError(exception);
+        Failed?.Invoke(exception.Message);
     }
+
+    private void NoteError(Exception exception) => (_error, _problem) = (exception.Message, PlainProblem.Describe(exception));
 
     private void CountFailure(long captureId) => _failures[captureId] = _failures.GetValueOrDefault(captureId) + 1;
 
@@ -237,19 +270,45 @@ public sealed partial class CaptureService(
         {
             var result = await sorter.SortAsync(text, capture.CreatedAt.ToLocalTime().DateTime, context, cancellationToken);
             round.LastSortFailed = false;
+            round.Answered = true;
             return result;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            RecordError(exception.Message);
+            RecordError(exception);
             round.LastFailed = capture.Id;
-            if (round.LastSortFailed)
+            var trouble = AiTrouble.Of(exception);
+            if (trouble == AiTroubleKind.Slow && !IsOnline())
+            {
+                trouble = AiTroubleKind.Offline;
+            }
+
+            if (trouble is AiTroubleKind.Provider or AiTroubleKind.Offline)
+            {
+                round.SorterDown = true;
+                round.Offline = trouble == AiTroubleKind.Offline;
+            }
+            else if (trouble == AiTroubleKind.TooMuch)
+            {
+                // The provider answered. The same text would only be cut off, and paid for, again.
+                round.LastSortFailed = false;
+                _failures[capture.Id] = MaxFailures;
+            }
+            else if (round.LastSortFailed)
             {
                 round.SorterDown = true;
             }
             else
             {
-                CountFailure(capture.Id);
+                if (trouble == AiTroubleKind.Slow)
+                {
+                    _timeouts[capture.Id] = _timeouts.GetValueOrDefault(capture.Id) + 1;
+                }
+                else
+                {
+                    CountFailure(capture.Id);
+                }
+
                 round.LastSortFailed = true;
             }
 
@@ -258,8 +317,9 @@ public sealed partial class CaptureService(
     }
 
     /// <summary>
-    /// Lets go of a capture that kept failing. One not yet sorted is kept as a note of its text, or of its file's
-    /// name, and one whose steps had begun is finished as it stands. Either way the reply says so plainly. If even
+    /// Lets go of a capture that kept failing. One not yet sorted is read the plain way if that finds a day or
+    /// something to buy or remember in it, so a reminder still comes. Otherwise it's kept as a note of its text, or of
+    /// its file's name. One whose steps had begun is finished as it stands. Either way the reply says so plainly. If even
     /// that can't be saved, it stays pending and is tried again next round.
     /// </summary>
     private void TryPark(PendingCapture capture)
@@ -267,21 +327,22 @@ public sealed partial class CaptureService(
         try
         {
             var begun = database.GetCaptureProgress(capture.Id) is not null;
+            var read = begun || capture.FileName is not null ? null : ReadForParking(capture);
             IReadOnlyList<SortedItem> items = begun
                 ? []
-                : [new SortedItem(ItemKind.Note, capture.FileName is { } file ? FileNote.Title(file) : capture.Text, null, null)];
-            var outcome = new CaptureOutcome(items, [], begun ? ParkedPartway : Parked, Origin: capture.Origin);
+                : [read ?? new SortedItem(ItemKind.Note, capture.FileName is { } file ? FileNote.Title(file) : capture.Text, null, null)];
+            var outcome = new CaptureOutcome(items, [], begun ? ParkedPartway : read is not null ? ParkedAsRead : Parked, Origin: capture.Origin);
             database.InOneWrite(write =>
             {
                 write.CompleteCapture(capture.Id, items);
                 Keep(write, capture, outcome);
             });
-            _failures.Remove(capture.Id);
+            Forget(capture.Id);
             Announce(capture, outcome);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            RecordError(exception.Message);
+            RecordError(exception);
         }
     }
 
@@ -291,7 +352,7 @@ public sealed partial class CaptureService(
         if (database.GetCaptureProgress(capture.Id) is { } saved)
         {
             await ResumeAsync(capture, saved, cancellationToken);
-            _failures.Remove(capture.Id);
+            Forget(capture.Id);
             return;
         }
 
@@ -303,7 +364,7 @@ public sealed partial class CaptureService(
 
         if (TryApplyPayWord(capture) || TryApplySessionWord(capture) || TryApplyRoutineWord(capture) || TryApplyWaitingWord(capture) || TryApplyEnergyWord(capture) || TryApplyDoseQuestion(capture))
         {
-            _failures.Remove(capture.Id);
+            Forget(capture.Id);
             return;
         }
 
@@ -366,7 +427,7 @@ public sealed partial class CaptureService(
         var steps = progress.BudgetOps!.Count + progress.Ops!.Count;
         var applied = database.StoreSortedCapture(capture.Id, stored, changes, result.MonthlyBudgetCents, steps == 0 ? null : changed => (progress with { Applied = [.. changed] }).Save());
         await RunStepsAsync(capture, progress with { Applied = [.. applied] }, context, cancellationToken);
-        _failures.Remove(capture.Id);
+        Forget(capture.Id);
     }
 
     /// <summary>
@@ -521,7 +582,7 @@ public sealed partial class CaptureService(
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     // The rest still run and the reply still comes. The error itself is for the log and the status line.
-                    LastError = exception.Message;
+                    NoteError(exception);
                     AddReply(op is null ? null : new OpReply(StepFailed, true), StepFailed);
                 }
             }
@@ -534,7 +595,7 @@ public sealed partial class CaptureService(
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    LastError = exception.Message;
+                    NoteError(exception);
                     opReplies.Add(new OpReply(StepFailed, true));
                 }
             }
@@ -648,7 +709,7 @@ public sealed partial class CaptureService(
             write.CompleteCapture(capture.Id, items);
             Keep(write, capture, outcome, kept: asked ? PayCalendar.AskedNote : $"Read the file and added {added}.");
         });
-        _failures.Remove(capture.Id);
+        Forget(capture.Id);
         if (round is null)
         {
             Announce(capture, outcome);
