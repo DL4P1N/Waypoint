@@ -31,6 +31,7 @@ import kotlinx.datetime.TimeZone
 interface EveningCalendar {
   suspend fun firstMorning(day: LocalDate, zone: TimeZone): MorningCommitment? = null
 
+  /** The day's classes, and what else the regular schedule has that day, for the briefing ([briefingOn]). */
   suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> = emptyList()
 
   /** When [day] is taken by the schedule and calendar, with the way there and back, for the briefing's study window. */
@@ -236,7 +237,7 @@ class EveningStore(
     )
   }
 
-  /** Today's classes, for the briefing's Class line. */
+  /** Today's classes, and what else the regular schedule has, for the briefing's Class and Also on your schedule lines. */
   suspend fun classesOn(date: LocalDate): List<BriefingClass> = calendar.classesOn(date, zone())
 
   /** Open items on To do, for the briefing and the Sunday summary. */
