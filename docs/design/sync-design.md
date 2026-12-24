@@ -1282,6 +1282,7 @@ The phone can ship pairing with only phase 1 tables in `schema.json`. Each later
 ## Decisions (2026-12-08)
 
 1. **Pairing on the phone:** Google's code scanner (Play services, no camera permission), plus a short typed code for phones without Google services. The PC draws the QR with a small encoder written in Waypoint.
+   *Noted 2026-12-24:* the scanner's library also puts ML Kit's usage logging inside the app, which reports diagnostics and usage to Google ([ML Kit's data disclosure](https://developers.google.com/ml-kit/android-data-disclosure)). That wasn't known when this was decided. The guide now says so ([phones.md](../phones.md#sync-with-the-pc)); replacing the scanner with a reader that stays on the phone is still open.
 2. **Server mode:** thin-client server mode will be retired once peer sync is proven, and the server becomes another sync partner (T9).
    *Changed 2026-12-09:* server mode is retired completely, with no server peer. The end goal is no server. T9 is done
    by removing it (section 4).
