@@ -255,7 +255,7 @@ public partial class App : System.Windows.Application
         // The window says only that sorting failed. Why goes here, once for each new reason, until a sort works again.
         _captures.Failed += LogSortFailure;
         _captures.Sorted += _ => _loggedSortFailure = null;
-        _itemsWindow.RetrySorting = () => _ = _captures.ProcessPendingAsync();
+        _itemsWindow.RetrySorting = SortPending;
         _itemsWindow.BreakDown = OnBreakDown;
 
         // A trial run starts none of this, since its data folder is often a copy of the installed one's.
@@ -411,7 +411,7 @@ public partial class App : System.Windows.Application
         ThreadPool.RegisterWaitForSingleObject(
             _exitRequest, (_, _) => Dispatcher.BeginInvoke(RequestExit), null, Timeout.Infinite, executeOnlyOnce: true);
 
-        _later.Add(() => _ = _captures.ProcessPendingAsync());
+        _later.Add(SortPending);
 
         StartLater(e.Args.Contains(StartupSetting.AtLoginArgument));
         // Only the installed copy keeps the sign-in entry, so a copy on its own data folder, trial or not, never
@@ -641,7 +641,7 @@ public partial class App : System.Windows.Application
         var setup = new Waypoint.Core.Ai.AiSetup(_database, keys, new Waypoint.Core.Ai.AiRunners(dataDirectory, keys, preferences: _database));
 
         // What waited for a key or a provider is sorted as soon as there's one, not at the next try.
-        setup.Changed += () => _ = _captures.ProcessPendingAsync();
+        setup.Changed += SortPending;
         return setup;
     }
 }

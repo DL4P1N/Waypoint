@@ -32,6 +32,26 @@ public static partial class NoteListing
         return line.Length > MaxLine ? line[..MaxLine] : line;
     }
 
+    /// <summary>How much of a note is read to find its line, which nearly always holds it.</summary>
+    public const int StartLength = 1000;
+
+    /// <summary>
+    /// The same line from only the start of the text, or null when it can't be told from that: the start ends partway
+    /// through the first line that might be it, and what's there is too short to say.
+    /// </summary>
+    public static string? FirstLineOfStart(string title, string start)
+    {
+        var cut = start.LastIndexOfAny(LineBreaks);
+        if (cut >= 0 && FirstLine(title, start[..cut]) is { Length: > 0 } whole)
+        {
+            return whole;
+        }
+
+        // Longer than the title, so it isn't the title again, and than the list shows, so the rest isn't missed.
+        var last = start[(cut + 1)..].Trim();
+        return last.Length > MaxLine && Plain(last).Length > title.Length ? last[..MaxLine] : null;
+    }
+
     /// <summary>
     /// The line a list of notes shows under the title, as words: the first line from <see cref="FirstLine"/> with its
     /// Markdown taken out, so "\# Week 9" reads "# Week 9" and "**bold**" reads "bold".

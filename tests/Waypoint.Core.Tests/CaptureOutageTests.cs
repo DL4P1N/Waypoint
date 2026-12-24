@@ -39,6 +39,7 @@ public sealed class CaptureOutageTests : IDisposable
         "credit" => new AiProviderException(AiProblem.NoCredit, "The account has no credit left."),
         "model" => new AiProviderException(AiProblem.ModelNotFound, "The model isn't one this key can use."),
         "signed out" => new InvalidOperationException("Not logged in. Please run /login"),
+        "slow" => new TimeoutException(),
         "plan limit" => new InvalidOperationException("Claude usage limit reached. Your limit will reset at 3pm."),
         _ => new System.ComponentModel.Win32Exception(2),
     };
@@ -48,8 +49,8 @@ public sealed class CaptureOutageTests : IDisposable
     public async Task A_capture_waits_out_a_provider_that_is_away_however_often_it_is_tried(string kind)
     {
         var away = true;
-        var service = new CaptureService(_database, new Sorter(text => away ? throw Outage(kind) : new CaptureResult([new SortedItem(ItemKind.Reminder, "Submit the lab", new DateOnly(2026, 11, 4), null, new TimeOnly(21, 0))])), clock: () => Start);
-        service.Capture("remind me to submit the lab at 9pm");
+        var service = new CaptureService(_database, new Sorter(text => away ? throw Outage(kind) : new CaptureResult([new SortedItem(ItemKind.Task, "Submit the lab", null, null)])), clock: () => Start);
+        service.Capture("submit the lab");
 
         for (var round = 0; round < 6; round++)
         {
@@ -64,6 +65,78 @@ public sealed class CaptureOutageTests : IDisposable
 
         Assert.Empty(_database.GetPendingCaptures());
         Assert.Equal("Submit the lab", _database.GetOpenItems().Single().Title);
+    }
+
+    [Theory]
+    [MemberData(nameof(Outages))]
+    [InlineData("slow")]
+    public async Task A_reminder_typed_while_the_provider_is_away_is_set_at_once_and_never_sorted_again(string kind)
+    {
+        var away = true;
+        var asked = 0;
+        CaptureOutcome? said = null;
+        var service = new CaptureService(_database, new Sorter(_ =>
+        {
+            asked++;
+            return away ? throw Outage(kind) : new CaptureResult([new SortedItem(ItemKind.Reminder, "Lab hand-in", new DateOnly(2026, 11, 4), null, new TimeOnly(21, 0))]);
+        }), clock: () => Start);
+        service.Sorted += outcome => said = outcome;
+        service.Capture("remind me to submit the lab at 9pm", new DateTimeOffset(Start));
+
+        await service.ProcessPendingAsync();
+
+        var due = _database.GetDueReminders(new DateTime(2026, 11, 4, 21, 0, 0)).Single();
+        Assert.Equal("Submit the lab", due.Item.Title);
+        Assert.Contains("Submit the lab", ItemGroups.OutcomeSummary(said!));
+        Assert.EndsWith("I set this without it. Check that it's right.", said!.Answer);
+        Assert.Empty(_database.GetPendingCaptures());
+
+        // Nothing waits, so nothing says something is still to go through.
+        Assert.Null(service.LastProblem);
+
+        // Deleted by hand meanwhile, and it stays deleted once AI is back.
+        away = false;
+        _database.DeleteItem(due.Item, Start);
+        await service.ProcessPendingAsync();
+
+        Assert.Equal(1, asked);
+        Assert.Empty(_database.GetOpenItems());
+    }
+
+    [Fact]
+    public async Task Whatever_waits_beside_a_reminder_still_waits_and_is_tried_again()
+    {
+        var service = new CaptureService(_database, new Sorter(_ => throw Outage("offline")), clock: () => Start);
+        service.Capture("remind me to submit the lab at 9pm", new DateTimeOffset(Start));
+        service.Capture("email the advisor");
+        service.Capture("dentist friday 3pm", new DateTimeOffset(Start));
+
+        await service.ProcessPendingAsync();
+
+        Assert.Equal("email the advisor", _database.GetPendingCaptures().Single().Text);
+        Assert.Equal(2, _database.GetOpenItems().Count);
+        Assert.NotNull(service.LastProblem);
+        Assert.NotNull(service.RetryAt);
+    }
+
+    [Theory]
+    [InlineData("make it 9pm")]
+    [InlineData("actually 5pm instead")]
+    [InlineData("move my shift to 5pm")]
+    [InlineData("took my meds at 8am")]
+    [InlineData("don't remind me at 9pm")]
+    [InlineData("when is the lab due friday at 5pm?")]
+    [InlineData("email the advisor friday")]
+    [InlineData("So today I want to clean the kitchen, write two pages of the paper, call the bank about the card, then get to the dentist at 3pm and after that buy a birthday present")]
+    public async Task What_is_not_clearly_a_reminder_waits_for_the_provider(string typed)
+    {
+        var service = new CaptureService(_database, new Sorter(_ => throw Outage("offline")), clock: () => Start);
+        service.Capture(typed, new DateTimeOffset(Start));
+
+        await service.ProcessPendingAsync();
+
+        Assert.Equal(typed, _database.GetPendingCaptures().Single().Text);
+        Assert.Empty(_database.GetOpenItems());
     }
 
     [Fact]

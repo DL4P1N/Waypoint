@@ -117,7 +117,7 @@ public sealed partial class WaypointWorker
         var safeToSpend = _database.GetSafeToSpend(DateOnly.FromDateTime(now));
         var attention = BudgetReport.Attention(_database.GetBudgetReport(DateOnly.FromDateTime(now)));
         var open = _database.GetOpenItems();
-        var study = StudyWindows.ForToday(now, open, Schedule, _database.GetShifts(DateOnly.FromDateTime(now)), BedtimeSchedule)?.Line;
+        var study = StudyWindows.ForToday(now, open, Schedule, WorkShift.Around(DateOnly.FromDateTime(now), _database.GetShifts), BedtimeSchedule)?.Line;
         var body = Briefing.Build(now, open, Schedule, safeToSpend, _database.GetStaleBalances(DateOnly.FromDateTime(now)));
         var held = _database.InOneWrite(write =>
         {

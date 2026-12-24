@@ -288,7 +288,9 @@ class EveningStore(
   private suspend fun studyLine(at: LocalDateTime, items: List<ItemEntity>, schedule: BedtimeSchedule): String? {
     if (StudyWindows.pickTarget(items, at) == null) return null
     val day = at.date
-    val busy = StudyWindows.busy(day, calendar.busyOn(day, zone()), Work.shiftsOn(day, weekly(), dates(), commuteMinutes()), items)
+    // The day before's too, since a night shift ends the next morning.
+    val shifts = listOf(day.minusDays(1), day).flatMap { shiftsOn(it) }
+    val busy = StudyWindows.busy(day, calendar.busyOn(day, zone()), shifts, items)
     return StudyWindows.line(at, items, busy, StudyWindows.dayEnd(at, schedule))
   }
 

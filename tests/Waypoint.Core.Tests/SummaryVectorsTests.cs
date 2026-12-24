@@ -30,7 +30,7 @@ public sealed class SummaryVectorsTests
                 .ToArray();
             var classes = new ClassSchedule(today, today, meetings, []);
             var shifts = testCase["shifts"]!.AsArray().Select(node => node!)
-                .Select(node => new WorkShift(today, Time(node["start"])!.Value, Time(node["end"])!.Value, node["commute"]!.GetValue<int>()))
+                .Select(node => new WorkShift(today.AddDays(-(node["days_ago"]?.GetValue<int>() ?? 0)), Time(node["start"])!.Value, Time(node["end"])!.Value, node["commute"]!.GetValue<int>()))
                 .ToList();
             var dayEnd = today.ToDateTime(Time(testCase["day_end"]) ?? StudyWindows.DefaultDayEnd);
 

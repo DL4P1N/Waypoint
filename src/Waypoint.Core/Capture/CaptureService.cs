@@ -238,6 +238,9 @@ public sealed partial class CaptureService(
 
         public long? LastFailed { get; set; }
 
+        /// <summary>What went wrong when the sorter can't be used right now, rather than when it couldn't read one capture.</summary>
+        public Exception? Unusable { get; set; }
+
         /// <summary>Why a request to start or for a smaller step got no answer, for when the rest of it still waits.</summary>
         public Exception? Rescue { get; set; }
 
@@ -266,9 +269,16 @@ public sealed partial class CaptureService(
     {
         if (sorter is null || round.SorterDown)
         {
+            // The one it failed on may have been read without it, and this one waits all the same.
+            if (_error is null && round.Unusable is { } down)
+            {
+                NoteError(down);
+            }
+
             return null;
         }
 
+        round.Unusable = null;
         try
         {
             var result = await sorter.SortAsync(text, capture.CreatedAt.ToLocalTime().DateTime, context, cancellationToken);
@@ -315,6 +325,7 @@ public sealed partial class CaptureService(
                 round.LastSortFailed = true;
             }
 
+            round.Unusable = round.SorterDown || trouble == AiTroubleKind.Slow ? exception : null;
             return null;
         }
     }
@@ -413,6 +424,7 @@ public sealed partial class CaptureService(
             return;
         }
 
+        var errorBefore = (_error, _problem);
         var result = wantsSmaller || wantsStart
             ? await SortWithLimitAsync(capture, context, round, cancellationToken)
             : await SortAsync(capture, capture.Text, context, round, cancellationToken);
@@ -452,6 +464,12 @@ public sealed partial class CaptureService(
 
         if (result is null)
         {
+            // Nothing is left waiting because of this one then, so its failure isn't what the status line says.
+            if (round.Unusable is { } unusable && TryReadReminder(capture, unusable, round))
+            {
+                (_error, _problem) = errorBefore;
+            }
+
             return;
         }
 
@@ -506,7 +524,7 @@ public sealed partial class CaptureService(
         {
             await ProcessOneAsync(capture, round, cancellationToken);
         }
-        else if (sorter is not null)
+        else if (sorter is not null && !(round.Rescue is { } trouble && AiTrouble.Of(trouble) is AiTroubleKind.Provider or AiTroubleKind.Offline or AiTroubleKind.Slow && TryReadReminder(capture with { Text = rest }, trouble, round)))
         {
             RecordError(round.Rescue ?? new TimeoutException());
         }
@@ -514,9 +532,9 @@ public sealed partial class CaptureService(
 
     /// <summary>
     /// Takes out of a reply whatever would cancel or remove something the note doesn't ask for, since words in a title can
-    /// come from someone else (<see cref="AskedFor"/>). Says which items were left alone, and how to cancel one.
+    /// come from someone else (<see cref="AskedFor"/>). Says what was left alone, and how to cancel or remove it.
     /// </summary>
-    private static (CaptureResult Result, List<ItemChange> Changes, string? LeftAlone) OnlyAsked(string note, CaptureResult result, List<ItemChange> changes, AssistantContext context)
+    private (CaptureResult Result, List<ItemChange> Changes, string? LeftAlone) OnlyAsked(string note, CaptureResult result, List<ItemChange> changes, AssistantContext context)
     {
         var left = new List<string>();
         var asked = changes.Where(change =>
@@ -534,18 +552,31 @@ public sealed partial class CaptureService(
             left.Add(item.Title);
             return false;
         }).ToList();
+        var ops = (result.Ops ?? []).Select(op => AskedFor.Split(note, op, context, OnList(op))).ToList();
+        var kept = ops.Select(op => op.Left).OfType<AssistantOp>().Select(AskedFor.Named).Distinct().ToList();
+        var balances = (result.BudgetOps ?? []).Where(op => !AskedFor.ToRun(note, op)).Select(op => $"the {op.Name} balance").Distinct().ToList();
         result = result with
         {
-            Ops = result.Ops?.Where(op => AskedFor.ToRun(note, op, context)).ToList(),
+            Ops = result.Ops is null ? null : ops.Select(op => op.Run).OfType<AssistantOp>().ToList(),
             BudgetOps = result.BudgetOps?.Where(op => AskedFor.ToRun(note, op)).ToList(),
         };
-        return (result, asked, left.Count switch
+        var said = new[]
         {
-            0 => null,
-            1 => $"I left {left[0]} alone, since your message didn't name it. To cancel it, say its name.",
-            _ => $"I left {left[0]} and {left.Count - 1} more alone, since your message didn't name them. To cancel one, say its name.",
-        });
+            left.Count switch
+            {
+                0 => null,
+                1 => $"I left {left[0]} alone, since your message didn't name it. To cancel it, say its name.",
+                _ => $"I left {left[0]} and {left.Count - 1} more alone, since your message didn't name them. To cancel one, say its name.",
+            },
+            kept.Count == 0 ? null : $"I left {string.Join(", ", kept)} alone, since your message didn't ask for that. To remove something, say its name.",
+            balances.Count == 0 ? null : $"I left {string.Join(", ", balances)} alone, since your message had no amount in it.",
+        }.OfType<string>().ToList();
+        return (result, asked, said.Count == 0 ? null : string.Join("\n", said));
     }
+
+    /// <summary>What's on the list an op would take from, or on every list when it doesn't say which.</summary>
+    private List<string> OnList(AssistantOp op) => op.Kind is not (AssistantOpKind.ListRemove or AssistantOpKind.ListDelete) ? []
+        : (string.IsNullOrWhiteSpace(op.Name) ? database.GetListOverview().SelectMany(list => list.Entries) : database.GetListEntries(op.Name)).Select(entry => entry.Text).ToList();
 
     /// <summary>
     /// Finishes once any sort already running or waiting to run is over, with what it said when done. For tests,

@@ -64,7 +64,7 @@ public static class StudyWindows
         return plan.IsSchoolNight && stages.Count > 0 && stages[0].At < fallback ? stages[0].At : fallback;
     }
 
-    /// <summary>What's already booked today: classes with travel, shifts with the commute, and timed items.</summary>
+    /// <summary>What's already booked today: classes with travel, shifts with the commute, last night's too while it still goes on, and timed items.</summary>
     public static IReadOnlyList<(DateTime Start, DateTime End)> Busy(DateOnly day, ClassSchedule? classes, IEnumerable<WorkShift> shifts, IEnumerable<StoredItem> open)
     {
         var busy = new List<(DateTime Start, DateTime End)>();
@@ -73,9 +73,9 @@ public static class StudyWindows
             busy.Add((occurrence.Start.AddMinutes(-occurrence.Meeting.TravelMinutes), day.ToDateTime(occurrence.Meeting.End).AddMinutes(occurrence.Meeting.TravelMinutes)));
         }
 
-        foreach (var shift in shifts.Where(shift => shift.Date == day))
+        foreach (var shift in shifts.Where(shift => shift.Date == day || (shift.Date == day.AddDays(-1) && shift.Ends > day.ToDateTime(TimeOnly.MinValue))))
         {
-            busy.Add((shift.LeaveAt, day.ToDateTime(shift.End).AddMinutes(shift.CommuteMinutes)));
+            busy.Add((shift.LeaveAt, shift.Ends.AddMinutes(shift.CommuteMinutes)));
         }
 
         foreach (var item in open.Where(item => item.DueDate == day && item.DueAt is not null && ItemGroups.IsScheduled(item)))
@@ -143,7 +143,7 @@ public static class StudyWindows
         return new StudyOpportunity(target, window.Start, window.End, FirstAction(target));
     }
 
-    /// <summary>Everything above in one call, for To do and the briefing.</summary>
+    /// <summary>Everything above in one call, for To do and the briefing. The shifts are the ones around today (<see cref="WorkShift.Around"/>).</summary>
     public static StudyOpportunity? ForToday(DateTime now, IReadOnlyList<StoredItem> open, ClassSchedule? classes, IEnumerable<WorkShift> shifts, BedtimeSchedule? bedtime) =>
         Find(now, open, Busy(DateOnly.FromDateTime(now), classes, shifts, open), DayEnd(now, bedtime));
 

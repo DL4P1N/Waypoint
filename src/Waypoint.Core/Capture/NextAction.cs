@@ -141,8 +141,7 @@ public static class NextAction
 
         foreach (var shift in shifts)
         {
-            var ends = shift.Date.ToDateTime(shift.End);
-            found.Add(new Commitment(shift.LeaveAt, ends <= shift.Starts ? ends.AddDays(1) : ends, "work"));
+            found.Add(new Commitment(shift.LeaveAt, shift.Ends, "work"));
         }
 
         foreach (var item in items)

@@ -400,12 +400,14 @@ public sealed partial class WaypointDatabase
                 UPDATE calendar_events SET type = $type, type_source = $source, hidden = $hidden,
                     nudges = CASE WHEN type <> $type AND nudges = 'planned' AND due_override IS NULL THEN NULL ELSE nudges END
                 WHERE id = $id;
-                DELETE FROM calendar_reminders WHERE event_id = $id AND (SELECT nudges FROM calendar_events WHERE id = $id) IS NULL;
+                DELETE FROM calendar_reminders WHERE event_id = $id AND $otherwise = 1 AND (SELECT nudges FROM calendar_events WHERE id = $id) IS NULL;
                 """;
             update.Parameters.AddWithValue("$type", type);
             update.Parameters.AddWithValue("$source", source);
             update.Parameters.AddWithValue("$hidden", hidden ? 1 : 0);
             update.Parameters.AddWithValue("$id", row.Id);
+            // Who gave it the same type changes nothing its reminders were made for.
+            update.Parameters.AddWithValue("$otherwise", type != row.Type || hidden != row.Hidden ? 1 : 0);
             update.ExecuteNonQuery();
             changed++;
         }

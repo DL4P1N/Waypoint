@@ -14,6 +14,14 @@ public sealed class IcsLimitsTests
 
     private static string Event(string uid, string lines) => $"BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20261210T150000Z\r\n{lines}\r\nEND:VEVENT\r\n";
 
+    /// <summary>Counts this thread's own processor time where it can, since the clock also counts whatever else the machine is doing.</summary>
+    private static Func<TimeSpan> StartTiming()
+    {
+        var watch = Stopwatch.StartNew();
+        var before = SyncRestoreTests.ThreadCpuTime();
+        return () => SyncRestoreTests.ThreadCpuTime() - before ?? watch.Elapsed;
+    }
+
     [Fact]
     public void A_line_in_900000_folds_is_joined_in_moments()
     {
@@ -24,11 +32,11 @@ public sealed class IcsLimitsTests
         }
 
         var text = Calendar(Event("folded", folds + "\r\nSUMMARY:Made up"));
-        var watch = Stopwatch.StartNew();
+        var took = StartTiming();
         var found = IcsParser.Read(text, Options).Events.Single();
 
         // Copying the whole line for each fold took minutes.
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"Reading took {watch.Elapsed}.");
+        Assert.True(took() < TimeSpan.FromSeconds(10), $"Reading took {took()}.");
         Assert.Equal(900_000, found.Description!.Length);
         Assert.Equal("Made up", found.Title);
     }
@@ -55,9 +63,9 @@ public sealed class IcsLimitsTests
         var old = "BEGIN:VEVENT\r\nUID:{0}\r\nDTSTART;VALUE=DATE:17600101\r\nRRULE:FREQ=DAILY;COUNT=2000000000;BYDAY=MO,TU,WE,TH,FR,SA,SU\r\nSUMMARY:Made up\r\nEND:VEVENT\r\n";
         var text = Calendar(string.Concat(Enumerable.Range(0, 5_000).Select(index => old.Replace("{0}", $"old-{index}"))));
 
-        var watch = Stopwatch.StartNew();
+        var took = StartTiming();
         Assert.Throws<CalendarTooBigException>(() => IcsParser.Read(text, Options));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"Refusing it took {watch.Elapsed}.");
+        Assert.True(took() < TimeSpan.FromSeconds(20), $"Refusing it took {took()}.");
     }
 
     [Fact]

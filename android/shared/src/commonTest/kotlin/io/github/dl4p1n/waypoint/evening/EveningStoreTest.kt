@@ -65,6 +65,17 @@ class EveningStoreTest {
   }
 
   @Test
+  fun a_night_shift_from_the_day_before_is_busy_until_it_ends() = withStore { db, store ->
+    store.setWorkFromHome(true)
+    store.setWeekly(listOf(DayOfWeek.MONDAY), LocalTime(22, 0), LocalTime(9, 30))
+    db.items().insert(ItemEntity(kind = ItemKind.Deadline.name, title = "Made up essay", dueDate = "2026-12-08"))
+    store.setWeekOn(false)
+
+    val briefing = store.notifications(nights = 2).single { it.kind == NotificationKind.Briefing && it.at.date == LocalDate(2026, 12, 8) }
+    assertEquals("Due today: Made up essay\nStudy window: 9:30 AM to 10:30 AM for Made up essay (Tue)", briefing.body)
+  }
+
+  @Test
   fun the_night_is_planned_from_work_hours_and_its_notifications_listed() = withStore { db, store ->
     store.setWorkFromHome(true)
     store.setWeekly(listOf(DayOfWeek.TUESDAY), LocalTime(8, 0), LocalTime(16, 0))

@@ -42,12 +42,12 @@ public sealed class CaptureGuardTests : IDisposable
 
     private static ItemChange Cancel(StoredItem item) => new(item.Source, item.Id, ChangeAction.Cancel);
 
-    private async Task<CaptureOutcome> Say(string text, Func<string, AssistantContext, CaptureResult?> sort)
+    private async Task<CaptureOutcome> Say(string text, Func<string, AssistantContext, CaptureResult?> sort, DateTimeOffset? writtenAt = null)
     {
         CaptureOutcome? said = null;
         var service = new CaptureService(_database, new Sorter(sort), clock: () => Now);
         service.Sorted += outcome => said = outcome;
-        service.Capture(text);
+        service.Capture(text, writtenAt);
         await service.ProcessPendingAsync();
         return said!;
     }
@@ -63,7 +63,7 @@ public sealed class CaptureGuardTests : IDisposable
         var outcome = await Say("buy milk", (_, _) => new CaptureResult(
             [new SortedItem(ItemKind.Shopping, "milk", null, null)],
             [Cancel(gym), Cancel(paper)],
-            Ops: [new AssistantOp(AssistantOpKind.ListDelete, "Packing")]));
+            Ops: [new AssistantOp(AssistantOpKind.ListDelete, "Packing"), new AssistantOp(AssistantOpKind.SavingsGoalClear, null)]));
 
         var open = _database.GetOpenItems().Select(item => item.Title).ToList();
         Assert.Contains("Gym membership", open);
@@ -71,6 +71,45 @@ public sealed class CaptureGuardTests : IDisposable
         Assert.Contains("milk", open);
         Assert.Contains("Packing", _database.GetListNames());
         Assert.Contains("Gym membership", outcome.Answer);
+    }
+
+    [Theory]
+    [InlineData(AssistantOpKind.ListDelete, "the Packing list")]
+    [InlineData(AssistantOpKind.ListRemove, "hat and 1 more on Packing")]
+    [InlineData(AssistantOpKind.BillRemove, "the Packing bill")]
+    [InlineData(AssistantOpKind.SavingsGoalClear, "your savings goal")]
+    [InlineData(AssistantOpKind.WorkHoursRemove, "your work hours")]
+    public async Task Something_not_removed_is_said_rather_than_dropped(AssistantOpKind kind, string named)
+    {
+        _database.AddToList("Packing", ["socks", "hat"], Used(), Now);
+
+        var outcome = await Say("buy milk", (_, _) => new CaptureResult(
+            [new SortedItem(ItemKind.Shopping, "milk", null, null)],
+            Ops: [new AssistantOp(kind, "Packing", Entries: ["hat", "socks"])]));
+
+        Assert.Equal(2, _database.GetListEntries("Packing").Count);
+        Assert.Contains($"I left {named} alone", outcome.Answer);
+    }
+
+    [Fact]
+    public async Task A_balance_that_was_not_typed_is_said_to_be_left()
+    {
+        var outcome = await Say("buy milk", (_, _) => new CaptureResult([new SortedItem(ItemKind.Shopping, "milk", null, null)], BudgetOps: [new Budget.BudgetOp(Budget.BudgetOpKind.SetBalance, "Savings", 1, null)]));
+
+        Assert.Contains("I left the Savings balance alone", outcome.Answer);
+    }
+
+    [Theory]
+    [InlineData("got everything except eggs")]
+    [InlineData("I bought all of it but the eggs")]
+    public async Task Getting_everything_but_one_thing_takes_the_rest_off_the_list(string typed)
+    {
+        _database.AddToList("Costco run", ["milk", "bread", "eggs"], Used(), Now);
+        Add("Paper #2");
+
+        await Say(typed, (_, _) => new CaptureResult([], Ops: [new AssistantOp(AssistantOpKind.ListRemove, "Costco run", Entries: ["milk", "bread"])]));
+
+        Assert.Equal("eggs", _database.GetListEntries("Costco run").Single().Text);
     }
 
     [Theory]
@@ -140,6 +179,65 @@ public sealed class CaptureGuardTests : IDisposable
         Assert.DoesNotContain(_database.GetListEntries("Packing"), entry => entry.Text == "socks");
     }
 
+    [Theory]
+    [InlineData("got the socks", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("take the socks off the packing list", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("take all the socks off the packing list", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("got the oat milk", "oat milk", "socks, hat, almond milk, travel bag")]
+    [InlineData("got the socks and the hat", "socks, hat", "oat milk, almond milk, travel bag")]
+    [InlineData("add pens to the packing list", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("cancel the gym and add pens to the packing list", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("I have to pack everything tomorrow", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("I haven't got everything yet", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("got everything but the socks", "hat, oat milk, almond milk, travel bag", "socks")]
+    [InlineData("got the hat but not the socks", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("got the socks and everything else", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("clear the packing list", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("the packing list is old, clear it", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("we're done with the packing list", "socks, hat, oat milk, almond milk, travel bag", "")]
+    public async Task Only_what_the_message_names_or_covers_comes_off_a_list(string typed, string gone, string left)
+    {
+        string[] all = ["socks", "hat", "oat milk", "almond milk", "travel bag"];
+        _database.AddToList("Packing", all, Used(), Now);
+
+        var outcome = await Say(typed, (_, _) => new CaptureResult([], Ops: [new AssistantOp(AssistantOpKind.ListRemove, "Packing", Entries: all)]));
+
+        Assert.Equal(left, string.Join(", ", _database.GetListEntries("Packing").Select(entry => entry.Text)));
+        var stayed = left.Split(", ", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(stayed.Length > 0, outcome.Answer?.Contains("alone, since your message didn't ask for that") == true);
+        if (stayed.Length > 0)
+        {
+            Assert.Contains($"I left {stayed[0]}", outcome.Answer);
+        }
+
+        Assert.All(gone.Split(", ", StringSplitOptions.RemoveEmptyEntries), entry => Assert.Contains($"Took {entry} off Packing", string.Join("\n", outcome.OpReplies ?? [])));
+    }
+
+    [Fact]
+    public async Task Part_of_a_name_does_not_reach_something_else_once_the_first_is_gone()
+    {
+        _database.AddToList("Packing", ["oat milk", "almond milk"], Used(), Now);
+
+        await Say("got the oat milk", (_, _) => new CaptureResult([], Ops: [new AssistantOp(AssistantOpKind.ListRemove, "Packing", Entries: ["oat milk", "milk"])]));
+
+        Assert.Equal("almond milk", _database.GetListEntries("Packing").Single().Text);
+    }
+
+    [Theory]
+    [InlineData("got the socks", false)]
+    [InlineData("add socks to the packing list", false)]
+    [InlineData("clear everything except the hat off the packing list", false)]
+    [InlineData("the packing list can go", true)]
+    [InlineData("delete the packing list", true)]
+    public async Task A_whole_list_goes_only_when_the_message_is_about_all_of_it(string typed, bool goes)
+    {
+        _database.AddToList("Packing", ["socks", "hat"], Used(), Now);
+
+        await Say(typed, (_, _) => new CaptureResult([], Ops: [new AssistantOp(AssistantOpKind.ListDelete, "Packing", Entries: ["socks"])]));
+
+        Assert.Equal(!goes, _database.GetListNames().Contains("Packing"));
+    }
+
     // Asking to start, with more in the note
 
     [Fact]
@@ -171,9 +269,9 @@ public sealed class CaptureGuardTests : IDisposable
         Add("Paper #2");
         var away = true;
         var service = new CaptureService(_database, new Sorter((_, _) => away ? throw new TimeoutException() : new CaptureResult(
-            [new SortedItem(ItemKind.Reminder, "Email Dr. Quill", new DateOnly(2026, 11, 4), null, new TimeOnly(18, 0))],
+            [new SortedItem(ItemKind.Shopping, "Oat milk", null, null)],
             Ops: [new AssistantOp(AssistantOpKind.ActivationStart, null, "Open it")])), clock: () => Now);
-        service.Capture("help me start the paper and remind me at 6 to email Dr. Quill");
+        service.Capture("buy oat milk. I just can't get started on the paper");
 
         await service.ProcessPendingAsync();
 
@@ -184,9 +282,21 @@ public sealed class CaptureGuardTests : IDisposable
         away = false;
         await service.ProcessPendingAsync();
 
-        Assert.Contains("Email Dr. Quill", _database.GetOpenItems().Select(item => item.Title));
+        Assert.Contains("Oat milk", _database.GetOpenItems().Select(item => item.Title));
         Assert.Empty(_database.GetPendingCaptures());
         Assert.Equal(session.Action, _database.GetActiveSession(Now)!.Action);
+    }
+
+    [Fact]
+    public async Task A_reminder_beside_a_start_is_set_at_once_when_the_sorter_does_not_answer()
+    {
+        Add("Paper #2");
+
+        await Say("help me start the paper and remind me at 6pm to email Dr. Quill", (_, _) => throw new TimeoutException(), new DateTimeOffset(Now));
+
+        Assert.Equal("Paper #2", _database.GetActiveSession(Now)!.TaskTitle);
+        Assert.Contains("Quill", _database.GetDueReminders(new DateTime(2026, 11, 4, 18, 0, 0)).Single().Item.Title);
+        Assert.Empty(_database.GetPendingCaptures());
     }
 
     [Theory]

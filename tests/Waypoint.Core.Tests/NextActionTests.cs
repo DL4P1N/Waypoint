@@ -345,6 +345,17 @@ public sealed class NextActionTests
     }
 
     [Fact]
+    public void A_night_shift_from_yesterday_is_still_going_this_morning()
+    {
+        var shifts = WorkShift.Around(Today, day => day == Today.AddDays(1) ? [] : [new WorkShift(day, new TimeOnly(22, 0), new TimeOnly(11, 0))]);
+
+        var busy = NextAction.Commitments(Now, null, shifts, []);
+
+        Assert.Equal([Today.ToDateTime(new TimeOnly(11, 0)), Today.AddDays(1).ToDateTime(new TimeOnly(11, 0))], busy.Select(found => found.Ends));
+        Assert.Contains("until 11:00 AM", NextAction.BusyLine(busy, Now));
+    }
+
+    [Fact]
     public void An_overnight_shift_ends_the_next_day()
     {
         var shift = new WorkShift(Today, new TimeOnly(22, 0), new TimeOnly(6, 0));

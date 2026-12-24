@@ -1,5 +1,6 @@
 using System.Net.NetworkInformation;
 using System.Text.Json;
+using Waypoint.Core.Ai;
 
 namespace Waypoint.Core.Capture;
 
@@ -153,5 +154,26 @@ public sealed partial class CaptureService
             && (item.DueDate is not null || item.Recurs is not null || item.Kind is not (ItemKind.Task or ItemKind.Note))
             ? Ready(item, capture, writtenAt)
             : null;
+    }
+
+    /// <summary>Said when a reminder was read the plain way because AI couldn't be used, after the reason if there's a plain one.</summary>
+    public const string SetWithoutAi = "I couldn't use AI just now, so I set this without it. Check that it's right.";
+
+    /// <summary>
+    /// Sets a clear reminder now, read the plain way, when AI can't be used, since its time may come before AI does. The
+    /// capture is finished there and never sorted later: AI could word or time it differently, and there'd be no telling
+    /// its reminder from this one, or from one the person has since changed, done or deleted. Anything else keeps waiting.
+    /// </summary>
+    private bool TryReadReminder(PendingCapture capture, Exception trouble, SortRound round)
+    {
+        if (ReadForParking(capture) is not { } item || !LocalCaptureExtras.IsClearReminder(capture.Text, item))
+        {
+            return false;
+        }
+
+        // The status line has nothing left to say then, so a key that's wrong or no credit is said here.
+        var reason = trouble is AiProviderException or InvalidOperationException ? PlainProblem.Describe(trouble) + " " : "";
+        FinishPlain(capture, round, [item], [], reason + SetWithoutAi);
+        return true;
     }
 }

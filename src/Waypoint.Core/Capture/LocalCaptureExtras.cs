@@ -134,6 +134,23 @@ public static partial class LocalCaptureExtras
         UndoOrBreakDown().IsMatch(text.Trim())
         || (ChangeWord().Match(text.Trim()) is { Success: true } match && open.Any(item => SearchIndex.Mentions(item.Title, match.Groups["what"].Value)));
 
+    /// <summary>
+    /// Whether <paramref name="item"/>, read from this text, is surely a reminder the person wants: one asked for with
+    /// "remind me", or a short line with a time or a repeat that isn't about something past or said before. A long text
+    /// that only mentions a time may hold several things.
+    /// </summary>
+    public static bool IsClearReminder(string typed, SortedItem item)
+    {
+        var text = Plain(typed);
+        if (item is not { Kind: ItemKind.Reminder, DueDate: not null } || StopReminding().IsMatch(text))
+        {
+            return false;
+        }
+
+        return AsksToRemind().IsMatch(text)
+            || (IsLine(typed.Trim()) && (item.DueTime is not null || item.Recurs is not null) && !ChangeWord().IsMatch(text) && !FollowsOnOrPast().IsMatch(text));
+    }
+
     /// <summary>"What do I do now?" and the like, which is about what's pressing rather than anything to look up.</summary>
     public static bool AsksWhatNext(string text) => WhatNext().IsMatch(Plain(text));
 
@@ -278,6 +295,16 @@ public static partial class LocalCaptureExtras
 
     [GeneratedRegex(@"^(?:please\s+)?(?:move|reschedule|cancel|rename|postpone|push|delete|remove|check\s+off|uncheck|reopen|change|mark)\s+(?<what>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex ChangeWord();
+
+    [GeneratedRegex(@"\bremind\s+(?:me|us)\b|\bkeep\s+reminding\b|^reminder\b|\b(?:don'?t|do\s+not)\s+let\s+me\s+forget\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AsksToRemind();
+
+    [GeneratedRegex(@"\b(?:don'?t|do\s+not|stop|quit|no\s+longer)\s+(?:remind(?:ing)?|keep\s+reminding)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StopReminding();
+
+    /// <summary>"Make it 9pm" and "actually 5pm" change something said before, and "took my meds at 8am" has already happened.</summary>
+    [GeneratedRegex(@"^(?:actually|no|nope|sorry|wait|make|it|it's|that's|i|i'(?:m|ve|ll|d)|we|took|ate|had|slept|woke|went|got|was|were|paid|spent|finished|did|left)\b|\b(?:instead|it|that|them|those)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex FollowsOnOrPast();
 
     [GeneratedRegex(@"^(?:undo\b|break\s+down\s)", RegexOptions.IgnoreCase)]
     private static partial Regex UndoOrBreakDown();

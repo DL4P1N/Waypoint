@@ -268,13 +268,14 @@ public sealed partial class WaypointWorker
 
     /// <summary>
     /// Tries captures that couldn't be sorted again, when they're due. The host calls it about once a minute, and it does
-    /// nothing in between. The answers go out as usual, so one from Discord is still answered there.
+    /// nothing in between. The answers go out as usual, so one from Discord is still answered there. It runs in the
+    /// background, since what the sorter is shown is read from everything kept, and the host calls this on its window thread.
     /// </summary>
     public void RetryCaptures()
     {
         if (Captures.RetryDue)
         {
-            _ = Tracked(() => Captures.RetryIfDueAsync(_workStop.Token));
+            _ = Tracked(() => Task.Run(() => Captures.RetryIfDueAsync(_workStop.Token)));
         }
     }
 

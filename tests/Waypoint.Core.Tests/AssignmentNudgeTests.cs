@@ -71,6 +71,24 @@ public sealed class AssignmentNudgeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_snoozed_stand_in_rings_again_after_the_calendar_is_read()
+    {
+        Read(("Essay 2", new DateOnly(2026, 11, 5)));
+        await new AssignmentNudges(_database, new Planner()).PlanAsync(Start);
+        var evening = new DateTime(2026, 11, 4, 19, 0, 0);
+        _database.SnoozeReminder(_database.GetDueReminders(evening).Single(), evening.AddMinutes(30), followUp: true);
+
+        Read(("Essay 2", new DateOnly(2026, 11, 5)), ("Lab 3", new DateOnly(2026, 11, 20)));
+
+        Assert.Equal("Essay 2", _database.GetDueReminders(evening.AddMinutes(30)).Single().Item.Title);
+
+        // Another day has its own evening before, so the one asked for about the old day goes.
+        Read(("Essay 2", new DateOnly(2026, 11, 12)), ("Lab 3", new DateOnly(2026, 11, 20)));
+
+        Assert.Empty(_database.GetDueReminders(evening.AddMinutes(30)));
+    }
+
+    [Fact]
     public async Task A_deadline_past_the_ones_planned_in_one_go_gets_it_too()
     {
         Read(Enumerable.Range(1, 12).Select(number => ($"Reading {number}", new DateOnly(2026, 11, 5))).ToArray());

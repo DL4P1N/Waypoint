@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Capture;
+using Waypoint.Core.Notes;
 
 namespace Waypoint.Core.Data;
 
@@ -19,11 +20,60 @@ public sealed partial class WaypointDatabase
         return ReadNotes("").Where(note => clean.Length == 0 || $"{note.Title}\n{note.Body}\n{note.About}".Contains(clean, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
+    /// <summary>
+    /// What a list of notes shows (<see cref="NoteListing"/>), newest first: each note with only the line under its title
+    /// in place of its text, which is read whole only where its start doesn't hold that line. All notes, or the ones in
+    /// a folder, or in none when <paramref name="folderId"/> is null and <paramref name="inFolder"/> is true.
+    /// </summary>
+    public IReadOnlyList<NoteDetail> GetNoteList(bool inFolder = false, long? folderId = null)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT i.id, i.title, substr(COALESCE(i.body, c.text), 1, {NoteListing.StartLength + 1}), i.about, c.created_at, {LiveFolder}
+            FROM items i JOIN captures c ON c.id = i.capture_id
+            WHERE i.kind = 'Note' AND i.canceled = 0 {(inFolder ? InFolder(folderId, includeSubfolders: false) : "")}
+            ORDER BY i.id DESC
+            """;
+        command.Parameters.AddWithValue("$id", folderId ?? 0);
+
+        var notes = new List<NoteDetail>();
+        var cutShort = new List<int>();
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var note = ReadNote(reader);
+                var line = note.Body.Length <= NoteListing.StartLength ? NoteListing.FirstLine(note.Title, note.Body) : NoteListing.FirstLineOfStart(note.Title, note.Body);
+                if (line is null)
+                {
+                    cutShort.Add(notes.Count);
+                }
+
+                notes.Add(note with { Body = line ?? "" });
+            }
+        }
+
+        foreach (var index in cutShort)
+        {
+            if (GetNote(notes[index].Id) is { } whole)
+            {
+                notes[index] = NoteListing.Slim(whole);
+            }
+        }
+
+        return notes;
+    }
+
     public NoteDetail? GetNote(long id) => ReadNotes("AND i.id = $id", id).FirstOrDefault();
 
-    /// <summary>Hand-edited notes the sorter should know about. Their text only lives on the note, not in any capture.</summary>
+    /// <summary>
+    /// Hand-edited notes the sorter should know about. Their text only lives on the note, not in any capture. It's asked
+    /// for with everything typed, so notes are read one at a time, and only until there are enough. Looking for the words
+    /// with LIKE first takes longer than reading the notes does.
+    /// </summary>
     public IReadOnlyList<NoteDetail> GetEditedNotesMentioning(string text) =>
-        ReadNotes("AND i.body IS NOT NULL")
+        SearchIndex.Words(text).Count == 0 ? [] : EachNote("AND i.body IS NOT NULL", 0, null)
             .Where(note => SearchIndex.Mentions($"{note.Title} {note.Body}", text))
             .Take(MaxNotesForSorter)
             .Select(note => note.Body.Length > MaxNoteForSorter ? note with { Body = note.Body[..MaxNoteForSorter] } : note)
@@ -154,7 +204,10 @@ public sealed partial class WaypointDatabase
     }
 
     /// <param name="patterns">The values of $p0, $p1, and so on in <paramref name="condition"/>, if it has any.</param>
-    private List<NoteDetail> ReadNotes(string condition, long id = 0, IReadOnlyList<string>? patterns = null)
+    private List<NoteDetail> ReadNotes(string condition, long id = 0, IReadOnlyList<string>? patterns = null) => EachNote(condition, id, patterns).ToList();
+
+    /// <summary>The same, read one at a time as they're asked for.</summary>
+    private IEnumerable<NoteDetail> EachNote(string condition, long id, IReadOnlyList<string>? patterns)
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
@@ -166,14 +219,11 @@ public sealed partial class WaypointDatabase
         command.Parameters.AddWithValue("$id", id);
         AddPatterns(command, patterns ?? []);
 
-        var notes = new List<NoteDetail>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            notes.Add(ReadNote(reader));
+            yield return ReadNote(reader);
         }
-
-        return notes;
     }
 
     /// <summary>A note from a row of <see cref="NoteColumns"/>.</summary>

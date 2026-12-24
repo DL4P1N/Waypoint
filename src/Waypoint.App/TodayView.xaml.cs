@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
@@ -440,13 +441,16 @@ public partial class TodayView : UserControl
     public void Refresh(BedtimeStatus? tonight)
     {
         _lastSaid = null;
-        ShowFilters();
-        ShowItems();
+
+        // Read once for the whole page, since every part of it goes by the same open items.
+        var open = _database.GetOpenItems();
+        ShowFilters(open: open);
+        ShowItems(open: open);
         ShowCalendarFollows();
         ShowCalendarQuiet();
         _tonight = tonight;
-        FindStudy(tonight);
-        ShowSuggestion();
+        FindStudy(tonight, open);
+        ShowSuggestion(open);
         ShowSetup();
     }
 
@@ -486,7 +490,7 @@ public partial class TodayView : UserControl
     /// Rows only rebuild when something changed and nobody is working in them. Steps stay in the list
     /// so they can show under their parent, and the filter and search only ask about top rows.
     /// </summary>
-    private void ShowItems(bool force = false, bool toTop = false)
+    private void ShowItems(bool force = false, bool toTop = false, IReadOnlyList<StoredItem>? open = null)
     {
         // Rebuilding the rows would take the open menu's row away from under it. A menu's own action runs before
         // the menu has finished closing, so the rebuild it asks for waits here and runs as soon as it's gone.
@@ -508,7 +512,7 @@ public partial class TodayView : UserControl
         LoadWaiting();
         var search = Column.SearchText;
         // Purchases and shopping are stored open but aren't things to do, so neither the rows, the counts, nor the week show them.
-        var everything = ItemGroups.WithFinished(_database.GetOpenItems().Where(ItemGroups.IsToDo), _database.GetFinishedForList(DateTime.Now));
+        var everything = ItemGroups.WithFinished((open ?? _database.GetOpenItems()).Where(ItemGroups.IsToDo), _database.GetFinishedForList(DateTime.Now));
         var all = everything
             .Where(item => !hideFinished || !item.Done)
             .ToList();
@@ -558,11 +562,26 @@ public partial class TodayView : UserControl
 
         _rowKeys = keys;
         _rowsView = view;
+        var shownGroups = sameView ? Groups.ItemsSource as ObservableCollection<GroupRow> : null;
+        if (shownGroups is not null)
+        {
+            groups = groups.Select(group => shownGroups.FirstOrDefault(shown => shown.LooksLike(group) && !shown.Holds(_touched)) ?? group).ToList();
+        }
+
+        _touched.Clear();
         ShowSelection(groups);
 
-        // Every row is rebuilt, so the place in the list is put back once they've been laid out.
+        // Rows are rebuilt, so the place in the list is put back once they've been laid out.
         _restoreOffset = toTop ? 0 : ItemsScroll.VerticalOffset;
-        Groups.ItemsSource = groups;
+        if (shownGroups is null)
+        {
+            Groups.ItemsSource = new ObservableCollection<GroupRow>(groups);
+        }
+        else
+        {
+            PutInPlace(shownGroups, groups);
+        }
+
         Dispatcher.InvokeAsync(() =>
         {
             if (_restoreOffset is { } offset)
@@ -576,6 +595,37 @@ public partial class TodayView : UserControl
             : ShowingWaiting ? "You're not waiting on anyone. Use + to add one."
             : filter is not null ? $"Nothing for {filter.Name}."
             : AllEmptyText;
+    }
+
+    /// <summary>
+    /// Rows whose box was clicked or that folded away since the last rebuild. They may look different from what's saved,
+    /// so their day is drawn again even when nothing about it changed.
+    /// </summary>
+    private readonly HashSet<string> _touched = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Makes the days on screen the ones in <paramref name="groups"/>, leaving the ones that are in both as they are.
+    /// Drawing a row takes a few milliseconds, so checking one off a long list would otherwise be slow.
+    /// </summary>
+    private static void PutInPlace(ObservableCollection<GroupRow> shown, IReadOnlyList<GroupRow> groups)
+    {
+        foreach (var gone in shown.Except(groups).ToList())
+        {
+            shown.Remove(gone);
+        }
+
+        for (var index = 0; index < groups.Count; index++)
+        {
+            var at = shown.IndexOf(groups[index]);
+            if (at < 0)
+            {
+                shown.Insert(index, groups[index]);
+            }
+            else if (at != index)
+            {
+                shown.Move(at, index);
+            }
+        }
     }
 
     /// <summary>The rows the list last showed, and the view they were in, so a rebuild can tell what came and went.</summary>
@@ -597,12 +647,14 @@ public partial class TodayView : UserControl
             return false;
         }
 
-        var leaving = _rowOrder.Where(row => !keys.Contains(row.Key)).Select(row => Shown(Groups, row)).OfType<FrameworkElement>().ToList();
+        var leavingRows = _rowOrder.Where(row => !keys.Contains(row.Key)).ToList();
+        var leaving = leavingRows.Select(row => Shown(Groups, row)).OfType<FrameworkElement>().ToList();
         if (leaving.Count is 0 or > 8)
         {
             return false;
         }
 
+        _touched.UnionWith(leavingRows.Select(row => row.Key));
         _folding = true;
         var left = leaving.Count;
         foreach (var element in leaving)
@@ -755,14 +807,17 @@ public partial class TodayView : UserControl
         public override string ToString() => Label;
     }
 
-    /// <summary>Rows are made once per rebuild, so the ones on screen are the ones the selection marks.</summary>
+    /// <summary>
+    /// Rows are made for each rebuild, and a day that looks the same as before keeps the ones it has
+    /// (<see cref="PutInPlace"/>), so the ones on screen are always the ones the selection marks.
+    /// </summary>
     private sealed class GroupRow
     {
         public GroupRow(ItemGroup group, IReadOnlyList<StoredItem> items, IReadOnlyDictionary<long, ItemPlacement> placements, Func<StoredItem, WaitingItem?>? waiting = null)
         {
             Label = group.Label;
             var rows = group.Items
-                .Select(item => new ItemRow(item, ItemGroups.StepsOf(item, items), item.Source == ItemSource.Capture ? placements.GetValueOrDefault(item.Id) : null, WaitingDetail(waiting?.Invoke(item))))
+                .Select(item => new ItemRow(item, ItemGroups.StepsOf(item, items), item.Source == ItemSource.Capture ? placements.GetValueOrDefault(item.Id) : null, WaitingDetail(waiting?.Invoke(item))).Settled())
                 .ToList();
             ScheduledRows = rows.Where(row => ItemGroups.IsScheduled(row.Item)).OrderBy(row => row.Item.Done).ThenBy(row => row.Item.DueAt ?? DateTimeOffset.MaxValue).ToList();
             ToDoRows = rows.Where(row => !ItemGroups.IsScheduled(row.Item)).ToList();
@@ -779,6 +834,16 @@ public partial class TodayView : UserControl
         /// <summary>The heading only earns its place when there's a schedule to tell it apart from.</summary>
         public Visibility ToDoHeadingVisibility => ScheduledRows.Count > 0 && ToDoRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        private IEnumerable<ItemRow> Rows => ScheduledRows.Concat(ToDoRows);
+
+        /// <summary>True when drawing <paramref name="other"/> would show just what this one shows.</summary>
+        public bool LooksLike(GroupRow other) =>
+            Label == other.Label && ScheduledRows.Count == other.ScheduledRows.Count && ToDoRows.Count == other.ToDoRows.Count
+            && Rows.Zip(other.Rows).All(pair => pair.First.LooksLike(pair.Second));
+
+        /// <summary>Whether one of its rows, or a step shown under one, is among these.</summary>
+        public bool Holds(IReadOnlySet<string> keys) => keys.Count > 0 && Rows.SelectMany(row => row.Steps.Prepend(row)).Any(row => keys.Contains(row.Key));
+
         /// <summary>What a screen reader says for the group, rather than the class name.</summary>
         public override string ToString() => Label;
     }
@@ -794,6 +859,20 @@ public partial class TodayView : UserControl
         private IEnumerable<StoredItem> OpenSteps => (steps ?? []).Where(step => !step.Done);
 
         public StoredItem Item => item;
+
+        private IReadOnlyList<StoredItem> AllSteps => steps ?? [];
+
+        /// <summary>What it's drawn with that isn't in the item, such as colors, which a new theme changes, and what the day makes of it.</summary>
+        private (string Spoken, string? Tip, Brush Mark, Brush Title, Brush Detail, object Accent)? _look;
+
+        /// <summary>Notes how it looks now, as it's about to be drawn, to compare with later.</summary>
+        public ItemRow Settled()
+        {
+            _look = (SpokenName, MarkTip, Mark, TitleBrush, DetailBrush, Resource("Accent"));
+            return this;
+        }
+
+        public bool LooksLike(ItemRow other) => item == other.Item && _look == other._look && AllSteps.SequenceEqual(other.AllSteps);
 
         public string Key { get; } = ItemRef.Format(item);
 

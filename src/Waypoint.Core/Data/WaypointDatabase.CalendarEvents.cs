@@ -360,6 +360,12 @@ public sealed partial class WaypointDatabase
         RunSql(connection, """
             DROP TABLE IF EXISTS temp.current_events;
             CREATE TEMP TABLE current_events (event_uid TEXT NOT NULL, occurrence TEXT NOT NULL, PRIMARY KEY (event_uid, occurrence));
+
+            -- Unplanned events with a stand-in put off by Not now, as they are before this read, to tell the ones it moves.
+            DROP TABLE IF EXISTS temp.put_off_events;
+            CREATE TEMP TABLE put_off_events AS
+            SELECT id, due_date, due_at, due_override FROM calendar_events
+            WHERE nudges IS NULL AND id IN (SELECT event_id FROM calendar_reminders WHERE follow_up = 1);
             """);
 
         var firstId = NextEventId(connection);
@@ -456,14 +462,18 @@ public sealed partial class WaypointDatabase
                 SELECT {EventDueDate} || 'T00:00:00', 'Past', 'Calendar', id, CASE type WHEN 'Exam' THEN 'Exam' ELSE 'Deadline' END, title, course, {EventDueDate}
                 FROM calendar_events
                 WHERE id IN (SELECT id FROM gone_events) AND done = 0 AND type IN ('Deadline', 'Exam') AND {EventLastDay} < $today;
-                -- What an unplanned event has is left from before it moved, unless it stands in until it's planned.
+                -- What an unplanned event has is left from before it moved, unless it stands in until it's planned, or did
+                -- and was put off, and this read left the event where it was.
                 DELETE FROM calendar_reminders WHERE id IN (
                     SELECT r.id FROM calendar_reminders r JOIN calendar_events e ON e.id = r.event_id
                     WHERE e.calendar_id = $calendar
-                      AND ((e.nudges IS NULL AND NOT {StandsIn("r", "e")}) OR e.id IN (SELECT id FROM gone_events)));
+                      AND ((e.nudges IS NULL AND NOT {StandsIn("r", "e")}
+                            AND NOT (r.follow_up = 1 AND EXISTS (SELECT 1 FROM put_off_events p WHERE p.id = e.id
+                                AND p.due_date = e.due_date AND p.due_at IS e.due_at AND p.due_override IS e.due_override))) OR e.id IN (SELECT id FROM gone_events)));
                 DELETE FROM calendar_events WHERE id IN (SELECT id FROM gone_events);
                 DROP TABLE gone_events;
                 DROP TABLE current_events;
+                DROP TABLE put_off_events;
                 """;
             var zoneStart = window.Start == DateTimeOffset.MinValue ? DateOnly.MinValue : FirstDayFrom(window.Start, window.Zone);
             var zoneEnd = window.End == DateTimeOffset.MaxValue ? DateOnly.MaxValue : FirstDayFrom(window.End, window.Zone);

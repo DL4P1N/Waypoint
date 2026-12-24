@@ -48,14 +48,14 @@ public partial class TodayView
     /// groups from no calendar, Personal and the user's own. Groups and the user's own filters keep the order they were
     /// dragged into, a calendar's groups only among themselves. Calendars are ordered and renamed in Settings.
     /// </summary>
-    private void ShowFilters(bool force = false)
+    private void ShowFilters(bool force = false, IReadOnlyList<StoredItem>? open = null)
     {
         _filters = _database.GetToDoFilters();
         _calendarFilters = _database.GetCalendarFilters();
         _eventCalendars = _database.GetEventCalendars();
         _standIns = _database.GetCalendarStandIns();
         _placements = _database.GetItemPlacements();
-        var open = _database.GetOpenItems().Where(item => item.ParentRef is null && ItemGroups.IsToDo(item)).ToList();
+        var toDo = (open ?? _database.GetOpenItems()).Where(item => item.ParentRef is null && ItemGroups.IsToDo(item)).ToList();
 
         var nestedIn = _calendarFilters
             .SelectMany(calendar => (calendar.Groups ?? []).Select(group => (Group: group, Calendar: calendar.Id)))
@@ -77,7 +77,7 @@ public partial class TodayView
         var entries = ordered.Select((entry, index) =>
         {
             var filter = entry.Filter;
-            var count = open.Count(item => Shows(filter, item));
+            var count = toDo.Count(item => Shows(filter, item));
             var label = count > 0 ? $"{filter.Name}  ·  {count}" : filter.Name;
             return new ColumnEntry(Key(filter), label, entry.MoveGroup, CanRename: filter.Source != FilterSource.Calendar, filter.Name, RuleAbove: index == 0, Depth: entry.Depth);
         });

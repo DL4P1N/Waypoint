@@ -4,6 +4,7 @@ import io.github.dl4p1n.waypoint.core.money.Cents
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.money.RoundingMode
 import io.github.dl4p1n.waypoint.core.time.minusMinutes
+import io.github.dl4p1n.waypoint.core.time.plusDays
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -13,6 +14,9 @@ import kotlinx.datetime.atTime
 /** One stretch of work on a day, in local time, as the PC's WorkShift. A commute of 0 is working from home. */
 data class WorkShift(val date: LocalDate, val start: LocalTime, val end: LocalTime, val commuteMinutes: Int = DEFAULT_COMMUTE_MINUTES) {
   val starts: LocalDateTime get() = date.atTime(start)
+
+  /** One that ends at or before the time it starts runs past midnight. */
+  val ends: LocalDateTime get() = (if (end > start) date else date.plusDays(1)).atTime(end)
 
   val leaveAt: LocalDateTime get() = starts.minusMinutes(commuteMinutes.toLong())
 

@@ -161,7 +161,9 @@ public partial class App
         ImportStatements(dialog.FileNames.Select(File.ReadAllText));
     }
 
-    private void ImportStatements(IEnumerable<string> statements) => ShowImported(_worker.ImportStatementsReply(statements, AskWhichCard));
+    /// <summary>Read and saved in the background, so a long file doesn't hold up the window. Which card it's for is asked on the window.</summary>
+    private async void ImportStatements(IEnumerable<string> statements) =>
+        ShowImported(await System.Threading.Tasks.Task.Run(() => _worker.ImportStatementsReply(statements, file => Dispatcher.Invoke(() => AskWhichCard(file)))));
 
     /// <summary>Asked over Budget, which may not be open yet when the file came from the tray.</summary>
     private string? AskWhichCard(Waypoint.Core.Budget.CardFileUnclear file)

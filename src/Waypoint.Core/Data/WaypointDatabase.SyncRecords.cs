@@ -1006,10 +1006,11 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// A purchase from a bank or a file that someone deleted on another device stays here canceled, as one deleted on
-    /// this PC does, so its import key is still known and the next bank sync or file that lists it doesn't add it again.
-    /// One that went because the same purchase was joined into another row goes, since that row has the key. Returns
-    /// whether it stays.
+    /// A purchase from a bank or a file that someone deleted stays here canceled when its record goes, so its import key
+    /// is still known and the next bank sync or file that lists it doesn't add it again. Deleting one cancels it first,
+    /// on every device. One that wasn't canceled went because a restored backup never had it, which nobody asked for, so
+    /// it goes with its key and the bank or the file can bring it back. One that went because the same purchase was
+    /// joined into another row goes too, since that row has the key. Returns whether it stays.
     /// </summary>
     private static bool KeepImported(SqliteConnection connection, long rowid, MergeRecord record)
     {
@@ -1021,9 +1022,9 @@ public sealed partial class WaypointDatabase
         // On its way out it moved its key aside, with char(1) and its uid after it (ParkKey).
         using var keep = connection.CreateCommand();
         keep.CommandText = """
-            UPDATE items SET canceled = 1, import_key = p.key
+            UPDATE items SET import_key = p.key
             FROM (SELECT CASE WHEN instr(import_key, char(1)) > 0 THEN substr(import_key, 1, instr(import_key, char(1)) - 1) ELSE import_key END AS key
-                  FROM items WHERE rowid = $rowid AND kind = 'Expense' AND import_key IS NOT NULL) p
+                  FROM items WHERE rowid = $rowid AND kind = 'Expense' AND canceled = 1 AND import_key IS NOT NULL) p
             WHERE items.rowid = $rowid AND NOT EXISTS (SELECT 1 FROM items other WHERE other.import_key = p.key AND other.rowid <> $rowid)
             """;
         keep.Parameters.AddWithValue("$rowid", rowid);

@@ -135,7 +135,7 @@ public partial class App
         }
 
         _captures.CaptureFile(file);
-        _ = _captures.ProcessPendingAsync();
+        SortPending();
     }
 
     /// <summary>Break down on a row. It's about that item whatever its title says, so the title isn't sent as a request.</summary>
@@ -143,8 +143,14 @@ public partial class App
     {
         _itemsWindow.ShowPrompt($"break down {item.Title}");
         _captures.BreakDown(item);
-        _ = _captures.ProcessPendingAsync();
+        SortPending();
     }
+
+    /// <summary>
+    /// Sorts what's waiting in the background, since what the sorter is shown is read from everything kept, and that
+    /// would hold up the window before the message just typed even shows. What comes of it is put back on the window.
+    /// </summary>
+    private void SortPending() => _ = System.Threading.Tasks.Task.Run(() => _captures.ProcessPendingAsync());
 
     private void OnCaptureSubmitted(string text)
     {
@@ -160,6 +166,6 @@ public partial class App
         }
 
         _captures.Capture(text);
-        _ = _captures.ProcessPendingAsync();
+        SortPending();
     }
 }

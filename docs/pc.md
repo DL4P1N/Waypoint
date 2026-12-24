@@ -66,7 +66,7 @@ Animations are short and calm, and follow Windows' Animation effects setting.
 
 Type whatever is on your mind into the Ask box on the right of the window, or choose **Ask Waypoint...** in the tray, and press Enter. Ask stays open on every page, and its example prompts can be clicked to fill the box. On a screen with no room for it beside the page, such as a small one at 150% scale, it starts put to the side, and the strip at the right edge opens it.
 
-Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words, and anything it couldn't sort is saved and tried again on its own: after a minute, then at growing waits up to an hour (every 5 minutes while there's no connection), and right away when you type something else, restart Waypoint, or change the AI settings. The line above the box says why it's waiting, such as no credit left. A message that itself can't be sorted after a few tries is read without AI if it has a day in it, or else kept as a note, and the reply says so. Without AI, Waypoint reads what you type on its own, straight away:
+Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words, and anything it couldn't sort is saved and tried again on its own: after a minute, then at growing waits up to an hour (every 5 minutes while there's no connection), and right away when you type something else, restart Waypoint, or change the AI settings. The line above the box says why it's waiting, such as no credit left. A clear reminder, such as "remind me at 9pm to call the bank" or "dentist friday 3pm", doesn't wait: if AI can't be used, it's set right away without it, so it still rings, and the reply says to check it. A message that itself can't be sorted after a few tries is read without AI if it has a day in it, or else kept as a note, and the reply says so. Without AI, Waypoint reads what you type on its own, straight away:
 
 | Type | Without AI |
 | --- | --- |
@@ -96,7 +96,7 @@ Most of these need AI:
 | Look back | "what did I need to buy?", "what did I write about the project?", "what did I finish last week?" |
 | Change the look | "use the amber theme", "sepia" |
 
-Something is only canceled or deleted when your message names it, or clearly means it, such as "scrap that". Titles from calendars are never taken as requests. If AI tries to cancel anything else, Waypoint leaves it alone and says so.
+Something is only canceled or deleted when your message names it, or clearly means it, such as "scrap that". Titles from calendars are never taken as requests. A list works the same way: only what you name comes off, unless you mean all of it, as in "clear the grocery list" or "got everything except eggs". If AI tries to cancel or remove anything else, Waypoint leaves it alone and says so.
 
 ### Getting started on things
 
@@ -168,7 +168,7 @@ After five finished sessions of a kind it uses how long yours usually run, and s
 
 ### Study windows
 
-When an exam is within a week, or a deadline within three days, the suggestion card shows a line like "Study window: 3:00 PM to 4:00 PM for Calc midterm (Thu)": the first free half hour to an hour today around classes, work, and events, ending at tonight's wind-down or 10 PM. The morning briefing includes it. For an exam, **Practice questions** makes questions from that class's notes. Nothing is counted or kept as a streak.
+When an exam is within a week, or a deadline within three days, the suggestion card shows a line like "Study window: 3:00 PM to 4:00 PM for Calc midterm (Thu)": the first free half hour to an hour today around classes, work (a night shift counts until it ends the next morning), and events, ending at tonight's wind-down or 10 PM. The morning briefing includes it. For an exam, **Practice questions** makes questions from that class's notes. Nothing is counted or kept as a streak.
 
 ### Rows
 
