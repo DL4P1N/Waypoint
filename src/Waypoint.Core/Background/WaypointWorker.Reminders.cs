@@ -59,7 +59,7 @@ public sealed partial class WaypointWorker
             _activeReminders.Add(ActiveKey(reminder));
         }
 
-        if (Discord is { } discord && _database.GetPreference(PhoneOnlyPreference) != "1")
+        if (Discord is { } discord && !(_database.GetPreference(PhoneOnlyPreference) == "1" && PhonePaired()))
         {
             _ = Tracked(() => SendReminderAsync(discord, reminder));
         }
@@ -74,6 +74,12 @@ public sealed partial class WaypointWorker
     /// this PC's cards and ring on the phone. Unset or anything else keeps sending them to Discord.
     /// </summary>
     public const string PhoneOnlyPreference = "discord_reminders_phone_only";
+
+    /// <summary>
+    /// Whether a phone is paired. "Phone only" counts only then: once the last phone is removed its tick is gone from
+    /// Settings, and nothing else would reach the user away from the PC. Taken as paired until the host knows.
+    /// </summary>
+    public Func<bool> PhonePaired { get; set; } = () => true;
 
     /// <summary>
     /// Shows a reminder's card now, for a phone's ring while someone is at this PC, without waiting for the next

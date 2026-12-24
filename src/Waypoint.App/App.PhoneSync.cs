@@ -43,6 +43,7 @@ public partial class App
         try
         {
             _phoneSync.OpenIfOn();
+            _worker.PhonePaired = () => _phoneSync.HasPhone;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException
             or System.Net.Sockets.SocketException or System.Security.Cryptography.CryptographicException or Microsoft.Data.Sqlite.SqliteException)

@@ -162,6 +162,32 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Phone_only_counts_only_while_a_phone_is_paired()
+    {
+        _database.SetPreference(WaypointWorker.PhoneOnlyPreference, "1");
+        var paired = true;
+        var discord = new FakeDiscord(works: true);
+        var worker = Worker(WithDiscord, discord);
+        worker.PhonePaired = () => paired;
+        worker.StartDiscord();
+
+        AddReminder("call the bank", Morning.AddMinutes(-5));
+        worker.CheckAlerts();
+        Assert.Equal("call the bank", Assert.Single(_host.Reminders).Reminder.Item.Title);
+
+        // The last phone is removed: nothing else would reach the user away from the PC.
+        paired = false;
+        AddReminder("water the plants", Morning.AddMinutes(-4));
+        worker.CheckAlerts();
+        await WaitFor(() => _database.GetDueReminders(_now).Count == 1);
+        Assert.Single(_host.Reminders);
+        lock (discord.PostedTo)
+        {
+            Assert.Contains(discord.PostedTo, url => url.Contains("/channels/alerts/"));
+        }
+    }
+
+    [Fact]
     public void Time_to_leave_goes_out_once_per_class()
     {
         var meeting = new ClassMeeting("Biology", "B 2", [DayOfWeek.Wednesday], new TimeOnly(10, 30), new TimeOnly(11, 45), 15);
