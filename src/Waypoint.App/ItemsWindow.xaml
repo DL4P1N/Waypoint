@@ -246,7 +246,7 @@
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="128" />
-                <ColumnDefinition Width="*" MinWidth="560" />
+                <ColumnDefinition x:Name="PageWidth" Width="*" MinWidth="560" />
                 <ColumnDefinition x:Name="AskWidth" Width="320" />
             </Grid.ColumnDefinitions>
 

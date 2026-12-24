@@ -94,13 +94,23 @@ public partial class ItemsWindow : Window
         Motion.FadeCollapsedParts(this);
         WindowStyling.Apply(this);
 
-        // Before the place, so a window left narrow with Ask to the side opens that narrow again.
-        if (_database.GetPreference(AskHiddenKey) == "1")
+        // A small screen, or a big display scale, has no room for the usual size, and centering it would push the title
+        // bar off the top.
+        var screen = ScreenSizeOf(this);
+        Width = Math.Min(Width, screen.Width);
+        Height = Math.Min(Height, screen.Height);
+
+        // Before the place, so a window left narrow with Ask to the side opens that narrow again. It also starts to the
+        // side on a screen with no room for both, until it's opened there.
+        FitMinimum();
+        if (_database.GetPreference(AskHiddenKey) is { } hidden ? hidden == "1" : screen.Width < AskOpenMinWidth)
         {
             ShowAsk(false, remember: false);
         }
 
         RestorePlace();
+        DpiChanged += (_, _) => FitMinimum();
+        IsVisibleChanged += (_, _) => FitMinimum();
         TodayPage.Work = PageWork.Local;
         NotesPage.Work = PageWork.Local;
         SettingsPage.Work = PageWork.Local;
@@ -480,6 +490,36 @@ public partial class ItemsWindow : Window
     /// <summary>The window's narrowest with Ask put to the side.</summary>
     public const double AskHiddenMinWidth = 780;
 
+    private const double PageMinWidth = 560;
+    private const double MenuWidth = 128;
+
+    /// <summary>The room on the window's screen, or on the main one before it has been shown. Tests give their own.</summary>
+    internal static Func<Window, Size> ScreenSizeOf { get; set; } = window =>
+    {
+        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return SystemParameters.WorkArea.Size;
+        }
+
+        var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+        var scale = VisualTreeHelper.GetDpi(window);
+        return new Size(area.Width / scale.DpiScaleX, area.Height / scale.DpiScaleY);
+    };
+
+    private const double UsualMinHeight = 480;
+
+    /// <summary>The smallest the window goes for how Ask is, but never bigger than the screen, where an edge would be cut off.</summary>
+    private void FitMinimum()
+    {
+        var narrowest = AskShown ? AskOpenMinWidth : AskHiddenMinWidth;
+        var screen = ScreenSizeOf(this);
+        MinWidth = Math.Min(narrowest, screen.Width);
+        MinHeight = Math.Min(UsualMinHeight, screen.Height);
+        // With Ask open there, the page gives up the room rather than Ask's edge going past the window's.
+        PageWidth.MinWidth = Math.Max(0, Math.Min(PageMinWidth, MinWidth - MenuWidth - (AskShown ? AskWidthFor(MinWidth) : HiddenAskWidth) - 2));
+    }
+
     /// <summary>Whether Ask is open, rather than put to the side.</summary>
     public bool AskShown => AskColumn.Visibility == Visibility.Visible;
 
@@ -498,7 +538,7 @@ public partial class ItemsWindow : Window
         var closing = !shown && AskColumn.Visibility == Visibility.Visible;
         AskColumn.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         AskStrip.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
-        MinWidth = shown ? AskOpenMinWidth : AskHiddenMinWidth;
+        FitMinimum();
         if (shown)
         {
             AskNews.Visibility = Visibility.Collapsed;
