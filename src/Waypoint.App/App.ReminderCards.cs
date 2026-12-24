@@ -176,7 +176,7 @@ public partial class App
             () => _restoring ? null : UnansweredCard.StillDue(_database, reminder, DateTime.Now),
 
             // The same quiet part of the night the reminder checks keep to: assignment nudges wait it out.
-            due => due.Item.Source == ItemSource.Calendar && _bedtimeSchedule?.IsQuiet(DateTime.Now) == true,
+            due => due.WaitsOutTheNight && _bedtimeSchedule?.IsQuiet(DateTime.Now) == true,
             due => ShowReminderCard(due, closed, cameBack: true),
             closed,
             LogError);

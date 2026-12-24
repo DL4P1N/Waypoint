@@ -31,8 +31,10 @@ public sealed partial class WaypointWorker
             first = _leaveAlertsSent.Add(ClassAlertTracker.Key(alert.Class));
         }
 
-        if (first)
+        // Kept in the database too, so a restart before it starts doesn't say it again.
+        if (first && _database.GetPreference(LastLeaveAlertKey) != ClassAlertTracker.Key(alert.Class))
         {
+            _database.SetPreference(LastLeaveAlertKey, ClassAlertTracker.Key(alert.Class));
             var gone = alert.Class.Meeting;
             _ = NotifyAsync("Time to leave", string.IsNullOrWhiteSpace(gone.Room) ? gone.Course : $"{gone.Course}, {gone.Room.Trim()}", CardTone.Urgent);
         }
@@ -48,7 +50,7 @@ public sealed partial class WaypointWorker
         {
             var dueNow = _database.GetDueReminders(now);
             DropStaleReminderSends(dueNow);
-            reminder = dueNow.FirstOrDefault(due => (!quiet || due.Item.Source != ItemSource.Calendar) && !_activeReminders.Contains(ActiveKey(due))
+            reminder = dueNow.FirstOrDefault(due => !(quiet && due.WaitsOutTheNight) && !_activeReminders.Contains(ActiveKey(due))
                 && !(_failedReminders.TryGetValue(ActiveKey(due), out var until) && now < until));
             if (reminder is null)
             {

@@ -48,6 +48,7 @@ public sealed partial class WaypointWorker
     public static readonly TimeSpan EmailPollInterval = TimeSpan.FromMinutes(5);
 
     private const string LastBriefingKey = "last_briefing";
+    private const string LastLeaveAlertKey = "last_leave_alert";
     private const int ReviewLinesInReset = 2;
     private const string LastWeeklyResetKey = "last_weekly_reset";
 

@@ -204,6 +204,73 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public void A_restart_after_time_to_leave_went_out_does_not_send_it_again()
+    {
+        var meeting = new ClassMeeting("Biology", "B 2", [DayOfWeek.Wednesday, DayOfWeek.Friday], new TimeOnly(10, 30), new TimeOnly(11, 45), 15);
+        var schedule = new ClassSchedule(new DateOnly(2026, 9, 14), new DateOnly(2026, 12, 18), [meeting], []);
+        int Sent() => _host.Notices.Count(notice => notice.Title == "Time to leave");
+
+        _now = new DateTime(2026, 11, 4, 10, 15, 0);
+        Worker(new WaypointSettings(Schedule: schedule)).CheckAlerts();
+        Assert.Equal(1, Sent());
+
+        _now = _now.AddMinutes(5);
+        Worker(new WaypointSettings(Schedule: schedule)).CheckAlerts();
+        Assert.Equal(1, Sent());
+
+        // Friday's is another one.
+        _now = new DateTime(2026, 11, 6, 10, 15, 0);
+        Worker(new WaypointSettings(Schedule: schedule)).CheckAlerts();
+        Assert.Equal(2, Sent());
+    }
+
+    [Theory]
+    [InlineData("15:00", 14, 59, 15, 1)]
+    [InlineData("13:45", 13, 44, 18, 0)]
+    [InlineData("23:00", 22, 59, 23, 30)]
+    public void An_afternoon_briefing_time_works_too(string set, int beforeHour, int beforeMinute, int hour, int minute)
+    {
+        var settings = new WaypointSettings(BriefingTime: TimeOnly.Parse(set, System.Globalization.CultureInfo.InvariantCulture));
+        _now = new DateTime(2026, 11, 4, beforeHour, beforeMinute, 0);
+        Worker(settings).CheckAlerts();
+        Assert.DoesNotContain(_host.Notices, notice => notice.Title == "Today");
+
+        _now = new DateTime(2026, 11, 4, hour, minute, 0);
+        Worker(settings).CheckAlerts();
+        Assert.Single(_host.Notices, notice => notice.Title == "Today");
+    }
+
+    [Fact]
+    public void Only_deadline_nudges_wait_out_the_quiet_part_of_the_night()
+    {
+        var early = new ClassMeeting("Biology", "B 2", [DayOfWeek.Thursday], new TimeOnly(8, 0), new TimeOnly(9, 0), 15);
+        var schedule = new ClassSchedule(new DateOnly(2026, 9, 14), new DateOnly(2026, 12, 18), [early], []);
+        var worker = Worker(new WaypointSettings(Schedule: schedule, Bedtime: new BedtimeSettings(QuietAfterWrapUp: true)));
+        _now = new DateTime(2026, 11, 4, 23, 50, 0);
+        Assert.True(worker.BedtimeSchedule.IsQuiet(_now));
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "waypoint.db")}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO calendar_events (id, calendar_id, event_uid, title, due_date, due_at, type) VALUES
+                  (901, (SELECT MIN(id) FROM calendars), 'made-up-901', 'Made up essay', '2026-11-05', '2026-11-05T12:00:00.0000000', 'Deadline'),
+                  (902, (SELECT MIN(id) FROM calendars), 'made-up-902', 'Made up exam', '2026-11-05', '2026-11-05T12:00:00.0000000', 'Exam'),
+                  (903, (SELECT MIN(id) FROM calendars), 'made-up-903', 'Made up airport pickup', '2026-11-05', '2026-11-05T00:30:00.0000000', 'Appointment');
+                INSERT INTO calendar_reminders (event_id, remind_at) VALUES (901, '2026-11-04T23:45:00'), (902, '2026-11-04T23:45:00'), (903, '2026-11-04T23:45:00');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        for (var check = 0; check < 4; check++)
+        {
+            worker.CheckAlerts();
+        }
+
+        Assert.Equal(["Made up airport pickup", "Made up exam"], _host.Reminders.Select(shown => shown.Reminder.Item.Title).Order());
+    }
+
+    [Fact]
     public void The_briefing_goes_out_once_a_day_and_not_before_its_time()
     {
         var worker = Worker();

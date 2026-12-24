@@ -87,12 +87,25 @@ public sealed partial class WaypointWorker
         }
     }
 
+    /// <summary>
+    /// How late a briefing may still come, when the PC was off at its time: until 2 PM, or for as long after a later
+    /// time as that is after the usual one, within the day.
+    /// </summary>
+    private TimeOnly BriefingEnds
+    {
+        get
+        {
+            var ends = _briefingTime.Add(BriefingCutoff - DefaultBriefingTime, out var daysOver);
+            return daysOver > 0 ? TimeOnly.MaxValue : ends > BriefingCutoff ? ends : BriefingCutoff;
+        }
+    }
+
     private void CheckBriefing()
     {
         var now = _clock();
         var time = TimeOnly.FromDateTime(now);
         var today = DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture);
-        if (BedtimeSchedule.IsQuiet(now) || time < _briefingTime || time >= BriefingCutoff || _database.GetPreference(LastBriefingKey) == today)
+        if (BedtimeSchedule.IsQuiet(now) || time < _briefingTime || time > BriefingEnds || _database.GetPreference(LastBriefingKey) == today)
         {
             return;
         }
