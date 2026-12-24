@@ -20,6 +20,12 @@ import kotlinx.coroutines.launch
  */
 fun freshStart(restored: Boolean, flags: Int): Boolean = !restored && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
 
+/**
+ * Whether Back from a screen opens the app's first page. A screen a notification opened with nothing of Waypoint's
+ * under it ([taskRoot]) would leave for the launcher otherwise; one opened from a page goes back to that page.
+ */
+fun backOpensApp(taskRoot: Boolean): Boolean = taskRoot
+
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)

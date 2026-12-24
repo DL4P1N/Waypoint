@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint
 
 import io.github.dl4p1n.waypoint.alarms.ReminderRound
+import io.github.dl4p1n.waypoint.alarms.SessionCheckIn
 import io.github.dl4p1n.waypoint.alarms.ReminderWork
 import io.github.dl4p1n.waypoint.core.session.SpotForm
 import io.github.dl4p1n.waypoint.notify.NotificationsOff
@@ -137,6 +138,9 @@ class WaypointApp : Application() {
   val lists: ListsRepository by lazy { ListsRepository(database, repository, TodoRepository.systemNow) }
 
   val notifier: ReminderNotifier by lazy { ReminderNotifier(this, soundOn = { look.cardSound.value }) }
+
+  /** The "two minutes are up" check-in, which waits while notifications are off instead of being lost. */
+  val checkIn: SessionCheckIn by lazy { SessionCheckIn(notifier::canCheckIn, sessions::takeDuePrompt, notifier::sessionPrompt) }
 
   val settings: Settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE), getSharedPreferences(Settings.THIS_INSTALL, MODE_PRIVATE)) }
 
@@ -512,7 +516,7 @@ class WaypointApp : Application() {
     runCatching { doses.catchUp() }
     val canRemind = reminderRound.run()
     cards.holdUnanswered()
-    sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
+    checkIn.run()
     if (canRemind) {
       runCatching { leaveAlerts() }
       runCatching { calendarReminders() }
@@ -528,7 +532,7 @@ class WaypointApp : Application() {
     val canRemind = notifier.canRemind()
     val now = repository.now()
     val times =
-      listOf(if (canRemind) repository.nextReminderAt() else repository.nextReminderAfter(now), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { moneyNotices.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull())
+      listOf(if (canRemind) repository.nextReminderAt() else repository.nextReminderAfter(now), cards.nextCheckAt(), checkIn.nextAt(sessions.nextPromptAt(), now), handOff.nextCheckAt(), doses.nextMoveOnAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { moneyNotices.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull())
     return ReminderRound.nextWake(times, canRemind, now)
   }
 

@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.evening
 
+import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.SharedFiles
 import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
@@ -44,8 +45,9 @@ class StoredEveningCalendarTest {
     assertEquals(listOf(BriefingClass("Made-up lab", LocalTime(9, 0))), calendar.classesOn(LocalDate(2026, 12, 9), zone))
     // Tuesday is taken from leaving for the class to being back from it.
     assertEquals(listOf(BusyTime(LocalDateTime(2026, 12, 8, 7, 50), LocalDateTime(2026, 12, 8, 9, 25))), calendar.busyOn(LocalDate(2026, 12, 8), zone))
-    // Thursday: only something that doesn't plan the night.
+    // Thursday: only something that doesn't plan the night. It's on the regular schedule, so the briefing says it.
     assertNull(calendar.firstMorning(LocalDate(2026, 12, 10), zone))
+    assertEquals(listOf(BriefingClass("Made-up errand", LocalTime(7, 0), EventType.Appointment)), calendar.classesOn(LocalDate(2026, 12, 10), zone))
   }
 
   @Test

@@ -82,6 +82,10 @@ class ReminderNotifier(
   fun canRemind(): Boolean =
     allowed() && context.getSystemService(NotificationManager::class.java).getNotificationChannel(remindersChannel)?.importance != NotificationManager.IMPORTANCE_NONE
 
+  /** Whether the "two minutes are up" check-in can be shown: notifications are allowed, and its category isn't turned off. */
+  fun canCheckIn(): Boolean =
+    allowed() && context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_SESSIONS)?.importance != NotificationManager.IMPORTANCE_NONE
+
   /** Whether Android lets the reminders channel make a sound, for Settings to say when it doesn't. */
   fun channelHasSound(): Boolean {
     val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_REMINDERS) ?: return true

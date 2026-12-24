@@ -1,5 +1,5 @@
 {
-  "about": "The morning briefing, its study window and the Sunday summary, the same on the PC and the phones. Everything here is made up. Dec 7 2026 is a Monday. Each case gives the open items, the day's classes and shifts, the budget's safe to spend and its stale balances, and when the day's suggestions stop (the wind-down, or 10 PM when it's null).",
+  "about": "The morning briefing, its study window and the Sunday summary, the same on the PC and the phones. Everything here is made up. Dec 7 2026 is a Monday. Each case gives the open items, the day's regular schedule (classes, and entries with a type other than Class) and shifts, the budget's safe to spend and its stale balances, and when the day's suggestions stop (the wind-down, or 10 PM when it's null).",
   "cases": [
     {
       "name": "a day with a class, a shift and an exam this week",
@@ -107,6 +107,28 @@
         "briefing": "Due today: Late one",
         "study": "Study window: 6:00 PM to 7:00 PM for Final A (Tue)",
         "week": "Exams: Final A (Tue), Final B (Wed), Final C (Thu), and 1 more\nDeadlines: 1\nBusiest day: Thursday (2 due)\nGet ahead on: Final B"
+      }
+    },
+    {
+      "name": "what else the regular schedule has goes under Also on your schedule, after the classes",
+      "now": "2026-12-07T07:30:00",
+      "items": [{ "id": 1, "kind": "Event", "title": "Book club", "due": "2026-12-07", "time": "19:00" }],
+      "classes": [
+        { "title": "Front desk", "type": "Shift", "start": "13:00", "end": "17:00", "travel": 0 },
+        { "title": "CS 101", "start": "09:00", "end": "09:50", "travel": 10 },
+        { "title": "Made-up clinic", "type": "Appointment", "start": "11:00", "end": "11:30", "travel": 15 },
+        { "title": "Study group", "type": "Event", "start": "18:00", "end": "18:45", "travel": 0 },
+        { "title": "Chess club", "type": "Event", "start": "17:15", "end": "17:45", "travel": 0 },
+        { "title": "MATH 220", "type": "Class", "start": "10:00", "end": "10:50", "travel": 10 }
+      ],
+      "shifts": [],
+      "safe_to_spend_cents": null,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": {
+        "briefing": "Class: CS 101 at 9:00 AM, MATH 220 at 10:00 AM\nAlso on your schedule: Made-up clinic at 11:00 AM, Front desk at 1:00 PM, Chess club at 5:15 PM, and 1 more\nScheduled today: Book club at 7:00 PM",
+        "study": null,
+        "week": "Nothing due in the week ahead."
       }
     }
   ]

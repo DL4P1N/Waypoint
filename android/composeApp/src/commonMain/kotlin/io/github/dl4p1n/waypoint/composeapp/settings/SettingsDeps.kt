@@ -8,6 +8,10 @@ import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.sync.engine.PairFlow
 import io.github.dl4p1n.waypoint.sync.engine.SyncEngine
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** Why the camera can't scan: there's none (the simulator), or Waypoint isn't allowed to use it. */
 enum class ScanProblem {
@@ -56,4 +60,14 @@ class SettingsDeps(
 
   /** Whether to open on Pair with your PC: true once, if a test launch asked for it. */
   fun takeStartPairing(): Boolean = pairAskedFor.also { pairAskedFor = false }
+
+  private val dayLooks = MutableStateFlow(0)
+
+  /** Counts up each time the app looks at the date again, for the page while it's open. */
+  val dayChecks: StateFlow<Int> = dayLooks.asStateFlow()
+
+  /** The day a new shift goes on looks at today again: the app is back at the front, or open past midnight. */
+  fun checkDay() {
+    dayLooks.update { it + 1 }
+  }
 }

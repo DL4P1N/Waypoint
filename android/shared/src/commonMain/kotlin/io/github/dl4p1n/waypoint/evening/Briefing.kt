@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.evening
 
 import io.github.dl4p1n.waypoint.budget.SummaryMoney
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.time.daysTo
 import io.github.dl4p1n.waypoint.core.time.isAfter
 import io.github.dl4p1n.waypoint.core.time.isBefore
@@ -18,8 +19,11 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 
-/** A class on today's schedule, for the briefing's Class line. */
-data class BriefingClass(val title: String, val start: LocalTime)
+/**
+ * Something on today's schedule, for the briefing: a class for its Class line, and anything else the regular schedule
+ * has (a shift, a weekly appointment) for Also on your schedule, as the PC's.
+ */
+data class BriefingClass(val title: String, val start: LocalTime, val type: EventType = EventType.Class)
 
 /**
  * The morning briefing and the Sunday summary, worked out on the phone from what's on it, as the PC's Briefing, with
@@ -43,12 +47,18 @@ object Briefing {
   /** The whole Sunday notification, as the PC's CheckWeeklyReset: the week, what the budget needs attention for, then the spending review. */
   fun week(now: LocalDateTime, items: List<ItemEntity>, money: SummaryMoney?): String = (listOf(buildWeek(now, items)) + money?.lines.orEmpty()).joinToString("\n")
 
-  /** The morning briefing. [items] are the open items; [classes] today's classes; [money] the budget's, for its safe to spend line. */
+  /**
+   * The morning briefing. [items] are the open items; [classes] today's classes and what else the regular schedule
+   * has; [money] the budget's, for its safe to spend line.
+   */
   fun build(now: LocalDateTime, items: List<ItemEntity>, classes: List<BriefingClass>, money: SummaryMoney? = null): String {
     val today = now.date
+    val (lessons, others) = classes.sortedBy { it.start }.partition { it.type == EventType.Class }
+    fun at(entry: BriefingClass) = "${entry.title} at ${EveningClock.clock(entry.start)}"
     val lines =
       listOf(
-        line("Class", classes.sortedBy { it.start }.map { "${it.title} at ${EveningClock.clock(it.start)}" }),
+        line("Class", lessons.map(::at)),
+        line("Also on your schedule", others.map(::at)),
         line("Scheduled today", scheduled(items, today)),
         line("Due today", titles(items, today)),
         line("Scheduled tomorrow", scheduled(items, today.plusDays(1))),

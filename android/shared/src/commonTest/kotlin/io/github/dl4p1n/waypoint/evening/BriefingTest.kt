@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.evening
 
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.data.ItemEntity
@@ -43,6 +44,25 @@ class BriefingTest {
         "Due tomorrow: Made up essay",
       text,
     )
+  }
+
+  @Test
+  fun what_else_the_regular_schedule_has_comes_right_after_the_classes() {
+    val schedule =
+      listOf(
+        BriefingClass("Made up front desk", LocalTime(13, 0), EventType.Shift),
+        BriefingClass("CS 101", LocalTime(9, 30)),
+        BriefingClass("Made up clinic", LocalTime(11, 0), EventType.Appointment),
+      )
+    val items = listOf(item(ItemKind.Task, "Water plants", monday))
+    assertEquals(
+      "Class: CS 101 at 9:30 AM\n" +
+        "Also on your schedule: Made up clinic at 11:00 AM, Made up front desk at 1:00 PM\n" +
+        "Due today: Water plants",
+      Briefing.build(monday.atTime(7, 30), items, schedule),
+    )
+    // With no class, it's the first line.
+    assertEquals("Also on your schedule: Made up front desk at 1:00 PM", Briefing.build(monday.atTime(7, 30), emptyList(), schedule.take(1)))
   }
 
   @Test

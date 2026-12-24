@@ -29,6 +29,8 @@
   <ItemGroup>
     <!-- The app's resources are read from App.xaml itself, since constructing App would start Waypoint. -->
     <None Include="..\..\src\Waypoint.App\App.xaml" Link="AppResources\App.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The list cases the phones' note editor runs too. -->
+    <None Include="..\..\shared\notes\**\*" LinkBase="shared\notes" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

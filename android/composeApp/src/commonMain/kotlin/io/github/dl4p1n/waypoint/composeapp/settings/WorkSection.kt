@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -32,12 +31,12 @@ import io.github.dl4p1n.waypoint.composeapp.ui.PanelLine
 import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.WeekdayPicker
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
+import io.github.dl4p1n.waypoint.composeapp.ui.savingClick
 import io.github.dl4p1n.waypoint.budget.TypedMoney
 import io.github.dl4p1n.waypoint.evening.EveningReply
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.Work
 import io.github.dl4p1n.waypoint.evening.WorkShift
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -49,19 +48,12 @@ private class Removed(val text: String, val undo: suspend () -> EveningReply, va
  * Settings, Work hours, as on Android and the PC: the regular week and one-off shifts and days off, each with × to
  * take it off (and Undo), I work from home (no commute box, so nothing says to leave for work), and the hourly pay
  * for estimating paychecks. It's the shared [EveningStore], on the synced database, so the PC and Android see the same
- * hours. [after] runs after each change, so bedtime's notifications follow. [shiftDate] is the day a shift or day off
- * goes on, picked by [onPickDate].
+ * hours. [after] runs after each change, so bedtime's notifications follow. [today] is the page's date, and
+ * [shiftDate] the day a shift or day off goes on, picked by [onPickDate].
  */
 @Composable
-internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shiftDate: LocalDate, onPickDate: () -> Unit) {
+internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, today: LocalDate, shiftDate: LocalDate, onPickDate: () -> Unit) {
   val scope = rememberCoroutineScope()
-  // Looked at again each half minute, so the page is right after midnight or a night in the back.
-  val today by produceState(evening.now().date, evening) {
-    while (true) {
-      delay(30_000)
-      value = evening.now().date
-    }
-  }
   val weekly by remember(evening) { evening.observeWeekly() }.collectAsState(emptyList())
   val dates by remember(evening, today) { evening.observeDates(today) }.collectAsState(emptyList())
   val commute by remember(evening) { evening.observePreference(Work.COMMUTE_KEY) }.collectAsState(null)
@@ -137,7 +129,7 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
       Field(weeklyEnd, { weeklyEnd = it }, Modifier.weight(1f), hint = "Ends", description = "Regular hours end")
       OutlinedButton(
         "Save",
-        onClick = {
+        onClick = savingClick {
           val days = Work.WEEK.filter { it in picked }
           val hours = Work.readHours(weeklyStart, weeklyEnd)
           when {
@@ -189,7 +181,7 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       OutlinedButton(
         "Add shift",
-        onClick = {
+        onClick = savingClick {
           val hours = Work.readHours(shiftStart, shiftEnd)
           if (hours == null) {
             shiftStatus = Work.TIMES_HINT
@@ -203,7 +195,7 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
           }
         },
       )
-      OutlinedButton("Day off", onClick = { run({ evening.setDayOff(shiftDate) }, { shiftStatus = it }) })
+      OutlinedButton("Day off", onClick = savingClick { run({ evening.setDayOff(shiftDate) }, { shiftStatus = it }) })
     }
     Appearing(shiftStatus?.takeIf { it.isNotEmpty() }) { StatusNote(it) }
   }
@@ -218,7 +210,7 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
       MoneyField(rateText, { rateText = it }, Modifier.width(140.dp), hint = "20.00", description = "Hourly pay in dollars")
       OutlinedButton(
         "Save",
-        onClick = {
+        onClick = savingClick {
           rateHint = null
           // Something the box can't use is answered under it with an example, as on the PC.
           // A comma can be the decimal mark ("15,50"), and a rate that could be two ("1,000") is asked about.

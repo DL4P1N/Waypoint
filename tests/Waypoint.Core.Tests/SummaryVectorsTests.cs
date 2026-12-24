@@ -17,7 +17,7 @@ public sealed class SummaryVectorsTests
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "shared", "evening", "summary-vectors.json")))!;
         var cases = root["cases"]!.AsArray();
-        Assert.True(cases.Count >= 6, $"The shared file should hold at least 6 cases, has {cases.Count}");
+        Assert.True(cases.Count >= 7, $"The shared file should hold at least 7 cases, has {cases.Count}");
 
         foreach (var testCase in cases.Select(node => node!))
         {
@@ -26,7 +26,7 @@ public sealed class SummaryVectorsTests
             var today = DateOnly.FromDateTime(now);
             var items = testCase["items"]!.AsArray().Select(node => Item(node!)).ToList();
             var meetings = testCase["classes"]!.AsArray().Select(node => node!)
-                .Select(node => new ClassMeeting(Text(node["title"])!, "", [today.DayOfWeek], Time(node["start"])!.Value, Time(node["end"])!.Value, node["travel"]!.GetValue<int>()))
+                .Select(node => new ClassMeeting(Text(node["title"])!, "", [today.DayOfWeek], Time(node["start"])!.Value, Time(node["end"])!.Value, node["travel"]!.GetValue<int>(), Enum.Parse<EventType>(Text(node["type"]) ?? "Class")))
                 .ToArray();
             var classes = new ClassSchedule(today, today, meetings, []);
             var shifts = testCase["shifts"]!.AsArray().Select(node => node!)

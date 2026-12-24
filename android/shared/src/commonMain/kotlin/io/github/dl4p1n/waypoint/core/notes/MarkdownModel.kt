@@ -56,6 +56,7 @@ data class Segment(val text: String, val style: InlineStyle = InlineStyle.Plain)
  * same as when it was loaded writes its original Markdown, so opening and saving a note never changes it.
  *
  * Only [indent] and [indentLevel] change in place: they remember the spaces before an item's marker once worked out.
+ * A line that has to move under its item ([MarkdownLines.keepNested]) gets a new record.
  */
 data class LineInfo(
   val kind: LineKind = LineKind.Text,
@@ -87,12 +88,27 @@ data class LineInfo(
   val ending: String? = null,
   /** A blank line Markdown needs right after this one, hidden in the editor: its line ending as loaded. */
   val hiddenBlank: String? = null,
-  /** The spaces before an item's marker, valid while [indentLevel] is its level. */
+  /** The spaces before an item's marker, or before a line inside an item, valid while [indentLevel] is its level. */
   var indent: String? = null,
   var indentLevel: Int = -1,
+  /** The spaces a line of a list was loaded with, gone back to when they fit the item above again. */
+  val loadedIndent: String? = null,
+  /**
+   * Loaded with other spaces than the item it's in asks for, as Markdown lets a line right under an item's text have
+   * fewer. It was read as part of the list like that, so it's left like that.
+   */
+  val loose: Boolean = false,
+  /** It's [loose] because it was right under text, so it has to move if it no longer is. */
+  val looseUnderText: Boolean = false,
+  /** How far Markdown kept inside a list item, such as code, was loaded past where the item's text starts. */
+  val inset: Int = 0,
 ) {
   val shape: String
     get() = "$kind|$level|$type|$checked|$number|$bullet|$delimiter"
+
+  /** Still the kind of line it was loaded as, so it's written with the prefix it was loaded with. */
+  val keepsPrefix: Boolean
+    get() = prefix != null && loadedShape == shape
 
   /** A new line of the same kind, as Enter makes: an unchecked item at the same level, with no Markdown yet. */
   fun next(): LineInfo =

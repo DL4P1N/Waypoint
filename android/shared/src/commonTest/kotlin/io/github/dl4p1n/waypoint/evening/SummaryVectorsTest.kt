@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.evening
 
 import io.github.dl4p1n.waypoint.budget.SummaryMoney
+import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.time.minusMinutes
 import io.github.dl4p1n.waypoint.core.time.plusMinutes
 import io.github.dl4p1n.waypoint.data.ItemEntity
@@ -25,7 +26,7 @@ class SummaryVectorsTest {
   @Test
   fun every_shared_case_reads_as_expected() {
     val cases = Json.parseToJsonElement(RepoFiles.text("shared/evening/summary-vectors.json")).jsonObject.getValue("cases").jsonArray.map { it.jsonObject }
-    assertTrue(cases.size >= 6, "The shared file should hold at least 6 cases, has ${cases.size}")
+    assertTrue(cases.size >= 7, "The shared file should hold at least 7 cases, has ${cases.size}")
 
     for (case in cases) {
       val name = case.text("name")
@@ -42,7 +43,7 @@ class SummaryVectorsTest {
       val dayEnd = today.atTime(case.time("day_end") ?: StudyWindows.DEFAULT_DAY_END)
 
       val expected = case.getValue("expected").jsonObject
-      assertEquals(expected.text("briefing"), Briefing.build(now, items, classes.map { BriefingClass(it.text("title")!!, it.time("start")!!) }, money), "$name: briefing")
+      assertEquals(expected.text("briefing"), Briefing.build(now, items, classes.map { BriefingClass(it.text("title")!!, it.time("start")!!, EventType.valueOf(it.text("type") ?: "Class")) }, money), "$name: briefing")
       assertEquals(expected.text("study"), StudyWindows.line(now, items, StudyWindows.busy(today, scheduled, shifts, items), dayEnd), "$name: study")
       assertEquals(expected.text("week"), Briefing.buildWeek(now, items), "$name: week")
     }

@@ -8,9 +8,10 @@ plugins {
   alias(libs.plugins.ksp)
 }
 
-// The shared tests read the files the PC tests read (sync/, shared/calendar, shared/budget, shared/evening, tests/vectors) straight
-// from the repo, on the JVM and on the iPhone simulator alike, so this writes the repo's folder into a small Kotlin
-// file. -PsyncVectors=all (or a list such as hlc,wire,merge) also runs the pending sync vectors, as in the app.
+// The shared tests read the files the PC tests read (sync/, shared/calendar, shared/budget, shared/evening,
+// shared/notes, tests/vectors) straight from the repo, on the JVM and on the iPhone simulator alike, so this writes
+// the repo's folder into a small Kotlin file. -PsyncVectors=all (or a list such as hlc,wire,merge) also runs the
+// pending sync vectors, as in the app.
 abstract class GenerateTestSettings : DefaultTask() {
   @get:Input abstract val repoRoot: Property<String>
 
@@ -119,9 +120,11 @@ providers.gradleProperty("iosSimulator").orNull?.let { simulator ->
 
 // The vector files live at the repo root, outside android/, so a change to them reruns the tests.
 tasks.withType<Test>().configureEach {
-  for (folder in listOf("sync", "shared/calendar", "shared/budget", "shared/evening", "shared/look", "tests/vectors")) {
+  for (folder in listOf("sync", "shared/calendar", "shared/budget", "shared/evening", "shared/look", "shared/notes", "tests/vectors")) {
     inputs.dir(rootDir.resolve("../$folder").normalize()).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repo-$folder")
   }
+  // KeyboardWayTest reads the iPhone screens' own code, which has no tests of its own.
+  inputs.dir(rootDir.resolve("composeApp/src/commonMain")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("iphone-screens")
 }
 
 // -PsyncInteropHost=<path to SyncInteropHost.dll> runs LiveInteropTest against the PC's real listener in that host

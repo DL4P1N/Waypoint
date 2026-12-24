@@ -1,6 +1,8 @@
 package io.github.dl4p1n.waypoint.nav
 
+import io.github.dl4p1n.waypoint.testing.RepoFiles
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -46,5 +48,29 @@ class KeyboardWayTest {
     // A number pad has no key of its own, and nothing tells the pads apart, so the strip is there for every keyboard.
     assertTrue(KeyboardWay.stripShown(keyboardUp = true))
     assertFalse(KeyboardWay.stripShown(keyboardUp = false))
+  }
+
+  @Test
+  fun save_puts_the_keyboard_away_and_a_button_that_adds_line_after_line_leaves_it() {
+    assertTrue(KeyboardWay.closesOnButton())
+    assertFalse(KeyboardWay.closesOnButton(several = true))
+  }
+
+  @Test
+  fun every_save_on_bedtime_and_in_settings_puts_the_keyboard_away() {
+    // The rule only helps where it's used. These are the pages with boxes and a Save beside them.
+    val pages = "android/composeApp/src/commonMain/kotlin/io/github/dl4p1n/waypoint/composeapp"
+    val keeps = Regex("""Button\(\s*"(Save|Add shift|Day off)",\s*(?:onClick = )?(\w+)""")
+    val found = ArrayList<String>()
+    for (file in listOf("bedtime/BedtimeScreen.kt", "settings/WorkSection.kt", "settings/LeaveSection.kt")) {
+      for (button in keeps.findAll(RepoFiles.text("$pages/$file"))) {
+        found += "$file ${button.groupValues[1]}"
+        assertEquals("savingClick", button.groupValues[2], "$file: ${button.groupValues[1]} leaves the keyboard up")
+      }
+    }
+    assertEquals(
+      listOf("bedtime/BedtimeScreen.kt Save", "settings/WorkSection.kt Save", "settings/WorkSection.kt Add shift", "settings/WorkSection.kt Day off", "settings/WorkSection.kt Save", "settings/LeaveSection.kt Save"),
+      found,
+    )
   }
 }

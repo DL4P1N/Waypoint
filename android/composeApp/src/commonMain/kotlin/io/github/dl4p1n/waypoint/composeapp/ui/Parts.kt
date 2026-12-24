@@ -490,6 +490,20 @@ fun Input(
 }
 
 /**
+ * The click for Save, or another button that keeps what the boxes beside it hold: the keyboard goes away as the
+ * keyboard's own Done would have it, and then [save] runs. What it says back is under the boxes, where the keyboard
+ * would cover it, and the iPhone has no back gesture to put a keyboard away.
+ */
+@Composable
+internal fun savingClick(save: () -> Unit): () -> Unit {
+  val focus = LocalFocusManager.current
+  return {
+    if (KeyboardWay.closesOnButton()) focus.clearFocus()
+    save()
+  }
+}
+
+/**
  * What the keyboard's action key does in every box: [onAction], and then the keyboard goes away by [KeyboardWay]'s
  * rules. Giving Compose these replaces its own "Done hides the keyboard", and the iPhone has no back gesture to put
  * a keyboard away, so without this it stayed up, over the bottom bar, for good. [typed] is what the box holds as

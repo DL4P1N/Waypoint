@@ -251,7 +251,7 @@ internal object MarkdownBlocks {
           var rest = trimmed.substring(1)
           if (rest.startsWith(' ')) rest = rest.substring(1) else if (rest.startsWith('\t')) rest = dropColumns(rest, 1)
           inner.add(Line(lines[j].index, rest))
-          paragraphOpen = !isBlank(rest) && !startsBlock(rest)
+          paragraphOpen = leavesParagraphOpen(rest)
           j++
         } else if (paragraphOpen && !isBlank(text) && !interrupts(text) && !startsBlock(text)) {
           inner.add(Line(lines[j].index, text.trimStart()))
@@ -269,6 +269,28 @@ internal object MarkdownBlocks {
       indent(text) < 4 &&
         (atx.containsMatchIn(text) || rule.matches(text) || fence.containsMatchIn(text) || marker(text) != null ||
           text.trimStart(' ').startsWith('>') || htmlKind(text) != 0)
+
+    /**
+     * True when the next line can carry this one's paragraph on: it's text, or text right after the marks of list
+     * items and quotes ("- sub-item", "> quoted"), whose paragraph is as open as one written on its own line.
+     */
+    private fun leavesParagraphOpen(text: String): Boolean {
+      var rest = text
+      while (true) {
+        if (isBlank(rest)) return false
+        if (!startsBlock(rest)) return true
+        if (rule.matches(rest)) return false
+        val found = marker(rest)
+        val quoted = rest.trimStart(' ')
+        rest =
+          when {
+            // Five spaces or more after the marker are code, not text.
+            found != null -> rest.substring(found.indent + found.width).also { if (indent(it) >= 5) return false }.trimStart()
+            quoted.startsWith('>') -> quoted.substring(1).removePrefix(" ")
+            else -> return false
+          }
+      }
+    }
 
     private fun list(lines: List<Line>, start: Int, first: Marker, out: MutableList<Node>): Int {
       val items = ArrayList<Item>()
@@ -299,7 +321,7 @@ internal object MarkdownBlocks {
             j++
             continue
           }
-          val lazy = last == j - 1 && !startsBlock(next) && itemLines.last().text.let { !isBlank(it) && !startsBlock(it.trimStart()) }
+          val lazy = last == j - 1 && !startsBlock(next) && leavesParagraphOpen(itemLines.last().text.trimStart())
           if (lazy) {
             itemLines.add(Line(lines[j].index, next.trimStart()))
             last = j

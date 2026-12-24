@@ -47,6 +47,9 @@ data class Step(val id: Long, val title: String)
 /** A message a session has waiting, such as the end of a trial. */
 data class SessionPrompt(val headline: String, val text: String)
 
+/** The check-in as the session card's own line, for when no notification can say it: "Two minutes are up." */
+fun SessionPrompt.onCard(): String = "$headline."
+
 /** The rules that need no AI, so getting started always works on the phone. Words are the PC's. */
 object Activation {
   const val TRIAL_OFFER = "Try it for two minutes"

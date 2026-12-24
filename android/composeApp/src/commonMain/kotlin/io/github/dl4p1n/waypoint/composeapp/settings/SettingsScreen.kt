@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -37,6 +39,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.PrimaryButton
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.push
 import io.github.dl4p1n.waypoint.evening.EveningStore
+import io.github.dl4p1n.waypoint.evening.ShiftDay
 import io.github.dl4p1n.waypoint.sync.engine.SyncWords
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,14 +88,19 @@ fun SettingsScreen(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -> Unit
 @Composable
 private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -> Unit, onPair: () -> Unit) {
   val evening = deps.evening
-  // Looked at again each half minute, so the page is right after midnight or a night in the back.
-  val today by produceState(evening.now().date, evening) {
+  // Today, and the day a new shift goes on, which follows it until another is picked. Looked at again each half
+  // minute and when the app comes back to the front, so the page is right after midnight or a night in the back.
+  val shiftDay = remember(evening) { ShiftDay { evening.now().date } }
+  val days by shiftDay.state.collectAsState()
+  LaunchedEffect(shiftDay) {
     while (true) {
       delay(30_000)
-      value = evening.now().date
+      shiftDay.checkDay()
     }
   }
-  var shiftDate by remember { mutableStateOf(today) }
+  LaunchedEffect(shiftDay) { deps.dayChecks.collect { shiftDay.checkDay() } }
+  val today = days.today
+  val shiftDate = days.date
   var pickingDate by remember { mutableStateOf(false) }
   var stopFor by remember { mutableStateOf<String?>(null) }
   var license by remember { mutableStateOf(false) }
@@ -104,7 +112,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
       Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
         PageTitle(SettingsWords.TITLE)
         deps.look?.let { LookSection(it) }
-        WorkSection(evening, deps.afterEveningChange, shiftDate, onPickDate = { pickingDate = true })
+        WorkSection(evening, deps.afterEveningChange, today, shiftDate, onPickDate = { pickingDate = true })
         deps.leave?.let { LeaveSection(it) }
         BedtimeLink { openPage(Page.Bedtime) }
         SummariesSection(evening, deps.afterEveningChange)
@@ -118,7 +126,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
       if (pickingDate) PickDayRequest("Work", shiftDate, asksForTime = false, confirm = "Choose") else null,
       today = today,
       onPicked = { date: LocalDate, _ ->
-        shiftDate = date
+        shiftDay.pick(date)
         pickingDate = false
       },
       onDismiss = { pickingDate = false },
