@@ -107,6 +107,9 @@ table, its groups, its references, and the columns that never leave a device.
   0/1), dates `yyyy-MM-dd`, times `HH:mm`, moments as local wall time `yyyy-MM-ddTHH:mm:ss`, and instants as UTC
   `...Z`. Moments stay local on purpose: a 9:00 reminder rings at 9:00 wherever each device is, as both apps already do.
 - A deleted record is `{"t", "u", "born", "gone": <stamp>}`.
+- **A note deleted on the PC** stays there canceled, so Undo can bring it back. The phone's notes have no `canceled`, so
+  the phone holds the note whole, out of its list, until `canceled` is false again. If its `text` is newer than the
+  delete, someone typed in it on a phone afterwards, and phones go on showing it.
 - **A column the sender doesn't have is left out**, and the receiver keeps its own value for it.
 - **Held values.** A column the receiver has no place for (Android's `remind_before` on the PC, `amount_cents` on the
   phone) is kept in `sync_fields.held` and sent on unchanged, so nothing is lost when it passes through. A record the
@@ -376,6 +379,8 @@ the PC's importer (`StatementImport`), so it writes the same rows with the same 
   match that pointed at the other moves with it. A purchase without an import key, typed by hand, never joins: the
   phone's join now skips a record whose first key field is null, as the PC's always did.
   `sync/vectors/merge/import-key-join.json` has the cases.
+- A purchase with an `import_key` that another device deleted stays on the PC canceled, with its key, as one deleted on
+  the PC does. It still reads as gone in sync. Without that, the next bank sync or the same file would add it again.
 - A file imported on one device and synced to the other is already counted there, so importing it again says
   "Nothing new".
 - The phone reads files with the profiles the PC sent, or the PC's built-in ones before it has, as a PC with no profile
@@ -682,13 +687,21 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 
    Why Done should win: finishing is the user's last word on that occurrence, and the edit can't matter any more. Doing
    it the other way brings back an occurrence the user has already finished, with no sign of why.
+
+   An item that moved on by itself (Past, since nobody answered) isn't the user's word, so it doesn't beat an edit: its
+   `schedule` is stamped as a settle (2.8), older than the Past close that names its date, and such a close doesn't count
+   here. When both sides moved on, one of them by itself, the later `due_date` stays, so a device that was away can't
+   bring back an occurrence that's over. A device on a version from before 2026-12-24 still lets Past win, so until all
+   are updated such an item can differ between them, until its next change.
 4. **Two closes of one occurrence become one.** Two current History closes (Done, Past, Canceled) of the same item
    for the same `due_date`, neither undone, are one close made twice. Done beats Past, since Past only means it moved
    on with no answer. Otherwise the newer stamp stays. The other row is deleted, with that delete synced like any
    other, and anything that `undoes` it is pointed at the row that stayed. Every device picks the same row.
 5. **Deletes.** A delete wins over every change stamped before it. A change stamped after it brings the row back, as
    Undo does when it puts a row back with its uid. When a delete reaches a parent that still has live children here,
-   the children go too, unless one is newer than the delete, which keeps the parent. Most deletes in Waypoint are soft
+   the children go too, unless one is newer than the delete, which keeps the parent. A notes folder is only where notes
+   are filed: a note still in a deleted folder, or one that comes in for it, goes to Unfiled, and a subfolder to the
+   top, with the merge's own stamp, and the folder stays deleted. Most deletes in Waypoint are soft
    (`canceled`, `hidden`, `archived_at`, `removed_at`), so they're ordinary groups.
 6. **Notes edited in two places keep both.** If a note's `text` group changed on two devices at the same time and the bodies differ, the newer
    stays in the note, and the other becomes a new note with "(from your phone)" or "(from your PC)" after its title.
@@ -710,6 +723,7 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 | Phone marks it Done at 10:05, PC moves it to Friday at 10:10 | Done, dated Friday |
 | Phone marks it Done at 10:05. The PC syncs, then Reopens it at 10:20 | Open (the Reopen saw the Done) |
 | "Water plants" repeats weekly, due Dec 8. Phone Done at 10:05 (now Dec 15). PC moves Dec 8 to Dec 9 at 10:10 | Due Dec 15, with one Done for Dec 8 |
+| The phone's 3:00 PM reminder goes off with nobody answering. The PC had moved the item to tomorrow at 1:00 PM | Tomorrow, with tomorrow's reminder |
 | Both mark "Water plants" Done, PC at 10:05 and phone at 10:07 | Due Dec 15, one Done in History (the phone's) |
 | The PC marks the Dec 8 occurrence Past just after midnight. The phone marked it Done at 11:55 PM | One Done |
 | PC Deletes at 10:10, phone marks it Done at 10:05 | Deleted |
@@ -728,6 +742,12 @@ for example `1765201509120-0000-3f2a9c1b`. Fixed widths make string order equal 
 
 - **A local change** (in the triggers): `wall = max(wall, now)`. The counter goes to 0 if `now` was larger, or up by
   one if not. A counter past `ffff` moves `wall` on by 1 ms.
+- **A settle**: what the app does by itself because time passed. A reminder that went off is dropped or comes back later,
+  a repeating item nobody answered moves on, and a dose's day ends. Its group (`schedule`, or `nudges` for a calendar event)
+  is stamped one tick past the value it was worked out from, `<its ms>-<its counter + 1>-<this device>`, not with the time
+  now. It's newer than that value on every device and older than any change made since, so a phone that was off for a
+  week can't undo a move made on the PC when it catches up on its reminders. Only the app's own moves are stamped this
+  way: Done, Not now and every edit get the time now. (`SyncSettle` on the phones, `SettleQuietly` on the PC.)
 - **Receiving** (in the merge, before applying): `wall = max(wall, incoming wall, now)`, with the counter set by the
   usual HLC rule. So a change made after seeing another always stamps higher, even on a device whose clock is behind.
   This is what lets "the newest change wins" survive a phone a few minutes slow.
@@ -761,7 +781,8 @@ data in one write. If any step fails, or Waypoint is killed before that write, n
 3. Every live restored row gets one fresh stamp for every group (its `born` is set to it, and its `sync_fields` rows
    keep only their held values, with the same stamp), so the restored values win on every device.
 4. Every uid that was live before and is missing now is marked deleted, so it goes from the other devices too.
-   Rows made on the phone that never reached this device aren't in that set, so they stay.
+   Rows made on the phone that never reached this device aren't in that set, so they stay. On a phone, neither are the
+   PC's bank profiles, which its backups leave out, nor a To do item the PC only canceled.
 5. Every peer cursor goes back to 0.
 
 If the backup is from before sync, step 2 first turns sync on for it (1.7), which gives its rows new uids. Steps 3
@@ -770,11 +791,23 @@ and 4 then replace the old uids everywhere with the new ones, so nothing doubles
 The rule for the user: **a restore puts everything the backup holds back as it was, on every device.** Changes made
 on the phone that hadn't reached the PC before the restore are kept only for rows the backup doesn't have.
 
+**A backup put in place of a database that couldn't be opened** (`PutBack`). Nobody chose to go back in time, so nothing
+is stamped again or marked deleted: the PC only takes a new epoch, both sides read each other's feed from the start,
+and the newest of each thing wins. A phone that sees another epoch than its cursor's first clears `via` on what that PC
+sent it, so the PC also gets back the changes it had made itself since the backup.
+
 **A phone restored from Auto Backup, or a database copied in.** The database's `sync_clock.device` differs from the
 identity file's, or the identity can't be decrypted. The phone treats this as a restore with steps 2 and 5 only (no
 re-stamping, since it may be behind) and asks to pair again: "This phone was restored from a backup, so pair it with
 your PC again." Its rows then merge by uid, and anything deleted elsewhere since goes, because those deletes are
 newer.
+
+**A backup restored on a phone that hasn't paired.** There is no "every device" to put back yet, and the backup may be
+weeks old by the time the phone pairs. So a backup from a phone that synced keeps the stamps, births and deletes it came
+with; only `via` is cleared, so everything is offered to the PC. The clock gets a device part of its own until pairing
+gives it the real one, changes here are logged from the restore on, and its epoch is marked `unpaired:`, so restoring
+again before pairing starts over rather than deleting everywhere what the second file doesn't hold. A backup from a
+phone that never synced has no stamps, so its rows are new when the phone pairs, like any phone's own.
 
 **Trial runs on the PC** (`TrialRun`) never listen or sync, the same way they don't start alerts.
 

@@ -11,6 +11,7 @@ import io.github.dl4p1n.waypoint.core.ReminderPlan
 import io.github.dl4p1n.waypoint.core.StoredReminder
 import io.github.dl4p1n.waypoint.data.extras.isDose
 import io.github.dl4p1n.waypoint.doses.Doses
+import io.github.dl4p1n.waypoint.todo.AfterDue
 import io.github.dl4p1n.waypoint.todo.ItemDraft
 import io.github.dl4p1n.waypoint.todo.TodoStore
 import java.time.LocalDate
@@ -18,6 +19,7 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.datetime.toKotlinLocalDateTime
 
 /** The time now, passed in so nothing in the app's logic reads the real clock on its own. */
@@ -252,21 +254,22 @@ class TodoRepository(
    */
   suspend fun fireDue(): List<FiredReminder> {
     val now = clock.now()
-    val fired =
-      db.withTransaction {
-        reminders.due(Formats.storeMoment(now)!!).groupBy { it.itemId }.mapNotNull { (itemId, rows) ->
-          val item = items.find(itemId)?.toItem() ?: return@mapNotNull null
-          rows.dropLast(1).forEach { reminders.delete(it.id) }
-          val reminder = rows.last().toReminder()
-          // A dose's card is for the day of the reminder: Not now's, back just after midnight, is for the night before.
-          val doseDay = if (Doses.isDose(item)) Doses.cardDay(ItemEntity.of(item), rows.last())?.toJavaLocalDate() else null
-          when (val after = ItemRules.afterFired(item, reminder, now)) {
-            AfterFired.Dismiss -> reminders.delete(reminder.id)
-            is AfterFired.Again -> reminders.move(reminder.id, Formats.storeMoment(after.at)!!)
-            is AfterFired.MoveOn -> moveOn(item, after.outcome, now, HistoryAction.PAST)
-          }
-          FiredReminder(item, reminder, doseDay ?: reminder.dueOn ?: item.dueDate)
+    shared.moveOnMissed()
+    val settled =
+      shared.settleDue { item, reminder ->
+        when (val after = ItemRules.afterFired(item.toItem(), reminder.toReminder(), now)) {
+          AfterFired.Dismiss -> AfterDue.Drop
+          is AfterFired.Again -> AfterDue.Again(after.at.toKotlinLocalDateTime())
+          is AfterFired.MoveOn -> AfterDue.MoveOn
         }
+      }
+    val fired =
+      settled.map { (row, due) ->
+        val item = row.toItem()
+        val reminder = due.toReminder()
+        // A dose's card is for the day of the reminder: Not now's, back just after midnight, is for the night before.
+        val doseDay = if (Doses.isDose(item)) Doses.cardDay(row, due)?.toJavaLocalDate() else null
+        FiredReminder(item, reminder, doseDay ?: reminder.dueOn ?: item.dueDate)
       }
     sync.rearm()
     return fired
@@ -318,6 +321,9 @@ class TodoRepository(
 
   /** When the next reminder is due, or null when nothing is waiting. */
   suspend fun nextReminderAt(): LocalDateTime? = Formats.readMoment(reminders.next())
+
+  /** When a repeating item reminded early moves on, its day being over, or null when none is waiting for that. */
+  suspend fun nextMissedAt(): LocalDateTime? = shared.nextMissedAt()?.toJavaLocalDateTime()
 
   private suspend fun afterChange(item: Item?) {
     if (item != null) sync.clear(listOf(item.id))

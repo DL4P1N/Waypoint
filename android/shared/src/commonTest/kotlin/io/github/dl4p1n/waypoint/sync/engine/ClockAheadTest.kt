@@ -74,6 +74,51 @@ class ClockAheadTest {
   }
 
   @Test
+  fun a_pc_whose_feed_started_over_gets_back_what_it_had_sent() = SyncDbTesting.withDatabase { db ->
+    val network = FakeNetwork()
+    val listener = FakeListener(FakeListener.fingerprintOf("desk")).also(network::add)
+    val identity = SyncIdentityFile(MemoryTextStorage(), MemoryBox())
+    val store = RoomSyncStore(db, VectorSchema.schema, identity, zone = { TimeZone.UTC })
+    val engine =
+      SyncEngine(
+        identity = identity,
+        data =
+          object : SyncData {
+            override val store = store
+
+            override suspend fun turnOn(now: Instant) = store.turnOn(now)
+
+            override suspend fun clockDevice() = store.clockDevice()
+          },
+        connector = network.connector,
+        finder = { Finder { _, _, _ -> emptyList() } },
+        reach = { NetworkReach(lan = true, vpn = false) },
+        now = { Clock.System.now() },
+        phoneName = { "Test phone" },
+        app = "1.0",
+        findMs = 100,
+      )
+    val stamp = "1700000060000-0000-3f2a9c1b"
+    listener.addToFeed(madeUpItem("7a000000-0000-4000-8000-000000000061", "Made on the PC on Tuesday", stamp))
+    listener.addToFeed(SyncRecord("items", "7a000000-0000-4000-8000-000000000062", stamp, "1700000070000-0000-3f2a9c1b", emptyMap()))
+    assertTrue(engine.pair(listener.invite(PairCrypto.random(8), PairCrypto.random(32))) is PairOutcome.Paired)
+    assertEquals(null, engine.syncNow().problem)
+    assertTrue(listener.merged.isEmpty(), "The PC isn't sent its own changes back")
+
+    // The PC's database was damaged, and Monday's backup, without either, is in its place.
+    listener.startOver("TW9uZGF5J3MgYmFja3Vw")
+    assertEquals(null, engine.syncNow().problem)
+    val back = listener.merged.associateBy { it.uid }
+    assertEquals("Made on the PC on Tuesday", back["7a000000-0000-4000-8000-000000000061"]?.let(::title))
+    assertEquals("1700000070000-0000-3f2a9c1b", back["7a000000-0000-4000-8000-000000000062"]?.gone, "What was deleted goes back as deleted")
+    assertEquals(stamp, back.getValue("7a000000-0000-4000-8000-000000000061").born, "As the PC stamped it")
+
+    listener.merged.clear()
+    assertEquals(null, engine.syncNow().problem)
+    assertTrue(listener.merged.isEmpty(), "Once")
+  }
+
+  @Test
   fun a_phone_whose_clock_was_ahead_syncs_once_it_is_right_and_says_so() = SyncDbTesting.withDatabase { db ->
     val network = FakeNetwork()
     val listener = FakeListener(FakeListener.fingerprintOf("desk")).also(network::add)

@@ -1057,6 +1057,854 @@
           }
         }
       ]
+    },
+    {
+      "name": "rule 5: a note comes in for a folder deleted here, on the PC",
+      "rule": "5",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747460000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "note_folders",
+          "u": "4d000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796746200000-0000-3f2a9c1b",
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000051",
+          "born": "1796745900000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "title": "Written away from home",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "folder": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "folder": "4d000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000051",
+            "born": "1796745900000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "title": "Written away from home",
+                  "body": "Made up words",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              },
+              "folder": {
+                "s": "1796746200000-0001-00000000",
+                "v": {
+                  "folder": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "note_folders",
+            "u": "4d000000-0000-4000-8000-000000000001",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": "1796746200000-0000-3f2a9c1b",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "items/3c000000-0000-4000-8000-000000000051"
+        ],
+        "written": [
+          "items/3c000000-0000-4000-8000-000000000051"
+        ],
+        "clock": {
+          "wall": 1796747460000,
+          "counter": 0
+        }
+      },
+      "why": "Deleting a folder keeps its notes, and the PC couldn't move out one it hadn't seen. So the merge files it in Unfiled, with its own stamp, and the note stays."
+    },
+    {
+      "name": "rule 5: a folder deleted on the PC, with a note in it only the phone has",
+      "rule": "5",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747460000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "note_folders",
+          "u": "4d000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "name": "School"
+              }
+            },
+            "parent": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "parent": null
+              }
+            },
+            "position": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "position": 0
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          },
+          "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+        },
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000051",
+          "born": "1796745900000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "title": "Written away from home",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "folder": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "folder": "4d000000-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "note_folders",
+          "u": "4d000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796746200000-0000-3f2a9c1b"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000051",
+            "born": "1796745900000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "title": "Written away from home",
+                  "body": "Made up words",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              },
+              "folder": {
+                "s": "1796746200000-0001-00000000",
+                "v": {
+                  "folder": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "note_folders",
+            "u": "4d000000-0000-4000-8000-000000000001",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": "1796746200000-0000-3f2a9c1b",
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "items/3c000000-0000-4000-8000-000000000051"
+        ],
+        "written": [
+          "items/3c000000-0000-4000-8000-000000000051",
+          "note_folders/4d000000-0000-4000-8000-000000000001"
+        ],
+        "clock": {
+          "wall": 1796747460000,
+          "counter": 0
+        }
+      },
+      "why": "The same decision with the same stamp as on the PC, whichever merges first."
+    },
+    {
+      "name": "rule 5: a folder deleted on the phone, with a note in it only the PC has",
+      "rule": "5",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747460000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "note_folders",
+          "u": "4d000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "name": "School"
+              }
+            },
+            "parent": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "parent": null
+              }
+            },
+            "position": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "position": 0
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000051",
+          "born": "1796745900000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "title": "Written on the PC",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "folder": {
+              "s": "1796745900000-0000-3f2a9c1b",
+              "v": {
+                "folder": "4d000000-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "note_folders",
+          "u": "4d000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796746200000-0000-77d0e1aa"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000051",
+            "born": "1796745900000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796745900000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796745900000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Written on the PC",
+                  "body": "Made up words",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796745900000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796745900000-0000-3f2a9c1b",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              },
+              "folder": {
+                "s": "1796746200000-0001-00000000",
+                "v": {
+                  "folder": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "note_folders",
+            "u": "4d000000-0000-4000-8000-000000000001",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": "1796746200000-0000-77d0e1aa",
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "items/3c000000-0000-4000-8000-000000000051"
+        ],
+        "written": [
+          "items/3c000000-0000-4000-8000-000000000051",
+          "note_folders/4d000000-0000-4000-8000-000000000001"
+        ],
+        "clock": {
+          "wall": 1796747460000,
+          "counter": 0
+        }
+      },
+      "why": "The other way round."
+    },
+    {
+      "name": "rule 5: a note filed in a folder after it was deleted elsewhere doesn't bring the folder back",
+      "rule": "5",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747460000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "note_folders",
+          "u": "4d000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796746200000-0000-3f2a9c1b",
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000051",
+          "born": "1796746500000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "title": "Written after the delete",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "folder": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "v": {
+                "folder": "4d000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000051",
+            "born": "1796746500000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "title": "Written after the delete",
+                  "body": "Made up words",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              },
+              "folder": {
+                "s": "1796746500000-0001-00000000",
+                "v": {
+                  "folder": null
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "note_folders",
+            "u": "4d000000-0000-4000-8000-000000000001",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": "1796746200000-0000-3f2a9c1b",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "items/3c000000-0000-4000-8000-000000000051"
+        ],
+        "written": [
+          "items/3c000000-0000-4000-8000-000000000051"
+        ],
+        "clock": {
+          "wall": 1796747460000,
+          "counter": 0
+        }
+      },
+      "why": "Nothing in it is lost without the folder, so the delete stands even against a newer note."
+    },
+    {
+      "name": "rule 5: a subfolder moves to the top when its parent was deleted elsewhere, and keeps its notes",
+      "rule": "5",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747460000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "note_folders",
+          "u": "4d000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "name": "School"
+              }
+            },
+            "parent": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "parent": null
+              }
+            },
+            "position": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "position": 0
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          },
+          "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+        },
+        {
+          "t": "note_folders",
+          "u": "4d000000-0000-4000-8000-000000000002",
+          "born": "1796745900000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "name": "Made up subfolder"
+              }
+            },
+            "parent": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "parent": "4d000000-0000-4000-8000-000000000001"
+              }
+            },
+            "position": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "position": 0
+              }
+            },
+            "made": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          },
+          "via": null
+        },
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000052",
+          "born": "1796745900000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "title": "In the subfolder",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "folder": {
+              "s": "1796745900000-0000-77d0e1aa",
+              "v": {
+                "folder": "4d000000-0000-4000-8000-000000000002"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "note_folders",
+          "u": "4d000000-0000-4000-8000-000000000001",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796746200000-0000-3f2a9c1b"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000052",
+            "born": "1796745900000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "title": "In the subfolder",
+                  "body": "Made up words",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              },
+              "folder": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "folder": "4d000000-0000-4000-8000-000000000002"
+                }
+              }
+            },
+            "via": null
+          },
+          {
+            "t": "note_folders",
+            "u": "4d000000-0000-4000-8000-000000000001",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": "1796746200000-0000-3f2a9c1b",
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          },
+          {
+            "t": "note_folders",
+            "u": "4d000000-0000-4000-8000-000000000002",
+            "born": "1796745900000-0000-77d0e1aa",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "name": "Made up subfolder"
+                }
+              },
+              "parent": {
+                "s": "1796746200000-0001-00000000",
+                "v": {
+                  "parent": null
+                }
+              },
+              "position": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "position": 0
+                }
+              },
+              "made": {
+                "s": "1796745900000-0000-77d0e1aa",
+                "v": {
+                  "created_at": "2026-12-08T09:00:00"
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "note_folders/4d000000-0000-4000-8000-000000000002"
+        ],
+        "written": [
+          "note_folders/4d000000-0000-4000-8000-000000000001",
+          "note_folders/4d000000-0000-4000-8000-000000000002"
+        ],
+        "clock": {
+          "wall": 1796747460000,
+          "counter": 0
+        }
+      },
+      "why": "Only the link to the deleted folder goes."
     }
   ]
 }

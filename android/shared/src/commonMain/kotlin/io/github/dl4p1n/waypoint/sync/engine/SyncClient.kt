@@ -112,6 +112,10 @@ class SyncClient(
       if (apart > DAY_MS) return SessionResult.Refused("clocks", welcome.protocol)
       val clockNote = if (apart > CLOCK_NOTE_MS) (apart / 60_000.0).roundToLong() else null
 
+      // A listener with a new epoch put a backup in place, which may be from before changes it sent here. It reads this
+      // phone's feed from the start, and those go with it, so the newest of each thing wins there too.
+      if (store.cursorFor(peer)?.let { it.epoch != welcome.epoch } == true) store.offerAgain(peer)
+
       // This phone's changes, from where the listener says it is.
       var pushed = 0
       var since = welcome.yours

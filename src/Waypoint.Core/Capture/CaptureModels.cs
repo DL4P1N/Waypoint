@@ -51,6 +51,12 @@ public sealed record PlannedReminder(DateTime At, string? Message);
 public sealed record DueReminder(long Id, StoredItem Item, string? Message, int? RepeatMinutes, bool IsFollowUp = false, string? RemindAt = null)
 {
     /// <summary>
+    /// A nudge for a calendar's deadline, which waits out the quiet part of the night. An exam or appointment doesn't:
+    /// held until morning, it could come after the event.
+    /// </summary>
+    public bool WaitsOutTheNight => Item is { Source: ItemSource.Calendar, Kind: ItemKind.Deadline };
+
+    /// <summary>
     /// The day a dose's card is for, or null when it isn't a dose. One that Not now brings back just after midnight is
     /// for the night before, though the dose itself has moved on to its next day.
     /// </summary>

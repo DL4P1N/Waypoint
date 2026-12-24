@@ -449,7 +449,7 @@ public sealed partial class WaypointDatabase
 
         foreach (var (key, after, before) in changes.Where(change => written.Contains(change.Key) && !change.After.Live).Reverse())
         {
-            Guarded(key, () => DeleteRow(connection, after.Table, after.Uid));
+            Guarded(key, () => DeleteRow(connection, after));
         }
 
         var clock = ReadSyncClock(connection);
@@ -954,10 +954,11 @@ public sealed partial class WaypointDatabase
     /// Takes a deleted record's row out, its embedded children first. A row something on this PC alone still points
     /// at (a note's sources, say) stays, canceled where it can be, and reads as deleted all the same.
     /// </summary>
-    private static void DeleteRow(SqliteConnection connection, string table, string uid)
+    private static void DeleteRow(SqliteConnection connection, MergeRecord record)
     {
+        var table = record.Table;
         var spec = Sync.Table(table)!;
-        if (ExistingRowId(connection, spec, uid) is not { } rowid)
+        if (ExistingRowId(connection, spec, record.Uid) is not { } rowid || (table == "items" && KeepImported(connection, rowid, record)))
         {
             return;
         }
@@ -976,7 +977,11 @@ public sealed partial class WaypointDatabase
             if (table == "note_folders")
             {
                 using var up = connection.CreateCommand();
-                up.CommandText = "UPDATE note_folders SET parent_id = NULL WHERE parent_id = (SELECT id FROM note_folders WHERE rowid = $rowid)";
+                // A note deleted here can still be filed in it, and a later folder may get the same id.
+                up.CommandText = """
+                    UPDATE note_folders SET parent_id = NULL WHERE parent_id = (SELECT id FROM note_folders WHERE rowid = $rowid);
+                    UPDATE items SET folder_id = NULL WHERE folder_id = (SELECT id FROM note_folders WHERE rowid = $rowid);
+                    """;
                 up.Parameters.AddWithValue("$rowid", rowid);
                 up.ExecuteNonQuery();
             }
@@ -998,6 +1003,31 @@ public sealed partial class WaypointDatabase
                 cancel.ExecuteNonQuery();
             }
         }
+    }
+
+    /// <summary>
+    /// A purchase from a bank or a file that someone deleted on another device stays here canceled, as one deleted on
+    /// this PC does, so its import key is still known and the next bank sync or file that lists it doesn't add it again.
+    /// One that went because the same purchase was joined into another row goes, since that row has the key. Returns
+    /// whether it stays.
+    /// </summary>
+    private static bool KeepImported(SqliteConnection connection, long rowid, MergeRecord record)
+    {
+        if (record.Gone is not { } gone || gone.EndsWith($"-{HlcStamp.Derived}", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // On its way out it moved its key aside, with char(1) and its uid after it (ParkKey).
+        using var keep = connection.CreateCommand();
+        keep.CommandText = """
+            UPDATE items SET canceled = 1, import_key = p.key
+            FROM (SELECT CASE WHEN instr(import_key, char(1)) > 0 THEN substr(import_key, 1, instr(import_key, char(1)) - 1) ELSE import_key END AS key
+                  FROM items WHERE rowid = $rowid AND kind = 'Expense' AND import_key IS NOT NULL) p
+            WHERE items.rowid = $rowid AND NOT EXISTS (SELECT 1 FROM items other WHERE other.import_key = p.key AND other.rowid <> $rowid)
+            """;
+        keep.Parameters.AddWithValue("$rowid", rowid);
+        return keep.ExecuteNonQuery() > 0;
     }
 
     // ---- The feed ----

@@ -21,18 +21,31 @@ import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.data.itemKind
 import io.github.dl4p1n.waypoint.data.usualOn
 import io.github.dl4p1n.waypoint.doses.Doses
+import io.github.dl4p1n.waypoint.sync.engine.PooledSql
+import io.github.dl4p1n.waypoint.sync.engine.SyncSettle
+import io.github.dl4p1n.waypoint.sync.engine.SyncSql
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 /** A deleted item, with what Undo needs to bring it back. */
 data class DeletedTodo(val item: ItemEntity, val wasOpen: Boolean, val wasFinished: Boolean, val hiddenHistory: List<Long>)
 
 /** An item and its reminders as they were, so Undo can put them back. */
 data class TodoSnapshot(val item: ItemEntity, val reminders: List<ReminderEntity>)
+
+/** What becomes of a reminder that went off: it's done with, comes back later, or its repeating item moves on as Past. */
+sealed interface AfterDue {
+  data object Drop : AfterDue
+
+  data class Again(val at: LocalDateTime) : AfterDue
+
+  data object MoveOn : AfterDue
+}
 
 /** What the Edit form's Save wrote, and the item as it was just before, which its Undo puts back. */
 data class SavedEdit(val item: ItemEntity, val before: TodoSnapshot)
@@ -238,6 +251,45 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
   }
 
   /**
+   * Moves on each repeating item whose only reminder was an early one, once the item's own day is over with no answer:
+   * logged as Past, with the next date's reminder set. Android runs it whenever it looks for due reminders, as its
+   * alarm moves on a repeating item whose reminder is at its time, so the early one keeps coming each time too.
+   */
+  suspend fun moveOnMissed(): List<Long> = write { sql ->
+    val at = now()
+    items.remindedEarly().filter { it.dueOn!! < at.date && Recurrence.parse(it.recurrence) != null }.map { item ->
+      SyncSettle.quietly(sql, item.id) { finishIn(item, at, HistoryAction.PAST) }
+      item.id
+    }
+  }
+
+  /**
+   * Settles every reminder that is due, for a phone that wakes at the time (Android). Each item's latest due one is the
+   * one that goes out, and [rule] says what becomes of it. Nobody asked for any of this, so it never beats a change
+   * made on another device meanwhile ([SyncSettle]). Returns each item and its reminder as they were.
+   */
+  suspend fun settleDue(rule: (ItemEntity, ReminderEntity) -> AfterDue): List<Pair<ItemEntity, ReminderEntity>> = write { sql ->
+    val at = now()
+    reminders.due(StoredForms.storeMoment(at)!!).groupBy { it.itemId }.mapNotNull { (itemId, rows) ->
+      val item = items.find(itemId) ?: return@mapNotNull null
+      val reminder = rows.last()
+      SyncSettle.quietly(sql, itemId) {
+        rows.dropLast(1).forEach { reminders.delete(it.id) }
+        when (val after = rule(item, reminder)) {
+          AfterDue.Drop -> reminders.delete(reminder.id)
+          is AfterDue.Again -> reminders.move(reminder.id, StoredForms.storeMoment(after.at)!!)
+          AfterDue.MoveOn -> finishIn(item, at, HistoryAction.PAST)
+        }
+      }
+      item to reminder
+    }
+  }
+
+  /** When the day of the next item [moveOnMissed] is waiting for is over, or null when there is none. */
+  suspend fun nextMissedAt(): LocalDateTime? =
+    items.remindedEarly().firstOrNull { it.dueOn!! >= now().date }?.let { LocalDateTime(it.dueOn!!.plus(1, DateTimeUnit.DAY), LocalTime(0, 0)) }
+
+  /**
    * A repeating item on to its next date with nothing new in History, for one that was already closed elsewhere. Its
    * next date counts from [asOf], with [keepToday], as in [finishIn].
    */
@@ -326,7 +378,7 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
     )
 
   /** One write transaction; the DAO calls inside it share its connection. */
-  private suspend fun <R> write(block: suspend () -> R): R = db.useWriterConnection { it.immediateTransaction { block() } }
+  private suspend fun <R> write(block: suspend (SyncSql) -> R): R = db.useWriterConnection { it.immediateTransaction { block(PooledSql(this)) } }
 }
 
 /**

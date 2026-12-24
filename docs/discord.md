@@ -2,7 +2,7 @@
 
 A private Discord server gives you Waypoint's alerts, capture, and slash commands on any phone. With it set up, every alert goes there alone. If Discord can't be reached after about 5 minutes of retries, the alert shows on the PC instead. Alerts are sent from the PC, so it has to be on.
 
-If a phone is paired and you're at the PC when a reminder comes due, it shows on the PC and the phone stays quiet; **Also send reminders to Discord** under Settings, Sync sends them there too.
+If a phone is paired and you're at the PC when a reminder comes due, it shows on the PC and an Android phone stays quiet (an iPhone still shows it); **Also send reminders to Discord** under Settings, Sync sends them there too. With no phone paired, they always go to Discord.
 
 - [Setup](#setup)
 - [Capture channel](#capture-channel)

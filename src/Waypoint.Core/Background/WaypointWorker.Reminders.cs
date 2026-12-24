@@ -31,8 +31,10 @@ public sealed partial class WaypointWorker
             first = _leaveAlertsSent.Add(ClassAlertTracker.Key(alert.Class));
         }
 
-        if (first)
+        // Kept in the database too, so a restart before it starts doesn't say it again.
+        if (first && _database.GetPreference(LastLeaveAlertKey) != ClassAlertTracker.Key(alert.Class))
         {
+            _database.SetPreference(LastLeaveAlertKey, ClassAlertTracker.Key(alert.Class));
             var gone = alert.Class.Meeting;
             _ = NotifyAsync("Time to leave", string.IsNullOrWhiteSpace(gone.Room) ? gone.Course : $"{gone.Course}, {gone.Room.Trim()}", CardTone.Urgent);
         }
@@ -48,7 +50,7 @@ public sealed partial class WaypointWorker
         {
             var dueNow = _database.GetDueReminders(now);
             DropStaleReminderSends(dueNow);
-            reminder = dueNow.FirstOrDefault(due => (!quiet || due.Item.Source != ItemSource.Calendar) && !_activeReminders.Contains(ActiveKey(due))
+            reminder = dueNow.FirstOrDefault(due => !(quiet && due.WaitsOutTheNight) && !_activeReminders.Contains(ActiveKey(due))
                 && !(_failedReminders.TryGetValue(ActiveKey(due), out var until) && now < until));
             if (reminder is null)
             {
@@ -59,7 +61,7 @@ public sealed partial class WaypointWorker
             _activeReminders.Add(ActiveKey(reminder));
         }
 
-        if (Discord is { } discord && _database.GetPreference(PhoneOnlyPreference) != "1")
+        if (Discord is { } discord && !(_database.GetPreference(PhoneOnlyPreference) == "1" && PhonePaired()))
         {
             _ = Tracked(() => SendReminderAsync(discord, reminder));
         }
@@ -74,6 +76,12 @@ public sealed partial class WaypointWorker
     /// this PC's cards and ring on the phone. Unset or anything else keeps sending them to Discord.
     /// </summary>
     public const string PhoneOnlyPreference = "discord_reminders_phone_only";
+
+    /// <summary>
+    /// Whether a phone is paired. "Phone only" counts only then: once the last phone is removed its tick is gone from
+    /// Settings, and nothing else would reach the user away from the PC. Taken as paired until the host knows.
+    /// </summary>
+    public Func<bool> PhonePaired { get; set; } = () => true;
 
     /// <summary>
     /// Shows a reminder's card now, for a phone's ring while someone is at this PC, without waiting for the next

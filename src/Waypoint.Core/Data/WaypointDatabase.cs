@@ -292,7 +292,8 @@ public sealed partial class WaypointDatabase
             command.ExecuteNonQuery();
         }
 
-        foreach (var reminder in ReminderPlan.Build(new SortedItem(item.Kind, item.Title, next, null, time), now))
+        var planned = ReminderPlan.Build(new SortedItem(item.Kind, item.Title, next, null, time), now);
+        foreach (var reminder in planned.Concat(PhonesRemindMe(connection, item.Id, ReminderPlan.DueMoment(next, time), now)).DistinctBy(reminder => reminder.At))
         {
             AddReminder(connection, item.Id, reminder);
         }

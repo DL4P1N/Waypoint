@@ -66,6 +66,12 @@ public static class BankProfilesSync
         var hash = Hash(text);
         if (hash == copied && !held.Value)
         {
+            // Gone though the file hasn't changed: a phone deleted it, as restoring a backup there once did.
+            if (database.GetPreference(PreferenceKey) is null)
+            {
+                database.SetPreference(PreferenceKey, text);
+            }
+
             return null;
         }
 

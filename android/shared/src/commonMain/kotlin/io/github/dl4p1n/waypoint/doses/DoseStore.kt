@@ -15,6 +15,9 @@ import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.data.editedMoment
 import io.github.dl4p1n.waypoint.data.extras.DoseTakenEntity
+import io.github.dl4p1n.waypoint.sync.engine.PooledSql
+import io.github.dl4p1n.waypoint.sync.engine.SyncSettle
+import io.github.dl4p1n.waypoint.sync.engine.SyncSql
 import io.github.dl4p1n.waypoint.todo.TodoStore
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -97,7 +100,7 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
    */
   suspend fun catchUp(): DoseCatchUp {
     val now = clock()
-    return write {
+    return write { sql ->
       val moved = LinkedHashSet<Long>()
       val taken = LinkedHashSet<Long>()
       for (late in past(now)) {
@@ -106,11 +109,11 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
         while (item.dueOn!!.isBefore(now.date)) {
           // Further back than taken times are kept, the days in between don't matter: straight to today's.
           val asOf = if (steps++ < Doses.KEEP_DAYS) LocalDateTime(item.dueOn!!.plusDays(1), LocalTime(0, 0)) else now
-          if (takenElsewhere(item)) {
-            todo.moveOnQuietly(item, now, asOf, keepToday = true)
-            taken += item.id
-          } else {
-            todo.finishIn(item, now, HistoryAction.PAST, keepToday = true, asOf = asOf)
+          val elsewhere = takenElsewhere(item)
+          if (elsewhere) taken += item.id
+          SyncSettle.quietly(sql, item.id) {
+            if (elsewhere) todo.moveOnQuietly(item, now, asOf, keepToday = true)
+            else todo.finishIn(item, now, HistoryAction.PAST, keepToday = true, asOf = asOf)
           }
           moved += item.id
           item = items.find(item.id) ?: break
@@ -119,11 +122,11 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
       for (item in doses.doses()) {
         if (item.done) continue
         if (takenElsewhere(item)) {
-          todo.moveOnQuietly(item, now)
+          SyncSettle.quietly(sql, item.id) { todo.moveOnQuietly(item, now) }
           moved += item.id
           taken += item.id
         }
-        dropLateNotNow(item.id, onlyTaken = true)
+        SyncSettle.quietly(sql, item.id) { dropLateNotNow(item.id, onlyTaken = true) }
       }
       prune(now)
       DoseCatchUp(moved, taken)
@@ -234,7 +237,7 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
   }
 
   /** One write transaction; the DAO calls inside it share its connection. */
-  private suspend fun <R> write(block: suspend () -> R): R = db.useWriterConnection { it.immediateTransaction { block() } }
+  private suspend fun <R> write(block: suspend (SyncSql) -> R): R = db.useWriterConnection { it.immediateTransaction { block(PooledSql(this)) } }
 
   companion object {
     const val GONE = "That reminder is gone."

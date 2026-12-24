@@ -327,6 +327,35 @@ public sealed class ItemChangeTests : IDisposable
     }
 
     [Fact]
+    public void A_recurring_items_early_reminder_leaves_it_on_its_day_until_its_own_time()
+    {
+        var due = InDays(2);
+        var early = due.AddDays(-1).ToDateTime(new TimeOnly(10, 0));
+        Store(new SortedItem(ItemKind.Reminder, "team meeting", due, null, new TimeOnly(10, 0), Reminders: [new PlannedReminder(early, null)], Recurs: new Recurrence(RecurrenceUnit.Week)));
+
+        _database.SettleSentReminder(_database.GetDueReminders(early).Single(), early);
+
+        Assert.Equal(due, _database.GetOpenItems().Single().DueDate);
+        var start = due.ToDateTime(new TimeOnly(10, 0));
+        Assert.Empty(_database.GetDueReminders(start.AddMinutes(-1)));
+        _database.SettleSentReminder(_database.GetDueReminders(start).Single(), start);
+        Assert.Equal(due.AddDays(7), _database.GetOpenItems().Single().DueDate);
+    }
+
+    [Fact]
+    public void A_recurring_items_early_reminder_sent_after_its_day_moves_it_on()
+    {
+        var due = InDays(1);
+        var early = due.AddDays(-1).ToDateTime(new TimeOnly(23, 59));
+        Store(new SortedItem(ItemKind.Task, "bins", due, null, new TimeOnly(19, 0), Reminders: [new PlannedReminder(early, null)], Recurs: new Recurrence(RecurrenceUnit.Week)));
+        var late = due.AddDays(1).ToDateTime(new TimeOnly(8, 0));
+
+        _database.SettleSentReminder(_database.GetDueReminders(late)[0], late);
+
+        Assert.Equal(due.AddDays(7), _database.GetOpenItems().Single().DueDate);
+    }
+
+    [Fact]
     public async Task Breaking_down_again_replaces_open_steps()
     {
         var paper = Store(new SortedItem(ItemKind.Task, "paper", null, null));

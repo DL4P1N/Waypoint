@@ -673,6 +673,715 @@
           }
         }
       ]
+    },
+    {
+      "name": "a note deleted on the PC leaves the phone's notes",
+      "rule": "held",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747460000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up note",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            }
+          },
+          "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up note",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T10:10:00",
+                "canceled": true
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up note",
+                  "body": "Made up words",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T10:10:00",
+                  "canceled": true
+                }
+              },
+              "folder": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "waiting_for": null,
+            "record": {
+              "t": "items",
+              "u": "3c000000-0000-4000-8000-000000000041",
+              "born": "1796742000000-0000-3f2a9c1b",
+              "gone": null,
+              "g": {
+                "kind": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "kind": "Note"
+                  }
+                },
+                "text": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "title": "Made up note",
+                    "body": "Made up words",
+                    "edited_at": null
+                  }
+                },
+                "made": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "created_at": "2026-12-08T15:00:00.000Z"
+                  }
+                },
+                "close": {
+                  "s": "1796746200000-0000-3f2a9c1b",
+                  "v": {
+                    "done": true,
+                    "done_at": "2026-12-08T10:10:00",
+                    "canceled": true
+                  }
+                },
+                "folder": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "folder": null
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "send_back": [],
+        "written": [
+          "items/3c000000-0000-4000-8000-000000000041"
+        ],
+        "clock": {
+          "wall": 1796747460000,
+          "counter": 0
+        }
+      },
+      "why": "The PC keeps a deleted note canceled, for Undo. The phone's notes table has no place for that, so the phone holds the note whole and doesn't show it."
+    },
+    {
+      "name": "a note deleted long ago comes in at the first sync and never shows",
+      "rule": "held",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747460000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up note",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T10:10:00",
+                "canceled": true
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up note",
+                  "body": "Made up words",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T10:10:00",
+                  "canceled": true
+                }
+              },
+              "folder": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "waiting_for": null,
+            "record": {
+              "t": "items",
+              "u": "3c000000-0000-4000-8000-000000000041",
+              "born": "1796742000000-0000-3f2a9c1b",
+              "gone": null,
+              "g": {
+                "kind": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "kind": "Note"
+                  }
+                },
+                "text": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "title": "Made up note",
+                    "body": "Made up words",
+                    "edited_at": null
+                  }
+                },
+                "made": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "created_at": "2026-12-08T15:00:00.000Z"
+                  }
+                },
+                "close": {
+                  "s": "1796746200000-0000-3f2a9c1b",
+                  "v": {
+                    "done": true,
+                    "done_at": "2026-12-08T10:10:00",
+                    "canceled": true
+                  }
+                },
+                "folder": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "folder": null
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "send_back": [],
+        "written": [],
+        "clock": {
+          "wall": 1796747460000,
+          "counter": 0
+        }
+      },
+      "why": "The PC still has every note deleted on it, and the first sync brings them all."
+    },
+    {
+      "name": "Undo on the PC brings the note back to the phone",
+      "rule": "held",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747460000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up note",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T10:10:00",
+                "canceled": true
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            }
+          },
+          "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up note",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796746500000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up note",
+                  "body": "Made up words",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796746500000-0000-3f2a9c1b",
+                "v": {
+                  "done": false,
+                  "done_at": null,
+                  "canceled": false
+                }
+              },
+              "folder": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "items/3c000000-0000-4000-8000-000000000041"
+        ],
+        "clock": {
+          "wall": 1796747460000,
+          "counter": 0
+        }
+      },
+      "why": "canceled is false again, so the note goes in the phone's table and the held copy goes.",
+      "local_held": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "waiting_for": null,
+          "record": {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up note",
+                  "body": "Made up words",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T10:10:00",
+                  "canceled": true
+                }
+              },
+              "folder": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a note typed in on a phone after the PC deleted it still shows",
+      "rule": "held",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747460000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796746500000-0000-77d0e1aa",
+              "b": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up note",
+                "body": "Typed on the phone afterwards",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T10:10:00",
+                "canceled": true
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796746500000-0000-77d0e1aa",
+                "b": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up note",
+                  "body": "Typed on the phone afterwards",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T10:10:00",
+                  "canceled": true
+                }
+              },
+              "folder": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "items/3c000000-0000-4000-8000-000000000041"
+        ],
+        "clock": {
+          "wall": 1796747460000,
+          "counter": 0
+        }
+      },
+      "why": "The words are newer than the delete, so a phone goes on showing them rather than hiding what someone typed."
     }
   ]
 }

@@ -34,6 +34,13 @@ object ReminderPlan {
   /** When an item on [date] at [time] is due: its time, or 9 in the morning when it has none. */
   fun dueMoment(date: LocalDate, time: LocalTime?): LocalDateTime = LocalDateTime(date, time ?: DEFAULT_TIME)
 
+  /**
+   * Whether a repeating item whose reminder went off at [at] waits for its own time: the reminder was an early one
+   * ("the day before") and the item's day isn't over. The PC's ReminderPlan.IsAhead.
+   */
+  fun isAhead(at: LocalDateTime, date: LocalDate?, time: LocalTime?, now: LocalDateTime): Boolean =
+    date != null && at.isBefore(dueMoment(date, time)) && !date.isBefore(now.date)
+
   fun build(
     kind: ItemKind,
     date: LocalDate?,

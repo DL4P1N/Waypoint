@@ -40,6 +40,12 @@ interface SyncStore {
    * not in it (docs/design/sync-design.md 1.5), so a restored database can't move them back.
    */
   suspend fun cursorFor(peer: String): SyncCursor?
+
+  /**
+   * The peer's feed started over (another epoch than [cursorFor]'s), so it may have lost what it sent here: from now
+   * on [readFeed] gives it those records too.
+   */
+  suspend fun offerAgain(peer: String) {}
 }
 
 /**

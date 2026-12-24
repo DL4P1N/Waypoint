@@ -71,7 +71,7 @@ Both apps work with TalkBack or VoiceOver and larger text. Both also follow the 
 
 The pages work like the PC's, with the same words.
 
-- **To do** groups items by day: Overdue, Today, Tomorrow, the weekdays, later dates, and No date. The box beside a row checks it off, done items stay crossed out until **Hide done**, and every change has Undo. Checking off something that repeats moves it to its next date. A wait stays off the list until its follow-up day. On Android, an all-day calendar event of several days is one row under Today until its last day. **+** adds an item with every choice on one form: type, date, time (and end, for an event), repeat and how often, Remind me, and Keep reminding me until done. **Edit** in a row's ⋯ opens the same form for an item you have, with its steps.
+- **To do** groups items by day: Overdue, Today, Tomorrow, the weekdays, later dates, and No date. The box beside a row checks it off, done items stay crossed out until **Hide done**, and every change has Undo. Checking off something that repeats moves it to its next date. On Android one that nobody checks off moves on by itself when its reminder comes at its time, or, with only an early **Remind me** such as the day before, once its day is over. A wait stays off the list until its follow-up day. On Android, an all-day calendar event of several days is one row under Today until its last day. **+** adds an item with every choice on one form: type, date, time (and end, for an event), repeat and how often, Remind me, and Keep reminding me until done. **Edit** in a row's ⋯ opens the same form for an item you have, with its steps.
 - **Medicine**: **Mark as a dose** in a repeating row's ⋯ makes it a dose, and checking its box is **Took it**, kept once for its day. Just after midnight, with tonight's dose still ahead, Took it counts for last night's, and pressing it again changes nothing. It has no Undo on the bar; unchecking it in History takes it back. Each missed day goes to History as Past, even when the phone was off, and a day already marked taken on another device isn't asked about again. Ask "did I take my meds?" in the box at the bottom for what was marked. The PC's rules are in [pc.md](pc.md#medicine-reminders).
 - **Quick capture** at the bottom reads the day, time, kind, and repeat on the phone: "call mom at 4", "Dentist Friday at 3pm", "11/14", "every monday", "daily at 8", "1st of each month", "in 20 minutes", "keep reminding me".
 - **Week** shows the week as time blocks, with the same filters as To do. Swipe to change week. Tap a block to mark it done or edit it, or, on a calendar event, set **What is this?**, **Hide this series**, or **Remind me before**, which sync to every device.
@@ -81,7 +81,7 @@ The pages work like the PC's, with the same words.
 - **Notes** has folders (nested), search, and an editor with the same Markdown formatting as the PC. Notes save as you type.
 - **History**, with its views and search; unchecking a row puts the item back.
 - **Find** searches To do, lists, notes, History, and purchases at once. A To do item opens in Edit.
-- **Bedtime** shows tonight's bed time and wind-down list, with Not now and Skip tonight, and holds the bedtime settings. It only ever sends notifications; nothing is locked.
+- **Bedtime** shows tonight's bed time and wind-down list, with Not now and Skip tonight (for this phone only), and holds the bedtime settings. It only ever sends notifications; nothing is locked.
 - **Settings** has Look, Work hours, Bedtime, Morning and Sunday summaries, Sync, Backup, and About. Android adds the regular schedule and calendar links (each with its Time to leave) and Feedback. The iPhone gets its calendars and classes from the PC through sync, and has a Time to leave section for them.
 
 ## Reminders and notifications
@@ -92,7 +92,7 @@ The pages work like the PC's, with the same words.
 - **iPhone**: reminders, calendar events, bedtime, and the morning and Sunday summaries are local notifications with the same buttons, which work without opening the app. To do asks once whether to allow them. iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens or in background refresh. A dose's next seven days are set ahead, so a missed day, or a few days without opening Waypoint, doesn't stop the next one.
 - **Time to leave**, on both: for a class, exam, or appointment with minutes to get there, a heads-up 15 minutes before it's time to leave, then "Time to leave". Work shifts never get one.
 
-When a phone is paired and you're at the PC, a reminder that comes due shows on the PC and the phone stays quiet.
+When an Android phone is paired and you're at the PC, a reminder that comes due shows on the PC and the phone stays quiet. An iPhone's notifications are set ahead, so it can't ask the PC first and shows them either way.
 
 ## Widgets and shortcuts
 
@@ -118,7 +118,7 @@ How sync works is in [design/sync-design.md](design/sync-design.md).
 
 - **Back up now** saves a copy of everything where you pick (Downloads, a drive folder, or Files). Waypoint never sends it anywhere itself.
 - **Keep a daily copy on this phone** keeps the newest 14. They go if the app is uninstalled, so keep one somewhere else too.
-- **Restore** saves how things are now under Copies first, so you can switch back, and keeps the phone paired.
+- **Restore** saves how things are now under Copies first, so you can switch back, and keeps the phone paired. On a paired phone, what the backup holds is put back on your PC and other phones too. On a phone you haven't paired yet, nothing else changes, and when you pair it later the newer change wins, so an old backup doesn't undo what you did since.
 
 Both phones write the same file, so a backup moves between Android and iPhone. A PC backup can't be restored on a phone yet. The file format is in [android/docs/backup-format.md](../android/docs/backup-format.md).
 

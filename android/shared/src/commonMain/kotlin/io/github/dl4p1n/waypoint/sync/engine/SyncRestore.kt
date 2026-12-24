@@ -4,19 +4,36 @@ import io.github.dl4p1n.waypoint.data.sync.SyncGroup
 import io.github.dl4p1n.waypoint.data.sync.SyncJson
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
+import io.github.dl4p1n.waypoint.sync.PairCrypto
 
 /**
  * Stamping every row at once, for turning sync on and for the restore rule (docs/design/sync-design.md 2.9). A restore of
  * the phone's own backup (Settings, Backup) is the user's "put everything back as it was", as on the PC: every row
  * the backup holds is stamped fresh, so it wins on every device, and what was here before but isn't in the backup is
  * deleted everywhere.
+ *
+ * A phone that isn't paired has no other devices to put back, and may only pair weeks later. A backup restored there
+ * that came from a phone that synced keeps its own stamps, so pairing then merges it for what it is: the newer change
+ * wins, whichever device has it.
  */
 object SyncRestore {
+  /**
+   * Starts the epoch of a change log that came in with a backup on a phone that hasn't paired. Pairing makes a new
+   * epoch, so it's only ever there in between. Until then another restore, such as switching back to the copy made
+   * first, leaves nothing for the other devices.
+   */
+  private const val UNPAIRED = "unpaired:"
+
   /** What sync knew just before a restore: the clock, and every live record with its birth stamp. */
   data class Before(val clock: RoomSyncStore.Clock, val live: Map<Pair<String, String>, String>)
 
   suspend fun before(sql: SyncSql): Before? {
     val clock = RoomSyncStore.clock(sql) ?: return null
+    if (clock.epoch.startsWith(UNPAIRED)) {
+      // The rows about to go and come in aren't changes made here.
+      SyncTriggers.drop(sql)
+      return null
+    }
     val live = HashMap<Pair<String, String>, String>()
     for (row in sql.rows("SELECT table_name, uid, born FROM sync_rows WHERE gone IS NULL")) live[row["table_name"] as String to row["uid"] as String] = row["born"] as String
     return Before(clock, live)
@@ -25,17 +42,26 @@ object SyncRestore {
   /**
    * After the backup's tables are in, inside the same transaction: the clock keeps this device's id, moves on past
    * both clocks, and takes a new epoch; every restored row gets one fresh stamp; and records that were live before
-   * and aren't now are deleted. When sync was off before the restore, the backup's sync tables are emptied. The
-   * caller resets the peers' cursors once it's committed.
+   * and aren't now are deleted. When this phone hadn't paired before the restore, nothing is stamped: a backup from a
+   * phone that synced keeps the stamps it came with, and changes here are logged from then on. The caller resets the
+   * peers' cursors once it's committed.
    */
   suspend fun after(sql: SyncSql, schema: SyncSchema, before: Before?, nowMs: Long) {
     dropUnsynced(sql, schema)
+    val backup = RoomSyncStore.clock(sql)
     if (before == null) {
-      for (table in listOf("sync_clock", "sync_rows", "sync_fields", "sync_held")) sql.exec("DELETE FROM `$table`")
-      SyncTriggers.drop(sql)
+      if (backup == null) {
+        for (table in listOf("sync_clock", "sync_rows", "sync_fields", "sync_held")) sql.exec("DELETE FROM `$table`")
+        SyncTriggers.drop(sql)
+        return
+      }
+      // A device part of its own, so what changes here isn't stamped as the phone's that made the backup.
+      sql.exec("UPDATE sync_clock SET device = ?, epoch = ?, applying = 0", PairCrypto.newDeviceId().take(8), UNPAIRED + RoomSyncStore.newEpoch())
+      // Every row is offered to whichever PC this phone pairs with.
+      sql.exec("UPDATE sync_rows SET via = NULL")
+      SyncTriggers.install(sql, schema)
       return
     }
-    val backup = RoomSyncStore.clock(sql)
     val wall = maxOf(before.clock.wall, backup?.wall ?: 0L)
     val seq = maxOf(before.clock.seq, backup?.seq ?: 0L)
     sql.exec("DELETE FROM sync_clock")
@@ -51,7 +77,7 @@ object SyncRestore {
     val live = stampAll(sql, schema, stamp)
     var next = RoomSyncStore.clock(sql)!!.seq
     for ((key, born) in before.live) {
-      if (key in live || !schema.syncs(key.first, key.second)) continue
+      if (key in live || !schema.syncs(key.first, key.second) || outsideDatabase(schema, key)) continue
       sql.exec("INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)", key.first, key.second, born, stamp, stamp, ++next)
       sql.exec("DELETE FROM sync_fields WHERE table_name = ? AND uid = ?", key.first, key.second)
     }
@@ -77,9 +103,18 @@ object SyncRestore {
   }
 
   /**
+   * Delete on a phone cancels the item and marks its sync_rows gone. One that's canceled and still live there was
+   * canceled on the PC, which keeps it in History.
+   */
+  private const val CANCELED_HERE = "canceled = 1 AND uid NOT IN (SELECT uid FROM sync_rows WHERE table_name = 'items' AND gone IS NULL)"
+
+  /** The PC's bank profiles, which no backup holds (PrivatePhoneDb): one that lacks them doesn't mean they were deleted. */
+  private fun outsideDatabase(schema: SyncSchema, key: Pair<String, String>): Boolean = key.second in schema.table(key.first)?.androidPrivate.orEmpty()
+
+  /**
    * Gives every row of every synced phone table, and every record held whole, the one [stamp] as its birth, keeps only
    * held values in sync_fields (with that stamp), and marks deleted what sync_rows has live but no table holds. A
-   * canceled To do item is sent as deleted, with its History. Returns the live records.
+   * To do item deleted on this phone is sent as deleted, with its History. Returns the live records.
    */
   suspend fun stampAll(sql: SyncSql, schema: SyncSchema, stamp: String): Set<Pair<String, String>> {
     var seq = RoomSyncStore.clock(sql)!!.seq
@@ -87,8 +122,8 @@ object SyncRestore {
     for (target in SyncTriggers.targets(schema) { SyncTriggers.columnsOf(sql, it) }) {
       val gone =
         when (target.phoneTable) {
-          "items" -> "canceled = 1"
-          "item_history" -> "item_id IN (SELECT id FROM items WHERE canceled = 1)"
+          "items" -> CANCELED_HERE
+          "item_history" -> "item_id IN (SELECT id FROM items WHERE $CANCELED_HERE)"
           else -> "0"
         }
       sql.prepared("SELECT uid, $gone FROM `${target.phoneTable}` WHERE uid <> '' ORDER BY id") { c ->
@@ -103,7 +138,7 @@ object SyncRestore {
     }
     val known = sql.rows("SELECT table_name, uid FROM sync_rows WHERE gone IS NULL").map { it["table_name"] as String to it["uid"] as String }
     for (key in known) {
-      if (key in live) continue
+      if (key in live || outsideDatabase(schema, key)) continue
       sql.exec("UPDATE sync_rows SET gone = ?, hlc = ?, seq = ?, via = NULL WHERE table_name = ? AND uid = ?", stamp, stamp, ++seq, key.first, key.second)
     }
     for ((key, gone) in live) {

@@ -31,6 +31,13 @@ data class MergeOutcome(
   val refused: String? = null,
 )
 
+/** Rule 3: whether a schedule's due date is one a close moved the item on to, and whether it only moved on by itself. */
+private enum class Moved {
+  NO,
+  BY_ITSELF,
+  FINISHED,
+}
+
 /** Which app is merging: the PC shows every table, the phone holds some records whole (sync/schema.json). */
 enum class SyncApp {
   PC,
@@ -138,6 +145,11 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
           if (parent.gone == null) continue
           val children = liveChildren(k)
           if (children.isEmpty()) continue
+          if (parent.table == NOTE_FOLDERS) {
+            for (child in children) state[key(child)] = takenOut(child, parent)
+            changed = true
+            continue
+          }
           if (children.any { SyncJson.newest(it) > parent.gone }) {
             val stamp = Hlc.derived(listOf(parent.gone) + SyncJson.stamps(wasLive) + children.map(SyncJson::newest))
             state[k] = wasLive.copy(gone = null, groups = wasLive.groups.mapValues { (_, g) -> SyncGroup(stamp, parent.gone, g.value) })
@@ -152,6 +164,11 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
             val parent = state[parentKey]
             val gone = parent?.gone
             if (parent != null && gone == null) continue
+            if (parent != null && parent.table == NOTE_FOLDERS) {
+              state[k] = takenOut(child, parent)
+              changed = true
+              break
+            }
             // A child older than its parent's delete goes with it. A newer one, or one whose parent hasn't come yet,
             // waits in sync_held: its parent's values are gone here, so it can't bring the parent back itself.
             if (gone != null && SyncJson.newest(child) < gone) state[k] = child.copy(gone = Hlc.derived(listOf(gone, SyncJson.newest(child))), groups = emptyMap())
@@ -168,6 +185,16 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
           changed = true
         }
       }
+    }
+
+    /**
+     * Deleting a notes folder keeps its notes, but the device that deleted it could only move out the ones it knew of.
+     * The rest go to Unfiled here, and a subfolder to the top, each with the merge's own stamp.
+     */
+    private fun takenOut(child: SyncRecord, folder: SyncRecord): SyncRecord {
+      val name = if (child.table == NOTE_FOLDERS) "parent" else "folder"
+      val stamp = Hlc.derived(SyncJson.stamps(folder) + SyncJson.stamps(child))
+      return child.copy(groups = child.groups + (name to SyncGroup(stamp, null, JsonObject(child.groups.getValue(name).value + (name to JsonNull)))))
     }
 
     /**
@@ -409,18 +436,38 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         .map(::Close)
     }
 
-    // Rule 3: Done beats a concurrent change to the same occurrence.
+    /**
+     * Rule 3: Done beats a concurrent change to the same occurrence. A repeating item that only moved on by itself
+     * (SyncSettle stamps its schedule before the Past it logged) doesn't beat one, but of two that both moved on, by
+     * Done or by themselves, the one further along stays.
+     */
     private fun finishedOccurrences() {
       if (schedules.isEmpty()) return
       val closes = currentCloses()
       for ((k, pair) in schedules) {
         val r = state[k]?.takeIf { it.gone == null } ?: continue
         val (lg, ig) = pair
-        val next = closes.filter { text(it.entry["item"]) == r.uid }.mapNotNull { text(it.entry["next_due_date"]) }.toSet()
-        val localMatches = text(lg.value["due_date"]) in next
-        val incomingMatches = text(ig.value["due_date"]) in next
-        if (localMatches == incomingMatches) continue
-        state[k] = r.copy(groups = r.groups + ("schedule" to if (localMatches) lg else keepMissing(ig, lg)))
+        val mine = closes.filter { text(it.entry["item"]) == r.uid }
+        val local = movedOn(lg, mine)
+        val incoming = movedOn(ig, mine)
+        val localWins =
+          when {
+            local == incoming && local != Moved.BY_ITSELF -> continue
+            local == Moved.NO || incoming == Moved.NO -> if (local == Moved.FINISHED) true else if (incoming == Moved.FINISHED) false else continue
+            else -> (text(lg.value["due_date"]) ?: "").compareTo(text(ig.value["due_date"]) ?: "").let { if (it == 0) continue else it > 0 }
+          }
+        state[k] = r.copy(groups = r.groups + ("schedule" to if (localWins) lg else keepMissing(ig, lg)))
+      }
+    }
+
+    /** How a schedule came to its due date: a current close of the item moved it there, or none did. */
+    private fun movedOn(schedule: SyncGroup, closes: List<Close>): Moved {
+      val due = text(schedule.value["due_date"]) ?: return Moved.NO
+      val led = closes.filter { text(it.entry["next_due_date"]) == due }
+      return when {
+        led.any { text(it.entry["action"]) != "Past" || schedule.stamp >= it.stamp } -> Moved.FINISHED
+        led.isNotEmpty() -> Moved.BY_ITSELF
+        else -> Moved.NO
       }
     }
 
@@ -455,9 +502,23 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
   /**
    * Whether this app keeps the record in its own table. The PC keeps every one it has a table for, and holds the rest
    * whole (a table only the phone has so far, such as regular_schedule). The phone holds a record whole when it has no
-   * table for it, its kind or source isn't one the phone shows, or a reference it keeps names a held record.
+   * table for it, its kind or source isn't one the phone shows, a reference it keeps names a held record, or it's a
+   * note deleted on the PC.
    */
-  fun shows(r: SyncRecord, find: (String) -> SyncRecord?): Boolean {
+  fun shows(r: SyncRecord, find: (String) -> SyncRecord?): Boolean = hasTableFor(r, find) && !(app == SyncApp.PHONE && deletedNote(r))
+
+  /**
+   * A note deleted on the PC, which keeps it canceled for Undo. The phone's notes have no canceled. Words typed on a
+   * phone after the delete still show there, rather than going from under whoever typed them. Its History rows aren't
+   * held with it.
+   */
+  private fun deletedNote(r: SyncRecord): Boolean {
+    if (r.table != "items" || text(r.groups["kind"]?.value?.get("kind")) != "Note") return false
+    val close = r.groups["close"] ?: return false
+    return (close.value["canceled"] as? JsonPrimitive)?.booleanOrNull == true && close.stamp >= (r.groups["text"]?.stamp ?: "")
+  }
+
+  private fun hasTableFor(r: SyncRecord, find: (String) -> SyncRecord?): Boolean {
     if (app == SyncApp.PC) return schema.table(r.table)?.pc != null
     val table = schema.table(r.table) ?: return false
     if (table.android == null) return false
@@ -473,13 +534,15 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       if (field.androidColumn == null || field.name == "undoes") continue
       val uid = text(values[field.name]) ?: continue
       val target = field.targets(values).firstNotNullOfOrNull { t -> find("$t/$uid") } ?: continue
-      if (target.gone == null && !shows(target, find)) return false
+      if (target.gone == null && !hasTableFor(target, find)) return false
     }
     return true
   }
 
   companion object {
     val CLOSES = setOf("Done", "Past", "Canceled")
+
+    private const val NOTE_FOLDERS = "note_folders"
 
     /** sync_held's waiting_for for a record without a value this app needs: value:<field>. */
     const val VALUE = "value:"

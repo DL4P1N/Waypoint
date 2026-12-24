@@ -102,6 +102,8 @@ Uninstalling the app removes them, so "Back up now" is the way to keep one somew
 6. Sync's restore rule (docs/design/sync-design.md 2.9): the phone keeps its own sync id and pairing, takes a new epoch, and
    every restored row is stamped fresh so it wins on every device; what was here but isn't in the backup is deleted
    everywhere. The PC's place in the phone's changes starts over. No new pairing is needed.
+   On a phone that isn't paired nothing is stamped: a backup from a phone that synced keeps its own stamps, so when
+   this phone pairs later, anything changed or deleted since the backup stays that way.
 7. The alarms (Android) or notifications (iPhone) are set again for the restored reminders.
 
 Settings, such as the accent theme, are kept in Android's preferences and aren't in the file yet.

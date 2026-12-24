@@ -39,6 +39,10 @@ class PhoneReminders(
     return rows to items
   }
 
+  /** When an open item is due, as stored, to tell whether it's still where it was; null when it's done, deleted or a dose. */
+  suspend fun dueIfOpen(itemId: Long): String? =
+    db.items().find(itemId)?.takeIf { !it.done && !it.canceled && !Doses.isDose(it) }?.let { "${it.dueDate.orEmpty()} ${it.dueTime.orEmpty()}" }
+
   /** The notifications for those reminders, and the doses' (their next days too), after now. */
   suspend fun planned(now: LocalDateTime = clock()): List<PhoneNotification> {
     val (rows, items) = open()

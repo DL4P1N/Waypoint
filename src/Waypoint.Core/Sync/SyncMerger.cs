@@ -169,11 +169,19 @@ public sealed class MergeProfile(SyncSchema schema, string side)
         if (Side == SyncSides.Android && table.AndroidWhenField is { } field && record.Live)
         {
             var value = record.Text(field) ?? FieldDefault(table, field);
-            return value is null || table.AndroidWhen.Contains(value) || (field == "kind" && table.AndroidRoutes.ContainsKey(value));
+            return value is null || table.AndroidWhen.Contains(value) || (field == "kind" && table.AndroidRoutes.ContainsKey(value) && !IsDeletedNote(record));
         }
 
         return true;
     }
+
+    /// <summary>
+    /// A note deleted on the PC, which keeps it canceled for Undo. The phone's notes have no canceled, so it holds the
+    /// note whole. Words typed on a phone after the delete still show there.
+    /// </summary>
+    private static bool IsDeletedNote(MergeRecord record) =>
+        record.Text("kind") == "Note" && record.Field("canceled") is JsonValue canceled && canceled.TryGetValue<bool>(out var gone) && gone
+        && HlcStamp.Compare(record.Groups["close"].Stamp, record.Groups.GetValueOrDefault("text")?.Stamp) >= 0;
 
     /// <summary>Whether this device has a place for the field, so a change to it changes a row here.</summary>
     public bool HasPlace(SyncTableSpec table, SyncFieldSpec field, MergeRecord record)
@@ -705,7 +713,9 @@ public sealed class SyncMerger
 
     /// <summary>
     /// Rule 3: of two concurrent schedules, the one whose due date is the next due date of a current close of the
-    /// item wins, whatever the stamps. If both or neither are, the newer stamp stays, as already chosen.
+    /// item wins, whatever the stamps. If both or neither are, the newer stamp stays, as already chosen. One that only
+    /// moved on by itself (SettleQuietly stamps its schedule before the Past it logged) doesn't beat a change someone
+    /// made, but of two that both moved on, by Done or by themselves, the one further along stays.
     /// </summary>
     private void ResolveRule3()
     {
@@ -716,18 +726,39 @@ public sealed class SyncMerger
                 continue;
             }
 
-            var next = CurrentCloses("Capture", item.Uid).Select(close => close.Text("next_due_date")).Where(date => date is not null).ToHashSet();
-            var oursMatch = ours.Value["due_date"]?.GetValue<string>() is { } a && next.Contains(a);
-            var theirsMatch = theirs.Value["due_date"]?.GetValue<string>() is { } b && next.Contains(b);
-            if (oursMatch == theirsMatch)
+            var closes = CurrentCloses("Capture", item.Uid);
+            var ourMove = MovedOn(ours, closes);
+            var theirMove = MovedOn(theirs, closes);
+            var wins = ourMove == Moved.No || theirMove == Moved.No || (ourMove == Moved.Finished && theirMove == Moved.Finished)
+                ? (ourMove == Moved.Finished ? 1 : 0) - (theirMove == Moved.Finished ? 1 : 0)
+                : string.CompareOrdinal(DueDate(ours), DueDate(theirs));
+            if (wins == 0)
             {
                 continue;
             }
 
             var result = item.Clone();
-            result.Groups["schedule"] = oursMatch ? ours.Clone() : Overlay(ours, theirs);
+            result.Groups["schedule"] = wins > 0 ? ours.Clone() : Overlay(ours, theirs);
             Set(result);
         }
+    }
+
+    /// <summary>How a schedule came to its due date: a current close moved the item there, or none did.</summary>
+    private enum Moved
+    {
+        No,
+        ByItself,
+        Finished,
+    }
+
+    private static string? DueDate(MergeGroup schedule) => schedule.Value["due_date"]?.GetValue<string>();
+
+    private static Moved MovedOn(MergeGroup schedule, List<MergeRecord> closes)
+    {
+        var led = DueDate(schedule) is { } due ? closes.Where(close => close.Text("next_due_date") == due).ToList() : [];
+        return led.Any(close => close.Text("action") != "Past" || HlcStamp.Compare(schedule.Stamp, close.Groups["entry"].Stamp) >= 0) ? Moved.Finished
+            : led.Count > 0 ? Moved.ByItself
+            : Moved.No;
     }
 
     /// <summary>
@@ -829,7 +860,8 @@ public sealed class SyncMerger
     /// <summary>
     /// Rule 5: when a parent is deleted, its live children go too, each with the merge's own stamp, unless one is
     /// newer than the delete. Then the parent stays, every group stamped again with its base the delete, or, when
-    /// this device no longer has the parent's values, the newer child waits in sync_held for it.
+    /// this device no longer has the parent's values, the newer child waits in sync_held for it. A notes folder is only
+    /// where things are filed: whatever is still in a deleted one comes out of it instead (TakeOutOf).
     /// </summary>
     private void CascadeDeletes()
     {
@@ -846,6 +878,12 @@ public sealed class SyncMerger
             var children = Children(current).ToList();
             if (children.Count == 0)
             {
+                continue;
+            }
+
+            if (current.Table == NoteFolders)
+            {
+                TakeOutOf(current, children);
                 continue;
             }
 
@@ -887,6 +925,25 @@ public sealed class SyncMerger
                 Set(gone);
                 queue.Enqueue(gone);
             }
+        }
+    }
+
+    private const string NoteFolders = "note_folders";
+
+    /// <summary>
+    /// Deleting a notes folder keeps its notes, but the device that deleted it could only move out the ones it knew of.
+    /// The rest go to Unfiled here, and a subfolder to the top, each with the merge's own stamp.
+    /// </summary>
+    private void TakeOutOf(MergeRecord folder, List<MergeRecord> children)
+    {
+        foreach (var child in children)
+        {
+            var name = child.Table == NoteFolders ? "parent" : "folder";
+            var moved = child.Clone();
+            var value = child.Groups[name].Value.DeepClone().AsObject();
+            value[name] = null;
+            moved.Groups[name] = new MergeGroup(HlcStamp.DerivedFrom(folder.Stamps().Concat(child.Stamps())), null, value);
+            Set(moved);
         }
     }
 

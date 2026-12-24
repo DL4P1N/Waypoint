@@ -115,7 +115,7 @@ public sealed partial class WaypointDatabase
 
         foreach (var item in past)
         {
-            Finish(connection, item, now, HistoryAction.Past, keepToday: true);
+            SettleQuietly(connection, item, () => Finish(connection, item, now, HistoryAction.Past, keepToday: true));
         }
 
         PruneDoses(connection, now);

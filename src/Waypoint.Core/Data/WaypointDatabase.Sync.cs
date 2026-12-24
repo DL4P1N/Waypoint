@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Waypoint.Core.Capture;
 using Waypoint.Core.Sync;
 
 namespace Waypoint.Core.Data;
@@ -365,6 +366,53 @@ public sealed partial class WaypointDatabase
         using var reader = read.ExecuteReader();
         reader.Read();
         return (reader.GetString(0), reader.GetInt64(1));
+    }
+
+    /// <summary>
+    /// What Waypoint does to an item by itself because time passed: a reminder that went out is dropped or comes back
+    /// later, and a repeating item nobody answered moves on (sync-design.md 2.8). Nobody asked for it, so it must not beat
+    /// a change made on another device that this one hasn't heard of yet, such as moving the item to tomorrow. The
+    /// schedule (a calendar event's nudges) is stamped one tick past the value it was worked out from instead of with
+    /// the time now: newer than that value everywhere, and older than any change made after it. The phones' SyncSettle.
+    /// </summary>
+    private static void SettleQuietly(SqliteConnection connection, StoredItem item, Action settle)
+    {
+        var (table, group) = item.Source == ItemSource.Calendar ? ("calendar_events", "nudges") : ("items", "schedule");
+        var before = item.Source == ItemSource.List || !SyncIsOnIn(connection) ? null : GroupStamp(connection, table, group, item.Id);
+        settle();
+        if (before is null || HlcStamp.Parse(before.Value.Stamp) is not { } from
+            || GroupStamp(connection, table, group, item.Id) is not { } after || after.Stamp == before.Value.Stamp)
+        {
+            return;
+        }
+
+        var next = from.Counter >= HlcStamp.MaxCounter ? new HlcStamp(from.Wall + 1, 0, "") : new HlcStamp(from.Wall, from.Counter + 1, "");
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE sync_fields SET stamp = $stamp || (SELECT device FROM sync_clock) WHERE table_name = $table AND uid = $uid AND grp = $group;
+            UPDATE sync_rows SET hlc = max(born, (SELECT max(stamp) FROM sync_fields f WHERE f.table_name = $table AND f.uid = $uid))
+            WHERE table_name = $table AND uid = $uid AND gone IS NULL;
+            """;
+        command.Parameters.AddWithValue("$stamp", next.ToString());
+        command.Parameters.AddWithValue("$table", table);
+        command.Parameters.AddWithValue("$uid", after.Uid);
+        command.Parameters.AddWithValue("$group", group);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>A live record's uid and the stamp of one of its groups, or null when it isn't logged as live.</summary>
+    private static (string Uid, string Stamp)? GroupStamp(SqliteConnection connection, string table, string group, long id)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT r.uid, COALESCE(f.stamp, r.born) FROM {table} t
+            JOIN sync_rows r ON r.table_name = '{table}' AND r.uid = t.uid AND r.gone IS NULL
+            LEFT JOIN sync_fields f ON f.table_name = r.table_name AND f.uid = r.uid AND f.grp = '{group}'
+            WHERE t.id = $id
+            """;
+        command.Parameters.AddWithValue("$id", id);
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? (reader.GetString(0), reader.GetString(1)) : null;
     }
 
     /// <summary>
