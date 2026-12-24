@@ -40,6 +40,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.dl4p1n.waypoint.budget.BudgetOps
 import io.github.dl4p1n.waypoint.budget.OpReply
+import io.github.dl4p1n.waypoint.budget.TypedMoney
 import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.common.ChoiceChip
 import io.github.dl4p1n.waypoint.ui.common.Note
@@ -107,7 +108,8 @@ data class NoteLine(val text: String) : FormField {
 class FormValues(private val texts: Map<String, String>, private val choices: Map<String, Any?>, private val dates: Map<String, LocalDate>, private val today: LocalDate) {
   fun text(key: String): String = texts[key]?.trim().orEmpty()
 
-  fun cents(key: String): Long? = BudgetOps.parseCents(text(key))
+  /** The box's amount, or null when it isn't one or could be read two ways ("1,250"); see TypedMoney. */
+  fun cents(key: String): Long? = TypedMoney.cents(text(key))
 
   fun choice(key: String): Any? = choices[key]
 
@@ -162,9 +164,10 @@ fun BudgetFormDialog(spec: FormSpec, today: LocalDate, onDone: (OpReply?) -> Uni
   fun shown(field: FormField) = field.visibleWhen?.invoke(values) ?: true
 
   fun save() {
-    val badMoney = spec.fields.filterIsInstance<TextBox>().any { it.money && shown(it) && values.text(it.key).isNotEmpty() && values.cents(it.key) == null }
-    if (badMoney) {
-      answer = BudgetOps.BAD_MONEY
+    val badMoney = spec.fields.filterIsInstance<TextBox>().firstOrNull { it.money && shown(it) && values.text(it.key).isNotEmpty() && values.cents(it.key) == null }
+    if (badMoney != null) {
+      // An amount that could be two ("1,250") is asked about, never guessed.
+      answer = TypedMoney.problem(values.text(badMoney.key))
       return
     }
     saving = true

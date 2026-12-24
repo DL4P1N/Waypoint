@@ -31,6 +31,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.PanelLine
 import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.WeekdayPicker
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
+import io.github.dl4p1n.waypoint.budget.TypedMoney
 import io.github.dl4p1n.waypoint.evening.EveningReply
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.Work
@@ -212,8 +213,9 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
         onClick = {
           rateHint = null
           // Something the box can't use is answered under it with an example, as on the PC.
-          run({ evening.setHourlyRate(Work.parseCents(rateText)) }, { workStatus = null }) { reply ->
-            if (reply.isAnswer) rateHint = Work.RATE_HINT else workStatus = reply.text
+          // A comma can be the decimal mark ("15,50"), and a rate that could be two ("1,000") is asked about.
+          run({ evening.setHourlyRate(TypedMoney.cents(rateText, Work::parseCents)) }, { workStatus = null }) { reply ->
+            if (reply.isAnswer) rateHint = TypedMoney.problem(rateText, Work.RATE_HINT, Work::parseCents) else workStatus = reply.text
           }
         },
         description = "Save hourly pay",

@@ -106,7 +106,7 @@ object BedtimeWords {
 
   /** What's wrong with the typed boxes, in the PC's words, or null. Blank boxes keep what was saved. */
   fun typedProblem(sleep: String, ready: String, latest: String): String? {
-    if (sleep.isNotBlank() && sleep.trim().toDoubleOrNull() == null) return SLEEP_HINT
+    if (sleep.isNotBlank() && BedtimeChoices.typedHours(sleep) == null) return SLEEP_HINT
     if (ready.isNotBlank() && (ready.trim().toIntOrNull() == null || ready.trim().startsWith("-") || ready.trim().startsWith("+"))) return READY_HINT
     if (latest.isNotBlank() && Work.parseTime(latest) == null) return BedtimeChoices.LATEST_HINT
     return null
@@ -329,7 +329,7 @@ private fun BedtimeForm(settings: BedtimeSettings, saved: BedtimeChoices, save: 
         } else {
           val next =
             BedtimeChoices(
-              sleepHours = sleep.trim().takeIf { it.isNotEmpty() }?.toDouble(),
+              sleepHours = sleep.trim().takeIf { it.isNotEmpty() }?.let { BedtimeChoices.typedHours(it) },
               readyMinutes = ready.trim().takeIf { it.isNotEmpty() }?.toInt(),
               latestBedtime = latest.trim().takeIf { it.isNotEmpty() }?.let { BedtimeChoices.formatTime(Work.parseTime(it)!!) },
               eveningStep = settings.eveningStepMinutes != null,
