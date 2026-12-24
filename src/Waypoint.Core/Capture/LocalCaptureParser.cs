@@ -66,7 +66,8 @@ public sealed record LocalCapture(
 ///   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
 ///   "every weekday" give a hint instead of dropping a day.
 /// - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
-/// - "due" or "by" before a date makes a Deadline, or a Reminder after "remind me", and "exam" or "midterm" with a date makes an Exam.
+/// - "due" or "by" before a date makes a Deadline, or a Reminder after "remind me", and "exam" or "midterm" with a date makes an Exam when
+///   it's the exam itself, not "study for chem exam", "midterm grade" or "eye exam".
 /// A date is never made up: with no date words there's no date, except a time alone, which means today, or
 /// tomorrow once that time has passed. A time beside a day that can't be read ("next week at noon") gives a hint.
 /// </summary>
@@ -225,7 +226,13 @@ public static class LocalCaptureParser
     private static readonly Regex NothingBefore = Rx($@"^[\s{TimeGap}]*$");
 
     private static readonly Regex DueWord = Rx(@"\bdue\b");
-    private static readonly Regex ExamWord = Rx(@"\b(?:exam|midterm)s?\b");
+
+    /// <summary>A title that is an exam ("chem exam 2", "midterm in room 204"), not one that only mentions it ("exam booklet").</summary>
+    private static readonly Regex ExamItself = Rx(@"\b(?:exam|midterm)s?(?:\s+(?:exam|test))?(?:\s+(?:#?\d{1,2}|[ivx]{1,4}|one|two|three|four))?\s*(?:$|[,.;:!?(&/-]|(?:in|at|on|with|for|of|and|or|by|room|rm|ch|chapters?|covering|units?|part)\b)");
+
+    /// <summary>Work around an exam ("study for chem exam", "email prof about midterm") and a checkup ("eye exam").</summary>
+    private static readonly Regex NotAnExam = Rx(
+        @"^(?:study|review|email|ask|register|sign\s+up|return|pick\s+up|grade|call|text|message|tell|prep|prepare|cram|practice|schedule|reschedule|book|print|buy|get|read|finish|send|talk|check|look|submit|pay|go\s+over|plan|post|upload|create|cancel|bring|pack|drop|find|move|confirm|organi[sz]e)\b|\b(?:for|about|after|before|until|from|during)\s+(?:[a-z0-9'\u2019&-]+\s+){0,4}(?:exam|midterm)|\b(?:eye|vision|hearing|physical|dental|skin|medical|breast|prostate|pelvic|wellness|annual|vet|driving|driver'?s|road)\s+exam");
     private static readonly Regex LeadingFiller = Rx(@"^(?:to|about|that|and)\s+");
     private static readonly Regex TrailingFiller = Rx(@"\s+(?:and|on|at|by|for)$");
     private static readonly Regex Spaces = new(@"\s+", RegexOptions.CultureInvariant);
@@ -667,7 +674,7 @@ public static class LocalCaptureParser
 
         var title = Tidy(work.Text.Replace(DayGap, " ", StringComparison.Ordinal).Replace(TimeGap, " ", StringComparison.Ordinal), wantsReminder);
         title = Capitalize(title.Length == 0 ? head.Trim() : title);
-        var exam = ExamWord.IsMatch(title);
+        var exam = ExamItself.IsMatch(title) && !NotAnExam.IsMatch(title);
 
         // Which day and time it is, now that everything's been read.
         TimeOnly? time = null;

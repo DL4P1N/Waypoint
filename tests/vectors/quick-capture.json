@@ -421,6 +421,21 @@
     { "in": "check every room friday", "kind": "Task", "title": "Check every room", "date": "2026-11-06" },
     { "in": "give each kid a snack at 3pm", "kind": "Reminder", "title": "Give each kid a snack", "date": "2026-11-02", "time": "15:00" },
     { "in": "the first monday meeting notes", "kind": "Task", "title": "The first meeting notes", "date": "2026-11-02" },
-    { "in": "call jo the second time friday", "kind": "Task", "title": "Call jo the second time", "date": "2026-11-06" }
+    { "in": "call jo the second time friday", "kind": "Task", "title": "Call jo the second time", "date": "2026-11-06" },
+
+    { "in": "eye exam friday 2pm", "kind": "Reminder", "title": "Eye exam", "date": "2026-11-06", "time": "14:00", "why": "Not one to study for. Both used to make this an Exam, with study sessions on the PC." },
+    { "in": "dental exam friday", "kind": "Task", "title": "Dental exam", "date": "2026-11-06" },
+    { "in": "email prof about midterm grade tomorrow", "kind": "Task", "title": "Email prof about midterm grade", "date": "2026-11-03" },
+    { "in": "study for chem exam thursday", "kind": "Task", "title": "Study for chem exam", "date": "2026-11-05" },
+    { "in": "return exam booklet monday", "kind": "Task", "title": "Return exam booklet", "date": "2026-11-02" },
+    { "in": "review for the made up midterm friday", "kind": "Task", "title": "Review for the made up midterm", "date": "2026-11-06" },
+    { "in": "lunch after the bio exam friday at 1", "kind": "Reminder", "title": "Lunch after the bio exam", "date": "2026-11-06", "time": "13:00" },
+    { "in": "chem exam 2 friday", "kind": "Exam", "title": "Chem exam 2", "date": "2026-11-06" },
+    { "in": "take the chem exam friday", "kind": "Exam", "title": "Take the chem exam", "date": "2026-11-06" },
+    { "in": "physics midterm in room 204 friday at 10", "kind": "Exam", "title": "Physics midterm in room 204", "date": "2026-11-06", "time": "10:00" },
+    { "in": "physical chemistry exam friday", "kind": "Exam", "title": "Physical chemistry exam", "date": "2026-11-06" },
+    { "in": "make-up exam friday", "kind": "Exam", "title": "Make-up exam", "date": "2026-11-06" },
+    { "in": "exam: chapters 1 to 4 friday", "kind": "Exam", "title": "Exam: chapters 1 to 4", "date": "2026-11-06" },
+    { "in": "bio midterm exam friday", "kind": "Exam", "title": "Bio midterm exam", "date": "2026-11-06" }
   ]
 }
