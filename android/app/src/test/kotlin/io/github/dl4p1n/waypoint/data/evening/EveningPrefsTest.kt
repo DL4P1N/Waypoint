@@ -53,7 +53,7 @@ class EveningPrefsTest {
   }
 
   /** SharedPreferences in a map, as the real one keeps them in memory. */
-  private class MapPreferences : SharedPreferences {
+  class MapPreferences : SharedPreferences {
     val values = HashMap<String, Any?>()
 
     override fun getAll(): Map<String, *> = HashMap(values)

@@ -122,7 +122,7 @@ class WaypointApp : Application() {
 
   val notifier: ReminderNotifier by lazy { ReminderNotifier(this, soundOn = { look.cardSound.value }) }
 
-  val settings: Settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
+  val settings: Settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE), getSharedPreferences(Settings.THIS_INSTALL, MODE_PRIVATE)) }
 
   /**
    * The background and accent, which the whole app follows as soon as they change: picked here, or arriving from the
@@ -457,8 +457,12 @@ class WaypointApp : Application() {
   }
 }
 
-/** The few choices the app remembers. Nothing here is tracked or sent anywhere. */
-class Settings(private val prefs: SharedPreferences) : ListPrefs {
+/**
+ * The few choices the app remembers. Nothing here is tracked or sent anywhere. [install] holds the answers about what
+ * Android allows this install to do. Android forgets those when the app is reinstalled or moved to a new phone, so the
+ * file is left out of backups and transfers (data_extraction_rules.xml, backup_rules.xml), and the app asks again.
+ */
+class Settings(private val prefs: SharedPreferences, private val install: SharedPreferences) : ListPrefs {
   override var hideDone: Boolean
     get() = prefs.getBoolean("hide_done", false)
     set(value) = prefs.edit().putBoolean("hide_done", value).apply()
@@ -475,21 +479,26 @@ class Settings(private val prefs: SharedPreferences) : ListPrefs {
 
   /** Set once the note asking to allow notifications has been answered or skipped. */
   var notificationsAnswered: Boolean
-    get() = prefs.getBoolean("notifications_answered", false)
-    set(value) = prefs.edit().putBoolean("notifications_answered", value).apply()
+    get() = install.getBoolean("notifications_answered", false)
+    set(value) = install.edit().putBoolean("notifications_answered", value).apply()
 
   /** Set once the note asking to allow exact alarms has been answered or skipped. */
   var exactAlarmsAnswered: Boolean
-    get() = prefs.getBoolean("exact_alarms_answered", false)
-    set(value) = prefs.edit().putBoolean("exact_alarms_answered", value).apply()
+    get() = install.getBoolean("exact_alarms_answered", false)
+    set(value) = install.edit().putBoolean("exact_alarms_answered", value).apply()
 
   /** Set when Nearby devices was refused, so the next ask sends them to the app's settings instead. */
   var nearbyDenied: Boolean
-    get() = prefs.getBoolean("nearby_denied", false)
-    set(value) = prefs.edit().putBoolean("nearby_denied", value).apply()
+    get() = install.getBoolean("nearby_denied", false)
+    set(value) = install.edit().putBoolean("nearby_denied", value).apply()
 
   /** Set once the note saying reminders may come a little late has been shown. */
   var inexactNoted: Boolean
-    get() = prefs.getBoolean("inexact_noted", false)
-    set(value) = prefs.edit().putBoolean("inexact_noted", value).apply()
+    get() = install.getBoolean("inexact_noted", false)
+    set(value) = install.edit().putBoolean("inexact_noted", value).apply()
+
+  companion object {
+    /** The [install] file's name. */
+    const val THIS_INSTALL = "this_install"
+  }
 }
