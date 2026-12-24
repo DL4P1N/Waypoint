@@ -59,6 +59,7 @@ public sealed record LocalCapture(
 ///   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
 ///   "lie in the sun", "the day we wed" and "sun" keep their words.
 /// - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
+    ///   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
 /// - Repeats: daily, weekly, monthly, every day, every monday, every 2 weeks, every other week, "1st of each month".
 ///   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
 ///   "every weekday" give a hint instead of dropping a day.
@@ -121,6 +122,21 @@ public static class LocalCaptureParser
 
     /// <summary>Words that make the short day name after them a noun or a verb: "the sun", "we sat", "get wed".</summary>
     private static readonly Regex NotADayAfter = Rx(@"\b(?:the|a|an|my|our|your|his|her|their|its|i|we|you|he|she|they|be|get|got|getting|newly)\s*$");
+
+    /// <summary>
+    /// A range such as "2-3pm", "9am to 5pm", "from 2 to 3pm" or "2:30-4", which starts at its first time. Two bare
+    /// numbers ("2-3 pages", "9-5 shift") are no time: one side needs am, pm, noon or minutes.
+    /// </summary>
+    private static readonly Regex TimeRange = Rx(
+        @"(?:\b(from|between)\s+|\b(?:at|by)\s+|@\s*)?\b(?:(noon|midday|midnight)|(\d{1,2})(?:([:.])(\d{2}))?(?:\s*([ap])\.?\s?m\b\.?)?)(\s*[-\u2013\u2014]\s*|\s+(?:to|until|till|til|and)\s+)(?:(noon|midday|midnight)|(\d{1,2})(?:([:.])(\d{2}))?(?:\s*([ap])\.?\s?m\b\.?)?)(?![a-z0-9])(?![:/.\u2013\u2014-]\d)");
+
+    /// <summary>Words that take the number after them, so "chapters 2-3pm" and "room 2 - 3pm" aren't ranges. The second kind only counts before a spaced dash.</summary>
+    private static readonly Regex NumbersLabel = Rx(@"\b(?:chapters?|ch|pages?|pgs?|pp|problems?|questions?|verses?|steps?|versions?|hw|homework|assignments?|gate|apt|units?|no|numbers?)\.?\s+$");
+    private static readonly Regex NumberLabel = Rx(@"\b(?:room|rm|lab|quiz|exam|midterm|test|paper|essay|project|part|section|sec|week|module|lesson|lecture|level|grade|floor|bus|route|platform|track|flight|building|suite|phase|round|game|episode|season|day|group|team|draft|item|task|act|set)\.?\s+$");
+
+    /// <summary>"move it from 2 to 3pm" is a change of time, and in "bring 2 to 3pm meeting" the 2 is a count.</summary>
+    private static readonly Regex MovesTime = Rx(@"^\s*(?:please\s+)?(?:move|reschedule|change|push|postpone|switch|bump)\b");
+    private static readonly Regex CountsNext = Rx(@"\b(?:add|bring|invite|send|give|drop|assign)\s+$");
 
     private static readonly Regex TimeWord = Rx(@"(?:\b(?:at|by)\s+|@\s*)?\b(noon|midday|midnight)\b");
     private static readonly Regex TimeHalf = Rx(@"(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s?m\b\.?");
@@ -191,24 +207,21 @@ public static class LocalCaptureParser
 
         public Match? Take(Regex regex) => Take(regex, static (_, _, _) => true);
 
-        /// <summary>Takes the first match only when <paramref name="accept"/> agrees, given the text before and after it.</summary>
+        /// <summary>Takes the first match <paramref name="accept"/> agrees to, given the text before and after it.</summary>
         public Match? Take(Regex regex, Func<Match, string, string, bool> accept)
         {
-            var match = regex.Match(Text);
-            if (!match.Success)
+            for (var match = regex.Match(Text); match.Success; match = match.NextMatch())
             {
-                return null;
+                var before = Text[..match.Index];
+                var after = Text[(match.Index + match.Length)..];
+                if (accept(match, before, after))
+                {
+                    Text = before + " " + after;
+                    return match;
+                }
             }
 
-            var before = Text[..match.Index];
-            var after = Text[(match.Index + match.Length)..];
-            if (!accept(match, before, after))
-            {
-                return null;
-            }
-
-            Text = before + " " + after;
-            return match;
+            return null;
         }
     }
 
@@ -379,7 +392,11 @@ public static class LocalCaptureParser
 
         if (clock is null)
         {
-            if (work.Take(TimeWord) is { } word)
+            if (work.Take(TimeRange, (match, before, _) => RangeStart(match, before) is not null) is { } range)
+            {
+                clock = RangeStart(range, "");
+            }
+            else if (work.Take(TimeWord) is { } word)
             {
                 clock = word.Groups[1].Value.Equals("midnight", StringComparison.OrdinalIgnoreCase) ? new Clock(0, 0, true) : new Clock(12, 0, true);
             }
@@ -489,6 +506,98 @@ public static class LocalCaptureParser
             : time is not null ? ItemKind.Reminder
             : ItemKind.Task;
         return new LocalCapture(kind, title, null, date, time, recurrence, repeatMinutes);
+    }
+
+    /// <summary>
+    /// When a range starts, or null when the two numbers aren't one. A start with no am or pm takes the end's, or the
+    /// other half when that would put it after the end: "2-3pm" is 2 in the afternoon and "9-5pm" is 9 in the morning.
+    /// </summary>
+    private static Clock? RangeStart(Match match, string before)
+    {
+        string Group(int number) => match.Groups[number].Value.ToLowerInvariant();
+        var separator = Group(7);
+        var joined = separator.Trim();
+        var isDash = joined is "-" or "\u2013" or "\u2014";
+        var isSpaced = separator != joined;
+        var isLed = Group(1).Length > 0;
+        if (before.Length > 0 && (char.IsAsciiDigit(before[^1]) || "$#/.:-\u2013\u2014".Contains(before[^1], StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        var joins = joined == "and" ? Group(1) == "between" : isDash || !MovesTime.IsMatch(before);
+        if (!joins)
+        {
+            return null;
+        }
+
+        var start = Exact(Group(2), Group(3), Group(5), Group(6));
+        var end = Exact(Group(8), Group(9), Group(11), Group(12));
+        var endHour = OptionalNumber(Group(9)) ?? 0;
+        var endMinute = OptionalNumber(Group(11)) ?? 0;
+        var endHasColon = Group(10) == ":";
+        if (Group(2).Length > 0 || Group(6).Length > 0)
+        {
+            // "2pm-3" is a range, but in "2pm - 3 people" the 3 may be anything.
+            var endsInTime = end is not null || (Group(12).Length == 0 && endHour is >= 1 and <= 12 && endMinute <= 59 && (endHasColon || !isSpaced || isLed));
+            return start is { } known && endsInTime ? new Clock(known / 60 % 24, known % 60, true) : null;
+        }
+
+        var hour = Number(Group(3));
+        var minute = OptionalNumber(Group(5)) ?? 0;
+        var hasColon = Group(4) == ":";
+        if (minute > 59
+            || (!hasColon && (NumbersLabel.IsMatch(before) || (isDash && isSpaced && NumberLabel.IsMatch(before))))
+            || (!isDash && !isLed && CountsNext.IsMatch(before)))
+        {
+            return null;
+        }
+
+        var canBeMorning = hour is >= 5 and <= 11;
+        if (end is { } until)
+        {
+            if (hour is < 1 or > 12)
+            {
+                return null;
+            }
+
+            var half = until >= 12 * 60 ? 12 * 60 : 0;
+            var same = (hour % 12 * 60) + half + minute;
+            var from = same < until ? same : canBeMorning ? (same + (12 * 60)) % (24 * 60) : (int?)null;
+            return from is { } at ? new Clock(at / 60, at % 60, true) : null;
+        }
+
+        // With no am or pm on either side, "2:30-4" and "14:00-15:30" are times and "2-3" may be anything.
+        if (Group(12).Length > 0 || (!hasColon && !endHasColon) || hour > 23 || endHour > 23 || endMinute > 59)
+        {
+            return null;
+        }
+
+        var isExact = hour is 0 or > 12 || Group(3).StartsWith('0') || (endHasColon && endHour > 12);
+        if (isExact ? hour > endHour : endHour is < 1 or > 12 || ((hour % 12 * 60) + minute >= (endHour % 12 * 60) + endMinute && !canBeMorning))
+        {
+            return null;
+        }
+
+        return new Clock(hour, minute, isExact);
+
+        // Minutes into the day, with midnight as the end of it, or null with no am, pm or word, or when there's no such time.
+        static int? Exact(string word, string hourText, string minuteText, string half)
+        {
+            if (word.Length > 0)
+            {
+                return word == "midnight" ? 24 * 60 : 12 * 60;
+            }
+
+            var (h, m) = (OptionalNumber(hourText) ?? 0, OptionalNumber(minuteText) ?? 0);
+            if (half.Length == 0 || h is < 1 or > 12 || m > 59)
+            {
+                return null;
+            }
+
+            var at = (h % 12 * 60) + m + (half == "p" ? 12 * 60 : 0);
+            return at == 0 ? 24 * 60 : at;
+        }
     }
 
     /// <summary>

@@ -68,7 +68,7 @@ Captures are saved before they're sorted, so nothing is lost offline. With [AI](
 
 | Type | Without AI |
 | --- | --- |
-| "dentist tomorrow at 3", "paper due friday", "water the plants every day at 9" | Adds one item with its date, time, or repeat |
+| "dentist tomorrow at 3", "paper due friday", "water the plants every day at 9" | Adds one item with its date, time, or repeat. A time range such as "2-3pm" is set for its start. |
 | "$12 lunch", "12.50 gas", "spent 12 on lunch" | Adds a purchase with no category |
 | "buy milk", "note: the wifi name" | Adds it to Shopping, or to Notes |
 | "done paper", "I finished the paper" | Checks the item off when exactly one open item's title has those words. History can undo it. |

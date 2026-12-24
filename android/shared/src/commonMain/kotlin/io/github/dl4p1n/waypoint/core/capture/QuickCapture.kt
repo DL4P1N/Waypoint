@@ -56,6 +56,7 @@ sealed interface CaptureResult {
  *   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
  *   "lie in the sun", "the day we wed" and "sun" keep their words.
  * - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
+ *   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
  * - Repeats: daily, weekly, monthly, every day, every monday, every 2 weeks, every other week, "1st of each month".
  *   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
  *   "every weekday" give a hint instead of dropping a day.
@@ -114,6 +115,23 @@ object QuickCapture {
   /** Words that make the short day name after them a noun or a verb: "the sun", "we sat", "get wed". */
   private val notADayAfter = rx("""\b(?:the|a|an|my|our|your|his|her|their|its|i|we|you|he|she|they|be|get|got|getting|newly)\s*$""")
 
+  /**
+   * A range such as "2-3pm", "9am to 5pm", "from 2 to 3pm" or "2:30-4", which starts at its first time. Two bare
+  * numbers ("2-3 pages", "9-5 shift") are no time: one side needs am, pm, noon or minutes.
+   */
+  private val timeRange =
+    rx(
+      """(?:\b(from|between)\s+|\b(?:at|by)\s+|@\s*)?\b(?:(noon|midday|midnight)|(\d{1,2})(?:([:.])(\d{2}))?(?:\s*([ap])\.?\s?m\b\.?)?)(\s*[-\u2013\u2014]\s*|\s+(?:to|until|till|til|and)\s+)(?:(noon|midday|midnight)|(\d{1,2})(?:([:.])(\d{2}))?(?:\s*([ap])\.?\s?m\b\.?)?)(?![a-z0-9])(?![:/.\u2013\u2014-]\d)"""
+    )
+
+  /** Words that take the number after them, so "chapters 2-3pm" and "room 2 - 3pm" aren't ranges. The second kind only counts before a spaced dash. */
+  private val numbersLabel = rx("""\b(?:chapters?|ch|pages?|pgs?|pp|problems?|questions?|verses?|steps?|versions?|hw|homework|assignments?|gate|apt|units?|no|numbers?)\.?\s+$""")
+  private val numberLabel = rx("""\b(?:room|rm|lab|quiz|exam|midterm|test|paper|essay|project|part|section|sec|week|module|lesson|lecture|level|grade|floor|bus|route|platform|track|flight|building|suite|phase|round|game|episode|season|day|group|team|draft|item|task|act|set)\.?\s+$""")
+
+  /** "move it from 2 to 3pm" is a change of time, and in "bring 2 to 3pm meeting" the 2 is a count. */
+  private val movesTime = rx("""^\s*(?:please\s+)?(?:move|reschedule|change|push|postpone|switch|bump)\b""")
+  private val countsNext = rx("""\b(?:add|bring|invite|send|give|drop|assign)\s+$""")
+
   private val timeWord = rx("""(?:\b(?:at|by)\s+|@\s*)?\b(noon|midday|midnight)\b""")
   private val timeHalf = rx("""(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s?m\b\.?""")
   private val timeColon = rx("""(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2}):(\d{2})\b""")
@@ -149,14 +167,19 @@ object QuickCapture {
   private class Work(var text: String) {
     fun take(regex: Regex): MatchResult? = take(regex) { _, _, _ -> true }
 
-    /** Takes the first match only when [accept] agrees, given the text before and after it. */
+    /** Takes the first match [accept] agrees to, given the text before and after it. */
     fun take(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean): MatchResult? {
-      val match = regex.find(text) ?: return null
-      val before = text.substring(0, match.range.first)
-      val after = text.substring(match.range.last + 1)
-      if (!accept(match, before, after)) return null
-      text = "$before $after"
-      return match
+      var match = regex.find(text)
+      while (match != null) {
+        val before = text.substring(0, match.range.first)
+        val after = text.substring(match.range.last + 1)
+        if (accept(match, before, after)) {
+          text = "$before $after"
+          return match
+        }
+        match = match.next()
+      }
+      return null
     }
   }
 
@@ -282,12 +305,13 @@ object QuickCapture {
 
     if (clock == null) {
       clock =
-        work.take(timeWord)?.let { m ->
-          when (m.groupValues[1].lowercase()) {
-            "midnight" -> Clock(0, 0, true)
-            else -> Clock(12, 0, true)
+        work.take(timeRange) { m, before, _ -> rangeStart(m, before) != null }?.let { rangeStart(it, "") }
+          ?: work.take(timeWord)?.let { m ->
+            when (m.groupValues[1].lowercase()) {
+              "midnight" -> Clock(0, 0, true)
+              else -> Clock(12, 0, true)
+            }
           }
-        }
           ?: work.take(timeHalf)?.let { m ->
             val hour = m.groupValues[1].toInt()
             val minute = m.groupValues[2].takeIf { it.isNotEmpty() }?.toInt() ?: 0
@@ -366,6 +390,70 @@ object QuickCapture {
   }
 
   private val MIDNIGHT = LocalTime(0, 0)
+
+  /**
+   * When a range starts, or null when the two numbers aren't one. A start with no am or pm takes the end's, or the
+   * other half when that would put it after the end: "2-3pm" is 2 in the afternoon and "9-5pm" is 9 in the morning.
+   */
+  private fun rangeStart(match: MatchResult, before: String): Clock? {
+    fun group(number: Int) = match.groupValues[number].lowercase()
+    val separator = group(7)
+    val joined = separator.trim()
+    val isDash = joined == "-" || joined == "\u2013" || joined == "\u2014"
+    val isSpaced = separator != joined
+    val isLed = group(1).isNotEmpty()
+    val last = before.lastOrNull()
+    if (last != null && (last in '0'..'9' || last in "$#/.:-\u2013\u2014")) return null
+    val joins = if (joined == "and") group(1) == "between" else isDash || !movesTime.containsMatchIn(before)
+    if (!joins) return null
+
+    val start = exactMinutes(group(2), group(3), group(5), group(6))
+    val end = exactMinutes(group(8), group(9), group(11), group(12))
+    val endHour = group(9).toIntOrNull() ?: 0
+    val endMinute = group(11).toIntOrNull() ?: 0
+    val endHasColon = group(10) == ":"
+    if (group(2).isNotEmpty() || group(6).isNotEmpty()) {
+      // "2pm-3" is a range, but in "2pm - 3 people" the 3 may be anything.
+      val endsInTime = end != null || (group(12).isEmpty() && endHour in 1..12 && endMinute <= 59 && (endHasColon || !isSpaced || isLed))
+      return if (start != null && endsInTime) Clock(start / 60 % 24, start % 60, true) else null
+    }
+
+    val hour = group(3).toInt()
+    val minute = group(5).toIntOrNull() ?: 0
+    val hasColon = group(4) == ":"
+    if (minute > 59) return null
+    if (!hasColon && (numbersLabel.containsMatchIn(before) || (isDash && isSpaced && numberLabel.containsMatchIn(before)))) return null
+    if (!isDash && !isLed && countsNext.containsMatchIn(before)) return null
+
+    val canBeMorning = hour in 5..11
+    if (end != null) {
+      if (hour !in 1..12) return null
+      val half = if (end >= 12 * 60) 12 * 60 else 0
+      val same = hour % 12 * 60 + half + minute
+      val from = if (same < end) same else if (canBeMorning) (same + 12 * 60) % (24 * 60) else return null
+      return Clock(from / 60, from % 60, true)
+    }
+
+    // With no am or pm on either side, "2:30-4" and "14:00-15:30" are times and "2-3" may be anything.
+    if (group(12).isNotEmpty() || (!hasColon && !endHasColon) || hour > 23 || endHour > 23 || endMinute > 59) return null
+    val isExact = hour == 0 || hour > 12 || group(3).startsWith('0') || (endHasColon && endHour > 12)
+    if (isExact) {
+      if (hour > endHour) return null
+    } else if (endHour !in 1..12 || (hour % 12 * 60 + minute >= endHour % 12 * 60 + endMinute && !canBeMorning)) {
+      return null
+    }
+    return Clock(hour, minute, isExact)
+  }
+
+  /** Minutes into the day, with midnight as the end of it, or null with no am, pm or word, or when there's no such time. */
+  private fun exactMinutes(word: String, hourText: String, minuteText: String, half: String): Int? {
+    if (word.isNotEmpty()) return if (word == "midnight") 24 * 60 else 12 * 60
+    val hour = hourText.toIntOrNull() ?: 0
+    val minute = minuteText.toIntOrNull() ?: 0
+    if (half.isEmpty() || hour !in 1..12 || minute > 59) return null
+    val at = hour % 12 * 60 + minute + if (half == "p") 12 * 60 else 0
+    return if (at == 0) 24 * 60 else at
+  }
 
   /**
    * The time a bare hour means on [day]: "at 4" is 4 in the afternoon, "at 9" is 9 in the morning unless that's gone
