@@ -13,7 +13,7 @@ Budget has its own page: [budget.md](budget.md). Discord is in [discord.md](disc
 
 ## Installing and updating
 
-You need the .NET 10 SDK, which includes the .NET 10 Desktop Runtime the app runs on. Then run:
+You need the .NET 10 SDK, which includes the .NET 10 Desktop Runtime the app runs on. On a PC with an Arm processor, such as a Snapdragon laptop, also install the **x64** .NET 10 Desktop Runtime from the same [download page](https://dotnet.microsoft.com/download/dotnet/10.0): Waypoint is an x64 app, which Windows runs on Arm, and the Arm64 SDK doesn't bring the x64 runtime. The installer stops and says so if it's missing. Then run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1

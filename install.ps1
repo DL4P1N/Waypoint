@@ -28,7 +28,12 @@ param(
     # How long a new version has to stay running before it counts as started.
     [int]$StartCheckSeconds = 8,
     # How long a running copy that has started closing may take to save before the install gives up and leaves it be.
-    [int]$CloseLimitSeconds = 120
+    [int]$CloseLimitSeconds = 120,
+    # The PC's processor (AMD64 or ARM64) instead of asking Windows, and where .NET is installed instead of
+    # Program Files\dotnet. For trying the .NET runtime check on a PC that isn't the kind being checked for; giving
+    # -Architecture runs that check with -InstallRoot too.
+    [string]$Architecture,
+    [string]$DotnetRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -412,22 +417,40 @@ if ($Rollback) {
     throw "Went back from version $current to $previous, but it didn't stay running. Run -Rollback again to return to $current."
 }
 
-if ($realInstall) {
-    # The Install profile builds one small exe that uses the installed .NET 10 Desktop runtime, so that runtime has
-    # to be here first. Checked before anything is built or stopped, so a missing runtime never leaves Waypoint
+if ($realInstall -or $Architecture) {
+    # The Install profile builds one small x64 exe that uses the installed .NET 10 Desktop runtime, so that runtime
+    # has to be here first. Checked before anything is built or stopped, so a missing runtime never leaves Waypoint
     # stopped.
-    # Anything dotnet writes to stderr, or dotnet not being found at all, would stop the script under 'Stop' in
-    # Windows PowerShell 5.1, so it's run with errors only counted as a missing runtime.
-    $desktopRuntime = & {
-        $ErrorActionPreference = 'Continue'
-        try { & dotnet --list-runtimes 2>$null } catch { }
-    } | Where-Object { $_ -match '^Microsoft\.WindowsDesktop\.App 10\.' }
-    if (-not $desktopRuntime) {
-        throw @'
+    # The machine's own value, since a PowerShell that Windows is running as x64 on an Arm PC says AMD64 for itself.
+    $processor = if ($Architecture) { $Architecture } else { [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine') }
+    if (-not $processor) { $processor = $env:PROCESSOR_ARCHITECTURE }
+    if ($processor -eq 'ARM64') {
+        # On an Arm PC the SDK from the download page is the Arm64 one, and dotnet lists only Arm64 runtimes. Windows
+        # runs Waypoint there as an x64 app, which needs the x64 runtime, and .NET keeps that in its own x64 folder.
+        # Without it the installed exe only shows .NET's "you must install" box, which would count as started.
+        $root = if ($DotnetRoot) { $DotnetRoot } else { Join-Path $env:ProgramFiles 'dotnet' }
+        $desktopRuntime = Get-ChildItem -Path (Join-Path $root 'x64\shared\Microsoft.WindowsDesktop.App\10.*') -Directory -ErrorAction SilentlyContinue
+        if (-not $desktopRuntime) {
+            throw @'
+This PC has an Arm processor, and the x64 .NET 10 Desktop Runtime isn't installed. Waypoint is an x64 app, which
+Windows runs on Arm, so it needs that one as well as the Arm64 .NET SDK. Nothing was changed.
+Install ".NET Desktop Runtime 10" for x64 from https://dotnet.microsoft.com/download/dotnet/10.0, then run this again.
+'@
+        }
+    } else {
+        # Anything dotnet writes to stderr, or dotnet not being found at all, would stop the script under 'Stop' in
+        # Windows PowerShell 5.1, so it's run with errors only counted as a missing runtime.
+        $desktopRuntime = & {
+            $ErrorActionPreference = 'Continue'
+            try { & dotnet --list-runtimes 2>$null } catch { }
+        } | Where-Object { $_ -match '^Microsoft\.WindowsDesktop\.App 10\.' }
+        if (-not $desktopRuntime) {
+            throw @'
 The .NET 10 Desktop Runtime isn't installed, and Waypoint needs it to run. Nothing was changed.
 Install ".NET Desktop Runtime 10" for x64 from https://dotnet.microsoft.com/download/dotnet/10.0
 (or run: winget install Microsoft.DotNet.DesktopRuntime.10), then run this again.
 '@
+        }
     }
 }
 

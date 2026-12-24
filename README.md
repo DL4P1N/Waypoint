@@ -51,7 +51,7 @@ All screenshots use made-up data, and are retaken whenever the UI changes ([how]
 
 ### PC
 
-1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). On a PC with an Arm processor, also install the x64 .NET 10 Desktop Runtime from the same page.
 2. From the repo folder, run:
 
    ```powershell

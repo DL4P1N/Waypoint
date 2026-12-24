@@ -111,6 +111,39 @@ public sealed class InstallScriptTests : IDisposable
         Assert.Equal("20300101-000001-a", File.ReadAllText(Path.Combine(_root, "current.txt")).Trim());
     }
 
+    [Fact]
+    public void On_an_Arm_PC_without_the_x64_desktop_runtime_the_install_stops_before_anything_is_switched()
+    {
+        MakeInstalled(current: "20300101-000002-b", previous: "20300101-000001-a", "20300101-000001-a");
+        // What the Arm64 SDK leaves: its own runtime, and no x64 one beside it.
+        var dotnet = Path.Combine(_folder, "dotnet");
+        Directory.CreateDirectory(Path.Combine(dotnet, "shared", "Microsoft.WindowsDesktop.App", "10.0.1"));
+
+        var (exitCode, output) = RunInstall("-PublishedFolder", MakeBuild("three"), "-Architecture", "ARM64", "-DotnetRoot", dotnet);
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("x64", output);
+        Assert.Contains("Nothing was changed", output);
+        Assert.DoesNotContain("put back", output);
+        Assert.Equal("20300101-000002-b", File.ReadAllText(Path.Combine(_root, "current.txt")).Trim());
+        Assert.Equal("made-up build 20300101-000002-b", File.ReadAllText(Path.Combine(_root, "Waypoint.exe")));
+        Assert.Equal(["20300101-000001-a", "20300101-000002-b"], Versions().Order());
+    }
+
+    [Fact]
+    public void On_an_Arm_PC_with_the_x64_desktop_runtime_the_install_goes_ahead()
+    {
+        MakeInstalled(current: "20300101-000002-b", previous: "20300101-000001-a", "20300101-000001-a");
+        var dotnet = Path.Combine(_folder, "dotnet");
+        Directory.CreateDirectory(Path.Combine(dotnet, "x64", "shared", "Microsoft.WindowsDesktop.App", "10.0.1"));
+
+        var (_, output) = RunInstall("-PublishedFolder", MakeBuild("three"), "-Architecture", "ARM64", "-DotnetRoot", dotnet);
+
+        // It got as far as switching the made-up build in, which can't start, so the one before went back.
+        Assert.DoesNotContain("Desktop Runtime", output);
+        Assert.Contains("put back", output);
+    }
+
     private string MakeBuild(string text, params (string Name, string Text)[] extra)
     {
         var folder = Path.Combine(_folder, $"build-{text}");
