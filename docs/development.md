@@ -51,6 +51,7 @@ Run a copy beside your installed one with `WAYPOINT_DATA_DIR` and `WAYPOINT_TRIA
 | `WAYPOINT_SYNC_VECTORS` | Runs the sync vector sets still marked pending |
 | `WAYPOINT_SYNC_ALWAYS_ON=1` | Every database turns sync on as it opens, for running the whole suite with sync on |
 | `WAYPOINT_TEST_REGION` | The regional format the Core tests run in, such as `de-DE`. They run in US English otherwise, whatever the PC is set to. |
+| `WAYPOINT_TEST_ZONE` | The time zone the Core tests run as, by its Windows id, such as `Tokyo Standard Time` or `Line Islands Standard Time`. They run in the PC's own zone otherwise, as they do for someone installing. CI runs in UTC, so run them east and west of it after changing a test's clock. |
 | `WAYPOINT_SYNC_ADDRESSES` | A comma list of addresses for the pairing QR to give instead of this PC's own. Only for pairing from an emulator, which reaches the PC at 10.0.2.2. |
 | `WAYPOINT_BUDGET_VECTORS_OUT`, `WAYPOINT_IMPORT_VECTORS_OUT`, `WAYPOINT_PAYMENT_VECTORS_OUT` | Write what the budget, import, and payment app vector tests worked out to that file |
 

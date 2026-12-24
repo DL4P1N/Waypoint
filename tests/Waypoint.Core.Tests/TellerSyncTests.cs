@@ -17,7 +17,9 @@ public sealed class TellerSyncTests : IDisposable
     private const string Bank = "Harborview Credit Union";
     private const string Card = "Harborview Card";
     private const string Token = "token_madeup_harborview";
-    private static readonly DateTimeOffset Now = new(2026, 11, 20, 9, 30, 0, TimeSpan.FromHours(-6));
+    // 9:30 on this PC's own clock, whatever its time zone: bank sync takes the day from the local time, so a moment
+    // pinned to one zone is already tomorrow on a PC far enough east, and the install's test run would fail there.
+    private static readonly DateTimeOffset Now = new(new DateTime(2026, 11, 20, 9, 30, 0));
     private static readonly DateOnly Today = new(2026, 11, 20);
 
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"waypoint-test-{Guid.NewGuid()}.db");
