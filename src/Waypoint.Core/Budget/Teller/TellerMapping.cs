@@ -97,9 +97,9 @@ public static partial class TellerMapping
 
     /// <summary>
     /// One account's transactions in budget terms. A card's purchases are what was spent, its refunds come off, and
-    /// a posted payment lowers it. Checking's card purchases are spending, and its card payments lower the card they
-    /// paid. Everything else in checking moves only the balance, which bank sync sets outright, and savings has only
-    /// a balance. Other posted money out of checking is also kept aside to confirm scheduled transfers with, and other
+    /// a posted payment lowers it. Checking's card purchases are spending, less their refunds, and its card payments
+    /// lower the card they paid. Everything else in checking moves only the balance, which bank sync sets outright, and
+    /// savings has only a balance. Other posted money out of checking is also kept aside to confirm scheduled transfers with, and other
     /// posted money in to confirm paychecks with, the way a checking export's rows do.
     /// </summary>
     public static TellerMapped Map(AccountKind kind, string budgetName, IReadOnlyList<TellerTransaction> transactions)
@@ -150,7 +150,15 @@ public static partial class TellerMapping
                     // Money back from savings, kept with negative cents so the savings balance comes down as an export's row brings it.
                     transfers.Add(new BankTransferRow(transaction.Id, transaction.Date, -cents, transaction.Description));
                     break;
-                case AccountKind.Checking when cents > 0 && !transaction.Pending && !IsCheckingSpending(transaction):
+                case AccountKind.Checking when cents > 0 && IsCheckingSpending(transaction):
+                    // A debit card refund comes off spending. Payment app money is only ever asked about, once it posts.
+                    if (!BankProfiles.Current.PaymentApp.Mentions(transaction.Description) && !CheckingImport.IsSavingsTransfer(transaction.Description))
+                    {
+                        purchases.Add(new BankRow(transaction.Id, transaction.Pending, Purchase(transaction with { Description = CheckingImport.PurchaseTitle(transaction.Description) }, -cents)));
+                    }
+
+                    break;
+                case AccountKind.Checking when cents > 0 && !transaction.Pending:
                     deposits.Add(new CheckingRow(transaction.Date, transaction.Description, cents, CheckingKind.Other));
                     break;
             }

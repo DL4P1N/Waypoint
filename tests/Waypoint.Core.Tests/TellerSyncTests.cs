@@ -205,6 +205,26 @@ public sealed class TellerSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task A_debit_card_refund_comes_off_spending_as_it_does_from_a_checking_export()
+    {
+        SetUp();
+        InChecking("txn_shoes", "2026-11-15", "-80.00", "PURCHASE 11/14 ORCHARD OUTFITTERS", type: "card_payment");
+        InChecking("txn_back", "2026-11-18", "80.00", "PURCHASE RETURN 11/17 ORCHARD OUTFITTERS", "pending", "card_payment");
+        InChecking("txn_worded", "2026-11-18", "14.00", "PURCHASE RETURN 11/17 LANTERN BOOKS", type: "transaction");
+        // None of these is a refund.
+        InChecking("txn_app", "2026-11-18", "18.50", "TAILSPIN PAY PAYMENT RECEIVED", "pending");
+        InChecking("txn_deposit", "2026-11-18", "25.00", "MOBILE DEPOSIT", type: "deposit");
+        await Link();
+        Assert.Equal([-8000L, -1400L, 8000L], Spending().Select(row => row.AmountCents).Order());
+
+        _checkingTransactions.RemoveAt(1);
+        InChecking("txn_back", "2026-11-19", "80.00", "PURCHASE RETURN 11/17 ORCHARD OUTFITTERS", type: "card_payment");
+        await _sync.SyncAsync();
+        Assert.Equal(-1400, Spending().Sum(row => row.AmountCents));
+        Assert.Equal(87525, _database.GetCurrentAccounts(Today).Single(account => account.Kind == AccountKind.Checking).BalanceCents);
+    }
+
+    [Fact]
     public async Task Syncing_again_adds_nothing_twice()
     {
         SetUp();

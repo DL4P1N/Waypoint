@@ -48,7 +48,7 @@ Waypoint can read your bank and card accounts through [Teller](https://teller.io
 
 Each linked bank shows its accounts and what each counts as (**Change** picks another account of the same kind), **Link again** for when the bank wants you to log in again, and **Remove**. It syncs when Waypoint opens, every few hours, and on **Sync now**.
 
-- Card and checking purchases land like imported ones, pending ones straight away. A pending charge that posts, even under a new ID or with a tip added, stays one purchase.
+- Card and checking purchases land like imported ones, pending ones straight away, and refunds come off spending. A pending charge that posts, even under a new ID or with a tip added, stays one purchase.
 - Other money leaving checking confirms [scheduled transfers](#transfers-the-cushion-and-savings) and moves savings and the cushion.
 - A deposit confirms the paycheck it matches, the way a checking export does.
 - A card's balance and checking's available balance are set from the bank.
