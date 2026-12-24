@@ -7,8 +7,11 @@ using Waypoint.Core.Email;
 
 namespace Waypoint.Core.Budget.Teller;
 
-/// <summary>One account at a linked bank, and the budget account it counts as.</summary>
-public sealed record TellerLinkedAccount(string Id, string Label, AccountKind Kind, string BudgetName, DateOnly? SyncedThrough = null);
+/// <summary>
+/// One account at a linked bank, and the budget account it counts as. Pending is the IDs of the pending charges it last
+/// listed, so another account that counts as the same one doesn't take them for dropped. Null until a sync has seen them.
+/// </summary>
+public sealed record TellerLinkedAccount(string Id, string Label, AccountKind Kind, string BudgetName, DateOnly? SyncedThrough = null, IReadOnlyList<string>? Pending = null);
 
 /// <summary>
 /// One linked bank (a Teller enrollment). Nothing here is secret: its access token is kept apart, in
@@ -483,7 +486,19 @@ public sealed class TellerSync
                     var mapped = TellerMapping.Map(kind, linked.BudgetName, transactions);
 
                     // Purchases go in before the balance is set, so the balance, set after them, is taken to hold them.
-                    added += _database.ImportBankPurchases(linked.BudgetName, mapped.Purchases, from).Added;
+                    var others = State.Links.SelectMany(other => other.Accounts)
+                        .Where(other => other.Id != account.Id && other.Kind != AccountKind.Savings && string.Equals(other.BudgetName, linked.BudgetName, StringComparison.OrdinalIgnoreCase))
+                        .Select(other => (kept.FirstOrDefault(done => done.Id == other.Id) ?? other).Pending)
+                        .ToList();
+                    var elsewhere = others.Contains(null) ? null : others.SelectMany(ids => ids!).ToHashSet(StringComparer.Ordinal);
+                    added += _database.ImportBankPurchases(linked.BudgetName, mapped.Purchases, from, elsewhere).Added;
+
+                    // An empty answer drops nothing, so what was pending still is.
+                    if (mapped.Purchases.Count > 0 || linked.Pending is null)
+                    {
+                        linked = linked with { Pending = mapped.Purchases.Where(row => row.Pending).Select(row => row.Id).ToList() };
+                    }
+
                     foreach (var card in mapped.CardPayments.GroupBy(payment => payment.Card, StringComparer.OrdinalIgnoreCase))
                     {
                         _database.AddBankCardPayments(card.Key, card.Select(payment => (payment.Id, payment.Payment)).ToList());

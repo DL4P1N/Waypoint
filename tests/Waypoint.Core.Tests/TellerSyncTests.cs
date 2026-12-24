@@ -320,6 +320,95 @@ public sealed class TellerSyncTests : IDisposable
         Assert.Equal(2350 + 4533, Spending().Sum(row => row.AmountCents));
     }
 
+    [Theory]
+    [InlineData("posted")]
+    [InlineData("pending")]
+    public async Task A_pending_charge_the_bank_leaves_out_of_one_sync_counts_again_when_it_comes_back(string status)
+    {
+        SetUp();
+        _database.SaveCategory(new BudgetCategory("Meals out", 20000));
+        Card_("txn_1", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        await Link();
+        _database.CategorizePurchase(Spending().Single(row => row.Title == "BLUE PLATE").Id, "Meals out");
+
+        _cardTransactions.RemoveAt(1);
+        await _sync.SyncAsync();
+        Assert.Equal(2350, Assert.Single(Spending()).AmountCents);
+
+        Card_("txn_p", "2026-11-19", "-46.00", "BLUE PLATE", status);
+        await _sync.SyncAsync();
+        await _sync.SyncAsync();
+
+        var back = Assert.Single(Spending(), row => row.Title == "BLUE PLATE");
+        Assert.Equal((4600L, "Meals out"), (back.AmountCents, back.Category));
+        Assert.Equal(2, Spending().Count);
+    }
+
+    [Fact]
+    public async Task A_pending_charge_that_was_deleted_stays_deleted_when_it_comes_back()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        await Link();
+        _database.DeletePurchase(Assert.Single(Spending(), row => row.Title == "BLUE PLATE").Id, Now.LocalDateTime);
+
+        _cardTransactions.RemoveAt(1);
+        await _sync.SyncAsync();
+        Card_("txn_p", "2026-11-19", "-46.00", "BLUE PLATE");
+        await _sync.SyncAsync();
+
+        Assert.Equal("BRIGHTWATER BISTRO", Assert.Single(Spending()).Title);
+    }
+
+    [Fact]
+    public async Task A_pending_charge_that_comes_back_after_its_card_file_was_imported_counts_once()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        await Link();
+
+        _cardTransactions.RemoveAt(1);
+        await _sync.SyncAsync();
+        _database.ImportTransactions(Card, [new(new DateOnly(2026, 11, 18), "BLUE PLATE #7", 4000)]);
+        Card_("txn_p", "2026-11-19", "-40.00", "BLUE PLATE");
+        await _sync.SyncAsync();
+
+        Assert.Equal(2350 + 4000, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public async Task Two_linked_cards_that_count_as_one_keep_each_others_pending_charges()
+    {
+        SetUp();
+        _teller.Json("/accounts", new[]
+        {
+            FakeTeller.Account("acc_card", "enr_1", Bank, "Rewards Visa", "credit", "credit_card", "9876"),
+            FakeTeller.Account("acc_two", "enr_1", Bank, "Travel Visa", "credit", "credit_card", "1122"),
+        });
+        var travel = new List<object> { FakeTeller.Transaction("txn_t0", "acc_two", "2026-11-15", "-12.00", "LANTERN BOOKS") };
+        _teller.Routes["/accounts/acc_two/transactions"] = _ => FakeTeller.Answer(HttpStatusCode.OK, System.Text.Json.JsonSerializer.Serialize(travel));
+        _teller.Json("/accounts/acc_two/balances", FakeTeller.Balance("acc_two", "10.00", "900.00"));
+        Card_("txn_0", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        await Link();
+        _sync.SetBudgetName("acc_two", Card);
+
+        // As a setup saved before each account's pending charges were remembered: nothing is dropped until they are.
+        _database.SetPreference(TellerSync.StateKey, _database.GetPreference(TellerSync.StateKey)!.Replace("\"Pending\":[]", "\"Pending\":null", StringComparison.Ordinal));
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        travel.Add(FakeTeller.Transaction("txn_t1", "acc_two", "2026-11-18", "-61.07", "SUNFIELD MARKET #4", "pending"));
+        await _sync.SyncAsync();
+        await _sync.SyncAsync();
+        Assert.Equal(1200 + 2350 + 4000 + 6107, Spending().Sum(row => row.AmountCents));
+
+        // One the bank really dropped still comes off.
+        travel.RemoveAt(1);
+        await _sync.SyncAsync();
+        Assert.Equal(1200 + 2350 + 4000, Spending().Sum(row => row.AmountCents));
+    }
+
     [Fact]
     public async Task An_empty_answer_drops_no_pending_charges()
     {
