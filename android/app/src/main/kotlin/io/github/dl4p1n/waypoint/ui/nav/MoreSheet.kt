@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +63,8 @@ fun MoreUi.count(item: MoreItem): String? =
 
 /**
  * More's sheet, over the page and above the bar: "More" with Find at its end, then Plan (Waiting on, Bedtime) and
- * Keep (Lists, Notes, History), each with its count, and Settings under a rule.
+ * Keep (Lists, Notes, History), each with its count, and Settings under a rule. It scrolls when there isn't the height
+ * for all of it (the phone on its side, a split screen).
  */
 @Composable
 fun MoreSheet(more: MoreUi, onPick: (MoreItem) -> Unit, modifier: Modifier = Modifier) {
@@ -72,8 +75,9 @@ fun MoreSheet(more: MoreUi, onPick: (MoreItem) -> Unit, modifier: Modifier = Mod
       .background(colors.background)
       // Taps on the sheet's gaps stay on the sheet rather than closing it through the scrim.
       .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-      .padding(top = 2.dp, bottom = 8.dp)
       .testTag(NavTags.MORE_SHEET)
+      .verticalScroll(rememberScrollState())
+      .padding(top = 2.dp, bottom = 8.dp)
   ) {
     HorizontalDivider(color = colors.rule)
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
