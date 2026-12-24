@@ -57,6 +57,7 @@ import io.github.dl4p1n.waypoint.core.ItemMark
 import io.github.dl4p1n.waypoint.core.ItemMarks
 import io.github.dl4p1n.waypoint.core.Lists
 import io.github.dl4p1n.waypoint.core.TodoPageWords
+import io.github.dl4p1n.waypoint.ui.setup.HomeNotices
 import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.budget.BudgetText
 import io.github.dl4p1n.waypoint.core.home.HomeSummary
@@ -125,13 +126,15 @@ fun HomeScreen() {
     onUndo = home::undo,
     onCloseBar = home::closeBar,
     tonight = { TonightCard(say = { home.say(it) }) },
+    notices = { HomeNotices(say = { home.say(it) }) },
   )
 }
 
 /**
  * The page itself, as in the mockup: "Home" and the date, the greeting with what's true now, the figures strip, then
  * Up next, Money, Tonight, Shopping, Waiting on and the latest note, each only when there's something to show. Every
- * heading's link and every row opens its own page. [nav] is null in a test that shows Home on its own.
+ * heading's link and every row opens its own page. [notices] is the line saying notifications are off, over it all while
+ * they are. [nav] is null in a test that shows Home on its own.
  */
 @Composable
 fun HomeContent(
@@ -143,6 +146,7 @@ fun HomeContent(
   onUndo: (UiMessage) -> Unit = {},
   onCloseBar: () -> Unit = {},
   tonight: @Composable () -> Unit = {},
+  notices: @Composable () -> Unit = {},
 ) {
   val colors = WaypointTheme.colors
   Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -155,6 +159,7 @@ fun HomeContent(
     val arrivals = rememberArrivals(state.upNext.map { it.id })
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(HomeTags.LIST), contentPadding = PaddingValues(bottom = 24.dp)) {
       if (!state.loaded) return@LazyColumn
+      item(key = "notices") { notices() }
       item(key = "greeting") {
         Column(calmItem()) {
           PageHeader(state.greeting, sub = state.subLine, titleModifier = Modifier.testTag(PageTags.TITLE))

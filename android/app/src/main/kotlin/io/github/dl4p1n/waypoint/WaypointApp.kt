@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint
 
+import io.github.dl4p1n.waypoint.alarms.ReminderRound
+import io.github.dl4p1n.waypoint.alarms.ReminderWork
+import io.github.dl4p1n.waypoint.notify.NotificationsOff
 import kotlin.time.toKotlinInstant
 import android.app.Application
 import android.content.Context
@@ -213,7 +216,12 @@ class WaypointApp : Application() {
     val notices =
       object : HandOffNotices {
         // Dose and waiting-on cards take the same path: the PC shows them while it's in use, and otherwise they ring here.
-        override suspend fun ring(fired: List<FiredReminder>, now: LocalDateTime) = notifier.show(fired, now, waitingAmong(fired))
+        override suspend fun ring(fired: List<FiredReminder>, now: LocalDateTime) {
+          // One the PC took just before notifications went off may only come back here long after.
+          val (cards, note) = reminderRound.split(fired, now)
+          notifier.missed(note)
+          notifier.show(cards, now, waitingAmong(cards))
+        }
 
         override suspend fun quiet(fired: List<FiredReminder>, now: LocalDateTime) = notifier.showOnPc(fired, now, waitingAmong(fired))
 
@@ -246,7 +254,11 @@ class WaypointApp : Application() {
   val eveningNotifier: EveningNotifier by lazy { EveningNotifier(this) }
 
   /** Posts the evening's due notices. A paired phone asks the PC before a bedtime stage buzzes: while it's in use, it shows its own. */
-  suspend fun checkEvening() = evening.checkDue(eveningNotifier) { sync.pairState() == PairState.PAIRED && sync.pcInUse() }
+  suspend fun checkEvening() {
+    // Looking marks them as sent, so while notifications are off nothing looks.
+    if (!notifier.allowed()) return
+    evening.checkDue(eveningNotifier) { sync.pairState() == PairState.PAIRED && sync.pcInUse() }
+  }
 
   /** A waypoint://pair link the phone's camera app opened, waiting for the pairing screen to take it. */
   val pairLink = MutableStateFlow<String?>(null)
@@ -420,31 +432,54 @@ class WaypointApp : Application() {
   /** Work that outlives a screen or a broadcast, such as sending reminders. */
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+  /** The due reminders, and the ones held while notifications are off. */
+  private val reminderRound: ReminderRound by lazy {
+    val work =
+      object : ReminderWork {
+        override suspend fun takeDue() = repository.fireDue()
+
+        override suspend fun moveOnMissed() = repository.moveOnMissed()
+
+        override suspend fun shown(fired: FiredReminder) = cards.shown(fired)
+
+        override suspend fun deliver(fired: List<FiredReminder>, now: LocalDateTime) = handOff.deliver(fired, now)
+
+        override suspend fun checkHandedOver(now: LocalDateTime) = handOff.checkDue(now)
+
+        override suspend fun note(missed: List<FiredReminder>) = notifier.missed(missed)
+      }
+    ReminderRound(notifier::canRemind, NotificationsOff(KeyValues(this, Settings.THIS_INSTALL)), repository::now, work)
+  }
+
   /**
    * Sends any reminders that are due, missed ones included (asking a paired PC first), checks on the ones the PC is
    * showing, holds cards with Start that were left up for half an hour, and says when a two-minute try is up. Then
-   * the alarm is set for whichever comes next.
+   * the alarm is set for whichever comes next. While notifications are off, reminders and alerts are left as they are.
    */
   suspend fun catchUp() {
     // A dose whose day ended unanswered moves on first, so today's reminder is there to go out. Nothing here may
     // stop the reminders below from going out.
     runCatching { doses.catchUp() }
-    val fired = repository.fireDue()
-    fired.forEach { cards.shown(it) }
-    handOff.deliver(fired, repository.now())
-    handOff.checkDue(repository.now())
+    val canRemind = reminderRound.run()
     cards.holdUnanswered()
     sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
-    runCatching { leaveAlerts() }
-    runCatching { calendarReminders() }
+    if (canRemind) {
+      runCatching { leaveAlerts() }
+      runCatching { calendarReminders() }
+    }
     runCatching { checkEvening() }
     alarms.rearm()
     backups.backUpIfDue()
   }
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
-  private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull()).minOrNull()
+  private suspend fun nextWake(): LocalDateTime? {
+    val canRemind = notifier.canRemind()
+    val now = repository.now()
+    val times =
+      listOf(if (canRemind) repository.nextReminderAt() else repository.nextReminderAfter(now), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull())
+    return ReminderRound.nextWake(times, canRemind, now)
+  }
 
   /** Which of these reminders' items wait on someone, so their cards offer Follow up and Still waiting. */
   private suspend fun waitingAmong(fired: List<FiredReminder>): Set<Long> =

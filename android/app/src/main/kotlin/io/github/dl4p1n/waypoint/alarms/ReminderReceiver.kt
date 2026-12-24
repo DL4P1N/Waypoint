@@ -72,8 +72,9 @@ class ReminderReceiver : BroadcastReceiver() {
 
 /**
  * Sets the alarm again whenever the system may have dropped or moved it: after the phone restarts, after the app is
- * updated, when the time or time zone changes, and when exact alarms are allowed or taken away. Anything missed while
- * the phone was off goes out now.
+ * updated, when the time or time zone changes, and when exact alarms or notifications are allowed or taken away.
+ * Anything missed while the phone was off goes out now, and so does what was held while notifications were off
+ * ([ReminderRound]).
  */
 class SystemEventsReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
@@ -96,5 +97,8 @@ class SystemEventsReceiver : BroadcastReceiver() {
       Intent.ACTION_TIME_CHANGED,
       Intent.ACTION_TIMEZONE_CHANGED,
       "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+      // Android 9 and up: all of Waypoint's notifications, or one category, turned on or off in Android's settings.
+      "android.app.action.APP_BLOCK_STATE_CHANGED",
+      "android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED",
     )
 }
