@@ -145,6 +145,11 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
           if (parent.gone == null) continue
           val children = liveChildren(k)
           if (children.isEmpty()) continue
+          if (parent.table == NOTE_FOLDERS) {
+            for (child in children) state[key(child)] = takenOut(child, parent)
+            changed = true
+            continue
+          }
           if (children.any { SyncJson.newest(it) > parent.gone }) {
             val stamp = Hlc.derived(listOf(parent.gone) + SyncJson.stamps(wasLive) + children.map(SyncJson::newest))
             state[k] = wasLive.copy(gone = null, groups = wasLive.groups.mapValues { (_, g) -> SyncGroup(stamp, parent.gone, g.value) })
@@ -159,6 +164,11 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
             val parent = state[parentKey]
             val gone = parent?.gone
             if (parent != null && gone == null) continue
+            if (parent != null && parent.table == NOTE_FOLDERS) {
+              state[k] = takenOut(child, parent)
+              changed = true
+              break
+            }
             // A child older than its parent's delete goes with it. A newer one, or one whose parent hasn't come yet,
             // waits in sync_held: its parent's values are gone here, so it can't bring the parent back itself.
             if (gone != null && SyncJson.newest(child) < gone) state[k] = child.copy(gone = Hlc.derived(listOf(gone, SyncJson.newest(child))), groups = emptyMap())
@@ -175,6 +185,16 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
           changed = true
         }
       }
+    }
+
+    /**
+     * Deleting a notes folder keeps its notes, but the device that deleted it could only move out the ones it knew of.
+     * The rest go to Unfiled here, and a subfolder to the top, each with the merge's own stamp.
+     */
+    private fun takenOut(child: SyncRecord, folder: SyncRecord): SyncRecord {
+      val name = if (child.table == NOTE_FOLDERS) "parent" else "folder"
+      val stamp = Hlc.derived(SyncJson.stamps(folder) + SyncJson.stamps(child))
+      return child.copy(groups = child.groups + (name to SyncGroup(stamp, null, JsonObject(child.groups.getValue(name).value + (name to JsonNull)))))
     }
 
     /**
@@ -521,6 +541,8 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
 
   companion object {
     val CLOSES = setOf("Done", "Past", "Canceled")
+
+    private const val NOTE_FOLDERS = "note_folders"
 
     /** sync_held's waiting_for for a record without a value this app needs: value:<field>. */
     const val VALUE = "value:"

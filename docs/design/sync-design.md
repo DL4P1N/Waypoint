@@ -699,7 +699,9 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
    other, and anything that `undoes` it is pointed at the row that stayed. Every device picks the same row.
 5. **Deletes.** A delete wins over every change stamped before it. A change stamped after it brings the row back, as
    Undo does when it puts a row back with its uid. When a delete reaches a parent that still has live children here,
-   the children go too, unless one is newer than the delete, which keeps the parent. Most deletes in Waypoint are soft
+   the children go too, unless one is newer than the delete, which keeps the parent. A notes folder is only where notes
+   are filed: a note still in a deleted folder, or one that comes in for it, goes to Unfiled, and a subfolder to the
+   top, with the merge's own stamp, and the folder stays deleted. Most deletes in Waypoint are soft
    (`canceled`, `hidden`, `archived_at`, `removed_at`), so they're ordinary groups.
 6. **Notes edited in two places keep both.** If a note's `text` group changed on two devices at the same time and the bodies differ, the newer
    stays in the note, and the other becomes a new note with "(from your phone)" or "(from your PC)" after its title.

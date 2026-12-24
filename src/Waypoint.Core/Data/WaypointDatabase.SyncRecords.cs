@@ -977,7 +977,11 @@ public sealed partial class WaypointDatabase
             if (table == "note_folders")
             {
                 using var up = connection.CreateCommand();
-                up.CommandText = "UPDATE note_folders SET parent_id = NULL WHERE parent_id = (SELECT id FROM note_folders WHERE rowid = $rowid)";
+                // A note deleted here can still be filed in it, and a later folder may get the same id.
+                up.CommandText = """
+                    UPDATE note_folders SET parent_id = NULL WHERE parent_id = (SELECT id FROM note_folders WHERE rowid = $rowid);
+                    UPDATE items SET folder_id = NULL WHERE folder_id = (SELECT id FROM note_folders WHERE rowid = $rowid);
+                    """;
                 up.Parameters.AddWithValue("$rowid", rowid);
                 up.ExecuteNonQuery();
             }

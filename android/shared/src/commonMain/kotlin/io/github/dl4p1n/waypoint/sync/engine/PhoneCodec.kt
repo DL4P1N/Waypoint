@@ -274,6 +274,10 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
     for (table in listOfNotNull(spec.android) + spec.androidRoutes.map { it.table }) {
       if (table == keep) continue
       val row = db.select(table, mapOf("uid" to uid)).firstOrNull() ?: continue
+      if (table == "note_folders") {
+        db.update("notes", mapOf("folder_id" to row["id"]), mapOf("folder_id" to null))
+        db.update("note_folders", mapOf("parent_id" to row["id"]), mapOf("parent_id" to null))
+      }
       if (table == spec.android) for (e in spec.embedded) e.androidParentKey?.let { db.delete(e.name, mapOf(it to row["id"])) }
       db.delete(table, mapOf("id" to row["id"]))
     }

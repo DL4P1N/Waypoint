@@ -860,7 +860,8 @@ public sealed class SyncMerger
     /// <summary>
     /// Rule 5: when a parent is deleted, its live children go too, each with the merge's own stamp, unless one is
     /// newer than the delete. Then the parent stays, every group stamped again with its base the delete, or, when
-    /// this device no longer has the parent's values, the newer child waits in sync_held for it.
+    /// this device no longer has the parent's values, the newer child waits in sync_held for it. A notes folder is only
+    /// where things are filed: whatever is still in a deleted one comes out of it instead (TakeOutOf).
     /// </summary>
     private void CascadeDeletes()
     {
@@ -877,6 +878,12 @@ public sealed class SyncMerger
             var children = Children(current).ToList();
             if (children.Count == 0)
             {
+                continue;
+            }
+
+            if (current.Table == NoteFolders)
+            {
+                TakeOutOf(current, children);
                 continue;
             }
 
@@ -918,6 +925,25 @@ public sealed class SyncMerger
                 Set(gone);
                 queue.Enqueue(gone);
             }
+        }
+    }
+
+    private const string NoteFolders = "note_folders";
+
+    /// <summary>
+    /// Deleting a notes folder keeps its notes, but the device that deleted it could only move out the ones it knew of.
+    /// The rest go to Unfiled here, and a subfolder to the top, each with the merge's own stamp.
+    /// </summary>
+    private void TakeOutOf(MergeRecord folder, List<MergeRecord> children)
+    {
+        foreach (var child in children)
+        {
+            var name = child.Table == NoteFolders ? "parent" : "folder";
+            var moved = child.Clone();
+            var value = child.Groups[name].Value.DeepClone().AsObject();
+            value[name] = null;
+            moved.Groups[name] = new MergeGroup(HlcStamp.DerivedFrom(folder.Stamps().Concat(child.Stamps())), null, value);
+            Set(moved);
         }
     }
 
