@@ -59,6 +59,7 @@ public sealed record LocalCapture(
 ///   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
 ///   "lie in the sun", "the day we wed" and "sun" keep their words.
 /// - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
+    ///   Morning, afternoon, evening or night after a day settles which half a bare hour is in ("saturday night at 9").
     ///   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
 /// - Repeats: daily, weekly, monthly, every day, every monday, every 2 weeks, every other week, "1st of each month".
 ///   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
@@ -87,6 +88,9 @@ public static class LocalCaptureParser
 
     /// <summary>"due friday", "by 11/14", "on monday", "for tomorrow", "starting 11/12". Due and by make it a deadline.</summary>
     private const string Lead = @"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for|starting|from)\s+)?";
+
+    /// <summary>Marks where a day was taken out of the line, so the words right beside it can still be told apart.</summary>
+    private const string DayGap = "\u0001";
 
     /// <summary>A date with no year that's this far behind means next year's, as on the PC.</summary>
     private const int PastDaysBeforeNextYear = 30;
@@ -118,6 +122,7 @@ public static class LocalCaptureParser
     private static readonly Regex WeekdayNth = Rx($@"{Lead}\b({FullDays}|{ShortDays})\.?,?\s+the\s+(\d{{1,2}})(?:st|nd|rd|th)?\b");
     private static readonly Regex Weekday = Rx($@"{Lead}\b(?:(this|next)\s+)?({FullDays})\b");
     private static readonly Regex ShortWeekdayLed = Rx($@"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b({ShortDays})\b\.?");
+    private static readonly Regex ShortWeekdayPart = Rx($@"\b({ShortDays})\.?(?=\s+(?:morning|afternoon|evening|night)\b)");
     private static readonly Regex ShortWeekdayLast = Rx($@"\b({ShortDays})\.?\s*$");
 
     /// <summary>Words that make the short day name after them a noun or a verb: "the sun", "we sat", "get wed".</summary>
@@ -143,6 +148,10 @@ public static class LocalCaptureParser
     private static readonly Regex TimeColon = Rx(@"(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2}):(\d{2})\b");
     private static readonly Regex TimeAt = Rx(@"(?:\bat\s+|@\s*)(\d{1,2})(?:\s*o'?clock)?\b(?![:/.-]?\d)(?!\s*(?:%|st\b|nd\b|rd\b|th\b))");
     private static readonly Regex Period = Rx(@"\b(?:in\s+the\s+(morning|afternoon|evening)|at\s+(night))\b");
+
+    /// <summary>The part of the day right after a day that was taken out ("saturday night"), or "this evening" with a time.</summary>
+    private static readonly Regex PartAfterDay = Rx($@"{DayGap}\s+(morning|afternoon|evening|night)\b(?!['\u2019])");
+    private static readonly Regex ThisPart = Rx(@"\bthis\s+(morning|afternoon|evening)\b(?!['\u2019])");
 
     private static readonly Regex DueWord = Rx(@"\bdue\b");
     private static readonly Regex ExamWord = Rx(@"\b(?:exam|midterm)s?\b");
@@ -208,7 +217,13 @@ public static class LocalCaptureParser
         public Match? Take(Regex regex) => Take(regex, static (_, _, _) => true);
 
         /// <summary>Takes the first match <paramref name="accept"/> agrees to, given the text before and after it.</summary>
-        public Match? Take(Regex regex, Func<Match, string, string, bool> accept)
+        public Match? Take(Regex regex, Func<Match, string, string, bool> accept) => Take(regex, accept, " ");
+
+        /// <summary>Takes a day, leaving <see cref="DayGap"/> where it was.</summary>
+        public Match? TakeDay(Regex regex, Func<Match, string, string, bool>? accept = null) =>
+            Take(regex, accept ?? (static (_, _, _) => true), $" {DayGap} ");
+
+        private Match? Take(Regex regex, Func<Match, string, string, bool> accept, string gap)
         {
             for (var match = regex.Match(Text); match.Success; match = match.NextMatch())
             {
@@ -216,7 +231,7 @@ public static class LocalCaptureParser
                 var after = Text[(match.Index + match.Length)..];
                 if (accept(match, before, after))
                 {
-                    Text = before + " " + after;
+                    Text = before + gap + after;
                     return match;
                 }
             }
@@ -238,6 +253,7 @@ public static class LocalCaptureParser
         DayOfWeek? anchorWeekday = null;
         int? anchorDay = null;
         bool? evening = null;
+        var isAfternoon = false;
         if (work.Take(EveryDays) is not null)
         {
             throw new HintException(RepeatDaysHint);
@@ -248,7 +264,7 @@ public static class LocalCaptureParser
             var interval = everyN.Groups[1].Value.Equals("other", StringComparison.OrdinalIgnoreCase) ? 2 : Number(everyN.Groups[1].Value);
             recurrence = new Recurrence(UnitOf(everyN.Groups[2].Value), Math.Max(interval, 1));
         }
-        else if (work.Take(EveryWeekday) is { } everyWeekday)
+        else if (work.TakeDay(EveryWeekday) is { } everyWeekday)
         {
             recurrence = new Recurrence(RecurrenceUnit.Week);
             anchorWeekday = WeekdayOf(everyWeekday.Groups[1].Value);
@@ -315,12 +331,12 @@ public static class LocalCaptureParser
 
         if (date is null)
         {
-            if (work.Take(DayAfterTomorrow) is { } dayAfter)
+            if (work.TakeDay(DayAfterTomorrow) is { } dayAfter)
             {
                 LeadWord(dayAfter);
                 date = today.AddDays(2);
             }
-            else if (work.Take(TodayWord) is { } todayMatch)
+            else if (work.TakeDay(TodayWord) is { } todayMatch)
             {
                 LeadWord(todayMatch);
                 date = today;
@@ -329,7 +345,7 @@ public static class LocalCaptureParser
                     evening = true;
                 }
             }
-            else if (work.Take(TomorrowWord) is { } tomorrow)
+            else if (work.TakeDay(TomorrowWord) is { } tomorrow)
             {
                 LeadWord(tomorrow);
                 date = today.AddDays(1);
@@ -340,15 +356,16 @@ public static class LocalCaptureParser
                         break;
                     case "afternoon" or "evening" or "night":
                         evening = true;
+                        isAfternoon = tomorrow.Groups[3].Value.Equals("afternoon", StringComparison.OrdinalIgnoreCase);
                         break;
                 }
             }
-            else if (work.Take(Iso) is { } iso)
+            else if (work.TakeDay(Iso) is { } iso)
             {
                 LeadWord(iso);
                 date = MakeDate(Number(iso.Groups[2].Value), Number(iso.Groups[3].Value), Number(iso.Groups[4].Value), today);
             }
-            else if (work.Take(Slashed) is { } slashed)
+            else if (work.TakeDay(Slashed) is { } slashed)
             {
                 LeadWord(slashed);
                 int? year = slashed.Groups[4].Value.Length > 0 ? Number(slashed.Groups[4].Value) : null;
@@ -359,30 +376,34 @@ public static class LocalCaptureParser
 
                 date = MakeDate(year, Number(slashed.Groups[2].Value), Number(slashed.Groups[3].Value), today);
             }
-            else if (work.Take(MonthDay) is { } monthDay)
+            else if (work.TakeDay(MonthDay) is { } monthDay)
             {
                 LeadWord(monthDay);
                 date = MakeDate(OptionalNumber(monthDay.Groups[4].Value), MonthOf(monthDay.Groups[2].Value), Number(monthDay.Groups[3].Value), today);
             }
-            else if (work.Take(DayMonth) is { } dayMonth)
+            else if (work.TakeDay(DayMonth) is { } dayMonth)
             {
                 LeadWord(dayMonth);
                 date = MakeDate(OptionalNumber(dayMonth.Groups[4].Value), MonthOf(dayMonth.Groups[3].Value), Number(dayMonth.Groups[2].Value), today);
             }
-            else if (work.Take(WeekdayNth) is { } weekdayNth)
+            else if (work.TakeDay(WeekdayNth) is { } weekdayNth)
             {
                 LeadWord(weekdayNth);
                 date = ComingDay(Number(weekdayNth.Groups[3].Value), WeekdayOf(weekdayNth.Groups[2].Value), today);
             }
-            else if (work.Take(Weekday) is { } weekday)
+            else if (work.TakeDay(Weekday) is { } weekday)
             {
                 LeadWord(weekday);
                 date = NextWeekday(WeekdayOf(weekday.Groups[3].Value), IsNext(weekday.Groups[2].Value), today);
             }
-            else if (work.Take(ShortWeekdayLed) is { } shortLed)
+            else if (work.TakeDay(ShortWeekdayLed) is { } shortLed)
             {
                 LeadWord(shortLed);
                 date = NextWeekday(WeekdayOf(shortLed.Groups[3].Value), IsNext(shortLed.Groups[2].Value), today);
+            }
+            else if (work.TakeDay(ShortWeekdayPart, (_, before, _) => !NotADayAfter.IsMatch(before)) is { } shortPart)
+            {
+                date = NextWeekday(WeekdayOf(shortPart.Groups[1].Value), false, today);
             }
             else if (ShortDayLast(work, more: false) is { } shortLast)
             {
@@ -436,6 +457,29 @@ public static class LocalCaptureParser
             if (work.Take(Period) is { } period)
             {
                 evening = !period.Groups[1].Value.Equals("morning", StringComparison.OrdinalIgnoreCase);
+                isAfternoon = period.Groups[1].Value.Equals("afternoon", StringComparison.OrdinalIgnoreCase);
+            }
+
+            // "saturday night at 9" and "this evening at 8". With no time, or one that doesn't fit, the word stays.
+            if (clock is { } read)
+            {
+                var part = work.Take(PartAfterDay, (match, _, _) => Fits(match.Groups[1].Value, read));
+                if (part is null && date is null && recurrence is null)
+                {
+                    part = work.Take(ThisPart, (match, _, _) => Fits(match.Groups[1].Value, read));
+                    date = part is null ? null : today;
+                }
+
+                if (part is not null)
+                {
+                    evening = !part.Groups[1].Value.Equals("morning", StringComparison.OrdinalIgnoreCase);
+                    isAfternoon = part.Groups[1].Value.Equals("afternoon", StringComparison.OrdinalIgnoreCase);
+                }
+
+                if (isAfternoon && read.Hour == 12)
+                {
+                    clock = read with { Exact = true };
+                }
             }
         }
 
@@ -450,7 +494,7 @@ public static class LocalCaptureParser
             deadline = true;
         }
 
-        var title = Tidy(work.Text, wantsReminder);
+        var title = Tidy(work.Text.Replace(DayGap, " ", StringComparison.Ordinal), wantsReminder);
         title = Capitalize(title.Length == 0 ? head.Trim() : title);
         var exam = ExamWord.IsMatch(title);
 
@@ -460,6 +504,12 @@ public static class LocalCaptureParser
         {
             // "daily at 8" is 8 in the morning every day, even once today's has gone.
             time = clock is { } first ? Sensible(first, evening) : null;
+
+            // "every friday night at 12" is the midnight that ends Friday.
+            if (evening == true && time == TimeOnly.MinValue && anchorWeekday is { } night)
+            {
+                anchorWeekday = (DayOfWeek)(((int)night + 1) % 7);
+            }
 
             // A monthly repeat keeps the day it starts from, so the 31st stays the 31st after a short month.
             if (recurrence.Unit == RecurrenceUnit.Month && anchorDay is null)
@@ -507,6 +557,15 @@ public static class LocalCaptureParser
             : ItemKind.Task;
         return new LocalCapture(kind, title, null, date, time, recurrence, repeatMinutes);
     }
+
+    /// <summary>Whether a part of the day can hold the time: "saturday morning" can't hold 3pm, and a bare hour fits any.</summary>
+    private static bool Fits(string part, Clock clock) => !clock.Exact || part.ToLowerInvariant() switch
+    {
+        "morning" => clock.Hour < 12,
+        "afternoon" => clock.Hour is >= 12 and < 18,
+        "evening" => clock.Hour is 0 or >= 16,
+        _ => clock.Hour is < 5 or >= 17,
+    };
 
     /// <summary>
     /// When a range starts, or null when the two numbers aren't one. A start with no am or pm takes the end's, or the
@@ -697,7 +756,7 @@ public static class LocalCaptureParser
     /// it's the only thing typed and nothing <paramref name="more"/>, such as a time, came with it.
     /// </summary>
     private static DayOfWeek? ShortDayLast(Work work, bool more) =>
-        work.Take(ShortWeekdayLast, (_, before, after) => !NotADayAfter.IsMatch(before) && (more || !string.IsNullOrWhiteSpace(before + after))) is { } match
+        work.TakeDay(ShortWeekdayLast, (_, before, after) => !NotADayAfter.IsMatch(before) && (more || !string.IsNullOrWhiteSpace(before + after))) is { } match
             ? WeekdayOf(match.Groups[1].Value)
             : null;
 

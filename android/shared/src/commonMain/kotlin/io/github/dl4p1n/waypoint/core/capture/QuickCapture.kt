@@ -56,6 +56,7 @@ sealed interface CaptureResult {
  *   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
  *   "lie in the sun", "the day we wed" and "sun" keep their words.
  * - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
+ *   Morning, afternoon, evening or night after a day settles which half a bare hour is in ("saturday night at 9").
  *   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
  * - Repeats: daily, weekly, monthly, every day, every monday, every 2 weeks, every other week, "1st of each month".
  *   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
@@ -74,6 +75,9 @@ object QuickCapture {
 
   /** "due friday", "by 11/14", "on monday", "for tomorrow", "starting 11/12". Due and by make it a deadline. */
   private const val LEAD = """(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for|starting|from)\s+)?"""
+
+  /** Marks where a day was taken out of the line, so the words right beside it can still be told apart. */
+  private const val DAY_GAP = "\u0001"
 
   /** A date with no year that's this far behind means next year's, as on the PC. */
   private const val PAST_DAYS_BEFORE_NEXT_YEAR = 30L
@@ -110,6 +114,7 @@ object QuickCapture {
   private val weekdayNth = rx("""$LEAD\b($FULL_DAYS|$SHORT_DAYS)\.?,?\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b""")
   private val weekday = rx("""$LEAD\b(?:(this|next)\s+)?($FULL_DAYS)\b""")
   private val shortWeekdayLed = rx("""(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b($SHORT_DAYS)\b\.?""")
+  private val shortWeekdayPart = rx("""\b($SHORT_DAYS)\.?(?=\s+(?:morning|afternoon|evening|night)\b)""")
   private val shortWeekdayLast = rx("""\b($SHORT_DAYS)\.?\s*$""")
 
   /** Words that make the short day name after them a noun or a verb: "the sun", "we sat", "get wed". */
@@ -137,6 +142,10 @@ object QuickCapture {
   private val timeColon = rx("""(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2}):(\d{2})\b""")
   private val timeAt = rx("""(?:\bat\s+|@\s*)(\d{1,2})(?:\s*o'?clock)?\b(?![:/.-]?\d)(?!\s*(?:%|st\b|nd\b|rd\b|th\b))""")
   private val period = rx("""\b(?:in\s+the\s+(morning|afternoon|evening)|at\s+(night))\b""")
+
+  /** The part of the day right after a day that was taken out ("saturday night"), or "this evening" with a time. */
+  private val partAfterDay = rx("""$DAY_GAP\s+(morning|afternoon|evening|night)\b(?!['\u2019])""")
+  private val thisPart = rx("""\bthis\s+(morning|afternoon|evening)\b(?!['\u2019])""")
 
   private val dueWord = rx("""\bdue\b""")
   private val examWord = rx("""\b(?:exam|midterm)s?\b""")
@@ -168,13 +177,19 @@ object QuickCapture {
     fun take(regex: Regex): MatchResult? = take(regex) { _, _, _ -> true }
 
     /** Takes the first match [accept] agrees to, given the text before and after it. */
-    fun take(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean): MatchResult? {
+    fun take(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean): MatchResult? = take(regex, " ", accept)
+
+    /** Takes a day, leaving [DAY_GAP] where it was. */
+    fun takeDay(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean = { _, _, _ -> true }): MatchResult? =
+      take(regex, " $DAY_GAP ", accept)
+
+    private fun take(regex: Regex, gap: String, accept: (match: MatchResult, before: String, after: String) -> Boolean): MatchResult? {
       var match = regex.find(text)
       while (match != null) {
         val before = text.substring(0, match.range.first)
         val after = text.substring(match.range.last + 1)
         if (accept(match, before, after)) {
-          text = "$before $after"
+          text = before + gap + after
           return match
         }
         match = match.next()
@@ -208,12 +223,13 @@ object QuickCapture {
     var anchorWeekday: DayOfWeek? = null
     var anchorDay: Int? = null
     var evening: Boolean? = null
+    var isAfternoon = false
     if (work.take(everyDays) != null) throw Hint(CaptureWords.REPEAT_DAYS_HINT)
     work.take(everyN)?.let { m ->
       val interval = if (m.groupValues[1].equals("other", true)) 2 else m.groupValues[1].toInt()
       recurrence = Recurrence(unitOf(m.groupValues[2]), interval.coerceAtLeast(1))
     }
-      ?: work.take(everyWeekday)?.let { m ->
+      ?: work.takeDay(everyWeekday)?.let { m ->
         recurrence = Recurrence(RecurrenceUnit.Week)
         anchorWeekday = weekdayOf(m.groupValues[1])
       }
@@ -257,49 +273,52 @@ object QuickCapture {
       }
 
     if (date == null) {
-      work.take(dayAfterTomorrow)?.let { lead(it); date = today.plusDays(2) }
-        ?: work.take(todayWord)?.let { m ->
+      work.takeDay(dayAfterTomorrow)?.let { lead(it); date = today.plusDays(2) }
+        ?: work.takeDay(todayWord)?.let { m ->
           lead(m)
           date = today
           if (m.groupValues[2].equals("tonight", true)) evening = true
         }
-        ?: work.take(tomorrowWord)?.let { m ->
+        ?: work.takeDay(tomorrowWord)?.let { m ->
           lead(m)
           date = today.plusDays(1)
           when (m.groupValues[3].lowercase()) {
             "morning" -> evening = false
             "afternoon", "evening", "night" -> evening = true
           }
+          isAfternoon = m.groupValues[3].equals("afternoon", true)
         }
-        ?: work.take(iso)?.let { m ->
+        ?: work.takeDay(iso)?.let { m ->
           lead(m)
           date = makeDate(m.groupValues[2].toInt(), m.groupValues[3].toInt(), m.groupValues[4].toInt(), today)
         }
-        ?: work.take(slashed)?.let { m ->
+        ?: work.takeDay(slashed)?.let { m ->
           lead(m)
           val year = m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt()?.let { if (it < 100) 2000 + it else it }
           date = makeDate(year, m.groupValues[2].toInt(), m.groupValues[3].toInt(), today)
         }
-        ?: work.take(monthDay)?.let { m ->
+        ?: work.takeDay(monthDay)?.let { m ->
           lead(m)
           date = makeDate(m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt(), monthOf(m.groupValues[2]), m.groupValues[3].toInt(), today)
         }
-        ?: work.take(dayMonth)?.let { m ->
+        ?: work.takeDay(dayMonth)?.let { m ->
           lead(m)
           date = makeDate(m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt(), monthOf(m.groupValues[3]), m.groupValues[2].toInt(), today)
         }
-        ?: work.take(weekdayNth)?.let { m ->
+        ?: work.takeDay(weekdayNth)?.let { m ->
           lead(m)
           date = comingDay(m.groupValues[3].toInt(), weekdayOf(m.groupValues[2]), today)
         }
-        ?: work.take(weekday)?.let { m ->
+        ?: work.takeDay(weekday)?.let { m ->
           lead(m)
           date = nextWeekday(weekdayOf(m.groupValues[3]), m.groupValues[2].equals("next", true), today)
         }
-        ?: work.take(shortWeekdayLed)?.let { m ->
+        ?: work.takeDay(shortWeekdayLed)?.let { m ->
           lead(m)
           date = nextWeekday(weekdayOf(m.groupValues[3]), m.groupValues[2].equals("next", true), today)
         }
+        ?: work.takeDay(shortWeekdayPart) { _, before, _ -> !notADayAfter.containsMatchIn(before) }
+          ?.let { m -> date = nextWeekday(weekdayOf(m.groupValues[1]), false, today) }
         ?: shortDayLast(work, more = false)?.let { date = nextWeekday(it, false, today) }
     }
 
@@ -329,7 +348,23 @@ object QuickCapture {
             if (hour > 23) throw Hint(CaptureWords.TIME_HINT)
             Clock(hour, 0, exact = hour == 0 || hour > 12)
           }
-      work.take(period)?.let { m -> evening = m.groupValues[1].lowercase() != "morning" }
+      work.take(period)?.let { m ->
+        evening = m.groupValues[1].lowercase() != "morning"
+        isAfternoon = m.groupValues[1].equals("afternoon", true)
+      }
+
+      // "saturday night at 9" and "this evening at 8". With no time, or one that doesn't fit, the word stays.
+      clock?.let { read ->
+        var part = work.take(partAfterDay) { m, _, _ -> fits(m.groupValues[1], read) }
+        if (part == null && date == null && recurrence == null) {
+          part = work.take(thisPart) { m, _, _ -> fits(m.groupValues[1], read) }?.also { date = today }
+        }
+        part?.let { m ->
+          evening = m.groupValues[1].lowercase() != "morning"
+          isAfternoon = m.groupValues[1].equals("afternoon", true)
+        }
+        if (isAfternoon && read.hour == 12) clock = read.copy(exact = true)
+      }
     }
 
     // "dentist fri 3pm": once the time is out, a short day name that ends the line is the day.
@@ -337,7 +372,7 @@ object QuickCapture {
 
     if (date != null && work.take(dueWord) != null) deadline = true
 
-    val title = tidy(work.text, wantsReminder).ifEmpty { head.trim() }.let(::capitalize)
+    val title = tidy(work.text.replace(DAY_GAP, " "), wantsReminder).ifEmpty { head.trim() }.let(::capitalize)
     val exam = examWord.containsMatchIn(title)
 
     // Which day and time it is, now that everything's been read.
@@ -347,6 +382,8 @@ object QuickCapture {
     if (firstRecurrence != null) {
       // "daily at 8" is 8 in the morning every day, even once today's has gone.
       time = firstClock?.let { sensible(it, evening) }
+      // "every friday night at 12" is the midnight that ends Friday.
+      if (evening == true && time == MIDNIGHT) anchorWeekday = anchorWeekday?.let { DayOfWeek(it.isoDayNumber % 7 + 1) }
       // A monthly repeat keeps the day it starts from, so the 31st stays the 31st after a short month.
       val repeat =
         if (firstRecurrence.unit == RecurrenceUnit.Month && anchorDay == null) {
@@ -390,6 +427,16 @@ object QuickCapture {
   }
 
   private val MIDNIGHT = LocalTime(0, 0)
+
+  /** Whether a part of the day can hold the time: "saturday morning" can't hold 3pm, and a bare hour fits any. */
+  private fun fits(part: String, clock: Clock): Boolean =
+    !clock.exact ||
+      when (part.lowercase()) {
+        "morning" -> clock.hour < 12
+        "afternoon" -> clock.hour in 12..17
+        "evening" -> clock.hour == 0 || clock.hour >= 16
+        else -> clock.hour < 5 || clock.hour >= 17
+      }
 
   /**
    * When a range starts, or null when the two numbers aren't one. A start with no am or pm takes the end's, or the
@@ -513,7 +560,7 @@ object QuickCapture {
    * it's the only thing typed and nothing [more], such as a time, came with it.
    */
   private fun shortDayLast(work: Work, more: Boolean): DayOfWeek? =
-    work.take(shortWeekdayLast) { _, before, after -> !notADayAfter.containsMatchIn(before) && (more || (before + after).isNotBlank()) }
+    work.takeDay(shortWeekdayLast) { _, before, after -> !notADayAfter.containsMatchIn(before) && (more || (before + after).isNotBlank()) }
       ?.let { weekdayOf(it.groupValues[1]) }
 
   /** "friday the 20th": the coming 20th (this month's, or the next month's that has one), which has to be a Friday. */

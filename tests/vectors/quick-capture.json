@@ -245,6 +245,31 @@
     { "in": "run 5-10 miles at 6pm", "kind": "Reminder", "title": "Run 5-10 miles", "date": "2026-11-02", "time": "18:00" },
     { "in": "bring 2 to 3pm meeting", "kind": "Reminder", "title": "Bring 2 to meeting", "date": "2026-11-02", "time": "15:00" },
     { "in": "party dec 12 - 3pm", "kind": "Reminder", "title": "Party", "date": "2026-12-12", "time": "15:00" },
-    { "in": "meeting 2-13pm", "hint": "Try a time like 3pm or 15:30." }
+    { "in": "meeting 2-13pm", "hint": "Try a time like 3pm or 15:30." },
+
+    { "in": "party saturday night at 9", "kind": "Reminder", "title": "Party", "date": "2026-11-07", "time": "21:00", "why": "Night, evening, afternoon or morning right after a day settles which 9 it is. Both used to read this as 9 in the morning." },
+    { "in": "dinner friday evening at 8", "kind": "Reminder", "title": "Dinner", "date": "2026-11-06", "time": "20:00" },
+    { "in": "movie friday night at 11", "kind": "Reminder", "title": "Movie", "date": "2026-11-06", "time": "23:00" },
+    { "in": "run sunday morning at 7", "kind": "Reminder", "title": "Run", "date": "2026-11-08", "time": "07:00" },
+    { "in": "flight on saturday morning at 6", "kind": "Reminder", "title": "Flight", "date": "2026-11-07", "time": "06:00" },
+    { "in": "trip prep sat morning at 9", "kind": "Reminder", "title": "Trip prep", "date": "2026-11-07", "time": "09:00" },
+    { "in": "party sat night at 9 with jo", "kind": "Reminder", "title": "Party with jo", "date": "2026-11-07", "time": "21:00" },
+    { "in": "party 11/14 evening at 8", "kind": "Reminder", "title": "Party", "date": "2026-11-14", "time": "20:00" },
+    { "in": "party Nov 14 night at 9", "kind": "Reminder", "title": "Party", "date": "2026-11-14", "time": "21:00" },
+    { "in": "call friday morning 9-10:30", "kind": "Reminder", "title": "Call", "date": "2026-11-06", "time": "09:00" },
+    { "in": "drinks this evening at 8", "now": "2026-11-02T07:00:00", "kind": "Reminder", "title": "Drinks", "date": "2026-11-02", "time": "20:00" },
+    { "in": "call mom this afternoon at 3", "kind": "Reminder", "title": "Call mom", "date": "2026-11-02", "time": "15:00" },
+    { "in": "trash every sunday night at 9", "kind": "Reminder", "title": "Trash", "date": "2026-11-08", "time": "21:00", "recurs": "Week/1/" },
+    { "in": "lunch sunday afternoon at 12", "kind": "Reminder", "title": "Lunch", "date": "2026-11-08", "time": "12:00", "why": "12 in the afternoon is noon." },
+    { "in": "lunch tomorrow afternoon at 12", "kind": "Reminder", "title": "Lunch", "date": "2026-11-03", "time": "12:00" },
+    { "in": "lock up friday night at 12", "kind": "Reminder", "title": "Lock up", "date": "2026-11-07", "time": "00:00" },
+    { "in": "party friday night", "kind": "Task", "title": "Party night", "date": "2026-11-06", "why": "With no time to settle, the word stays in the title." },
+    { "in": "friday night dinner at 7pm", "kind": "Reminder", "title": "Dinner", "date": "2026-11-06", "time": "19:00" },
+    { "in": "saturday morning cartoons list at 3pm", "kind": "Reminder", "title": "Morning cartoons list", "date": "2026-11-07", "time": "15:00", "why": "The word is about something else when it doesn't fit the time." },
+    { "in": "we sat night after night", "kind": "Task", "title": "We sat night after night" },
+    { "in": "send this morning notes at 3pm", "kind": "Reminder", "title": "Send this morning notes", "date": "2026-11-02", "time": "15:00" },
+    { "in": "buy night light saturday at 9", "kind": "Reminder", "title": "Buy night light", "date": "2026-11-07", "time": "09:00" },
+    { "in": "thank jo for this evening", "kind": "Task", "title": "Thank jo for this evening" },
+    { "in": "good night call with jo at 9pm", "kind": "Reminder", "title": "Good night call with jo", "date": "2026-11-02", "time": "21:00" }
   ]
 }
