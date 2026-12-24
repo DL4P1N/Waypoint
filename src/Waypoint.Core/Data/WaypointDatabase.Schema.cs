@@ -274,6 +274,7 @@ public sealed partial class WaypointDatabase
         CREATE INDEX IF NOT EXISTS calendar_events_event ON calendar_events (event_uid, occurrence);
         CREATE INDEX IF NOT EXISTS items_import_key ON items (import_key) WHERE import_key IS NOT NULL;
         CREATE INDEX IF NOT EXISTS items_expense_amount ON items (amount_cents, due_date) WHERE kind = 'Expense';
+        CREATE INDEX IF NOT EXISTS items_expense_day ON items (due_date) WHERE kind = 'Expense';
         CREATE INDEX IF NOT EXISTS items_folder ON items (folder_id) WHERE folder_id IS NOT NULL;
         """);
 

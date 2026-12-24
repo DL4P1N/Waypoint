@@ -129,6 +129,31 @@ public sealed class LargeDatabaseTests : IDisposable
         """);
 
     [Fact]
+    public void This_months_spending_does_not_read_years_of_purchases()
+    {
+        FillPurchases();
+        Database.SetMonthlyBudget(200_000);
+        var id = Database.AddCapture("made up snack", new DateTimeOffset(_today.ToDateTime(new TimeOnly(12, 0))));
+        Database.CompleteCapture(id, [new Capture.SortedItem(Capture.ItemKind.Expense, "Made up snack", null, 450)]);
+
+        void Read()
+        {
+            Assert.Contains(Database.GetSpending(_today.AddDays(-1), _today), row => row.Title == "Made up snack");
+            Assert.NotNull(Database.GetSafeToSpend(_today));
+        }
+
+        // The first read also compiles the code, which takes longer than reading.
+        Read();
+        TakesUnder(500, () =>
+        {
+            for (var read = 0; read < 40; read++)
+            {
+                Read();
+            }
+        });
+    }
+
+    [Fact]
     public void Importing_a_bank_file_does_not_read_every_purchase_for_each_row()
     {
         FillPurchases();

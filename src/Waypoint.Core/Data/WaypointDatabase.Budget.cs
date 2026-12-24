@@ -714,7 +714,7 @@ public sealed partial class WaypointDatabase
         command.CommandText = $"""
             SELECT {SpendDay}, i.title, i.amount_cents, CASE WHEN i.category = $none THEN $uncategorized ELSE COALESCE(i.category, $default) END, i.one_off, {RepaidSql("i")}, c.text, c.created_at, i.id
             FROM items i JOIN captures c ON c.id = i.capture_id
-            WHERE i.kind = 'Expense' AND i.canceled = 0 AND i.amount_cents IS NOT NULL AND {SpendDay} BETWEEN $from AND $through
+            WHERE i.kind = 'Expense' AND i.canceled = 0 AND i.amount_cents IS NOT NULL AND {SpentInRange}
               AND {CountedSql("i")}
             ORDER BY {(newestFirst ? "1 DESC, i.id DESC" : "1, i.id")}
             """;
@@ -1032,6 +1032,16 @@ public sealed partial class WaypointDatabase
     }
 
     private const string SpendDay = "COALESCE(i.due_date, substr(c.created_at, 1, 10))";
+
+    /// <summary>
+    /// True for an expense i spent from $from through $through. The ones with a day in range, and the few with none, are
+    /// found by index first, since SQLite can't use one for <see cref="SpendDay"/> and would read every item kept.
+    /// </summary>
+    private const string SpentInRange = $"""
+        (i.id IN (SELECT id FROM items WHERE kind = 'Expense' AND due_date BETWEEN $from AND $through
+                  UNION ALL SELECT id FROM items WHERE kind = 'Expense' AND due_date IS NULL)
+         AND {SpendDay} BETWEEN $from AND $through)
+        """;
 
     private static bool Same(string left, string right) => string.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
 

@@ -61,7 +61,7 @@ public sealed partial class WaypointDatabase
         command.CommandText = $"""
             SELECT COALESCE(SUM(i.amount_cents - {RepaidSql("i")}), 0) FROM items i JOIN captures c ON c.id = i.capture_id
             WHERE i.kind = 'Expense' AND i.canceled = 0 AND i.one_off = 0 AND {CountedSql("i")}
-              AND COALESCE(i.due_date, substr(c.created_at, 1, 10)) BETWEEN $from AND $through
+              AND {SpentInRange}
             """;
         command.Parameters.AddWithValue("$from", from.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$through", through.ToString("O", CultureInfo.InvariantCulture));
