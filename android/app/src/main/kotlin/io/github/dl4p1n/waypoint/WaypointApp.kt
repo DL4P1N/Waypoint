@@ -444,7 +444,7 @@ class WaypointApp : Application() {
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
   private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull()).minOrNull()
+    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull()).minOrNull()
 
   /** Which of these reminders' items wait on someone, so their cards offer Follow up and Still waiting. */
   private suspend fun waitingAmong(fired: List<FiredReminder>): Set<Long> =

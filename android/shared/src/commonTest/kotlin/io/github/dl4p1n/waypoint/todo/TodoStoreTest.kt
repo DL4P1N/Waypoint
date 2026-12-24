@@ -23,7 +23,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 /**
  * To do's shared writes on the database opened as the iPhone opens it (bundled SQLite), on the iPhone simulator and
@@ -100,6 +103,29 @@ class TodoStoreTest {
 
     // A line that only gets a hint adds nothing.
     assertNull(store.add("call at 4:75"))
+  }
+
+  @Test
+  fun aRepeatingItemRemindedEarlyMovesOnOnlyOnceItsDayIsOver() = withStore { db, store ->
+    suspend fun event(title: String, date: String, early: Int? = 1440) =
+      store.insert(ItemEntity(kind = ItemKind.Event.name, title = title, dueDate = date, dueTime = "10:00", recurrence = "Week/1/", remindBefore = early))
+    val today = now.date
+    val yesterday = today.minus(1, DateTimeUnit.DAY)
+    val missed = event("Team meeting", yesterday.toString())
+    val stays = event("Book club", today.toString())
+    val plain = event("Choir", yesterday.toString(), early = null)
+    val waiting = event("Swimming", yesterday.toString())
+    db.reminders().insert(ReminderEntity(itemId = waiting, remindAt = "${today}T23:00:00", followUp = true))
+
+    assertEquals(listOf(missed), store.moveOnMissed())
+
+    val moved = store.find(missed)!!
+    assertEquals(yesterday.plus(7, DateTimeUnit.DAY).toString(), moved.dueDate)
+    assertEquals(listOf("${yesterday.plus(6, DateTimeUnit.DAY)}T10:00:00"), db.reminders().forItem(missed).map { it.remindAt })
+    assertEquals(listOf(HistoryAction.PAST), db.history().forItem(missed).map { it.action })
+    assertEquals(listOf(today.toString(), yesterday.toString(), yesterday.toString()), listOf(stays, plain, waiting).map { store.find(it)!!.dueDate })
+    // The one on today is next, when today is over.
+    assertEquals("${today.plus(1, DateTimeUnit.DAY)}T00:00", store.nextMissedAt().toString())
   }
 
   @Test

@@ -18,6 +18,7 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.datetime.toKotlinLocalDateTime
 
 /** The time now, passed in so nothing in the app's logic reads the real clock on its own. */
@@ -252,6 +253,7 @@ class TodoRepository(
    */
   suspend fun fireDue(): List<FiredReminder> {
     val now = clock.now()
+    shared.moveOnMissed()
     val fired =
       db.withTransaction {
         reminders.due(Formats.storeMoment(now)!!).groupBy { it.itemId }.mapNotNull { (itemId, rows) ->
@@ -318,6 +320,9 @@ class TodoRepository(
 
   /** When the next reminder is due, or null when nothing is waiting. */
   suspend fun nextReminderAt(): LocalDateTime? = Formats.readMoment(reminders.next())
+
+  /** When a repeating item reminded early moves on, its day being over, or null when none is waiting for that. */
+  suspend fun nextMissedAt(): LocalDateTime? = shared.nextMissedAt()?.toJavaLocalDateTime()
 
   private suspend fun afterChange(item: Item?) {
     if (item != null) sync.clear(listOf(item.id))

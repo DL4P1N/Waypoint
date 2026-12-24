@@ -27,6 +27,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 /** A deleted item, with what Undo needs to bring it back. */
 data class DeletedTodo(val item: ItemEntity, val wasOpen: Boolean, val wasFinished: Boolean, val hiddenHistory: List<Long>)
@@ -236,6 +237,23 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
     // A dose whose day is simply over (not Took it or Skip) keeps the Not now still coming back, for its own night.
     moveTo(item, next, at, keepNotNow = item.dose && keepToday && action == HistoryAction.PAST)
   }
+
+  /**
+   * Moves on each repeating item whose only reminder was an early one, once the item's own day is over with no answer:
+   * logged as Past, with the next date's reminder set. Android runs it whenever it looks for due reminders, as its
+   * alarm moves on a repeating item whose reminder is at its time, so the early one keeps coming each time too.
+   */
+  suspend fun moveOnMissed(): List<Long> = write {
+    val at = now()
+    items.remindedEarly().filter { it.dueOn!! < at.date && Recurrence.parse(it.recurrence) != null }.map { item ->
+      finishIn(item, at, HistoryAction.PAST)
+      item.id
+    }
+  }
+
+  /** When the day of the next item [moveOnMissed] is waiting for is over, or null when there is none. */
+  suspend fun nextMissedAt(): LocalDateTime? =
+    items.remindedEarly().firstOrNull { it.dueOn!! >= now().date }?.let { LocalDateTime(it.dueOn!!.plus(1, DateTimeUnit.DAY), LocalTime(0, 0)) }
 
   /**
    * A repeating item on to its next date with nothing new in History, for one that was already closed elsewhere. Its

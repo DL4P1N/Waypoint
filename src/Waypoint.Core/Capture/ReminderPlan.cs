@@ -151,6 +151,13 @@ public static class ReminderPlan
     public static DateTime DueMoment(DateOnly day, TimeOnly? time) => day.ToDateTime(time ?? DefaultTime);
 
     /// <summary>
+    /// Whether a repeating item whose reminder went off at <paramref name="at"/> waits for its own time: the reminder was
+    /// an early one ("the day before") and the item's day isn't over. The phones' ReminderPlan.isAhead.
+    /// </summary>
+    public static bool IsAhead(DateTime at, DateOnly? day, TimeOnly? time, DateTime now) =>
+        day is { } due && at < DueMoment(due, time) && due >= DateOnly.FromDateTime(now);
+
+    /// <summary>
     /// Trims the planner's nudges for an assignment to ones that are still useful. If none are,
     /// falls back to the evening before, so every assignment gets something unless it's too close.
     /// </summary>

@@ -31,6 +31,20 @@ interface ItemDao {
 
   @Query("UPDATE items SET done = 1, done_at = :now WHERE done = 0 AND parent_item_id = :parentId")
   suspend fun closeSteps(parentId: Long, now: String)
+
+  /**
+   * Open repeating items with an early "Remind me" and no reminder left to go off, which nothing else moves on
+   * (TodoStore.moveOnMissed). Doses have their own rule, and one that keeps reminding always has its next reminder.
+   */
+  @Query(
+    """
+    SELECT * FROM items
+    WHERE done = 0 AND canceled = 0 AND recurrence IS NOT NULL AND dose = 0 AND remind_before > 0 AND repeat_minutes IS NULL
+      AND due_date IS NOT NULL AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.item_id = items.id)
+    ORDER BY due_date, id
+    """
+  )
+  suspend fun remindedEarly(): List<ItemEntity>
 }
 
 @Dao

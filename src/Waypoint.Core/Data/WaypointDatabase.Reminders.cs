@@ -114,7 +114,8 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Settles a reminder that was sent somewhere with no buttons. A repeating one comes back later, a
-    /// recurring item moves to its next date, and anything else stays on the list without popping up again.
+    /// recurring item moves to its next date once its own time has come, and anything else, such as a recurring item's
+    /// "the day before", stays on the list without popping up again.
     /// </summary>
     public void SettleSentReminder(DueReminder reminder, DateTime now)
     {
@@ -127,7 +128,7 @@ public sealed partial class WaypointDatabase
         {
             SnoozeReminder(reminder, now.AddMinutes(minutes));
         }
-        else if (reminder.Item.Recurs is not null)
+        else if (reminder.Item.Recurs is not null && !IsAhead(reminder, now))
         {
             using var lease = Connect(out var connection);
             using var transaction = Begin(connection);
@@ -139,6 +140,10 @@ public sealed partial class WaypointDatabase
             DismissReminder(reminder);
         }
     }
+
+    private static bool IsAhead(DueReminder reminder, DateTime now) =>
+        DateTime.TryParse(reminder.RemindAt, CultureInfo.InvariantCulture, out var at)
+        && ReminderPlan.IsAhead(at, reminder.Item.DueDate, reminder.Item.DueAt is { } due ? TimeOnly.FromDateTime(due.DateTime) : null, now);
 
     /// <summary>Remembers which item a Discord message was about, so it can be finished from there.</summary>
     /// <param name="sentAt">When it went out, so a card with Start that gets no answer can be held for after this.</param>

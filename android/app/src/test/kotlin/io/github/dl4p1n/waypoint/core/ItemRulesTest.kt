@@ -112,6 +112,26 @@ class ItemRulesTest {
   }
 
   @Test
+  fun a_repeating_one_reminded_early_stays_on_its_day() {
+    val meeting = Item(7, ItemKind.Event, "Team meeting", today.plusDays(1), LocalTime.of(10, 0), recurrence = Recurrence(RecurrenceUnit.Week), remindBeforeMinutes = 1440)
+    assertEquals(AfterFired.Dismiss, ItemRules.afterFired(meeting, StoredReminder(1, 7, now), now))
+
+    // 15 minutes before: the reminder at its own time still has to ring.
+    val soon = stretch(today, LocalTime.of(10, 15)).copy(remindBeforeMinutes = 15)
+    assertEquals(AfterFired.Dismiss, ItemRules.afterFired(soon, StoredReminder(1, 7, now), now))
+    assertTrue(ItemRules.afterFired(soon, StoredReminder(2, 7, today.atTime(10, 15)), today.atTime(10, 15)) is AfterFired.MoveOn)
+  }
+
+  @Test
+  fun an_early_reminder_that_only_goes_out_after_the_day_moves_the_item_on() {
+    val meeting = Item(7, ItemKind.Event, "Team meeting", today.minusDays(1), LocalTime.of(10, 0), recurrence = Recurrence(RecurrenceUnit.Week), remindBeforeMinutes = 60)
+
+    val after = ItemRules.afterFired(meeting, StoredReminder(1, 7, today.minusDays(1).atTime(9, 0)), now)
+
+    assertEquals(today.plusDays(6), (after as AfterFired.MoveOn).outcome.next)
+  }
+
+  @Test
   fun a_not_now_follow_up_never_moves_the_item_on() {
     val after = ItemRules.afterFired(stretch(today), StoredReminder(1, 7, now, followUp = true), now)
 

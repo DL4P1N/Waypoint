@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.core
 
+import io.github.dl4p1n.waypoint.core.plan.ReminderPlan as EarlyReminders
 import io.github.dl4p1n.waypoint.core.plan.RepeatRules
 import io.github.dl4p1n.waypoint.data.extras.isDose
 import io.github.dl4p1n.waypoint.doses.Doses
@@ -54,7 +55,8 @@ object ItemRules {
 
   /**
    * A card that came back after being swiped away has had its one return. A reminder that keeps reminding comes back after its repeat. A follow-up from Not now has said its piece. A
-   * repeating item moves on to its next date, so it isn't stuck if nobody answers. Anything else stays on the list
+   * repeating item moves on to its next date, so it isn't stuck if nobody answers, but not for a reminder that came
+   * ahead of its time. Anything else stays on the list
    * without popping up again.
    */
   fun afterFired(item: Item, reminder: StoredReminder, now: LocalDateTime): AfterFired {
@@ -65,6 +67,10 @@ object ItemRules {
       reminder.followUp -> AfterFired.Dismiss
       // A dose stays on its day until Took it or Skip answers it, or the day is over (see Doses), as on the PC.
       Doses.isDose(item) -> AfterFired.Dismiss
+      // "The day before" isn't the item's own time, so it stays on its day (TodoStore.moveOnMissed takes it from there).
+      item.recurrence != null &&
+        EarlyReminders.isAhead(reminder.at.toKotlinLocalDateTime(), item.dueDate?.toKotlinLocalDate(), item.dueTime?.toKotlinLocalTime(), now.toKotlinLocalDateTime()) ->
+        AfterFired.Dismiss
       item.recurrence != null -> AfterFired.MoveOn(finish(item, now) as FinishOutcome.MovedOn)
       else -> AfterFired.Dismiss
     }
