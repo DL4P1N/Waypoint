@@ -398,7 +398,7 @@ public sealed partial class DiscordPhoneTests
         Spend("TRADER JOES #123", 2000);
         Owed();
         var worker = Worker(sorter: new NoteSorter());
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         await Settled(worker);
         var card = await PostCard(worker);
         var itemsBefore = _database.GetOpenItems().Count;

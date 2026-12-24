@@ -357,9 +357,19 @@ public sealed partial class DiscordPhoneTests : IDisposable
     private async Task<WaypointWorker> Started(string? toDo = "todo-ch", string? lists = "lists-ch")
     {
         var worker = Worker(toDo, lists);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         await Settled(worker);
         return worker;
+    }
+
+    /// <summary>
+    /// Brings the views up to date and waits until they are. A change made from Discord starts its own round aside, and
+    /// when that one got going first, a call here has nothing left to draw and returns while it is still posting.
+    /// </summary>
+    private static async Task Redrawn(WaypointWorker worker)
+    {
+        await worker.RefreshDiscordViewsAsync();
+        await worker.ViewsSettledAsync();
     }
 
     /// <summary>Waits for any round of views a start or a change set off, and the posts after it, instead of guessing a pause.</summary>
@@ -469,7 +479,7 @@ public sealed partial class DiscordPhoneTests : IDisposable
         _database.AddListEntry("Groceries", "eggs", _now);
         var worker = Worker();
 
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         await Settled(worker);
 
         // To do and Waiting on in one channel, then Shopping and Groceries in the lists channel.
@@ -483,13 +493,13 @@ public sealed partial class DiscordPhoneTests : IDisposable
         // Nothing changed, so a later round sends nothing.
         var before = _discord.All.Count;
         _now = _now.AddMinutes(2);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         Assert.Equal(before, _discord.All.Count);
 
         // One change edits only the view it's in.
         AddTask("Email advisor", Today);
         _now = _now.AddMinutes(2);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         var edit = Assert.Single(_discord.Of(HttpMethod.Patch));
         Assert.Contains("Email advisor", edit.Body);
         Assert.Contains("/channels/todo-ch/messages/", edit.Url);
@@ -504,11 +514,11 @@ public sealed partial class DiscordPhoneTests : IDisposable
         var before = _discord.All.Count;
 
         _now = _now.AddSeconds(20);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         Assert.Equal(before, _discord.All.Count);
 
         _now = _now.AddSeconds(50);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         Assert.Single(_discord.Of(HttpMethod.Patch));
     }
 
@@ -528,7 +538,7 @@ public sealed partial class DiscordPhoneTests : IDisposable
         _database.AddListEntry(WaypointDatabase.ShoppingList, "milk", _now);
         _database.DeleteList("Packing", _now);
         _now = _now.AddMinutes(2);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
 
         Assert.Contains(_discord.Of(HttpMethod.Post).Skip(listPosts), post => post.Body.Contains("milk"));
         Assert.Contains(_discord.Of(HttpMethod.Delete), delete => delete.Url.Contains("/channels/lists-ch/messages/"));
@@ -551,7 +561,7 @@ public sealed partial class DiscordPhoneTests : IDisposable
         AddTask("Read chapter 4", Today);
         var worker = Worker(toDo: null, lists: null);
 
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
 
         // Polling still reads the capture and alerts channels, but nothing is sent, edited, or pinned.
         Assert.Empty(_discord.All.Where(request => request.Method != HttpMethod.Get));
@@ -565,14 +575,14 @@ public sealed partial class DiscordPhoneTests : IDisposable
         var pinned = worker.OnDiscordCommand(new SlashCommand("pinhere", Options(("view", "budget")), "money-ch"));
         Assert.True(pinned.Private);
         _now = _now.AddMinutes(2);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         await Settled(worker);
         var budget = Assert.Single(_discord.Of(HttpMethod.Post), post => post.Url.Contains("/channels/money-ch/"));
         Assert.Contains("Budget", budget.Body);
 
         worker.OnDiscordCommand(new SlashCommand("unpin", Options(("view", "budget"))));
         _now = _now.AddMinutes(2);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         await Settled(worker);
         Assert.Contains(_discord.Of(HttpMethod.Delete), delete => delete.Url.Contains("/channels/money-ch/messages/"));
     }
@@ -593,7 +603,7 @@ public sealed partial class DiscordPhoneTests : IDisposable
         // The redraw was noted, so the next round doesn't edit it again for nothing.
         var before = _discord.Of(HttpMethod.Patch).Count();
         _now = _now.AddMinutes(2);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         Assert.Equal(before, _discord.Of(HttpMethod.Patch).Count());
     }
 
@@ -1188,20 +1198,20 @@ public sealed partial class DiscordPhoneTests : IDisposable
 
         AddTask("Read chapter 4", Today);
         _now = _now.AddMinutes(2);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         Assert.Single(_discord.Of(HttpMethod.Patch));
         Assert.Contains("turned down", worker.DescribeConnections()[0].State);
 
         // The same content isn't tried again every minute.
         _now = _now.AddMinutes(2);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         Assert.Single(_discord.Of(HttpMethod.Patch));
 
         // A change is tried, and once it goes through the problem is cleared.
         _discord.EditStatus = null;
         AddTask("Email advisor", Today);
         _now = _now.AddMinutes(2);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
         Assert.Equal(2, _discord.Of(HttpMethod.Patch).Count());
         Assert.DoesNotContain("turned down", worker.DescribeConnections()[0].State);
     }

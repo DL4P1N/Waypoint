@@ -71,7 +71,7 @@ public sealed partial class DiscordPhoneTests
 
         var card = worker.OnViewPicked(DiscordViews.CheckMenu, "m2", [late.Id.ToString()]);
         await Quiet(worker);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
 
         Assert.Equal("Groceries, page 2 of 2", card!.Title);
         Assert.Equal(patches, _discord.Of(HttpMethod.Patch).Count());
@@ -86,7 +86,7 @@ public sealed partial class DiscordPhoneTests
 
         var card = worker.OnViewPicked(DiscordViews.DoneMenu, "m1", [ItemRef.Format(items[30])]);
         await Quiet(worker);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
 
         Assert.Equal("To do, page 2 of 3", card!.Title);
         Assert.Equal(patches, _discord.Of(HttpMethod.Patch).Count());

@@ -52,7 +52,7 @@ public sealed partial class DiscordPhoneTests
         var note = _database.CreateNote("Cells", "The nucleus holds the DNA.", _now, biology);
         _database.CreateNote("Loose thought", "Something", _now);
         var worker = NotesWorker(new FakeWriter());
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
 
         var pinned = Assert.Single(_discord.Of(HttpMethod.Post), post => post.Url.EndsWith("/channels/notes-ch/messages"));
         Assert.Contains("Unfiled (1)", pinned.Body);
@@ -167,7 +167,7 @@ public sealed partial class DiscordPhoneTests
 
         worker.OnDiscordCommand(new SlashCommand("pinhere", Options(("view", "history")), "history-ch"));
         _now = _now.AddMinutes(2);
-        await worker.RefreshDiscordViewsAsync();
+        await Redrawn(worker);
 
         Assert.Contains(_discord.Of(HttpMethod.Post), post => post.Url.Contains("/channels/history-ch/") && post.Body.Contains("History"));
     }
