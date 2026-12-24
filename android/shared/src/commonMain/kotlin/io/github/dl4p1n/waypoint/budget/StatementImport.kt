@@ -86,17 +86,26 @@ class StatementImport(
 
   /** A checking export: its rows, its card payments, its purchases, and the paychecks it shows. */
   private fun importChecking(rows: List<CheckingRow>): ImportResult {
-    val spending = rows.filter { it.kind == CheckingKind.Spending }
-      .map { ImportedTransaction(it.date, CheckingExports.purchaseTitle(it.description), -it.cents, "$CHECKING_KEY_PREFIX${it.date}|${it.description}|${it.cents}") }
     val planned = planDeposits(rows)
 
     val repeats = HashMap<String, Int>()
+    val spending = ArrayList<ImportedTransaction>()
+    var repeatsKept = 0
     var questions = 0
     for (row in rows) {
       val key = "${row.date}|${row.description}|${row.cents}"
       val count = (repeats[key] ?: 0) + 1
       repeats[key] = count
-      if (!addChecking(CheckingActivityRow("$key|$count", row.date.toString(), row.description, row.cents))) continue
+      val isNew = addChecking(CheckingActivityRow("$key|$count", row.date.toString(), row.description, row.cents))
+
+      // The first of like rows has no number in its key, as before they were told apart. A later one already in
+      // checking was imported then, so it isn't added now.
+      if (row.kind == CheckingKind.Spending) {
+        if (count == 1 || isNew) {
+          spending += ImportedTransaction(row.date, CheckingExports.purchaseTitle(row.description), -row.cents, "$CHECKING_KEY_PREFIX$key${if (count == 1) "" else "|$count"}")
+        } else repeatsKept++
+      }
+      if (!isNew) continue
 
       // Money in from the payment app is asked about on the Budget page. Only a row new to checking asks.
       if (profiles.isPaymentAppMoney(row.description, row.cents) &&
@@ -117,7 +126,7 @@ class StatementImport(
 
     val result = importTransactions(profiles.checkingName, spending)
     confirmDeposits(planned)
-    return result.copy(questions = questions)
+    return result.copy(skipped = result.skipped + repeatsKept, questions = questions)
   }
 
   /**

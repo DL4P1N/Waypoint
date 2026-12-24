@@ -199,16 +199,14 @@ public sealed partial class WaypointDatabase
     /// </summary>
     public ImportResult ImportChecking(IReadOnlyList<CheckingRow> rows)
     {
-        var spending = rows
-            .Where(row => row.Kind == CheckingKind.Spending)
-            .Select(row => new ImportedTransaction(row.Date, CheckingImport.PurchaseTitle(row.Description), -row.Cents, string.Create(CultureInfo.InvariantCulture, $"{CheckingKeyPrefix}{row.Date:O}|{row.Description}|{row.Cents}")))
-            .ToList();
         var waiting = GetWaitList().ToList();
         var deposits = PlanDeposits(rows);
 
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         var repeats = new Dictionary<string, int>();
+        var spending = new List<ImportedTransaction>();
+        var repeatsKept = 0;
         var questions = 0;
         foreach (var row in rows)
         {
@@ -221,7 +219,24 @@ public sealed partial class WaypointDatabase
             command.Parameters.AddWithValue("$date", row.Date.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$description", row.Description);
             command.Parameters.AddWithValue("$cents", row.Cents);
-            if (command.ExecuteNonQuery() == 0)
+            var isNew = command.ExecuteNonQuery() > 0;
+
+            // The first of like rows has no number in its key, as before they were told apart. A later one already in
+            // checking was imported then, so it isn't added now.
+            if (row.Kind == CheckingKind.Spending)
+            {
+                if (repeats[key] == 1 || isNew)
+                {
+                    var number = repeats[key] == 1 ? "" : string.Create(CultureInfo.InvariantCulture, $"|{repeats[key]}");
+                    spending.Add(new ImportedTransaction(row.Date, CheckingImport.PurchaseTitle(row.Description), -row.Cents, $"{CheckingKeyPrefix}{key}{number}"));
+                }
+                else
+                {
+                    repeatsKept++;
+                }
+            }
+
+            if (!isNew)
             {
                 continue;
             }
@@ -253,7 +268,7 @@ public sealed partial class WaypointDatabase
         var result = ImportTransactions(connection, CheckingImport.CheckingAccount, spending, waiting);
         ConfirmDeposits(connection, deposits);
         transaction.Commit();
-        return result with { Questions = questions };
+        return result with { Skipped = result.Skipped + repeatsKept, Questions = questions };
     }
 
     /// <summary>Records card payments. The same payment seen twice, even from two exports a few days apart, adds nothing.</summary>

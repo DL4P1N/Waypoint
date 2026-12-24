@@ -138,19 +138,13 @@
     ]
    },
    "expected": {
-    "reply": "Added 4 purchases to Budget. 2 were already counted. 1 row couldn't be read, so it was left out.",
+    "reply": "Added 5 purchases to Budget. 1 was already counted. 1 row couldn't be read, so it was left out.",
     "purchases": [
      ["2026-03-02", "BLUE KETTLE CAFE", 675, "Meals out", "Northwind Bank checking", "checking|2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675"],
      ["2026-03-03", "Tailspin Pay", 2000, "Buffer", "Northwind Bank checking", "checking|2026-03-03|TAILSPIN PAY PAYMENT TO MADE UP FRIEND|-2000"],
      ["2026-03-07", "CEDAR PIZZA CO", 950, "Meals out", "Northwind Bank checking", "checking|2026-03-07|CARD PURCHASE 03/06 CEDAR PIZZA CO REF 5550001112|-950"],
-     [
-      "2026-03-08",
-      "ORCHARD OUTFITTERS",
-      -1400,
-      "Buffer",
-      "Northwind Bank checking",
-      "checking|2026-03-08|PURCHASE RETURN 03/07 ORCHARD OUTFITTERS REF 7777777|1400"
-     ],
+     ["2026-03-07", "CEDAR PIZZA CO", 950, "Meals out", "Northwind Bank checking", "checking|2026-03-07|CARD PURCHASE 03/06 CEDAR PIZZA CO REF 5550001112|-950|2"],
+     ["2026-03-08", "ORCHARD OUTFITTERS", -1400, "Buffer", "Northwind Bank checking", "checking|2026-03-08|PURCHASE RETURN 03/07 ORCHARD OUTFITTERS REF 7777777|1400"],
      ["2026-03-10", "MAPLE HARDWARE", 2210, "Buffer", "Northwind Bank checking", "checking|2026-03-10|CARD PURCHASE 03/09 MAPLE HARDWARE REF 4445556667|-2210"]
     ],
     "matches": [
@@ -693,6 +687,121 @@
      ["Contoso Card|2026-03-06|PAYMENT THANK YOU|25000|1", "Contoso Card", "2026-03-06", 25000],
      ["Contoso Card|2026-03-07|REWARD CREDIT|500|1", "Contoso Card", "2026-03-07", 500]
     ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "checking_export_with_like_purchases",
+   "about": "Three bus rides and two payments to friends read the same on one day. Each is a purchase of its own, and the second and later ones have their number at the end of the key. Imported again, all five are already counted.",
+   "today": "2026-11-23",
+   "files": ["northwind-repeats.csv", "northwind-repeats.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 20000, "updated_on": "2026-11-19", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}
+    ]
+   },
+   "expected": {
+    "reply": "Added 5 purchases to Budget. 5 were already counted.",
+    "purchases": [
+     ["2026-11-20", "METRO TRANSIT", 290, "Buffer", "Northwind Bank checking", "checking|2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290"],
+     ["2026-11-20", "METRO TRANSIT", 290, "Buffer", "Northwind Bank checking", "checking|2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|2"],
+     ["2026-11-20", "METRO TRANSIT", 290, "Buffer", "Northwind Bank checking", "checking|2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|3"],
+     ["2026-11-21", "Tailspin Pay", 1000, "Buffer", "Northwind Bank checking", "checking|2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000"],
+     ["2026-11-21", "Tailspin Pay", 1000, "Buffer", "Northwind Bank checking", "checking|2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|2"]
+    ],
+    "matches": [],
+    "checking": [
+     ["2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|1", "2026-11-20", "PURCHASE 11/20 METRO TRANSIT", -290],
+     ["2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|2", "2026-11-20", "PURCHASE 11/20 METRO TRANSIT", -290],
+     ["2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|3", "2026-11-20", "PURCHASE 11/20 METRO TRANSIT", -290],
+     ["2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|1", "2026-11-21", "TAILSPIN PAY PAYMENT 261121", -1000],
+     ["2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|2", "2026-11-21", "TAILSPIN PAY PAYMENT 261121", -1000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "like_purchases_imported_before_they_were_told_apart",
+   "about": "An older version imported this file and kept one purchase for the rides and one for the payments, though checking has every row. Importing it again adds nothing.",
+   "today": "2026-11-23",
+   "files": ["northwind-repeats.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 20000, "updated_on": "2026-11-19", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "METRO TRANSIT", "due_date": "2026-11-20", "amount_cents": 290, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "checking|2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290", "account": "Northwind Bank checking", "created_at": "2026-11-20T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Tailspin Pay", "due_date": "2026-11-21", "amount_cents": 1000, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "checking|2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000", "account": "Northwind Bank checking", "created_at": "2026-11-21T18:00:00", "canceled": 1, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "checking_activity": [
+     {"import_key": "2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|1", "posted_on": "2026-11-20", "description": "PURCHASE 11/20 METRO TRANSIT", "cents": -290},
+     {"import_key": "2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|2", "posted_on": "2026-11-20", "description": "PURCHASE 11/20 METRO TRANSIT", "cents": -290},
+     {"import_key": "2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|3", "posted_on": "2026-11-20", "description": "PURCHASE 11/20 METRO TRANSIT", "cents": -290},
+     {"import_key": "2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|1", "posted_on": "2026-11-21", "description": "TAILSPIN PAY PAYMENT 261121", "cents": -1000},
+     {"import_key": "2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|2", "posted_on": "2026-11-21", "description": "TAILSPIN PAY PAYMENT 261121", "cents": -1000}
+    ]
+   },
+   "expected": {
+    "reply": "Nothing new. All 5 were already counted.",
+    "purchases": [
+     ["2026-11-20", "METRO TRANSIT", 290, "Buffer", "Northwind Bank checking", "checking|2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290"],
+     ["2026-11-21", "Tailspin Pay", 1000, "Buffer", "Northwind Bank checking", "checking|2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000"]
+    ],
+    "matches": [],
+    "checking": [
+     ["2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|1", "2026-11-20", "PURCHASE 11/20 METRO TRANSIT", -290],
+     ["2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|2", "2026-11-20", "PURCHASE 11/20 METRO TRANSIT", -290],
+     ["2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|3", "2026-11-20", "PURCHASE 11/20 METRO TRANSIT", -290],
+     ["2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|1", "2026-11-21", "TAILSPIN PAY PAYMENT 261121", -1000],
+     ["2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|2", "2026-11-21", "TAILSPIN PAY PAYMENT 261121", -1000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "another_like_purchase_in_a_later_checking_export",
+   "about": "The first export, made partway through the day, had one ride and one payment. The later one has all of them, so the new ones are added. The ride that was deleted stays deleted.",
+   "today": "2026-11-23",
+   "files": ["northwind-repeats.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 20000, "updated_on": "2026-11-19", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "METRO TRANSIT", "due_date": "2026-11-20", "amount_cents": 290, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "checking|2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290", "account": "Northwind Bank checking", "created_at": "2026-11-20T18:00:00", "canceled": 1, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "Tailspin Pay", "due_date": "2026-11-21", "amount_cents": 1000, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "checking|2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000", "account": "Northwind Bank checking", "created_at": "2026-11-21T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ],
+    "checking_activity": [
+     {"import_key": "2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|1", "posted_on": "2026-11-20", "description": "PURCHASE 11/20 METRO TRANSIT", "cents": -290},
+     {"import_key": "2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|1", "posted_on": "2026-11-21", "description": "TAILSPIN PAY PAYMENT 261121", "cents": -1000}
+    ]
+   },
+   "expected": {
+    "reply": "Added 3 purchases to Budget. 2 were already counted.",
+    "purchases": [
+     ["2026-11-20", "METRO TRANSIT", 290, "Buffer", "Northwind Bank checking", "checking|2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290"],
+     ["2026-11-21", "Tailspin Pay", 1000, "Buffer", "Northwind Bank checking", "checking|2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000"],
+     ["2026-11-20", "METRO TRANSIT", 290, "Buffer", "Northwind Bank checking", "checking|2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|2"],
+     ["2026-11-20", "METRO TRANSIT", 290, "Buffer", "Northwind Bank checking", "checking|2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|3"],
+     ["2026-11-21", "Tailspin Pay", 1000, "Buffer", "Northwind Bank checking", "checking|2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|2"]
+    ],
+    "matches": [],
+    "checking": [
+     ["2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|1", "2026-11-20", "PURCHASE 11/20 METRO TRANSIT", -290],
+     ["2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|2", "2026-11-20", "PURCHASE 11/20 METRO TRANSIT", -290],
+     ["2026-11-20|PURCHASE 11/20 METRO TRANSIT|-290|3", "2026-11-20", "PURCHASE 11/20 METRO TRANSIT", -290],
+     ["2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|1", "2026-11-21", "TAILSPIN PAY PAYMENT 261121", -1000],
+     ["2026-11-21|TAILSPIN PAY PAYMENT 261121|-1000|2", "2026-11-21", "TAILSPIN PAY PAYMENT 261121", -1000]
+    ],
+    "card_payments": [],
     "pay_deposits": [],
     "wait_list": [],
     "questions": []
