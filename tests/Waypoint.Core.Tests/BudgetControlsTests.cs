@@ -37,6 +37,50 @@ public sealed class BudgetControlsTests : IDisposable
     private SpendingRow Row(string title) => _database.GetSpending(_today.AddDays(-90), _today).Single(row => row.Title == title);
 
     [Fact]
+    public void An_account_is_removed_from_the_budget_and_undo_puts_it_back_where_it_stood()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank checking", AccountKind.Checking, 90000, _today));
+        var card = new BudgetAccount("Contoso Card", AccountKind.Card, 40000, _today, 200000, 9, 20, AlertCents: 150000);
+        _database.SaveBudgetAccount(card);
+        _database.SaveBudgetAccount(new BudgetAccount("Lucerne savings", AccountKind.Savings, 20000, _today));
+        _database.SetBill("Streaming", 1500, null, ["12"], null, "Contoso Card", _today);
+        _database.SetBill("Gym", 3000, null, ["3"], null, "contoso card", _today);
+        _database.SetBill("Rent", 90000, null, ["1"], null, null, _today);
+        _database.ImportTransactions("Contoso Card", [new(_today.AddDays(-2), "MADE UP DINER", 1800)]);
+        var before = _database.GetBudgetAccounts().Single(account => account.Name == "Contoso Card");
+        string[] FromChecking() => BudgetMath.Flows(_today, 40, _database.GetBills(), _database.GetBudgetAccounts())
+            .Where(flow => !flow.IsCard).Select(flow => flow.Label).Distinct().Order().ToArray();
+        Assert.Equal(["Rent"], FromChecking());
+
+        var (reply, removed) = _database.RemoveAccount("contoso card", _today);
+
+        // Only the balance goes: the purchase and the bills stay, and the bills are named since checking pays them now.
+        Assert.Equal("Removed Contoso Card. Its purchases stay. Streaming and Gym now count against checking.", reply.Text);
+        Assert.Equal(["Northwind Bank checking", "Lucerne savings"], _database.GetBudgetAccounts().Select(account => account.Name));
+        Assert.Equal(1800, Row("MADE UP DINER").AmountCents);
+        Assert.Equal(["Gym", "Rent", "Streaming"], FromChecking());
+
+        Assert.Equal("Put Contoso Card back", _database.RestoreAccount(removed!).Text);
+        Assert.Equal(["Northwind Bank checking", "Contoso Card", "Lucerne savings"], _database.GetBudgetAccounts().Select(account => account.Name));
+        Assert.Equal(before, _database.GetBudgetAccounts().Single(account => account.Name == "Contoso Card"));
+        // Undo twice adds nothing more.
+        Assert.Equal("There's already an account called Contoso Card.", _database.RestoreAccount(removed!).Text);
+        Assert.Equal(3, _database.GetBudgetAccounts().Count);
+    }
+
+    [Fact]
+    public void Removing_an_account_asks_which_when_it_cant_tell()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank checking", AccountKind.Checking, 90000, _today));
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank savings", AccountKind.Savings, 20000, _today));
+
+        Assert.Equal(new OpReply("Which account?", true), _database.RemoveAccount(" ", _today).Reply);
+        Assert.Equal(new OpReply("There's no account called Elsewhere.", true), _database.RemoveAccount("Elsewhere", _today).Reply);
+        Assert.Equal(new OpReply("Which account: Northwind Bank checking, Northwind Bank savings?", true), _database.RemoveAccount("northwind", _today).Reply);
+        Assert.Equal(2, _database.GetBudgetAccounts().Count);
+    }
+
+    [Fact]
     public void Set_limit_on_the_budget_page_changes_that_cards_limit()
     {
         _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 60000, _today, 250000, 9, 3));

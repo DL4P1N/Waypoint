@@ -54,6 +54,11 @@ public interface IBudgetData : IPreferences
 
     OpReply CategorizePurchase(long itemId, string category);
 
+    /// <summary>Set a balance's Remove an account. Removed is what <see cref="RestoreAccount"/> puts back for Undo.</summary>
+    (OpReply Reply, RemovedAccount? Removed) RemoveAccount(string? name, DateOnly today);
+
+    OpReply RestoreAccount(RemovedAccount removed);
+
     /// <summary>What Record repayment or typing recorded on a purchase, for Undo to put back. Null if it isn't a purchase.</summary>
     long? GetRecordedRepayment(long itemId);
 
@@ -143,6 +148,10 @@ public sealed class LocalBudgetData(WaypointDatabase database) : IBudgetData
     public OpReply CategorizePurchase(long itemId, string category) => database.CategorizePurchase(itemId, category);
 
     public OpReply CategorizeMerchant(long itemId, string category) => database.CategorizeMerchant(itemId, category);
+
+    public (OpReply Reply, RemovedAccount? Removed) RemoveAccount(string? name, DateOnly today) => database.RemoveAccount(name, today);
+
+    public OpReply RestoreAccount(RemovedAccount removed) => database.RestoreAccount(removed);
 
     public long? GetRecordedRepayment(long itemId) => database.GetRecordedRepayment(itemId);
 

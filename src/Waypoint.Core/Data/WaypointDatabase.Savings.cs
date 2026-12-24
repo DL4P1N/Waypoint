@@ -76,6 +76,24 @@ public sealed partial class WaypointDatabase
         WritePreference(connection, GoalStartKey, (start + added.BalanceCents).ToString(CultureInfo.InvariantCulture));
     }
 
+    /// <summary>
+    /// Moves a running goal's start by an amount, when an account that counts toward it is removed or put back, and
+    /// returns what it moved by: zero with no goal. Removing an account takes what it holds off the start, so what's
+    /// been saved toward the goal reads the same afterwards.
+    /// </summary>
+    private static long MoveGoalStart(SqliteConnection connection, long cents)
+    {
+        if (cents == 0
+            || !long.TryParse(ReadPreference(connection, GoalCentsKey), NumberStyles.Integer, CultureInfo.InvariantCulture, out var goal) || goal <= 0)
+        {
+            return 0;
+        }
+
+        var start = long.TryParse(ReadPreference(connection, GoalStartKey), NumberStyles.Integer, CultureInfo.InvariantCulture, out var held) ? held : 0;
+        WritePreference(connection, GoalStartKey, (start + cents).ToString(CultureInfo.InvariantCulture));
+        return cents;
+    }
+
     public OpReply ClearSavingsGoal()
     {
         if (GetSavingsGoal() is null)

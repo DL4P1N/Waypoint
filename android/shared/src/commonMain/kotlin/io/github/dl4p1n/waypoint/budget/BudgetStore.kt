@@ -218,6 +218,18 @@ class BudgetStore(
         )
         if (existing == null) dao.insertAccount(entity) else dao.updateAccount(entity.copy(id = existing.id, position = existing.position, uid = existing.uid, changedAt = existing.changedAt))
       }
+      is BudgetWrite.DeleteAccount -> dao.allAccounts().firstOrNull { it.name == write.name }?.let { dao.deleteAccount(it) }
+      is BudgetWrite.RestoreAccount -> {
+        val row = write.account
+        if (dao.allAccounts().none { it.name.equals(row.name, ignoreCase = true) }) {
+          dao.insertAccount(
+            BudgetAccountEntity(
+              name = row.name, kind = row.kind, balanceCents = row.balanceCents, updatedOn = row.updatedOn, limitCents = row.limitCents, closeDay = row.closeDay,
+              autopayDay = row.autopayDay, alertCents = row.alertCents, setAt = row.setAt, position = row.position,
+            )
+          )
+        }
+      }
       is BudgetWrite.SaveMerchantRule -> {
         val existing = dao.allMerchantRules().firstOrNull { it.match == write.match }
         if (existing == null) dao.insertMerchantRule(MerchantRuleEntity(match = write.match, category = write.category)) else dao.updateMerchantRule(existing.copy(category = write.category))

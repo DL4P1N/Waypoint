@@ -273,6 +273,26 @@ public sealed class SyncBudgetTests : IDisposable
     }
 
     [Fact]
+    public void An_account_removed_here_goes_from_the_other_device_and_undo_brings_it_back()
+    {
+        var day = new DateOnly(2026, 12, 8);
+        _a.Database.SaveBudgetAccount(new BudgetAccount("Made-up Checking", AccountKind.Checking, 250000, day));
+        _a.Database.SaveBudgetAccount(new BudgetAccount("Made-up Card", AccountKind.Card, 4200, day, 100000, 20, 25));
+        Assert.Null(Send(_a, _b, PcA).Refused);
+        Assert.Equal(["Made-up Checking", "Made-up Card"], _b.Database.GetBudgetAccounts().Select(account => account.Name));
+
+        var (_, removed) = _a.Database.RemoveAccount("Made-up Card", day);
+        Assert.Null(Send(_a, _b, PcA).Refused);
+        Assert.Equal(["Made-up Checking"], _b.Database.GetBudgetAccounts().Select(account => account.Name));
+
+        _a.Database.RestoreAccount(removed!);
+        Assert.Null(Send(_a, _b, PcA).Refused);
+        var back = _b.Database.GetBudgetAccounts();
+        Assert.Equal(["Made-up Checking", "Made-up Card"], back.Select(account => account.Name));
+        Assert.Equal((4200L, 100000L, 20, 25), (back[1].BalanceCents, back[1].LimitCents!.Value, back[1].CloseDay!.Value, back[1].AutopayDay!.Value));
+    }
+
+    [Fact]
     public void A_pay_date_waits_for_its_schedule_and_lands_on_it()
     {
         Run(_a, """

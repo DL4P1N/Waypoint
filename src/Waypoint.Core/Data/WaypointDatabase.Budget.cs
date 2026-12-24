@@ -1095,6 +1095,90 @@ public sealed partial class WaypointDatabase
         return $"Added {trimmed} at {Briefing.Money(cents)}";
     }
 
+    /// <summary>
+    /// Takes an account off the budget, from Set a balance's Remove an account: one typed by mistake, a closed card,
+    /// or the one bank sync made before Change pointed the bank at another. Only the balance goes. Its purchases,
+    /// payments and bills stay, and a bill charged to a card that's gone counts against checking. A savings, cushion
+    /// or invested account leaves a running savings goal's progress where it was. One a linked bank still counts as
+    /// isn't removed, since the next sync would add it again. Removed is what <see cref="RestoreAccount"/> puts back.
+    /// </summary>
+    public (OpReply Reply, RemovedAccount? Removed) RemoveAccount(string? name, DateOnly today)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return (new OpReply("Which account?", true), null);
+        }
+
+        if (FindAccount(name) is not { } account)
+        {
+            return (new OpReply(BudgetAccount.Named(GetBudgetAccounts(), name) is { Count: > 1 } several
+                ? $"Which account: {string.Join(", ", several.Select(found => found.Name))}?"
+                : $"There's no account called {name.Trim()}.", true), null);
+        }
+
+        if (Waypoint.Core.Budget.Teller.TellerSync.LinkedNames(GetPreference(Waypoint.Core.Budget.Teller.TellerSync.StateKey)).Contains(account.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            return (new OpReply($"{account.Name} is linked through bank sync, so the next sync would add it again. In Settings, Change makes that bank account count as another one, and Remove takes the bank off.", true), null);
+        }
+
+        // What it holds today, the way the goal counts it, so taking it away leaves what's been saved as it was.
+        var held = GetCurrentAccounts(today).FirstOrDefault(found => found.Name == account.Name)?.BalanceCents ?? account.BalanceCents;
+        var bills = GetBills().Where(bill => bill.Account is { } card && Same(card, account.Name)).Select(bill => bill.Label).ToList();
+        RemovedAccount removed;
+        using (Connect(out var connection))
+        using (var transaction = Begin(connection))
+        {
+            int position;
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "DELETE FROM budget_accounts WHERE name = $name RETURNING position";
+                command.Parameters.AddWithValue("$name", account.Name);
+                if (command.ExecuteScalar() is not long at)
+                {
+                    return (new OpReply($"There's no account called {name.Trim()}.", true), null);
+                }
+
+                position = (int)at;
+            }
+
+            var goal = SavingsPlan.IsSavings(account) ? MoveGoalStart(connection, -held) : 0;
+            removed = new RemovedAccount(account, position, -goal);
+            transaction.Commit();
+        }
+
+        var counted = bills.Count == 0 ? "" : $" {Listed(bills)} now {(bills.Count == 1 ? "counts" : "count")} against checking.";
+        return (new OpReply($"Removed {account.Name}. Its purchases stay.{counted}"), removed);
+    }
+
+    /// <summary>Undo for <see cref="RemoveAccount"/>: the account is back where it stood, with what it held.</summary>
+    public OpReply RestoreAccount(RemovedAccount removed)
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        var account = removed.Account;
+        if (ReadBudgetAccounts(connection).Any(found => Same(found.Name, account.Name)))
+        {
+            return new OpReply($"There's already an account called {account.Name}.");
+        }
+
+        SaveBudgetAccount(connection, account);
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE budget_accounts SET position = $position WHERE name = $name";
+            command.Parameters.AddWithValue("$position", removed.Position);
+            command.Parameters.AddWithValue("$name", account.Name);
+            command.ExecuteNonQuery();
+        }
+
+        MoveGoalStart(connection, removed.GoalStartCents);
+        transaction.Commit();
+        return new OpReply($"Put {account.Name} back");
+    }
+
+    /// <summary>Names as a sentence lists them: "Rent", "Rent and Gym", "Rent, Gym and Phone plan".</summary>
+    private static string Listed(IReadOnlyList<string> names) =>
+        names.Count <= 1 ? string.Concat(names) : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
+
     /// <summary>When a typed balance was set, kept only when it's set for today, since a time on another day means nothing.</summary>
     private static DateTimeOffset? SetMoment(DateOnly day) => DateOnly.FromDateTime(DateTime.Now) == day ? DateTimeOffset.Now : null;
 

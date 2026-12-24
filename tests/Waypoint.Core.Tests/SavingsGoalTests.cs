@@ -172,6 +172,30 @@ public sealed class SavingsGoalTests : IDisposable
     }
 
     [Fact]
+    public void Removing_a_savings_account_leaves_what_has_been_saved_toward_the_goal_as_it_was()
+    {
+        _database.SaveBudgetAccount(Checking(90000));
+        _database.SaveBudgetAccount(Cushion(20000));
+        _database.SaveBudgetAccount(new BudgetAccount("Lucerne savings", AccountKind.Savings, 30000, Today));
+        _database.SetSavingsGoal(50000, March.ToDateTime(TimeOnly.MinValue), Today);
+        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetBalance, "Fabrikam cushion", 26000, null), Today);
+        Assert.Equal(6000, _database.GetSavingsGoalStatus(Today)!.SavedCents);
+
+        // The savings account was typed by mistake. Taking it off isn't money spent, so the goal reads the same.
+        var (reply, removed) = _database.RemoveAccount("Lucerne savings", Today);
+        Assert.Equal("Removed Lucerne savings. Its purchases stay.", reply.Text);
+        Assert.Equal(6000, _database.GetSavingsGoalStatus(Today)!.SavedCents);
+
+        _database.RestoreAccount(removed!);
+        Assert.Equal(6000, _database.GetSavingsGoalStatus(Today)!.SavedCents);
+        Assert.Equal(3, _database.GetBudgetAccounts().Count);
+
+        // A checking account never counted toward the goal, so removing it moves nothing.
+        _database.RemoveAccount("Northwind Bank checking", Today);
+        Assert.Equal(6000, _database.GetSavingsGoalStatus(Today)!.SavedCents);
+    }
+
+    [Fact]
     public void An_account_added_with_no_goal_set_leaves_no_goal_behind()
     {
         _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddAccount, "Fabrikam cushion", 80000, "Cushion"), Today);

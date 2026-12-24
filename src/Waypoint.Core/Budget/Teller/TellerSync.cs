@@ -107,25 +107,31 @@ public sealed class TellerSync
 
     public bool HasCertificate => _secrets.HasCertificate;
 
-    public TellerState State
-    {
-        get
-        {
-            if (_database.GetPreference(StateKey) is not { Length: > 0 } json)
-            {
-                return new TellerState();
-            }
+    public TellerState State => Read(_database.GetPreference(StateKey));
 
-            try
-            {
-                return JsonSerializer.Deserialize<TellerState>(json, Options) ?? new TellerState();
-            }
-            catch (JsonException)
-            {
-                return new TellerState();
-            }
+    private static TellerState Read(string? json)
+    {
+        if (json is not { Length: > 0 })
+        {
+            return new TellerState();
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<TellerState>(json, Options) ?? new TellerState();
+        }
+        catch (JsonException)
+        {
+            return new TellerState();
         }
     }
+
+    /// <summary>
+    /// The budget accounts linked bank accounts count as, from the kept state. Removing one of these from the budget
+    /// would only last until the next sync, which adds a missing account again.
+    /// </summary>
+    public static IReadOnlyList<string> LinkedNames(string? stateJson) =>
+        Read(stateJson).Links.SelectMany(link => link.Accounts).Select(account => account.BudgetName).ToList();
 
     private TellerState Update(Func<TellerState, TellerState> change)
     {

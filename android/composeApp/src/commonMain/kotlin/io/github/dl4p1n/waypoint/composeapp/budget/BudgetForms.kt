@@ -268,26 +268,34 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetModel) {
 
   /** Brought up to date, so a card shows the same balance here as on the page. A new account can be added here too. */
   fun setBalance(): FormSpec {
+    // An account that shouldn't be there, such as one typed by mistake or a closed card, is removed here too.
     val accounts = page.currentAccounts
-    fun isNew(values: FormValues) = values.choice("account") == NEW_ACCOUNT
-    return FormSpec(
-      if (accounts.isEmpty()) "Add a balance" else "Set a balance",
-      "Save",
-      listOf(
-        ChoiceBox("account", "Account", accounts.map { FormChoice("${it.name}  ·  ${BudgetText.money(it.balanceCents)}", it.name) } + FormChoice("A new account", NEW_ACCOUNT)),
-        TextBox("name", "Name, such as ${BankProfiles.current.checkingName ?: "Checking"}", visibleWhen = ::isNew),
+    fun removing(values: FormValues) = accounts.isNotEmpty() && values.choice("action") == REMOVE
+    fun isNew(values: FormValues) = !removing(values) && values.choice("account") == NEW_ACCOUNT
+    val listed = accounts.map { FormChoice("${it.name}  ·  ${BudgetText.money(it.balanceCents)}", it.name) }
+    val fields = buildList {
+      if (accounts.isNotEmpty()) add(ChoiceBox("action", "Do", listOf(FormChoice("Set a balance", CHANGE), FormChoice("Remove an account", REMOVE))))
+      add(ChoiceBox("account", "Account", listed + FormChoice("A new account", NEW_ACCOUNT), visibleWhen = { !removing(it) }))
+      if (accounts.isNotEmpty()) add(ChoiceBox("gone", "Account", listed, visibleWhen = ::removing))
+      add(TextBox("name", "Name, such as ${BankProfiles.current.checkingName ?: "Checking"}", visibleWhen = ::isNew))
+      add(
         ChoiceBox(
           "kind",
           "Kind",
           listOf(FormChoice("Checking", AccountKind.Checking), FormChoice("Credit card", AccountKind.Card), FormChoice("Cushion", AccountKind.Cushion), FormChoice("Savings", AccountKind.Savings)),
           AccountKind.Checking,
           visibleWhen = ::isNew,
-        ),
-        TextBox("amount", "Balance now, such as 400", money = true),
-      ),
-    ) { values ->
-      val picked = values.choice("account") as? String
-      vm.submit { setBalanceForm(picked?.takeIf { it != NEW_ACCOUNT }, isNew(values), values.text("name"), values.choice("kind") as? AccountKind, values.cents("amount")) }
+        )
+      )
+      add(TextBox("amount", "Balance now, such as 400", money = true, visibleWhen = { !removing(it) }))
+    }
+    return FormSpec(if (accounts.isEmpty()) "Add a balance" else "Set a balance", "Save", fields) { values ->
+      if (removing(values)) {
+        vm.submit { removeAccount(values.choice("gone") as? String) }
+      } else {
+        val picked = values.choice("account") as? String
+        vm.submit { setBalanceForm(picked?.takeIf { it != NEW_ACCOUNT }, isNew(values), values.text("name"), values.choice("kind") as? AccountKind, values.cents("amount")) }
+      }
     }
   }
 

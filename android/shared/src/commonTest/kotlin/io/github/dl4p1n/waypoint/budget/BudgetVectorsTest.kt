@@ -84,6 +84,7 @@ class BudgetVectorsTest {
     "afford" -> OpResult(ops.checkAffordable(step.long("cents"), step.string("card")))
     "categorize" -> ops.categorizePurchase(step.long("id")!!, step.string("category")!!)
     "categorize_every" -> ops.categorizeMerchant(step.long("id")!!, step.string("category")!!)
+    "remove_account" -> ops.removeAccount(step.string("name"))
     "expense" -> ops.addExpense(step.string("title")!!, step.long("cents"), null, today)
     else -> error("No step called $kind")
   }
@@ -92,6 +93,8 @@ class BudgetVectorsTest {
   private fun apply(data: BudgetData, writes: List<BudgetWrite>): BudgetData = writes.fold(data) { rows, write ->
     when (write) {
       is BudgetWrite.SaveAccount -> rows.copy(accounts = rows.accounts.map { if (it.name == write.account.name) write.account else it })
+      is BudgetWrite.DeleteAccount -> rows.copy(accounts = rows.accounts.filter { it.name != write.name })
+      is BudgetWrite.SetPreference -> rows.copy(preferences = rows.preferences + (write.key to write.value))
       is BudgetWrite.AddSchedule -> rows.copy(schedule = rows.schedule + write.row.copy(id = (rows.schedule.maxOfOrNull { it.id } ?: 0) + 1))
       is BudgetWrite.AddExpense -> rows.copy(
         expenses = rows.expenses + ExpenseRow(id = rows.expenses.maxOf { it.id } + 1, title = write.title, dueDate = write.dueDate.toString(), amountCents = write.amountCents, category = write.category, createdAt = write.createdAt, uid = "new")

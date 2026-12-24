@@ -119,6 +119,7 @@ public sealed class BudgetVectorsTests
             "afford" => database.CheckAffordable(Cents(), Text("card"), today).Text,
             "categorize" => database.CategorizePurchase(step["id"]!.GetValue<long>(), Text("category")!).Text,
             "categorize_every" => database.CategorizeMerchant(step["id"]!.GetValue<long>(), Text("category")!).Text,
+            "remove_account" => database.RemoveAccount(Text("name"), today).Reply.Text,
             "expense" => database.AddExpense(Text("title")!, Cents(), null, today, today.ToDateTime(new TimeOnly(12, 0))).Text,
             var other => throw new InvalidDataException($"No step called {other}."),
         };

@@ -931,16 +931,26 @@ public partial class BudgetView : UserControl
     {
         // Brought up to date, so a card shows the same balance here as on the page.
         // A new account can be added here too, so the first balance doesn't need a CSV or typing.
+        // An account that shouldn't be there, such as one typed by mistake or a closed card, is removed here too.
         const string NewAccount = "+new account";
+        const string Set = "set";
+        const string Remove = "remove";
         var accounts = _shown.CurrentAccounts;
         var form = Form(accounts.Count == 0 ? "Add a balance" : "Set a balance", "Save");
-        form.AddChoice(
-            "account",
-            "Account",
-            accounts.Select(account => new FormChoice($"{account.Name}  ·  {Briefing.Money(account.BalanceCents)}", account.Name))
-                .Append(new FormChoice("A new account", NewAccount))
-                .ToList());
-        bool IsNew() => form.Choice("account") as string == NewAccount;
+        if (accounts.Count > 0)
+        {
+            form.AddChoice("action", "Do", [new FormChoice("Set a balance", Set), new FormChoice("Remove an account", Remove)]);
+        }
+
+        bool Removing() => accounts.Count > 0 && form.Choice("action") as string == Remove;
+        var listed = accounts.Select(account => new FormChoice($"{account.Name}  ·  {Briefing.Money(account.BalanceCents)}", account.Name)).ToList();
+        form.AddChoice("account", "Account", listed.Append(new FormChoice("A new account", NewAccount)).ToList(), visibleWhen: () => !Removing());
+        if (accounts.Count > 0)
+        {
+            form.AddChoice("gone", "Account", listed, visibleWhen: Removing);
+        }
+
+        bool IsNew() => !Removing() && form.Choice("account") as string == NewAccount;
         form.AddText("name", $"Name, such as {BankProfiles.Current.Checking.Name}", visibleWhen: IsNew);
         form.AddChoice("kind", "Kind", [
             new FormChoice("Checking", AccountKind.Checking),
@@ -948,9 +958,17 @@ public partial class BudgetView : UserControl
             new FormChoice("Cushion", AccountKind.Cushion),
             new FormChoice("Savings", AccountKind.Savings),
         ], AccountKind.Checking, IsNew);
-        form.AddMoney("amount", "Balance now, such as 400");
+        form.AddMoney("amount", "Balance now, such as 400", visibleWhen: () => !Removing());
+        RemovedAccount? removed = null;
         form.Submit = values =>
         {
+            if (Removing())
+            {
+                var (reply, gone) = _database.RemoveAccount(values.Choice("gone") as string, Today);
+                removed = gone;
+                return reply;
+            }
+
             if (values.Cents("amount") is not { } cents)
             {
                 return new OpReply("What's the balance now?", true);
@@ -970,7 +988,20 @@ public partial class BudgetView : UserControl
                 ? new OpReply("What's the account called?", true)
                 : new OpReply(_database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddAccount, values.Text("name"), cents, (values.Choice("kind") as AccountKind? ?? AccountKind.Checking).ToString()), Today));
         };
-        Open(form);
+        if (form.ShowDialog() != true)
+        {
+            return;
+        }
+
+        if (removed is not { } taken)
+        {
+            Changed(form.Reply);
+            return;
+        }
+
+        // The wrong account is easiest to put back straight away, so the message offers to.
+        Bar.Show(form.Reply ?? "Removed it", () => Fire(() => _database.RestoreAccount(taken).Text));
+        Work.ShowAfterChanges(nameof(Refresh), () => Refresh(force: true), () => Refresh(force: false));
     }
 
     private void OnSetCapClicked(object sender, RoutedEventArgs e) => SetCap(null);

@@ -50,6 +50,12 @@ public sealed record BudgetAccount(
     }
 }
 
+/// <summary>
+/// An account taken off the budget, as Undo needs it to put it back: the account as it was kept, where it stood in
+/// the list, and what it took off a running savings goal's start (zero when it didn't count toward one).
+/// </summary>
+public sealed record RemovedAccount(BudgetAccount Account, int Position, long GoalStartCents);
+
 /// <summary>How a scheduled item comes around. MonthDays covers both monthly and twice a month.</summary>
 public enum PayPattern
 {

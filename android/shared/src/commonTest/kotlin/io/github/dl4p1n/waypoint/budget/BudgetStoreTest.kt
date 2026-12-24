@@ -70,6 +70,27 @@ class BudgetStoreTest {
   }
 
   @Test
+  fun a_removed_account_leaves_the_table_and_undo_puts_it_back_where_it_stood() = withStore { db, store ->
+    store.change { addAccount("Northwind checking", AccountKind.Checking, 90000) }
+    store.change { addAccount("Contoso Card", AccountKind.Card, 40000) }
+    store.change { addAccount("Lucerne savings", AccountKind.Savings, 20000) }
+    store.change { setCardLimit("Contoso Card", 200000, "9", "20") }
+    val before = db.budget().allAccounts().single { it.name == "Contoso Card" }
+
+    val reply = store.change { removeAccount("Contoso Card") }!!
+    assertEquals("Removed Contoso Card. Its purchases stay.", reply.text)
+    assertEquals(listOf("Northwind checking", "Lucerne savings"), db.budget().allAccounts().sortedBy { it.position }.map { it.name })
+
+    assertEquals("Put Contoso Card back", store.change(reply.undo!!)!!.text)
+    val back = db.budget().allAccounts().single { it.name == "Contoso Card" }
+    assertEquals(listOf("Northwind checking", "Contoso Card", "Lucerne savings"), db.budget().allAccounts().sortedBy { it.position }.map { it.name })
+    assertEquals(listOf(before.balanceCents, before.limitCents, before.closeDay?.toLong(), before.autopayDay?.toLong()), listOf(back.balanceCents, back.limitCents, back.closeDay?.toLong(), back.autopayDay?.toLong()))
+    // Undo twice adds nothing more.
+    assertEquals("There's already an account called Contoso Card.", store.change(reply.undo!!)!!.text)
+    assertEquals(3, db.budget().allAccounts().size)
+  }
+
+  @Test
   fun a_card_export_imports_once_and_find_anywhere_finds_its_purchases() = withStore { db, store ->
     val file = StatementFile.read("contoso-card.csv", RepoFiles.text("shared/budget/import/contoso-card.csv").encodeToByteArray())
     val first = store.importStatements(listOf(file))

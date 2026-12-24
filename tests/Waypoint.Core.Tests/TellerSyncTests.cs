@@ -645,6 +645,32 @@ public sealed class TellerSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task After_Change_the_account_sync_made_can_be_removed_and_the_one_the_bank_counts_as_cant()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 0, Today.AddDays(-5)));
+        SetUp();
+        await Link();
+        var made = _sync.State.Links.Single().Accounts.Single(account => account.Id == "acc_card").BudgetName;
+        Assert.Contains(_database.GetBudgetAccounts(), account => account.Name == made);
+
+        // While the bank still counts as it, removing it would only last until the next sync.
+        var (refused, nothing) = _database.RemoveAccount(made, Today);
+        Assert.True(refused.IsAnswer);
+        Assert.Contains("linked through bank sync", refused.Text);
+        Assert.Null(nothing);
+
+        Assert.StartsWith("Saved.", _sync.SetBudgetName("acc_card", "Contoso Card"));
+        await _sync.SyncAsync();
+        Assert.Equal($"Removed {made}. Its purchases stay.", _database.RemoveAccount(made, Today).Reply.Text);
+
+        // It stays gone after another sync, and the card the bank counts as now can't be removed.
+        await _sync.SyncAsync();
+        Assert.DoesNotContain(_database.GetBudgetAccounts(), account => account.Name == made);
+        Assert.Contains("linked through bank sync", _database.RemoveAccount("Contoso Card", Today).Reply.Text);
+        Assert.Contains(_database.GetBudgetAccounts(), account => account.Name == "Contoso Card");
+    }
+
+    [Fact]
     public void A_zip_without_both_files_or_with_a_key_that_does_not_fit_is_turned_away_plainly()
     {
         var (certificate, key) = TestCertificate.Pem();

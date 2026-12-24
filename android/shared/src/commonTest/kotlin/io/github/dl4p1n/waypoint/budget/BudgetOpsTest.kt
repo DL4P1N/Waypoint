@@ -416,6 +416,42 @@ class BudgetOpsTest {
     assertEquals(OpResult("There are no bills to remove.", true), ops().removeBill("rent"))
   }
 
+  @Test
+  fun an_account_is_removed_with_what_it_meant_for_bills_and_the_goal_and_undo_puts_it_back() {
+    val checking = AccountRow("Made-up Checking", "Checking", 90000, "2026-11-01", position = 1, id = 1)
+    val card = AccountRow("Made-up Card", "Card", 40000, "2026-11-01", limitCents = 200000, closeDay = 9, autopayDay = 20, position = 2, id = 2)
+    val cushion = AccountRow("Made-up Cushion", "Cushion", 80000, "2026-11-01", position = 3, id = 3)
+    val goal = mapOf("savings_goal_cents" to "50000", "savings_goal_set_on" to "2026-10-01", "savings_goal_start_cents" to "70000")
+    val bills = listOf(ScheduleRow(9, "Streaming", -1500, "12", account = "Made-up Card"), ScheduleRow(10, "Gym", -3000, "3", account = "made-up card"), ScheduleRow(11, "Rent", -90000, "1"))
+    val data = BudgetData(accounts = listOf(checking, card, cushion), schedule = bills, preferences = goal)
+
+    // A card: only its row goes, and the bills charged to it are named, since they count against checking now.
+    val gone = ops(data).removeAccount("made-up card")
+    assertEquals("Removed Made-up Card. Its purchases stay. Streaming and Gym now count against checking.", gone.reply.text)
+    assertEquals(listOf<BudgetWrite>(BudgetWrite.DeleteAccount("Made-up Card")), gone.writes)
+
+    // Undo puts back the very row that went, limit and days and place included.
+    val after = data.copy(accounts = listOf(checking, cushion))
+    val back = gone.reply.undo!!.invoke(ops(after))!!
+    assertEquals("Put Made-up Card back", back.reply.text)
+    assertEquals(listOf<BudgetWrite>(BudgetWrite.RestoreAccount(card)), back.writes)
+    assertEquals("There's already an account called Made-up Card.", gone.reply.undo!!.invoke(ops(data))!!.reply.text)
+
+    // A cushion: the goal's start drops by what it held, so what's been saved toward the goal reads the same.
+    val saved = ops(data).removeAccount("Made-up Cushion")
+    assertEquals("Removed Made-up Cushion. Its purchases stay.", saved.reply.text)
+    assertEquals(listOf(BudgetWrite.DeleteAccount("Made-up Cushion"), BudgetWrite.SetPreference("savings_goal_start_cents", "-10000")), saved.writes)
+    val without = data.copy(accounts = listOf(checking, card), preferences = goal + ("savings_goal_start_cents" to "-10000"))
+    assertEquals(
+      listOf(BudgetWrite.RestoreAccount(cushion), BudgetWrite.SetPreference("savings_goal_start_cents", "70000")),
+      saved.reply.undo!!.invoke(ops(without))!!.writes,
+    )
+
+    assertEquals(OpResult("Which account?", true), ops(data).removeAccount(" "))
+    assertEquals(OpResult("There's no account called Elsewhere.", true), ops(data).removeAccount("Elsewhere"))
+    assertEquals(OpResult("Which account: Made-up Checking, Made-up Card, Made-up Cushion?", true), ops(data).removeAccount("made-up"))
+  }
+
   // ---- Savings goal ----
 
   @Test

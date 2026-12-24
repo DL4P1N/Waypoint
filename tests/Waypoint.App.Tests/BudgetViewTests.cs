@@ -200,6 +200,48 @@ public sealed class BudgetViewTests
     });
 
     [Fact]
+    public void Set_a_balance_can_remove_an_account_and_undo_puts_it_back() => Ui.Run(ui =>
+    {
+        _ = FormsWatched.Value;
+        ui.Database.SaveBudgetAccount(new BudgetAccount("Northwind Bank checking", AccountKind.Checking, 90000, Today));
+        ui.Database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 30000, Today, 250000, 9));
+        List<string> actions = [];
+        _formShown = form =>
+        {
+            var lists = UiTest.Descendants<ListBox>(form).ToList();
+            actions = lists[0].Items.Cast<FormChoice>().Select(choice => choice.Label).ToList();
+            lists[0].SelectedIndex = 1;
+            // The lists are Do, Account, the account to remove, and the new account's kind.
+            var gone = lists[2];
+            gone.SelectedItem = gone.Items.Cast<FormChoice>().Single(choice => choice.Label.StartsWith("Contoso Card", StringComparison.Ordinal));
+            UiTest.Call(form, "OnDoneClicked", form, new RoutedEventArgs());
+        };
+
+        try
+        {
+            var (view, _, _, _) = Make(ui);
+            UiTest.Call(view, "OnAddChosen", "balance");
+
+            Assert.Equal(["Set a balance", "Remove an account"], actions);
+            Assert.Equal(["Northwind Bank checking"], ui.Database.GetBudgetAccounts().Select(account => account.Name));
+            var bar = UiTest.Named<UndoBar>(view, "Bar");
+            Assert.Equal("Removed Contoso Card. Its purchases stay.", UiTest.Named<TextBlock>(bar, "Message").Text);
+            var undo = UiTest.Named<Button>(bar, "UndoButton");
+            Assert.Equal(Visibility.Visible, undo.Visibility);
+
+            undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, undo));
+            ui.Pump();
+            var back = ui.Database.GetBudgetAccounts();
+            Assert.Equal(["Northwind Bank checking", "Contoso Card"], back.Select(account => account.Name));
+            Assert.Equal((30000L, 250000L, 9), (back[1].BalanceCents, back[1].LimitCents!.Value, back[1].CloseDay!.Value));
+        }
+        finally
+        {
+            _formShown = null;
+        }
+    });
+
+    [Fact]
     public void The_toolbar_keeps_two_buttons_and_the_rest_are_under_plus() => Ui.Run(ui =>
     {
         var (view, column, _, _) = Make(ui);

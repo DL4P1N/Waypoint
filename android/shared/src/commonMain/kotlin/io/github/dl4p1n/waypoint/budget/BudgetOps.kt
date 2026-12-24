@@ -46,6 +46,12 @@ sealed interface BudgetWrite {
   /** An account by its exact name: added at the end, or everything but its place changed. */
   data class SaveAccount(val account: AccountRow) : BudgetWrite
 
+  /** An account taken off the budget by its exact name. Its purchases, payments and bills stay. */
+  data class DeleteAccount(val name: String) : BudgetWrite
+
+  /** A removed account put back where it stood, unless one with its name is there by then. */
+  data class RestoreAccount(val account: AccountRow) : BudgetWrite
+
   data class SaveMerchantRule(val match: String, val category: String) : BudgetWrite
 
   data class AddWait(val description: String, val priceCents: Long, val addedAt: String, val hours: Int, val reason: String?) : BudgetWrite
@@ -434,6 +440,40 @@ class BudgetOps(
     return OpResult(OpReply("Added $trimmed at ${money(cents)}"), listOfNotNull(BudgetWrite.SaveAccount(AccountRow(trimmed, kind.name, cents, today.toString(), setAt = setMoment())), goalStart))
   }
 
+  /**
+   * Takes an account off the budget, from Set a balance's Remove an account (RemoveAccount): one typed by mistake, a
+   * closed card, or one bank sync made under another name. Only the balance goes. Its purchases, payments and bills
+   * stay, and a bill charged to a card that's gone counts against checking. A savings, cushion or invested account
+   * leaves a running savings goal's progress where it was. Undo puts it back. The phone doesn't know which accounts
+   * a bank is linked to, so one the PC's bank sync still counts comes back with the PC's next sync.
+   */
+  fun removeAccount(name: String?): OpResult {
+    if (name.isNullOrBlank()) return OpResult("Which account?", true)
+    val account = findAccount(name) ?: run {
+      val several = accountsNamed(name)
+      return OpResult(if (several.size > 1) "Which account: ${several.joinToString(", ") { it.name }}?" else "There's no account called ${name.trim()}.", true)
+    }
+    // What it holds today, the way the goal counts it, so taking it away leaves what's been saved as it was.
+    val held = book.currentAccounts(today).firstOrNull { it.name == account.name }?.balanceCents ?: account.balanceCents
+    val goal = book.savingsGoal()?.takeIf { held != 0L && account.kind in SAVINGS_KINDS }
+    val bills = book.bills().filter { bill -> bill.account?.let { same(it, account.name) } == true }.map { it.label }
+    val counted = if (bills.isEmpty()) "" else " ${listed(bills)} now ${if (bills.size == 1) "counts" else "count"} against checking."
+    return OpResult(
+      OpReply("Removed ${account.name}. Its purchases stay.$counted", undo = { restoreAccount(account, if (goal == null) 0 else held) }),
+      listOfNotNull(BudgetWrite.DeleteAccount(account.name), goal?.let { BudgetWrite.SetPreference(BudgetBook.GOAL_START_KEY, (it.startCents - held).toString()) }),
+    )
+  }
+
+  /** Undo for [removeAccount]: the account is back where it stood, and the goal's start is back up by [goalCents]. */
+  fun restoreAccount(account: AccountRow, goalCents: Long): OpResult {
+    if (data.accounts.any { same(it.name, account.name) }) return OpResult("There's already an account called ${account.name}.")
+    val goal = book.savingsGoal()?.takeIf { goalCents != 0L }
+    return OpResult(
+      OpReply("Put ${account.name} back"),
+      listOfNotNull(BudgetWrite.RestoreAccount(account), goal?.let { BudgetWrite.SetPreference(BudgetBook.GOAL_START_KEY, (it.startCents + goalCents).toString()) }),
+    )
+  }
+
   /** The Set a balance form: an account picked, or [newAccount] with its name and kind. */
   fun setBalanceForm(account: String?, newAccount: Boolean, name: String, kind: AccountKind?, cents: Long?): OpResult = when {
     cents == null -> OpResult("What's the balance now?", true)
@@ -787,6 +827,13 @@ class BudgetOps(
     fun wallTime(at: LocalDateTime): String = wallMoment(at)
 
     private fun same(left: String, right: String): Boolean = left.trim().equals(right.trim(), ignoreCase = true)
+
+    /** The kinds of account a savings goal counts (SavingsPlan.isSavings), as their rows name them. */
+    private val SAVINGS_KINDS = setOf(AccountKind.Savings.name, AccountKind.Cushion.name, AccountKind.Invested.name)
+
+    /** Names as a sentence lists them: "Rent", "Rent and Gym", "Rent, Gym and Phone plan". */
+    private fun listed(names: List<String>): String =
+      if (names.size <= 1) names.joinToString("") else "${names.dropLast(1).joinToString(", ")} and ${names.last()}"
 
     /**
      * A form's money box, as the PC's ParseCents: "$1,250.50", "12" or "12.5" in cents, rounded half away from zero.
