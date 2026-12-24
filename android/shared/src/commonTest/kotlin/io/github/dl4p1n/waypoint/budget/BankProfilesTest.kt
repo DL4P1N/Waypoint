@@ -57,6 +57,16 @@ class BankProfilesTest {
   }
 
   @Test
+  fun a_phone_sent_no_profiles_shows_checking_purchases_as_a_pc_with_no_file_does() {
+    // A PC with no bank-profiles.json sends nothing, keeps a checking export under this name and shows "Checking".
+    assertEquals("Checking", BankProfiles.NONE.shortNameOf("Northwind Bank checking"))
+    assertEquals("Checking", BankProfiles.parse("{}")!!.shortNameOf("Northwind Bank checking"))
+    // Every other account still shows its own name.
+    assertEquals("Contoso Card", BankProfiles.NONE.shortNameOf("Contoso Card"))
+    assertEquals("Lucerne Card", BankProfiles.NONE.shortNameOf("Lucerne Card"))
+  }
+
+  @Test
   fun the_brokerage_name_joins_the_transfer_words() {
     val profiles = BankProfiles.parse(own)!!
     assertTrue(profiles.savingWords.containsMatchIn("Fabrikam deposit"))

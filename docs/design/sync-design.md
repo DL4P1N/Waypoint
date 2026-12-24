@@ -461,7 +461,10 @@ syncs too, one way:
   rows with their case, and the `bank_transfers` rows bank sync saw ignoring case, the same money in both once), and the
   brokerage's name counts in transfer names and is said in the transfer check. Until the PC has sent profiles, the
   phone uses none: accounts show their own names, no checking row moves savings or the cushion, and the brokerage is
-  called "brokerage". `shared/budget/vectors.json` has cases with profiles and without, and
+  called "brokerage". The one exception is the built-in checking account: a PC with no profile file sends nothing,
+  keeps a checking export under "Northwind Bank checking" and shows it as "Checking", so a phone with no profiles
+  shows that name as "Checking" too. (That PC still calls the brokerage "Fabrikam", so the transfer note reads
+  "inside Fabrikam" there and "inside brokerage" on the phone.) `shared/budget/vectors.json` has cases with profiles and without, and
   `sync/vectors/wire/bank-profiles-record.json` has the record.
 - Teller's tokens, certificate and setup still never sync. The profiles hold no secret: names, sender domains and
   wording.
