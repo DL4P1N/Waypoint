@@ -246,8 +246,12 @@ public sealed class SyncBudgetTests : IDisposable
 
         var records = _b.Database.ReadAllSyncRecords().Where(record => record.Table == "items").ToList();
         Assert.Equal(3, records.Count);
+        // Delete in the phone's Budget cancels it. Restoring an older backup there then says it's gone.
+        var deleted = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 50:D13}-0000-2f7ae4ac";
+        Assert.Null(Merge(_b, Phone, [.. records.Select(record => Canceled(record, deleted))]).Refused);
+        Assert.Empty(_b.Database.GetSpending(day, day));
         var gone = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 100:D13}-0000-2f7ae4ac";
-        Assert.Null(Merge(_b, Phone, [.. records.Select(record => new SyncRecord("items", record.Uid, record.Born, gone, new Dictionary<string, SyncGroup>()))]).Refused);
+        Assert.Null(Merge(_b, Phone, [.. records.Select(record => Gone(record, gone))]).Refused);
         Assert.Empty(_b.Database.GetSpending(day, day));
 
         // The pending one posts meanwhile.
@@ -270,6 +274,38 @@ public sealed class SyncBudgetTests : IDisposable
         Assert.Equal("MADE UP GROCER", Assert.Single(_b.Database.GetSpending(day, day)).Title);
         Assert.Equal(0, _b.Database.ImportTransactions("Made-up Card", file).Added);
         Assert.Single(_b.Database.GetSpending(day, day));
+    }
+
+    [Fact]
+    public void Purchases_a_restored_phone_backup_never_had_come_back_from_the_bank_and_the_file()
+    {
+        var day = new DateOnly(2026, 12, 8);
+        ImportedTransaction[] file = [new(day, "MADE UP GROCER", 4200)];
+        BankRow[] bank = [new("made-up-1", false, new ImportedTransaction(day, "MADE UP BAKERY", 900))];
+        _b.Database.ImportTransactions("Made-up Card", file);
+        _b.Database.ImportBankPurchases("Made-up Card", bank, day.AddDays(-10), []);
+        var records = _b.Database.ReadAllSyncRecords().Where(record => record.Table == "items").ToList();
+
+        // Nobody deleted them: they came after the backup was made, so its restore says they're gone.
+        var gone = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 100:D13}-0000-2f7ae4ac";
+        Assert.Null(Merge(_b, Phone, [.. records.Select(record => Gone(record, gone))]).Refused);
+        Assert.Empty(_b.Database.GetSpending(day, day));
+
+        Assert.Equal(1, _b.Database.ImportTransactions("Made-up Card", file).Added);
+        Assert.Equal(1, _b.Database.ImportBankPurchases("Made-up Card", bank, day.AddDays(-10), []).Added);
+        Assert.Equal(5100, _b.Database.GetSpending(day, day).Sum(purchase => purchase.AmountCents));
+        Assert.Equal(0, _b.Database.ImportTransactions("Made-up Card", file).Added);
+    }
+
+    private static SyncRecord Gone(MergeRecord record, string stamp) => new("items", record.Uid, record.Born, stamp, new Dictionary<string, SyncGroup>());
+
+    private static SyncRecord Canceled(MergeRecord record, string stamp)
+    {
+        var canceled = record.Clone();
+        var close = record.Groups["close"].Value.DeepClone().AsObject();
+        close["canceled"] = true;
+        canceled.Groups["close"] = new MergeGroup(stamp, record.Groups["close"].Stamp, close);
+        return canceled.ToRecord();
     }
 
     [Fact]

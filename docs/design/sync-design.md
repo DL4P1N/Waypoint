@@ -381,8 +381,10 @@ the PC's importer (`StatementImport`), so it writes the same rows with the same 
   match that pointed at the other moves with it. A purchase without an import key, typed by hand, never joins: the
   phone's join now skips a record whose first key field is null, as the PC's always did.
   `sync/vectors/merge/import-key-join.json` has the cases.
-- A purchase with an `import_key` that another device deleted stays on the PC canceled, with its key, as one deleted on
-  the PC does. It still reads as gone in sync. Without that, the next bank sync or the same file would add it again.
+- A purchase with an `import_key` that someone deleted (so it's canceled) stays on the PC canceled, with its key, even
+  when another device's record of it goes. It still reads as gone in sync. Without that, the next bank sync or the same
+  file would add it again. One that goes without having been canceled went because a restored phone backup never had it,
+  so its row and key go, and the next bank sync or file adds it again.
 - A file imported on one device and synced to the other is already counted there, so importing it again says
   "Nothing new".
 - The phone reads files with the profiles the PC sent, or the PC's built-in ones before it has, as a PC with no profile
