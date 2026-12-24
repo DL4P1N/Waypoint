@@ -62,4 +62,22 @@ public sealed class LargeDatabaseTests : IDisposable
         TakesUnder(600, () => Assert.Equal(300, Database.GetOpenItems().Count));
         TakesUnder(600, () => Assert.Equal(30, Database.GetCalendarFilters().Sum(filter => filter.Groups!.Count)));
     }
+
+    /// <summary>Purchases on the Northwind card, one or more on every day of the last four years, beside as many finished tasks.</summary>
+    private void FillPurchases() => Fill(15_000, """
+        INSERT INTO captures (id, text, created_at, sorted_at) VALUES (900001, 'Imported: Northwind', '2026-01-01T09:00:00.0000000-06:00', '2026-01-01T09:00:00.0000000-06:00');
+        INSERT INTO items (capture_id, kind, title, due_date, done, done_at) SELECT 900001, 'Task', 'Made up task ' || x, date('now', '-' || (x % 1500) || ' days'), 1, '2026-01-01T09:00:00' FROM n;
+        INSERT INTO items (capture_id, kind, title, due_date, amount_cents, done, done_at, category, import_key)
+        SELECT 900001, 'Expense', 'MADE UP SHOP ' || (x % 300), date('now', 'localtime', '-' || (x % 1500) || ' days'), 100 + x % 9000, 1, '2026-01-01T09:00:00', 'Food', 'made-up|' || x FROM n;
+        """);
+
+    [Fact]
+    public void Importing_a_bank_file_does_not_read_every_purchase_for_each_row()
+    {
+        FillPurchases();
+        var file = Enumerable.Range(0, 200).Select(row => new ImportedTransaction(_today.AddDays(-row % 30), $"MADE UP NEW SHOP {row}", 20_000 + row)).ToList();
+
+        TakesUnder(700, () => Assert.Equal(200, Database.ImportTransactions("Northwind", file).Added));
+        TakesUnder(700, () => Assert.Equal(200, Database.ImportTransactions("Northwind", file).Skipped));
+    }
 }
