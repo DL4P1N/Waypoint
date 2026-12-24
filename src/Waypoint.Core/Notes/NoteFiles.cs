@@ -22,7 +22,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
     private const string Extension = ".md";
     private const int LongestName = 120;
     private const string ElsewhereSuffix = Capture.NoteDraft.ElsewhereSuffix;
-    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
+    internal static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly StringComparer PathComparer = StringComparer.OrdinalIgnoreCase;
     private static readonly HashSet<string> ReservedNames = new(
         ["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).SelectMany(n => new[] { $"COM{n}", $"LPT{n}" })],
@@ -429,7 +429,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
                 return;
             }
 
-            if (Unchanged(record, info, out _))
+            if (Unchanged(record, info, readAgain: false, out _))
             {
                 DeleteFile(record.Path);
             }
@@ -464,7 +464,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
                 || !PathComparer.Equals(DirFor(note.FolderId), Path.GetDirectoryName(record.Path) ?? "") || Hidden(record.Path);
             if (_files.TryGetValue(record.Path, out var info))
             {
-                if (Unchanged(record, info, out var text))
+                if (Unchanged(record, info, note.Body.Contains('\uFFFD'), out var text))
                 {
                     if (waypointChanged)
                     {
@@ -764,7 +764,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
             var keep = record is not null && PathComparer.Equals(Path.GetDirectoryName(record.Path) ?? "", dir)
                 && IsNameFor(Path.GetFileNameWithoutExtension(record.Path), name) && IsFreeFor(record.Path, note.Id);
             var path = keep ? record!.Path : FreePath(dir, name, note.Id);
-            WriteAt(note, path);
+            WriteAt(note, path, record?.Path);
 
             if (record is not null && !PathComparer.Equals(record.Path, path) && _files.ContainsKey(record.Path))
             {
@@ -777,13 +777,16 @@ public sealed class NoteFiles(INoteFileStore database, string root)
         /// <summary>
         /// Writes beside the file first and moves it over, so another app never reads half a note and a crash never
         /// leaves one. The file beside it starts with a dot and isn't a .md file, so no sync takes it for a note.
+        /// <paramref name="from"/> is the file the note had until now, when that's somewhere else.
         /// </summary>
-        private void WriteAt(NoteFileState note, string path)
+        private void WriteAt(NoteFileState note, string path, string? from = null)
         {
             var full = Full(path);
+            var before = Full(from ?? path);
+            var bytes = NoteFileText.Write(note.Body, File.Exists(before) ? File.ReadAllBytes(before) : null);
             var dir = Path.GetDirectoryName(full)!;
             Directory.CreateDirectory(dir);
-            Platform.DurableFile.WriteAllText(full, note.Body, Utf8, Path.Combine(dir, $".{Path.GetFileName(full)}.tmp"), keepCreationTime: true);
+            Platform.DurableFile.WriteAllBytes(full, bytes, Path.Combine(dir, $".{Path.GetFileName(full)}.tmp"), keepCreationTime: true);
             _files[path] = new FileInfo(full);
             _owners[path] = note.Id;
             Remember(note, path);
@@ -864,11 +867,15 @@ public sealed class NoteFiles(INoteFileStore database, string root)
             return made.Id;
         }
 
-        /// <summary>True when the file still holds what was last synced. Text is set when the file had to be read.</summary>
-        private bool Unchanged(NoteFileRecord record, FileInfo info, out string? text)
+        /// <summary>
+        /// True when the file still holds what was last synced. Text is set when the file had to be read. With
+        /// <paramref name="readAgain"/> it always is, for a note with a mark in place of a letter: an older Waypoint
+        /// put those in for the accents of a file that isn't UTF-8, and the file still has the letters.
+        /// </summary>
+        private bool Unchanged(NoteFileRecord record, FileInfo info, bool readAgain, out string? text)
         {
             text = null;
-            if (info.Length == record.Size && info.LastWriteTimeUtc.Ticks == record.ModifiedTicks)
+            if (!readAgain && info.Length == record.Size && info.LastWriteTimeUtc.Ticks == record.ModifiedTicks)
             {
                 return true;
             }
@@ -893,7 +900,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
         {
             try
             {
-                return File.ReadAllText(Full(path));
+                return NoteFileText.Read(File.ReadAllBytes(Full(path)));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
