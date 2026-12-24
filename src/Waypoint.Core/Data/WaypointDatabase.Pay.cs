@@ -498,6 +498,26 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
+    /// Ties money bank sync saw come into checking to the paychecks expected, by the same rules as a checking export's
+    /// rows. Call it once checking's balance holds that money. Each sync reads the last days again, so a deposit already
+    /// tied to a payday isn't tied to another, even when the pay schedule has changed since.
+    /// </summary>
+    public void ConfirmBankDeposits(IReadOnlyList<CheckingRow> rows)
+    {
+        var known = GetPayDeposits().Where(deposit => !deposit.Typed).ToLookup(deposit => (deposit.ReceivedOn, deposit.Cents));
+        var deposits = PlanDeposits(rows.GroupBy(row => (row.Date, row.Cents)).SelectMany(alike => alike.Skip(known[alike.Key].Count())).ToList());
+        if (deposits.Count == 0)
+        {
+            return;
+        }
+
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        ConfirmDeposits(connection, deposits);
+        transaction.Commit();
+    }
+
+    /// <summary>
     /// The income on the schedule, with the main paycheck's estimates for paydays near a day, so a deposit is matched
     /// against what that check was expected to be and not only the flat amount.
     /// </summary>

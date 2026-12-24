@@ -50,6 +50,7 @@ Each linked bank shows its accounts and what each counts as (**Change** picks an
 
 - Card and checking purchases land like imported ones, pending ones straight away. A pending charge that posts, even under a new ID or with a tip added, stays one purchase.
 - Other money leaving checking confirms [scheduled transfers](#transfers-the-cushion-and-savings) and moves savings and the cushion.
+- A deposit confirms the paycheck it matches, the way a checking export does.
 - A card's balance and checking's available balance are set from the bank.
 - A purchase that also came by CSV or typing counts once.
 - Problems are said in plain words on the same page and under Connections: a bank that wants a new login, a certificate Teller turned down, being offline, or running out of the 100 free logins.

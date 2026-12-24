@@ -130,6 +130,80 @@ public sealed class TellerSyncTests : IDisposable
         Assert.Equal(60000, accounts.Single(account => account.Kind == AccountKind.Cushion).BalanceCents);
     }
 
+    private void InChecking(string id, string date, string amount, string description, string status = "posted", string type = "ach") =>
+        _checkingTransactions.Add(FakeTeller.Transaction(id, "acc_chk", date, amount, description, status, type));
+
+    [Fact]
+    public async Task A_paycheck_the_bank_posts_early_is_confirmed_once_and_not_expected_again()
+    {
+        SetUp();
+        _database.AddScheduledItem(new ScheduledItem("Paycheck", 85000, [23], true));
+        InChecking("txn_pay", "2026-11-20", "862.40", "MADE UP EMPLOYER PAYROLL");
+
+        await Link();
+        await _sync.SyncAsync();
+
+        // The bank's balance already holds it, so the forecast doesn't add the 23rd's paycheck to it.
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal(("Paycheck", new DateOnly(2026, 11, 23), Today, 86240L, false), (deposit.Label, deposit.DueOn, deposit.ReceivedOn, deposit.Cents, deposit.Typed));
+        Assert.Empty(BudgetMath.Flows(Today, 10, _database.GetForecastSchedule(Today), [], _database.GetPayDeposits()));
+        Assert.Contains("Last confirmed Nov 20, $862.40.", _database.DescribePay(Today));
+
+        // Moving the payday doesn't count the same money as a second paycheck.
+        _database.SetPaySchedule("monthly", ["22"], null, null);
+        await _sync.SyncAsync();
+        Assert.Single(_database.GetPayDeposits());
+    }
+
+    [Fact]
+    public async Task A_paycheck_typed_as_paid_is_replaced_by_the_one_bank_sync_reads()
+    {
+        SetUp();
+        _database.AddScheduledItem(new ScheduledItem("Paycheck", 85000, [23], true));
+        Assert.StartsWith("Got it", _database.ConfirmPayTyped(80000, Today).Text);
+        InChecking("txn_pay", "2026-11-20", "862.40", "MADE UP EMPLOYER PAYROLL");
+
+        await Link();
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((86240L, false), (deposit.Cents, deposit.Typed));
+        Assert.Equal(87525, _database.GetCurrentAccounts(Today.AddDays(1)).Single(account => account.Kind == AccountKind.Checking).BalanceCents);
+    }
+
+    [Fact]
+    public async Task Money_in_that_a_checking_export_wouldnt_take_for_a_paycheck_isnt_one_from_bank_sync_either()
+    {
+        SetUp();
+        _database.AddScheduledItem(new ScheduledItem("Paycheck", 85000, [18], true));
+        InChecking("txn_far", "2026-11-18", "300.00", "MADE UP EMPLOYER PAYROLL");
+        InChecking("txn_moved", "2026-11-18", "850.00", "ONLINE TRANSFER FROM OLD ACCOUNT", type: "transfer");
+        InChecking("txn_invest", "2026-11-18", "850.00", "FABRIKAM INV WITHDRAWAL");
+        InChecking("txn_app", "2026-11-18", "850.00", "TAILSPIN PAY CASHOUT");
+        InChecking("txn_refund", "2026-11-18", "850.00", "LANTERN BOOKS", type: "card_payment");
+        InChecking("txn_wait", "2026-11-18", "850.00", "MADE UP EMPLOYER PAYROLL", "pending");
+
+        await Link();
+
+        Assert.Empty(_database.GetPayDeposits());
+        Assert.Equal(85000, Assert.Single(_database.GetWaitingRepayments()).Cents);
+    }
+
+    [Fact]
+    public async Task A_paycheck_stays_expected_until_checkings_balance_is_read_with_it()
+    {
+        SetUp();
+        _database.AddScheduledItem(new ScheduledItem("Paycheck", 85000, [23], true));
+        InChecking("txn_pay", "2026-11-20", "850.00", "MADE UP EMPLOYER PAYROLL");
+        _teller.Json("/accounts/acc_chk/balances", FakeTeller.Balance("acc_chk", null, null));
+
+        await Link();
+        Assert.Empty(_database.GetPayDeposits());
+
+        _teller.Json("/accounts/acc_chk/balances", FakeTeller.Balance("acc_chk", "900.00", "875.25"));
+        await _sync.SyncAsync();
+        Assert.Single(_database.GetPayDeposits());
+    }
+
     [Fact]
     public async Task Syncing_again_adds_nothing_twice()
     {

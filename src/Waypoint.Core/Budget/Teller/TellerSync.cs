@@ -473,6 +473,7 @@ public sealed class TellerSync
             var linked = known.GetValueOrDefault(account.Id)
                 ?? new TellerLinkedAccount(account.Id, TellerMapping.Label(account), kind, TellerMapping.DefaultName(account, kind, ExistingNames(), taken));
             taken.Add(linked.BudgetName);
+            IReadOnlyList<CheckingRow> deposits = [];
             try
             {
                 if (kind != AccountKind.Savings && account.HasTransactions)
@@ -497,6 +498,7 @@ public sealed class TellerSync
                     if (kind == AccountKind.Checking)
                     {
                         _database.RecordBankTransfers(mapped.Transfers, today);
+                        deposits = mapped.Deposits;
                     }
                 }
 
@@ -506,6 +508,10 @@ public sealed class TellerSync
                     if (TellerMapping.BalanceCents(kind, balance) is { } cents)
                     {
                         _database.SetBalanceFromBank(linked.BudgetName, kind, cents, _clock());
+
+                        // Read after the transactions, so this balance holds every paycheck among them, and only now
+                        // can the forecast stop expecting one.
+                        _database.ConfirmBankDeposits(deposits);
                     }
                 }
 
