@@ -1004,6 +1004,11 @@ public partial class ItemsWindow : Window
         }
     }
 
+    /// <summary>
+    /// How many lines the chat keeps. Waypoint can run for weeks, and every line kept is one more box held in memory.
+    /// </summary>
+    internal const int ChatKeeps = 300;
+
     /// <param name="answers">False for a notice, which leaves every "Sorting..." in place.</param>
     private void AddToChat(ChatRow row, bool answers = true)
     {
@@ -1014,6 +1019,11 @@ public partial class ItemsWindow : Window
         }
 
         _chat.Add(row);
+        while (_chat.Count > ChatKeeps)
+        {
+            _chat.RemoveAt(0);
+        }
+
         ChatHint.Visibility = Visibility.Collapsed;
         ShowThingsToTry();
         ChatScroll.UpdateLayout();

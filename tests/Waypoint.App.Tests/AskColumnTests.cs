@@ -328,4 +328,19 @@ public sealed class SortStatusTests
                       select $"{Path.GetFileName(page)}: {(string?)button.Attribute("Click")}";
         Assert.Empty(colored);
     }
+
+    [Fact]
+    public void The_chat_keeps_its_newest_lines_and_lets_old_ones_go() => Ui.Run(ui =>
+    {
+        var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { });
+        var chat = UiTest.Named<ItemsControl>(window, "Chat");
+        for (var i = 1; i <= 340; i++)
+        {
+            window.ShowReply($"Reply {i}");
+        }
+
+        Assert.Equal(300, chat.Items.Count);
+        Assert.Equal("Reply 41", UiTest.Prop<string>(chat.Items[0]!, "Text"));
+        Assert.Equal("Reply 340", UiTest.Prop<string>(chat.Items[299]!, "Text"));
+    });
 }
