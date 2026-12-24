@@ -236,6 +236,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     StartupSteps.step("models made; setting the notification delegate")
     UNUserNotificationCenter.currentNotificationCenter().delegate = delegate
     if (!launch.noSync) addRefreshJob("sync") { sync.syncIfPaired() }
+    // The day's copy too: an app that is only ever resumed never starts again, and starting was its one chance.
+    if (!launch.demo) addRefreshJob("daily backup") { backups.backUpIfDue() }
     StartupSteps.step("registering the background refresh")
     registerBackgroundRefresh()
     watchAppState()
@@ -268,6 +270,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
           scope.launch {
             permission.check()
             bedtime.refresh()
+            // The day's copy, when today has none yet: the app can stay in memory for days without starting again.
+            if (!launch.demo) backups.backUpIfDue()
           }
           // Back after midnight: Budget and Home's money read the new day now, not at the next minute's look.
           budget.checkDay()
