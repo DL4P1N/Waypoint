@@ -472,6 +472,10 @@ public sealed class TellerSync
         var taken = State.Links.Where(other => other.EnrollmentId != link.EnrollmentId).SelectMany(other => other.Accounts).Select(account => account.BudgetName).ToList();
         var kept = new List<TellerLinkedAccount>();
         var added = 0;
+
+        // An account the bank gives no list of transactions for has no pending charges to remember. Left unknown, it
+        // would keep another account that counts as the same card from ever settling its own.
+        var unlisted = accounts.Where(account => !account.HasTransactions).Select(account => account.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var account in accounts.Where(account => account.Open))
         {
             if (TellerMapping.KindOf(account) is not { } kind)
@@ -494,7 +498,7 @@ public sealed class TellerSync
                     // Purchases go in before the balance is set, so the balance, set after them, is taken to hold them.
                     var others = State.Links.SelectMany(other => other.Accounts)
                         .Where(other => other.Id != account.Id && other.Kind != AccountKind.Savings && string.Equals(other.BudgetName, linked.BudgetName, StringComparison.OrdinalIgnoreCase))
-                        .Select(other => (kept.FirstOrDefault(done => done.Id == other.Id) ?? other).Pending)
+                        .Select(other => unlisted.Contains(other.Id) ? Array.Empty<string>() : (kept.FirstOrDefault(done => done.Id == other.Id) ?? other).Pending)
                         .ToList();
                     var elsewhere = others.Contains(null) ? null : others.SelectMany(ids => ids!).ToHashSet(StringComparer.Ordinal);
                     added += _database.ImportBankPurchases(linked.BudgetName, mapped.Purchases, from, elsewhere).Added;
@@ -521,6 +525,11 @@ public sealed class TellerSync
                         _database.RecordBankTransfers(mapped.Transfers, today);
                         deposits = mapped.Deposits;
                     }
+                }
+
+                if (!account.HasTransactions && kind != AccountKind.Savings)
+                {
+                    linked = linked with { Pending = [] };
                 }
 
                 if (account.HasBalances)

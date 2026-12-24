@@ -448,6 +448,77 @@ public sealed class TellerSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task A_linked_card_that_lists_no_transactions_doesnt_keep_its_twins_pending_charges_from_settling()
+    {
+        SetUp();
+        _teller.Json("/accounts", new object[]
+        {
+            FakeTeller.Account("acc_card", "enr_1", Bank, "Rewards Visa", "credit", "credit_card", "9876"),
+            // The bank gives this one a balance and no list of transactions.
+            new
+            {
+                id = "acc_two",
+                enrollment_id = "enr_1",
+                institution = new { id = "harborview_credit_union", name = Bank },
+                name = "Travel Visa",
+                type = "credit",
+                subtype = "credit_card",
+                last_four = "1122",
+                currency = "USD",
+                status = "open",
+                links = new { self = "https://api.teller.io/accounts/acc_two", balances = "https://api.teller.io/accounts/acc_two/balances" },
+            },
+        });
+        _teller.Json("/accounts/acc_two/balances", FakeTeller.Balance("acc_two", "10.00", "900.00"));
+        Card_("txn_0", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        await Link();
+        _sync.SetBudgetName("acc_two", Card);
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        Card_("txn_h", "2026-11-18", "-75.00", "HARBOR FUEL", "pending");
+        await _sync.SyncAsync();
+        Assert.Equal(2350 + 4000 + 7500, Spending().Sum(row => row.AmountCents));
+
+        // One posts under an ID of its own, and the bank drops the other.
+        _cardTransactions.RemoveRange(1, 2);
+        Card_("txn_q", "2026-11-19", "-40.00", "BLUE PLATE");
+        await _sync.SyncAsync();
+        await _sync.SyncAsync();
+
+        Assert.Equal(["BLUE PLATE", "BRIGHTWATER BISTRO"], Spending().Select(row => row.Title).Order());
+        Assert.Equal(2350 + 4000, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public async Task While_a_twin_cards_pending_charges_cant_be_read_a_posted_one_counts_once_and_none_is_dropped()
+    {
+        SetUp();
+        _teller.Json("/accounts", new[]
+        {
+            FakeTeller.Account("acc_card", "enr_1", Bank, "Rewards Visa", "credit", "credit_card", "9876"),
+            FakeTeller.Account("acc_two", "enr_1", Bank, "Travel Visa", "credit", "credit_card", "1122"),
+        });
+        _teller.Json("/accounts/acc_two/transactions", Array.Empty<object>());
+        _teller.Json("/accounts/acc_two/balances", FakeTeller.Balance("acc_two", "10.00", "900.00"));
+        Card_("txn_0", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        Card_("txn_h", "2026-11-18", "-75.00", "HARBOR FUEL", "pending");
+        await Link();
+        _sync.SetBudgetName("acc_two", Card);
+
+        // The other card's pending charges were never remembered, and from here on the bank won't list them.
+        _database.SetPreference(TellerSync.StateKey, _database.GetPreference(TellerSync.StateKey)!.Replace("\"Pending\":[]", "\"Pending\":null", StringComparison.Ordinal));
+        _teller.Json("/accounts/acc_two/transactions", new { error = new { code = "made_up_problem", message = "Made up problem." } }, HttpStatusCode.InternalServerError);
+        _cardTransactions.RemoveRange(1, 2);
+        Card_("txn_q", "2026-11-19", "-40.00", "BLUE PLATE");
+        await _sync.SyncAsync();
+        await _sync.SyncAsync();
+
+        // The hold may be the other card's, still pending there, so it stays. The one that posted counts once.
+        Assert.Equal(["BLUE PLATE", "BRIGHTWATER BISTRO", "HARBOR FUEL"], Spending().Select(row => row.Title).Order());
+        Assert.Equal(2350 + 4000 + 7500, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
     public async Task An_empty_answer_drops_no_pending_charges()
     {
         SetUp();

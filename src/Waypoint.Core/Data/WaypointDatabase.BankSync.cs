@@ -39,7 +39,9 @@ public sealed partial class WaypointDatabase
     /// </summary>
     /// <param name="elsewhere">
     /// The IDs of pending charges on other bank accounts that count as this same one, which this one's list never has.
-    /// Null when they aren't known yet, and then none is taken as dropped.
+    /// Null when they aren't known, such as while one of those accounts can't be read. Then none is taken as dropped,
+    /// since one missing here may still be pending there, but a posted row still takes the place of a missing pending
+    /// one it fits, so it isn't counted twice.
     /// </param>
     public ImportResult ImportBankPurchases(string account, IReadOnlyList<BankRow> rows, DateOnly windowFrom, IReadOnlyCollection<string>? elsewhere)
     {
@@ -47,14 +49,14 @@ public sealed partial class WaypointDatabase
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         var fetched = rows.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        var vanished = elsewhere is null ? [] : StoredPending(connection, account)
-            .Where(stored => stored.Key[BankPendingPrefix.Length..] is var id && !fetched.Contains(id) && !elsewhere.Contains(id) && stored.Date >= windowFrom)
+        var vanished = StoredPending(connection, account)
+            .Where(stored => stored.Key[BankPendingPrefix.Length..] is var id && !fetched.Contains(id) && elsewhere?.Contains(id) != true && stored.Date >= windowFrom)
             .ToList();
 
         // Pending charges the person deleted that the bank no longer lists. One of them posting under a new ID is
         // the same purchase, so it mustn't come back as a new one.
-        var deleted = elsewhere is null ? [] : StoredPending(connection, account, deleted: true)
-            .Where(stored => stored.Key[BankPendingPrefix.Length..] is var id && !fetched.Contains(id) && !elsewhere.Contains(id) && stored.Date >= windowFrom)
+        var deleted = StoredPending(connection, account, deleted: true)
+            .Where(stored => stored.Key[BankPendingPrefix.Length..] is var id && !fetched.Contains(id) && elsewhere?.Contains(id) != true && stored.Date >= windowFrom)
             .ToList();
 
         var fresh = new List<ImportedTransaction>();
@@ -134,7 +136,8 @@ public sealed partial class WaypointDatabase
         }
 
         // An empty answer drops nothing, so a bank that lists nothing for a moment can't take pending charges away.
-        foreach (var dropped in rows.Count == 0 ? [] : vanished)
+        // Nor is one dropped while another account's pending charges aren't known, since it may be one of those.
+        foreach (var dropped in rows.Count == 0 || elsewhere is null ? [] : vanished)
         {
             DropPending(connection, dropped);
         }
