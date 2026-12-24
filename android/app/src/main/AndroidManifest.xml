@@ -10,7 +10,10 @@
     <!-- Internet is used only for calendar links and sync, and only after they are turned on in Settings: the
          calendar links the user pasted, read while "Read calendar links" is on, and sync with the PC the user paired,
          on the home network or their own VPN (docs/design/sync-design.md 6.3). No sync socket is opened until the phone is
-         paired. No account, no server of anyone else's, no tracking. On API 36 this also covers the home network and
+         paired. No account, no server of anyone else's, and no tracking by Waypoint. One library is not Waypoint's
+         own: Google's code scanner, which reads the pairing QR, adds ML Kit's logging (the datatransport components in
+         the merged manifest), and that sends Google its own diagnostics and usage data under this permission
+         (docs/phones.md, Sync with the PC). On API 36 this also covers the home network and
          mDNS with no prompt; ACCESS_LOCAL_NETWORK is only declared once the app targets 37. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Whether the phone is on Wi-Fi or a VPN, so it only tries addresses that can work. -->

@@ -15,28 +15,45 @@ There's an Android app and an iPhone app. Both have every page, keep everything 
 
 ## Installing on Android
 
-There's no store listing yet, so build the app from the repo. With the phone plugged in and USB debugging on, run this from `android/`, using Android Studio's JDK (the system Java may be too new):
+There's no store listing yet, so build the app from the repo. The phone needs Android 8.0 or newer.
 
-```bash
-JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew installDebug
-```
+1. **Install [Android Studio](https://developer.android.com/studio).** It brings the Android SDK and the JDK the build uses (the system Java may be too new).
+2. **Tell the build where the SDK is.** Open the `android` folder in Android Studio once and let it finish syncing: it writes `android/local.properties` for you. Or make that file yourself with one line, `sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk` (where Android Studio puts the SDK unless you chose another folder), or set the `ANDROID_HOME` environment variable to that folder. Without one of these the build stops with "SDK location not found".
+3. **Plug in the phone** with USB debugging on, and run this from `android/`.
 
-Or run `assembleDebug` and copy `app/build/outputs/apk/debug/app-debug.apk` to the phone. Android 8.0 or newer is needed. More in [development.md](development.md#android).
+   In PowerShell:
+
+   ```powershell
+   $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+   .\gradlew installDebug
+   ```
+
+   In Git Bash:
+
+   ```bash
+   JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew installDebug
+   ```
+
+Or run `assembleDebug` the same way and copy `app/build/outputs/apk/debug/app-debug.apk` to the phone. More in [development.md](development.md#android).
 
 The debug build is the quick way to try the app. To use it every day, make a [signed release build](development.md#a-signed-release-build) with a key of your own: it has none of the debug build's test parts, and any of your computers with the key can update it.
 
 ## Installing on iPhone
 
-Apple's tools only run on a Mac, so GitHub Actions builds the app as an unsigned `Waypoint.ipa`, and [SideStore](https://sidestore.io) installs it with your own free Apple ID. No Mac is needed.
+Apple's tools only run on a Mac, so GitHub Actions builds the app as an unsigned `Waypoint.ipa`, and [SideStore](https://sidestore.io) installs it with your own free Apple ID. No Mac is needed. The iPhone needs iOS 16 or newer.
 
 ### Getting the .ipa
 
-1. On GitHub, open the repo's **Actions** tab and choose the **iOS** workflow.
-2. Open the newest run with a green tick, or start one with **Run workflow**.
-3. Under **Artifacts**, download **Waypoint-ipa** and unzip it to get `Waypoint.ipa`.
-4. Copy it to the iPhone, for example through iCloud Drive or by saving it to Files from a browser on the phone.
+1. Sign in to GitHub. Downloading a build needs an account; a free one is enough.
+2. Open the repo's **Actions** tab and choose the **iOS** workflow.
+3. Open the newest run with a green tick.
+4. Under **Artifacts**, download **Waypoint-ipa** and unzip it to get `Waypoint.ipa`.
+5. Copy it to the iPhone, for example through iCloud Drive or by saving it to Files from a browser on the phone.
 
-GitHub deletes artifacts after 30 days. If yours is gone, run the workflow again.
+GitHub deletes artifacts after 30 days, and a new one is only built when the phone code changes, so the newest run's artifact may say **Expired**. Then build your own:
+
+- **If the repo is yours** (you can push to it), open the **iOS** workflow and choose **Run workflow**.
+- **Otherwise**, fork the repo on GitHub, open your fork's **Actions** tab and turn workflows on when it asks, then choose the **iOS** workflow and **Run workflow**. The build takes a while. Download **Waypoint-ipa** from that run in your fork.
 
 ### Setting up SideStore from Windows (once)
 
@@ -74,7 +91,7 @@ Both apps work with TalkBack or VoiceOver and larger text. Both also follow the 
 The pages work like the PC's, with the same words.
 
 - **To do** groups items by day: Overdue, Today, Tomorrow, the weekdays, later dates, and No date. The date at the top and the groups move on at midnight, and are right when the app comes back to the front the next day; Week moves on to the new week the same way when it was left on this week. The box beside a row checks it off, done items stay crossed out until **Hide done**, and every change has Undo. Checking off something that repeats moves it to its next date. On Android one that nobody checks off moves on by itself when its reminder comes at its time, or, with only an early **Remind me** such as the day before, once its day is over. A wait stays off the list until its follow-up day. On Android, an all-day calendar event of several days is one row under Today until its last day. **+** adds an item with every choice on one form: type, date, time (and end, for an event), repeat and how often, Remind me, and Keep reminding me until done. **Edit** in a row's ⋯ opens the same form for an item you have, with its steps.
-- **Medicine**: **Mark as a dose** in a repeating row's ⋯ makes it a dose, and checking its box is **Took it**, kept once for its day. Just after midnight, with tonight's dose still ahead, Took it counts for last night's, and pressing it again changes nothing. It has no Undo on the bar; unchecking it in History takes it back. Each missed day goes to History as Past, even when the phone was off, and a day already marked taken on another device isn't asked about again. Ask "did I take my meds?" in the box at the bottom for what was marked. The PC's rules are in [pc.md](pc.md#medicine-reminders).
+- **Medicine**: **Mark as a dose** in a repeating row's ⋯ makes it a dose, and checking its box is **Took it**, kept once for its day. Just after midnight, with tonight's dose still ahead, Took it counts for last night's, and pressing it again changes nothing. It has no Undo on the bar; unchecking it in History takes it back. Each missed day goes to History as Past, even when the phone was off, and a day already marked taken on another device isn't asked about again. Ask "did I take my meds?" in the box at the bottom for what was marked; a mark made after midnight for last night's dose is named as yesterday's. The PC's rules are in [pc.md](pc.md#medicine-reminders).
 - **Quick capture** at the bottom reads the day, time, kind, and repeat on the phone: "call mom at 4", "Dentist Friday at 3pm", "meeting 2-3pm tomorrow" (set for its start), "party saturday night at 9", "friday next week", "two weeks from today", "11/14", "every monday", "every other friday", "daily at 8", "1st of each month", "in 20 minutes", "keep reminding me". A line with a day it can't work out, such as "lunch next week at noon", or a repeat it can't hold, such as "the first monday of each month", stays in the box with a hint, so nothing is set for the wrong day.
 - **Week** shows the week as time blocks, with the same filters as To do. Swipe to change week. Tap a block to mark it done or edit it, or, on a calendar event, set **What is this?**, **Hide this series**, or **Remind me before**, which sync to every device.
 - **Budget** has the PC's sections (Overview, Balances, Purchases, Until payday, Spending review, Monthly summary, and Waiting purchases), the **+** forms, "Can I afford this?", the [payment app questions](budget.md#payment-app-money), and **Import card or bank CSV...** for a file on the phone. The phones never talk to a bank: bank rows come from the PC through sync. An amount can be typed with a point or a comma before the cents ("12.50" or "12,50"), which is what a number pad offers where the region writes decimals with a comma; the same goes for hourly pay and Hours of sleep. An amount that could be two, such as "1,250" (one thousand two hundred and fifty, or one and a quarter), isn't guessed: the form says both and how to type each, and saves nothing until it's clear.
@@ -117,7 +134,7 @@ On the PC, open **Pair a phone** (Settings, Sync). On the phone, open **Settings
 - The phone syncs when the app opens or comes back, a few seconds after a change, and in the background (on the iPhone, when iOS allows).
 - **Stop syncing** asks first and keeps everything on both devices. On the PC, **Start over** under Sync makes every phone pair again, without deleting anything.
 - On the iPhone, the first look for the PC brings up iOS's **Local Network** question. If the answer was no, turn it on in iPhone Settings under Waypoint; the app says so when it can't reach the PC.
-- The Android app's only network use is sync with the PC you paired and the calendar links you give it.
+- Waypoint's own code on Android goes online only for sync with the PC you paired and the calendar links you give it. One part of the app isn't Waypoint's own: **Scan the QR code** uses Google's code scanner, and Google's scanner library, which is built into the app, sends Google diagnostics and usage data of its own: the phone's model and Android version, Waypoint's name and version, an identifier, and how the scan went (timing and error codes). Google says the picture is read on the phone and that it doesn't keep the picture or what the code said, and [its list of what the library collects](https://developers.google.com/ml-kit/android-data-disclosure) has nothing from your lists, notes, or money. Waypoint only starts the scanner when you tap to scan, and typing the code instead doesn't use it. The iPhone app reads the QR with the iPhone's own camera and has no part like this.
 
 How sync works is in [design/sync-design.md](design/sync-design.md).
 

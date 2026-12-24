@@ -16,6 +16,9 @@ actual fun waypointDatabaseBuilder(place: DatabasePlace): RoomDatabase.Builder<W
 actual fun inMemoryWaypointDatabaseBuilder(place: DatabasePlace): RoomDatabase.Builder<WaypointDatabase> =
   Room.inMemoryDatabaseBuilder<WaypointDatabase>().withSqliteBundled()
 
-/** SQLite built into the app, queries off the main thread, and the sync triggers. */
+/**
+ * SQLite built into the app, queries off the main thread, the migrations since the database became shared (the only
+ * ones an iPhone ever needs), and the sync triggers.
+ */
 private fun RoomDatabase.Builder<WaypointDatabase>.withSqliteBundled(): RoomDatabase.Builder<WaypointDatabase> =
-  setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).withSyncTriggers()
+  setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).withSharedMigrations().withSyncTriggers()

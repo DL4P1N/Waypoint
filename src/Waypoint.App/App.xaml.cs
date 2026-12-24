@@ -415,7 +415,8 @@ public partial class App : System.Windows.Application
 
         StartLater(e.Args.Contains(StartupSetting.AtLoginArgument));
         // Only the installed copy keeps the sign-in entry, so a copy on its own data folder, trial or not, never
-        // points it at itself.
+        // points it at itself. Refresh also leaves it alone for a copy run from outside the install folder, such as
+        // dotnet run on the real data.
         if (ChosenDataDirectory is null)
         {
             StartupSetting.Refresh();
@@ -549,13 +550,19 @@ public partial class App : System.Windows.Application
         try
         {
             var code = await outlook.BeginSignInAsync();
-            _itemsWindow.ShowReply($"Enter code {code.UserCode} on the Microsoft page that just opened, then choose the alerts inbox.");
+            _itemsWindow.ShowReply($"Enter code {code.UserCode} on the Microsoft page that just opened, then sign in to the mailbox.");
             _itemsWindow.ShowList();
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(code.VerificationUri) { UseShellExecute = true });
 
             var connected = await outlook.FinishSignInAsync(code);
             _itemsWindow.ShowReply(connected ? "Email connected." : "That sign-in didn't finish. Try Connect email again.");
             _ = _worker.PollEmailAsync();
+        }
+        catch (Waypoint.Core.Email.EmailSignInException refused)
+        {
+            // Microsoft turned the app down, so trying again changes nothing: say what it said.
+            _itemsWindow.ShowReply($"Couldn't connect email. {refused.Message}");
+            _itemsWindow.ShowList();
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or KeyNotFoundException or System.ComponentModel.Win32Exception)
         {

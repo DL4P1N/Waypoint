@@ -115,6 +115,28 @@ public sealed class DoseTests : IDisposable
     }
 
     [Fact]
+    public async Task Did_I_take_it_after_a_late_Took_it_never_says_not_marked_today()
+    {
+        var yesterday = Today.AddDays(-1);
+        var dose = StoreDose("Made up allergy pill", yesterday, new TimeOnly(22, 0));
+        _database.MoveOnPastDoses(At(Today, 0, 2));
+        Assert.True(_database.TakeDose(Reload(dose), At(Today, 0, 20)).Recorded);
+
+        // Ten minutes later, the question is still about last night's.
+        Assert.Equal("Yes, at 12:20 AM today, for yesterday's dose.", (await Ask("did I take my allergy pill?", At(Today, 0, 30))).Answer);
+        // The next afternoon the mark made today still comes first, and tonight's is said to be open.
+        Assert.Equal("Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked.", (await Ask("did I take my allergy pill?", At(Today, 15, 0))).Answer);
+        Assert.Equal("Last marked today at 12:20 AM, for yesterday's dose.", (await Ask("when did I last take my allergy pill?", At(Today, 15, 0))).Answer);
+
+        // Tonight's on time, asked before and after the next midnight.
+        Assert.True(_database.TakeDose(Reload(dose), At(Today, 22, 5)).Recorded);
+        var tomorrow = Today.AddDays(1);
+        Assert.Equal("Yes, at 10:05 PM today.", (await Ask("did I take my allergy pill?", At(Today, 23, 50))).Answer);
+        Assert.Equal("Yes, at 10:05 PM yesterday.", (await Ask("did I take my allergy pill?", At(tomorrow, 0, 30))).Answer);
+        Assert.Equal("Not marked today. Last marked yesterday at 10:05 PM.", (await Ask("did I take my allergy pill?", At(tomorrow, 15, 0))).Answer);
+    }
+
+    [Fact]
     public void A_second_Took_it_just_after_midnight_changes_nothing_and_leaves_tonights_dose()
     {
         var yesterday = Today.AddDays(-1);

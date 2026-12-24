@@ -63,7 +63,8 @@ sealed interface BackupChoice {
  * ([BackupFormat.NEVER_KEPT_UIDS]). A restore keeps this phone's sync identity, so it stays paired, as on Android.
  *
  * [open] opens a database file (SQLite bundled with the app). [oldest] is the oldest schema version this phone can
- * bring up to date; the iPhone has no migrations, so it's the app's own. [afterRestore] runs once a restore is in:
+ * bring up to date: [OLDEST], the app's own, since a restore copies rows as they are and runs no migrations.
+ * [afterRestore] runs once a restore is in:
  * reset sync's cursors and set the notifications again.
  */
 class PhoneBackups(
@@ -77,7 +78,7 @@ class PhoneBackups(
   private val appVersion: String,
   private val now: () -> Instant = { Clock.System.now() },
   private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
-  private val oldest: Int = WaypointDatabase.VERSION,
+  private val oldest: Int = OLDEST,
   private val syncSchema: () -> SyncSchema? = { null },
   var afterRestore: suspend () -> Unit = {},
 ) {
@@ -263,5 +264,14 @@ class PhoneBackups(
   companion object {
     /** Android's key for the same switch. */
     const val DAILY_KEY = "daily_backups"
+
+    /**
+     * The oldest backup the iPhone restores: only one at the app's own version, since a restore here copies rows as
+     * they are. That's every backup an iPhone has ever made while the version is still the one it started with. Once a
+     * shared migration raises the version, the daily copies from before the update would be turned down as older, so
+     * restore has to run [io.github.dl4p1n.waypoint.data.SharedMigrations] on the file first and this has to go down
+     * to SharedMigrations.FIRST_SHARED_VERSION. PhoneBackupsTest fails until then.
+     */
+    const val OLDEST = WaypointDatabase.VERSION
   }
 }

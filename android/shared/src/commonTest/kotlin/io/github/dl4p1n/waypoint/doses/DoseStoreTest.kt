@@ -48,6 +48,33 @@ class DoseStoreTest {
   }
 
   @Test
+  fun did_i_take_it_after_a_late_took_it_never_says_not_marked_today() = withDoses { _, todo, doses ->
+    val id = todo.add(night).id
+    at(17, 0, 2)
+    doses.catchUp()
+    at(17, 0, 20)
+    assertTrue(doses.take(id)!!.recorded)
+
+    // Ten minutes later, the question is still about last night's.
+    at(17, 0, 30)
+    assertEquals("Yes, at 12:20 AM today, for yesterday's dose.", doses.reply("did I take my vitamin?"))
+    // The next afternoon the mark made today still comes first, and tonight's is said to be open.
+    at(17, 15, 0)
+    assertEquals("Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked.", doses.reply("did I take my vitamin?"))
+    assertEquals("Last marked today at 12:20 AM, for yesterday's dose.", doses.reply("when did I last take my vitamin?"))
+
+    // Tonight's on time, asked before and after the next midnight.
+    at(17, 22, 5)
+    assertTrue(doses.take(id)!!.recorded)
+    at(17, 23, 50)
+    assertEquals("Yes, at 10:05 PM today.", doses.reply("did I take my vitamin?"))
+    at(18, 0, 30)
+    assertEquals("Yes, at 10:05 PM yesterday.", doses.reply("did I take my vitamin?"))
+    at(18, 15, 0)
+    assertEquals("Not marked today. Last marked yesterday at 10:05 PM.", doses.reply("did I take my vitamin?"))
+  }
+
+  @Test
   fun a_second_took_it_just_after_midnight_changes_nothing() = withDoses { db, todo, doses ->
     val id = todo.add(night).id
     at(17, 0, 2)

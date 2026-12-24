@@ -4,9 +4,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Every change to the database's shape, oldest first. Each one stands alone (IF NOT EXISTS and so on) so it can be
- * renumbered when work from several branches comes together. To add one: write it as its own object, add it to
- * [ALL], and raise WaypointDatabase.VERSION by one.
+ * Every change to the database's shape up to version 16, when it became shared code, oldest first. Only Android ever
+ * held those versions. Each one stands alone (IF NOT EXISTS and so on) so it can be renumbered when work from several
+ * branches comes together.
+ *
+ * A new one doesn't go here. It goes in the shared [SharedMigrations], which the iPhone runs too: one added only here
+ * would leave every iPhone unable to open its data. [ALL] ends with those, so everything on Android that brings a file
+ * up to date (the app's database, a restore, the tests) gets both.
  */
 object Migrations {
   /** Version 2: every row gets a lasting uid and a changed_at, and deletes leave a tombstone, ready for sync. */
@@ -285,7 +289,7 @@ object Migrations {
     arrayOf(
       SYNC_READY, CARDS_AND_SESSIONS, LISTS, TODO_FILTERS, NOTES, SYNC_BOOKKEEPING, DOSES_WAITING_FEEDBACK, EVENING, REMINDER_ANSWERS, CALENDARS, BUDGET,
       CALENDAR_CORRECTIONS, PAYMENT_APP_MONEY, CALENDAR_ITEM_STAYS, PAYMENT_APP_ALSO_KEY,
-    )
+    ) + SharedMigrations.ALL
 
   /** A table's column names. */
   fun columnsOf(db: SupportSQLiteDatabase, table: String): Set<String> =

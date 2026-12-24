@@ -1,13 +1,15 @@
 {
   "about": [
     "Shared cases for \"did I take my meds?\" typed in the capture box, read with no sorter. The phones (the shared doses/Doses.kt) and the PC (Capture/Doses.cs) both run every case and must agree. A change on either side adds or changes a case here first.",
-    "Each case reads 'in' at 'now', the local wall clock, against 'doses' (the file's, unless the case gives its own): each a repeating reminder marked as a dose, with the times Took it kept, newest first.",
-    "A case expects 'question': null when it isn't a did-I-take-it question at all. Otherwise 'subject' and 'asks_when' are what was asked, and 'reply' is the answer, or null when it's left to be read like anything else typed. 'why' is for people and is not checked. All names are made up."
+    "Each case reads 'in' at 'now', the local wall clock, against 'doses' (the file's, unless the case gives its own): each a repeating reminder marked as a dose, with the times Took it kept, newest first. A dose's 'time' is the time of day its reminder is set for, when it has one. A case with its own 'now' is asked then instead of at the file's, which is how the hours around midnight are covered.",
+    "A case expects 'question': null when it isn't a did-I-take-it question at all. Otherwise 'subject' and 'asks_when' are what was asked, and 'reply' is the answer, or null when it's left to be read like anything else typed. 'why' is for people and is not checked. All names are made up.",
+    "In a kept time, 'due_on' is the day of the dose it answered and 'taken_at' is when Took it was pressed. They differ when last night's dose is marked after midnight, or a card is answered the next day. Then the answer says which dose the mark was for, and it never says \"Not marked today\" about a mark made today."
   ],
   "now": "2026-12-09T15:00:00",
   "doses": [
     {
       "title": "Made up vitamin D",
+      "time": "08:00",
       "taken": [
         {
           "due_on": "2026-12-09",
@@ -21,6 +23,7 @@
     },
     {
       "title": "Allergy pill",
+      "time": "22:00",
       "taken": [
         {
           "due_on": "2026-12-08",
@@ -30,6 +33,7 @@
     },
     {
       "title": "Made up iron",
+      "time": "09:00",
       "taken": [
         {
           "due_on": "2026-12-05",
@@ -39,6 +43,7 @@
     },
     {
       "title": "Made up fish oil",
+      "time": "07:30",
       "taken": [
         {
           "due_on": "2026-11-20",
@@ -150,6 +155,485 @@
       "asks_when": false,
       "reply": null,
       "why": "With no doses at all, only a question about all of them is answered."
+    },
+    {
+      "in": "did I take my allergy pill?",
+      "now": "2026-12-10T00:30:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-10T00:20:00"
+            },
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Yes, at 12:20 AM today, for yesterday's dose.",
+      "why": "Last night's 10 PM dose, marked at 12:20 AM and asked about ten minutes later. Just after midnight the question is still about last night's, and that one is marked."
+    },
+    {
+      "in": "have I taken my allergy pill yet",
+      "now": "2026-12-10T04:00:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-10T00:20:00"
+            },
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked.",
+      "why": "Six hours after the dose's time the question is about today's. The mark made today comes first, with the dose it was for, so it can't be read as nothing taken."
+    },
+    {
+      "in": "did I take my allergy pill today?",
+      "now": "2026-12-10T15:00:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-10T00:20:00"
+            },
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked.",
+      "why": "The next afternoon: the mark was for last night's, and tonight's is still to come."
+    },
+    {
+      "in": "when did I last take my allergy pill?",
+      "now": "2026-12-10T15:00:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-10T00:20:00"
+            },
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": true,
+      "reply": "Last marked today at 12:20 AM, for yesterday's dose.",
+      "why": "The time it was marked, and the dose it was for."
+    },
+    {
+      "in": "did I take my allergy pill?",
+      "now": "2026-12-11T15:00:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-10T00:20:00"
+            },
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Not marked today. Last marked yesterday at 12:20 AM, for Wednesday's dose.",
+      "why": "A day later, with Thursday night's never marked: the last mark was made on Thursday for Wednesday's dose."
+    },
+    {
+      "in": "did I take my meds?",
+      "now": "2026-12-10T00:30:00",
+      "doses": [
+        {
+          "title": "Made up vitamin D",
+          "time": "08:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T08:12:00"
+            }
+          ]
+        },
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-10T00:20:00"
+            },
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        },
+        {
+          "title": "Made up drops, morning",
+          "time": "08:30",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T08:35:00"
+            }
+          ]
+        },
+        {
+          "title": "Made up drops, evening",
+          "time": "20:30",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T20:40:00"
+            }
+          ]
+        },
+        {
+          "title": "Made up zinc",
+          "taken": []
+        }
+      ],
+      "subject": "meds",
+      "asks_when": false,
+      "reply": "Made up vitamin D: Not marked today. Last marked yesterday at 8:12 AM.\nAllergy pill: Yes, at 12:20 AM today, for yesterday's dose.\nMade up drops, morning: Not marked today. Last marked yesterday at 8:35 AM.\nMade up drops, evening: Yes, at 8:40 PM yesterday.\nMade up zinc: Not marked today. Nothing marked in the last 30 days.",
+      "why": "Several at 12:30 AM. The two night ones went by a few hours ago, so the question is about last night's. The morning ones are about the morning ahead. Drops twice a day are two reminders, each answered for itself."
+    },
+    {
+      "in": "did I take my meds?",
+      "now": "2026-12-10T15:00:00",
+      "doses": [
+        {
+          "title": "Made up vitamin D",
+          "time": "08:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T08:12:00"
+            }
+          ]
+        },
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-10T00:20:00"
+            },
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        },
+        {
+          "title": "Made up drops, morning",
+          "time": "08:30",
+          "taken": [
+            {
+              "due_on": "2026-12-10",
+              "taken_at": "2026-12-10T08:31:00"
+            },
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T08:35:00"
+            }
+          ]
+        },
+        {
+          "title": "Made up drops, evening",
+          "time": "20:30",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T20:40:00"
+            }
+          ]
+        },
+        {
+          "title": "Made up zinc",
+          "taken": []
+        }
+      ],
+      "subject": "meds",
+      "asks_when": false,
+      "reply": "Made up vitamin D: Not marked today. Last marked yesterday at 8:12 AM.\nAllergy pill: Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked.\nMade up drops, morning: Yes, at 8:31 AM today.\nMade up drops, evening: Not marked today. Last marked yesterday at 8:40 PM.\nMade up zinc: Not marked today. Nothing marked in the last 30 days.",
+      "why": "The same ones the next afternoon."
+    },
+    {
+      "in": "did I take my allergy pill?",
+      "now": "2026-12-09T23:50:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T22:00:00"
+            },
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Yes, at 10:00 PM today.",
+      "why": "Taken on time, asked before midnight."
+    },
+    {
+      "in": "did I take my allergy pill?",
+      "now": "2026-12-10T00:30:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T22:00:00"
+            },
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Yes, at 10:00 PM yesterday.",
+      "why": "Taken on time, asked just after midnight: still about the one taken two and a half hours ago, not tonight's."
+    },
+    {
+      "in": "did I take my allergy pill?",
+      "now": "2026-12-10T04:30:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T22:00:00"
+            },
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Not marked today. Last marked yesterday at 10:00 PM.",
+      "why": "More than six hours after the dose's time, the question is about today's."
+    },
+    {
+      "in": "did I take my allergy pill?",
+      "now": "2026-12-10T00:30:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Not marked today. Last marked on Tuesday at 10:01 PM.",
+      "why": "Last night's went by unmarked. Nothing is marked for it or for today, and the last mark is named by its day."
+    },
+    {
+      "in": "did I take my allergy pill?",
+      "now": "2026-12-10T00:30:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T18:00:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Yes, at 6:00 PM yesterday.",
+      "why": "Taken early, at 6 PM for the 10 PM dose, and asked just after midnight."
+    },
+    {
+      "in": "did I take my allergy pill?",
+      "now": "2026-12-10T23:00:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-10",
+              "taken_at": "2026-12-10T22:05:00"
+            },
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-10T00:20:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Yes, at 10:05 PM today.",
+      "why": "Last night's was marked after midnight and tonight's on time: today's own mark is the answer."
+    },
+    {
+      "in": "did I take my allergy pill?",
+      "now": "2026-12-11T00:30:00",
+      "doses": [
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "taken": [
+            {
+              "due_on": "2026-12-10",
+              "taken_at": "2026-12-10T22:05:00"
+            },
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-10T00:20:00"
+            }
+          ]
+        }
+      ],
+      "subject": "allergy pill",
+      "asks_when": false,
+      "reply": "Yes, at 10:05 PM yesterday.",
+      "why": "The same two marks, asked just after the next midnight."
+    },
+    {
+      "in": "did I take the iron?",
+      "now": "2026-12-10T09:30:00",
+      "doses": [
+        {
+          "title": "Made up iron",
+          "time": "13:00",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-10T09:00:00"
+            }
+          ]
+        }
+      ],
+      "subject": "iron",
+      "asks_when": false,
+      "reply": "Marked at 9:00 AM today, for yesterday's dose. Today's isn't marked.",
+      "why": "Yesterday's card answered the next morning."
+    },
+    {
+      "in": "did I take the iron?",
+      "now": "2026-12-10T09:30:00",
+      "doses": [
+        {
+          "title": "Made up iron",
+          "time": "13:00",
+          "taken": [
+            {
+              "due_on": "2026-12-07",
+              "taken_at": "2026-12-10T09:00:00"
+            }
+          ]
+        }
+      ],
+      "subject": "iron",
+      "asks_when": false,
+      "reply": "Marked at 9:00 AM today, for Monday's dose. Today's isn't marked.",
+      "why": "A card left up for three days and answered today."
+    },
+    {
+      "in": "when did I last take the iron?",
+      "now": "2026-12-10T09:30:00",
+      "doses": [
+        {
+          "title": "Made up iron",
+          "time": "13:00",
+          "taken": [
+            {
+              "due_on": "2026-11-30",
+              "taken_at": "2026-12-10T09:00:00"
+            }
+          ]
+        }
+      ],
+      "subject": "iron",
+      "asks_when": true,
+      "reply": "Last marked today at 9:00 AM, for the Nov 30 dose.",
+      "why": "More than a week back, the dose is named by its date."
+    },
+    {
+      "in": "did I take zinc?",
+      "now": "2026-12-10T00:30:00",
+      "doses": [
+        {
+          "title": "Made up zinc",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T23:00:00"
+            }
+          ]
+        }
+      ],
+      "subject": "zinc",
+      "asks_when": false,
+      "reply": "Not marked today. Last marked yesterday at 11:00 PM.",
+      "why": "A dose with no time of day has no night to go by, so the question is about today's. The time it was marked is still said."
     }
   ]
 }

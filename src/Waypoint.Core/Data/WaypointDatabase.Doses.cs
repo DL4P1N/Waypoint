@@ -203,15 +203,9 @@ public sealed partial class WaypointDatabase
     /// </summary>
     private static DateOnly? LateNight(SqliteConnection connection, StoredItem item, DateOnly today, DateTime now)
     {
-        if (item.DueDate != today || item.DueAt is not { } dueAt || dueAt.DateTime <= now)
-        {
-            return null;
-        }
-
-        var yesterday = today.AddDays(-1);
-        var wentBy = yesterday.ToDateTime(TimeOnly.FromDateTime(dueAt.DateTime));
-        // The same bounds as the phone's Doses.lateDay: gone by before now, and less than the window ago.
-        if (wentBy >= now || now - wentBy >= Doses.LateTakeWindow)
+        // The same bounds as the phone's Doses.lateDay, and as "did I take it?" uses: today's still ahead, and
+        // yesterday's gone by less than the window ago.
+        if (item.DueDate != today || item.DueAt is not { } dueAt || Doses.AskedNight(TimeOnly.FromDateTime(dueAt.DateTime), now) is not { } yesterday)
         {
             return null;
         }

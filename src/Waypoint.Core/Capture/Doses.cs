@@ -114,7 +114,20 @@ public static partial class Doses
         };
     }
 
-    /// <summary>"Yes, at 8:12 AM today." or "Not marked today. Last marked yesterday at 8:05 AM." Only what was marked.</summary>
+    /// <summary>
+    /// "Yes, at 8:12 AM today." or "Not marked today. Last marked yesterday at 8:05 AM." Only what was marked.
+    /// <para>
+    /// A mark is kept for the day of the dose it answered, which isn't always the day it was made: last night's dose
+    /// can be marked after midnight, and a card can be answered the next day. So:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>Just after midnight (<see cref="AskedNight"/>) the question is still about last night's dose, and a mark for it is a Yes.</item>
+    /// <item>A mark made on another day than its dose says which dose it was for: "Yes, at 12:20 AM today, for yesterday's dose."</item>
+    /// <item>A mark made today is never answered with "Not marked today". When it was for an earlier dose and the
+    /// question is about today's, it comes first: "Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked."</item>
+    /// </list>
+    /// The phone's Doses.answer says the same, and tests/vectors/dose-questions.json holds both to it.
+    /// </summary>
     public static string Answer(DoseRecord dose, bool asksWhen, DateTime now)
     {
         var today = DateOnly.FromDateTime(now);
@@ -122,17 +135,66 @@ public static partial class Doses
         var none = $"Nothing marked in the last {KeepDays} days.";
         if (asksWhen)
         {
-            return latest is null ? none : $"Last marked {When(latest.TakenAt, now)} at {Time(latest.TakenAt)}.";
+            return latest is null ? none : $"Last marked {When(latest.TakenAt, now)} at {Time(latest.TakenAt)}{ForDose(latest, now)}.";
         }
 
-        if (dose.Taken.FirstOrDefault(taken => taken.DueOn == today) is { } todays)
+        var time = dose.Item.DueAt is { } due ? TimeOnly.FromDateTime(due.DateTime) : (TimeOnly?)null;
+        var asked = dose.Taken.FirstOrDefault(taken => taken.DueOn == today)
+            ?? (AskedNight(time, now) is { } night ? dose.Taken.FirstOrDefault(taken => taken.DueOn == night) : null);
+        if (asked is not null)
         {
-            return $"Yes, at {Time(todays.TakenAt)} {When(todays.TakenAt, now)}.";
+            return $"Yes, at {Time(asked.TakenAt)} {When(asked.TakenAt, now)}{ForDose(asked, now)}.";
         }
 
-        return latest is null
-            ? $"Not marked today. {none}"
-            : $"Not marked today. Last marked {When(latest.TakenAt, now)} at {Time(latest.TakenAt)}.";
+        if (latest is null)
+        {
+            return $"Not marked today. {none}";
+        }
+
+        return DateOnly.FromDateTime(latest.TakenAt) == today
+            ? $"Marked at {Time(latest.TakenAt)} today{ForDose(latest, now)}. Today's isn't marked."
+            : $"Not marked today. Last marked {When(latest.TakenAt, now)} at {Time(latest.TakenAt)}{ForDose(latest, now)}.";
+    }
+
+    /// <summary>
+    /// Yesterday, while a question asked just after midnight is still about last night's dose: its time of day went by
+    /// less than <see cref="LateTakeWindow"/> ago and today's is still ahead. Someone asking at 12:30 AM about a 10 PM
+    /// dose means the one from two and a half hours ago, not tonight's. Null otherwise, and for a dose with no time
+    /// of day.
+    /// </summary>
+    public static DateOnly? AskedNight(TimeOnly? doseTime, DateTime now)
+    {
+        if (doseTime is not { } time)
+        {
+            return null;
+        }
+
+        var today = DateOnly.FromDateTime(now);
+        if (today.ToDateTime(time) <= now)
+        {
+            return null;
+        }
+
+        var yesterday = today.AddDays(-1);
+        return now - yesterday.ToDateTime(time) < LateTakeWindow ? yesterday : null;
+    }
+
+    /// <summary>", for yesterday's dose" after the time of a mark made on another day than the dose it answered. Empty otherwise.</summary>
+    private static string ForDose(DoseTaken taken, DateTime now)
+    {
+        if (taken.DueOn == DateOnly.FromDateTime(taken.TakenAt))
+        {
+            return "";
+        }
+
+        var day = (DateOnly.FromDateTime(now).DayNumber - taken.DueOn.DayNumber) switch
+        {
+            0 => "today's",
+            1 => "yesterday's",
+            > 1 and < 7 => taken.DueOn.ToString("dddd", CultureInfo.InvariantCulture) + "'s",
+            _ => "the " + taken.DueOn.ToString("MMM d", CultureInfo.InvariantCulture),
+        };
+        return $", for {day} dose";
     }
 
     public static string Marked(string title, DateTime at) => $"{title}: marked taken at {Time(at)}.";

@@ -51,7 +51,7 @@ All screenshots use made-up data, and are retaken whenever the UI changes ([how]
 
 ### PC
 
-1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). On a PC with an Arm processor, also install the x64 .NET 10 Desktop Runtime from the same page.
 2. From the repo folder, run:
 
    ```powershell
@@ -65,15 +65,21 @@ Details: [installing and updating](docs/pc.md#installing-and-updating).
 
 ### Android
 
-Build and install it from `android/` with the phone plugged in: `./gradlew installDebug`. See [installing on Android](docs/phones.md#installing-on-android).
+There's no store listing yet. Install [Android Studio](https://developer.android.com/studio), then build the app from `android/` and install it with the phone plugged in. The steps and the command are in [installing on Android](docs/phones.md#installing-on-android).
 
 ### iPhone
 
-Download **Waypoint-ipa** from the latest **iOS** workflow run under this repo's **Actions** tab, and install it with [SideStore](https://sidestore.io) and a free Apple ID. No Mac needed. See [installing on iPhone](docs/phones.md#installing-on-iphone).
+Signed in to GitHub, download **Waypoint-ipa** from the latest **iOS** workflow run under this repo's **Actions** tab, and install it with [SideStore](https://sidestore.io) and a free Apple ID. No Mac needed; the iPhone needs iOS 16 or newer. If the download has expired, [installing on iPhone](docs/phones.md#installing-on-iphone) says how to build your own.
 
 ## Sync and privacy
 
-Your data stays on your devices, in a local database on each one. There's no account and no Waypoint server. Phones pair with the PC by QR code and then sync straight with it over your Wi-Fi, encrypted, trusting only that PC. Anything that leaves your devices goes where you send it: your AI provider if you turn AI on, your own Discord server, and your bank through your own Teller account. [More on sync](docs/phones.md#sync-with-the-pc)
+Waypoint keeps your data in a local database on each device. There's no account and no Waypoint server. Phones pair with the PC by QR code and then sync straight with it over your Wi-Fi, encrypted, trusting only that PC. Waypoint itself sends things only where you set it up: your AI provider if you turn AI on, your own Discord server, and your bank through your own Teller account. [More on sync](docs/phones.md#sync-with-the-pc)
+
+Three things outside Waypoint's own code can send its data, or data about the app, off a device:
+
+- **Your phone's own backup.** Google's backup on Android and iCloud Backup on the iPhone include Waypoint's database. [What goes, and how to turn it off](docs/phones.md#google-and-apple-backups)
+- **OneDrive on the PC.** Notes are also saved as files in `Documents\Waypoint Notes`, and where OneDrive backs up Documents, they're uploaded with it. [Notes](docs/pc.md#notes) says how to move the folder.
+- **Google's QR scanner on Android**, used when pairing, reports diagnostics and usage to Google. Google's list of what it collects has nothing from your lists, notes, or money. Typing the code instead doesn't use it. [More](docs/phones.md#sync-with-the-pc)
 
 ## Docs
 

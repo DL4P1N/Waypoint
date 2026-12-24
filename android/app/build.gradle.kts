@@ -146,7 +146,8 @@ dependencies {
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.androidx.glance.appwidget)
   // Reads the PC's pairing QR with Google's scanner, which needs no camera permission (approved in
-  // docs/design/sync-design.md, Decisions 1). Phones without Google Play services type the code instead.
+  // docs/design/sync-design.md, Decisions 1). Phones without Google Play services type the code instead. It brings
+  // ML Kit's usage logging to Google into the app, which docs/phones.md says under Sync with the PC.
   implementation(libs.play.services.code.scanner)
 }
 

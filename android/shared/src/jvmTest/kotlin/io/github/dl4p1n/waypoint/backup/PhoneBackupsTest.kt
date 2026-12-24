@@ -4,6 +4,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
 import io.github.dl4p1n.waypoint.data.DatabasePlace
+import io.github.dl4p1n.waypoint.data.SharedMigrations
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.waypointDatabaseBuilder
 import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting
@@ -166,6 +167,20 @@ class PhoneBackupsTest {
     driver.open(again).let { it.execSQL("UPDATE backup_info SET value = '2' WHERE key = 'format_version'"); it.close() }
     assertEquals(BackupChoice.Problem(BackupWords.NEWER), backups.prepare(again))
     assertEquals("Made up errand", db.one("SELECT title FROM items ORDER BY id LIMIT 1"), "Nothing changed")
+  }
+
+  @Test
+  fun every_backup_an_iphone_could_have_made_is_still_taken() {
+    // Nothing to check while the version is the one the iPhone started with. After the first shared migration this
+    // fails until restore runs the migrations on an older file and PhoneBackups.OLDEST goes down to match.
+    val ours = setOf("room_master_table", "items", "item_history")
+    for (version in SharedMigrations.FIRST_SHARED_VERSION..WaypointDatabase.VERSION) {
+      assertEquals(
+        BackupVerdict.Ok(version, null),
+        BackupFormat.checkTables(ours, emptyMap(), version, oldest = PhoneBackups.OLDEST),
+        "An iPhone's own daily copy from version $version would be turned down as older after this update",
+      )
+    }
   }
 
   @Test

@@ -28,7 +28,8 @@ Tests follow the same split:
   `testDebugUnitTest`) and on an iPhone simulator in CI. `androidHostTest`, `jvmTest` and `iosTest` hold what only
   one of them can run. These tests read the same vector files the PC reads (`sync/`, `shared/`, `tests/vectors/`).
 - `app/src/test` holds JVM tests for the Android app's own logic. `app/src/testShared` holds helpers they share.
-- `app/src/androidTest` holds instrumented tests (Room, migrations, Compose) for a device or emulator.
+- `app/src/androidTest` holds instrumented tests (Room, migrations, Compose) for a device or emulator. CI compiles
+  them and doesn't run them, so run them on a device when you change what they cover.
 - The iPhone's tests run on GitHub Actions (`.github/workflows/ios.yml`), since Apple's tools need a Mac.
 
 ## Pages and navigation
@@ -212,12 +213,20 @@ needs no uid or changed_at.
 
 ### Adding a migration
 
-- Write it in `Migrations.kt` as its own object, `Migration(old, new)`, and add it to `Migrations.ALL`.
+- Write it in the shared `SharedMigrations.kt` (`android/shared`, `data/`) as its own object, `Migration(old, new)`,
+  overriding `migrate(connection: SQLiteConnection)`, and add it to `SharedMigrations.ALL`. Both phones run those. The
+  app's `Migrations.kt` holds only the ones up to version 16, from before the iPhone had the database: a new one added
+  there would leave every iPhone unable to open its data.
 - Copy each `CREATE TABLE` and `CREATE INDEX` from the new schema JSON (`createSql`, with `${TABLE_NAME}` filled in),
   and use `IF NOT EXISTS`, so the migration stands alone and can be renumbered when branches are merged.
 - A new column on an old table: `ALTER TABLE ... ADD COLUMN`, with the same `defaultValue` as the entity's
-  `@ColumnInfo`. To bring an older table into sync, call `Migrations.addSyncColumns(db, "table")`.
-- Test it with `MigrationTesting` (androidTest, `data/MigrationTesting.kt`):
+  `@ColumnInfo`. A table that should sync needs `uid` and `changed_at` with a unique index on `uid`, as
+  `Migrations.addSyncColumns` gave the older tables.
+- `SharedMigrationsTest` (`:shared:jvmTest`, so CI runs it) builds a file of every version an iPhone can hold from
+  `shared/schemas`, opens it the way the iPhone does, and checks its rows are still there. It fails if the version was
+  raised with no shared migration. `PhoneBackupsTest` fails at the same time until the iPhone's restore can take a
+  backup made before the update (`PhoneBackups.OLDEST`).
+- Test it on Android with `MigrationTesting` (androidTest, `data/MigrationTesting.kt`):
 
   ```kotlin
   @get:Rule val migrations = MigrationTesting.helper()

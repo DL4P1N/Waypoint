@@ -13,7 +13,7 @@ Budget has its own page: [budget.md](budget.md). Discord is in [discord.md](disc
 
 ## Installing and updating
 
-You need the .NET 10 SDK, which includes the .NET 10 Desktop Runtime the app runs on. (On an ARM64 PC, add the Desktop Runtime for x64, since Waypoint is an x64 app.) Then run:
+You need the .NET 10 SDK, which includes the .NET 10 Desktop Runtime the app runs on. On a PC with an Arm processor, such as a Snapdragon laptop, also install the **x64** .NET 10 Desktop Runtime from the same [download page](https://dotnet.microsoft.com/download/dotnet/10.0), since Waypoint is an x64 app. The installer stops and names what's missing. Then run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
@@ -27,7 +27,7 @@ The installer:
 
 If that folder already holds something that isn't Waypoint, it stops and changes nothing.
 
-Run it again after changing the code. To try changes without installing, use `dotnet run --project src/Waypoint.App`.
+Run it again after changing the code. To try changes without installing, use `dotnet run --project src/Waypoint.App`. That copy opens your real data, so exit the installed Waypoint from its tray icon first; to try it on a folder of its own instead, see [environment variables](settings.md#environment-variables). Either way **Start with Windows** keeps pointing at the installed copy.
 
 An update can't leave a half-copied install behind:
 
@@ -124,7 +124,7 @@ Type "take my meds at 8am every day" or "allergy pill at 10pm daily" and it beco
 
 Its card reads **Took it**, **Not now**, and **Skip**. Took it keeps the time and moves the reminder on, like Done. Each day counts once: marking it again, from any card, the To do row, `/took`, or typing "I took my vitamin D", says "Already marked taken at 8:12 AM". Marked just after midnight, within six hours of last night's dose and before tonight's, it's about last night's, so marking it again never uses up tonight's.
 
-Ask "did I take my meds?" or "when did I last take my allergy pill?" and the answer comes straight from what was marked, without AI: "Yes, at 8:12 AM today." It only says what was marked, never whether to take one. A missed day is simply gone; only the taken times are kept, for 30 days.
+Ask "did I take my meds?" or "when did I last take my allergy pill?" and the answer comes straight from what was marked, without AI: "Yes, at 8:12 AM today." When a mark was for a different day than the one it was made on, the answer names the day: last night's 10 PM pill marked after midnight reads "Yes, at 12:20 AM today, for yesterday's dose." until six hours after it was due, and after that "Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked." It only says what was marked, never whether to take one. A missed day is simply gone; only the taken times are kept, for 30 days.
 
 ### Waiting on someone
 
@@ -200,6 +200,8 @@ The Notes page's column has All, Unfiled, your folders, your lists, and Saved sp
 Folders can go inside folders and be dragged into your order. Drag a note onto a folder to move it. Notes save as you type and stay out of To do. Unless the window is wide, the notes list steps aside while a note is open; **Show the notes list** brings it back.
 
 Every note is also a Markdown file in `Documents\Waypoint Notes`, with a folder for each notes folder, so you can open them in Obsidian, VS Code, or any editor. Outside changes show up within a few seconds, and a new `.md` file becomes a new note. If a note changes in both places at once, the outside version is kept as its own note. Settings shows the folder and can move it.
+
+If OneDrive backs up your Documents folder, which Windows often sets up, that folder is inside OneDrive, so every note, lecture transcripts included, is uploaded to your Microsoft account. To keep notes on the PC only, move the folder under **Settings** to one OneDrive doesn't sync.
 
 ### Writing in a note
 

@@ -675,7 +675,7 @@
                         </StackPanel>
                         <TextBlock x:Name="EmailNote" Style="{StaticResource Note}" Visibility="Collapsed" />
                         <TextBlock Style="{StaticResource Note}"
-                                   Text="Email is only read to notice a reply from someone you're waiting on. Money comes from bank sync and bank files, never email. The app ID is the Application (client) ID of the app made for Waypoint in Azure. Once it's saved, choose Connect email in the tray menu to sign in." />
+                                   Text="Email is only read to notice a reply from someone you're waiting on. Money comes from bank sync and bank files, never email. The app ID is the Application (client) ID of the app made for Waypoint in Azure, set to take personal accounts and to allow public client flows. Only a personal Outlook mailbox can be connected. Once it's saved, choose Connect email in the tray menu to sign in." />
 
                         <TextBlock x:Name="SetUpElsewhere"
                                    Style="{StaticResource Note}"
