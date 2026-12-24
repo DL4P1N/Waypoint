@@ -238,9 +238,10 @@ public partial class SettingsView : UserControl
         var reply = settings.SaveDiscord(form, token);
 
         ShowDiscord(reply);
-        DiscordToken.Clear();
         if (reply.StartsWith("Saved", StringComparison.Ordinal))
         {
+            // Cleared only once it's saved. Discord shows a token once, so one that wasn't is still there to save again.
+            DiscordToken.Clear();
             _discordEdits.Filled();
         }
 

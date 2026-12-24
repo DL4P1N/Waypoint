@@ -79,7 +79,16 @@ internal sealed class MemorySettings : ISettingsData
 
     public DiscordForm GetDiscord() => new(null, null, null, null, false);
 
-    public string SaveDiscord(DiscordForm form, string? token) => "";
+    /// <summary>What saving Discord answers, and each token it was given.</summary>
+    public string DiscordReply { get; set; } = "";
+
+    public List<string?> DiscordTokens { get; } = [];
+
+    public string SaveDiscord(DiscordForm form, string? token)
+    {
+        DiscordTokens.Add(token);
+        return DiscordReply;
+    }
 
     public Task<string> TestDiscordAsync() => Task.FromResult("");
 
