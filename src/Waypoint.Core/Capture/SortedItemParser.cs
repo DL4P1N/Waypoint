@@ -12,23 +12,31 @@ public static class SortedItemParser
         return Parse(document.RootElement);
     }
 
+    /// <summary>
+    /// Reads the items. Only a kind and a title are needed: a weaker model that isn't held to the schema leaves out what
+    /// would be null, so anything else that's missing is read as null.
+    /// </summary>
     public static IReadOnlyList<SortedItem> Parse(JsonElement root)
     {
         var items = new List<SortedItem>();
-
-        foreach (var element in root.GetProperty("items").EnumerateArray())
+        if (!root.TryGetProperty("items", out var elements) || elements.ValueKind != JsonValueKind.Array)
         {
-            var title = element.GetProperty("title").GetString()?.Trim();
+            return OtherParts.Any(part => root.TryGetProperty(part, out _)) ? items : throw Missing("the answer", "items");
+        }
+
+        foreach (var (index, element) in elements.EnumerateArray().Index())
+        {
+            var title = Needed(element, "title", "items", index)?.Trim();
             if (string.IsNullOrEmpty(title))
             {
                 continue;
             }
 
             items.Add(new SortedItem(
-                ParseKind(element.GetProperty("kind").GetString()),
+                ParseKind(Needed(element, "kind", "items", index)),
                 title,
-                ParseDate(element.GetProperty("due_date")),
-                ParseAmount(element.GetProperty("amount_cents")),
+                ParseDate(element, "due_date"),
+                ParseAmount(element, "amount_cents"),
                 ParseTime(element),
                 ParseReminders(element),
                 ParseRepeat(element),
@@ -44,6 +52,22 @@ public static class SortedItemParser
         return items;
     }
 
+    /// <summary>What a reply can say without any items.</summary>
+    private static readonly string[] OtherParts = ["answer", "changes", "ops", "budget_ops"];
+
+    /// <summary>The text of a field that has to be there. The retry repeats the problem, so it names the field.</summary>
+    private static string? Needed(JsonElement element, string name, string list, int index)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value))
+        {
+            throw Missing(string.Create(CultureInfo.InvariantCulture, $"{list}[{index}]"), name);
+        }
+
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
+    private static Ai.AiInvalidReplyException Missing(string where, string name) => new($"{where} is missing \"{name}\"");
+
     /// <summary>Reads the changes and answer alongside the items.</summary>
     public static CaptureResult ParseResult(JsonElement root) =>
         new(Parse(root), ParseChanges(root), ParseText(root, "answer"), ParseBudget(root), ParseBudgetOps(root), ParseOps(root), ParseText(root, "focus_ref"));
@@ -52,9 +76,14 @@ public static class SortedItemParser
     public static IReadOnlyList<EventNudges> ParseNudges(JsonElement root)
     {
         var plans = new List<EventNudges>();
-        foreach (var plan in root.GetProperty("plans").EnumerateArray())
+        if (!root.TryGetProperty("plans", out var elements) || elements.ValueKind != JsonValueKind.Array)
         {
-            if (ItemRef.TryParse(plan.GetProperty("ref").GetString(), out var source, out var id) && source == ItemSource.Calendar)
+            throw Missing("the answer", "plans");
+        }
+
+        foreach (var (index, plan) in elements.EnumerateArray().Index())
+        {
+            if (ItemRef.TryParse(Needed(plan, "ref", "plans", index), out var source, out var id) && source == ItemSource.Calendar)
             {
                 plans.Add(new EventNudges(id, ParseReminders(plan) ?? []));
             }
@@ -71,17 +100,17 @@ public static class SortedItemParser
             return changes;
         }
 
-        foreach (var element in elements.EnumerateArray())
+        foreach (var (index, element) in elements.EnumerateArray().Index())
         {
-            if (ItemRef.TryParse(element.GetProperty("ref").GetString(), out var source, out var id)
-                && Enum.TryParse<ChangeAction>(element.GetProperty("action").GetString()?.Replace("_", ""), ignoreCase: true, out var action))
+            if (ItemRef.TryParse(Needed(element, "ref", "changes", index), out var source, out var id)
+                && Enum.TryParse<ChangeAction>(Needed(element, "action", "changes", index)?.Replace("_", ""), ignoreCase: true, out var action))
             {
                 changes.Add(new ItemChange(
                     source,
                     id,
                     action,
                     ParseText(element, "title"),
-                    element.TryGetProperty("due_date", out var date) ? ParseDate(date) : null,
+                    ParseDate(element, "due_date"),
                     ParseTime(element),
                     ParseSteps(element)));
             }
@@ -113,12 +142,11 @@ public static class SortedItemParser
     private static Recurrence? ParseRecurrence(JsonElement item) =>
         item.TryGetProperty("recurrence", out var element)
         && element.ValueKind == JsonValueKind.Object
-        && Enum.TryParse<RecurrenceUnit>(element.GetProperty("unit").GetString(), ignoreCase: true, out var unit)
-            ? new Recurrence(unit, element.GetProperty("interval").GetInt32())
+        && Enum.TryParse<RecurrenceUnit>(ParseText(element, "unit"), ignoreCase: true, out var unit)
+            ? new Recurrence(unit, ParseNumber(element, "interval") ?? 1)
             : null;
 
-    private static long? ParseBudget(JsonElement root) =>
-        root.TryGetProperty("monthly_budget_cents", out var element) ? ParseAmount(element) : null;
+    private static long? ParseBudget(JsonElement root) => ParseAmount(root, "monthly_budget_cents");
 
     private static IReadOnlyList<BudgetOp> ParseBudgetOps(JsonElement root)
     {
@@ -128,17 +156,17 @@ public static class SortedItemParser
             return ops;
         }
 
-        foreach (var element in elements.EnumerateArray())
+        foreach (var (index, element) in elements.EnumerateArray().Index())
         {
-            if (Enum.TryParse<BudgetOpKind>(element.GetProperty("op").GetString()?.Replace("_", ""), ignoreCase: true, out var kind)
+            if (Enum.TryParse<BudgetOpKind>(Needed(element, "op", "budget_ops", index)?.Replace("_", ""), ignoreCase: true, out var kind)
                 && ParseText(element, "name") is { } name)
             {
                 ops.Add(new BudgetOp(
                     kind,
                     name,
-                    ParseAmount(element.GetProperty("amount_cents")),
+                    ParseAmount(element, "amount_cents"),
                     ParseText(element, "category"),
-                    element.TryGetProperty("hours", out var hours) && hours.ValueKind == JsonValueKind.Number ? hours.GetInt32() : null,
+                    ParseNumber(element, "hours"),
                     ParseText(element, "reason")));
             }
         }
@@ -155,16 +183,16 @@ public static class SortedItemParser
             return ops;
         }
 
-        foreach (var element in elements.EnumerateArray())
+        foreach (var (index, element) in elements.EnumerateArray().Index())
         {
-            if (AssistantOps.TryParseKind(element.GetProperty("op").GetString(), out var kind))
+            if (AssistantOps.TryParseKind(Needed(element, "op", "ops", index), out var kind))
             {
                 ops.Add(new AssistantOp(
                     kind,
                     ParseText(element, "name"),
                     ParseText(element, "text"),
                     ParseEntries(element),
-                    element.TryGetProperty("amount_cents", out var amount) ? ParseAmount(amount) : null,
+                    ParseAmount(element, "amount_cents"),
                     ParseMoment(element, "at"),
                     ParseMoment(element, "until"),
                     ParseText(element, "next"),
@@ -184,7 +212,7 @@ public static class SortedItemParser
         DateTime.TryParseExact(ParseText(element, name), "yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var moment) ? moment : null;
 
     private static string? ParseText(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
             ? value.GetString()!.Trim()
             : null;
 
@@ -199,25 +227,23 @@ public static class SortedItemParser
         foreach (var reminder in reminders.EnumerateArray())
         {
             if (DateTime.TryParseExact(
-                reminder.GetProperty("at").GetString(),
+                ParseText(reminder, "at"),
                 "yyyy-MM-ddTHH:mm",
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.None,
                 out var at))
             {
-                parsed.Add(new PlannedReminder(at, reminder.GetProperty("message").GetString()));
+                parsed.Add(new PlannedReminder(at, ParseText(reminder, "message")));
             }
         }
 
         return parsed.Count > 0 ? parsed : null;
     }
 
-    private static int? ParseRepeat(JsonElement item) =>
-        item.TryGetProperty("repeat_minutes", out var element)
-        && element.ValueKind == JsonValueKind.Number
-        && element.TryGetInt32(out var minutes)
-            ? minutes
-            : null;
+    private static int? ParseRepeat(JsonElement item) => ParseNumber(item, "repeat_minutes");
+
+    private static int? ParseNumber(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var number) ? number : null;
 
     private static TimeOnly? ParseTime(JsonElement item, string name = "due_time") =>
         item.TryGetProperty(name, out var element)
@@ -229,12 +255,13 @@ public static class SortedItemParser
     private static ItemKind ParseKind(string? kind) =>
         Enum.TryParse<ItemKind>(kind, ignoreCase: true, out var parsed) ? parsed : ItemKind.Note;
 
-    private static DateOnly? ParseDate(JsonElement element) =>
-        element.ValueKind == JsonValueKind.String
+    private static DateOnly? ParseDate(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var element)
+        && element.ValueKind == JsonValueKind.String
         && DateOnly.TryParseExact(element.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
             ? date
             : null;
 
-    private static long? ParseAmount(JsonElement element) =>
-        element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out var cents) ? cents : null;
+    private static long? ParseAmount(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out var cents) ? cents : null;
 }

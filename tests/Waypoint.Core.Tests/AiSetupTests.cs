@@ -75,6 +75,11 @@ public sealed class AiSetupTests : IDisposable
         choices = new[] { new { finish_reason = "stop", message = new { role = "assistant", content } } },
     });
 
+    private const string Sorted = """{"items":[{"kind":"shopping","title":"Oat milk"}]}""";
+
+    /// <summary>Whether a call is the made-up message Test it has sorted.</summary>
+    private static bool Sorts(string? body) => body?.Contains("oat milk", StringComparison.Ordinal) == true;
+
     private IEnumerable<string> AllPreferences()
     {
         using var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "waypoint.db")}");
@@ -197,9 +202,9 @@ public sealed class AiSetupTests : IDisposable
     [Fact]
     public async Task Test_it_with_an_anthropic_key_lists_models_and_says_it_works()
     {
-        var provider = new FakeProvider((request, _) => request.RequestUri!.AbsolutePath == "/v1/models"
+        var provider = new FakeProvider((request, body) => request.RequestUri!.AbsolutePath == "/v1/models"
             ? (HttpStatusCode.OK, """{"data":[{"id":"claude-haiku-5-5"},{"id":"claude-sonnet-5-5"}]}""")
-            : (HttpStatusCode.OK, AnthropicOk("""{"ok":true}""")));
+            : (HttpStatusCode.OK, AnthropicOk(Sorts(body) ? Sorted : """{"ok":true}""")));
 
         var result = await Setup(provider).TestAsync(new AiProviderForm(AiProviderKind.Anthropic, null, null, null, null), MadeUpKey, CancellationToken.None);
 
@@ -207,6 +212,27 @@ public sealed class AiSetupTests : IDisposable
         Assert.Equal("Working. Took 1 second.", result.Line);
         Assert.Equal(["claude-haiku-5-5", "claude-sonnet-5-5"], result.Models);
         Assert.Null(_keys.AnthropicKey());
+        Assert.Contains(provider.Requests, sent => Sorts(sent.Body));
+    }
+
+    [Theory]
+    [InlineData(400, """{"type":"error","error":{"type":"invalid_request_error","message":"Schema is too complex for compilation."}}""")]
+    [InlineData(200, null)]
+    public async Task Test_it_doesnt_pass_a_model_that_cant_sort_a_message(int status, string? body)
+    {
+        var provider = new FakeProvider((request, sent) => request.Method == HttpMethod.Get
+            ? (HttpStatusCode.OK, """{"data":[]}""")
+            : Sorts(sent)
+                ? ((HttpStatusCode)status, body ?? AnthropicOk("""{"thing":"oat milk"}"""))
+                : (HttpStatusCode.OK, AnthropicOk("""{"ok":true}""")));
+
+        var result = await Setup(provider).TestAsync(new AiProviderForm(AiProviderKind.Anthropic, null, null, null, null), MadeUpKey, CancellationToken.None);
+
+        Assert.False(result.Working);
+        if (status == 200)
+        {
+            Assert.Equal(AiSetup.CannotSort, result.Line);
+        }
     }
 
     [Fact]
@@ -268,7 +294,7 @@ public sealed class AiSetupTests : IDisposable
                 return (HttpStatusCode.OK, OpenAiOk($$"""{"code":"{{word}}"}"""));
             }
 
-            return (HttpStatusCode.OK, OpenAiOk("""{"ok":true}"""));
+            return (HttpStatusCode.OK, OpenAiOk(Sorts(body) ? Sorted : """{"ok":true}"""));
         });
 
         var result = await Setup(provider).TestAsync(new AiProviderForm(AiProviderKind.OpenAiCompatible, "ollama", "http://localhost:11434/v1", "made-up-local", null), null, CancellationToken.None);
@@ -287,7 +313,7 @@ public sealed class AiSetupTests : IDisposable
             ? (HttpStatusCode.OK, """{"data":[]}""")
             : body!.Contains("The code word is", StringComparison.Ordinal)
                 ? (HttpStatusCode.OK, OpenAiOk("""{"code":"line"}"""))
-                : (HttpStatusCode.OK, OpenAiOk("""{"ok":true}""")));
+                : (HttpStatusCode.OK, OpenAiOk(Sorts(body) ? Sorted : """{"ok":true}""")));
 
         var result = await Setup(provider).TestAsync(new AiProviderForm(AiProviderKind.OpenAiCompatible, "lmstudio", "http://localhost:1234/v1", "made-up-local", null), null, CancellationToken.None);
 

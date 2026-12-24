@@ -210,4 +210,80 @@ public sealed class AiFailureTests : IDisposable
 
         Assert.Equal(new AiUsage(100, 4000), AiSettingsStore.GetUsage(_database, AiProviderKind.Anthropic, Now));
     }
+
+    // Left-out fields
+
+    [Fact]
+    public void Fields_a_model_leaves_out_are_read_as_null()
+    {
+        using var reply = JsonDocument.Parse("""
+            {"items":[{"kind":"task","title":"Call mom","due_date":null},{"kind":"reminder","title":"Pay rent","due_date":"2026-11-05","recurrence":{"unit":"month"},"reminders":[{"at":"2026-11-05T10:00"},{"message":"no time"}]}],
+             "budget_ops":[{"op":"rename_category","name":"wants","category":"fun"}]}
+            """);
+
+        var result = SortedItemParser.ParseResult(reply.RootElement);
+
+        Assert.Equal(["Call mom", "Pay rent"], result.Items.Select(item => item.Title));
+        Assert.Null(result.Items[0].AmountCents);
+        Assert.Equal(new Recurrence(RecurrenceUnit.Month, 1), result.Items[1].Recurs);
+        Assert.Null(result.Items[1].Reminders!.Single().Message);
+        Assert.Null(result.BudgetOps!.Single().AmountCents);
+    }
+
+    [Fact]
+    public void A_reply_with_no_items_is_fine_when_it_says_something_else()
+    {
+        using var reply = JsonDocument.Parse("""{"answer":"Open the outline."}""");
+
+        Assert.Equal("Open the outline.", SortedItemParser.ParseResult(reply.RootElement).Answer);
+    }
+
+    [Theory]
+    [InlineData("""{"items":[{"kind":"task","title":"a"},{"kind":"task"}]}""", "items[1] is missing \"title\"")]
+    [InlineData("""{"items":[{"title":"a"}]}""", "items[0] is missing \"kind\"")]
+    [InlineData("""{"items":[],"changes":[{"action":"done"}]}""", "changes[0] is missing \"ref\"")]
+    [InlineData("""{"items":[],"ops":[{"name":"a"}]}""", "ops[0] is missing \"op\"")]
+    [InlineData("{}", "the answer is missing \"items\"")]
+    public async Task The_retry_names_the_field_that_was_needed(string reply, string problem)
+    {
+        var provider = new FakeProvider(_ => (HttpStatusCode.OK, OpenAi(reply)));
+        var runner = OpenAiRunner(provider);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => AiJson.RunAsync(runner, SorterRequest(), SortedItemParser.ParseResult, CancellationToken.None));
+
+        Assert.Contains(problem, JsonNode.Parse(provider.Bodies[^1])!["messages"]![1]!["content"]!.GetValue<string>());
+    }
+
+    // Endpoints that take json_schema and ignore it
+
+    [Fact]
+    public async Task An_endpoint_that_ignores_the_schema_is_shown_it_instead()
+    {
+        // Only a model that has read the schema in its prompt can answer in its shape.
+        var provider = new FakeProvider(body => (HttpStatusCode.OK, OpenAi(
+            JsonNode.Parse(body)!["messages"]![0]!["content"]!.GetValue<string>().Contains(OpenAiCompatibleRunner.JsonOnlyLine, StringComparison.Ordinal)
+                ? """{"items":[{"kind":"shopping","title":"Oat milk"}]}"""
+                : """{"type":"shopping","thing":"oat milk"}""")));
+
+        var result = await AiJson.RunAsync(OpenAiRunner(provider), SorterRequest(), SortedItemParser.ParseResult, CancellationToken.None);
+
+        Assert.Equal("Oat milk", result.Items.Single().Title);
+        Assert.Equal(2, provider.Bodies.Count);
+        Assert.Equal(2, AiSettingsStore.GetRung(_database, BaseUrl, "made-up-model"));
+
+        // The next one goes straight there.
+        await AiJson.RunAsync(OpenAiRunner(provider), SorterRequest(), SortedItemParser.ParseResult, CancellationToken.None);
+        Assert.Equal(3, provider.Bodies.Count);
+    }
+
+    [Fact]
+    public async Task A_way_of_asking_is_only_remembered_once_a_reply_fits()
+    {
+        var provider = new FakeProvider(_ => (HttpStatusCode.OK, OpenAi("""{"nonsense":1}""")));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => AiJson.RunAsync(OpenAiRunner(provider), SorterRequest(), SortedItemParser.ParseResult, CancellationToken.None));
+
+        Assert.Null(AiSettingsStore.GetRung(_database, BaseUrl, "made-up-model"));
+        Assert.Equal(3, provider.Bodies.Count);
+    }
 }

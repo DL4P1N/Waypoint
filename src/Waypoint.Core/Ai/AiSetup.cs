@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using Waypoint.Core.Capture;
 using Waypoint.Core.Remote;
 
 namespace Waypoint.Core.Ai;
@@ -29,6 +30,11 @@ public sealed class AiSetup(
     public const string ClaudeLimit = "Your Claude plan's usage limit is reached for now.";
     public const string ContextTooShort =
         "It answered, but missed the end of a long message, so its context is too short. Raise its context length to at least 16,000 tokens, then test again.";
+
+    public const string CannotSort = "It answered, but not in the way Waypoint needs to sort a message. Try another model.";
+
+    /// <summary>The made-up message Test it has sorted.</summary>
+    private const string SampleMessage = "buy oat milk";
 
     /// <summary>The tiny call Test it makes. It asks for <c>{"ok": true}</c>.</summary>
     public const string OkSchema = """{"type":"object","additionalProperties":false,"required":["ok"],"properties":{"ok":{"type":"boolean"}}}""";
@@ -179,7 +185,8 @@ public sealed class AiSetup(
 
     /// <summary>
     /// Tests what's on the page, saved or not, with the key typed or the one saved: it lists the models, makes one
-    /// tiny call, and for a model on this PC checks that a long message is read to its end.
+    /// tiny call, has a made-up message sorted the way Ask does, and for a model on this PC checks that a long message is
+    /// read to its end.
     /// </summary>
     public async Task<AiTestResult> TestAsync(AiProviderForm form, string? typedKey, CancellationToken cancellationToken)
     {
@@ -237,7 +244,7 @@ public sealed class AiSetup(
 
         var runner = runners.Anthropic(settings, key);
         var models = await runner.ListModelsAsync(cancellationToken);
-        return await OkAsync(runner, models, cancellationToken);
+        return await SortsAsync(runner, await OkAsync(runner, models, cancellationToken), cancellationToken);
     }
 
     private async Task<AiTestResult> TestOpenAiAsync(AiSettings settings, string? typedKey, CancellationToken cancellationToken)
@@ -270,7 +277,7 @@ public sealed class AiSetup(
         }
 
         var runner = runners.OpenAi(settings, key)!;
-        var result = await OkAsync(runner, models, cancellationToken);
+        var result = await SortsAsync(runner, await OkAsync(runner, models, cancellationToken), cancellationToken);
         if (!result.Working || !AiTimeouts.IsLocal(settings.BaseUrl))
         {
             return result;
@@ -288,6 +295,30 @@ public sealed class AiSetup(
         return ok
             ? new AiTestResult(true, seconds == 1 ? "Working. Took 1 second." : $"Working. Took {seconds} seconds.", models)
             : new AiTestResult(false, "It answered, but not as asked. Try another model.", models);
+    }
+
+    /// <summary>
+    /// <paramref name="soFar"/>, once the model has also sorted a made-up message with Ask's own rules and format, none
+    /// of what's saved in it. A model or key can manage the tiny call and still turn down or miss the shape of that one.
+    /// </summary>
+    private async Task<AiTestResult> SortsAsync(IAiRunner runner, AiTestResult soFar, CancellationToken cancellationToken)
+    {
+        if (!soFar.Working)
+        {
+            return soFar;
+        }
+
+        var now = clock?.Invoke() ?? DateTime.Now;
+        var request = new AiRequest(AiFeature.Ask, AiSorter.SystemPrompt, AiSorter.BuildPrompt(SampleMessage, now, new AssistantContext(now, [], [])), AiSorter.Schema, AiSize.Quick);
+        try
+        {
+            var sorted = await AiJson.RunAsync(runner, request, SortedItemParser.ParseResult, cancellationToken);
+            return sorted.Items.Count > 0 ? soFar : soFar with { Working = false, Line = CannotSort };
+        }
+        catch (AiInvalidReplyException)
+        {
+            return soFar with { Working = false, Line = CannotSort };
+        }
     }
 
     /// <summary>Sends a long message with a code word at its very end, which a model with a cut-short context never sees.</summary>
