@@ -64,7 +64,7 @@ fun iosPhoneBackups(
     prefs = prefs,
     madeBy = "ios",
     appVersion = appVersion,
-    oldest = WaypointDatabase.VERSION,
+    oldest = PhoneBackups.OLDEST,
     syncSchema = syncSchema,
     afterRestore = afterRestore,
   )

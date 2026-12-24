@@ -74,8 +74,8 @@ object BackupFormat {
 
   /**
    * Whether a file with these [tables], `backup_info` rows and `user_version` can be restored here. [oldest] is the
-   * oldest schema version this phone can bring up to date: Android has every migration (1); the iPhone has none, so
-   * it takes only files at its own version.
+   * oldest schema version this phone can bring up to date: Android has every migration (1); the iPhone's restore runs
+   * none, so it takes only files at its own version (PhoneBackups.OLDEST).
    */
   fun checkTables(tables: Set<String>, info: Map<String, String>, version: Int, oldest: Int = 1): BackupVerdict {
     // The PC's database has its captures table; the phone's never has.

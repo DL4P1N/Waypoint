@@ -59,8 +59,8 @@ import io.github.dl4p1n.waypoint.data.sync.SyncRowEntity
  * Everything the app keeps, in one SQLite file on the phone. Nothing leaves it. The same database on Android and the
  * iPhone: the entities and DAOs are shared code, and only opening the file is each phone's own (WaypointDatabaseBuilder).
  *
- * To add a table: add its entity to the list below, a DAO getter, its name to Sync.TABLES, and a migration in the
- * Android app's Migrations.kt; then raise [VERSION] by one. See android/CONTRIBUTING-android.md.
+ * To add a table: add its entity to the list below, a DAO getter, its name to Sync.TABLES, and a migration in
+ * [SharedMigrations], which both phones run; then raise [VERSION] by one. See android/CONTRIBUTING-android.md.
  */
 @Database(
   entities =
