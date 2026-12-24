@@ -236,7 +236,7 @@ public partial class HomeView : UserControl
 
     private void ShowNote(DateOnly today)
     {
-        var latest = _notes?.GetNotes().OrderByDescending(note => note.At).FirstOrDefault();
+        var latest = _notes?.GetNoteList().OrderByDescending(note => note.At).FirstOrDefault() is { } newest ? _notes.GetNote(newest.Id) : null;
         _latestNote = latest?.Id;
         NotePanel.Visibility = latest is null ? Visibility.Collapsed : Visibility.Visible;
         if (latest is not null)

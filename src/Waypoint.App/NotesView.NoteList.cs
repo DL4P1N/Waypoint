@@ -48,10 +48,10 @@ public partial class NotesView
         var key = Column.SelectedKey;
         var folder = SelectedFolder;
         var notes = key == UnfiledKey
-            ? _notes.SearchNotesInFolder(search, null)
+            ? search.Length == 0 ? _notes.GetNoteList(inFolder: true) : _notes.SearchNotesInFolder(search, null)
             : folder is not null
-                ? search.Length == 0 ? _notes.GetNotesInFolder(folder.Folder.Id) : _notes.SearchNotesInFolder(search, folder.Folder.Id, includeSubfolders: true)
-                : search.Length == 0 ? _notes.GetNotes() : _notes.SearchNotes(search);
+                ? search.Length == 0 ? _notes.GetNoteList(inFolder: true, folder.Folder.Id) : _notes.SearchNotesInFolder(search, folder.Folder.Id, includeSubfolders: true)
+                : search.Length == 0 ? _notes.GetNoteList() : _notes.SearchNotes(search);
 
         var names = _folders.ToDictionary(found => found.Folder.Id, found => found.Folder.Name);
         var rows = notes.Select(note => new NoteRow(

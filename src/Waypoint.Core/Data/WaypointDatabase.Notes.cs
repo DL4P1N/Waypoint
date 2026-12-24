@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Capture;
+using Waypoint.Core.Notes;
 
 namespace Waypoint.Core.Data;
 
@@ -17,6 +18,51 @@ public sealed partial class WaypointDatabase
     {
         var clean = filter?.Trim() ?? "";
         return ReadNotes("").Where(note => clean.Length == 0 || $"{note.Title}\n{note.Body}\n{note.About}".Contains(clean, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    /// <summary>
+    /// What a list of notes shows (<see cref="NoteListing"/>), newest first: each note with only the line under its title
+    /// in place of its text, which is read whole only where its start doesn't hold that line. All notes, or the ones in
+    /// a folder, or in none when <paramref name="folderId"/> is null and <paramref name="inFolder"/> is true.
+    /// </summary>
+    public IReadOnlyList<NoteDetail> GetNoteList(bool inFolder = false, long? folderId = null)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT i.id, i.title, substr(COALESCE(i.body, c.text), 1, {NoteListing.StartLength + 1}), i.about, c.created_at, {LiveFolder}
+            FROM items i JOIN captures c ON c.id = i.capture_id
+            WHERE i.kind = 'Note' AND i.canceled = 0 {(inFolder ? InFolder(folderId, includeSubfolders: false) : "")}
+            ORDER BY i.id DESC
+            """;
+        command.Parameters.AddWithValue("$id", folderId ?? 0);
+
+        var notes = new List<NoteDetail>();
+        var cutShort = new List<int>();
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var note = ReadNote(reader);
+                var line = note.Body.Length <= NoteListing.StartLength ? NoteListing.FirstLine(note.Title, note.Body) : NoteListing.FirstLineOfStart(note.Title, note.Body);
+                if (line is null)
+                {
+                    cutShort.Add(notes.Count);
+                }
+
+                notes.Add(note with { Body = line ?? "" });
+            }
+        }
+
+        foreach (var index in cutShort)
+        {
+            if (GetNote(notes[index].Id) is { } whole)
+            {
+                notes[index] = NoteListing.Slim(whole);
+            }
+        }
+
+        return notes;
     }
 
     public NoteDetail? GetNote(long id) => ReadNotes("AND i.id = $id", id).FirstOrDefault();

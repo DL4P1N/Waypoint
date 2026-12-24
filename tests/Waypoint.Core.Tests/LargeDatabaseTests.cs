@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Waypoint.Core.Budget;
 using Waypoint.Core.Calendar;
 using Waypoint.Core.Data;
+using Waypoint.Core.Notes;
 
 namespace Waypoint.Core.Tests;
 
@@ -80,13 +81,43 @@ public sealed class LargeDatabaseTests : IDisposable
 
         Assert.Equal(5, Database.GetEditedNotesMentioning("opening").Count);
 
-        // Reading every note's text made more than 60 MB of it.
+        // Reading every note's text made about 30 MB of it.
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 2_000_000);
         var found = Database.GetEditedNotesMentioning("call the dentist friday 3pm");
         Assert.Equal(id, Assert.Single(found).Id);
         Assert.Equal(600, found[0].Body.Length);
         Assert.Equal("Made up café", Assert.Single(Database.GetEditedNotesMentioning("ÉTÉ plans")).Title);
         Assert.Empty(Database.GetEditedNotesMentioning("the"));
+    }
+
+    [Fact]
+    public void The_notes_list_shows_the_same_lines_without_reading_every_note()
+    {
+        FillNotes();
+        var title = "Made up heading";
+        var blanks = new string('\n', NoteListing.StartLength + 50);
+        foreach (var body in new[]
+        {
+            "", title, $"# {title}\n\nFirst **bold** line", blanks + "After the blanks", $"{title}\n{new string('w', 5000)}\nmore",
+            $"   {new string('w', 5000)}", $"{title}\n---\n" + new string('-', 2000) + "\nend", string.Concat(Enumerable.Repeat(title + "\r\n", 200)) + "Found at last",
+            $"{new string('w', NoteListing.StartLength - 3)}\nnext", new string(' ', 990) + "short start of a line that goes on",
+        })
+        {
+            Database.CreateNote(title, body, DateTime.Now);
+        }
+
+        var whole = Database.GetNotes();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var list = Database.GetNoteList();
+
+        // Every note's text is about 30 MB of it.
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
+        Assert.Equal(whole.Select(note => (note.Id, note.Title, NoteListing.Preview(note.Title, note.Body))), list.Select(note => (note.Id, note.Title, NoteListing.Preview(note.Title, note.Body))));
+
+        var folder = Database.CreateNoteFolder("Made up folder", null, DateTime.Now).Id;
+        Database.MoveNoteToFolder(whole[0].Id, folder);
+        Assert.Equal([whole[0].Id], Database.GetNoteList(inFolder: true, folder).Select(note => note.Id));
+        Assert.Equal(whole.Count - 1, Database.GetNoteList(inFolder: true).Count);
     }
 
     /// <summary>Purchases on the Northwind card, one or more on every day of the last four years, beside as many finished tasks.</summary>

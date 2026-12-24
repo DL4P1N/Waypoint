@@ -88,6 +88,12 @@ public interface INotesData : INoteFileStore, IPreferences
 
     IReadOnlyList<NoteDetail> GetNotes(string? filter = null);
 
+    /// <summary>
+    /// The notes as a list shows them, each with only the line under its title as its text (<see cref="NoteListing"/>):
+    /// all of them, or with <paramref name="inFolder"/>, the ones in that folder, or in none when it's null.
+    /// </summary>
+    IReadOnlyList<NoteDetail> GetNoteList(bool inFolder = false, long? folderId = null);
+
     void RestoreNote(long id, DateTime now);
 
     IReadOnlyList<NoteDetail> SearchNotes(string? words);
@@ -256,6 +262,8 @@ public sealed class LocalNotesData(WaypointDatabase database, NoteMaker? maker =
     public bool MoveNoteToFolder(long noteId, long? folderId) => database.MoveNoteToFolder(noteId, folderId);
 
     public IReadOnlyList<NoteDetail> GetNotes(string? filter = null) => database.GetNotes(filter);
+
+    public IReadOnlyList<NoteDetail> GetNoteList(bool inFolder = false, long? folderId = null) => database.GetNoteList(inFolder, folderId);
 
     public void RestoreNote(long id, DateTime now) => database.RestoreNote(id, now);
 
