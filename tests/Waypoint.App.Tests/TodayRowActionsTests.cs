@@ -45,6 +45,61 @@ public sealed class TodayRowActionsTests
     private static StoredItem Stored(UiTest ui, long id) => ui.Database.GetOpenItems().Single(item => item.Id == id);
 
     [Fact]
+    public void Checking_a_box_draws_only_its_own_day_again() => Ui.Run(ui =>
+    {
+        Add(ui, "Return library books", 1);
+        Add(ui, "Email advisor", 1);
+        var call = Add(ui, "Call the clinic", 5);
+        Add(ui, "Sweep the porch", 5);
+        var (view, _) = Make(ui);
+        var other = Row(view, "Call the clinic");
+
+        Row(view, "Return library books").IsChecked = true;
+        ui.Pump();
+
+        Assert.True(Row(view, "Return library books").IsChecked);
+        Assert.False(Row(view, "Email advisor").IsChecked);
+        Assert.Same(other, Row(view, "Call the clinic"));
+
+        // A day that did change, one that's new and one that's gone all show, in order.
+        ui.Database.ChangeItem(new ItemChange(ItemSource.Capture, call.Id, ChangeAction.Update, "Call the dentist"), DateTime.Now);
+        Add(ui, "Water the plants", 3);
+        view.Refresh(null);
+        ui.Pump();
+
+        Assert.Equal(["Email advisor", "Return library books", "Water the plants", "Call the dentist", "Sweep the porch"], Titles(view));
+
+        ui.Database.DeleteItem(ui.Database.GetOpenItems().Single(item => item.Title == "Water the plants"), DateTime.Now);
+        view.Refresh(null);
+        ui.Pump();
+
+        Assert.Equal(["Email advisor", "Return library books", "Call the dentist", "Sweep the porch"], Titles(view));
+    });
+
+    [Fact]
+    public void A_box_whose_change_was_not_kept_goes_back_to_how_it_was() => Ui.Run(ui =>
+    {
+        Add(ui, "Return library books", 1);
+        var (view, _) = Make(ui);
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={ui.DatabasePath}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TRIGGER keep_open BEFORE UPDATE OF done ON items BEGIN SELECT RAISE(IGNORE); END";
+            command.ExecuteNonQuery();
+        }
+
+        Row(view, "Return library books").IsChecked = true;
+        ui.Pump();
+
+        Assert.False(Row(view, "Return library books").IsChecked);
+    });
+
+    private static List<string> Titles(TodayView view) =>
+        UiTest.Descendants<CheckBox>(UiTest.Named<ScrollViewer>(view, "ItemsScroll"))
+            .Where(box => box.DataContext is { } row && row.GetType().Name == "ItemRow").Select(box => UiTest.Prop<string>(box.DataContext, "Title")).ToList();
+
+    [Fact]
     public void Checking_a_box_says_so_with_undo_even_when_done_rows_are_hidden() => Ui.Run(ui =>
     {
         var task = Add(ui, "Return library books", 1);

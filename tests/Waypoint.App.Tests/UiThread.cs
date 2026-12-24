@@ -217,6 +217,8 @@ internal sealed class UiTest : IDisposable
 
     public WaypointDatabase Database { get; }
 
+    public string DatabasePath => _path;
+
     /// <summary>What the next rename dialog answers. Null cancels it.</summary>
     public string? RenameAnswer { get; set; }
 

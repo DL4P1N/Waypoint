@@ -34,6 +34,8 @@ public partial class TodayView
             return;
         }
 
+        _touched.Add(key);
+
         // A dose is kept once for its day, the same as its menu's Took it, so checking one that's already been taken
         // changes nothing and offers no Undo that would put back the real dose from earlier.
         if (done && item.Dose)
