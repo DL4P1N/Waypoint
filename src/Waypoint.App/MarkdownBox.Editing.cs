@@ -405,11 +405,12 @@ public sealed partial class MarkdownBox
         var start = (caret.IsAtInsertionPosition ? caret : caret.GetInsertionPosition(LogicalDirection.Forward)).InsertParagraphBreak();
         var made = start.Paragraph ?? throw new InvalidOperationException("The line didn't split.");
 
-        // Enter at the start of a heading leaves a normal line above it, as in a word processor.
-        if (info.Kind == LineKind.Heading && offset == 0 && length > 0)
+        // At the start of a line, the new line is the empty one above, and the text keeps its own record: a task's
+        // tick stays with it. Above a heading it's a normal line, as in a word processor.
+        if (offset == 0 && length > 0 && !(shift && info.Kind == LineKind.Item))
         {
             made.Tag = info;
-            para.Tag = LineInfo.Of(LineKind.Text);
+            para.Tag = info.Before();
         }
         else
         {

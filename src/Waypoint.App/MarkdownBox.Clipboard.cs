@@ -17,7 +17,8 @@ public sealed partial class MarkdownBox
 
     /// <summary>
     /// Pasting keeps bold, italic, headings, lists, and links from Word, Google Docs, and web pages, and drops
-    /// colors, fonts, sizes, and images. Plain text is read as Markdown. Ctrl+Shift+V pastes it as plain text.
+    /// colors, fonts, sizes, and images. Plain text is read as Markdown, except inside a code block, which takes any
+    /// text as it is. Ctrl+Shift+V pastes it as plain text.
     /// </summary>
     private void OnPasting(object sender, DataObjectPastingEventArgs e)
     {
@@ -59,7 +60,8 @@ public sealed partial class MarkdownBox
             return;
         }
 
-        var blocks = plain ? PlainBlocks(data) : RichBlocks(data);
+        var intoCode = TopOrNull(Selection.Start) is { } top && Info(top).Kind == LineKind.Code;
+        var blocks = plain ? PlainBlocks(data) : intoCode ? CodeBlocks(data) : RichBlocks(data);
         if (blocks is { Count: > 0 })
         {
             Insert(blocks);
@@ -86,6 +88,17 @@ public sealed partial class MarkdownBox
         }
 
         return text.Replace("\r\n", "\n").Split('\n').Select(line => new ParsedBlock(LineInfo.Of(LineKind.Text), line.Length == 0 ? [] : [new Segment(line, default)])).ToList();
+    }
+
+    /// <summary>
+    /// What a paste into a code block puts in: the text as it is, with its spaces and marks, whatever formatting came
+    /// with it. A copy from this editor with a list or a table in it goes by its Markdown, since its plain text has
+    /// drawn bullets and nothing for the table.
+    /// </summary>
+    private static List<ParsedBlock>? CodeBlocks(IDataObject data)
+    {
+        var drawn = Read(data, MarkdownFormat) is { } markdown && MarkdownLines.Parse(markdown).Any(block => block.Info.Kind == LineKind.Item || block.Info.IsAtomic);
+        return drawn ? RichBlocks(data) : PlainBlocks(data) ?? RichBlocks(data);
     }
 
     private static List<ParsedBlock>? RichBlocks(IDataObject data)
@@ -171,7 +184,9 @@ public sealed partial class MarkdownBox
         if (info.Kind == LineKind.Code)
         {
             var offset = CharOffset(para, caret);
-            var code = string.Join("\n", blocks.Select(block => block.Info.Kind == LineKind.Code ? block.Text : string.Concat(block.Segments.Select(segment => segment.Text))));
+            var code = string.Join("\n", blocks.Select(block => block.Info.Kind == LineKind.Code ? block.Text
+                : block.Info.IsAtomic ? block.Info.Source ?? block.Text
+                : string.Concat(block.Segments.Select(segment => segment.Text))));
             InsertCode(para, caret, code);
             Touch(top);
             CaretPosition = PointerAt(para, offset + code.Length);
@@ -203,17 +218,25 @@ public sealed partial class MarkdownBox
             return;
         }
 
-        // Split the line at the caret, and put the lines in between.
+        // Split the line at the caret, and put the lines in between. At the start of a line with text, that
+        // line is the part after, tick and all, and the part before is only there for a line to join.
+        var before = VisibleLength(para) > 0 && CharOffset(para, caret) == 0;
         Unthemed(para);
         var tailStart = (caret.IsAtInsertionPosition ? caret : caret.GetInsertionPosition(LogicalDirection.Forward)).InsertParagraphBreak();
         var tail = tailStart.Paragraph!;
-        tail.Tag = info.Kind == LineKind.Item ? info.Next() : info.Kind is LineKind.Quote or LineKind.More ? LineInfo.Of(info.Kind, info.Level) : LineInfo.Of(LineKind.Text);
+        tail.Tag = before ? info : info.Kind == LineKind.Item ? info.Next() : info.Kind is LineKind.Quote or LineKind.More ? LineInfo.Of(info.Kind, info.Level) : LineInfo.Of(LineKind.Text);
+        if (before)
+        {
+            para.Tag = info.Before();
+        }
+
         if (top is List)
         {
             Canonical(top, out _);
         }
         else
         {
+            Restyle(para);
             Restyle(tail);
         }
 
@@ -247,7 +270,7 @@ public sealed partial class MarkdownBox
             lastMade = made;
         }
 
-        if (from == 0 && VisibleLength(para) == 0 && Info(headTop).Kind == LineKind.Text && headTop.NextBlock is not null)
+        if (from == 0 && VisibleLength(para) == 0 && (before || Info(headTop).Kind == LineKind.Text) && headTop.NextBlock is not null)
         {
             Document.Blocks.Remove(headTop);
         }
@@ -468,6 +491,15 @@ public sealed partial class MarkdownBox
         }
     }
 
+    /// <summary>A code block's text between two places in it, or from its start or to its end.</summary>
+    private static string CodePart(Paragraph paragraph, TextPointer? from, TextPointer? to)
+    {
+        var text = CodeText(paragraph);
+        var start = from is null ? 0 : Math.Min(text.Length, CharOffset(paragraph, from));
+        var end = to is null ? text.Length : Math.Min(text.Length, CharOffset(paragraph, to));
+        return text[start..Math.Max(start, end)];
+    }
+
     internal string SelectionMarkdown()
     {
         var start = Selection.Start;
@@ -482,16 +514,31 @@ public sealed partial class MarkdownBox
             return MarkdownLines.WriteInlines(Segments(only, start, end), Info(first).Verbatim, MarkdownLines.LineStart.Text);
         }
 
+        if (first == last && TextPara(first) is { } code && CodePart(code, start, end) is var piece && piece != CodeText(code) && !piece.Contains('\n'))
+        {
+            // Part of one line of code goes into a sentence as that text. Whole lines stay a code block, below.
+            return MarkdownLines.WriteInlines([new Segment(piece, default)], verbatim: false, MarkdownLines.LineStart.Text);
+        }
+
         var lines = new List<string>();
         Block? previous = null;
         string? previousMarkdown = null;
         for (var block = first; block is not null; block = block.NextBlock)
         {
             var markdown = MarkdownOf(block);
-            if ((block == first || block == last) && TextPara(block) is { } para && Info(block).Kind != LineKind.Code)
+            if ((block == first || block == last) && TextPara(block) is { } para)
             {
                 var info = Info(block);
-                markdown = MarkdownLines.Write(info, Segments(para, block == first ? start : null, block == last ? end : null), "", level => ParentItem(block, level));
+                var from = block == first ? start : null;
+                var to = block == last ? end : null;
+                if (info.Kind != LineKind.Code)
+                {
+                    markdown = MarkdownLines.Write(info, Segments(para, from, to), "", level => ParentItem(block, level));
+                }
+                else if (CodePart(para, from, to) is var part && part != CodeText(para))
+                {
+                    markdown = part.Length == 0 ? "" : MarkdownLines.Write(info, [], part, _ => null);
+                }
             }
 
             if (previous is not null && Blank(previous, previousMarkdown!, block, markdown))

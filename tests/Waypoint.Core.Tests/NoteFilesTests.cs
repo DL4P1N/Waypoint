@@ -757,4 +757,143 @@ public sealed class NoteFilesTests : IDisposable
         Assert.False(File.Exists(File_(".env notes.md")));
         Assert.False(Directory.Exists(File_(".config")));
     }
+
+    [Theory]
+    [InlineData("Q&A: what/why?", "Q&A- what-why-.md")]
+    [InlineData("Ends with a dot.", "Ends with a dot.md")]
+    public void Moving_a_file_whose_name_had_to_be_cleaned_up_keeps_the_notes_title(string title, string file)
+    {
+        var moved = _database.CreateNote(title, "Energy moves through a cell.", Now);
+        var edited = _database.CreateNote("Lecture 4: Enzymes", "# Enzymes\nSubstrate\nActive site\nCofactor", Now);
+        _files.Sync(Now);
+
+        Directory.CreateDirectory(File_("Biology"));
+        File.Move(File_(file), File_(Path.Combine("Biology", file)));
+        File.Delete(File_("Lecture 4- Enzymes.md"));
+        WriteOutside(@"Biology\Lecture 4- Enzymes.md", "# Enzymes\nSubstrate\nActive site\nCofactor\nInhibitor");
+        _files.Sync(Now);
+
+        Assert.Equal(title, _database.GetNote(moved)!.Title);
+        Assert.Equal("Lecture 4: Enzymes", _database.GetNote(edited)!.Title);
+        Assert.EndsWith("Inhibitor", _database.GetNote(edited)!.Body, StringComparison.Ordinal);
+        Assert.Equal("Biology", _database.GetNoteFolder(_database.GetNote(moved)!.FolderId!.Value)!.Name);
+
+        // Settled: the files stay where they were put.
+        Assert.Equal(new NoteSyncResult(0, 0, 0, false), _files.Sync(Now));
+        Assert.True(File.Exists(File_(Path.Combine("Biology", file))));
+    }
+
+    [Fact]
+    public void Moving_the_second_of_two_notes_with_the_same_title_keeps_its_title()
+    {
+        _database.CreateNote("Meeting", "monday", Now);
+        var second = _database.CreateNote("Meeting", "tuesday", Now);
+        _files.Sync(Now);
+
+        Directory.CreateDirectory(File_("Work"));
+        File.Move(File_("Meeting (2).md"), File_(@"Work\Meeting (2).md"));
+        _files.Sync(Now);
+
+        Assert.Equal("Meeting", _database.GetNote(second)!.Title);
+    }
+
+    [Fact]
+    public void A_note_renamed_in_waypoint_while_its_file_was_moved_outside_keeps_both_changes()
+    {
+        var id = _database.CreateNote("Groceries", "milk", Now);
+        _files.Sync(Now);
+
+        _database.SaveNote(id, "Shopping: weekly", "milk", Now);
+        Directory.CreateDirectory(File_("Home"));
+        File.Move(File_("Groceries.md"), File_(@"Home\Groceries.md"));
+        _files.Sync(Now);
+        _files.Sync(Now);
+
+        Assert.Equal("Shopping: weekly", _database.GetNote(id)!.Title);
+        Assert.Equal("milk", Text(@"Home\Shopping- weekly.md"));
+        Assert.False(File.Exists(File_(@"Home\Groceries.md")));
+    }
+
+    /// <summary>Writes a file's bytes as another app would, in whatever encoding it uses.</summary>
+    private void WriteBytesOutside(string relative, byte[] bytes)
+    {
+        File.WriteAllBytes(File_(relative), bytes);
+        File.SetLastWriteTimeUtc(File_(relative), DateTime.UtcNow.AddMinutes(1));
+    }
+
+    /// <summary>"caf\u00e9 r\u00e9sum\u00e9", a line end, and "na\u00efve", as an older Windows program saves them.</summary>
+    private static readonly byte[] OldText = [.. "caf"u8, 0xE9, .. " r"u8, 0xE9, .. "sum"u8, 0xE9, .. "\r\nna"u8, 0xEF, .. "ve"u8];
+
+    [Fact]
+    public void A_file_from_an_older_program_comes_in_with_its_accents_and_an_edit_changes_nothing_else_in_it()
+    {
+        Directory.CreateDirectory(_root);
+        WriteBytesOutside("Old.md", OldText);
+
+        _files.Sync(Now);
+
+        var note = Assert.Single(_database.GetNotes());
+        Assert.Equal("caf\u00e9 r\u00e9sum\u00e9\r\nna\u00efve", note.Body);
+        Assert.Equal(OldText, File.ReadAllBytes(File_("Old.md")));
+
+        _database.SaveNote(note.Id, "Old", note.Body + "\r\nmore", Now);
+        _files.Sync(Now);
+        Assert.Equal([.. OldText, .. "\r\nmore"u8], File.ReadAllBytes(File_("Old.md")));
+
+        // Renamed, it's still the same text in the same encoding.
+        _database.SaveNote(note.Id, "New name", note.Body, Now);
+        _files.Sync(Now);
+        Assert.Equal(OldText, File.ReadAllBytes(File_("New name.md")));
+        Assert.False(File.Exists(File_("Old.md")));
+    }
+
+    [Theory]
+    [InlineData("caf\u00e9 \u4e2d\u6587")]
+    [InlineData("\u00c3\u00a9")]
+    public void Text_an_older_encoding_cant_hold_or_would_read_back_as_something_else_is_written_as_utf8(string text)
+    {
+        Directory.CreateDirectory(_root);
+        WriteBytesOutside("Old.md", OldText);
+        _files.Sync(Now);
+
+        _database.SaveNote(Assert.Single(_database.GetNotes()).Id, "Old", text, Now);
+        _files.Sync(Now);
+
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(text), File.ReadAllBytes(File_("Old.md")));
+        Assert.Equal(new NoteSyncResult(0, 0, 0, false), new NoteFiles(_database, _root).Sync(Now));
+    }
+
+    [Fact]
+    public void Bytes_no_encoding_explains_are_still_there_after_an_edit()
+    {
+        var bytes = Enumerable.Range(0x80, 0x80).Select(value => (byte)value).ToArray();
+        Directory.CreateDirectory(_root);
+        WriteBytesOutside("Odd.md", bytes);
+        _files.Sync(Now);
+
+        var note = Assert.Single(_database.GetNotes());
+        _database.SaveNote(note.Id, "Odd", note.Body + "x", Now);
+        _files.Sync(Now);
+
+        Assert.Equal([.. bytes, (byte)'x'], File.ReadAllBytes(File_("Odd.md")));
+    }
+
+    /// <summary>An older Waypoint read such a file with a mark in place of each accent, and remembered that as its text.</summary>
+    [Fact]
+    public void A_note_an_older_waypoint_took_in_without_its_accents_gets_them_back_from_the_file()
+    {
+        Directory.CreateDirectory(_root);
+        WriteBytesOutside("Old.md", OldText);
+        var garbled = File.ReadAllText(File_("Old.md"));
+        var id = _database.CreateNote("Old", garbled, Now);
+        var info = new FileInfo(File_("Old.md"));
+        _database.SetNoteFilesRoot(Path.GetFullPath(_root));
+        _database.SetNoteFileRecord(new NoteFileRecord(id, "Old.md", NoteFiles.Hash(garbled), info.Length, info.LastWriteTimeUtc.Ticks, "Old", null, NoteFiles.Hash(garbled)));
+
+        _files.Sync(Now);
+
+        Assert.Equal("caf\u00e9 r\u00e9sum\u00e9\r\nna\u00efve", _database.GetNote(id)!.Body);
+        Assert.Equal(OldText, File.ReadAllBytes(File_("Old.md")));
+        Assert.Single(_database.GetNotes());
+    }
 }

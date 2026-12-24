@@ -1215,6 +1215,7 @@ public sealed partial class MarkdownBox : RichTextBox
         if (first is not null && last is not null)
         {
             Renumber(first, last, write: true);
+            KeepNested(first, last);
         }
 
         if (moved && caretPara is not null && caretPara.Parent is not null)
@@ -1436,6 +1437,46 @@ public sealed partial class MarkdownBox : RichTextBox
                 {
                     list.StartIndex = Math.Max(1, number);
                 }
+            }
+        }
+    }
+
+    /// <summary>Lines under a list item whose marker got wider, such as "1." for "-", or 10 for 9, stay under it when the note is read again.</summary>
+    private static void KeepNested(Block from, Block to)
+    {
+        static bool Nests(Block block) => Info(block) is { Kind: LineKind.Item or LineKind.More } or { Kind: LineKind.Raw, Level: > 0 } || Info(block).Kind == LineKind.Text && Empty(block);
+        static bool Empty(Block block) => TextPara(block) is { } para && VisibleLength(para) == 0;
+
+        var start = from;
+        while (start.PreviousBlock is { } previous && Nests(previous))
+        {
+            start = previous;
+        }
+
+        var blocks = new List<Block>();
+        var passedEnd = false;
+        for (var block = start; block is not null; block = block.NextBlock)
+        {
+            passedEnd |= block == to.NextBlock;
+            if (passedEnd && !Nests(block))
+            {
+                break;
+            }
+
+            blocks.Add(block);
+        }
+
+        if (!blocks.Any(block => Info(block).Kind == LineKind.Item))
+        {
+            return;
+        }
+
+        MarkdownLines.KeepNested(blocks.Select(block => (Info(block), Empty(block))));
+        foreach (var block in blocks)
+        {
+            if (block is BlockUIContainer { Child: TextBlock shown } && Info(block) is { Kind: LineKind.Raw, Source: { } source } && shown.Text != source)
+            {
+                shown.Text = source;
             }
         }
     }
