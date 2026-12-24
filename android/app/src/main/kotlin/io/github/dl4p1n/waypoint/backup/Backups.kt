@@ -131,13 +131,19 @@ class Backups(
    * Replaces everything with the backup. How things are right now is saved first as a copy on the phone, so the
    * restore can be undone. An older backup is brought up to date the way the app's own database would be. Returns
    * what to say.
+   *
+   * Before anything is touched, the file is moved out of the cache folder and checked once more. Android may have
+   * cleared it away while the question was up, and Room makes a new, empty database for a file that isn't there, which
+   * must never replace everything.
    */
   suspend fun restore(pending: PendingRestore): String =
     work {
+      val file = File(context.noBackupFilesDir, "restoring.db").also(DatabaseCopy::deleteWithJournal)
       try {
+        if (!pending.file.renameTo(file) || DatabaseCopy.check(file) !is BackupCheck.Ok) return@work BackupWords.RESTORE_FAILED
         saveCopy(beforeRestore = true)
         val backup =
-          Room.databaseBuilder(context, WaypointDatabase::class.java, pending.file.absolutePath).addMigrations(*Migrations.ALL).build()
+          Room.databaseBuilder(context, WaypointDatabase::class.java, file.absolutePath).addMigrations(*Migrations.ALL).build()
         try {
           DatabaseCopy.replace(db, backup.openHelper.writableDatabase, syncSchema(), instant().toEpochMilli())
         } finally {
@@ -149,6 +155,7 @@ class Backups(
         BackupWords.RESTORE_FAILED
       } finally {
         DatabaseCopy.deleteWithJournal(pending.file)
+        DatabaseCopy.deleteWithJournal(file)
         refresh()
       }
     }
