@@ -38,7 +38,7 @@ public static class PlainProblem
         HttpRequestException => "The connection didn't go through.",
         TimeoutException or TaskCanceledException => "It took too long.",
         Win32Exception => "Windows couldn't open what it needed.",
-        Ai.AiOffException or Ai.AiProviderException => exception.Message,
+        Ai.AiOffException or Ai.AiProviderException or Data.BackupDamagedException => exception.Message,
         Ai.AiInvalidReplyException => "What came back couldn't be read.",
         InvalidOperationException when IsSignedOut(exception.Message) => "Claude isn't signed in.",
         InvalidOperationException when Ai.AiSetup.ClaudeProblem(exception.Message) == Ai.AiSetup.ClaudeLimit => Ai.AiSetup.ClaudeLimit,

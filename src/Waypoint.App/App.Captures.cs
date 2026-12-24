@@ -60,6 +60,12 @@ public partial class App
     {
         public void ShowNotice(string title, string text) => OnUiThread(() => app.ShowToast(title, text));
 
+        public void ShowBackupProblem(string text) => OnUiThread(() =>
+        {
+            app._itemsWindow.ShowNotice(text);
+            app.ShowToast("Backup didn't work", text);
+        });
+
         public void ShowReminder(DueReminder reminder, Action closed) => OnUiThread(() => app.ShowReminderCard(reminder, closed));
 
         public void ShowWeeklyReset(string text) => OnUiThread(() => app._itemsWindow.ShowReply(text));

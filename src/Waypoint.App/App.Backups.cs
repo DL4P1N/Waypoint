@@ -32,6 +32,10 @@ public partial class App
             var path = _database.BackUpNow(DateTime.Now);
             ShowToast("Backed up", $"Saved a copy in {Path.GetDirectoryName(path)}");
         }
+        catch (BackupDamagedException exception)
+        {
+            ShowToast("Backup didn't work", $"{PlainProblem.Report(exception)} To go back to one from before the damage, choose Restore a backup...");
+        }
         catch (Exception exception)
         {
             ShowToast("Backup didn't work", $"{PlainProblem.Report(exception)} Try Back up now again in a moment.");

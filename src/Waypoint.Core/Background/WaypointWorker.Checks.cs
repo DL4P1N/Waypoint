@@ -1,6 +1,7 @@
 using System.Globalization;
 using Waypoint.Core.Budget;
 using Waypoint.Core.Capture;
+using Waypoint.Core.Data;
 using Waypoint.Core.Discord;
 using Waypoint.Core.Schedule;
 
@@ -153,18 +154,74 @@ public sealed partial class WaypointWorker
         _ = NotifyAsync("Your week", reset);
     }
 
-    /// <summary>Once a day. A failure is logged and tried again the next day or the next start.</summary>
+    private const string BackupProblemToldKey = "backup_problem_told";
+    private static readonly TimeSpan BackupRetry = TimeSpan.FromHours(1);
+    private const int BackupLateAfterDays = 3;
+
+    /// <summary>
+    /// Once a day. One that fails is logged and tried again an hour later. When they keep failing until the newest copy
+    /// is days old, or the data itself turns out to be damaged, it's said here once, until a backup works again.
+    /// </summary>
     private void CheckBackup()
     {
         var now = _clock();
         var today = DateOnly.FromDateTime(now);
-        if (_backupCheckedOn == today)
+        if (_backupCheckedOn == today || (_backupFailedAt is { } failed && now >= failed && now - failed < BackupRetry))
         {
             return;
         }
 
+        try
+        {
+            _database.BackUpIfDue(now);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // Said by this PC itself, never on Discord: it's this copy's own backup, whichever one sends the alerts.
+            // One failure alone is often another program holding the file for a moment.
+            var problem = exception is BackupDamagedException
+                ? $"{exception.Message} To go back to one from before the damage, choose Restore a backup... in the tray menu."
+                : _backupFailedBefore ? LateBackup(today, exception) : null;
+            _backupFailedAt = now;
+            _backupFailedBefore = true;
+            if (problem is not null && !BedtimeSchedule.IsQuiet(now) && _database.GetPreference(BackupProblemToldKey) != "1")
+            {
+                _database.SetPreference(BackupProblemToldKey, "1");
+                _host.ShowBackupProblem(problem);
+            }
+
+            throw;
+        }
+
         _backupCheckedOn = today;
-        _database.BackUpIfDue(now);
+        _backupFailedAt = null;
+        _backupFailedBefore = false;
+        if (_database.GetPreference(BackupProblemToldKey) == "1")
+        {
+            _database.SetPreference(BackupProblemToldKey, "0");
+        }
+    }
+
+    /// <summary>What to say once the newest daily copy is days old, or null while there's a recent one.</summary>
+    private string? LateBackup(DateOnly today, Exception exception)
+    {
+        DateOnly? newest;
+        try
+        {
+            newest = _database.GetBackups().FirstOrDefault(backup => !backup.KeptApart) is { } backup ? DateOnly.FromDateTime(backup.At) : null;
+        }
+        catch (Exception unread) when (unread is IOException or UnauthorizedAccessException)
+        {
+            newest = null;
+        }
+
+        if (newest is { } day && today.DayNumber - day.DayNumber <= BackupLateAfterDays)
+        {
+            return null;
+        }
+
+        var last = newest is { } at ? $"The newest backup is from {at.ToString("dddd, MMM d", CultureInfo.InvariantCulture)}, and new ones aren't working." : "Waypoint can't make its daily backup.";
+        return $"{last} {PlainProblem.Describe(exception)} Check the backups folder in Waypoint's data folder, then choose Back up now in the tray menu.";
     }
 
 }
