@@ -40,16 +40,20 @@ The debug build is the quick way to try the app. To use it every day, make a [si
 
 ## Installing on iPhone
 
-Apple's tools only run on a Mac, so GitHub Actions builds the app as an unsigned `Waypoint.ipa`, and [SideStore](https://sidestore.io) installs it with your own free Apple ID. No Mac is needed.
+Apple's tools only run on a Mac, so GitHub Actions builds the app as an unsigned `Waypoint.ipa`, and [SideStore](https://sidestore.io) installs it with your own free Apple ID. No Mac is needed. The iPhone needs iOS 16 or newer.
 
 ### Getting the .ipa
 
-1. On GitHub, open the repo's **Actions** tab and choose the **iOS** workflow.
-2. Open the newest run with a green tick, or start one with **Run workflow**.
-3. Under **Artifacts**, download **Waypoint-ipa** and unzip it to get `Waypoint.ipa`.
-4. Copy it to the iPhone, for example through iCloud Drive or by saving it to Files from a browser on the phone.
+1. Sign in to GitHub. Downloading a build needs an account; a free one is enough.
+2. Open the repo's **Actions** tab and choose the **iOS** workflow.
+3. Open the newest run with a green tick.
+4. Under **Artifacts**, download **Waypoint-ipa** and unzip it to get `Waypoint.ipa`.
+5. Copy it to the iPhone, for example through iCloud Drive or by saving it to Files from a browser on the phone.
 
-GitHub deletes artifacts after 30 days. If yours is gone, run the workflow again.
+GitHub deletes artifacts after 30 days, and a new one is only built when the phone code changes, so the newest run's artifact may say **Expired**. Then build your own:
+
+- **If the repo is yours** (you can push to it), open the **iOS** workflow and choose **Run workflow**.
+- **Otherwise**, fork the repo on GitHub, open your fork's **Actions** tab and turn workflows on when it asks, then choose the **iOS** workflow and **Run workflow**. The build takes a while. Download **Waypoint-ipa** from that run in your fork.
 
 ### Setting up SideStore from Windows (once)
 

@@ -69,7 +69,7 @@ There's no store listing yet. Install [Android Studio](https://developer.android
 
 ### iPhone
 
-Download **Waypoint-ipa** from the latest **iOS** workflow run under this repo's **Actions** tab, and install it with [SideStore](https://sidestore.io) and a free Apple ID. No Mac needed. See [installing on iPhone](docs/phones.md#installing-on-iphone).
+Signed in to GitHub, download **Waypoint-ipa** from the latest **iOS** workflow run under this repo's **Actions** tab, and install it with [SideStore](https://sidestore.io) and a free Apple ID. No Mac needed; the iPhone needs iOS 16 or newer. If the download has expired, [installing on iPhone](docs/phones.md#installing-on-iphone) says how to build your own.
 
 ## Sync and privacy
 
