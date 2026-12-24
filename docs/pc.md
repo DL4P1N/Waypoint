@@ -220,7 +220,7 @@ The toolbar has the text style (Normal, Heading 1 to 3), the marks, Clear format
 
 Typing `# `, `- `, `1. `, `[] `, or `> ` at the start of a line, or `**bold**`, `*italic*`, `~~strike~~`, or `` `code` ``, formats as you type; Ctrl+Z straight after puts the marks back.
 
-Pasting from Word, Google Docs, or a web page keeps bold, italic, headings, lists, and links, and drops colors, fonts, sizes, and images. Pasted Markdown works as Markdown. Pasting a web address over selected text makes a link. Only web and mail addresses can be links.
+Pasting from Word, Google Docs, or a web page keeps bold, italic, headings, lists, and links, and drops colors, fonts, sizes, and images. Pasted Markdown works as Markdown, and inside a code block any text goes in as it is. Pasting a web address over selected text makes a link. Only web and mail addresses can be links.
 
 ### Notes from files
 

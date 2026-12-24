@@ -17,7 +17,8 @@ public sealed partial class MarkdownBox
 
     /// <summary>
     /// Pasting keeps bold, italic, headings, lists, and links from Word, Google Docs, and web pages, and drops
-    /// colors, fonts, sizes, and images. Plain text is read as Markdown. Ctrl+Shift+V pastes it as plain text.
+    /// colors, fonts, sizes, and images. Plain text is read as Markdown, except inside a code block, which takes any
+    /// text as it is. Ctrl+Shift+V pastes it as plain text.
     /// </summary>
     private void OnPasting(object sender, DataObjectPastingEventArgs e)
     {
@@ -59,7 +60,8 @@ public sealed partial class MarkdownBox
             return;
         }
 
-        var blocks = plain ? PlainBlocks(data) : RichBlocks(data);
+        var intoCode = TopOrNull(Selection.Start) is { } top && Info(top).Kind == LineKind.Code;
+        var blocks = plain ? PlainBlocks(data) : intoCode ? CodeBlocks(data) : RichBlocks(data);
         if (blocks is { Count: > 0 })
         {
             Insert(blocks);
@@ -86,6 +88,17 @@ public sealed partial class MarkdownBox
         }
 
         return text.Replace("\r\n", "\n").Split('\n').Select(line => new ParsedBlock(LineInfo.Of(LineKind.Text), line.Length == 0 ? [] : [new Segment(line, default)])).ToList();
+    }
+
+    /// <summary>
+    /// What a paste into a code block puts in: the text as it is, with its spaces and marks, whatever formatting came
+    /// with it. A copy from this editor with a list or a table in it goes by its Markdown, since its plain text has
+    /// drawn bullets and nothing for the table.
+    /// </summary>
+    private static List<ParsedBlock>? CodeBlocks(IDataObject data)
+    {
+        var drawn = Read(data, MarkdownFormat) is { } markdown && MarkdownLines.Parse(markdown).Any(block => block.Info.Kind == LineKind.Item || block.Info.IsAtomic);
+        return drawn ? RichBlocks(data) : PlainBlocks(data) ?? RichBlocks(data);
     }
 
     private static List<ParsedBlock>? RichBlocks(IDataObject data)
@@ -171,7 +184,9 @@ public sealed partial class MarkdownBox
         if (info.Kind == LineKind.Code)
         {
             var offset = CharOffset(para, caret);
-            var code = string.Join("\n", blocks.Select(block => block.Info.Kind == LineKind.Code ? block.Text : string.Concat(block.Segments.Select(segment => segment.Text))));
+            var code = string.Join("\n", blocks.Select(block => block.Info.Kind == LineKind.Code ? block.Text
+                : block.Info.IsAtomic ? block.Info.Source ?? block.Text
+                : string.Concat(block.Segments.Select(segment => segment.Text))));
             InsertCode(para, caret, code);
             Touch(top);
             CaretPosition = PointerAt(para, offset + code.Length);
