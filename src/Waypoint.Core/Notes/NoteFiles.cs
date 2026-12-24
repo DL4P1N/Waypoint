@@ -581,11 +581,11 @@ public sealed class NoteFiles(INoteFileStore database, string root)
         {
             _untracked.Remove(path);
             _owners[path] = note.Id;
-            var title = Path.GetFileNameWithoutExtension(path);
+            var title = TitleFrom(path, note, record);
             var folder = FolderFor(Path.GetDirectoryName(path) ?? "");
             var body = SaveTitle(note, title);
             database.MoveNoteToFolder(note.Id, folder);
-            var moved = note with { Title = title, Body = body, FolderId = folder };
+            var moved = note with { Title = RememberedTitle(path, title, note, record), Body = body, FolderId = folder };
             if (record.BodyHash != Hash(body))
             {
                 WriteAt(moved, path);
@@ -596,6 +596,27 @@ public sealed class NoteFiles(INoteFileStore database, string root)
             }
 
             _changed = true;
+        }
+
+        /// <summary>
+        /// The title a note has once its file is somewhere else. A file only moved keeps its name, which can differ
+        /// from the title: "Q&amp;A: why?" is kept in "Q&amp;A- why-.md", and a second "Meeting" in "Meeting (2).md".
+        /// Only a name given outside becomes the title.
+        /// </summary>
+        private static string TitleFrom(string path, NoteFileState note, NoteFileRecord record)
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            return name == Path.GetFileNameWithoutExtension(record.Path) || IsNameFor(name, SafeName(note.Title)) ? note.Title : name;
+        }
+
+        /// <summary>
+        /// The title to remember a file as having. When the note was renamed in Waypoint meanwhile, it's the file's
+        /// name, so the next pass finds the title changed and renames the file.
+        /// </summary>
+        private static string RememberedTitle(string path, string title, NoteFileState note, NoteFileRecord record)
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            return note.Title == record.Title || IsNameFor(name, SafeName(title)) ? title : name;
         }
 
         /// <summary>
@@ -637,10 +658,10 @@ public sealed class NoteFiles(INoteFileStore database, string root)
 
             _untracked.Remove(path);
             _owners[path] = note.Id;
-            var title = Path.GetFileNameWithoutExtension(path);
+            var title = TitleFrom(path, note, record);
             var dir = Path.GetDirectoryName(path) ?? "";
             var folder = FolderFor(dir);
-            var moved = note with { Title = title, FolderId = folder };
+            var moved = note with { Title = RememberedTitle(path, title, note, record), FolderId = folder };
 
             // Saved only over the text read at the start of this pass, so a save from the editor meanwhile isn't
             // lost under the file's. Then it was changed on both sides after all, as it is when renamed meanwhile.
@@ -655,7 +676,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
             {
                 moved = moved with { Body = SaveTitle(saved?.Stored is { } stored ? note with { Body = stored.Body } : note, title) };
                 database.MoveNoteToFolder(note.Id, folder);
-                var copy = FreePath(dir, title + ElsewhereSuffix);
+                var copy = FreePath(dir, Path.GetFileNameWithoutExtension(path) + ElsewhereSuffix);
                 File.Move(Full(path), Full(copy));
                 _files.Remove(path);
                 _files[copy] = new FileInfo(Full(copy));

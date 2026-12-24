@@ -757,4 +757,60 @@ public sealed class NoteFilesTests : IDisposable
         Assert.False(File.Exists(File_(".env notes.md")));
         Assert.False(Directory.Exists(File_(".config")));
     }
+
+    [Theory]
+    [InlineData("Q&A: what/why?", "Q&A- what-why-.md")]
+    [InlineData("Ends with a dot.", "Ends with a dot.md")]
+    public void Moving_a_file_whose_name_had_to_be_cleaned_up_keeps_the_notes_title(string title, string file)
+    {
+        var moved = _database.CreateNote(title, "Energy moves through a cell.", Now);
+        var edited = _database.CreateNote("Lecture 4: Enzymes", "# Enzymes\nSubstrate\nActive site\nCofactor", Now);
+        _files.Sync(Now);
+
+        Directory.CreateDirectory(File_("Biology"));
+        File.Move(File_(file), File_(Path.Combine("Biology", file)));
+        File.Delete(File_("Lecture 4- Enzymes.md"));
+        WriteOutside(@"Biology\Lecture 4- Enzymes.md", "# Enzymes\nSubstrate\nActive site\nCofactor\nInhibitor");
+        _files.Sync(Now);
+
+        Assert.Equal(title, _database.GetNote(moved)!.Title);
+        Assert.Equal("Lecture 4: Enzymes", _database.GetNote(edited)!.Title);
+        Assert.EndsWith("Inhibitor", _database.GetNote(edited)!.Body, StringComparison.Ordinal);
+        Assert.Equal("Biology", _database.GetNoteFolder(_database.GetNote(moved)!.FolderId!.Value)!.Name);
+
+        // Settled: the files stay where they were put.
+        Assert.Equal(new NoteSyncResult(0, 0, 0, false), _files.Sync(Now));
+        Assert.True(File.Exists(File_(Path.Combine("Biology", file))));
+    }
+
+    [Fact]
+    public void Moving_the_second_of_two_notes_with_the_same_title_keeps_its_title()
+    {
+        _database.CreateNote("Meeting", "monday", Now);
+        var second = _database.CreateNote("Meeting", "tuesday", Now);
+        _files.Sync(Now);
+
+        Directory.CreateDirectory(File_("Work"));
+        File.Move(File_("Meeting (2).md"), File_(@"Work\Meeting (2).md"));
+        _files.Sync(Now);
+
+        Assert.Equal("Meeting", _database.GetNote(second)!.Title);
+    }
+
+    [Fact]
+    public void A_note_renamed_in_waypoint_while_its_file_was_moved_outside_keeps_both_changes()
+    {
+        var id = _database.CreateNote("Groceries", "milk", Now);
+        _files.Sync(Now);
+
+        _database.SaveNote(id, "Shopping: weekly", "milk", Now);
+        Directory.CreateDirectory(File_("Home"));
+        File.Move(File_("Groceries.md"), File_(@"Home\Groceries.md"));
+        _files.Sync(Now);
+        _files.Sync(Now);
+
+        Assert.Equal("Shopping: weekly", _database.GetNote(id)!.Title);
+        Assert.Equal("milk", Text(@"Home\Shopping- weekly.md"));
+        Assert.False(File.Exists(File_(@"Home\Groceries.md")));
+    }
 }
