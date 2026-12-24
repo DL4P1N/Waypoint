@@ -199,6 +199,8 @@ Folders can go inside folders and be dragged into your order. Drag a note onto a
 
 Every note is also a Markdown file in `Documents\Waypoint Notes`, with a folder for each notes folder, so you can open them in Obsidian, VS Code, or any editor. Outside changes show up within a few seconds, and a new `.md` file becomes a new note. If a note changes in both places at once, the outside version is kept as its own note. Settings shows the folder and can move it.
 
+If OneDrive backs up your Documents folder, which Windows often sets up, that folder is inside OneDrive, so every note, lecture transcripts included, is uploaded to your Microsoft account. To keep notes on the PC only, move the folder under **Settings** to one OneDrive doesn't sync.
+
 ### Writing in a note
 
 A note is written like a word processor document: bold, italic, strikethrough, underline, code, headings, lists (nested too), checklists, quotes, links, and rules show as formatting. Underneath it's still plain Markdown. A table, raw HTML, a footnote, or a fenced code block shows as a protected block, and **Show Markdown** (Ctrl+E) edits it. Underline is saved as `<u>text</u>`.

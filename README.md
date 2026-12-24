@@ -73,7 +73,13 @@ Download **Waypoint-ipa** from the latest **iOS** workflow run under this repo's
 
 ## Sync and privacy
 
-Your data stays on your devices, in a local database on each one. There's no account and no Waypoint server. Phones pair with the PC by QR code and then sync straight with it over your Wi-Fi, encrypted, trusting only that PC. Anything that leaves your devices goes where you send it: your AI provider if you turn AI on, your own Discord server, and your bank through your own Teller account. [More on sync](docs/phones.md#sync-with-the-pc)
+Waypoint keeps your data in a local database on each device. There's no account and no Waypoint server. Phones pair with the PC by QR code and then sync straight with it over your Wi-Fi, encrypted, trusting only that PC. Waypoint itself sends things only where you set it up: your AI provider if you turn AI on, your own Discord server, and your bank through your own Teller account. [More on sync](docs/phones.md#sync-with-the-pc)
+
+Three things outside Waypoint can carry its data off a device unless you turn them off:
+
+- **Your phone's own backup.** Google's backup on Android and iCloud Backup on the iPhone include Waypoint's database. [What goes, and how to turn it off](docs/phones.md#google-and-apple-backups)
+- **OneDrive on the PC.** Notes are also saved as files in `Documents\Waypoint Notes`, and where OneDrive backs up Documents, they're uploaded with it. [Notes](docs/pc.md#notes) says how to move the folder.
+- **Google's QR scanner on Android**, used when pairing, reports diagnostics and usage to Google, though nothing from your lists. Typing the code instead doesn't use it. [More](docs/phones.md#sync-with-the-pc)
 
 ## Docs
 
