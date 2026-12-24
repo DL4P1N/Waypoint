@@ -61,7 +61,8 @@ public sealed record LocalCapture(
 /// - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
     ///   Morning, afternoon, evening or night after a day settles which half a bare hour is in ("saturday night at 9").
     ///   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
-/// - Repeats: daily, weekly, biweekly, monthly (but not "weekly report", which is a name), every day, every monday, every 2 weeks, every other week, "1st of each month".
+/// - Repeats: daily, weekly, biweekly, monthly (but not "weekly report", which is a name), every day, every monday, every 2 weeks, every other week, every other friday,
+///   "1st of each month".
 ///   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
 ///   "every weekday" give a hint instead of dropping a day.
 /// - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
@@ -77,6 +78,9 @@ public static class LocalCaptureParser
     /// <summary>A repeat holds one day of the week, so "every monday and wednesday" is two captures.</summary>
     public const string RepeatDaysHint = "A repeat can be on one day of the week. Add one for each day, like gym every monday.";
 
+    /// <summary>For a repeat no item can hold, such as "the first monday of each month" or "every year".</summary>
+    public const string RepeatHint = "Try a repeat like every friday, every other week, or the 1st of each month.";
+
     /// <summary>How often "keep reminding me" comes back, as on the phone.</summary>
     public const int KeepRemindingMinutes = 30;
 
@@ -88,6 +92,7 @@ public static class LocalCaptureParser
     private const string Tomorrow = "tomorrow|to?m+[aor]{0,7}w|tom+or+o|tmr|2mor+ow?|2moro|2mrw";
     private const string Months =
         "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec";
+    private const string Ordinals = "first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th";
     private const string Numbers = @"\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve";
 
     /// <summary>What can follow "two weeks from": a day that's always read.</summary>
@@ -112,14 +117,25 @@ public static class LocalCaptureParser
     private static readonly Regex EveryDays = Rx(
         $@"\b(?:every|each)\s+(?:(?:{FullDays}|{ShortDays})s?\.?(?:\s*[,/&+]\s*(?:and\s+)?|\s+and\s+)(?:(?:every|each|on)\s+)?(?:{FullDays}|{ShortDays})s?\b|week\s?days?\b|weekends?\b)");
 
-    private static readonly Regex EveryN = Rx(@"\b(?:every|each)\s+(\d{1,2}|other)\s+(day|week|month)s?\b");
-    private static readonly Regex EveryWeekday = Rx($@"\b(?:every|each)\s+({FullDays}|{ShortDays})s?\b");
+    /// <summary>"the first monday of each month", "last friday in december": a day a repeat can't hold and the parser can't work out.</summary>
+    private static readonly Regex WeekdayOfMonth = Rx(
+        $@"\b(every\s+|each\s+)?(?:{Ordinals})\s+(?:{FullDays}|{ShortDays})s?\s+(?:(?:of\s+)?(each\s+month|every\s+month|monthly)|(?:of|in)\s+(?:(?:the|this|next)\s+month|(?:{Months})))\b");
+    private static readonly Regex EveryNthWeekday = Rx(
+        $@"\b(?:every|each)\s+(?:first|third|fourth|fifth|last|1st|3rd|4th|5th)\s+(?:{FullDays}|{ShortDays})\b|\b(?:monthly|(?:every|each)\s+month)\s+on\s+the\s+(?:{Ordinals})\s+(?:{FullDays}|{ShortDays})\b");
+
+    /// <summary>A repeat left unread ("every year", "every 4 hours") and days that repeat ("tuesdays").</summary>
+    private static readonly Regex UnreadRepeat = Rx(
+        $@"\b(?:every|each)\s+(?:(?:{Numbers}|few|couple|of|other|single|second|third|half)\s+){{0,3}}(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|quarter|semester)\b(?!['\u2019])");
+    private static readonly Regex PluralWeekday = Rx(@"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s\b");
+
+    private static readonly Regex EveryN = Rx(@"\b(?:every|each)\s+(\d{1,2}|other|second|2nd|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(day|week|month)s?\b");
+    private static readonly Regex EveryWeekday = Rx($@"\b(?:every|each)\s+(?:(other|second|2nd)\s+)?({FullDays}|{ShortDays})s?\b");
     private static readonly Regex NthOfMonth = Rx(@"\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:each|every)\s+month\b");
 
     /// <summary>What makes the number a day: "the", "on", "of" or an ending, since "pay 25 every month" is an amount.</summary>
     private static readonly Regex SaysDayOfMonth = Rx(@"^(?:on|the)\b|\d(?:st|nd|rd|th)\b|\bof\b");
     private static readonly Regex MonthOnNth = Rx(@"\b(?:(?:every|each)\s+month|monthly)\s+on\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b");
-    private static readonly Regex EveryUnit = Rx(@"\b(?:every|each)\s+(day|morning|evening|night|week|month)\b");
+    private static readonly Regex EveryUnit = Rx(@"\b(?:every|each)\s+(day|morning|afternoon|evening|night|week|month)\b");
     private static readonly Regex Adverb = Rx(@"\b(daily|nightly|weekly|monthly|bi-?weekly)\b");
 
     /// <summary>What can follow "weekly" when it says how often. Any other word is what's weekly: "weekly report".</summary>
@@ -323,6 +339,16 @@ public static class LocalCaptureParser
         int? anchorDay = null;
         bool? evening = null;
         var isAfternoon = false;
+        if (work.Take(WeekdayOfMonth) is { } ofMonth)
+        {
+            throw new HintException(ofMonth.Groups[1].Length + ofMonth.Groups[2].Length > 0 ? RepeatHint : DateHint);
+        }
+
+        if (work.Take(EveryNthWeekday) is not null)
+        {
+            throw new HintException(RepeatHint);
+        }
+
         if (work.Take(EveryDays) is not null)
         {
             throw new HintException(RepeatDaysHint);
@@ -330,13 +356,13 @@ public static class LocalCaptureParser
 
         if (work.Take(EveryN) is { } everyN)
         {
-            var interval = everyN.Groups[1].Value.Equals("other", StringComparison.OrdinalIgnoreCase) ? 2 : Number(everyN.Groups[1].Value);
+            var interval = Number(everyN.Groups[1].Value);
             recurrence = new Recurrence(UnitOf(everyN.Groups[2].Value), Math.Max(interval, 1));
         }
         else if (work.TakeDay(EveryWeekday) is { } everyWeekday)
         {
-            recurrence = new Recurrence(RecurrenceUnit.Week);
-            anchorWeekday = WeekdayOf(everyWeekday.Groups[1].Value);
+            recurrence = new Recurrence(RecurrenceUnit.Week, everyWeekday.Groups[1].Length > 0 ? 2 : 1);
+            anchorWeekday = WeekdayOf(everyWeekday.Groups[2].Value);
         }
         else if ((work.Take(NthOfMonth, (match, before, _) => SaysDayOfMonth.IsMatch(match.Value) && !"$.,".Contains(before[^1], StringComparison.Ordinal)) ?? work.Take(MonthOnNth)) is { } nth)
         {
@@ -358,9 +384,10 @@ public static class LocalCaptureParser
             evening = word switch
             {
                 "morning" => false,
-                "evening" or "night" or "nightly" => true,
+                "afternoon" or "evening" or "night" or "nightly" => true,
                 _ => null,
             };
+            isAfternoon = word == "afternoon";
         }
 
         DateOnly? date = null;
@@ -622,6 +649,11 @@ public static class LocalCaptureParser
         bool IsBesideDay(Match match, string before, string after) =>
             EndsAtDay.IsMatch(before)
             || (StartsAtDay.IsMatch(after) && !WeekAsTopic.IsMatch(before) && !(namedAfterOn && EndsInFor.IsMatch(before)));
+
+        if (recurrence is null && (((date is not null || clock is not null) && UnreadRepeat.IsMatch(work.Text)) || (date is null && clock is not null && PluralWeekday.IsMatch(work.Text))))
+        {
+            throw new HintException(RepeatHint);
+        }
 
         if (date is null && recurrence is null && clock is not null && NamesUnreadDay(work.Text))
         {
@@ -1086,6 +1118,6 @@ public static class LocalCaptureParser
                 "ten" => 10,
                 "eleven" => 11,
                 "twelve" => 12,
-                _ => 2, // a couple
+                _ => 2, // a couple, other, second
             };
 }

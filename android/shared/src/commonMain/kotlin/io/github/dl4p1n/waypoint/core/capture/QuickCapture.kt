@@ -58,7 +58,8 @@ sealed interface CaptureResult {
  * - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
  *   Morning, afternoon, evening or night after a day settles which half a bare hour is in ("saturday night at 9").
  *   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
- * - Repeats: daily, weekly, biweekly, monthly (but not "weekly report", which is a name), every day, every monday, every 2 weeks, every other week, "1st of each month".
+ * - Repeats: daily, weekly, biweekly, monthly (but not "weekly report", which is a name), every day, every monday, every 2 weeks, every other week, every other friday,
+ *   "1st of each month".
  *   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
  *   "every weekday" give a hint instead of dropping a day.
  * - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
@@ -76,6 +77,7 @@ object QuickCapture {
   private const val TOMORROW = "tomorrow|to?m+[aor]{0,7}w|tom+or+o|tmr|2mor+ow?|2moro|2mrw"
   private const val MONTHS =
     "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec"
+  private const val ORDINALS = "first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th"
   private const val NUMBERS = "\\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
 
   /** What can follow "two weeks from": a day that's always read. */
@@ -104,14 +106,32 @@ object QuickCapture {
       """\b(?:every|each)\s+(?:(?:$FULL_DAYS|$SHORT_DAYS)s?\.?(?:\s*[,/&+]\s*(?:and\s+)?|\s+and\s+)(?:(?:every|each|on)\s+)?(?:$FULL_DAYS|$SHORT_DAYS)s?\b|week\s?days?\b|weekends?\b)"""
     )
 
-  private val everyN = rx("""\b(?:every|each)\s+(\d{1,2}|other)\s+(day|week|month)s?\b""")
-  private val everyWeekday = rx("""\b(?:every|each)\s+($FULL_DAYS|$SHORT_DAYS)s?\b""")
+  /** "the first monday of each month", "last friday in december": a day a repeat can't hold and the parser can't work out. */
+  private val weekdayOfMonth =
+    rx(
+      """\b(every\s+|each\s+)?(?:$ORDINALS)\s+(?:$FULL_DAYS|$SHORT_DAYS)s?\s+(?:(?:of\s+)?(each\s+month|every\s+month|monthly)|(?:of|in)\s+(?:(?:the|this|next)\s+month|(?:$MONTHS)))\b"""
+    )
+  private val everyNthWeekday =
+    rx(
+      """\b(?:every|each)\s+(?:first|third|fourth|fifth|last|1st|3rd|4th|5th)\s+(?:$FULL_DAYS|$SHORT_DAYS)\b|\b(?:monthly|(?:every|each)\s+month)\s+on\s+the\s+(?:$ORDINALS)\s+(?:$FULL_DAYS|$SHORT_DAYS)\b"""
+    )
+
+  /** A repeat left unread ("every year", "every 4 hours") and days that repeat ("tuesdays"). */
+  private val unreadRepeat =
+    rx(
+      """\b(?:every|each)\s+(?:(?:$NUMBERS|few|couple|of|other|single|second|third|half)\s+){0,3}(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|quarter|semester)\b(?!['\u2019])"""
+    )
+  private val pluralWeekday = rx("""\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s\b""")
+
+  private val everyN =
+    rx("""\b(?:every|each)\s+(\d{1,2}|other|second|2nd|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(day|week|month)s?\b""")
+  private val everyWeekday = rx("""\b(?:every|each)\s+(?:(other|second|2nd)\s+)?($FULL_DAYS|$SHORT_DAYS)s?\b""")
   private val nthOfMonth = rx("""\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:each|every)\s+month\b""")
 
   /** What makes the number a day: "the", "on", "of" or an ending, since "pay 25 every month" is an amount. */
   private val saysDayOfMonth = rx("""^(?:on|the)\b|\d(?:st|nd|rd|th)\b|\bof\b""")
   private val monthOnNth = rx("""\b(?:(?:every|each)\s+month|monthly)\s+on\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b""")
-  private val everyUnit = rx("""\b(?:every|each)\s+(day|morning|evening|night|week|month)\b""")
+  private val everyUnit = rx("""\b(?:every|each)\s+(day|morning|afternoon|evening|night|week|month)\b""")
   private val adverb = rx("""\b(daily|nightly|weekly|monthly|bi-?weekly)\b""")
 
   /** What can follow "weekly" when it says how often. Any other word is what's weekly: "weekly report". */
@@ -301,14 +321,17 @@ object QuickCapture {
     var anchorDay: Int? = null
     var evening: Boolean? = null
     var isAfternoon = false
+    work.take(weekdayOfMonth)?.let { m ->
+      throw Hint(if (m.groupValues[1].isNotEmpty() || m.groupValues[2].isNotEmpty()) CaptureWords.REPEAT_HINT else CaptureWords.DATE_HINT)
+    }
+    if (work.take(everyNthWeekday) != null) throw Hint(CaptureWords.REPEAT_HINT)
     if (work.take(everyDays) != null) throw Hint(CaptureWords.REPEAT_DAYS_HINT)
     work.take(everyN)?.let { m ->
-      val interval = if (m.groupValues[1].equals("other", true)) 2 else m.groupValues[1].toInt()
-      recurrence = Recurrence(unitOf(m.groupValues[2]), interval.coerceAtLeast(1))
+      recurrence = Recurrence(unitOf(m.groupValues[2]), numberOf(m.groupValues[1]).coerceAtLeast(1))
     }
       ?: work.takeDay(everyWeekday)?.let { m ->
-        recurrence = Recurrence(RecurrenceUnit.Week)
-        anchorWeekday = weekdayOf(m.groupValues[1])
+        recurrence = Recurrence(RecurrenceUnit.Week, if (m.groupValues[1].isEmpty()) 1 else 2)
+        anchorWeekday = weekdayOf(m.groupValues[2])
       }
       ?: (work.take(nthOfMonth) { m, before, _ -> saysDayOfMonth.containsMatchIn(m.value) && before.last() !in "$.," } ?: work.take(monthOnNth))?.let { m ->
         val day = m.groupValues[1].toInt()
@@ -323,9 +346,10 @@ object QuickCapture {
         evening =
           when (word) {
             "morning" -> false
-            "evening", "night", "nightly" -> true
+            "afternoon", "evening", "night", "nightly" -> true
             else -> null
           }
+        isAfternoon = word == "afternoon"
       }
 
     var date: LocalDate? = null
@@ -487,6 +511,10 @@ object QuickCapture {
         ?.let { m -> if (m.groupValues[3].isEmpty()) date = inNextWeek(day, if (m.groupValues[2].isEmpty()) 0 else 1, today) }
     }
 
+    if (recurrence == null) {
+      val leavesRepeat = (date != null || clock != null) && unreadRepeat.containsMatchIn(work.text)
+      if (leavesRepeat || (date == null && clock != null && pluralWeekday.containsMatchIn(work.text))) throw Hint(CaptureWords.REPEAT_HINT)
+    }
     if (date == null && recurrence == null && clock != null && namesUnreadDay(work.text)) throw Hint(CaptureWords.DATE_HINT)
 
     if (date != null && !asksToRemind && work.take(dueWord) != null) deadline = true
@@ -803,6 +831,6 @@ object QuickCapture {
         "ten" -> 10
         "eleven" -> 11
         "twelve" -> 12
-        else -> 2 // a couple
+        else -> 2 // a couple, other, second
       }
 }

@@ -398,6 +398,29 @@
     { "in": "dentist at 3 3/4", "kind": "Reminder", "title": "Dentist", "date": "2027-03-04", "time": "15:00" },
     { "in": "take 3/4 off", "kind": "Task", "title": "Take off", "date": "2027-03-04" },
     { "in": "call jo on 3/4 about the 1/2 price sale", "kind": "Task", "title": "Call jo about the 1/2 price sale", "date": "2027-03-04" },
-    { "in": "made up essay due 12/12", "kind": "Deadline", "title": "Made up essay", "date": "2026-12-12" }
+    { "in": "made up essay due 12/12", "kind": "Deadline", "title": "Made up essay", "date": "2026-12-12" },
+
+    { "in": "submit timesheet every other friday", "kind": "Reminder", "title": "Submit timesheet", "date": "2026-11-06", "recurs": "Week/2/", "why": "Both used to add this once and leave every other in the title." },
+    { "in": "trash every other monday at 7pm", "kind": "Reminder", "title": "Trash", "date": "2026-11-02", "time": "19:00", "recurs": "Week/2/" },
+    { "in": "trash every 2nd friday", "kind": "Reminder", "title": "Trash", "date": "2026-11-06", "recurs": "Week/2/" },
+    { "in": "party every other friday night at 9", "kind": "Reminder", "title": "Party", "date": "2026-11-06", "time": "21:00", "recurs": "Week/2/" },
+    { "in": "change the sheets every second week", "kind": "Reminder", "title": "Change the sheets", "date": "2026-11-16", "recurs": "Week/2/" },
+    { "in": "change the sheets every two weeks", "kind": "Reminder", "title": "Change the sheets", "date": "2026-11-16", "recurs": "Week/2/" },
+    { "in": "walk the made up dog every afternoon at 3", "kind": "Reminder", "title": "Walk the made up dog", "date": "2026-11-02", "time": "15:00", "recurs": "Day/1/" },
+    { "in": "book club first monday of each month", "hint": "Try a repeat like every friday, every other week, or the 1st of each month.", "why": "A repeat holds a day number, not a weekday of the month. Both used to save it for the 2nd of each month." },
+    { "in": "book club on the last friday of every month at 7", "hint": "Try a repeat like every friday, every other week, or the 1st of each month." },
+    { "in": "book club every third thursday", "hint": "Try a repeat like every friday, every other week, or the 1st of each month." },
+    { "in": "book club every second monday of the month", "hint": "Try a repeat like every friday, every other week, or the 1st of each month." },
+    { "in": "book club monthly on the first monday", "hint": "Try a repeat like every friday, every other week, or the 1st of each month." },
+    { "in": "book club last friday of the month at 7", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14." },
+    { "in": "party the first saturday in december at 7", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14." },
+    { "in": "renew the made up pass every year on 12/3", "hint": "Try a repeat like every friday, every other week, or the 1st of each month.", "why": "With a day read, a repeat it can't hold would be lost without a word." },
+    { "in": "take the made up pills every 4 hours at 8am", "hint": "Try a repeat like every friday, every other week, or the 1st of each month." },
+    { "in": "yoga tuesdays at 6pm", "hint": "Try a repeat like every friday, every other week, or the 1st of each month.", "why": "Every Tuesday, not today." },
+    { "in": "renew the made up pass every year", "kind": "Task", "title": "Renew the made up pass every year", "why": "With nothing read, the line is kept as typed." },
+    { "in": "check every room friday", "kind": "Task", "title": "Check every room", "date": "2026-11-06" },
+    { "in": "give each kid a snack at 3pm", "kind": "Reminder", "title": "Give each kid a snack", "date": "2026-11-02", "time": "15:00" },
+    { "in": "the first monday meeting notes", "kind": "Task", "title": "The first meeting notes", "date": "2026-11-02" },
+    { "in": "call jo the second time friday", "kind": "Task", "title": "Call jo the second time", "date": "2026-11-06" }
   ]
 }
