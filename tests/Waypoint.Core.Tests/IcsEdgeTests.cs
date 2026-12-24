@@ -313,14 +313,17 @@ public class IcsEdgeTests
         var text = builder.Append("END:VCALENDAR\r\n").ToString();
         IcsParser.Read(text, Options);
 
-        // The best of three, so a busy machine doesn't fail the test for the parser.
+        // The best of three, counting only the processor time this thread spent, so a busy machine doesn't fail the
+        // test for the parser.
         var fastest = TimeSpan.MaxValue;
         CalendarRead? read = null;
         for (var run = 0; run < 3; run++)
         {
             var watch = Stopwatch.StartNew();
+            var before = SyncRestoreTests.ThreadCpuTime();
             read = IcsParser.Read(text, Options);
-            fastest = watch.Elapsed < fastest ? watch.Elapsed : fastest;
+            var took = SyncRestoreTests.ThreadCpuTime() - before ?? watch.Elapsed;
+            fastest = took < fastest ? took : fastest;
         }
 
         Assert.Equal(5000, read!.Events.Count);

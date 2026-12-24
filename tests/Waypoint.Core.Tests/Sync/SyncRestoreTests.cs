@@ -324,7 +324,7 @@ public sealed class SyncRestoreTests : IDisposable
     }
 
     /// <summary>The CPU time the calling thread has used, or null where this can't be read, so the caller falls back to the wall clock.</summary>
-    private static TimeSpan? ThreadCpuTime()
+    internal static TimeSpan? ThreadCpuTime()
     {
         if (!OperatingSystem.IsWindows()
             || !GetThreadTimes(GetCurrentThread(), out _, out _, out var kernel, out var user))
