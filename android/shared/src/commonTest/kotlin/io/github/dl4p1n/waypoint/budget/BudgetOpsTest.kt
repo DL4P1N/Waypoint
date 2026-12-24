@@ -387,6 +387,25 @@ class BudgetOpsTest {
     assertEquals(OpResult("There's no savings goal to remove.", true), ops().clearSavingsGoal())
   }
 
+  @Test
+  fun a_savings_account_added_after_the_goal_starts_from_its_opening_balance() {
+    val checking = AccountRow("Made-up Checking", "Checking", 90000, "2026-11-01", id = 1)
+    val goal = mapOf("savings_goal_cents" to "50000", "savings_goal_set_on" to "2026-10-01", "savings_goal_start_cents" to "10000")
+    val data = BudgetData(accounts = listOf(checking), preferences = goal)
+
+    // The cushion already held $800 before it was written down here, so none of it was saved toward the goal.
+    val added = ops(data).addAccount("Made-up Cushion", AccountKind.Cushion, 80000)
+    assertEquals("Added Made-up Cushion at \$800.00", added.reply.text)
+    assertEquals(BudgetWrite.SetPreference("savings_goal_start_cents", "90000"), added.writes.last())
+    assertEquals(2, added.writes.size)
+
+    // A card or checking account never moves the start, nor does setting an account that's already there.
+    assertEquals(1, ops(data).addAccount("Made-up Card", AccountKind.Card, 40000).writes.size)
+    assertEquals(1, ops(data).addAccount("made-up checking", AccountKind.Savings, 95000).writes.size)
+    // With no goal there's nothing to move.
+    assertEquals(1, ops(BudgetData(accounts = listOf(checking))).addAccount("Made-up Cushion", AccountKind.Cushion, 80000).writes.size)
+  }
+
   // ---- Credit scores ----
 
   @Test

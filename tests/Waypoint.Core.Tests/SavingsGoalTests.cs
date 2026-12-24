@@ -136,6 +136,52 @@ public sealed class SavingsGoalTests : IDisposable
     }
 
     [Fact]
+    public void A_savings_account_added_after_the_goal_starts_from_its_opening_balance()
+    {
+        _database.SaveBudgetAccount(Checking(90000));
+        _database.SetSavingsGoal(50000, March.ToDateTime(TimeOnly.MinValue), Today);
+
+        // The cushion already held $800 before it was written down here, so none of it was saved toward the goal.
+        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddAccount, "Fabrikam cushion", 80000, "Cushion"), Today);
+
+        var status = _database.GetSavingsGoalStatus(Today)!;
+        Assert.Equal((0L, false, true), (status.SavedCents, status.IsMet, status.HasSavingsAccount));
+        Assert.Contains("$0.00 of $500.00", _database.DescribeSavingsGoal(Today));
+
+        // Money added after that counts, and so does the same account set again by its name.
+        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetBalance, "Fabrikam cushion", 85000, null), Today);
+        Assert.Equal(5000, _database.GetSavingsGoalStatus(Today)!.SavedCents);
+        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddAccount, "fabrikam cushion", 87000, "Cushion"), Today);
+        Assert.Equal(7000, _database.GetSavingsGoalStatus(Today)!.SavedCents);
+    }
+
+    [Fact]
+    public void A_savings_account_bank_sync_adds_after_the_goal_starts_from_its_first_balance()
+    {
+        _database.SaveBudgetAccount(Cushion(20000));
+        _database.SetSavingsGoal(50000, null, Today);
+
+        _database.SetBalanceFromBank("Northwind Savings", AccountKind.Savings, 120000, new DateTimeOffset(Now));
+        Assert.Equal(0, _database.GetSavingsGoalStatus(Today)!.SavedCents);
+
+        // A later sync with more in it counts the difference. A new checking account or card never moves the start.
+        _database.SetBalanceFromBank("Northwind Savings", AccountKind.Savings, 123000, new DateTimeOffset(Now));
+        _database.SetBalanceFromBank("Northwind Bank checking", AccountKind.Checking, 50000, new DateTimeOffset(Now));
+        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddAccount, "Contoso Card", 40000, "Card"), Today);
+        Assert.Equal(3000, _database.GetSavingsGoalStatus(Today)!.SavedCents);
+    }
+
+    [Fact]
+    public void An_account_added_with_no_goal_set_leaves_no_goal_behind()
+    {
+        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddAccount, "Fabrikam cushion", 80000, "Cushion"), Today);
+
+        Assert.Null(_database.GetSavingsGoal());
+        _database.SetSavingsGoal(50000, null, Today);
+        Assert.Equal(0, _database.GetSavingsGoalStatus(Today)!.SavedCents);
+    }
+
+    [Fact]
     public void A_goal_needs_an_amount_and_a_date_after_today()
     {
         Assert.True(Say(AssistantOpKind.SavingsGoalSet).IsAnswer);

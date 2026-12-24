@@ -254,6 +254,11 @@ public sealed partial class WaypointDatabase
             ? new BudgetAccount(name.Trim(), kind, cents, on, SetAt: at)
             : existing with { BalanceCents = cents, UpdatedOn = on, SetAt = at };
         SaveBudgetAccount(connection, account);
+        if (existing is null)
+        {
+            StartGoalAfter(connection, account);
+        }
+
         transaction.Commit();
     }
 }

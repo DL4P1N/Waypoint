@@ -373,14 +373,21 @@ class BudgetOps(
     return OpResult(OpReply("${account.name} is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(account.copy(balanceCents = cents, updatedOn = today.toString(), setAt = setMoment()))))
   }
 
-  /** A new account and its balance. The same name again sets that account's balance instead. */
+  /**
+   * A new account and its balance. The same name again sets that account's balance instead. A new savings, cushion or
+   * invested account added while a savings goal is running raises the goal's start by what it holds (StartGoalAfter),
+   * since that money wasn't saved toward the goal.
+   */
   fun addAccount(name: String, kind: AccountKind, cents: Long): OpResult {
     val trimmed = name.trim()
     if (trimmed.isEmpty()) return OpResult("What's the account called?")
     data.accounts.sortedWith(accountOrder).firstOrNull { same(it.name, trimmed) }?.let { existing ->
       return OpResult(OpReply("${existing.name} is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(existing.copy(balanceCents = cents, updatedOn = today.toString(), setAt = setMoment()))))
     }
-    return OpResult(OpReply("Added $trimmed at ${money(cents)}"), listOf(BudgetWrite.SaveAccount(AccountRow(trimmed, kind.name, cents, today.toString(), setAt = setMoment()))))
+    val goalStart = book.savingsGoal()
+      ?.takeIf { kind == AccountKind.Savings || kind == AccountKind.Cushion || kind == AccountKind.Invested }
+      ?.let { BudgetWrite.SetPreference(BudgetBook.GOAL_START_KEY, (it.startCents + cents).toString()) }
+    return OpResult(OpReply("Added $trimmed at ${money(cents)}"), listOfNotNull(BudgetWrite.SaveAccount(AccountRow(trimmed, kind.name, cents, today.toString(), setAt = setMoment())), goalStart))
   }
 
   /** The Set a balance form: an account picked, or [newAccount] with its name and kind. */

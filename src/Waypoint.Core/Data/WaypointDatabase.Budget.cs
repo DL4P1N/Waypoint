@@ -1085,7 +1085,13 @@ public sealed partial class WaypointDatabase
             return $"{existing.Name} is now {Briefing.Money(cents)}";
         }
 
-        SaveBudgetAccount(new BudgetAccount(trimmed, kind, cents, today, SetAt: SetMoment(today)));
+        // One write, so a savings goal's start can't be left behind the account it has to follow.
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        var added = new BudgetAccount(trimmed, kind, cents, today, SetAt: SetMoment(today));
+        SaveBudgetAccount(connection, added);
+        StartGoalAfter(connection, added);
+        transaction.Commit();
         return $"Added {trimmed} at {Briefing.Money(cents)}";
     }
 

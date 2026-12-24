@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Waypoint.Core.Budget;
 using Waypoint.Core.Capture;
 
@@ -6,7 +7,8 @@ namespace Waypoint.Core.Data;
 
 /// <summary>
 /// The optional savings goal, kept as preferences. Progress counts money added to savings, cushion, and invested
-/// accounts since the goal was set, so it only moves when those balances do.
+/// accounts since the goal was set, so it only moves when those balances do. An account first written down after
+/// the goal was set starts from what it held then.
 /// </summary>
 public sealed partial class WaypointDatabase
 {
@@ -55,6 +57,23 @@ public sealed partial class WaypointDatabase
             (GoalSetOnKey, setOn.ToString("O", CultureInfo.InvariantCulture)),
             (GoalStartKey, start.ToString(CultureInfo.InvariantCulture)));
         return new OpReply(DescribeSavingsGoal(today));
+    }
+
+    /// <summary>
+    /// A savings, cushion or invested account written down for the first time while a goal is running, from Set a
+    /// balance or bank sync. What it already holds wasn't saved toward the goal, so the goal's start rises by it and
+    /// only money added afterwards counts. Without this an $800 cushion typed in after a $500 goal met the goal at once.
+    /// </summary>
+    private static void StartGoalAfter(SqliteConnection connection, BudgetAccount added)
+    {
+        if (!SavingsPlan.IsSavings(added)
+            || !long.TryParse(ReadPreference(connection, GoalCentsKey), NumberStyles.Integer, CultureInfo.InvariantCulture, out var goal) || goal <= 0)
+        {
+            return;
+        }
+
+        var start = long.TryParse(ReadPreference(connection, GoalStartKey), NumberStyles.Integer, CultureInfo.InvariantCulture, out var held) ? held : 0;
+        WritePreference(connection, GoalStartKey, (start + added.BalanceCents).ToString(CultureInfo.InvariantCulture));
     }
 
     public OpReply ClearSavingsGoal()

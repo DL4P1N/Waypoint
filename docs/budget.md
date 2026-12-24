@@ -79,7 +79,7 @@ The **cushion** is your separate savings, with its own $500 goal. After you set 
 
 ## Savings goal
 
-Set one goal: "I want to save $500 by March", or **+** then **Savings goal**. A date is optional. Progress counts money added to savings, cushion, and invested balances since you set it, and "can I spend $65?" also says whether a purchase would push the goal back. "How's my savings goal?" checks it, and "drop my savings goal" removes it.
+Set one goal: "I want to save $500 by March", or **+** then **Savings goal**. A date is optional. Progress counts money added to savings, cushion, and invested balances since you set it (an account you add later starts from what it already held), and "can I spend $65?" also says whether a purchase would push the goal back. "How's my savings goal?" checks it, and "drop my savings goal" removes it.
 
 ## Net worth, history, and credit score
 
