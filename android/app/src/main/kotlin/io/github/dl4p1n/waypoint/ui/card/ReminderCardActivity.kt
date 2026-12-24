@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.card
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.dl4p1n.waypoint.ui.common.Appear
 import io.github.dl4p1n.waypoint.ui.common.AppearWith
@@ -122,7 +124,7 @@ private fun ReminderCardRoute(card: CardRef, pressed: CardButton?, onClosed: () 
   }
 
   Box(Modifier.fillMaxSize().background(WaypointTheme.colors.background)) {
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), contentAlignment = Alignment.TopCenter) {
       plan?.let { shown ->
         ReminderCard(
           plan = shown,
