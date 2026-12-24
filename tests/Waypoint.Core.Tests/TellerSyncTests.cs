@@ -383,6 +383,24 @@ public sealed class TellerSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task A_pending_charge_that_was_deleted_stays_deleted_when_it_posts_under_a_new_id()
+    {
+        SetUp();
+        Card_("txn_1", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        await Link();
+        _database.DeletePurchase(Assert.Single(Spending(), row => row.Title == "BLUE PLATE").Id, Now.LocalDateTime);
+
+        // The bank posts it the next day under an ID of its own, and the pending one is gone from its list.
+        _cardTransactions.RemoveAt(1);
+        Card_("txn_q", "2026-11-19", "-40.00", "BLUE PLATE");
+        await _sync.SyncAsync();
+        await _sync.SyncAsync();
+
+        Assert.Equal("BRIGHTWATER BISTRO", Assert.Single(Spending()).Title);
+    }
+
+    [Fact]
     public async Task A_pending_charge_that_comes_back_after_its_card_file_was_imported_counts_once()
     {
         SetUp();
