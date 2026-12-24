@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.sync.engine
 
+import io.github.dl4p1n.waypoint.data.Sync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.sync.SyncCursor
 import io.github.dl4p1n.waypoint.data.sync.SyncGroup
@@ -15,6 +16,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.JsonArray
@@ -139,6 +141,77 @@ class RoomSyncStoreTest {
     assertNotNull(db.one("SELECT gone FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000022'"), "What it doesn't hold is deleted everywhere")
     assertEquals("0", db.one("SELECT applying FROM sync_clock"))
     assertNotNull(db.one("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'sync_log_items_%'"), "The change log's triggers are back")
+  }
+
+  /** A backup file's rows and sync tables, copied out and put back in the order a restore uses. */
+  private suspend fun WaypointDatabase.copyOut() = write { sql -> (Sync.BOOKKEEPING + "items").associateWith { sql.rows("SELECT * FROM `$it`") } }
+
+  private suspend fun WaypointDatabase.restore(copy: Map<String, List<Map<String, Any?>>>, at: Instant) = write { sql ->
+    val before = SyncRestore.before(sql)
+    for ((table, rows) in copy) {
+      sql.exec("DELETE FROM `$table`")
+      for (row in rows) sql.exec("INSERT INTO `$table` (${row.keys.joinToString()}) VALUES (${row.keys.joinToString { "?" }})", *row.values.toTypedArray())
+    }
+    SyncRestore.after(sql, VectorSchema.schema, before, at.toEpochMilliseconds())
+  }
+
+  @Test
+  fun a_backup_restored_before_pairing_doesnt_beat_newer_changes_elsewhere() {
+    val ticked = "7a000000-0000-4000-8000-000000000041"
+    val untouched = "7a000000-0000-4000-8000-000000000042"
+    val deleted = "7a000000-0000-4000-8000-000000000043"
+    var copy = emptyMap<String, List<Map<String, Any?>>>()
+    var monday = ""
+    // Another phone synced with the PC, and backed up on Monday.
+    SyncDbTesting.withDatabase { db ->
+      for (uid in listOf(ticked, untouched, deleted)) db.item(uid, "Made up thing")
+      store(db).turnOn(now)
+      db.exec("UPDATE sync_rows SET via = ?", pc)
+      copy = db.copyOut()
+      monday = db.one("SELECT born FROM sync_rows WHERE uid = ?", ticked)!!
+    }
+    if (copy.isEmpty()) return
+    SyncDbTesting.withDatabase { db ->
+      // This phone never paired. It has a thing of its own.
+      db.item("7a000000-0000-4000-8000-000000000049", "Only here")
+      db.restore(copy, now + 4.days)
+      val store = store(db)
+      assertNotEquals("77d0e1aa", store.clockDevice(), "What changes here isn't stamped as the other phone's")
+      db.exec("UPDATE items SET title = 'Changed here before pairing' WHERE uid = ?", untouched)
+      store.turnOn(now + 5.days)
+      assertEquals("77d0e1aa", store.clockDevice())
+      assertEquals(monday, db.one("SELECT hlc FROM sync_rows WHERE uid = ?", ticked), "Pairing doesn't make Monday's rows new")
+
+      val sent = store.readFeed(pc, SyncCursor("x", 0), 10, 1_000_000).records.associateBy { it.uid }
+      assertEquals(setOf(ticked, untouched, deleted), sent.keys, "The PC is offered everything")
+      val wednesday = "${(now + 2.days).toEpochMilliseconds()}-0000-3f2a9c1b"
+      val done = JsonObject(mapOf("done" to JsonPrimitive(true), "done_at" to JsonPrimitive("2026-12-10T10:05:00"), "canceled" to JsonPrimitive(false)))
+      val fromPc = sent.getValue(ticked).let { it.copy(groups = it.groups + ("close" to SyncGroup(wednesday, monday, done))) }
+      store.stage(pc, listOf(fromPc, SyncRecord("items", deleted, monday, wednesday, emptyMap())))
+      assertNull(store.mergeStaged(pc, SyncCursor("pc-epoch", 4), now + 5.days).refused)
+      assertEquals("1", db.one("SELECT done FROM items WHERE uid = ?", ticked), "Done on Wednesday stays done")
+      assertEquals("0", db.one("SELECT count(*) FROM items WHERE uid = ?", deleted), "Deleted on Wednesday stays deleted")
+      assertEquals("Changed here before pairing", db.one("SELECT title FROM items WHERE uid = ?", untouched))
+    }
+    SyncDbTesting.withDatabase { db ->
+      // Switching back to this phone's own copy before pairing leaves no deletes behind for the PC.
+      db.item("7a000000-0000-4000-8000-000000000049", "Only here")
+      val own = db.copyOut()
+      db.restore(copy, now + 4.days)
+      db.restore(own, now + 4.days)
+      val store = store(db)
+      store.turnOn(now + 5.days)
+      val sent = store.readFeed(pc, SyncCursor("x", 0), 10, 1_000_000).records
+      assertEquals(listOf("7a000000-0000-4000-8000-000000000049" to null), sent.map { it.uid to it.gone })
+    }
+    SyncDbTesting.withDatabase { db ->
+      // Restored twice, it still has Monday's stamps.
+      db.restore(copy, now + 4.days)
+      db.restore(copy, now + 4.days)
+      store(db).turnOn(now + 5.days)
+      assertEquals(monday, db.one("SELECT max(hlc) FROM sync_rows"))
+      assertEquals("3", db.one("SELECT count(*) FROM sync_rows WHERE gone IS NULL"))
+    }
   }
 
   @Test

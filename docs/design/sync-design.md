@@ -789,6 +789,13 @@ re-stamping, since it may be behind) and asks to pair again: "This phone was res
 your PC again." Its rows then merge by uid, and anything deleted elsewhere since goes, because those deletes are
 newer.
 
+**A backup restored on a phone that hasn't paired.** There is no "every device" to put back yet, and the backup may be
+weeks old by the time the phone pairs. So a backup from a phone that synced keeps the stamps, births and deletes it came
+with; only `via` is cleared, so everything is offered to the PC. The clock gets a device part of its own until pairing
+gives it the real one, changes here are logged from the restore on, and its epoch is marked `unpaired:`, so restoring
+again before pairing starts over rather than deleting everywhere what the second file doesn't hold. A backup from a
+phone that never synced has no stamps, so its rows are new when the phone pairs, like any phone's own.
+
 **Trial runs on the PC** (`TrialRun`) never listen or sync, the same way they don't start alerts.
 
 ---
