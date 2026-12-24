@@ -160,6 +160,8 @@ internal static class AiHttp
             403 => new AiProviderException(AiProblem.BadKey, "That key isn't allowed to do this.", detail),
             404 => new AiProviderException(AiProblem.ModelNotFound, $"The model {model} isn't one this key can use. Check its name.", detail),
             413 => new AiProviderException(AiProblem.TooLong, "That was more than the model can read at once.", detail),
+            // Google's APIs answer a wrong key with a 400: "API key not valid. Please pass a valid API key."
+            400 when IsAboutKey(body) => new AiProviderException(AiProblem.BadKey, "That key wasn't accepted.", detail),
             400 when lower.Contains("too long", StringComparison.Ordinal) || lower.Contains("context", StringComparison.Ordinal) =>
                 new AiProviderException(AiProblem.TooLong, "That was more than the model can read at once.", detail),
             429 => new AiProviderException(AiProblem.RateLimited, "The AI provider says to slow down for now. Try again in a minute.", detail),
@@ -167,6 +169,15 @@ internal static class AiHttp
             _ => new AiProviderException(AiProblem.Rejected, "The AI provider turned that request down.", detail),
         };
     }
+
+    /// <summary>
+    /// Whether a 400 says the key is wrong, by Google's reason for it or its message. Looked for in the whole body,
+    /// since Google's OpenAI-compatible endpoint can wrap the error in a list.
+    /// </summary>
+    private static bool IsAboutKey(string body) =>
+        body.Contains("API_KEY_INVALID", StringComparison.Ordinal)
+        || body.Contains("API key not valid", StringComparison.OrdinalIgnoreCase)
+        || body.Contains("invalid_api_key", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The first balanced <c>{...}</c> in <paramref name="text"/>, for replies that wrap the JSON in words or a code fence.</summary>
     public static string? FirstObject(string text)

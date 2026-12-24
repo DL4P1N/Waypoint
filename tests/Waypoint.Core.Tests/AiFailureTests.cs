@@ -286,4 +286,20 @@ public sealed class AiFailureTests : IDisposable
         Assert.Null(AiSettingsStore.GetRung(_database, BaseUrl, "made-up-model"));
         Assert.Equal(3, provider.Bodies.Count);
     }
+
+    // Keys
+
+    [Theory]
+    [InlineData("""{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}""")]
+    [InlineData("""[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}]""")]
+    public async Task A_key_turned_down_with_a_400_is_said_to_be_the_key(string body)
+    {
+        var provider = new FakeProvider(_ => (HttpStatusCode.BadRequest, body));
+
+        var problem = await Assert.ThrowsAsync<AiProviderException>(() => OpenAiRunner(provider).RunAsync(SorterRequest(), CancellationToken.None));
+
+        Assert.Equal(AiProblem.BadKey, problem.Problem);
+        Assert.Equal("That key wasn't accepted.", problem.Message);
+        Assert.Single(provider.Bodies);
+    }
 }
