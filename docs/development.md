@@ -56,7 +56,7 @@ Run a copy beside your installed one with `WAYPOINT_DATA_DIR` and `WAYPOINT_TRIA
 
 ## Android
 
-Build from `android/` with Android Studio's JDK (the system Java may be too new):
+Needs Android Studio, for its SDK and its JDK (the system Java may be too new), and `android/local.properties` or `ANDROID_HOME` to say where the SDK is: [installing on Android](phones.md#installing-on-android) has the steps. Build from `android/`. These lines are for Git Bash; in PowerShell set `$env:JAVA_HOME` first and run `.\gradlew`:
 
 ```bash
 cd android

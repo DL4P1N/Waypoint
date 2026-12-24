@@ -65,7 +65,7 @@ Details: [installing and updating](docs/pc.md#installing-and-updating).
 
 ### Android
 
-Build and install it from `android/` with the phone plugged in: `./gradlew installDebug`. See [installing on Android](docs/phones.md#installing-on-android).
+There's no store listing yet. Install [Android Studio](https://developer.android.com/studio), then build the app from `android/` and install it with the phone plugged in. The steps and the command are in [installing on Android](docs/phones.md#installing-on-android).
 
 ### iPhone
 

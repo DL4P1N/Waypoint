@@ -15,13 +15,26 @@ There's an Android app and an iPhone app. Both have every page, keep everything 
 
 ## Installing on Android
 
-There's no store listing yet, so build the app from the repo. With the phone plugged in and USB debugging on, run this from `android/`, using Android Studio's JDK (the system Java may be too new):
+There's no store listing yet, so build the app from the repo. The phone needs Android 8.0 or newer.
 
-```bash
-JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew installDebug
-```
+1. **Install [Android Studio](https://developer.android.com/studio).** It brings the Android SDK and the JDK the build uses (the system Java may be too new).
+2. **Tell the build where the SDK is.** Open the `android` folder in Android Studio once and let it finish syncing: it writes `android/local.properties` for you. Or make that file yourself with one line, `sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk` (where Android Studio puts the SDK unless you chose another folder), or set the `ANDROID_HOME` environment variable to that folder. Without one of these the build stops with "SDK location not found".
+3. **Plug in the phone** with USB debugging on, and run this from `android/`.
 
-Or run `assembleDebug` and copy `app/build/outputs/apk/debug/app-debug.apk` to the phone. Android 8.0 or newer is needed. More in [development.md](development.md#android).
+   In PowerShell:
+
+   ```powershell
+   $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+   .\gradlew installDebug
+   ```
+
+   In Git Bash:
+
+   ```bash
+   JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew installDebug
+   ```
+
+Or run `assembleDebug` the same way and copy `app/build/outputs/apk/debug/app-debug.apk` to the phone. More in [development.md](development.md#android).
 
 The debug build is the quick way to try the app. To use it every day, make a [signed release build](development.md#a-signed-release-build) with a key of your own: it has none of the debug build's test parts, and any of your computers with the key can update it.
 
