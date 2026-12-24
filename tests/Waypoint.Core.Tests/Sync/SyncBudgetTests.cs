@@ -235,6 +235,44 @@ public sealed class SyncBudgetTests : IDisposable
     }
 
     [Fact]
+    public void A_purchase_deleted_on_a_phone_stays_deleted_when_the_bank_or_a_file_lists_it_again()
+    {
+        var day = new DateOnly(2026, 12, 8);
+        ImportedTransaction[] file = [new(day, "MADE UP GROCER", 4200)];
+        BankRow[] bank = [new("made-up-1", false, new ImportedTransaction(day, "MADE UP BAKERY", 900)), new("made-up-2", true, new ImportedTransaction(day, "MADE UP DINER", 1800))];
+        _b.Database.ImportTransactions("Made-up Card", file);
+        _b.Database.ImportBankPurchases("Made-up Card", bank, day.AddDays(-10), []);
+        Assert.Equal(3, _b.Database.GetSpending(day, day).Count);
+
+        var records = _b.Database.ReadAllSyncRecords().Where(record => record.Table == "items").ToList();
+        Assert.Equal(3, records.Count);
+        var gone = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 100:D13}-0000-2f7ae4ac";
+        Assert.Null(Merge(_b, Phone, [.. records.Select(record => new SyncRecord("items", record.Uid, record.Born, gone, new Dictionary<string, SyncGroup>()))]).Refused);
+        Assert.Empty(_b.Database.GetSpending(day, day));
+
+        // The pending one posts meanwhile.
+        bank[1] = bank[1] with { Pending = false };
+        Assert.Equal(0, _b.Database.ImportTransactions("Made-up Card", file).Added);
+        Assert.Equal(0, _b.Database.ImportBankPurchases("Made-up Card", bank, day.AddDays(-10), []).Added);
+        Assert.Empty(_b.Database.GetSpending(day, day));
+        Assert.All(records, record => Assert.Equal(gone, _b.Database.ReadSyncRecord("items", record.Uid)!.Gone));
+
+        // Undo on the phone sends one again, born anew, and it's the same row here.
+        var grocer = records.Single(record => record.Groups["text"].Value["title"]!.GetValue<string>() == "MADE UP GROCER");
+        var again = grocer.Clone();
+        again.Born = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 200:D13}-0000-2f7ae4ac";
+        foreach (var (name, group) in grocer.Groups)
+        {
+            again.Groups[name] = new MergeGroup(again.Born, null, group.Value.DeepClone().AsObject());
+        }
+
+        Merge(_b, again.ToRecord());
+        Assert.Equal("MADE UP GROCER", Assert.Single(_b.Database.GetSpending(day, day)).Title);
+        Assert.Equal(0, _b.Database.ImportTransactions("Made-up Card", file).Added);
+        Assert.Single(_b.Database.GetSpending(day, day));
+    }
+
+    [Fact]
     public void A_pay_date_waits_for_its_schedule_and_lands_on_it()
     {
         Run(_a, """
