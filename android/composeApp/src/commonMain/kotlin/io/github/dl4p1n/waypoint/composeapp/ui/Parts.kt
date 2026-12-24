@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -59,6 +61,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.nav.ActionKey
+import io.github.dl4p1n.waypoint.nav.KeyboardWay
 
 /*
  * The parts every iPhone screen is built from, as the Android app draws them: a black page, flat surface panels
@@ -421,7 +425,8 @@ fun MenuLine(text: String, onClick: () -> Unit) {
 
 /**
  * A field: the surface, a 1 dp #444 frame (2 dp white while typing, red with a [problem]), 44 dp high, 16 sp words
- * and the [hint] in quiet words when it's empty. The keyboard's action key runs [onAction].
+ * and the [hint] in quiet words when it's empty. The keyboard's action key runs [onAction] and then puts the
+ * keyboard away, unless the box takes [several] lines one after another (see [keyboardActions]).
  */
 @Composable
 fun Input(
@@ -436,9 +441,11 @@ fun Input(
   keyboardType: KeyboardType = KeyboardType.Text,
   capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
   problem: Boolean = false,
+  several: Boolean = false,
   onAction: () -> Unit = {},
 ) {
   val colors = WaypointTheme.colors
+  val focus = LocalFocusManager.current
   var focused by remember { mutableStateOf(false) }
   BasicTextField(
     value = value,
@@ -448,7 +455,7 @@ fun Input(
     textStyle = WaypointTheme.type.bodyLarge.copy(color = colors.text),
     cursorBrush = SolidColor(colors.text),
     keyboardOptions = KeyboardOptions(capitalization = capitalization, keyboardType = keyboardType, imeAction = imeAction),
-    keyboardActions = keyboardActions(onAction),
+    keyboardActions = keyboardActions(focus, several, value.text, onAction),
     modifier = modifier.onFocusChanged { focused = it.isFocused }.then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
     decorationBox = { inner -> InputFrame(focused, problem, hint.takeIf { value.text.isEmpty() }, inner) },
   )
@@ -467,6 +474,7 @@ fun Input(
   onAction: () -> Unit = {},
 ) {
   val colors = WaypointTheme.colors
+  val focus = LocalFocusManager.current
   var focused by remember { mutableStateOf(false) }
   BasicTextField(
     value = value,
@@ -475,14 +483,45 @@ fun Input(
     textStyle = WaypointTheme.type.bodyLarge.copy(color = colors.text),
     cursorBrush = SolidColor(colors.text),
     keyboardOptions = KeyboardOptions(capitalization = capitalization, imeAction = imeAction),
-    keyboardActions = keyboardActions(onAction),
+    keyboardActions = keyboardActions(focus, several = false, typed = value, onAction = onAction),
     modifier = modifier.onFocusChanged { focused = it.isFocused }.then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
     decorationBox = { inner -> InputFrame(focused, false, hint.takeIf { value.isEmpty() }, inner) },
   )
 }
 
-private fun keyboardActions(onAction: () -> Unit) =
-  KeyboardActions(onDone = { onAction() }, onSend = { onAction() }, onSearch = { onAction() }, onGo = { onAction() })
+/**
+ * What the keyboard's action key does in every box: [onAction], and then the keyboard goes away by [KeyboardWay]'s
+ * rules. Giving Compose these replaces its own "Done hides the keyboard", and the iPhone has no back gesture to put
+ * a keyboard away, so without this it stayed up, over the bottom bar, for good. [typed] is what the box holds as
+ * the key is pressed, before [onAction] clears it.
+ */
+internal fun keyboardActions(focus: FocusManager, several: Boolean, typed: String, onAction: () -> Unit): KeyboardActions {
+  val pressed = { key: ActionKey ->
+    onAction()
+    if (KeyboardWay.closesAfter(key, several, typed)) focus.clearFocus()
+  }
+  return KeyboardActions(
+    onDone = { pressed(ActionKey.Done) },
+    onSend = { pressed(ActionKey.Send) },
+    onSearch = { pressed(ActionKey.Search) },
+    onGo = { pressed(ActionKey.Go) },
+    onNext = { pressed(ActionKey.Next) },
+  )
+}
+
+/**
+ * The strip over the keyboard: Done at its end puts the keyboard away, whatever box has it. It is the number pad's
+ * only way, since that has no action key, and the way out of a box of several lines. WaypointApp shows it.
+ */
+@Composable
+fun KeyboardStrip(onDone: () -> Unit, modifier: Modifier = Modifier) {
+  Column(modifier.fillMaxWidth().background(WaypointTheme.colors.background)) {
+    Rule()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+      LinkButton(KeyboardWay.DONE, onDone, description = KeyboardWay.DONE_DESCRIPTION)
+    }
+  }
+}
 
 @Composable
 private fun InputFrame(focused: Boolean, problem: Boolean, hint: String?, inner: @Composable () -> Unit) {
@@ -531,7 +570,7 @@ fun UndoBar(text: String, showUndo: Boolean, onUndo: () -> Unit, onClose: () -> 
 /**
  * The box at the bottom of a page: a rule over it, the black page, a field and its Add button ([primary] fills it
  * with the accent, as on To do; otherwise it's outlined). The keyboard's action key adds too, and a line that was
- * taken is cleared.
+ * taken is cleared. The keyboard stays up for the next line; its key on an empty box puts it away.
  */
 @Composable
 fun CaptureBar(
@@ -556,6 +595,7 @@ fun CaptureBar(
         description = description,
         singleLine = !multiLine,
         imeAction = if (multiLine) ImeAction.Send else ImeAction.Done,
+        several = true,
         onAction = { add() },
       )
       val buttonModifier = Modifier.padding(start = 8.dp)

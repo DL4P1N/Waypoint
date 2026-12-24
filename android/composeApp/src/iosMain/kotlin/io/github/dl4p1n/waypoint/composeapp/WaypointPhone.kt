@@ -158,18 +158,19 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   val history = HistoryModel(HistoryStore(db, todoStore), scope, prefs)
   // Budget reads the bank profiles the PC sends through sync, from sync's private rows, again after each sync that
   // brings new ones (BankProfilesSource; [sync] is only asked for once the page reads them). Bank rows only come
-  // through sync too: the iPhone talks to no bank.
-  val budgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
+  // through sync too: the iPhone talks to no bank. These types are written out because budget, sync and the
+  // notifications refer to each other, which the compiler cannot work out by itself.
+  val budgetStore: BudgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
   val budget = BudgetModel(budgetStore, scope)
   val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch), scope)
-  val evening = EveningStore(db, ::localNow, EveningLocal(prefs), calendar = StoredEveningCalendar(db), budget = { budgetStore.current() })
+  val evening: EveningStore = EveningStore(db, ::localNow, EveningLocal(prefs), calendar = StoredEveningCalendar(db), budget = { budgetStore.current() })
   val bedtime = BedtimeModel(evening, scope, changed = { requestRefill() })
 
   /**
    * PC sync (see [IosSync]): a job on the background refresh, which is asked for every 15 minutes while paired. A sync
    * that merged something in sets the notifications again.
    */
-  val sync =
+  val sync: IosSync =
     IosSync(
       db,
       scope,
@@ -214,7 +215,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   // Calendar events' reminders by type and Remind me before (set on any device, synced) and Time to leave for classes,
   // exams and appointments with minutes to get there go in with To do's and the evening's, counted alike in the 64.
   // With Time to leave set here, an appointment that has it gets that instead of its 30 minutes before, as on Android.
-  private val refill =
+  private val refill: NotificationRefill =
     NotificationRefill(
       center,
       PhoneReminders(db, ::localNow, todoStore, doseStore),
@@ -239,6 +240,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     StartupSteps.step("models made; setting the notification delegate")
     UNUserNotificationCenter.currentNotificationCenter().delegate = delegate
     if (!launch.noSync) addRefreshJob("sync") { sync.syncIfPaired() }
+    // The day's copy too: an app that is only ever resumed never starts again, and starting was its one chance.
+    if (!launch.demo) addRefreshJob("daily backup") { backups.backUpIfDue() }
     StartupSteps.step("registering the background refresh")
     registerBackgroundRefresh()
     watchAppState()
@@ -271,9 +274,13 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
           scope.launch {
             permission.check()
             bedtime.refresh()
+            // The day's copy, when today has none yet: the app can stay in memory for days without starting again.
+            if (!launch.demo) backups.backUpIfDue()
           }
           // Back after midnight: Budget and Home's money read the new day now, not at the next minute's look.
           budget.checkDay()
+          // To do's date and groups, Waiting on's follow-ups and Week's week are only worked out when a row changes.
+          checkDay()
           requestRefill(checkDue = true)
           scheduleBackgroundRefresh()
         } catch (e: Throwable) {
@@ -301,13 +308,26 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     }
   }
 
-  /** With the app open past midnight, a dose whose day just ended moves on then, as Android's does (NotificationRefill). */
+  /** The pages that keep today's date look at it again: back at the front, or open past midnight. */
+  private fun checkDay() {
+    todo.checkDay()
+    waiting.checkDay()
+    week.checkDay()
+  }
+
+  /**
+   * With the app open past midnight, a dose whose day just ended moves on then, as Android's does (NotificationRefill),
+   * and To do, Waiting on and Week move to the new day.
+   */
   private suspend fun watchMidnight() {
     var day = localNow().date
     while (true) {
       delay(MIDNIGHT_LOOK_MILLIS)
       val today = localNow().date
-      if (today != day) requestRefill()
+      if (today != day) {
+        requestRefill()
+        checkDay()
+      }
       day = today
     }
   }

@@ -23,6 +23,7 @@ import platform.Foundation.NSCalendarIdentifierGregorian
 import platform.Foundation.NSDateComponents
 import platform.Foundation.NSTimeZone
 import platform.Foundation.NSURL
+import platform.Foundation.localTimeZone
 import platform.Foundation.timeZoneForSecondsFromGMT
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationOpenSettingsURLString
@@ -140,21 +141,25 @@ class IosNotificationCenter : PhoneNotificationCenter {
     /**
      * When it goes off ([PhoneTimes.trigger]). A calendar reminder or Time to leave is for one moment: its UTC wall time,
      * with the zone set to UTC, so a change of time zone or the hour the clocks go back doesn't move it. The rest are a
-     * local wall time with no zone, so they go off at that time wherever the phone is; one the clocks skip here in
-     * spring would never come, so it's moved just past the change first ([PhoneTimes.firesAt]).
+     * local wall time in whatever zone the phone is in then, so they go off at that time wherever the phone is; one
+     * the clocks skip here in spring would never come, so it's moved just past the change first
+     * ([PhoneTimes.firesAt]).
+     *
+     * Both carry the Gregorian calendar, which the year, month and day are in. With none set the phone reads them in
+     * its own calendar, and on one set to the Buddhist or Japanese calendar "2026" is a year long past, so a To do,
+     * dose or bedtime notification would never come.
      */
     private fun components(notification: PhoneNotification): NSDateComponents {
       val trigger = PhoneTimes.trigger(notification, TimeZone.currentSystemDefault())
       val at = trigger.at
       val parts = NSDateComponents()
-      if (trigger.utc) {
-        val utc = NSTimeZone.timeZoneForSecondsFromGMT(0)
-        NSCalendar.calendarWithIdentifier(NSCalendarIdentifierGregorian)?.let { calendar ->
-          calendar.setTimeZone(utc)
-          parts.setCalendar(calendar)
-        }
-        parts.setTimeZone(utc)
+      val utc = if (trigger.utc) NSTimeZone.timeZoneForSecondsFromGMT(0) else null
+      NSCalendar.calendarWithIdentifier(NSCalendarIdentifierGregorian)?.let { calendar ->
+        // A new calendar keeps the zone the phone was in when it was made; the local zone follows the phone.
+        calendar.setTimeZone(utc ?: NSTimeZone.localTimeZone)
+        parts.setCalendar(calendar)
       }
+      if (utc != null) parts.setTimeZone(utc)
       parts.setYear(at.year.toLong())
       parts.setMonth((at.month.ordinal + 1).toLong())
       parts.setDay(at.day.toLong())

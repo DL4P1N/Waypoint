@@ -215,7 +215,7 @@ fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, toni
         }
         val next =
           BedtimeChoices(
-            sleepHours = sleep.trim().takeIf { it.isNotEmpty() }?.toDouble(),
+            sleepHours = sleep.trim().takeIf { it.isNotEmpty() }?.let { BedtimeChoices.typedHours(it) },
             readyMinutes = ready.trim().takeIf { it.isNotEmpty() }?.toInt(),
             latestBedtime = latest.trim().takeIf { it.isNotEmpty() }?.let { BedtimeChoices.formatTime(Work.parseTime(it)!!) },
             eveningStep = settings.eveningStepMinutes != null,
@@ -271,7 +271,7 @@ private fun showHours(hours: Double): String = if (hours == Math.floor(hours)) h
 
 /** What's wrong with the typed boxes, in the PC's words, or null. Blank boxes keep what was saved. */
 internal fun typedProblem(sleep: String, ready: String, latest: String): String? {
-  if (sleep.isNotBlank() && sleep.trim().toDoubleOrNull() == null) return BedtimeWords.SLEEP_HINT
+  if (sleep.isNotBlank() && BedtimeChoices.typedHours(sleep) == null) return BedtimeWords.SLEEP_HINT
   if (ready.isNotBlank() && (ready.trim().toIntOrNull() == null || ready.trim().startsWith("-") || ready.trim().startsWith("+"))) return BedtimeWords.READY_HINT
   if (latest.isNotBlank() && Work.parseTime(latest) == null) return BedtimeChoices.LATEST_HINT
   return null

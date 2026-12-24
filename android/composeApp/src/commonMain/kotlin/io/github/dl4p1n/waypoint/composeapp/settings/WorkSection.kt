@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -31,10 +32,12 @@ import io.github.dl4p1n.waypoint.composeapp.ui.PanelLine
 import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.WeekdayPicker
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
+import io.github.dl4p1n.waypoint.budget.TypedMoney
 import io.github.dl4p1n.waypoint.evening.EveningReply
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.Work
 import io.github.dl4p1n.waypoint.evening.WorkShift
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -52,7 +55,13 @@ private class Removed(val text: String, val undo: suspend () -> EveningReply, va
 @Composable
 internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shiftDate: LocalDate, onPickDate: () -> Unit) {
   val scope = rememberCoroutineScope()
-  val today = remember(evening) { evening.now().date }
+  // Looked at again each half minute, so the page is right after midnight or a night in the back.
+  val today by produceState(evening.now().date, evening) {
+    while (true) {
+      delay(30_000)
+      value = evening.now().date
+    }
+  }
   val weekly by remember(evening) { evening.observeWeekly() }.collectAsState(emptyList())
   val dates by remember(evening, today) { evening.observeDates(today) }.collectAsState(emptyList())
   val commute by remember(evening) { evening.observePreference(Work.COMMUTE_KEY) }.collectAsState(null)
@@ -212,8 +221,9 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, shift
         onClick = {
           rateHint = null
           // Something the box can't use is answered under it with an example, as on the PC.
-          run({ evening.setHourlyRate(Work.parseCents(rateText)) }, { workStatus = null }) { reply ->
-            if (reply.isAnswer) rateHint = Work.RATE_HINT else workStatus = reply.text
+          // A comma can be the decimal mark ("15,50"), and a rate that could be two ("1,000") is asked about.
+          run({ evening.setHourlyRate(TypedMoney.cents(rateText, Work::parseCents)) }, { workStatus = null }) { reply ->
+            if (reply.isAnswer) rateHint = TypedMoney.problem(rateText, Work.RATE_HINT, Work::parseCents) else workStatus = reply.text
           }
         },
         description = "Save hourly pay",

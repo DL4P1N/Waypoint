@@ -55,4 +55,16 @@ class BedtimeChoicesTest {
   fun typed_steps_are_trimmed_with_blanks_and_repeats_dropped() {
     assertEquals(listOf("Pack the bag", "Lay out clothes"), BedtimeChoices.cleanSteps(listOf(" Pack the bag ", "", "pack the bag", "Lay out clothes")))
   }
+
+  @Test
+  fun hours_of_sleep_typed_with_a_comma_are_read_as_with_a_point() {
+    // A number pad whose decimal key is a comma has no point to type.
+    assertEquals(7.5, BedtimeChoices.typedHours("7,5"))
+    assertEquals(7.5, BedtimeChoices.typedHours(" 7.5 "))
+    assertEquals(8.0, BedtimeChoices.typedHours("8"))
+    assertNull(BedtimeChoices.typedHours("eight"))
+    assertNull(BedtimeChoices.typedHours("7,5,2"))
+    assertNull(BedtimeChoices.typedHours("NaN"))
+    assertNull(BedtimeChoices.typedHours(""))
+  }
 }
