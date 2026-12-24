@@ -123,6 +123,14 @@ class FakeListener(val fingerprint: ByteArray, val endpoint: Endpoint = Endpoint
 
   fun addToFeed(record: SyncRecord, via: String? = null) = lock.locked { feed += FeedEntry((feed.maxOfOrNull { it.seq } ?: 0) + 1, via, record) }
 
+  /** The PC put a backup in place of a damaged database: a new epoch, nothing it had, and no cursors. */
+  fun startOver(epoch: String) = lock.locked {
+    this.epoch = epoch
+    feed.clear()
+    cursors.clear()
+    merged.clear()
+  }
+
   fun heardTypes(): List<String?> = lock.locked { heard.map { it.text("type") } }
 
   fun close() {

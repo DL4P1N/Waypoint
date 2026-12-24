@@ -167,6 +167,8 @@ class RoomSyncStore(
 
   override suspend fun cursorFor(peer: String): SyncCursor? = identity.cursor(peer)
 
+  override suspend fun offerAgain(peer: String) = io { sql -> sql.exec("UPDATE sync_rows SET via = NULL WHERE via = ?", peer) }
+
   /**
    * A To do item's uid and its whole record as the phone keeps it now, for the reminder hand-off's ring, or null when
    * the item is gone, has no uid yet, or the change log is off.

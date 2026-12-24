@@ -788,6 +788,11 @@ and 4 then replace the old uids everywhere with the new ones, so nothing doubles
 The rule for the user: **a restore puts everything the backup holds back as it was, on every device.** Changes made
 on the phone that hadn't reached the PC before the restore are kept only for rows the backup doesn't have.
 
+**A backup put in place of a database that couldn't be opened** (`PutBack`). Nobody chose to go back in time, so nothing
+is stamped again or marked deleted: the PC only takes a new epoch, both sides read each other's feed from the start,
+and the newest of each thing wins. A phone that sees another epoch than its cursor's first clears `via` on what that PC
+sent it, so the PC also gets back the changes it had made itself since the backup.
+
 **A phone restored from Auto Backup, or a database copied in.** The database's `sync_clock.device` differs from the
 identity file's, or the identity can't be decrypted. The phone treats this as a restore with steps 2 and 5 only (no
 re-stamping, since it may be behind) and asks to pair again: "This phone was restored from a backup, so pair it with
