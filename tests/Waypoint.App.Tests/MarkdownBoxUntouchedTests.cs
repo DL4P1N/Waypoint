@@ -310,4 +310,82 @@ public sealed partial class MarkdownBoxTests
         Assert.Equal(note.Split('\n')[1], Md(box).Split('\n')[1]);
         ReadsAsShown(ui, box);
     });
+
+    [Fact]
+    public void Enter_at_the_start_of_a_ticked_item_adds_an_open_one_above_and_leaves_it_ticked() => Ui.Run(ui =>
+    {
+        var box = Open(ui, "- [x] pay __rent__\n- [ ] call bank");
+        Caret(box, 0, 0);
+
+        Press(box, Key.Enter);
+        Assert.Equal("- [ ] \n- [x] pay __rent__\n- [ ] call bank", Md(box));
+        Type(box, "!");
+        Assert.Equal("- [ ] \n- [x] !pay **rent**\n- [ ] call bank", Md(box));
+
+        Caret(box, 0, 0);
+        Type(box, "new");
+        Assert.Equal("- [ ] new\n- [x] !pay **rent**\n- [ ] call bank", Md(box));
+    });
+
+    [Theory]
+    [InlineData("pay __rent__")]
+    [InlineData("> pay __rent__")]
+    [InlineData("-   pay __rent__")]
+    [InlineData("## pay __rent__")]
+    public void Enter_or_a_paste_at_the_start_of_a_line_leaves_the_line_as_it_was_written(string line) => Ui.Run(ui =>
+    {
+        var box = Open(ui, line);
+        Caret(box, 0, 0);
+
+        Press(box, Key.Enter);
+
+        Assert.EndsWith("\n" + line, Md(box), StringComparison.Ordinal);
+
+        box = Open(ui, line);
+        Caret(box, 0, 0);
+        box.Paste(Clip(text: "# One\n\n- two"), plain: false);
+        Assert.Contains("# One\n\n- two\n", Md(box), StringComparison.Ordinal);
+        Assert.EndsWith("\n" + line, Md(box), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void Enter_at_the_start_of_a_numbered_item_numbers_the_new_line_and_keeps_sub_items_under_the_text() => Ui.Run(ui =>
+    {
+        var box = Open(ui, "3. three\n   - under it\n4. four");
+        Caret(box, 0, 0);
+
+        Press(box, Key.Enter);
+
+        Assert.Equal("3.\n4. three\n   - under it\n5. four", Md(box));
+        ReadsAsShown(ui, box);
+    });
+
+    [Fact]
+    public void Shift_enter_and_enter_inside_a_ticked_item_leave_its_first_part_ticked() => Ui.Run(ui =>
+    {
+        var box = Open(ui, "- [x] pay rent");
+        Caret(box, 0, 4);
+        Press(box, Key.Enter);
+        Assert.Equal("- [x] pay\n- [ ] rent", Md(box));
+
+        box = Open(ui, "- [x] pay rent");
+        Caret(box, 0, 4);
+        Press(box, Key.Enter, ModifierKeys.Shift);
+        Assert.Equal("- [x] pay\n  rent", Md(box));
+    });
+
+    [Theory]
+    [InlineData("one\ntwo ", "- [ ] one\n- [x] twopay rent")]
+    [InlineData("- one\n- two", "- one\n- two\n- [x] pay rent")]
+    [InlineData("- [ ] one\n- [ ] two\n", "- [ ] one\n- [ ] two\n- [x] pay rent")]
+    [InlineData("## One\ntwo\n\n", "## One\ntwo\n\n- [x] pay rent")]
+    public void Pasting_lines_at_the_start_of_a_ticked_item_leaves_it_ticked(string pasted, string expected) => Ui.Run(ui =>
+    {
+        var box = Open(ui, "- [ ] first\n- [x] pay rent\n- [ ] call bank");
+        Caret(box, 1, 0);
+
+        box.Paste(Clip(text: pasted), plain: false);
+
+        Assert.Equal($"- [ ] first\n{expected}\n- [ ] call bank", Md(box));
+    });
 }

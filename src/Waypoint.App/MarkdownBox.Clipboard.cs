@@ -218,17 +218,25 @@ public sealed partial class MarkdownBox
             return;
         }
 
-        // Split the line at the caret, and put the lines in between.
+        // Split the line at the caret, and put the lines in between. At the start of a line with text, that
+        // line is the part after, tick and all, and the part before is only there for a line to join.
+        var before = VisibleLength(para) > 0 && CharOffset(para, caret) == 0;
         Unthemed(para);
         var tailStart = (caret.IsAtInsertionPosition ? caret : caret.GetInsertionPosition(LogicalDirection.Forward)).InsertParagraphBreak();
         var tail = tailStart.Paragraph!;
-        tail.Tag = info.Kind == LineKind.Item ? info.Next() : info.Kind is LineKind.Quote or LineKind.More ? LineInfo.Of(info.Kind, info.Level) : LineInfo.Of(LineKind.Text);
+        tail.Tag = before ? info : info.Kind == LineKind.Item ? info.Next() : info.Kind is LineKind.Quote or LineKind.More ? LineInfo.Of(info.Kind, info.Level) : LineInfo.Of(LineKind.Text);
+        if (before)
+        {
+            para.Tag = info.Before();
+        }
+
         if (top is List)
         {
             Canonical(top, out _);
         }
         else
         {
+            Restyle(para);
             Restyle(tail);
         }
 
@@ -262,7 +270,7 @@ public sealed partial class MarkdownBox
             lastMade = made;
         }
 
-        if (from == 0 && VisibleLength(para) == 0 && Info(headTop).Kind == LineKind.Text && headTop.NextBlock is not null)
+        if (from == 0 && VisibleLength(para) == 0 && (before || Info(headTop).Kind == LineKind.Text) && headTop.NextBlock is not null)
         {
             Document.Blocks.Remove(headTop);
         }

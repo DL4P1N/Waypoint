@@ -133,6 +133,22 @@ internal sealed class LineInfo
         IndentLevel = IndentLevel,
     };
 
+    /// <summary>
+    /// A new line put right above this one: an unchecked item taking its place in a numbered list, a normal line above
+    /// a heading, and otherwise one of the same kind.
+    /// </summary>
+    public LineInfo Before()
+    {
+        if (Kind != LineKind.Item)
+        {
+            return Kind == LineKind.Heading ? Of(LineKind.Text) : Of(Kind, Level);
+        }
+
+        var before = Next();
+        before.Number = Number;
+        return before;
+    }
+
     public static LineInfo Of(LineKind kind, int level = 0) => new() { Kind = kind, Level = level };
 }
 
