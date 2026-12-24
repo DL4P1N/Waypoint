@@ -139,4 +139,97 @@ public sealed class CaptureGuardTests : IDisposable
 
         Assert.DoesNotContain(_database.GetListEntries("Packing"), entry => entry.Text == "socks");
     }
+
+    // Asking to start, with more in the note
+
+    [Fact]
+    public async Task What_the_sorter_read_beside_a_request_to_start_is_kept()
+    {
+        Add("Paper #2");
+
+        await Say("I can't start the paper, remind me at 6 to email Dr. Quill", (_, _) => new CaptureResult([new SortedItem(ItemKind.Reminder, "Email Dr. Quill", new DateOnly(2026, 11, 4), null, new TimeOnly(18, 0))]));
+
+        Assert.Contains("Email Dr. Quill", _database.GetOpenItems().Select(item => item.Title));
+        Assert.Equal("Paper #2", _database.GetActiveSession(Now)!.TaskTitle);
+        Assert.Empty(_database.GetPendingCaptures());
+    }
+
+    [Fact]
+    public async Task A_car_that_cannot_start_is_not_someone_asking_to_be_started()
+    {
+        Add("Paper #2");
+
+        await Say("my car can't start, remind me to call the garage at 8am", (_, _) => new CaptureResult([new SortedItem(ItemKind.Reminder, "Call the garage", new DateOnly(2026, 11, 5), null, new TimeOnly(8, 0))]));
+
+        Assert.Contains("Call the garage", _database.GetOpenItems().Select(item => item.Title));
+        Assert.Null(_database.GetActiveSession(Now));
+    }
+
+    [Fact]
+    public async Task The_rest_of_a_note_that_started_a_session_is_sorted_once_the_sorter_answers()
+    {
+        Add("Paper #2");
+        var away = true;
+        var service = new CaptureService(_database, new Sorter((_, _) => away ? throw new TimeoutException() : new CaptureResult(
+            [new SortedItem(ItemKind.Reminder, "Email Dr. Quill", new DateOnly(2026, 11, 4), null, new TimeOnly(18, 0))],
+            Ops: [new AssistantOp(AssistantOpKind.ActivationStart, null, "Open it")])), clock: () => Now);
+        service.Capture("help me start the paper and remind me at 6 to email Dr. Quill");
+
+        await service.ProcessPendingAsync();
+
+        var session = _database.GetActiveSession(Now)!;
+        Assert.Equal("Paper #2", session.TaskTitle);
+        Assert.Single(_database.GetPendingCaptures());
+
+        away = false;
+        await service.ProcessPendingAsync();
+
+        Assert.Contains("Email Dr. Quill", _database.GetOpenItems().Select(item => item.Title));
+        Assert.Empty(_database.GetPendingCaptures());
+        Assert.Equal(session.Action, _database.GetActiveSession(Now)!.Action);
+    }
+
+    [Theory]
+    [InlineData("I can't start the paper, I'm so tired, remind me at 6 to email Dr. Quill", "remind me at 6 to email Dr. Quill")]
+    [InlineData("buy oat milk. I just can't get started on the paper", "buy oat milk")]
+    [InlineData("I can't start the paper, dentist tomorrow 3pm", "dentist tomorrow 3pm")]
+    [InlineData("I can't start the paper, it's due tomorrow", null)]
+    [InlineData("help me start the reading and writing assignment", null)]
+    [InlineData("I can't start", null)]
+    [InlineData("the car can't start", null)]
+    public void What_else_a_note_says_is_told_from_why_it_is_hard(string typed, string? rest) =>
+        Assert.Equal(rest, Activation.BesideStart(typed, part => LocalCaptureExtras.Read(part, Now).Item?.DueDate is not null));
+
+    [Fact]
+    public async Task With_ai_off_the_rest_of_the_note_is_read_plainly_at_once()
+    {
+        Add("Paper #2");
+        var service = new CaptureService(_database, new OffSorter(), clock: () => Now);
+        service.Capture("help me start the paper and remind me at 6pm to email Dr. Quill");
+
+        await service.ProcessPendingAsync();
+
+        Assert.Equal("Paper #2", _database.GetActiveSession(Now)!.TaskTitle);
+        Assert.Contains(_database.GetOpenItems(), item => item.Kind == ItemKind.Reminder && item.Title.Contains("Quill", StringComparison.Ordinal));
+        Assert.Empty(_database.GetPendingCaptures());
+    }
+
+    private sealed class OffSorter : ICaptureSorter
+    {
+        public bool CanSort(string text, AssistantContext context) => false;
+
+        public Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CaptureResult?>(null);
+    }
+
+    [Fact]
+    public async Task With_nothing_else_in_the_note_a_start_is_the_end_of_it()
+    {
+        Add("Paper #2");
+
+        await Say("I can't start the paper, I'm so tired", (_, _) => throw new TimeoutException());
+
+        Assert.Empty(_database.GetPendingCaptures());
+        Assert.Single(_database.GetOpenItems());
+    }
 }

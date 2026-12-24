@@ -238,6 +238,9 @@ public sealed partial class CaptureService(
 
         public long? LastFailed { get; set; }
 
+        /// <summary>Why a request to start or for a smaller step got no answer, for when the rest of it still waits.</summary>
+        public Exception? Rescue { get; set; }
+
         /// <summary>Set while what the sorter is shown is read, so a failure there isn't held against the capture.</summary>
         public bool BuildingContext { get; set; }
 
@@ -334,6 +337,13 @@ public sealed partial class CaptureService(
                 return;
             }
 
+            if (progress is { Kind: StepProgress.StartedFirst, Rest: { } rest })
+            {
+                // The session already started. What's left is a capture like any other.
+                capture = capture with { Text = rest };
+                progress = null;
+            }
+
             var begun = progress is not null;
             var read = begun || capture.FileName is not null ? null : ReadForParking(capture);
             IReadOnlyList<SortedItem> items = begun
@@ -357,6 +367,7 @@ public sealed partial class CaptureService(
     private async Task ProcessOneAsync(PendingCapture capture, SortRound round, CancellationToken cancellationToken)
     {
         // One cut off partway picks up where it stopped, without sorting again or repeating a step.
+        var started = false;
         if (database.GetCaptureProgress(capture.Id) is { } saved)
         {
             switch (StepProgress.Read(saved))
@@ -364,6 +375,11 @@ public sealed partial class CaptureService(
                 case { Kind: StepProgress.BreakDown, FocusRef: { } about }:
                     await BreakDownAsync(capture, about, round, cancellationToken);
                     return;
+                case { Kind: StepProgress.StartedFirst, Rest: { } left }:
+                    // Its session is under way, so only the rest is still to be read.
+                    started = true;
+                    capture = capture with { Text = left };
+                    break;
                 default:
                     await ResumeAsync(capture, saved, cancellationToken);
                     Forget(capture.Id);
@@ -377,7 +393,7 @@ public sealed partial class CaptureService(
             return;
         }
 
-        if (TryApplyPayWord(capture) || TryApplySessionWord(capture) || TryApplyRoutineWord(capture) || TryApplyWaitingWord(capture) || TryApplyEnergyWord(capture) || TryApplyDoseQuestion(capture))
+        if (!started && (TryApplyPayWord(capture) || TryApplySessionWord(capture) || TryApplyRoutineWord(capture) || TryApplyWaitingWord(capture) || TryApplyEnergyWord(capture) || TryApplyDoseQuestion(capture)))
         {
             Forget(capture.Id);
             return;
@@ -388,7 +404,7 @@ public sealed partial class CaptureService(
         var context = BuildContext(Now, capture.Text, capture.Origin);
         round.BuildingContext = false;
         var wantsSmaller = context.Activation is not null && Activation.ParseWord(capture.Text) == SessionWord.Smaller;
-        var wantsStart = !wantsSmaller && Activation.AsksToStart(capture.Text);
+        var wantsStart = !started && !wantsSmaller && Activation.AsksToStart(capture.Text);
 
         // With AI off for it, it's read the plain way now. Waiting would be for nothing.
         if (!wantsSmaller && !wantsStart && sorter?.CanSort(capture.Text, context) == false)
@@ -398,7 +414,7 @@ public sealed partial class CaptureService(
         }
 
         var result = wantsSmaller || wantsStart
-            ? await SortWithLimitAsync(capture, context, cancellationToken)
+            ? await SortWithLimitAsync(capture, context, round, cancellationToken)
             : await SortAsync(capture, capture.Text, context, round, cancellationToken);
 
         // Getting going can't wait for a retry, so these fall back to the fixed actions.
@@ -410,8 +426,28 @@ public sealed partial class CaptureService(
 
         if (wantsStart && !Responds(result))
         {
-            Act(capture, write => write.StartActivation(null, null, null, Activation.TypedMethod, Now, capture.Text));
-            return;
+            if (result is { Items.Count: > 0 } or { Ops.Count: > 0 } or { BudgetOps.Count: > 0 } or { MonthlyBudgetCents: not null })
+            {
+                // It read the rest of the note but left the start, so that's added to what it read. What to start on is
+                // picked now, so it can't be something this note adds.
+                var pick = Activation.PickTask(database.WithoutQuietWaiting(context.OpenItems, DateOnly.FromDateTime(Now)), capture.Text);
+                result = result with { Ops = [new AssistantOp(AssistantOpKind.ActivationStart, pick is null ? null : ItemRef.Format(pick)), .. result.Ops ?? []] };
+            }
+            else if (Activation.BesideStart(capture.Text, IsDated) is { } rest)
+            {
+                await StartFirstAsync(capture, rest, context, round, cancellationToken);
+                return;
+            }
+            else
+            {
+                Act(capture, write => write.StartActivation(null, null, null, Activation.TypedMethod, Now, capture.Text));
+                return;
+            }
+        }
+
+        if (started && result is not null)
+        {
+            result = result with { Ops = result.Ops?.Where(op => op.Kind is not (AssistantOpKind.ActivationStart or AssistantOpKind.ActivationSwitch)).ToList() };
         }
 
         if (result is null)
@@ -444,6 +480,36 @@ public sealed partial class CaptureService(
         var applied = database.StoreSortedCapture(capture.Id, stored, changes, result.MonthlyBudgetCents, steps == 0 ? null : changed => (progress with { Applied = [.. changed] }).Save());
         await RunStepsAsync(capture, progress with { Applied = [.. applied] }, context, cancellationToken);
         Forget(capture.Id);
+    }
+
+    /// <summary>Whether a part of a note has a day or time in it, so it's more than why someone can't start.</summary>
+    private bool IsDated(string text) =>
+        LocalCaptureExtras.Read(text, Now) is { Kind: LocalReadingKind.Item, Item: { } item } && (item.DueDate is not null || item.Recurs is not null);
+
+    /// <summary>
+    /// Starts at once, since that can't wait, and keeps the rest of the note to be sorted. With AI off for it, it's read
+    /// the plain way now. Otherwise it's tried again as anything else is.
+    /// </summary>
+    private async Task StartFirstAsync(PendingCapture capture, string rest, AssistantContext context, SortRound round, CancellationToken cancellationToken)
+    {
+        var outcome = database.InOneWrite(write =>
+        {
+            var reply = write.StartActivation(null, null, null, Activation.TypedMethod, Now, capture.Text);
+            write.SetCaptureProgress(capture.Id, new StepProgress(StepProgress.StartedFirst, Rest: rest).Save());
+            var said = new CaptureOutcome([], [], reply.Text, Origin: capture.Origin, Activation: write.GetActiveSession(Now));
+            Keep(write, capture, said);
+            return said;
+        });
+        Announce(capture, outcome);
+
+        if (sorter?.CanSort(rest, context) == false)
+        {
+            await ProcessOneAsync(capture, round, cancellationToken);
+        }
+        else if (sorter is not null)
+        {
+            RecordError(round.Rescue ?? new TimeoutException());
+        }
     }
 
     /// <summary>
@@ -534,13 +600,17 @@ public sealed partial class CaptureService(
         List<AssistantOp>? Ops = null,
         string? FocusRef = null,
         List<string>? BudgetReplies = null,
-        List<OpReply>? OpReplies = null)
+        List<OpReply>? OpReplies = null,
+        string? Rest = null)
     {
         public const string Word = "word";
         public const string Sorted = "sorted";
 
         /// <summary>A row's Break down of the item in FocusRef, not answered yet.</summary>
         public const string BreakDown = "break_down";
+
+        /// <summary>A session was started from it, and Rest is what else it says, still to be sorted.</summary>
+        public const string StartedFirst = "started";
 
         public string Save() => System.Text.Json.JsonSerializer.Serialize(this);
 
@@ -928,7 +998,7 @@ public sealed partial class CaptureService(
             ? context.OpenItems.Concat(context.RecentlyFinished).ToList()
             : database.GetOpenItems().Concat(database.GetRecentlyFinished(Now - UndoWindow)).ToList();
 
-    private async Task<CaptureResult?> SortWithLimitAsync(PendingCapture capture, AssistantContext context, CancellationToken cancellationToken)
+    private async Task<CaptureResult?> SortWithLimitAsync(PendingCapture capture, AssistantContext context, SortRound round, CancellationToken cancellationToken)
     {
         if (sorter is null)
         {
@@ -941,8 +1011,9 @@ public sealed partial class CaptureService(
         {
             return await sorter.SortAsync(capture.Text, capture.CreatedAt.ToLocalTime().DateTime, context, limit.Token);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
+            round.Rescue = exception is OperationCanceledException ? new TimeoutException() : exception;
             return null;
         }
     }

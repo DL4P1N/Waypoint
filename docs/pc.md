@@ -98,7 +98,7 @@ Something is only canceled or deleted when your message names it, or clearly mea
 
 ### Getting started on things
 
-- **"I can't start"** gives you one tiny action, with **Did it**, **Make it smaller**, **Try 2 minutes** (once it's begun), **Pause** (which keeps your place), and **End**. A reminder's **Start** button does the same.
+- **"I can't start"** gives you one tiny action, with **Did it**, **Make it smaller**, **Try 2 minutes** (once it's begun), **Pause** (which keeps your place), and **End**. A reminder's **Start** button does the same. Anything else in the same message, such as "and remind me at 6 to email Dr. Quill", is still added, right after or once AI can be reached.
 - **"What do I do now?"** picks the most pressing thing, and breaks it down first when it's big.
 - **Save my spot** (tray, To do, or typed) remembers where you stopped and what's next. Starting that task later tells you where you stopped, makes the saved next step your first action, and opens the saved link.
 
