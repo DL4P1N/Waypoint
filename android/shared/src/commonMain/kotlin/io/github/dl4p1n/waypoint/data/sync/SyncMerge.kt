@@ -31,6 +31,13 @@ data class MergeOutcome(
   val refused: String? = null,
 )
 
+/** Rule 3: whether a schedule's due date is one a close moved the item on to, and whether it only moved on by itself. */
+private enum class Moved {
+  NO,
+  BY_ITSELF,
+  FINISHED,
+}
+
 /** Which app is merging: the PC shows every table, the phone holds some records whole (sync/schema.json). */
 enum class SyncApp {
   PC,
@@ -409,18 +416,38 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         .map(::Close)
     }
 
-    // Rule 3: Done beats a concurrent change to the same occurrence.
+    /**
+     * Rule 3: Done beats a concurrent change to the same occurrence. A repeating item that only moved on by itself
+     * (SyncSettle stamps its schedule before the Past it logged) doesn't beat one, but of two that both moved on, by
+     * Done or by themselves, the one further along stays.
+     */
     private fun finishedOccurrences() {
       if (schedules.isEmpty()) return
       val closes = currentCloses()
       for ((k, pair) in schedules) {
         val r = state[k]?.takeIf { it.gone == null } ?: continue
         val (lg, ig) = pair
-        val next = closes.filter { text(it.entry["item"]) == r.uid }.mapNotNull { text(it.entry["next_due_date"]) }.toSet()
-        val localMatches = text(lg.value["due_date"]) in next
-        val incomingMatches = text(ig.value["due_date"]) in next
-        if (localMatches == incomingMatches) continue
-        state[k] = r.copy(groups = r.groups + ("schedule" to if (localMatches) lg else keepMissing(ig, lg)))
+        val mine = closes.filter { text(it.entry["item"]) == r.uid }
+        val local = movedOn(lg, mine)
+        val incoming = movedOn(ig, mine)
+        val localWins =
+          when {
+            local == incoming && local != Moved.BY_ITSELF -> continue
+            local == Moved.NO || incoming == Moved.NO -> if (local == Moved.FINISHED) true else if (incoming == Moved.FINISHED) false else continue
+            else -> (text(lg.value["due_date"]) ?: "").compareTo(text(ig.value["due_date"]) ?: "").let { if (it == 0) continue else it > 0 }
+          }
+        state[k] = r.copy(groups = r.groups + ("schedule" to if (localWins) lg else keepMissing(ig, lg)))
+      }
+    }
+
+    /** How a schedule came to its due date: a current close of the item moved it there, or none did. */
+    private fun movedOn(schedule: SyncGroup, closes: List<Close>): Moved {
+      val due = text(schedule.value["due_date"]) ?: return Moved.NO
+      val led = closes.filter { text(it.entry["next_due_date"]) == due }
+      return when {
+        led.any { text(it.entry["action"]) != "Past" || schedule.stamp >= it.stamp } -> Moved.FINISHED
+        led.isNotEmpty() -> Moved.BY_ITSELF
+        else -> Moved.NO
       }
     }
 

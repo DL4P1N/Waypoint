@@ -172,6 +172,67 @@ class NotificationRefillTest {
   }
 
   @Test
+  fun a_card_nobody_answered_stays_when_another_device_is_done_with_its_reminder() = withRefill { db, center, refill, _ ->
+    val dentist = fill(db)
+    val row = db.reminders().forItem(dentist).single().id
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    now = LocalDateTime(2026, 12, 7, 15, 5)
+
+    // Android rang for it too and dropped the reminder, which syncs.
+    db.reminders().deleteForItem(dentist)
+    refill.refill()
+    refill.clearClosed()
+    assertEquals(listOf("todo:$row"), center.delivered.filter { it.startsWith("todo:") })
+
+    // Not now on Android: it comes back there and here, so this card has its answer.
+    db.reminders().insert(ReminderEntity(itemId = dentist, remindAt = "2026-12-07T15:15:00", followUp = true))
+    refill.refill()
+    assertTrue(center.delivered.none { it.startsWith("todo:") })
+  }
+
+  @Test
+  fun such_a_card_goes_once_its_item_is_done_or_moved() = withRefill { db, center, refill, _ ->
+    val dentist = fill(db)
+    val call = db.items().insert(ItemEntity(kind = "Reminder", title = "Made-up call", dueDate = "2026-12-07", dueTime = "15:00"))
+    db.reminders().insert(ReminderEntity(itemId = call, remindAt = "2026-12-07T15:00:00"))
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    now = LocalDateTime(2026, 12, 7, 15, 5)
+    for (item in listOf(dentist, call)) db.reminders().deleteForItem(item)
+    refill.refill()
+    assertEquals(2, center.delivered.count { it.startsWith("todo:") })
+
+    db.items().update(db.items().find(call)!!.copy(dueDate = "2026-12-08"))
+    refill.refill()
+    assertEquals(1, center.delivered.count { it.startsWith("todo:") })
+    TodoStore(db) { now }.finish(dentist)
+    refill.clearClosed()
+    assertTrue(center.delivered.none { it.startsWith("todo:") })
+  }
+
+  @Test
+  fun one_that_keeps_reminding_leaves_one_card_when_its_reminder_was_made_again() = withRefill { db, center, refill, _ ->
+    val chores = db.items().insert(ItemEntity(kind = "Task", title = "Made-up chores", repeatMinutes = 30))
+    db.reminders().insert(ReminderEntity(itemId = chores, remindAt = "2026-12-07T14:45:00"))
+    val row = db.reminders().forItem(chores).single().id
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    now = LocalDateTime(2026, 12, 7, 14, 50)
+
+    // Android's own ring moved it on 30 minutes, so the sync made the row again.
+    db.reminders().insert(ReminderEntity(itemId = chores, remindAt = "2026-12-07T15:15:00"))
+    db.reminders().delete(row)
+    val again = db.reminders().forItem(chores).single().id
+    refill.refill()
+    assertEquals(listOf("todo:$row"), center.delivered)
+
+    now = LocalDateTime(2026, 12, 7, 15, 20)
+    refill.refill()
+    assertEquals(listOf("todo:$again"), center.delivered)
+  }
+
+  @Test
   fun done_on_the_card_takes_the_cards_returns_away_too() = withRefill { db, center, refill, _ ->
     fill(db)
     val chores = db.items().insert(ItemEntity(kind = "Task", title = "Made-up chores", repeatMinutes = 30))

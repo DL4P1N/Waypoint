@@ -119,6 +119,15 @@ public sealed partial class WaypointDatabase
     /// </summary>
     public void SettleSentReminder(DueReminder reminder, DateTime now)
     {
+        InOneWrite(write =>
+        {
+            using var lease = write.Connect(out var connection);
+            SettleQuietly(connection, reminder.Item, () => write.Settle(reminder, now));
+        });
+    }
+
+    private void Settle(DueReminder reminder, DateTime now)
+    {
         // A dose stays on its day until Took it or Skip answers it, or the day is over (see MoveOnPastDoses).
         if (reminder.Item is { Dose: true, Recurs: not null })
         {

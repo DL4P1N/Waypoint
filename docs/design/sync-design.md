@@ -682,6 +682,12 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 
    Why Done should win: finishing is the user's last word on that occurrence, and the edit can't matter any more. Doing
    it the other way brings back an occurrence the user has already finished, with no sign of why.
+
+   An item that moved on by itself (Past, since nobody answered) isn't the user's word, so it doesn't beat an edit: its
+   `schedule` is stamped as a settle (2.8), older than the Past close that names its date, and such a close doesn't count
+   here. When both sides moved on, one of them by itself, the later `due_date` stays, so a device that was away can't
+   bring back an occurrence that's over. A device on a version from before 2026-12-24 still lets Past win, so until all
+   are updated such an item can differ between them, until its next change.
 4. **Two closes of one occurrence become one.** Two current History closes (Done, Past, Canceled) of the same item
    for the same `due_date`, neither undone, are one close made twice. Done beats Past, since Past only means it moved
    on with no answer. Otherwise the newer stamp stays. The other row is deleted, with that delete synced like any
@@ -710,6 +716,7 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 | Phone marks it Done at 10:05, PC moves it to Friday at 10:10 | Done, dated Friday |
 | Phone marks it Done at 10:05. The PC syncs, then Reopens it at 10:20 | Open (the Reopen saw the Done) |
 | "Water plants" repeats weekly, due Dec 8. Phone Done at 10:05 (now Dec 15). PC moves Dec 8 to Dec 9 at 10:10 | Due Dec 15, with one Done for Dec 8 |
+| The phone's 3:00 PM reminder goes off with nobody answering. The PC had moved the item to tomorrow at 1:00 PM | Tomorrow, with tomorrow's reminder |
 | Both mark "Water plants" Done, PC at 10:05 and phone at 10:07 | Due Dec 15, one Done in History (the phone's) |
 | The PC marks the Dec 8 occurrence Past just after midnight. The phone marked it Done at 11:55 PM | One Done |
 | PC Deletes at 10:10, phone marks it Done at 10:05 | Deleted |
@@ -728,6 +735,12 @@ for example `1765201509120-0000-3f2a9c1b`. Fixed widths make string order equal 
 
 - **A local change** (in the triggers): `wall = max(wall, now)`. The counter goes to 0 if `now` was larger, or up by
   one if not. A counter past `ffff` moves `wall` on by 1 ms.
+- **A settle**: what the app does by itself because time passed. A reminder that went off is dropped or comes back later,
+  a repeating item nobody answered moves on, and a dose's day ends. Its group (`schedule`, or `nudges` for a calendar event)
+  is stamped one tick past the value it was worked out from, `<its ms>-<its counter + 1>-<this device>`, not with the time
+  now. It's newer than that value on every device and older than any change made since, so a phone that was off for a
+  week can't undo a move made on the PC when it catches up on its reminders. Only the app's own moves are stamped this
+  way: Done, Not now and every edit get the time now. (`SyncSettle` on the phones, `SettleQuietly` on the PC.)
 - **Receiving** (in the merge, before applying): `wall = max(wall, incoming wall, now)`, with the counter set by the
   usual HLC rule. So a change made after seeing another always stamps higher, even on a device whose clock is behind.
   This is what lets "the newest change wins" survive a phone a few minutes slow.

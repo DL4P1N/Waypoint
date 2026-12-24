@@ -2,6 +2,8 @@ package io.github.dl4p1n.waypoint.notify
 
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.core.time.isAfter
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.ReminderEntity
 import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.doses.DoseAnswer
@@ -78,8 +80,8 @@ data class RefillReport(
  *    past and gone), so nothing is sent twice ([EveningStore.delivered]).
  * 2. Shows what's due right now and wasn't set ahead ([EveningStore.checkDue]), as Android does when it wakes.
  * 3. Sets the whole list again, under the same lasting ids, and takes away what's no longer on it.
- * 4. Takes To do's reminders out of the phone's list once their item is done or deleted (here, on another device, or
- *    with Done on the card), every return of one that kept reminding included, as Android cancels its card.
+ * 4. Takes To do's reminders out of the phone's list once their item is done, deleted or moved to another time (here, on
+ *    another device, or with Done on the card), and not because another device was done with the reminder; every return of one that kept reminding included, as Android cancels its card.
  *    A dose's card goes the same way once its day is answered ([PhoneReminders.doseCardsToClear]).
  * 5. Keeps one card per reminder that keeps reminding: when a later return is in the phone's list, the older ones go.
  *    The returns are separate requests set ahead, so the phone itself never replaces one with the next; this runs
@@ -134,7 +136,7 @@ class NotificationRefill(
 
       val (rows, items) = reminders.open()
       val todo = reminders.planned(now)
-      if (access == NotificationAccess.Allowed) clearClosed(delivered, TodoNotifications.openReminders(rows, items))
+      if (access == NotificationAccess.Allowed) clearClosed(delivered, rows, items)
       val eveningList = evening.notifications(nights).map(EveningPhoneNotifications::of)
       val calendarList = calendar?.planned(now).orEmpty()
       val leaveList = leave?.planned(now).orEmpty()
@@ -154,6 +156,7 @@ class NotificationRefill(
           }
         }
         remember(going.filter { (id, _) -> setNow.none { it.first == id } } + setNow)
+        rememberCards(rows, delivered + going.map { it.first })
       }
       val report =
         RefillReport(
@@ -181,15 +184,29 @@ class NotificationRefill(
     lock.withLock {
       if (center.access() != NotificationAccess.Allowed) return@withLock
       val (rows, items) = reminders.open()
-      clearClosed(center.delivered(), TodoNotifications.openReminders(rows, items))
+      clearClosed(center.delivered(), rows, items)
     }
 
   /**
-   * The [delivered] To do notifications whose reminder isn't [open] any more leave the phone's list, and of one that
-   * keeps reminding and is still open only the latest return stays ([TodoNotifications.superseded]).
+   * The [delivered] To do notifications that were answered leave the phone's list: their item is done, gone or on
+   * another date, or Not now is bringing it back. Of one that keeps reminding only the latest return stays
+   * ([TodoNotifications.superseded]). A reminder that went off is dropped by another device, and any change to the
+   * schedule there makes the rows again under new ids, so a card whose own row is gone is judged by its item.
    */
-  private suspend fun clearClosed(delivered: List<String>, open: Set<Long>) {
-    val closed = delivered.filter { id -> TodoNotifications.reminderOf(id)?.let { it !in open } == true }.distinct()
+  private suspend fun clearClosed(delivered: List<String>, rows: List<ReminderEntity>, items: Map<Long, ItemEntity>) {
+    val open = TodoNotifications.openReminders(rows, items)
+    val cards = cards()
+    val shown = delivered.mapNotNull(TodoNotifications::reminderOf).toSet()
+    val closed =
+      delivered.distinct().filter { id ->
+        val reminder = TodoNotifications.reminderOf(id)
+        if (reminder == null || reminder in open) return@filter false
+        val card = cards[reminder] ?: return@filter true
+        // A newer card of the same item is up, or the item was answered.
+        shown.any { it > reminder && cards[it]?.item == card.item } ||
+          rows.any { it.itemId == card.item && it.followUp } ||
+          reminders.dueIfOpen(card.item) != card.due
+      }
     val older = TodoNotifications.superseded(delivered.filter { it !in closed })
     val gone = closed + older + reminders.doseCardsToClear(delivered)
     if (gone.isNotEmpty()) center.removeDelivered(gone)
@@ -324,7 +341,30 @@ class NotificationRefill(
     prefs.putString(SET_KEY, set.joinToString("\n") { (id, at) -> "$id\t${StoredForms.storeMoment(at)}" })
   }
 
+  /** What a To do card was for: its item, and when that was due ([PhoneReminders.dueIfOpen]). */
+  private data class Card(val item: Long, val due: String)
+
+  /** What each reminder's cards are for, by the reminder's row id, kept while one may still be in the phone's list. */
+  private fun cards(): Map<Long, Card> =
+    prefs.getString(CARDS_KEY).orEmpty().split('\n').mapNotNull { line ->
+      val parts = line.split('\t')
+      val reminder = parts[0].toLongOrNull()
+      val item = parts.getOrNull(1)?.toLongOrNull()
+      if (reminder == null || item == null || parts.size < 3) null else reminder to Card(item, parts[2])
+    }.toMap()
+
+  private suspend fun rememberCards(rows: List<ReminderEntity>, shown: List<String>) {
+    val up = shown.mapNotNull(TodoNotifications::reminderOf).toSet()
+    val now = rows.mapNotNull { row -> reminders.dueIfOpen(row.itemId)?.let { row.id to Card(row.itemId, it) } }.toMap()
+    // One that's up keeps what it was for when it went out.
+    val kept = cards().filterKeys { it in up }
+    prefs.putString(CARDS_KEY, (now + kept).entries.joinToString("\n") { (id, card) -> "$id\t${card.item}\t${card.due}" })
+  }
+
   companion object {
+    /** Where the items of To do's cards are kept between launches. */
+    const val CARDS_KEY = "phone_todo_cards"
+
     /** Where the notifications set ahead are kept between launches, with their times. */
     const val SET_KEY = "phone_notifications_set"
 

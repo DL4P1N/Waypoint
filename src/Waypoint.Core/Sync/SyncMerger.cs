@@ -705,7 +705,9 @@ public sealed class SyncMerger
 
     /// <summary>
     /// Rule 3: of two concurrent schedules, the one whose due date is the next due date of a current close of the
-    /// item wins, whatever the stamps. If both or neither are, the newer stamp stays, as already chosen.
+    /// item wins, whatever the stamps. If both or neither are, the newer stamp stays, as already chosen. One that only
+    /// moved on by itself (SettleQuietly stamps its schedule before the Past it logged) doesn't beat a change someone
+    /// made, but of two that both moved on, by Done or by themselves, the one further along stays.
     /// </summary>
     private void ResolveRule3()
     {
@@ -716,18 +718,39 @@ public sealed class SyncMerger
                 continue;
             }
 
-            var next = CurrentCloses("Capture", item.Uid).Select(close => close.Text("next_due_date")).Where(date => date is not null).ToHashSet();
-            var oursMatch = ours.Value["due_date"]?.GetValue<string>() is { } a && next.Contains(a);
-            var theirsMatch = theirs.Value["due_date"]?.GetValue<string>() is { } b && next.Contains(b);
-            if (oursMatch == theirsMatch)
+            var closes = CurrentCloses("Capture", item.Uid);
+            var ourMove = MovedOn(ours, closes);
+            var theirMove = MovedOn(theirs, closes);
+            var wins = ourMove == Moved.No || theirMove == Moved.No || (ourMove == Moved.Finished && theirMove == Moved.Finished)
+                ? (ourMove == Moved.Finished ? 1 : 0) - (theirMove == Moved.Finished ? 1 : 0)
+                : string.CompareOrdinal(DueDate(ours), DueDate(theirs));
+            if (wins == 0)
             {
                 continue;
             }
 
             var result = item.Clone();
-            result.Groups["schedule"] = oursMatch ? ours.Clone() : Overlay(ours, theirs);
+            result.Groups["schedule"] = wins > 0 ? ours.Clone() : Overlay(ours, theirs);
             Set(result);
         }
+    }
+
+    /// <summary>How a schedule came to its due date: a current close moved the item there, or none did.</summary>
+    private enum Moved
+    {
+        No,
+        ByItself,
+        Finished,
+    }
+
+    private static string? DueDate(MergeGroup schedule) => schedule.Value["due_date"]?.GetValue<string>();
+
+    private static Moved MovedOn(MergeGroup schedule, List<MergeRecord> closes)
+    {
+        var led = DueDate(schedule) is { } due ? closes.Where(close => close.Text("next_due_date") == due).ToList() : [];
+        return led.Any(close => close.Text("action") != "Past" || HlcStamp.Compare(schedule.Stamp, close.Groups["entry"].Stamp) >= 0) ? Moved.Finished
+            : led.Count > 0 ? Moved.ByItself
+            : Moved.No;
     }
 
     /// <summary>
