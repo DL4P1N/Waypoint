@@ -772,7 +772,7 @@ public partial class BudgetView : UserControl
 
         if (current?.CalendarThrough is { } through)
         {
-            form.AddNote($"Saving here replaces your pay calendar, which runs through {through.ToString("MMM d", CultureInfo.CurrentCulture)}.");
+            form.AddNote($"Saving here replaces your pay calendar, which runs through {through.ToString("MMM d", CultureInfo.InvariantCulture)}.");
         }
 
         form.AddChoice("pattern", "How often", [

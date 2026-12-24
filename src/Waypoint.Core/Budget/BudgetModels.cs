@@ -754,8 +754,16 @@ public static class BudgetReport
 
         var owed = limited.Sum(card => card.BalanceCents);
         var limit = limited.Sum(card => card.LimitCents!.Value);
-        yield return new ReportRow("All cards", $"{Briefing.Money(owed)} of {Briefing.Money(limit)}, {(decimal)owed / limit:P0}");
+        yield return new ReportRow("All cards", $"{Briefing.Money(owed)} of {Briefing.Money(limit)}, {Percent((decimal)owed / limit)}");
     }
+
+    /// <summary>
+    /// A share as a whole percent, such as 35%, the same in every regional format. Windows set to German or French
+    /// writes "35 %" with a space of its own, which the phones never do. Halves round away from zero, as the phone's
+    /// BudgetText.percent does.
+    /// </summary>
+    private static string Percent(decimal share) =>
+        Math.Round(share * 100, 0, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
 
     private static IEnumerable<ReportRow> CardRows(BudgetAccount card, DateOnly today)
     {
@@ -777,7 +785,7 @@ public static class BudgetReport
 
                 // Exactly at 30% there's nothing to pay to get there, and with no alert set there's none to name.
                 : $"{card.Name} is at {(int)Math.Round(used * 100)}%.";
-        yield return new ReportRow(label, $"{Briefing.Money(card.BalanceCents)} of {Briefing.Money(limit)}, {used:P0}", used >= 0.30m || card.BalanceCents > card.AlertCents, note);
+        yield return new ReportRow(label, $"{Briefing.Money(card.BalanceCents)} of {Briefing.Money(limit)}, {Percent(used)}", used >= 0.30m || card.BalanceCents > card.AlertCents, note);
 
         if (card.CloseDay is { } closeDay)
         {

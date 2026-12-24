@@ -64,6 +64,20 @@ public sealed class CultureTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Regions))]
+    public void A_cards_share_of_its_limit_reads_the_same(string region)
+    {
+        // German and Finnish write 35 % with a space of their own, which the phones never do.
+        var day = new DateOnly(2026, 11, 2);
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 35000, day, 100000));
+        _database.SaveBudgetAccount(new BudgetAccount("Fabrikam Card", AccountKind.Card, 5500, day, 100000));
+
+        var rows = In(region, () => _database.GetBudgetReport(day).Single(section => section.Title == "CARDS").Rows);
+
+        Assert.Equal(["$350.00 of $1,000.00, 35%", "$55.00 of $1,000.00, 6%", "$405.00 of $2,000.00, 20%"], rows.Select(row => row.Value));
+    }
+
+    [Theory]
+    [MemberData(nameof(Regions))]
     public void What_the_ai_is_sent_is_the_same(string region)
     {
         var meeting = new ClassMeeting("CS 101", "ABC 100", [DayOfWeek.Monday], new TimeOnly(9, 30), new TimeOnly(10, 45), 15);
