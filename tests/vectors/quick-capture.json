@@ -451,6 +451,31 @@
     { "in": "party on SAT", "kind": "Task", "title": "Party", "date": "2026-11-07" },
     { "in": "DENTIST SAT", "kind": "Task", "title": "DENTIST", "date": "2026-11-07", "why": "In a line all in capitals, SAT is a day like any other." },
     { "in": "slides for wed meeting", "kind": "Task", "title": "Slides meeting", "date": "2026-11-04" },
-    { "in": "food for sat party at 3pm", "kind": "Reminder", "title": "Food party", "date": "2026-11-07", "time": "15:00" }
+    { "in": "food for sat party at 3pm", "kind": "Reminder", "title": "Food party", "date": "2026-11-07", "time": "15:00" },
+
+    { "in": "finish today's reading", "kind": "Task", "title": "Finish today's reading", "date": "2026-11-02", "why": "The day is part of what to finish, so its word stays. Both used to leave \"Finish 's reading\"." },
+    { "in": "finish today’s reading at 3pm", "kind": "Reminder", "title": "Finish today’s reading", "date": "2026-11-02", "time": "15:00" },
+    { "in": "study for friday's quiz", "kind": "Task", "title": "Study for friday's quiz" },
+    { "in": "study for friday's quiz thursday at 6", "kind": "Reminder", "title": "Study for friday's quiz", "date": "2026-11-05", "time": "18:00" },
+    { "in": "prep for tomorrow's meeting at 3pm", "kind": "Reminder", "title": "Prep for tomorrow's meeting", "date": "2026-11-02", "time": "15:00" },
+    { "in": "tomorrow's meeting at 3pm", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14.", "why": "The time goes with tomorrow, not today." },
+    { "in": "tonight's show at 9", "now": "2026-11-02T07:00:00", "kind": "Reminder", "title": "Tonight's show", "date": "2026-11-02", "time": "21:00" },
+    { "in": "turn the porch light on", "kind": "Task", "title": "Turn the porch light on", "why": "A last word that was typed there stays." },
+    { "in": "log on", "kind": "Task", "title": "Log on" },
+    { "in": "stop by", "kind": "Task", "title": "Stop by" },
+    { "in": "find out who the gift is for", "kind": "Task", "title": "Find out who the gift is for" },
+    { "in": "turn the porch light on at 6pm", "kind": "Reminder", "title": "Turn the porch light on", "date": "2026-11-02", "time": "18:00" },
+    { "in": "stop by at 5", "kind": "Reminder", "title": "Stop by", "date": "2026-11-02", "time": "17:00" },
+    { "in": "gym on every tuesday", "kind": "Reminder", "title": "Gym", "date": "2026-11-03", "recurs": "Week/1/" },
+    { "in": "pay the made up bill and remind me friday", "kind": "Reminder", "title": "Pay the made up bill", "date": "2026-11-06" },
+    { "in": "take the made up pill in the morning", "kind": "Task", "title": "Take the made up pill in the morning", "why": "With no time read, the part of the day stays in the title." },
+    { "in": "take the made up pill at night", "kind": "Task", "title": "Take the made up pill at night" },
+    { "in": "call mom tomorrow evening", "kind": "Task", "title": "Call mom evening", "date": "2026-11-03" },
+    { "in": "Call the made up bank tomorrow.", "kind": "Task", "title": "Call the made up bank", "date": "2026-11-03", "why": "A keyboard adds the stop. The phones used to leave it on the title." },
+    { "in": "Dinner tonight!", "kind": "Task", "title": "Dinner", "date": "2026-11-02" },
+    { "in": "Dentist at 3 p.m.", "kind": "Reminder", "title": "Dentist", "date": "2026-11-02", "time": "15:00" },
+    { "in": "Buy stamps.", "kind": "Task", "title": "Buy stamps" },
+    { "in": "Dentist tomorrow. Bring the made up card", "kind": "Task", "title": "Dentist. Bring the made up card", "date": "2026-11-03" },
+    { "in": "Dentist tomorrow at 3?", "kind": "Reminder", "title": "Dentist", "date": "2026-11-03", "time": "15:00" }
   ]
 }

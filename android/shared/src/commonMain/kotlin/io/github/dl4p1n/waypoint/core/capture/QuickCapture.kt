@@ -157,8 +157,8 @@ object QuickCapture {
   private val endsInFor = rx("""\bfor\s+$""")
 
   private val dayAfterTomorrow = rx("""$LEAD\b(?:the\s+)?day\s+after\s+(?:$TOMORROW)\b""")
-  private val todayWord = rx("""$LEAD\b(today|tonight)\b""")
-  private val tomorrowWord = rx("""$LEAD\b($TOMORROW)\b(?:\s+(morning|afternoon|evening|night))?""")
+  private val todayWord = rx("""$LEAD\b(today|tonight)\b(?!['\u2019]s\b)""")
+  private val tomorrowWord = rx("""$LEAD\b($TOMORROW)\b(?!['\u2019]s\b)""")
   private val iso = rx("""$LEAD\b(\d{4})-(\d{1,2})-(\d{1,2})\b""")
   private val slashed = rx("""$LEAD\b(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b""")
 
@@ -182,8 +182,13 @@ object QuickCapture {
   /** "on the 15th" and "due the 15th", and "the 15th" when a time comes with it, with nothing after that makes it something else. */
   private val nthDay = rx("""$LEAD(?:\b(the)\s+)(\d{1,2})(?:st|nd|rd|th)\b""")
   private val dayCanEnd = rx("""^\s*(?:$|$TIME_GAP|[,.;:!?)]|\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?\s?m\b|[:\u2013-]\d)|(?:at|by|from|between|around|until|till|with|for|in|if|because|noon|midday|midnight|morning|afternoon|evening|night|and(?!\s+(?:the\s+)?\d))\b)""")
-  private val weekday = rx("""$LEAD\b(?:(this|next)\s+)?($FULL_DAYS)\b""")
-  private val shortWeekdayLed = rx("""(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b($SHORT_DAYS)\b\.?""")
+  private val weekday = rx("""$LEAD\b(?:(this|next)\s+)?($FULL_DAYS)\b(?!['\u2019]s\b)""")
+
+  /** "today's reading" and "friday's quiz": the day says which one, so it stays in the title. */
+  private val todaysThing = rx("""\b(today|tonight)['\u2019]s\b""")
+  private val daysThing = rx("""\b(?:$TOMORROW|$FULL_DAYS)['\u2019]s\b""")
+  private val doesThing = rx("""\b(?:for|about|of|finish|do|read|review|plan|print|start|pack|write|prep|prepare|check|cook|buy|edit|send|study|submit|make)(?:\s+(?:the|my|our))?\s+$""")
+  private val shortWeekdayLed = rx("""(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b($SHORT_DAYS)\b(?!['\u2019]s\b)\.?""")
   private val shortWeekdayPart = rx("""\b($SHORT_DAYS)\.?(?=\s+(?:morning|afternoon|evening|night|(?:of\s+)?next\s+week)\b)""")
   private val shortWeekdayLast = rx("""\b($SHORT_DAYS)\.?[\s$TIME_GAP]*$""")
 
@@ -253,6 +258,12 @@ object QuickCapture {
     )
   private val leadingFiller = rx("""^(?:to|about|that|and)\s+""")
   private val trailingFiller = rx("""\s+(?:and|on|at|by|for)$""")
+  private val endsInFiller = rx("""\s(?:and|on|at|by|for)[\s,;:.!-]*$""")
+  private val fillerBeforeTime = rx("""\s(?:on|at|by|for)\s*$TIME_GAP\s*$""")
+
+  /** The end of a sentence, left alone once the day or time before it was taken out: "Call the bank .", "Dentist . Bring". */
+  private val looseStop = rx("""\s+[.!?]+$""")
+  private val looseStopInside = rx("""\s+([.!?])(?=\s)""")
   private val spaces = Regex("""\s+""")
 
   private val weekdays =
@@ -288,7 +299,11 @@ object QuickCapture {
 
     /** Takes a time, leaving [TIME_GAP] where it was. */
     fun takeTime(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean = { _, _, _ -> true }): MatchResult? =
-      take(regex, " $TIME_GAP ", accept)
+      take(regex, " $TIME_GAP ", accept)?.also { isTimeLed = it.value[0].lowercaseChar() in "@abf" }
+
+    /** Whether the time taken had its own "at", so a word before it isn't the time's. */
+    var isTimeLed = false
+      private set
 
     /** Takes a day, leaving [DAY_GAP] where it was. */
     fun takeDay(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean = { _, _, _ -> true }): MatchResult? =
@@ -320,7 +335,10 @@ object QuickCapture {
     if (raw.isEmpty()) return CaptureResult.Empty
 
     // A long capture is titled by its first sentence, and the whole text is kept as the item's body.
-    val (head, body) = CaptureTitle.shorten(raw)
+    val (short, body) = CaptureTitle.shorten(raw)
+
+    // A phone's keyboard and a voice note end a line with a stop.
+    val head = if (body == null) short.trimEnd('.', '!').trimEnd().ifEmpty { short } else short
     return try {
       CaptureResult.Added(read(head, now).copy(body = body))
     } catch (hint: Hint) {
@@ -419,11 +437,6 @@ object QuickCapture {
         ?: work.takeDay(tomorrowWord)?.let { m ->
           lead(m)
           date = today.plusDays(1)
-          when (m.groupValues[3].lowercase()) {
-            "morning" -> evening = false
-            "afternoon", "evening", "night" -> evening = true
-          }
-          isAfternoon = m.groupValues[3].equals("afternoon", true)
         }
         ?: work.takeDay(iso)?.let { m ->
           lead(m)
@@ -501,7 +514,8 @@ object QuickCapture {
             if (hour > 23) throw Hint(CaptureWords.TIME_HINT)
             Clock(hour, 0, exact = hour == 0 || hour > 12)
           }
-      work.take(period)?.let { m ->
+      // With no time to settle, "take the pill in the morning" keeps its words.
+      (if (clock == null) null else work.take(period))?.let { m ->
         evening = m.groupValues[1].lowercase() != "morning"
         isAfternoon = m.groupValues[1].equals("afternoon", true)
       }
@@ -523,6 +537,14 @@ object QuickCapture {
     // "dentist fri 3pm": once the time is out, a short day name that ends the line is the day.
     if (date == null && clock != null) shortDayLast(work, more = true)?.let { named = it; date = nextWeekday(it, false, today) }
 
+    // "finish today's reading" is for today, with its words kept.
+    if (date == null && recurrence == null) {
+      todaysThing.find(work.text)?.let { m ->
+        date = today
+        if (evening == null && m.groupValues[1].equals("tonight", true)) evening = true
+      }
+    }
+
     named?.let { day ->
       work
         .take(weekBesideDay) { _, before, after ->
@@ -540,7 +562,9 @@ object QuickCapture {
 
     if (date != null && !asksToRemind && work.take(dueWord) != null) deadline = true
 
-    val title = tidy(work.text.replace(DAY_GAP, " ").replace(TIME_GAP, " "), wantsReminder).ifEmpty { head.trim() }.let(::capitalize)
+    // "log on" and "stop by at 5" end in a word that was typed as part of it, not one left behind by a day.
+    val keepsLast = endsInFiller.containsMatchIn(head) || (work.isTimeLed && fillerBeforeTime.containsMatchIn(work.text))
+    val title = tidy(work.text.replace(DAY_GAP, " ").replace(TIME_GAP, " "), wantsReminder, keepsLast).ifEmpty { head.trim() }.let(::capitalize)
     val exam = examItself.containsMatchIn(title) && !notAnExam.containsMatchIn(title)
 
     // Which day and time it is, now that everything's been read.
@@ -611,7 +635,8 @@ object QuickCapture {
   private fun namesUnreadDay(text: String): Boolean {
     fun any(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean) =
       regex.findAll(text).any { accept(it, text.substring(0, it.range.first), text.substring(it.range.last + 1)) }
-    return any(unreadNth) { m, _, after ->
+    return any(daysThing) { _, before, _ -> !doesThing.containsMatchIn(before) } ||
+      any(unreadNth) { m, _, after ->
       if (m.groupValues[1].isNotEmpty()) !nthOfThings.containsMatchIn(after) else dayCanEnd.containsMatchIn(after)
     } ||
       any(unreadDay) { _, before, after ->
@@ -832,13 +857,13 @@ object QuickCapture {
     return if (year == null && date.isBefore(today.minusDays(PAST_DAYS_BEFORE_NEXT_YEAR))) date.plusYears(1) else date
   }
 
-  private fun tidy(text: String, wantsReminder: Boolean): String {
-    var title = text.replace(spaces, " ").replace(" ,", ",").trim()
+  private fun tidy(text: String, wantsReminder: Boolean, keepsLast: Boolean): String {
+    var title = text.replace(spaces, " ").replace(" ,", ",").trim().replace(looseStop, "").replace(looseStopInside, "$1")
     var before: String
     do {
       before = title
       title = title.trim().trim(',', ';', ':', '-').trim()
-      title = trailingFiller.replace(title, "")
+      if (!keepsLast) title = trailingFiller.replace(title, "")
       if (wantsReminder || title.startsWith("and ", ignoreCase = true)) title = leadingFiller.replace(title, "")
     } while (title != before)
     return title

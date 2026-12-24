@@ -162,8 +162,8 @@ public static class LocalCaptureParser
     private static readonly Regex EndsInFor = Rx(@"\bfor\s+$");
 
     private static readonly Regex DayAfterTomorrow = Rx($@"{Lead}\b(?:the\s+)?day\s+after\s+(?:{Tomorrow})\b");
-    private static readonly Regex TodayWord = Rx($@"{Lead}\b(today|tonight)\b");
-    private static readonly Regex TomorrowWord = Rx($@"{Lead}\b({Tomorrow})\b(?:\s+(morning|afternoon|evening|night))?");
+    private static readonly Regex TodayWord = Rx($@"{Lead}\b(today|tonight)\b(?!['\u2019]s\b)");
+    private static readonly Regex TomorrowWord = Rx($@"{Lead}\b({Tomorrow})\b(?!['\u2019]s\b)");
     private static readonly Regex Iso = Rx($@"{Lead}\b(\d{{4}})-(\d{{1,2}})-(\d{{1,2}})\b");
     private static readonly Regex Slashed = Rx($@"{Lead}\b(\d{{1,2}})/(\d{{1,2}})(?:/(\d{{4}}|\d{{2}}))?\b");
 
@@ -183,8 +183,13 @@ public static class LocalCaptureParser
     /// <summary>"on the 15th" and "due the 15th", and "the 15th" when a time comes with it, with nothing after that makes it something else.</summary>
     private static readonly Regex NthDay = Rx($@"{Lead}(?:\b(the)\s+)(\d{{1,2}})(?:st|nd|rd|th)\b");
     private static readonly Regex DayCanEnd = Rx($@"^\s*(?:$|{TimeGap}|[,.;:!?)]|\d{{1,2}}(?:[:.]\d{{2}})?\s*(?:[ap]\.?\s?m\b|[:\u2013-]\d)|(?:at|by|from|between|around|until|till|with|for|in|if|because|noon|midday|midnight|morning|afternoon|evening|night|and(?!\s+(?:the\s+)?\d))\b)");
-    private static readonly Regex Weekday = Rx($@"{Lead}\b(?:(this|next)\s+)?({FullDays})\b");
-    private static readonly Regex ShortWeekdayLed = Rx($@"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b({ShortDays})\b\.?");
+    private static readonly Regex Weekday = Rx($@"{Lead}\b(?:(this|next)\s+)?({FullDays})\b(?!['\u2019]s\b)");
+
+    /// <summary>"today's reading" and "friday's quiz": the day says which one, so it stays in the title.</summary>
+    private static readonly Regex TodaysThing = Rx(@"\b(today|tonight)['\u2019]s\b");
+    private static readonly Regex DaysThing = Rx($@"\b(?:{Tomorrow}|{FullDays})['\u2019]s\b");
+    private static readonly Regex DoesThing = Rx(@"\b(?:for|about|of|finish|do|read|review|plan|print|start|pack|write|prep|prepare|check|cook|buy|edit|send|study|submit|make)(?:\s+(?:the|my|our))?\s+$");
+    private static readonly Regex ShortWeekdayLed = Rx($@"(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for)\s+|\b(this|next)\s+)\b({ShortDays})\b(?!['\u2019]s\b)\.?");
     private static readonly Regex ShortWeekdayPart = Rx($@"\b({ShortDays})\.?(?=\s+(?:morning|afternoon|evening|night|(?:of\s+)?next\s+week)\b)");
     private static readonly Regex ShortWeekdayLast = Rx($@"\b({ShortDays})\.?[\s{TimeGap}]*$");
 
@@ -241,6 +246,12 @@ public static class LocalCaptureParser
         @"^(?:study|review|email|ask|register|sign\s+up|return|pick\s+up|grade|call|text|message|tell|prep|prepare|cram|practice|schedule|reschedule|book|print|buy|get|read|finish|send|talk|check|look|submit|pay|go\s+over|plan|post|upload|create|cancel|bring|pack|drop|find|move|confirm|organi[sz]e)\b|\b(?:for|about|after|before|until|from|during)\s+(?:[a-z0-9'\u2019&-]+\s+){0,4}(?:exam|midterm)|\b(?:eye|vision|hearing|physical|dental|skin|medical|breast|prostate|pelvic|wellness|annual|vet|driving|driver'?s|road)\s+exam");
     private static readonly Regex LeadingFiller = Rx(@"^(?:to|about|that|and)\s+");
     private static readonly Regex TrailingFiller = Rx(@"\s+(?:and|on|at|by|for)$");
+    private static readonly Regex EndsInFiller = Rx(@"\s(?:and|on|at|by|for)[\s,;:.!-]*$");
+    private static readonly Regex FillerBeforeTime = Rx($@"\s(?:on|at|by|for)\s*{TimeGap}\s*$");
+
+    /// <summary>The end of a sentence, left alone once the day or time before it was taken out: "Call the bank .", "Dentist . Bring".</summary>
+    private static readonly Regex LooseStop = Rx(@"\s+[.!?]+$");
+    private static readonly Regex LooseStopInside = Rx(@"\s+([.!?])(?=\s)");
     private static readonly Regex Spaces = new(@"\s+", RegexOptions.CultureInvariant);
 
     private static readonly Dictionary<string, DayOfWeek> Weekdays = new()
@@ -276,6 +287,13 @@ public static class LocalCaptureParser
 
         // A long capture is titled by its first sentence, and the whole text is kept as the item's body.
         var (head, body) = CaptureTitle.Shorten(raw);
+
+        // A phone's keyboard and a voice note end a line with a stop.
+        if (body is null && raw.TrimEnd('.', '!').TrimEnd() is { Length: > 0 } line)
+        {
+            head = line;
+        }
+
         try
         {
             return new LocalCaptureResult.Added(Read(head, now) with { Body = body });
@@ -309,8 +327,15 @@ public static class LocalCaptureParser
         public Match? Take(Regex regex, Func<Match, string, string, bool> accept) => Take(regex, accept, " ");
 
         /// <summary>Takes a time, leaving <see cref="TimeGap"/> where it was.</summary>
-        public Match? TakeTime(Regex regex, Func<Match, string, string, bool>? accept = null) =>
-            Take(regex, accept ?? (static (_, _, _) => true), $" {TimeGap} ");
+        public Match? TakeTime(Regex regex, Func<Match, string, string, bool>? accept = null)
+        {
+            var match = Take(regex, accept ?? (static (_, _, _) => true), $" {TimeGap} ");
+            IsTimeLed = match is null ? IsTimeLed : "@abf".Contains(char.ToLowerInvariant(match.Value[0]), StringComparison.Ordinal);
+            return match;
+        }
+
+        /// <summary>Whether the time taken had its own "at", so a word before it isn't the time's.</summary>
+        public bool IsTimeLed { get; private set; }
 
         /// <summary>Takes a day, leaving <see cref="DayGap"/> where it was.</summary>
         public Match? TakeDay(Regex regex, Func<Match, string, string, bool>? accept = null) =>
@@ -479,16 +504,6 @@ public static class LocalCaptureParser
             {
                 LeadWord(tomorrow);
                 date = today.AddDays(1);
-                switch (tomorrow.Groups[3].Value.ToLowerInvariant())
-                {
-                    case "morning":
-                        evening = false;
-                        break;
-                    case "afternoon" or "evening" or "night":
-                        evening = true;
-                        isAfternoon = tomorrow.Groups[3].Value.Equals("afternoon", StringComparison.OrdinalIgnoreCase);
-                        break;
-                }
             }
             else if (work.TakeDay(Iso) is { } iso)
             {
@@ -607,7 +622,8 @@ public static class LocalCaptureParser
                 clock = new Clock(hour, 0, hour == 0 || hour > 12);
             }
 
-            if (work.Take(Period) is { } period)
+            // With no time to settle, "take the pill in the morning" keeps its words.
+            if (clock is not null && work.Take(Period) is { } period)
             {
                 evening = !period.Groups[1].Value.Equals("morning", StringComparison.OrdinalIgnoreCase);
                 isAfternoon = period.Groups[1].Value.Equals("afternoon", StringComparison.OrdinalIgnoreCase);
@@ -641,6 +657,13 @@ public static class LocalCaptureParser
         {
             named = dayBeforeTime;
             date = NextWeekday(dayBeforeTime, false, today);
+        }
+
+        // "finish today's reading" is for today, with its words kept.
+        if (date is null && recurrence is null && TodaysThing.Match(work.Text) is { Success: true } todays)
+        {
+            date = today;
+            evening ??= IsWord(todays.Groups[1], "tonight") ? true : null;
         }
 
         if (named is { } dayName && work.Take(WeekBesideDay, IsBesideDay) is { } week)
@@ -678,7 +701,10 @@ public static class LocalCaptureParser
             deadline = true;
         }
 
-        var title = Tidy(work.Text.Replace(DayGap, " ", StringComparison.Ordinal).Replace(TimeGap, " ", StringComparison.Ordinal), wantsReminder);
+        // "log on" and "stop by at 5" end in a word that was typed as part of it, not one left behind by a day.
+        var keepsLast = EndsInFiller.IsMatch(head) || (work.IsTimeLed && FillerBeforeTime.IsMatch(work.Text));
+        var left = work.Text.Replace(DayGap, " ", StringComparison.Ordinal).Replace(TimeGap, " ", StringComparison.Ordinal);
+        var title = Tidy(left, wantsReminder, keepsLast);
         title = Capitalize(title.Length == 0 ? head.Trim() : title);
         var exam = ExamItself.IsMatch(title) && !NotAnExam.IsMatch(title);
 
@@ -762,7 +788,8 @@ public static class LocalCaptureParser
     /// <summary>Whether a day the parser can't read is left in the text, where it's when to do it rather than what to do.</summary>
     private static bool NamesUnreadDay(string text)
     {
-        return Any(UnreadNth, (match, _, after) => match.Groups[1].Length > 0 ? !NthOfThings.IsMatch(after) : DayCanEnd.IsMatch(after))
+        return Any(DaysThing, (_, before, _) => !DoesThing.IsMatch(before))
+            || Any(UnreadNth, (match, _, after) => match.Groups[1].Length > 0 ? !NthOfThings.IsMatch(after) : DayCanEnd.IsMatch(after))
             || Any(UnreadDay, (_, before, after) => !WeekAsTopic.IsMatch(before) && (DayCanEnd.IsMatch(after) || NothingBefore.IsMatch(before)));
 
         bool Any(Regex regex, Func<Match, string, string, bool> accept) =>
@@ -1102,15 +1129,16 @@ public static class LocalCaptureParser
         return year is null && date < today.AddDays(-PastDaysBeforeNextYear) ? date.AddYears(1) : date;
     }
 
-    private static string Tidy(string text, bool wantsReminder)
+    private static string Tidy(string text, bool wantsReminder, bool keepsLast)
     {
         var title = Spaces.Replace(text, " ").Replace(" ,", ",", StringComparison.Ordinal).Trim();
+        title = LooseStopInside.Replace(LooseStop.Replace(title, ""), "$1");
         string before;
         do
         {
             before = title;
             title = title.Trim().Trim(',', ';', ':', '-').Trim();
-            title = TrailingFiller.Replace(title, "");
+            title = keepsLast ? title : TrailingFiller.Replace(title, "");
             if (wantsReminder || title.StartsWith("and ", StringComparison.OrdinalIgnoreCase))
             {
                 title = LeadingFiller.Replace(title, "");
