@@ -91,6 +91,52 @@ class BudgetStoreTest {
   }
 
   @Test
+  fun reading_todays_page_keeps_net_worth_for_the_day_and_one_row_a_day() {
+    val place = databaseTestPlace() ?: return
+    val db = inMemoryWaypointDatabaseBuilder(place).build()
+    var at = now
+    val month = LocalDate(2026, 12, 1)
+    try {
+      runBlocking {
+        val store = BudgetStore(db, { at }, zone)
+        // Nothing is kept while there are no accounts.
+        store.observePage(month).first()
+        assertTrue(db.budget().allNetWorthSnapshots().isEmpty())
+
+        store.change { addAccount("Northwind checking", AccountKind.Checking, 90000) }
+        store.change { addAccount("Contoso Card", AccountKind.Card, 40000) }
+        store.observePage(month).first()
+        val first = db.budget().allNetWorthSnapshots().single()
+        assertEquals(listOf<Any>("2026-12-08", 90000L, 40000L), listOf<Any>(first.day, first.assetsCents, first.owedCents))
+        assertEquals("{\"Northwind checking\":90000,\"Contoso Card\":40000}", first.parts)
+
+        // Reading again writes nothing, and neither does the PC's row for the day, which escapes its text another way.
+        store.observePage(month).first()
+        assertEquals(first, db.budget().allNetWorthSnapshots().single())
+        val pcs = first.copy(parts = "{\"Northwind checking\": 90000, \"Contoso Card\": 40000}")
+        db.budget().updateNetWorthSnapshot(pcs)
+        val kept = db.budget().allNetWorthSnapshots().single()
+        store.observePage(month).first()
+        assertEquals(kept, db.budget().allNetWorthSnapshots().single())
+
+        // A balance set later the same day changes that day's row, and the next day gets its own.
+        store.change { setBalance("Northwind checking", 95000) }
+        store.observePage(month).first()
+        val second = db.budget().allNetWorthSnapshots().single()
+        assertEquals(listOf(first.id, 95000L, 40000L), listOf(second.id, second.assetsCents, second.owedCents))
+
+        at = LocalDateTime(2026, 12, 9, 8, 0, 0)
+        val page = store.observePage(month).first()
+        assertEquals(listOf("2026-12-08", "2026-12-09"), db.budget().allNetWorthSnapshots().map { it.day })
+        assertEquals(2, store.snapshot().netWorthSnapshots.size)
+        assertNotNull(page)
+      }
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
   fun a_card_export_imports_once_and_find_anywhere_finds_its_purchases() = withStore { db, store ->
     val file = StatementFile.read("contoso-card.csv", RepoFiles.text("shared/budget/import/contoso-card.csv").encodeToByteArray())
     val first = store.importStatements(listOf(file))

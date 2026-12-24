@@ -13,6 +13,7 @@ import io.github.dl4p1n.waypoint.data.budget.CreditScoreEntity
 import io.github.dl4p1n.waypoint.data.budget.ExpenseEntity
 import io.github.dl4p1n.waypoint.data.budget.ImportMatchEntity
 import io.github.dl4p1n.waypoint.data.budget.MerchantRuleEntity
+import io.github.dl4p1n.waypoint.data.budget.NetWorthSnapshotEntity
 import io.github.dl4p1n.waypoint.data.budget.OtherIncomeEntity
 import io.github.dl4p1n.waypoint.data.budget.PayDepositEntity
 import io.github.dl4p1n.waypoint.data.budget.RepaymentEntity
@@ -30,6 +31,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 
 /**
  * The Budget page's data on the shared database, for both phones: everything it reads as one [BudgetData], read again
@@ -69,12 +76,48 @@ class BudgetStore(
   /** Everything the budget reads, at one moment. */
   suspend fun snapshot(): BudgetData = db.useReaderConnection { connection -> connection.deferredTransaction { read() } }
 
-  /** The Budget page for [month] as it is now, read again after every change. */
+  /**
+   * The Budget page for [month] as it is now, read again after every change. Reading it is also when today's net
+   * worth is kept ([keepNetWorth]), as on the PC.
+   */
   fun observePage(month: LocalDate): Flow<BudgetPage> =
     observe().map { data ->
       val now = clock()
+      keepNetWorth(data, now.date)
       BudgetPage.read(data, month, now.date, zone, now)
     }
+
+  /**
+   * Keeps today's net worth and its parts, as the PC does whenever today's budget is worked out
+   * (RecordNetWorthSnapshot). Without it a day the PC was off, or every day on a phone used on its own, was missing
+   * from the trend, the monthly change and Monthly summary. There's one row a day: today's is written again only
+   * when a figure in it changed, and nothing is kept while there are no accounts. The row syncs and joins the PC's
+   * for the same day. Figures are compared, not the text of the parts, since the PC writes the same parts with
+   * other escapes and the two would otherwise keep rewriting each other's row.
+   */
+  private suspend fun keepNetWorth(data: BudgetData, today: LocalDate) {
+    val accounts = BudgetBook(data, zone, null).currentAccounts(today)
+    if (accounts.isEmpty()) return
+    val snapshot = NetWorthSnapshot.from(today, accounts)
+    val day = today.toString()
+    fun same(assets: Long, owed: Long, parts: String) = assets == snapshot.assetsCents && owed == snapshot.owedCents && readParts(parts) == snapshot.parts
+    if (data.netWorthSnapshots.any { it.day == day && same(it.assetsCents, it.owedCents, it.parts) }) return
+    write {
+      val kept = dao.allNetWorthSnapshots().filter { it.day == day }
+      if (kept.any { same(it.assetsCents, it.owedCents, it.parts) }) return@write
+      val parts = JsonObject(snapshot.parts.mapValues { JsonPrimitive(it.value) }).toString()
+      val row = kept.firstOrNull()
+      if (row == null) {
+        dao.insertNetWorthSnapshot(NetWorthSnapshotEntity(day = day, assetsCents = snapshot.assetsCents, owedCents = snapshot.owedCents, parts = parts))
+      } else {
+        dao.updateNetWorthSnapshot(row.copy(assetsCents = snapshot.assetsCents, owedCents = snapshot.owedCents, parts = parts))
+      }
+    }
+  }
+
+  /** A kept row's parts by account name, or null when they can't be read, so the row is written again. */
+  private fun readParts(json: String): Map<String, Long>? =
+    runCatching { Json.parseToJsonElement(json).jsonObject.mapValues { it.value.jsonPrimitive.long } }.getOrNull()
 
   /** To do's money line ("Safe to spend today: $12.00"), or null when there's none to show. */
   fun observeSafeToSpendLine(): Flow<String?> = observe().map { BudgetLinks.safeToSpendLine(it, clock().date, zone) }

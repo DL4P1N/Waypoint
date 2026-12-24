@@ -89,7 +89,7 @@ Set one goal: "I want to save $500 by March", or **+** then **Savings goal**. A 
 
 ## Net worth, history, and credit score
 
-- **Net worth** is recorded once a day. Balances shows the last 90 days and each month's change.
+- **Net worth** is recorded once a day, on whichever of the PC and the phones has Budget opened that day. Balances shows the last 90 days and each month's change.
 - **Monthly summary** compares a month's spending by category with the month before, plus paychecks, income, and net worth. Or ask "how did I do last month?"
 - **"Show spending patterns"** looks at your habits, only when you ask. Spending review ends with **What's helping**: parked purchases you let go, and categories that came down after going over.
 - **Credit score**: "credit score 720 on ScoreCheck", or **+** then **Credit score**. "What's my credit score been?" lists them. Waypoint only keeps what you type and never looks a score up.
