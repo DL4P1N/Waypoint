@@ -45,18 +45,23 @@ public sealed partial class WaypointDatabase
     public string DatabasePath => Path.GetFullPath(new SqliteConnectionStringBuilder(_connectionString).DataSource);
 
     /// <summary>A backups folder next to the database, so it follows WAYPOINT_DATA_DIR.</summary>
-    public string BackupFolder => Path.Combine(Path.GetDirectoryName(DatabasePath)!, BackupFolderName);
+    public string BackupFolder => BackupFolderFor(DatabasePath);
+
+    public static string BackupFolderFor(string databasePath) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(databasePath))!, BackupFolderName);
 
     /// <summary>Saved copies, newest first.</summary>
-    public IReadOnlyList<BackupFile> GetBackups()
+    public IReadOnlyList<BackupFile> GetBackups() => BackupsIn(BackupFolder);
+
+    private static IReadOnlyList<BackupFile> BackupsIn(string folder)
     {
-        if (!Directory.Exists(BackupFolder))
+        if (!Directory.Exists(folder))
         {
             return [];
         }
 
         var backups = new List<BackupFile>();
-        foreach (var path in Directory.GetFiles(BackupFolder, $"{BackupPrefix}*.db"))
+        foreach (var path in Directory.GetFiles(folder, $"{BackupPrefix}*.db"))
         {
             var name = Path.GetFileNameWithoutExtension(path);
             var stamp = name[BackupPrefix.Length..];
@@ -129,12 +134,31 @@ public sealed partial class WaypointDatabase
         var repaired = GetPreference(TypedMarksRepairedKey);
         var syncBefore = ReadSyncBeforeRestore();
         string safetyCopy;
-        bool marked;
+        var marked = false;
         try
         {
             try
             {
-                marked = MakeReady(source, working, syncBefore, repaired);
+                MakeReady(source, working, database =>
+                {
+                    // An older copy doesn't know its notes' typed marks were already repaired here, and would repair
+                    // them and say so again. Whatever came of the repair carries over, and a copy that has its own
+                    // answer keeps it.
+                    Tried(() =>
+                    {
+                        if (repaired is not null && database.GetPreference(TypedMarksRepairedKey) is null)
+                        {
+                            database.SetPreference(TypedMarksRepairedKey, repaired);
+                        }
+                    });
+
+                    // With sync on, the restored data wins on every device, and what the backup doesn't have goes from
+                    // them too.
+                    database.RestoreSync(syncBefore);
+
+                    // The notes folder still holds the notes from before. Its next sync writes the restored ones over it.
+                    marked = Tried(database.MarkNotesRestored);
+                });
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -174,13 +198,11 @@ public sealed partial class WaypointDatabase
     private const string WorkingCopySuffix = ".restoring";
 
     /// <summary>
-    /// Copies a backup to <paramref name="working"/> and does there everything it needs before it's used: opening it
-    /// brings an older version's tables up to date and runs the one-time moves, which have to come before sync is
-    /// turned on, and then the restore rule for sync. Throws when any of that fails, so a backup that couldn't be used
-    /// never goes in. Returns whether the notes were marked as restored, which can be tried again later.
+    /// Copies a backup to <paramref name="working"/> and opens it there, which brings an older version's tables up to
+    /// date and runs the one-time moves. Those have to come before sync is turned on, so only then does
+    /// <paramref name="finish"/> do the rest. Throws when any of it fails, so a backup that couldn't be used never goes in.
     /// </summary>
-    /// <param name="ownDevice">This device's id, for a database that couldn't be read: see <see cref="RestoreSync"/>.</param>
-    private static bool MakeReady(string source, string working, SyncBeforeRestore? syncBefore, string? repaired, string? ownDevice = null)
+    private static void MakeReady(string source, string working, Action<WaypointDatabase> finish)
     {
         DeleteWorkingCopy(working);
         using (var backup = OpenFile(source, SqliteOpenMode.ReadOnly))
@@ -191,23 +213,7 @@ public sealed partial class WaypointDatabase
 
         try
         {
-            var database = new WaypointDatabase(working);
-
-            // An older copy doesn't know its notes' typed marks were already repaired here, and would repair them and
-            // say so again. Whatever came of the repair carries over, and a copy that has its own answer keeps it.
-            Tried(() =>
-            {
-                if (repaired is not null && database.GetPreference(TypedMarksRepairedKey) is null)
-                {
-                    database.SetPreference(TypedMarksRepairedKey, repaired);
-                }
-            });
-
-            // With sync on, the restored data wins on every device, and what the backup doesn't have goes from them too.
-            database.RestoreSync(syncBefore, ownDevice);
-
-            // The notes folder still holds the notes from before. Its next sync writes the restored ones over it.
-            return Tried(database.MarkNotesRestored);
+            finish(new WaypointDatabase(working));
         }
         finally
         {
@@ -230,9 +236,12 @@ public sealed partial class WaypointDatabase
         }
     }
 
+    /// <summary>The database file, and what SQLite keeps beside it.</summary>
+    private static readonly string[] FileEndings = ["", "-wal", "-shm", "-journal"];
+
     private static void DeleteWorkingCopy(string working)
     {
-        foreach (var ending in new[] { "", "-wal", "-shm", "-journal" })
+        foreach (var ending in FileEndings)
         {
             Platform.PartFiles.TryDelete(working + ending);
         }

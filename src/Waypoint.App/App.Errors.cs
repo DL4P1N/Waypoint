@@ -43,6 +43,21 @@ public partial class App
         LogError(e.Exception);
         e.Handled = _started;
 
+        // Ending without a word would leave the person with no reminders and no idea why.
+        if (!_started && !_saidFailedStart)
+        {
+            _saidFailedStart = true;
+            Guarded(() =>
+            {
+                StopTimers();
+                NoteConfirmWindow.Tell(
+                    null,
+                    "Waypoint",
+                    $"Waypoint couldn't start. {Waypoint.Core.PlainProblem.Describe(e.Exception)}",
+                    $"The details are in {Path.Combine(GetDataDirectory(), ErrorLogFile)}. Open Waypoint again to try once more.");
+            });
+        }
+
         // Kept going, so it's said once in Ask in a plain line. The same problem coming back stays quiet.
         if (_started && _unexpected.FirstTime(e.Exception) is { } line)
         {
@@ -65,6 +80,8 @@ public partial class App
             LogError(failure);
         }
     }
+
+    private bool _saidFailedStart;
 
     private readonly UnexpectedProblems _unexpected = new();
 

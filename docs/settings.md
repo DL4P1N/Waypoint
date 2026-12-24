@@ -140,6 +140,10 @@ With sync on, the file is read again whenever it changes and its text goes to th
 
 Everything lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a day into its `backups` folder and keeps 14 days. **Back up now**, **Restore a backup...**, and **Export notes...** are in the tray menu. A restore saves the current data first as a `-before-restore` copy, so a wrong pick can be undone. Those copies all stay for 14 days, however many backups you look through, and the newest three stay longer. A backup that can't be used changes nothing. Feedback notes are in the database, so backups keep them, and Export notes also writes them to `Feedback.txt`.
 
+**If Waypoint can't open your data** at start, a window says why. When the file is damaged, it finds the newest good backup and **Put this backup back** uses it. The damaged file is never deleted: it's renamed to `waypoint-unreadable-` and the date, in the same folder. With a phone paired, newer changes on the phone come back at the next sync, though things made on the PC after that backup stay only on the phone until they're edited there.
+
+To do it by hand, close Waypoint, move `waypoint.db`, `waypoint.db-wal`, and `waypoint.db-shm` out of the data folder, copy a file from `backups` in, and rename it to `waypoint.db`. With a phone paired, use the window instead, since it gets sync ready for the older copy too.
+
 Problems are shown in plain words, with the details in `errors.log` in the data folder.
 
 The phones keep their own backups: see [phones.md](phones.md#backups).

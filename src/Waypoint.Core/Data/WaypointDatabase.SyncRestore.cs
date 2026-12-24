@@ -39,10 +39,7 @@ public sealed partial class WaypointDatabase
     /// with new uids. With sync off before but on in the backup, the restored copy takes a new device id, as on the
     /// phone, so it never reuses stamps the backup's device already sent.
     /// </summary>
-    /// <param name="ownDevice">
-    /// This device's id when it has sync on but what was there before couldn't be read, so the copy stays this device's.
-    /// </param>
-    private void RestoreSync(SyncBeforeRestore? before, string? ownDevice = null)
+    private void RestoreSync(SyncBeforeRestore? before)
     {
         using var lease = Connect(out var connection);
         if (before is null && !SyncIsOnIn(connection))
@@ -52,7 +49,7 @@ public sealed partial class WaypointDatabase
 
         using var transaction = Begin(connection);
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var device = before?.Device ?? (ownDevice ?? NewSyncDevice())[..8];
+        var device = before?.Device ?? NewSyncDevice()[..8];
         if (!SyncIsOnIn(connection))
         {
             TurnSyncOn(connection, device, nowMs);
@@ -127,5 +124,26 @@ public sealed partial class WaypointDatabase
         }
 
         transaction.Commit();
+    }
+
+    /// <summary>
+    /// For a backup put in place of a database that couldn't be read. Nobody chose to go back in time, and the phone may
+    /// have newer changes, so nothing is stamped again or sent as deleted: only the epoch is new, so both sides read
+    /// each other's feed from the start and the newest of each thing wins.
+    /// </summary>
+    /// <param name="device">This device's id from its identity file, or null when it has none.</param>
+    private void StartFeedOver(string? device)
+    {
+        using var lease = Connect(out var connection);
+        if (!SyncIsOnIn(connection))
+        {
+            return;
+        }
+
+        using var set = connection.CreateCommand();
+        set.CommandText = "UPDATE sync_clock SET device = COALESCE($device, device), applying = 0, epoch = $epoch";
+        set.Parameters.AddWithValue("$device", (object?)device?[..8] ?? DBNull.Value);
+        set.Parameters.AddWithValue("$epoch", NewEpoch());
+        set.ExecuteNonQuery();
     }
 }
