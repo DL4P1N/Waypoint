@@ -16,6 +16,9 @@
     <include domain="sharedpref" path="." requireFlags="deviceToDeviceTransfer" />
     <include domain="file" path="." requireFlags="clientSideEncryption" />
     <include domain="file" path="." requireFlags="deviceToDeviceTransfer" />
+    <!-- The daily copies: Google keeps 25 MB for an app and stops backing it up at all once it has more. Leaving
+         something out can't depend on where it's going here, so they don't go to a new phone by cable either. -->
+    <exclude domain="file" path="backups/" />
     <exclude domain="sharedpref" path="calendar_links.xml" />
     <exclude domain="sharedpref" path="sync_private.xml" />
     <exclude domain="sharedpref" path="this_install.xml" />

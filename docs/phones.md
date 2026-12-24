@@ -129,12 +129,12 @@ Waypoint doesn't send your data to an account, but the phone's own backup can in
 
 **Android.** If Google's backup is on, Android copies Waypoint's data to your Google account by itself, up to 25 MB.
 
-- **What goes**: the database (To do, lists, notes, Budget, bedtime, and calendar events), the app's settings, and the daily copies kept on the phone.
+- **What goes**: the database (To do, lists, notes, Budget, bedtime, and calendar events) and the app's settings. The daily copies stay on the phone: with them the backup could pass Google's 25 MB, and then nothing would be backed up.
 - **What never goes**: calendar links, the PC's bank profiles, and the keys that pair the phone with the PC. A restored phone asks for the links again and has to be paired again.
 - **Only encrypted with your screen lock**: without a PIN, pattern, or password on the phone, nothing is sent. Android 8 can't promise that, so nothing is sent there either.
 - **To turn it off**: in the phone's Settings, search for **Backup** (usually under **System** or **Google**) and turn off backup to Google. This is for the whole phone. Your Google account's backups can be deleted in Google Drive, under **Storage, Backups**.
 
-Copying straight from an old phone to a new one while setting it up takes the same things, with or without Google's backup.
+Copying straight from an old phone to a new one while setting it up takes the same things, with or without Google's backup, and on Android 12 and later the daily copies too.
 
 **iPhone.** An iCloud or computer backup of the iPhone includes the same data as on Android, again without the pairing keys and bank profiles.
 
