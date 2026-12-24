@@ -534,7 +534,7 @@ public sealed partial class CaptureService(
     /// Takes out of a reply whatever would cancel or remove something the note doesn't ask for, since words in a title can
     /// come from someone else (<see cref="AskedFor"/>). Says what was left alone, and how to cancel or remove it.
     /// </summary>
-    private static (CaptureResult Result, List<ItemChange> Changes, string? LeftAlone) OnlyAsked(string note, CaptureResult result, List<ItemChange> changes, AssistantContext context)
+    private (CaptureResult Result, List<ItemChange> Changes, string? LeftAlone) OnlyAsked(string note, CaptureResult result, List<ItemChange> changes, AssistantContext context)
     {
         var left = new List<string>();
         var asked = changes.Where(change =>
@@ -552,11 +552,12 @@ public sealed partial class CaptureService(
             left.Add(item.Title);
             return false;
         }).ToList();
-        var kept = (result.Ops ?? []).Where(op => !AskedFor.ToRun(note, op, context)).Select(AskedFor.Named).Distinct().ToList();
+        var ops = (result.Ops ?? []).Select(op => AskedFor.Split(note, op, context, OnList(op))).ToList();
+        var kept = ops.Select(op => op.Left).OfType<AssistantOp>().Select(AskedFor.Named).Distinct().ToList();
         var balances = (result.BudgetOps ?? []).Where(op => !AskedFor.ToRun(note, op)).Select(op => $"the {op.Name} balance").Distinct().ToList();
         result = result with
         {
-            Ops = result.Ops?.Where(op => AskedFor.ToRun(note, op, context)).ToList(),
+            Ops = result.Ops is null ? null : ops.Select(op => op.Run).OfType<AssistantOp>().ToList(),
             BudgetOps = result.BudgetOps?.Where(op => AskedFor.ToRun(note, op)).ToList(),
         };
         var said = new[]
@@ -572,6 +573,10 @@ public sealed partial class CaptureService(
         }.OfType<string>().ToList();
         return (result, asked, said.Count == 0 ? null : string.Join("\n", said));
     }
+
+    /// <summary>What's on the list an op would take from, or on every list when it doesn't say which.</summary>
+    private List<string> OnList(AssistantOp op) => op.Kind is not (AssistantOpKind.ListRemove or AssistantOpKind.ListDelete) ? []
+        : (string.IsNullOrWhiteSpace(op.Name) ? database.GetListOverview().SelectMany(list => list.Entries) : database.GetListEntries(op.Name)).Select(entry => entry.Text).ToList();
 
     /// <summary>
     /// Finishes once any sort already running or waiting to run is over, with what it said when done. For tests,

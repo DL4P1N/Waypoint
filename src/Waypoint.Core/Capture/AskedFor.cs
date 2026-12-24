@@ -28,7 +28,7 @@ public static partial class AskedFor
     private static partial Regex ManyWords();
 
     /// <summary>"Got everything except eggs" says the rest of a list is done with, though it names none of it.</summary>
-    [GeneratedRegex(@"\b(got|gotten|bought|grabbed|packed|picked up|found|have|done with|finished)\b.{0,20}\b(all|everything|every|both|rest|whole)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(got|gotten|bought|grabbed|packed|picked up|found|have(?!\s+to\b)|done with|finished)\b.{0,20}\b(all|everything|every|both|rest|whole)\b", RegexOptions.IgnoreCase)]
     private static partial Regex GotManyWords();
 
     [GeneratedRegex(@"\d|\b(zero|nothing|empty|broke|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|grand)\b", RegexOptions.IgnoreCase)]
@@ -61,12 +61,157 @@ public static partial class AskedFor
     }
 
     /// <summary>
-    /// Whether the note asks for this op. Only ones that take something away are looked at: a whole list, things on one,
-    /// a bill, a savings goal or work hours.
+    /// The part of an op the note asks for, and the part it doesn't, either of them null when there's none. Of things
+    /// taken off a list, each has to be named itself, or the note has to mean them all, since a note about one of them
+    /// says nothing of the others. <paramref name="onList"/> is what's on the op's list now.
     /// </summary>
-    public static bool ToRun(string note, AssistantOp op, AssistantContext context)
+    public static (AssistantOp? Run, AssistantOp? Left) Split(string note, AssistantOp op, AssistantContext context, IReadOnlyList<string> onList)
     {
-        if (op.Kind is not (AssistantOpKind.ListDelete or AssistantOpKind.ListRemove or AssistantOpKind.BillRemove or AssistantOpKind.SavingsGoalClear or AssistantOpKind.WorkHoursRemove))
+        if (op.Kind != AssistantOpKind.ListRemove || op.Entries is not { Count: > 0 } entries)
+        {
+            var asked = op.Kind == AssistantOpKind.ListDelete ? ToDelete(note, op.Name, context, onList) : ToRun(note, op, context);
+            return asked ? (op, null) : (null, op);
+        }
+
+        // Each is looked for by part of its text, so it goes by the thing that finds. One that finds several goes first:
+        // once the others were gone, it would find the one that's left.
+        var found = entries.Select(entry => (Text: entry, Only: OnlyMatch(entry, onList))).OrderBy(entry => entry.Only is not null).Select(entry => entry.Only ?? entry.Text).ToList();
+        var known = onList.Concat(found).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var (said, kept) = WithoutKept(note);
+        var wanted = NamedIn(said, known, op.Name);
+        if (wanted.Count == 0 && Reply(note, context) is { } question)
+        {
+            wanted = NamedIn(question, known, op.Name);
+            if (wanted.Count == 0 && Names(question, op.Name))
+            {
+                return (op, null);
+            }
+        }
+
+        if (MeansAll(said, op.Name, wanted.Count > 0, context))
+        {
+            wanted = known.Except(NamedIn(kept, known, op.Name), StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var run = found.Where(wanted.Contains).ToList();
+        var left = found.Where(entry => !wanted.Contains(entry)).ToList();
+        return (run.Count == 0 ? null : op with { Entries = run }, left.Count == 0 ? null : op with { Entries = left });
+    }
+
+    /// <summary>
+    /// Whether the note asks for the whole list to go. Naming a thing on it doesn't, nor does saying what to keep, nor
+    /// naming the list only to add to it or see it.
+    /// </summary>
+    private static bool ToDelete(string note, string? list, AssistantContext context, IReadOnlyList<string> onList)
+    {
+        var (said, kept) = WithoutKept(note);
+        if (kept.Length > 0 || (NamedIn(said, onList, list).Count > 0 && !WholeWords().IsMatch(said)))
+        {
+            return false;
+        }
+
+        return Clauses(said).Any(clause => Names(clause, list) && !UsesList().IsMatch(clause))
+            || AnswersAbout(note, null, list, context)
+            || (TakesAway(said) && !NamesAny(said, context) && !Names(said, list));
+    }
+
+    /// <summary>
+    /// Whether the note means everything on <paramref name="list"/>: "clear the list", "got everything", "take the rest
+    /// off". A note that also names something on it (<paramref name="namesSome"/>) has to say so outright.
+    /// </summary>
+    private static bool MeansAll(string note, string? list, bool namesSome, AssistantContext context)
+    {
+        if (!Names(note, list) && (context.Lists ?? []).Any(other => Names(note, other)))
+        {
+            return false;
+        }
+
+        if (GotManyWords().IsMatch(note) && !NotGot().IsMatch(note))
+        {
+            return !namesSome || WholeWords().IsMatch(note);
+        }
+
+        if (namesSome)
+        {
+            return TakesAway(note) && WholeWords().IsMatch(note);
+        }
+
+        // "The packing list is old, delete it" names the list beside the words that take it away.
+        var aboutList = Names(note, list);
+        return Clauses(note).Any(clause => (TakesAway(clause) || Empties().IsMatch(clause)) && (Names(clause, list) || ListWord().IsMatch(clause) || (aboutList && ItWord().IsMatch(clause))))
+            || (TakesAway(note) && !aboutList && !NamesAny(note, context));
+    }
+
+    /// <summary>
+    /// The entries a text names. One that shares only a word with another named in full isn't meant: "got the oat milk"
+    /// is not about almond milk. Nor does the list's own name tell of an entry, as "the grocery list" doesn't of grocery bags.
+    /// </summary>
+    private static HashSet<string> NamedIn(string text, IReadOnlyList<string> entries, string? list)
+    {
+        var said = Words(text);
+        var listWords = Words(list ?? "");
+        var matches = entries.Select(entry =>
+        {
+            var words = Words(entry);
+            var telling = words.Where(word => word.Length > 2 && !Common.Contains(word)).ToList();
+            var own = telling.Where(word => !listWords.Any(one => Same(word, one))).ToList();
+            telling = own.Count > 0 ? own : telling.Count > 0 ? telling : words;
+            return (Entry: entry, Said: said.Where(one => telling.Any(word => Same(word, one))).ToHashSet(StringComparer.OrdinalIgnoreCase),
+                Full: telling.Count > 0 && telling.All(word => said.Any(one => Same(word, one))));
+        }).Where(match => match.Said.Count > 0).ToList();
+        return matches.Where(match => match.Full || !matches.Any(other => other.Full && match.Said.IsSubsetOf(other.Said)))
+            .Select(match => match.Entry).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The one thing on the list a text finds, the same as when it's taken off: an exact match first, or else the only one holding it.</summary>
+    private static string? OnlyMatch(string text, IReadOnlyList<string> onList)
+    {
+        var holding = onList.Where(entry => entry.Contains(text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        var exact = holding.Where(entry => entry.Trim().Equals(text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        return exact.Count == 1 ? exact[0] : exact.Count == 0 && holding.Count == 1 ? holding[0] : null;
+    }
+
+    /// <summary>The note without what it says to keep, and what that is: "got everything" and "eggs" of "got everything except eggs".</summary>
+    private static (string Said, string Kept) WithoutKept(string note)
+    {
+        var text = Plain(note);
+        return (KeepWords().Replace(text, " "), string.Join(' ', KeepWords().Matches(text).Select(match => match.Groups["kept"].Value)));
+    }
+
+    private static IEnumerable<string> Clauses(string note) => ClauseBreak().Split(Plain(note)).Where(clause => clause.Length > 0);
+
+    [GeneratedRegex(@"(?:\b(?:except(?:\s+for)?|besides|apart\s+from|aside\s+from|other\s+than|but\s+(?:not|no|forgot|still\s+need|didn't\s+(?:get|find)|couldn't\s+(?:get|find)))|(?<=\b(?:all|everything|every|both|rest|whole|it|them|list)\b[^,.;!?\n]{0,20})\bbut)\b(?<kept>[^.;!?\n]*)", RegexOptions.IgnoreCase)]
+    private static partial Regex KeepWords();
+
+    [GeneratedRegex(@"[,.;!?\n]+|\b(?:and|then|but|so)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex ClauseBreak();
+
+    /// <summary>Words for all there is, which "all the socks" and "both of them" aren't.</summary>
+    [GeneratedRegex(@"\b(everything|every\s+(?:thing|item|one)|the\s+(?:rest|others?|whole|entire)|all\s+(?:of\s+(?:it|them|those|these)|(?:the\s+)?(?:items|things|stuff)|that's\s+(?:left|on))|it\s+all|them\s+all)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex WholeWords();
+
+    [GeneratedRegex(@"\b(empty|empties|emptied|trash|bin|done\s+with|finished|start\s+over)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Empties();
+
+    [GeneratedRegex(@"\b(?:haven't|hasn't|didn't|don't|not|never|couldn't)\s+(?:\w+\s+)?(?:got|gotten|get|bought|grabbed|packed|picked|found|have)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NotGot();
+
+    [GeneratedRegex(@"\blist\b", RegexOptions.IgnoreCase)]
+    private static partial Regex ListWord();
+
+    [GeneratedRegex(@"\b(?:it|that|this|them|those|these)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex ItWord();
+
+    [GeneratedRegex(@"\b(?:add|put|show|read|open|see|start|what's|what|which|need)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex UsesList();
+
+    /// <summary>
+    /// Whether the note asks for this op. Only ones that take something away are looked at: a bill, a savings goal or
+    /// work hours. Lists are looked at thing by thing (<see cref="Split"/>).
+    /// </summary>
+    private static bool ToRun(string note, AssistantOp op, AssistantContext context)
+    {
+        if (op.Kind is not (AssistantOpKind.BillRemove or AssistantOpKind.SavingsGoalClear or AssistantOpKind.WorkHoursRemove))
         {
             return true;
         }
@@ -81,7 +226,6 @@ public static partial class AskedFor
             || (about is not null && Names(note, about))
             || (op.Entries ?? []).Any(entry => Names(note, entry))
             || AnswersAbout(note, null, op.Name, context)
-            || (op.Kind == AssistantOpKind.ListRemove && GotManyWords().IsMatch(note))
             || (TakesAway(note) && !NamesAny(note, context));
     }
 
@@ -103,10 +247,13 @@ public static partial class AskedFor
 
     /// <summary>Whether the note is a short reply to a question the last answer asked about this.</summary>
     private static bool AnswersAbout(string note, string? itemRef, string? title, AssistantContext context) =>
-        context.Conversation is [.., { } last]
-        && last.Reply.Contains('?')
-        && Words(note).Count <= ReplyWords
+        Reply(note, context) is not null
+        && context.Conversation is [.., { } last]
         && ((itemRef is not null && last.Refs.Contains(itemRef)) || Names(last.Reply, title));
+
+    /// <summary>The question the note is a short reply to, or null when it isn't one.</summary>
+    private static string? Reply(string note, AssistantContext context) =>
+        context.Conversation is [.., { } last] && last.Reply.Contains('?') && Words(note).Count <= ReplyWords ? last.Reply : null;
 
     private static bool Same(string word, string said) =>
         word.Equals(said, StringComparison.OrdinalIgnoreCase)

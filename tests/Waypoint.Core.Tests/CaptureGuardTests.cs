@@ -179,6 +179,65 @@ public sealed class CaptureGuardTests : IDisposable
         Assert.DoesNotContain(_database.GetListEntries("Packing"), entry => entry.Text == "socks");
     }
 
+    [Theory]
+    [InlineData("got the socks", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("take the socks off the packing list", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("take all the socks off the packing list", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("got the oat milk", "oat milk", "socks, hat, almond milk, travel bag")]
+    [InlineData("got the socks and the hat", "socks, hat", "oat milk, almond milk, travel bag")]
+    [InlineData("add pens to the packing list", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("cancel the gym and add pens to the packing list", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("I have to pack everything tomorrow", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("I haven't got everything yet", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("got everything but the socks", "hat, oat milk, almond milk, travel bag", "socks")]
+    [InlineData("got the hat but not the socks", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("got the socks and everything else", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("clear the packing list", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("the packing list is old, clear it", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("we're done with the packing list", "socks, hat, oat milk, almond milk, travel bag", "")]
+    public async Task Only_what_the_message_names_or_covers_comes_off_a_list(string typed, string gone, string left)
+    {
+        string[] all = ["socks", "hat", "oat milk", "almond milk", "travel bag"];
+        _database.AddToList("Packing", all, Used(), Now);
+
+        var outcome = await Say(typed, (_, _) => new CaptureResult([], Ops: [new AssistantOp(AssistantOpKind.ListRemove, "Packing", Entries: all)]));
+
+        Assert.Equal(left, string.Join(", ", _database.GetListEntries("Packing").Select(entry => entry.Text)));
+        var stayed = left.Split(", ", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(stayed.Length > 0, outcome.Answer?.Contains("alone, since your message didn't ask for that") == true);
+        if (stayed.Length > 0)
+        {
+            Assert.Contains($"I left {stayed[0]}", outcome.Answer);
+        }
+
+        Assert.All(gone.Split(", ", StringSplitOptions.RemoveEmptyEntries), entry => Assert.Contains($"Took {entry} off Packing", string.Join("\n", outcome.OpReplies ?? [])));
+    }
+
+    [Fact]
+    public async Task Part_of_a_name_does_not_reach_something_else_once_the_first_is_gone()
+    {
+        _database.AddToList("Packing", ["oat milk", "almond milk"], Used(), Now);
+
+        await Say("got the oat milk", (_, _) => new CaptureResult([], Ops: [new AssistantOp(AssistantOpKind.ListRemove, "Packing", Entries: ["oat milk", "milk"])]));
+
+        Assert.Equal("almond milk", _database.GetListEntries("Packing").Single().Text);
+    }
+
+    [Theory]
+    [InlineData("got the socks", false)]
+    [InlineData("add socks to the packing list", false)]
+    [InlineData("clear everything except the hat off the packing list", false)]
+    [InlineData("the packing list can go", true)]
+    [InlineData("delete the packing list", true)]
+    public async Task A_whole_list_goes_only_when_the_message_is_about_all_of_it(string typed, bool goes)
+    {
+        _database.AddToList("Packing", ["socks", "hat"], Used(), Now);
+
+        await Say(typed, (_, _) => new CaptureResult([], Ops: [new AssistantOp(AssistantOpKind.ListDelete, "Packing", Entries: ["socks"])]));
+
+        Assert.Equal(!goes, _database.GetListNames().Contains("Packing"));
+    }
+
     // Asking to start, with more in the note
 
     [Fact]

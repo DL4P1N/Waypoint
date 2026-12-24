@@ -94,7 +94,7 @@ Most of these need AI:
 | Look back | "what did I need to buy?", "what did I write about the project?", "what did I finish last week?" |
 | Change the look | "use the amber theme", "sepia" |
 
-Something is only canceled or deleted when your message names it, or clearly means it, such as "scrap that". Titles from calendars are never taken as requests. If AI tries to cancel anything else, Waypoint leaves it alone and says so.
+Something is only canceled or deleted when your message names it, or clearly means it, such as "scrap that". Titles from calendars are never taken as requests. A list works the same way: only what you name comes off, unless you mean all of it, as in "clear the grocery list" or "got everything except eggs". If AI tries to cancel or remove anything else, Waypoint leaves it alone and says so.
 
 ### Getting started on things
 
