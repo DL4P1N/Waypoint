@@ -172,7 +172,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
       val key = row.importKey
       val written = BudgetText.wallTime(row.createdAt, zone)
       if (row.account == card.name && !row.canceled && BudgetText.date(row.dueDate) == day && onCard(row) &&
-        key != null && !key.startsWith("${card.name}|") && !key.startsWith(CHECKING_KEY_PREFIX) && written != null && written > setAt
+        key != null && !CardFile.isFileKey(key) && written != null && written > setAt
       ) row.amountCents ?: 0L else 0L
     }
   }
@@ -637,7 +637,6 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
     const val GOAL_BY_KEY = "savings_goal_by"
     const val GOAL_SET_ON_KEY = "savings_goal_set_on"
     const val GOAL_START_KEY = "savings_goal_start_cents"
-    const val CHECKING_KEY_PREFIX = "checking|"
     const val CREDIT_SCORES_SHOWN = 6
 
     /** Answered payment app money stays on the Budget page this long, so an answer can be changed. */

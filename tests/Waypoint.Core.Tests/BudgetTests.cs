@@ -737,6 +737,20 @@ public sealed class BudgetTests : IDisposable
     }
 
     [Fact]
+    public void A_charge_or_a_wait_with_an_accented_capital_is_found_by_its_name()
+    {
+        _database.SaveCategory(new BudgetCategory("Buffer", 12500));
+        _database.CompleteCapture(_database.AddCapture("x"), [new SortedItem(ItemKind.Expense, "CAFÉ ROMA #12", Today, 1250)]);
+        _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddWait, "ÉTOILE lamp", 8000, null, 48), Today);
+
+        Assert.Equal("Café Roma won't count against your budgets", _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.MarkOneOff, "Café Roma", null, null), Today));
+        Assert.Equal("étoile is off the wait list", _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.ResolveWait, "étoile", null, "skipped"), Today));
+
+        Assert.True(_database.GetSpending(Today, Today).Single().OneOff);
+        Assert.Empty(_database.GetWaitList());
+    }
+
+    [Fact]
     public void Review_is_empty_without_spending()
     {
         Assert.Empty(BudgetCoach.Review(new DateOnly(2026, 11, 2), [new BudgetCategory("Food", 8000)], []).Rows);
@@ -795,6 +809,37 @@ public sealed class BudgetTests : IDisposable
         Assert.Equal("Groceries", spending.Single(row => row.Title == "Target run").Category);
         Assert.Equal(500, spending.Single(row => row.Title == "Quickride").NetCents);
         Assert.Contains("Couldn't update nowhere", ItemGroups.OutcomeSummary(outcome!));
+    }
+
+    [Fact]
+    public void An_account_picked_by_its_whole_name_is_never_another_whose_name_holds_it()
+    {
+        var earlier = new DateOnly(2026, 10, 1);
+        _database.SaveBudgetAccount(new BudgetAccount("Vacation Savings", AccountKind.Savings, 120000, earlier));
+        _database.SaveBudgetAccount(new BudgetAccount("Savings", AccountKind.Savings, 30000, earlier));
+        _database.SaveBudgetAccount(new BudgetAccount("Visa Savings", AccountKind.Savings, 5000, earlier));
+        _database.SaveBudgetAccount(new BudgetAccount("Visa", AccountKind.Card, 5000, earlier));
+
+        Assert.Equal("Savings is now $350.00", _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetBalance, " savings ", 35000, null), Today));
+        Assert.Equal("Visa limit is now $900.00", _database.SetCardLimit("Visa", 90000, Today).Text);
+        Assert.Contains("on Visa,", _database.SetBill("Phone plan", 4500, null, ["12"], null, "visa", Today).Text);
+
+        var accounts = _database.GetBudgetAccounts();
+        Assert.Equal((120000L, earlier), accounts.Where(account => account.Name == "Vacation Savings").Select(account => (account.BalanceCents, account.UpdatedOn)).Single());
+        Assert.Equal((35000L, Today), accounts.Where(account => account.Name == "Savings").Select(account => (account.BalanceCents, account.UpdatedOn)).Single());
+        Assert.Null(accounts.Single(account => account.Name == "Visa Savings").LimitCents);
+        Assert.Equal("Visa", Assert.Single(_database.GetBills()).Account);
+    }
+
+    [Fact]
+    public void Part_of_a_name_finds_the_one_account_with_it_and_asks_when_two_have_it()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Vacation Savings", AccountKind.Savings, 120000, Today));
+        _database.SaveBudgetAccount(new BudgetAccount("Emergency Savings", AccountKind.Savings, 300000, Today));
+
+        Assert.Equal("Vacation Savings is now $1,250.00", _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetBalance, "vacation", 125000, null), Today));
+        Assert.Equal("Which account: Vacation Savings, Emergency Savings?", _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetBalance, "savings", 100, null), Today));
+        Assert.Equal([125000L, 300000L], _database.GetBudgetAccounts().Select(account => account.BalanceCents));
     }
 
     [Fact]

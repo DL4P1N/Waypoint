@@ -61,29 +61,51 @@ class StatementImport(
       val (rows, unreadable) = CheckingExports.read(csv, today)
       return importChecking(rows).copy(unreadable = unreadable)
     }
-    val account = if (CardExports.isTypeColumnExport(csv)) profiles.rewardsCard.name else profiles.card.name
+    val profileCard = if (CardExports.isTypeColumnExport(csv)) profiles.rewardsCard.name else profiles.card.name
     val export = CardExports.read(csv, today)
-    val result = importTransactions(account, export.purchases)
+    val account = cardOf(profileCard, export.purchases)
+    val result = importTransactions(account, export.purchases, profileCard)
     addCardPayments(account, export.payments)
-    addExportPaymentStandIns(account, export.payments)
+    // Under the profile's name, which is what a checking export calls the card it paid.
+    addExportPaymentStandIns(profileCard, export.payments)
     return result.copy(unreadable = export.unreadable)
+  }
+
+  /** The card a card file is for, by what's already kept ([CardFile]). Throws [StatementProblem] when it isn't certain. */
+  private fun cardOf(profileCard: String, purchases: List<ImportedTransaction>): String {
+    val kept = expenses.filter { it.importKey != null && it.account != null && it.dueDate != null && it.amountCents != null }
+    val accounts = book.accounts()
+    fun isCard(name: String) = name != profiles.checkingName && accounts.firstOrNull { it.name == name }.let { it == null || it.kind == AccountKind.Card }
+    val linked = kept.filter { it.importKey!!.startsWith(BANK_KEY_PREFIX) }.map { it.account!! }.distinct().filter(::isCard)
+    CardFile.of(profileCard, purchases, importKeys(profileCard, purchases), kept, linked)?.let { return it }
+    val cards = linked + accounts.filter { it.kind == AccountKind.Card }.map { it.name } + kept.filter { it.account == profileCard }.map { it.account!! }
+    throw CardFile.unclear(cards.distinct().sorted())
   }
 
   // ---- Checking ----
 
   /** A checking export: its rows, its card payments, its purchases, and the paychecks it shows. */
   private fun importChecking(rows: List<CheckingRow>): ImportResult {
-    val spending = rows.filter { it.kind == CheckingKind.Spending }
-      .map { ImportedTransaction(it.date, CheckingExports.purchaseTitle(it.description), -it.cents, "$CHECKING_KEY_PREFIX${it.date}|${it.description}|${it.cents}") }
     val planned = planDeposits(rows)
 
     val repeats = HashMap<String, Int>()
+    val spending = ArrayList<ImportedTransaction>()
+    var repeatsKept = 0
     var questions = 0
     for (row in rows) {
       val key = "${row.date}|${row.description}|${row.cents}"
       val count = (repeats[key] ?: 0) + 1
       repeats[key] = count
-      if (!addChecking(CheckingActivityRow("$key|$count", row.date.toString(), row.description, row.cents))) continue
+      val isNew = addChecking(CheckingActivityRow("$key|$count", row.date.toString(), row.description, row.cents))
+
+      // The first of like rows has no number in its key, as before they were told apart. A later one already in
+      // checking was imported then, so it isn't added now.
+      if (row.kind == CheckingKind.Spending) {
+        if (count == 1 || isNew) {
+          spending += ImportedTransaction(row.date, CheckingExports.purchaseTitle(row.description), -row.cents, "$CHECKING_KEY_PREFIX$key${if (count == 1) "" else "|$count"}")
+        } else repeatsKept++
+      }
+      if (!isNew) continue
 
       // Money in from the payment app is asked about on the Budget page. Only a row new to checking asks.
       if (profiles.isPaymentAppMoney(row.description, row.cents) &&
@@ -104,7 +126,7 @@ class StatementImport(
 
     val result = importTransactions(profiles.checkingName, spending)
     confirmDeposits(planned)
-    return result.copy(questions = questions)
+    return result.copy(skipped = result.skipped + repeatsKept, questions = questions)
   }
 
   /**
@@ -224,20 +246,14 @@ class StatementImport(
 
   /**
    * Adds purchases as finished expenses. The same purchase twice adds nothing. One already counted another way gets a
-   * match instead of counting again, merchant matches first.
+   * match instead of counting again, merchant matches first. [fileCard] is the bank profile's name for the card a file
+   * is for, which starts its keys whichever card it's filed under.
    */
-  private fun importTransactions(account: String, transactions: List<ImportedTransaction>): ImportResult {
+  private fun importTransactions(account: String, transactions: List<ImportedTransaction>, fileCard: String = account): ImportResult {
     var added = 0
     var skipped = 0
     var waitsResolved = 0
-    val repeats = HashMap<String, Int>()
-    val keyed = transactions.map { row ->
-      val key = "$account|${row.date}|${row.description}|${row.amountCents}"
-      val count = (repeats[key] ?: 0) + 1
-      repeats[key] = count
-      row to (row.key ?: "$key|$count")
-    }
-
+    val keyed = transactions.zip(importKeys(fileCard, transactions))
     val left = ArrayList<Pair<ImportedTransaction, ExpenseRow>>()
     for ((row, importKey) in keyed) {
       if (importKey in keys) {
@@ -268,6 +284,17 @@ class StatementImport(
     return ImportResult(added, skipped, waitsResolved)
   }
 
+  /** The key of each row: its own, or one made from its card and fields, with like rows numbered. */
+  private fun importKeys(account: String, transactions: List<ImportedTransaction>): List<String> {
+    val repeats = HashMap<String, Int>()
+    return transactions.map { row ->
+      val key = "$account|${row.date}|${row.description}|${row.amountCents}"
+      val count = (repeats[key] ?: 0) + 1
+      repeats[key] = count
+      row.key ?: "$key|$count"
+    }
+  }
+
   private fun insertImported(account: String, row: ImportedTransaction, importKey: String): ExpenseRow {
     // A bank's category only counts if a category here goes by it, or the purchase would sit outside every cap.
     val suggested = (row.suggestedCategories ?: emptyList()).firstNotNullOfOrNull(::findCategoryName)
@@ -288,13 +315,13 @@ class StatementImport(
    * first, then the nearest date, then the oldest.
    */
   private fun absorb(account: String, row: ImportedTransaction, own: ExpenseRow, merchantOnly: Boolean): Boolean {
-    val source = sourceOf(account, own.importKey!!)
+    val source = sourceOf(own.importKey!!)
     val (alertFrom, alertThrough) = window(row.date, ALERT_MATCH_DAYS)
     val imported = expenses.filter { found ->
       !found.canceled && found.importKey != null && found.account == account && found.id < own.id && found.amountCents == row.amountCents &&
         found.dueDate != null && found.dueDate in alertFrom..alertThrough && matches.none { it.importKey == found.importKey && !it.typed }
     }.filter { found ->
-      sourceOf(account, found.importKey!!) != source && matches.filter { it.itemUid == found.uid }.all { sourceOf(account, it.importKey) != source }
+      sourceOf(found.importKey!!) != source && matches.filter { it.itemUid == found.uid }.all { sourceOf(it.importKey) != source }
     }.map { Candidate(it, LocalDate.parse(it.dueDate!!.take(10))) }
 
     val (typedFrom, typedThrough) = window(row.date, IMPORT_MATCH_DAYS)
@@ -305,8 +332,8 @@ class StatementImport(
 
     for ((candidates, isTyped) in listOf(imported to false, typed to true)) {
       val best = candidates
-        .filter { !merchantOnly || sameMerchant(it.row.title, row.description) }
-        .sortedWith(compareByDescending<Candidate> { sameMerchant(it.row.title, row.description) }.thenBy { abs(it.date.toEpochDay() - row.date.toEpochDay()) }.thenBy { it.row.id })
+        .filter { !merchantOnly || CardFile.sameMerchant(it.row.title, row.description) }
+        .sortedWith(compareByDescending<Candidate> { CardFile.sameMerchant(it.row.title, row.description) }.thenBy { abs(it.date.toEpochDay() - row.date.toEpochDay()) }.thenBy { it.row.id })
         .firstOrNull() ?: continue
       val match = ImportMatchRow(own.importKey, best.row.uid, isTyped)
       matches += match
@@ -321,13 +348,9 @@ class StatementImport(
   /** The PC's SpendDay: the purchase's date, or the day it was written down. */
   private fun spendDay(row: ExpenseRow): String? = row.dueDate ?: row.createdAt.take(10)
 
-  /** Whether two names for one purchase share a word, such as "Target" and "TARGET #12". */
-  private fun sameMerchant(one: String, other: String): Boolean =
-    SearchWords.mentions(other, MerchantName.clean(one)) || SearchWords.mentions(one, MerchantName.clean(other))
-
-  private fun sourceOf(account: String, key: String): Int = when {
+  private fun sourceOf(key: String): Int = when {
     key.startsWith(BANK_KEY_PREFIX) -> SOURCE_BANK
-    key.startsWith("$account|") || key.startsWith(CHECKING_KEY_PREFIX) -> SOURCE_FILE
+    CardFile.isFileKey(key) -> SOURCE_FILE
     else -> SOURCE_ALERT
   }
 
@@ -349,7 +372,7 @@ class StatementImport(
 
   /** The merchant rule a title holds, the longest first. */
   private fun matchCategory(title: String): String? {
-    val lower = sqlLower(title)
+    val lower = BudgetText.fold(title)
     return rules.filter { lower.contains(it.match) }.maxByOrNull { it.match.length }?.category
   }
 

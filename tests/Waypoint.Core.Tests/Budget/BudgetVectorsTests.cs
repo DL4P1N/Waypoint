@@ -81,6 +81,7 @@ public sealed class BudgetVectorsTests
             Load(path, testCase["tables"]!.AsObject());
             var today = DateOnly.Parse(testCase["today"]!.GetValue<string>(), CultureInfo.InvariantCulture);
             var month = DateOnly.Parse(testCase["month"]!.GetValue<string>(), CultureInfo.InvariantCulture);
+            var replies = new JsonArray((testCase["steps"]?.AsArray() ?? []).Select(step => (JsonNode)Do(database, step!, today)).ToArray());
             var page = BudgetPage.Read(database, month, today);
             var searches = new JsonArray();
             foreach (var query in testCase["searches"]!.AsArray())
@@ -89,13 +90,36 @@ public sealed class BudgetVectorsTests
                 searches.Add(new JsonObject { ["query"] = words, ["rows"] = Rows(database.SearchPurchases(words, 50)) });
             }
 
-            return Describe(page, searches);
+            var described = Describe(page, searches);
+            if (replies.Count > 0)
+            {
+                described["replies"] = replies;
+            }
+
+            return described;
         }
         finally
         {
             SqliteConnection.ClearAllPools();
             File.Delete(path);
         }
+    }
+
+    /// <summary>One change made from the Budget page before it's read, as the phone's forms make it too. The reply is what the app says.</summary>
+    private static string Do(WaypointDatabase database, JsonNode step, DateOnly today)
+    {
+        string? Text(string key) => step[key]?.GetValue<string>();
+        long Cents() => step["cents"]!.GetValue<long>();
+        return Text("do") switch
+        {
+            "balance" => database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetBalance, Text("account")!, Cents(), null), today),
+            "limit" => database.SetCardLimit(Text("card"), Cents(), today).Text,
+            "bill" => database.SetBill(Text("name"), Cents(), null, [Text("day")!], null, Text("account"), today).Text,
+            "afford" => database.CheckAffordable(Cents(), Text("card"), today).Text,
+            "categorize" => database.CategorizePurchase(step["id"]!.GetValue<long>(), Text("category")!).Text,
+            "expense" => database.AddExpense(Text("title")!, Cents(), null, today, today.ToDateTime(new TimeOnly(12, 0))).Text,
+            var other => throw new InvalidDataException($"No step called {other}."),
+        };
     }
 
     /// <summary>What both apps compare, in the shape the vectors keep it.</summary>

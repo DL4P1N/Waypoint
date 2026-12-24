@@ -199,16 +199,14 @@ public sealed partial class WaypointDatabase
     /// </summary>
     public ImportResult ImportChecking(IReadOnlyList<CheckingRow> rows)
     {
-        var spending = rows
-            .Where(row => row.Kind == CheckingKind.Spending)
-            .Select(row => new ImportedTransaction(row.Date, CheckingImport.PurchaseTitle(row.Description), -row.Cents, string.Create(CultureInfo.InvariantCulture, $"{CheckingKeyPrefix}{row.Date:O}|{row.Description}|{row.Cents}")))
-            .ToList();
         var waiting = GetWaitList().ToList();
         var deposits = PlanDeposits(rows);
 
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         var repeats = new Dictionary<string, int>();
+        var spending = new List<ImportedTransaction>();
+        var repeatsKept = 0;
         var questions = 0;
         foreach (var row in rows)
         {
@@ -221,7 +219,24 @@ public sealed partial class WaypointDatabase
             command.Parameters.AddWithValue("$date", row.Date.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$description", row.Description);
             command.Parameters.AddWithValue("$cents", row.Cents);
-            if (command.ExecuteNonQuery() == 0)
+            var isNew = command.ExecuteNonQuery() > 0;
+
+            // The first of like rows has no number in its key, as before they were told apart. A later one already in
+            // checking was imported then, so it isn't added now.
+            if (row.Kind == CheckingKind.Spending)
+            {
+                if (repeats[key] == 1 || isNew)
+                {
+                    var number = repeats[key] == 1 ? "" : string.Create(CultureInfo.InvariantCulture, $"|{repeats[key]}");
+                    spending.Add(new ImportedTransaction(row.Date, CheckingImport.PurchaseTitle(row.Description), -row.Cents, $"{CheckingKeyPrefix}{key}{number}"));
+                }
+                else
+                {
+                    repeatsKept++;
+                }
+            }
+
+            if (!isNew)
             {
                 continue;
             }
@@ -253,7 +268,7 @@ public sealed partial class WaypointDatabase
         var result = ImportTransactions(connection, CheckingImport.CheckingAccount, spending, waiting);
         ConfirmDeposits(connection, deposits);
         transaction.Commit();
-        return result with { Questions = questions };
+        return result with { Skipped = result.Skipped + repeatsKept, Questions = questions };
     }
 
     /// <summary>Records card payments. The same payment seen twice, even from two exports a few days apart, adds nothing.</summary>
@@ -428,13 +443,12 @@ public sealed partial class WaypointDatabase
         command.CommandText = $"""
             SELECT COALESCE(SUM(i.amount_cents), 0) FROM items i JOIN captures c ON c.id = i.capture_id
             WHERE c.text = $source AND i.kind = 'Expense' AND i.canceled = 0 AND i.due_date = $day AND {OnCardSql("i")}
-              AND substr(i.import_key, 1, length($file)) <> $file AND substr(i.import_key, 1, length($checking)) <> $checking
+              AND i.import_key NOT GLOB $file
               AND julianday(c.created_at) > julianday($setAt)
             """;
         command.Parameters.AddWithValue("$source", $"{SpendingRow.ImportedPrefix}{card.Name}");
         command.Parameters.AddWithValue("$day", card.UpdatedOn.ToString("O", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$file", $"{card.Name}|");
-        command.Parameters.AddWithValue("$checking", CheckingKeyPrefix);
+        command.Parameters.AddWithValue("$file", "*|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]|*");
         command.Parameters.AddWithValue("$setAt", setAt.ToString("O", CultureInfo.InvariantCulture));
         return (long)command.ExecuteScalar()!;
     }
@@ -855,7 +869,8 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>The import itself, inside the caller's write. The wait list is read beforehand, so nothing else opens meanwhile.</summary>
-    private static ImportResult ImportTransactions(SqliteConnection connection, string account, IReadOnlyList<ImportedTransaction> transactions, List<WaitItem> waiting)
+    /// <param name="fileCard">The bank profile's name for the card a file is for, which starts its keys whichever card it's filed under.</param>
+    private static ImportResult ImportTransactions(SqliteConnection connection, string account, IReadOnlyList<ImportedTransaction> transactions, List<WaitItem> waiting, string? fileCard = null)
     {
         using var capture = connection.CreateCommand();
         capture.CommandText = "INSERT INTO captures (text, created_at, sorted_at) VALUES ($text, $now, $now) RETURNING id";
@@ -865,16 +880,8 @@ public sealed partial class WaypointDatabase
 
         var added = 0;
         var skipped = 0;
-        var repeats = new Dictionary<string, int>();
         var waitsResolved = 0;
-
-        var keyed = new List<(ImportedTransaction Row, string Key)>();
-        foreach (var row in transactions)
-        {
-            var key = string.Create(CultureInfo.InvariantCulture, $"{account}|{row.Date:O}|{row.Description}|{row.AmountCents}");
-            repeats[key] = repeats.GetValueOrDefault(key) + 1;
-            keyed.Add((row, row.Key ?? $"{key}|{repeats[key]}"));
-        }
+        var keyed = transactions.Zip(ImportKeys(fileCard ?? account, transactions)).ToList();
 
         // Every new row is kept, so a match can be let go later. One that matched a purchase already counted is
         // kept out of the budget by its match. Merchant matches go first, so a row with only the amount in common
@@ -918,6 +925,21 @@ public sealed partial class WaypointDatabase
         }
 
         return new ImportResult(added, skipped, waitsResolved);
+    }
+
+    /// <summary>The key of each row: its own, or one made from its card and fields, with like rows numbered.</summary>
+    private static List<string> ImportKeys(string account, IReadOnlyList<ImportedTransaction> transactions)
+    {
+        var repeats = new Dictionary<string, int>();
+        var keys = new List<string>();
+        foreach (var row in transactions)
+        {
+            var key = string.Create(CultureInfo.InvariantCulture, $"{account}|{row.Date:O}|{row.Description}|{row.AmountCents}");
+            repeats[key] = repeats.GetValueOrDefault(key) + 1;
+            keys.Add(row.Key ?? $"{key}|{repeats[key]}");
+        }
+
+        return keys;
     }
 
     private static long InsertImported(SqliteConnection connection, long captureId, ImportedTransaction row, string importKey)
@@ -980,6 +1002,9 @@ public sealed partial class WaypointDatabase
                 SaveBudgetAccount(card with { LimitCents = cents });
                 return $"{card.Name} limit is now {Briefing.Money(cents)}";
 
+            case BudgetOpKind.SetBalance or BudgetOpKind.SetLimit when op.AmountCents is not null && BudgetAccount.Named(GetBudgetAccounts(), op.Name) is { Count: > 1 } several:
+                return $"Which account: {string.Join(", ", several.Select(account => account.Name))}?";
+
             case BudgetOpKind.Reimburse when op.AmountCents is { } cents:
                 return Reimburse(op.Name, cents, today);
 
@@ -1032,8 +1057,8 @@ public sealed partial class WaypointDatabase
     /// <summary>When a typed balance was set, kept only when it's set for today, since a time on another day means nothing.</summary>
     private static DateTimeOffset? SetMoment(DateOnly day) => DateOnly.FromDateTime(DateTime.Now) == day ? DateTimeOffset.Now : null;
 
-    private BudgetAccount? FindAccount(string name) =>
-        GetBudgetAccounts().FirstOrDefault(account => account.Name.Contains(name.Trim(), StringComparison.OrdinalIgnoreCase));
+    /// <summary>The account a name means, or null when there's none, or more than one it could be.</summary>
+    private BudgetAccount? FindAccount(string name) => BudgetAccount.Named(GetBudgetAccounts(), name) is [var only] ? only : null;
 
     private string Reimburse(string merchant, long cents, DateOnly today)
     {
@@ -1064,15 +1089,31 @@ public sealed partial class WaypointDatabase
 
         using var command = connection.CreateCommand();
         command.CommandText = $"""
-            SELECT i.id FROM items i JOIN captures c ON c.id = i.capture_id
-            WHERE i.kind = 'Expense' AND i.canceled = 0 AND ($all = 1 OR i.one_off = 0) AND instr(lower(i.title), $match) > 0 AND {SpendDay} >= $from
+            SELECT i.id, i.title FROM items i JOIN captures c ON c.id = i.capture_id
+            WHERE i.kind = 'Expense' AND i.canceled = 0 AND ($all = 1 OR i.one_off = 0) AND {SpendDay} >= $from
               AND {CountedSql("i")}
-            ORDER BY {SpendDay} DESC, i.id DESC LIMIT 1
+            ORDER BY {SpendDay} DESC, i.id DESC
             """;
         command.Parameters.AddWithValue("$all", onlyCounted ? 0 : 1);
-        command.Parameters.AddWithValue("$match", merchant.Trim().ToLowerInvariant());
         command.Parameters.AddWithValue("$from", from.ToString("O", CultureInfo.InvariantCulture));
-        return command.ExecuteScalar() is long id ? id : null;
+        return Naming(command, merchant).Select(id => (long?)id).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The ids, from a query for ids and names, of the rows whose name holds a text in any case. SQLite's lower() only
+    /// knows A to Z, so "CAFÉ" would never be found by "café" there. The phone's BudgetText.fold reads letters the same.
+    /// </summary>
+    private static IEnumerable<long> Naming(SqliteCommand command, string text)
+    {
+        var match = text.Trim().ToLowerInvariant();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (reader.GetString(1).ToLowerInvariant().Contains(match, StringComparison.Ordinal))
+            {
+                yield return reader.GetInt64(0);
+            }
+        }
     }
 
     /// <summary>Adds repaid money to one charge, never past what it cost. Returns its title, or null if it isn't a purchase.</summary>
@@ -1270,14 +1311,15 @@ public sealed partial class WaypointDatabase
     private string ResolveWait(string name, string decision)
     {
         using var lease = Connect(out var connection);
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE wait_list SET decision = $decision
-            WHERE id = (SELECT id FROM wait_list WHERE decision IS NULL AND instr(lower(description), $match) > 0 ORDER BY added_at LIMIT 1)
-            """;
-        command.Parameters.AddWithValue("$decision", decision);
-        command.Parameters.AddWithValue("$match", name.Trim().ToLowerInvariant());
-        return command.ExecuteNonQuery() > 0 ? $"{name} is off the wait list" : $"Couldn't find {name} on the wait list";
+        using var find = connection.CreateCommand();
+        find.CommandText = "SELECT id, description FROM wait_list WHERE decision IS NULL ORDER BY added_at";
+        if (Naming(find, name).Select(found => (long?)found).FirstOrDefault() is not { } id)
+        {
+            return $"Couldn't find {name} on the wait list";
+        }
+
+        SettleWait(connection, id, decision);
+        return $"{name} is off the wait list";
     }
 
     private void AddIncome(string source, long cents, DateOnly today)
@@ -1304,12 +1346,20 @@ public sealed partial class WaypointDatabase
     {
         SaveMerchantRule(connection, merchant, category);
 
+        using var find = connection.CreateCommand();
+        find.CommandText = "SELECT id, title FROM items WHERE kind = 'Expense'";
+        var found = Naming(find, merchant).ToList();
         using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE items SET category = $category WHERE kind = 'Expense' AND instr(lower(title), $match) > 0";
+        command.CommandText = "UPDATE items SET category = $category WHERE id = $id";
         command.Parameters.AddWithValue("$category", category);
-        command.Parameters.AddWithValue("$match", merchant.Trim().ToLowerInvariant());
-        var changed = command.ExecuteNonQuery();
-        return $"{merchant} now counts as {category} ({changed} moved)";
+        var id = command.Parameters.Add("$id", SqliteType.Integer);
+        foreach (var itemId in found)
+        {
+            id.Value = itemId;
+            command.ExecuteNonQuery();
+        }
+
+        return $"{merchant} now counts as {category} ({found.Count} moved)";
     }
 
     /// <summary>
@@ -1348,11 +1398,21 @@ public sealed partial class WaypointDatabase
         return names;
     }
 
+    /// <summary>The merchant rule a title holds, the longest first. Rules are kept in .NET's lower case, so the title is read that way too.</summary>
     private static string? MatchCategory(SqliteConnection connection, string title)
     {
+        var lower = title.ToLowerInvariant();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT category FROM merchant_rules WHERE instr(lower($title), match) > 0 ORDER BY length(match) DESC LIMIT 1";
-        command.Parameters.AddWithValue("$title", title);
-        return command.ExecuteScalar() as string;
+        command.CommandText = "SELECT match, category FROM merchant_rules ORDER BY length(match) DESC";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (lower.Contains(reader.GetString(0), StringComparison.Ordinal))
+            {
+                return reader.GetString(1);
+            }
+        }
+
+        return null;
     }
 }

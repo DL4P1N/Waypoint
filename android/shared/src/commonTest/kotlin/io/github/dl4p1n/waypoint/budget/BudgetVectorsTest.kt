@@ -7,6 +7,7 @@ import kotlin.test.fail
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
 import io.github.dl4p1n.waypoint.testing.RepoFiles
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -58,15 +59,47 @@ class BudgetVectorsTest {
   }
 
   private fun read(case: JsonObject): JsonObject {
-    val data = data(case.getValue("tables").jsonObject)
+    var data = data(case.getValue("tables").jsonObject)
     val today = LocalDate.parse(case.string("today")!!)
+    val replies = case["steps"]?.jsonArray.orEmpty().map { step ->
+      val result = run(BudgetOps(data, today, today.atTime(12, 0), zone), step.jsonObject, today)
+      data = apply(data, result.writes)
+      JsonPrimitive(result.reply.text)
+    }
     val month = LocalDate.parse(case.string("month")!!)
     val page = BudgetPage.read(data, month, today, zone)
     val searches = JsonArray(case.getValue("searches").jsonArray.map { query ->
       val words = query.jsonPrimitive.content
       JsonObject(mapOf("query" to JsonPrimitive(words), "rows" to rows(PurchaseSearch.search(data, words, today, 50, zone))))
     })
-    return describe(page, searches)
+    val described = describe(page, searches)
+    return if (replies.isEmpty()) described else JsonObject(described + ("replies" to JsonArray(replies)))
+  }
+
+  /** One change made from the Budget page before it's read, as the PC test's Do makes it. */
+  private fun run(ops: BudgetOps, step: JsonObject, today: LocalDate): OpResult = when (val kind = step.string("do")) {
+    "balance" -> ops.setBalance(step.string("account")!!, step.long("cents")!!)
+    "limit" -> ops.setCardLimit(step.string("card"), step.long("cents"))
+    "bill" -> ops.setBill(step.string("name"), step.long("cents"), null, listOf(step.string("day")!!), null, step.string("account"))
+    "afford" -> OpResult(ops.checkAffordable(step.long("cents"), step.string("card")))
+    "categorize" -> ops.categorizePurchase(step.long("id")!!, step.string("category")!!)
+    "expense" -> ops.addExpense(step.string("title")!!, step.long("cents"), null, today)
+    else -> error("No step called $kind")
+  }
+
+  /** The rows after a step's writes, stored as BudgetStore stores them. */
+  private fun apply(data: BudgetData, writes: List<BudgetWrite>): BudgetData = writes.fold(data) { rows, write ->
+    when (write) {
+      is BudgetWrite.SaveAccount -> rows.copy(accounts = rows.accounts.map { if (it.name == write.account.name) write.account else it })
+      is BudgetWrite.AddSchedule -> rows.copy(schedule = rows.schedule + write.row.copy(id = (rows.schedule.maxOfOrNull { it.id } ?: 0) + 1))
+      is BudgetWrite.AddExpense -> rows.copy(
+        expenses = rows.expenses + ExpenseRow(id = rows.expenses.maxOf { it.id } + 1, title = write.title, dueDate = write.dueDate.toString(), amountCents = write.amountCents, category = write.category, createdAt = write.createdAt, uid = "new")
+      )
+      is BudgetWrite.SetExpenseCategory -> rows.copy(expenses = rows.expenses.map { if (it.id == write.id) it.copy(category = write.category) else it })
+      is BudgetWrite.CategorizeMatching -> rows.copy(expenses = rows.expenses.map { if (write.covers(it.title)) it.copy(category = write.category) else it })
+      is BudgetWrite.SaveMerchantRule -> rows.copy(merchantRules = rows.merchantRules.filter { it.match != write.match } + MerchantRuleRow(write.match, write.category))
+      else -> fail("These steps don't write $write")
+    }
   }
 
   /** What both apps compare, in the shape the vectors keep it. */

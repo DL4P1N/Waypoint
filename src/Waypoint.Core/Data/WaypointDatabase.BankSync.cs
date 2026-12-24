@@ -19,6 +19,9 @@ public sealed partial class WaypointDatabase
 
     private const string BankPendingPrefix = "teller|pending|";
 
+    // One the bank dropped, apart from one the person deleted, which stays deleted if the bank lists it again.
+    private const string BankDroppedPrefix = "teller|dropped|";
+
     // A pending charge that posts under a new ID lands within a few days of it, often on the day it posted.
     private const int PendingMatchDays = 5;
 
@@ -30,16 +33,20 @@ public sealed partial class WaypointDatabase
     /// email would be. When one posts under the same ID, or under a new ID at the same amount within a few days of a
     /// pending one that's gone from the bank, the row already kept is moved over to it, so it isn't counted twice. A
     /// pending one the bank no longer lists, dated on or after <paramref name="windowFrom"/> (the first day the bank
-    /// was asked about), was dropped or declined, so it's taken off the budget.
+    /// was asked about), was dropped or declined, so it's taken off the budget. If the bank lists it again, it counts again.
     /// </summary>
-    public ImportResult ImportBankPurchases(string account, IReadOnlyList<BankRow> rows, DateOnly windowFrom)
+    /// <param name="elsewhere">
+    /// The IDs of pending charges on other bank accounts that count as this same one, which this one's list never has.
+    /// Null when they aren't known yet, and then none is taken as dropped.
+    /// </param>
+    public ImportResult ImportBankPurchases(string account, IReadOnlyList<BankRow> rows, DateOnly windowFrom, IReadOnlyCollection<string>? elsewhere)
     {
         var waiting = GetWaitList().ToList();
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         var fetched = rows.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        var vanished = StoredPending(connection, account)
-            .Where(stored => !fetched.Contains(stored.Key[BankPendingPrefix.Length..]) && stored.Date >= windowFrom)
+        var vanished = elsewhere is null ? [] : StoredPending(connection, account)
+            .Where(stored => stored.Key[BankPendingPrefix.Length..] is var id && !fetched.Contains(id) && !elsewhere.Contains(id) && stored.Date >= windowFrom)
             .ToList();
 
         var fresh = new List<ImportedTransaction>();
@@ -51,6 +58,13 @@ public sealed partial class WaypointDatabase
             var pendingKey = BankKey(row.Id, pending: true);
             if (ImportExists(connection, postedKey))
             {
+                skipped++;
+                continue;
+            }
+
+            if (ImportExists(connection, $"{BankDroppedPrefix}{row.Id}"))
+            {
+                Restore(connection, account, $"{BankDroppedPrefix}{row.Id}", row.Row with { Key = BankKey(row.Id, row.Pending) });
                 skipped++;
                 continue;
             }
@@ -100,7 +114,7 @@ public sealed partial class WaypointDatabase
         // An empty answer drops nothing, so a bank that lists nothing for a moment can't take pending charges away.
         foreach (var dropped in rows.Count == 0 ? [] : vanished)
         {
-            DropPending(connection, dropped.Id, dropped.Key);
+            DropPending(connection, dropped);
         }
 
         var result = ImportTransactions(connection, account, fresh, waiting);
@@ -153,16 +167,34 @@ public sealed partial class WaypointDatabase
     /// Takes a pending charge the bank dropped off the budget. Rows it stood in for count again, since they're no
     /// longer covered by it.
     /// </summary>
-    private static void DropPending(SqliteConnection connection, long itemId, string key)
+    private static void DropPending(SqliteConnection connection, PendingRow dropped)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE items SET canceled = 1 WHERE id = $id;
+            UPDATE items SET canceled = 1, import_key = $dropped WHERE id = $id;
             DELETE FROM import_matches WHERE (item_id = $id AND typed = 0) OR import_key = $key;
             """;
-        command.Parameters.AddWithValue("$id", itemId);
-        command.Parameters.AddWithValue("$key", key);
+        command.Parameters.AddWithValue("$id", dropped.Id);
+        command.Parameters.AddWithValue("$key", dropped.Key);
+        command.Parameters.AddWithValue("$dropped", $"{BankDroppedPrefix}{dropped.Key[BankPendingPrefix.Length..]}");
         command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Counts a dropped charge again, since the bank lists it after all, at the amount it's listed at now. The same
+    /// purchase may have come another way meanwhile, such as a card file, so it's matched the way a new row is.
+    /// </summary>
+    private static void Restore(SqliteConnection connection, string account, string droppedKey, ImportedTransaction row)
+    {
+        Rekey(connection, droppedKey, row.Key!, row.AmountCents);
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE items SET canceled = 0 WHERE import_key = $key";
+        command.Parameters.AddWithValue("$key", row.Key!);
+        command.ExecuteNonQuery();
+        if (!Absorb(connection, account, row, row.Key!, long.MaxValue, merchantOnly: true, backfill: false))
+        {
+            Absorb(connection, account, row, row.Key!, long.MaxValue, merchantOnly: false, backfill: false);
+        }
     }
 
     /// <summary>

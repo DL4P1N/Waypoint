@@ -60,12 +60,12 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// A row from a file has a key made from its account, or from checking, and its fields. A row from bank sync has
+    /// A row from a file has a key made from its fields, whichever account it's filed under. A row from bank sync has
     /// a key that starts with teller|. Any other key is an alert email's message ID.
     /// </summary>
-    internal static ImportSource SourceOf(string account, string key) =>
+    internal static ImportSource SourceOf(string key) =>
         key.StartsWith(BankKeyPrefix, StringComparison.Ordinal) ? ImportSource.Bank
-        : key.StartsWith($"{account}|", StringComparison.Ordinal) || key.StartsWith(CheckingKeyPrefix, StringComparison.Ordinal) ? ImportSource.File
+        : CardFile.IsFileKey(key) ? ImportSource.File
         : ImportSource.Alert;
 
     /// <summary>
@@ -77,15 +77,15 @@ public sealed partial class WaypointDatabase
     /// </summary>
     private static bool Absorb(SqliteConnection connection, string account, ImportedTransaction row, string importKey, long ownId, bool merchantOnly, bool backfill)
     {
-        var source = SourceOf(account, importKey);
+        var source = SourceOf(importKey);
         var imported = Candidates(connection, """
             SELECT i.id, i.title, i.due_date, i.import_key FROM items i JOIN captures c ON c.id = i.capture_id
             WHERE i.kind = 'Expense' AND i.canceled = 0 AND i.import_key IS NOT NULL AND c.text = $extra AND i.id < $own
               AND i.amount_cents = $amount AND i.due_date BETWEEN $from AND $through
               AND NOT EXISTS (SELECT 1 FROM import_matches m WHERE m.import_key = i.import_key AND m.typed = 0)
             """, row, AlertMatchDays, $"{SpendingRow.ImportedPrefix}{account}", ownId)
-            .Where(found => SourceOf(account, found.Key!) != source
-                && StandsInFor(connection, found.Id).All(key => SourceOf(account, key) != source))
+            .Where(found => SourceOf(found.Key!) != source
+                && StandsInFor(connection, found.Id).All(key => SourceOf(key) != source))
             .ToList();
         var typed = Candidates(connection, $"""
             SELECT i.id, i.title, {SpendDay}, NULL FROM items i JOIN captures c ON c.id = i.capture_id
@@ -98,8 +98,8 @@ public sealed partial class WaypointDatabase
         foreach (var (candidates, isTyped) in new[] { (imported, false), (typed, true) })
         {
             var best = candidates
-                .Where(found => !merchantOnly || SameMerchant(found.Title, row.Description))
-                .OrderByDescending(found => SameMerchant(found.Title, row.Description))
+                .Where(found => !merchantOnly || MerchantName.Same(found.Title, row.Description))
+                .OrderByDescending(found => MerchantName.Same(found.Title, row.Description))
                 .ThenBy(found => Math.Abs(found.Date.DayNumber - row.Date.DayNumber))
                 .ThenBy(found => found.Id)
                 .Select(found => (long?)found.Id)
@@ -158,10 +158,6 @@ public sealed partial class WaypointDatabase
 
         return found;
     }
-
-    /// <summary>Whether two names for one purchase share a word, such as "Target" and "TARGET #12".</summary>
-    internal static bool SameMerchant(string one, string other) =>
-        SearchIndex.Mentions(other, MerchantName.Clean(one)) || SearchIndex.Mentions(one, MerchantName.Clean(other));
 
     /// <summary>
     /// Runs once at startup on data from before matches were kept, where an alert email and the CSV row for the same

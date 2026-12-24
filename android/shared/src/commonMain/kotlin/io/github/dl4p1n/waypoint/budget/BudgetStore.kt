@@ -194,7 +194,7 @@ class BudgetStore(
         return dao.insertExpense(ExpenseEntity(title = write.title, dueDate = write.dueDate.toString(), amountCents = write.amountCents, category = write.category, createdAt = write.createdAt))
       is BudgetWrite.SetExpenseCategory -> expense(write.id)?.let { dao.updateExpense(it.copy(category = write.category)) }
       is BudgetWrite.CategorizeMatching ->
-        dao.allExpenses().filter { it.title.lowercase().contains(write.match) && it.category != write.category }.forEach { dao.updateExpense(it.copy(category = write.category)) }
+        dao.allExpenses().filter { write.covers(it.title) && it.category != write.category }.forEach { dao.updateExpense(it.copy(category = write.category)) }
       is BudgetWrite.SetOneOff -> expense(write.id)?.let { dao.updateExpense(it.copy(oneOff = write.oneOff)) }
       is BudgetWrite.SetReimbursed -> expense(write.id)?.let { dao.updateExpense(it.copy(reimbursedCents = write.cents)) }
       is BudgetWrite.SetCanceled -> expense(write.id)?.let { dao.updateExpense(it.copy(canceled = write.canceled)) }

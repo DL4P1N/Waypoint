@@ -65,6 +65,24 @@ public sealed class BudgetViewTests
         form.Close();
     });
 
+    [Fact]
+    public void A_card_file_that_could_be_for_two_cards_says_whats_in_it_and_asks_which() => Ui.Run(ui =>
+    {
+        var file = new CardFileUnclear(["Fabrikam Rewards Visa", "Northwind Travel Card"], "Contoso Card", [
+            new(new DateOnly(2026, 11, 3), "BLUE KETTLE CAFE", 1250),
+            new(new DateOnly(2026, 11, 28), "LANTERN BOOKS #12", 2410),
+        ]);
+        var form = CardFileForm.Make(null, file, Today);
+        var choices = UiTest.Descendants<ListBox>((DependencyObject)form.Content).Single();
+
+        Assert.Equal("2 purchases from Nov 3 to Nov 28. The last is Lantern Books, $24.10.", CardFileForm.Describe(file));
+        Assert.Equal(["Fabrikam Rewards Visa", "Northwind Travel Card", "Another card, kept as Contoso Card"], choices.Items.Cast<FormChoice>().Select(choice => choice.Label));
+
+        choices.SelectedIndex = 2;
+        Assert.Equal("Contoso Card", CardFileForm.Picked(form));
+        form.Close();
+    });
+
     // Set only while a test wants the forms it opens answered, so other tests' forms are left alone.
     private static Action<BudgetFormWindow>? _formShown;
 

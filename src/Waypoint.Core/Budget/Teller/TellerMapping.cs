@@ -11,11 +11,13 @@ namespace Waypoint.Core.Budget.Teller;
 /// Other posted money out of checking, for matching scheduled transfers to savings or the brokerage, and posted money
 /// back from savings with negative cents.
 /// </param>
+/// <param name="Deposits">Other posted money into checking, to match with an expected paycheck as a checking export's rows are.</param>
 public sealed record TellerMapped(
     IReadOnlyList<BankRow> Purchases,
     IReadOnlyList<(string Card, string Id, ImportedTransaction Payment)> CardPayments,
     IReadOnlyList<PaymentAppRepayment> AppMoney,
-    IReadOnlyList<BankTransferRow> Transfers);
+    IReadOnlyList<BankTransferRow> Transfers,
+    IReadOnlyList<CheckingRow> Deposits);
 
 /// <summary>
 /// Turns Teller's accounts and transactions into the budget's own: cards, checking, and savings, with purchases,
@@ -95,10 +97,10 @@ public static partial class TellerMapping
 
     /// <summary>
     /// One account's transactions in budget terms. A card's purchases are what was spent, its refunds come off, and
-    /// a posted payment lowers it. Checking's card purchases are spending, and its card payments lower the card they
-    /// paid. Everything else in checking moves only the balance, which bank sync sets outright, and savings has only
-    /// a balance. Other posted money out of checking is also kept aside to confirm scheduled transfers with, the way a
-    /// checking export's rows do.
+    /// a posted payment lowers it. Checking's card purchases are spending, less their refunds, and its card payments
+    /// lower the card they paid. Everything else in checking moves only the balance, which bank sync sets outright, and
+    /// savings has only a balance. Other posted money out of checking is also kept aside to confirm scheduled transfers with, and other
+    /// posted money in to confirm paychecks with, the way a checking export's rows do.
     /// </summary>
     public static TellerMapped Map(AccountKind kind, string budgetName, IReadOnlyList<TellerTransaction> transactions)
     {
@@ -106,6 +108,7 @@ public static partial class TellerMapping
         var payments = new List<(string, string, ImportedTransaction)>();
         var appMoney = new List<PaymentAppRepayment>();
         var transfers = new List<BankTransferRow>();
+        var deposits = new List<CheckingRow>();
         foreach (var transaction in transactions)
         {
             // One too big to be real is left out rather than overflowing.
@@ -147,10 +150,21 @@ public static partial class TellerMapping
                     // Money back from savings, kept with negative cents so the savings balance comes down as an export's row brings it.
                     transfers.Add(new BankTransferRow(transaction.Id, transaction.Date, -cents, transaction.Description));
                     break;
+                case AccountKind.Checking when cents > 0 && IsCheckingSpending(transaction):
+                    // A debit card refund comes off spending. Payment app money is only ever asked about, once it posts.
+                    if (!BankProfiles.Current.PaymentApp.Mentions(transaction.Description) && !CheckingImport.IsSavingsTransfer(transaction.Description))
+                    {
+                        purchases.Add(new BankRow(transaction.Id, transaction.Pending, Purchase(transaction with { Description = CheckingImport.PurchaseTitle(transaction.Description) }, -cents)));
+                    }
+
+                    break;
+                case AccountKind.Checking when cents > 0 && !transaction.Pending:
+                    deposits.Add(new CheckingRow(transaction.Date, transaction.Description, cents, CheckingKind.Other));
+                    break;
             }
         }
 
-        return new TellerMapped(purchases, payments, appMoney, transfers);
+        return new TellerMapped(purchases, payments, appMoney, transfers, deposits);
     }
 
     private static ImportedTransaction Purchase(TellerTransaction transaction, long cents)

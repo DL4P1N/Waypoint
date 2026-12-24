@@ -332,7 +332,7 @@ public sealed class SyncBudgetTests : IDisposable
         var database = _b.Database;
         var setup = "{\"enrollments\":[{\"id\":\"enr_madeup_secret\",\"token\":\"tok_madeup_secret\"}]}";
         database.SetPreference(TellerSync.StateKey, setup);
-        database.ImportBankPurchases("Made-up Card", [new BankRow("txn_madeup_1", false, new ImportedTransaction(new DateOnly(2026, 12, 8), "MADE UP CAFE", 800))], new DateOnly(2026, 12, 1));
+        database.ImportBankPurchases("Made-up Card", [new BankRow("txn_madeup_1", false, new ImportedTransaction(new DateOnly(2026, 12, 8), "MADE UP CAFE", 800))], new DateOnly(2026, 12, 1), []);
         database.AddBankCardPayments("Made-up Card", [("txn_madeup_2", new ImportedTransaction(new DateOnly(2026, 12, 7), "MADE UP PAYMENT", 3000))]);
         database.SetBalanceFromBank("Made-up Card", AccountKind.Card, -800, DateTimeOffset.Now);
 

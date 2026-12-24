@@ -33,7 +33,7 @@ The Overview's **Worth a look** says what's going on and what would help: a cate
 
 ## Importing
 
-**Import card or bank CSV...**, in the tray or on Budget, adds purchases from an export and opens Purchases, which says how many still need a category. Grocery store purchases go in Groceries. Which bank an export belongs to comes from the [bank profiles](settings.md#bank-profiles). Money is never read from email.
+**Import card or bank CSV...**, in the tray or on Budget, adds purchases from an export and opens Purchases, which says how many still need a category. Grocery store purchases go in Groceries. Which bank an export belongs to comes from the [bank profiles](settings.md#bank-profiles). When a card is linked through [bank sync](#bank-sync-with-teller) under another name, a card file could be for either, so the PC asks which card it's for, and files that share purchases with that card go there from then on. The phones and Discord can't ask, so they say so and add nothing. Money is never read from email.
 
 A card payment in a card's own export lowers checking straight away as well as paying down the card (rewards and statement credits don't). When a checking export later brings the same payment, its row takes the stand-in's place, so the money only leaves checking once. A transfer to savings in a checking export raises the first savings account.
 
@@ -48,8 +48,9 @@ Waypoint can read your bank and card accounts through [Teller](https://teller.io
 
 Each linked bank shows its accounts and what each counts as (**Change** picks another account of the same kind), **Link again** for when the bank wants you to log in again, and **Remove**. It syncs when Waypoint opens, every few hours, and on **Sync now**.
 
-- Card and checking purchases land like imported ones, pending ones straight away. A pending charge that posts, even under a new ID or with a tip added, stays one purchase.
+- Card and checking purchases land like imported ones, pending ones straight away, and refunds come off spending. A pending charge that posts, even under a new ID or with a tip added, stays one purchase.
 - Other money leaving checking confirms [scheduled transfers](#transfers-the-cushion-and-savings) and moves savings and the cushion.
+- A deposit confirms the paycheck it matches, the way a checking export does.
 - A card's balance and checking's available balance are set from the bank.
 - A purchase that also came by CSV or typing counts once.
 - Problems are said in plain words on the same page and under Connections: a bank that wants a new login, a certificate Teller turned down, being offline, or running out of the 100 free logins.

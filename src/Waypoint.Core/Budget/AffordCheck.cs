@@ -41,7 +41,7 @@ public static class AffordCheck
         }
 
         var card = request.CardName is { } name
-            ? request.Cards.FirstOrDefault(candidate => candidate.Name.Contains(name.Trim(), StringComparison.OrdinalIgnoreCase))
+            ? BudgetAccount.Named(request.Cards, name).FirstOrDefault()
             : null;
         var outlook = BudgetMath.UntilPayday(checking.BalanceCents, request.Today, request.Schedule, request.Cards, request.Received);
 
