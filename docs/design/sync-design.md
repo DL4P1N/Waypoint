@@ -1189,7 +1189,9 @@ question and status lines. *Accept:*
 - The QR is drawn from Waypoint's own encoder (`QrCode`, golden matrices from an independent encoder in
   `tests/Waypoint.Core.Tests/QrGolden.json`), light modules from the theme's text color, dark from the window's.
 - The listener runs while a phone is paired or the window is open, never in a trial run (`TrialRun.Listens`). mDNS is
-  `DnsServiceRegister`, re-registered when `t=` comes or goes. `WAYPOINT_SYNC_ADDRESSES` (a comma list) replaces the
+  `DnsServiceRegister`, re-registered when `t=` comes or goes, and when the PC's
+  own address changes: Windows says when it does, and 2 seconds later the member entry and the advert follow. A new QR
+  always reads them again. `WAYPOINT_SYNC_ADDRESSES` (a comma list) replaces the
   addresses in the QR and member list, only for pairing from an emulator at `10.0.2.2`.
 - Firewall: nothing adds a rule, as 6.1 says. Windows asks on the first listen. Two minutes into the window with no
   phone, `HNetCfg.FwPolicy2` is read (no admin needed): an enabled inbound block rule on the private profile for

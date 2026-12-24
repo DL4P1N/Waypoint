@@ -8,7 +8,8 @@ using Waypoint.Core.Sync.Net;
 namespace Waypoint.App;
 
 /// <summary>What a phone finds on the home network: the service's instance name, port and TXT values.</summary>
-internal sealed record SyncAdvert(string Instance, int Port, IReadOnlyList<KeyValuePair<string, string>> Text)
+/// <param name="Address">The PC's home network address, for the record's A entry. Null leaves it to Windows.</param>
+internal sealed record SyncAdvert(string Instance, int Port, IReadOnlyList<KeyValuePair<string, string>> Text, string? Address = null)
 {
     public const string Service = "_waypoint-sync._tcp";
 
@@ -138,7 +139,7 @@ internal sealed class DnsServiceAdvertiser : ISyncAdvertiser
         var keys = advert.Text.Select(pair => pair.Key).ToArray();
         var values = advert.Text.Select(pair => pair.Value).ToArray();
         var host = $"{Environment.MachineName}.local";
-        var address = Ipv4Address();
+        var address = advert.Address is { } home ? IPAddress.Parse(home) : null;
         var addressBox = IntPtr.Zero;
         if (address is not null)
         {
@@ -206,10 +207,6 @@ internal sealed class DnsServiceAdvertiser : ISyncAdvertiser
         // bytes for each change of advert.
         _retired.Add((current.Request, current.Instance));
     }
-
-    /// <summary>The PC's home network address, for the record's A entry. Null leaves it to Windows.</summary>
-    private static IPAddress? Ipv4Address() =>
-        SyncAddresses.Current().Select(IPAddress.Parse).FirstOrDefault(SyncAddresses.IsHome);
 
     private sealed record Registration(SyncAdvert Advert, IntPtr Request, IntPtr Instance);
 

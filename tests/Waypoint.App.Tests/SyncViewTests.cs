@@ -675,6 +675,47 @@ public sealed class SyncViewTests : IDisposable
     });
 
     [Fact]
+    public void A_pc_that_moves_to_another_network_tells_its_phones_its_new_address() => Ui.Run(ui =>
+    {
+        var advertiser = new SilentAdvertiser();
+        var first = Sync(ui, listens: false);
+        first.TurnOn("Made up desk", new BedtimeSettings());
+        PairPhone(first, first.BeginPairing()).End();
+
+        IReadOnlyList<string> addresses = ["10.0.0.7"];
+        var sync = Sync(ui, listens: true, advertiser: advertiser);
+        sync.Addresses = () => addresses;
+        sync.OpenIfOn();
+        try
+        {
+            Assert.Equal(["10.0.0.7"], sync.Service!.Identity.Self!.Addresses);
+            Assert.Equal("10.0.0.7", advertiser.Current!.Address);
+            var version = sync.Service.Identity.Members.Version;
+
+            // On the way there's no network at all, and nothing is thrown away for that.
+            addresses = [];
+            sync.AddressesChanged();
+            Assert.Equal(["10.0.0.7"], sync.Service.Identity.Self!.Addresses);
+
+            addresses = ["192.168.4.20", "100.101.102.103"];
+            sync.AddressesChanged();
+            Assert.Equal(addresses, sync.Service.Identity.Self!.Addresses);
+            Assert.Equal("192.168.4.20", advertiser.Current!.Address);
+            // Phones take a member list only when it's newer than theirs.
+            Assert.True(sync.Service.Identity.Members.Version > version);
+
+            // A code shown after another move has the address of that moment, however soon.
+            addresses = ["192.168.8.8"];
+            var invite = PairInvite.Parse(sync.BeginPairing(), DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Invite!;
+            Assert.Equal(addresses, invite.Addresses);
+        }
+        finally
+        {
+            Wait(ui, sync.DisposeAsync().AsTask());
+        }
+    });
+
+    [Fact]
     public void The_real_firewall_check_reads_without_changing_anything()
     {
         // Reading rules needs no administrator; a program with no rules at all is never called blocked.
