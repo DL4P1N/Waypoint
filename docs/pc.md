@@ -94,6 +94,8 @@ Most of these need AI:
 | Look back | "what did I need to buy?", "what did I write about the project?", "what did I finish last week?" |
 | Change the look | "use the amber theme", "sepia" |
 
+Something is only canceled or deleted when your message names it, or clearly means it, such as "scrap that". Titles from calendars are never taken as requests. If AI tries to cancel anything else, Waypoint leaves it alone and says so.
+
 ### Getting started on things
 
 - **"I can't start"** gives you one tiny action, with **Did it**, **Make it smaller**, **Try 2 minutes** (once it's begun), **Pause** (which keeps your place), and **End**. A reminder's **Start** button does the same.
@@ -172,7 +174,7 @@ Rows are grouped by day: **Overdue** (one quiet group, never red and never count
 
 Right-click a row, or press the menu key, to mark it done, start, reschedule, rename, break down, stop its reminders, copy its title, or delete it. **Start with a tiny step** starts on its first tiny action straight away, without AI.
 
-- **Break down** has AI write the steps. Without AI it opens **Add steps**: three lines to type them in, and **+** for more, up to eight at a time. They go after any steps the item already has, with Undo.
+- **Break down** has AI write the steps for that row, and does nothing else whatever its title says. Without AI it opens **Add steps**: three lines to type them in, and **+** for more, up to eight at a time. They go after any steps the item already has, with Undo.
 - **Delete** offers Undo, and a deleted open task stays in History as canceled.
 - **Rescheduling** something that repeats moves that one time only.
 - **Finished** things stay crossed out until their date passes, then move to **History**, where unchecking a row puts it back.

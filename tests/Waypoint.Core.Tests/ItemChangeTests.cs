@@ -48,7 +48,7 @@ public sealed class ItemChangeTests : IDisposable
         CaptureOutcome? outcome = null;
         var service = new CaptureService(_database, new FakeSorter(_ => new CaptureResult([], changes)));
         service.Sorted += result => outcome = result;
-        service.Capture("change it");
+        service.Capture("cancel or change those");
         await service.ProcessPendingAsync();
         return outcome!;
     }
@@ -90,7 +90,7 @@ public sealed class ItemChangeTests : IDisposable
             new ItemChange(ItemSource.Capture, paper.Id, ChangeAction.Reopen));
 
         Assert.Empty(outcome.Changes);
-        Assert.Equal("change it", _database.GetOpenItems().Single(item => item.Kind == ItemKind.Note).Title);
+        Assert.Equal("cancel or change those", _database.GetOpenItems().Single(item => item.Kind == ItemKind.Note).Title);
         Assert.Contains(_database.GetOpenItems(), item => item.Title == "paper");
     }
 

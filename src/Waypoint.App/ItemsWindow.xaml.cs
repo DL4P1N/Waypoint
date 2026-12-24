@@ -146,7 +146,7 @@ public partial class ItemsWindow : Window
         notes ??= new LocalNotesData(database);
         budget ??= new LocalBudgetData(database);
         history ??= new LocalHistoryData(database);
-        TodayPage.Connect(toDo, () => ShowPage(Page.Budget), submitted, ShowReply, OnDataChanged);
+        TodayPage.Connect(toDo, () => ShowPage(Page.Budget), item => BreakDown?.Invoke(item), ShowReply, OnDataChanged);
         TodayPage.Sessions = _sessions;
         TodayPage.WeekShownChanged += FitAsk;
         TodayPage.SettingsRequested += section =>
@@ -1065,6 +1065,9 @@ public partial class ItemsWindow : Window
 
     /// <summary>Runs when Try again is chosen under a failed sort.</summary>
     public Action? RetrySorting { get; set; }
+
+    /// <summary>Break down on a row in To do, with AI on for it.</summary>
+    public Action<StoredItem>? BreakDown { get; set; }
 
     /// <summary>
     /// Said once, in Ask, above the box: how many messages are waiting, or that sorting failed and they're saved.

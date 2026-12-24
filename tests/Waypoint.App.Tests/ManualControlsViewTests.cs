@@ -58,7 +58,7 @@ public sealed class ManualControlsViewTests
         var replies = new List<string>();
         var sent = new List<string>();
         var view = new TodayView();
-        view.Connect(ui.Database, () => { }, sent.Add, replies.Add, () => { });
+        view.Connect(ui.Database, () => { }, item => sent.Add(item.Title), replies.Add, () => { });
         ui.Host(view);
         view.Refresh(null);
         ui.Pump();

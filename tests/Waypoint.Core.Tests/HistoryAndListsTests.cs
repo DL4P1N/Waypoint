@@ -43,9 +43,9 @@ public sealed class HistoryAndListsTests : IDisposable
         return outcome!;
     }
 
-    private Task<CaptureOutcome> Run(ItemChange change) => Run("change it", new CaptureResult([], [change]));
+    private Task<CaptureOutcome> Run(ItemChange change) => Run("cancel that", new CaptureResult([], [change]));
 
-    private Task<CaptureOutcome> Run(params AssistantOp[] ops) => Run("do it", new CaptureResult([], Ops: ops));
+    private Task<CaptureOutcome> Run(params AssistantOp[] ops) => Run("delete it", new CaptureResult([], Ops: ops));
 
     private async Task<AssistantContext> ContextFor(string text)
     {

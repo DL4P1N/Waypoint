@@ -255,6 +255,7 @@ public partial class App : System.Windows.Application
         _captures.Failed += LogSortFailure;
         _captures.Sorted += _ => _loggedSortFailure = null;
         _itemsWindow.RetrySorting = () => _ = _captures.ProcessPendingAsync();
+        _itemsWindow.BreakDown = OnBreakDown;
 
         // A trial run starts none of this, since its data folder is often a copy of the installed one's.
         // A feed can also be set up later on the Settings page, so the hourly sync runs either way and does nothing

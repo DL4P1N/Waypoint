@@ -797,7 +797,7 @@ public sealed class BudgetTests : IDisposable
         CaptureOutcome? outcome = null;
         service.Sorted += result => outcome = result;
 
-        service.Capture("update my budget");
+        service.Capture("update my budget, contoso card is at $200");
         await service.ProcessPendingAsync();
 
         Assert.Equal(32000, _database.GetCategories().Single(category => category.Name == "Groceries").MonthlyCents);

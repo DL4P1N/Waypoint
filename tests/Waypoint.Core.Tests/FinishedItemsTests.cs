@@ -45,7 +45,7 @@ public sealed class FinishedItemsTests : IDisposable
         CaptureOutcome? outcome = null;
         var service = new CaptureService(_database, new FakeSorter(_ => new CaptureResult([], changes)));
         service.Sorted += result => outcome = result;
-        service.Capture("note");
+        service.Capture("cancel that one");
         await service.ProcessPendingAsync();
         return outcome!;
     }

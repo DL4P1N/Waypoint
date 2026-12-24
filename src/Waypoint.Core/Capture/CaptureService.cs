@@ -326,7 +326,15 @@ public sealed partial class CaptureService(
     {
         try
         {
-            var begun = database.GetCaptureProgress(capture.Id) is not null;
+            var progress = database.GetCaptureProgress(capture.Id) is { } saved ? StepProgress.Read(saved) ?? new StepProgress(StepProgress.Word) : null;
+            if (progress is { Kind: StepProgress.BreakDown })
+            {
+                var item = database.FindItems([progress.FocusRef ?? ""]).FirstOrDefault();
+                FinishPlain(capture, new SortRound(), [], [], item is null ? NothingToBreakDown : $"{NoSteps} {StepsByHand(item.Title)}");
+                return;
+            }
+
+            var begun = progress is not null;
             var read = begun || capture.FileName is not null ? null : ReadForParking(capture);
             IReadOnlyList<SortedItem> items = begun
                 ? []
@@ -351,9 +359,16 @@ public sealed partial class CaptureService(
         // One cut off partway picks up where it stopped, without sorting again or repeating a step.
         if (database.GetCaptureProgress(capture.Id) is { } saved)
         {
-            await ResumeAsync(capture, saved, cancellationToken);
-            Forget(capture.Id);
-            return;
+            switch (StepProgress.Read(saved))
+            {
+                case { Kind: StepProgress.BreakDown, FocusRef: { } about }:
+                    await BreakDownAsync(capture, about, round, cancellationToken);
+                    return;
+                default:
+                    await ResumeAsync(capture, saved, cancellationToken);
+                    Forget(capture.Id);
+                    return;
+            }
         }
 
         if (capture.FileName is { } fileName)
@@ -406,6 +421,7 @@ public sealed partial class CaptureService(
 
         result = result with { Ops = KnownOps(result, context) };
         var changes = KnownChanges(result, context);
+        (result, changes, var leftAlone) = OnlyAsked(capture.Text, result, changes, context);
         var hasContent = result.Items.Count > 0 || changes.Count > 0 || !string.IsNullOrWhiteSpace(result.Answer) || result.MonthlyBudgetCents is not null || result.BudgetOps is { Count: > 0 } || result.Ops is { Count: > 0 };
         // A capture sorted late plans from now, so no study session lands on a day that's already gone.
         var writtenAt = capture.CreatedAt.ToLocalTime().DateTime;
@@ -419,7 +435,7 @@ public sealed partial class CaptureService(
         var progress = new StepProgress(
             StepProgress.Sorted,
             Stored: [.. stored],
-            Answer: result.Answer,
+            Answer: leftAlone is null ? result.Answer : string.Join("\n", new[] { result.Answer, leftAlone }.Where(text => !string.IsNullOrWhiteSpace(text))),
             MonthlyBudget: result.MonthlyBudgetCents,
             BudgetOps: [.. result.BudgetOps ?? []],
             Ops: [.. result.Ops ?? []],
@@ -428,6 +444,41 @@ public sealed partial class CaptureService(
         var applied = database.StoreSortedCapture(capture.Id, stored, changes, result.MonthlyBudgetCents, steps == 0 ? null : changed => (progress with { Applied = [.. changed] }).Save());
         await RunStepsAsync(capture, progress with { Applied = [.. applied] }, context, cancellationToken);
         Forget(capture.Id);
+    }
+
+    /// <summary>
+    /// Takes out of a reply whatever would cancel or remove something the note doesn't ask for, since words in a title can
+    /// come from someone else (<see cref="AskedFor"/>). Says which items were left alone, and how to cancel one.
+    /// </summary>
+    private static (CaptureResult Result, List<ItemChange> Changes, string? LeftAlone) OnlyAsked(string note, CaptureResult result, List<ItemChange> changes, AssistantContext context)
+    {
+        var left = new List<string>();
+        var asked = changes.Where(change =>
+        {
+            if (change.Action != ChangeAction.Cancel
+                || context.OpenItems.FirstOrDefault(item => item.Source == change.Source && item.Id == change.ItemId) is not { } item
+                || AskedFor.ToCancel(note, item, context)
+
+                // A new schedule for something that repeats is a cancel and the same thing added again.
+                || result.Items.Any(added => added.Recurs is not null && AskedFor.Names(added.Title, item.Title)))
+            {
+                return true;
+            }
+
+            left.Add(item.Title);
+            return false;
+        }).ToList();
+        result = result with
+        {
+            Ops = result.Ops?.Where(op => AskedFor.ToRun(note, op, context)).ToList(),
+            BudgetOps = result.BudgetOps?.Where(op => AskedFor.ToRun(note, op)).ToList(),
+        };
+        return (result, asked, left.Count switch
+        {
+            0 => null,
+            1 => $"I left {left[0]} alone, since your message didn't name it. To cancel it, say its name.",
+            _ => $"I left {left[0]} and {left.Count - 1} more alone, since your message didn't name them. To cancel one, say its name.",
+        });
     }
 
     /// <summary>
@@ -487,6 +538,9 @@ public sealed partial class CaptureService(
     {
         public const string Word = "word";
         public const string Sorted = "sorted";
+
+        /// <summary>A row's Break down of the item in FocusRef, not answered yet.</summary>
+        public const string BreakDown = "break_down";
 
         public string Save() => System.Text.Json.JsonSerializer.Serialize(this);
 

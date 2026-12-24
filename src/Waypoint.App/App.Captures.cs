@@ -132,6 +132,14 @@ public partial class App
         _ = _captures.ProcessPendingAsync();
     }
 
+    /// <summary>Break down on a row. It's about that item whatever its title says, so the title isn't sent as a request.</summary>
+    private void OnBreakDown(StoredItem item)
+    {
+        _itemsWindow.ShowPrompt($"break down {item.Title}");
+        _captures.BreakDown(item);
+        _ = _captures.ProcessPendingAsync();
+    }
+
     private void OnCaptureSubmitted(string text)
     {
         // Without AI, "break down Paper #2" opens the same box as the row's Break down, rather than a reply saying to.

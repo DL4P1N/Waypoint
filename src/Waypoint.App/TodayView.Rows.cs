@@ -873,7 +873,7 @@ public partial class TodayView
     {
         if (BreaksDownWithAi())
         {
-            _submit($"break down {item.Title}");
+            _breakDown(item);
         }
         else
         {

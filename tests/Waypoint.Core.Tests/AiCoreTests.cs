@@ -398,7 +398,7 @@ public sealed class AiCoreTests : IDisposable
     {
         string[] money = ["SafeToSpendCents", "Categories", "Accounts", "MoneyNotes", "WaitingRepayments", "Balances"];
         string[] mixed = ["OpenItems", "RecentlyFinished", "Conversation"];
-        string[] other = ["Now", "NextClass", "Bedtime", "Lists", "Activation", "WaitingHandoff", "NextShift", "EditedNotes", "Waiting"];
+        string[] other = ["About", "Now", "NextClass", "Bedtime", "Lists", "Activation", "WaitingHandoff", "NextShift", "EditedNotes", "Waiting"];
 
         var fields = typeof(AssistantContext).GetProperties().ToDictionary(field => field.Name);
 

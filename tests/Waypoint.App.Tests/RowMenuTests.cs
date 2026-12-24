@@ -58,7 +58,7 @@ public sealed class RowMenuTests
     private static TodayView MakeToday(UiTest ui, List<string>? submitted = null)
     {
         var view = new TodayView();
-        view.Connect(ui.Database, () => { }, text => submitted?.Add(text), _ => { }, () => { });
+        view.Connect(ui.Database, () => { }, item => submitted?.Add(item.Title), _ => { }, () => { });
         ui.Host(view);
         view.Refresh(null);
         ui.Pump();
