@@ -335,7 +335,7 @@ public static partial class StudyGuide
         markdown.Append($"*Practice questions written by Claude from {from}{(folderName is null ? "" : $" in {folderName}")}. Check the answers against your notes.*\n\n");
         if (exam.Date is { } date)
         {
-            markdown.Append($"**Exam:** {exam.Title.Trim()}, {date.ToString("dddd, MMM d", CultureInfo.CurrentCulture)}\n\n");
+            markdown.Append($"**Exam:** {exam.Title.Trim()}, {date.ToString("dddd, MMM d", CultureInfo.InvariantCulture)}\n\n");
         }
 
         if (material.Flags.Count > 0)

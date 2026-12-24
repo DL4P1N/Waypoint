@@ -658,7 +658,7 @@ public sealed class TranscriptionQueue : IDisposable
     private async Task<string> CopyAudioAsync(string source, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(_audioFolder);
-        var stem = $"{_clock():yyyy-MM-dd HHmm} {Path.GetFileNameWithoutExtension(source)}";
+        var stem = string.Create(CultureInfo.InvariantCulture, $"{_clock():yyyy-MM-dd HHmm} {Path.GetFileNameWithoutExtension(source)}");
         if (string.Equals(Path.GetExtension(source), ".wav", StringComparison.OrdinalIgnoreCase)
             && await CompressAsync(source, stem, cancellationToken) is { } compressed)
         {

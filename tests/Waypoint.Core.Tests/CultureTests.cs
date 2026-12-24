@@ -1,0 +1,223 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+using Waypoint.Core.Budget;
+using Waypoint.Core.Budget.Teller;
+using Waypoint.Core.Capture;
+using Waypoint.Core.Data;
+using Waypoint.Core.Notes;
+using Waypoint.Core.Schedule;
+using Waypoint.Core.Transcription;
+
+namespace Waypoint.Core.Tests;
+
+/// <summary>
+/// What's stored, synced, matched or sent reads the same whatever the PC's regional format is. German has its own
+/// day names, Finnish writes 9.30, Swedish has a minus sign of its own, and Thai and Saudi Arabian count other years.
+/// </summary>
+public sealed class CultureTests : IDisposable
+{
+    private static readonly DateTime Now = new(2026, 11, 1, 18, 5, 0);
+
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"waypoint-test-{Guid.NewGuid()}.db");
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"waypoint-culture-{Guid.NewGuid()}");
+    private readonly WaypointDatabase _database;
+
+    public CultureTests()
+    {
+        Directory.CreateDirectory(_folder);
+        _database = new WaypointDatabase(_path);
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        File.Delete(_path);
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    public static TheoryData<string> Regions => ["de-DE", "fi-FI", "sv-SE", "th-TH", "ar-SA"];
+
+    private static T In<T>(string region, Func<T> work)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo(region);
+        try
+        {
+            return work();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    private static void SameAsEnglish(string region, Func<string> work) => Assert.Equal(In("en-US", work), In(region, work));
+
+    [Theory]
+    [MemberData(nameof(Regions))]
+    public void The_week_ahead_names_exam_days_in_the_language_of_the_rest(string region)
+    {
+        var exam = new StoredItem(1, ItemKind.Exam, "Exam 2", new DateOnly(2026, 11, 2), null, false);
+
+        Assert.StartsWith("Exams: Exam 2 (Mon)", In(region, () => Briefing.BuildWeek(Now, [exam])));
+    }
+
+    [Theory]
+    [MemberData(nameof(Regions))]
+    public void What_the_ai_is_sent_is_the_same(string region)
+    {
+        var meeting = new ClassMeeting("CS 101", "ABC 100", [DayOfWeek.Monday], new TimeOnly(9, 30), new TimeOnly(10, 45), 15);
+        var first = new ClassOccurrence(meeting, new DateTime(2026, 11, 2, 9, 30, 0));
+        StoredItem[] items =
+        [
+            new(1, ItemKind.Deadline, "Essay", new DateOnly(2026, 11, 3), null, false),
+            new(2, ItemKind.Event, "Made up talk", new DateOnly(2026, 11, 4), null, false, DueAt: new DateTimeOffset(new DateTime(2026, 11, 4, 15, 30, 0))),
+        ];
+        var context = new AssistantContext(
+            Now,
+            items,
+            [],
+            NextClass: first,
+            Bedtime: new BedtimePlan(new DateTime(2026, 11, 1, 23, 15, 0), new DateTime(2026, 11, 2, 7, 45, 0), first),
+            NextShift: new WorkShift(new DateOnly(2026, 11, 3), new TimeOnly(13, 0), new TimeOnly(17, 30)),
+            Conversation: [new Exchange(Now.AddMinutes(-10), "a note", "a reply", ["item:1"])],
+            Waiting: [new WaitingItem(3, "Hear back from Sam Lee", "Sam Lee", null, Now, new DateOnly(2026, 11, 12))]);
+        var remote = context with { NextShift = new WorkShift(new DateOnly(2026, 11, 3), new TimeOnly(13, 0), new TimeOnly(17, 30), 0) };
+
+        SameAsEnglish(region, () => AiSorter.BuildPrompt("essay is due friday", Now, context));
+        SameAsEnglish(region, () => AiSorter.BuildPrompt("essay is due friday", Now, remote));
+        SameAsEnglish(region, () => AiSorter.BuildNudgePrompt(items, Now, new ClassSchedule(new DateOnly(2026, 8, 24), new DateOnly(2026, 12, 11), [meeting], [])));
+    }
+
+    [Theory]
+    [MemberData(nameof(Regions))]
+    public async Task Bank_sync_asks_for_the_same_days(string region)
+    {
+        var teller = new FakeTeller();
+        teller.Json("/accounts/acc_1/transactions", Array.Empty<object>());
+
+        await In(region, () => new TellerClient(new HttpClient(teller)).GetTransactionsAsync("token_madeup123", "acc_1", new DateOnly(2026, 11, 1)));
+
+        Assert.Contains("start_date=2026-11-01", Assert.Single(teller.Requests).PathAndQuery);
+    }
+
+    [Theory]
+    [MemberData(nameof(Regions))]
+    public void A_bank_file_imported_again_after_the_region_changes_adds_nothing(string region)
+    {
+        var day = new DateOnly(2026, 11, 2);
+        CheckingRow[] checking = [new(day, "MADE UP SHOP", -1250, CheckingKind.Spending), new(day, "MADE UP TRANSFER", -4000, CheckingKind.Other)];
+        ImportedTransaction[] payments = [new(day, "ONLINE PAYMENT RECEIVED", -15000)];
+        ImportedTransaction[] card = [new(day, "MADE UP REFUND", -900)];
+        bool Import()
+        {
+            _database.ImportChecking(checking);
+            _database.AddCardPayments("Contoso Card", payments);
+            _database.ImportTransactions("Contoso Card", card);
+            return true;
+        }
+
+        In("en-US", Import);
+        var before = Keys();
+        In(region, Import);
+
+        Assert.NotEmpty(before);
+        Assert.Equal(before, Keys());
+    }
+
+    private List<string> Keys()
+    {
+        using var connection = new SqliteConnection($"Data Source={_path}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT import_key FROM checking_activity UNION ALL SELECT import_key FROM card_payments UNION ALL SELECT import_key FROM items WHERE import_key IS NOT NULL ORDER BY 1";
+        using var reader = command.ExecuteReader();
+        var keys = new List<string>();
+        while (reader.Read())
+        {
+            keys.Add(reader.GetString(0));
+        }
+
+        return keys;
+    }
+
+    [Theory]
+    [MemberData(nameof(Regions))]
+    public void Payments_a_day_apart_on_two_devices_still_join(string region)
+    {
+        var cases = SyncVectors.Cases("merge").Where(vector => vector.File.EndsWith("payment-app-money-join.json", StringComparison.Ordinal)).ToList();
+
+        Assert.NotEmpty(cases);
+        In(region, () =>
+        {
+            cases.ForEach(SyncVectorRunner.Run);
+            return true;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(Regions))]
+    public void Study_notes_name_the_exam_day_the_same(string region)
+    {
+        var exam = new StudyExam("Midterm", "BIO", new DateOnly(2026, 11, 10));
+        var material = new StudyMaterial([new StudyNote(1, "Lecture 1", "text", [], false)], [], false);
+
+        SameAsEnglish(region, () => StudyGuide.ToMarkdown(exam, material, new StudyQuestions([new PracticeQuestion("Q?", "A.")], []), "BIO 101"));
+        SameAsEnglish(region, () => SelfTest.ToMarkdown(exam, [new SelfTestPrompt("Cells", "Lecture 1", "Parts")], ["Lecture 1"], "BIO 101"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Regions))]
+    public async Task Typed_notes_and_kept_audio_are_named_the_same(string region)
+    {
+        var noteId = _database.CreateNote("Lecture", "My own words", Now);
+        _database.AddNoteSource(noteId, NoteSourceKind.Document, "slides.txt", "Cell parts", Now);
+        await In(region, () => new NoteMaker(_database, new MadeUpWriter(), null).WriteAsync(noteId, null, true, Now));
+
+        var original = Path.Combine(_folder, "lecture.m4a");
+        File.WriteAllBytes(original, [1, 2, 3]);
+        var job = _database.GetTranscriptionJob(_database.AddTranscriptionJob(noteId, original, false, Now))!;
+        _database.SaveTranscriptionJob(job with { Status = TranscriptionStatus.Done }, Now);
+        _database.AddTranscriptSource(noteId, "Transcript of lecture.m4a", "Welcome back.", "{}", Now, null);
+        var audio = new NoteAudio(_database, _folder, () => Now);
+        await In(region, () => audio.KeepAsync(noteId));
+
+        Assert.Contains(_database.GetNoteSources(noteId), source => source.Name == "Typed notes, Nov 1");
+        Assert.Equal("2026-11-01 1805 lecture.m4a", Path.GetFileName(_database.GetTranscriptionJob(job.Id)!.KeptAudioPath));
+    }
+
+    private sealed class MadeUpWriter : INoteWriter
+    {
+        public Task<WrittenNotes> WriteAsync(IReadOnlyList<NoteSource> sources, NoteWriteContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new WrittenNotes("## Cell parts", []));
+    }
+
+    [Theory]
+    [MemberData(nameof(Regions))]
+    public void Deleting_can_be_undone(string region)
+    {
+        _database.CompleteCapture(_database.AddCapture("Essay"), [new SortedItem(ItemKind.Deadline, "Essay", new DateOnly(2026, 11, 9), null)]);
+
+        In(region, () =>
+        {
+            _database.UndoDelete(_database.DeleteItem(_database.GetOpenItems()[0], Now)!, Now);
+            return true;
+        });
+
+        Assert.Equal("Essay", Assert.Single(_database.GetOpenItems()).Title);
+    }
+
+    [Theory]
+    [MemberData(nameof(Regions))]
+    public void A_paused_task_says_when_it_comes_back_the_same(string region)
+    {
+        string Pause()
+        {
+            _database.CompleteCapture(_database.AddCapture("Essay"), [new SortedItem(ItemKind.Deadline, "Essay", new DateOnly(2026, 11, 9), null)]);
+            _database.StartActivation(ItemRef.Format(_database.GetOpenItems()[0]), "Open the prompt", [], Activation.TypedMethod, Now);
+            return _database.PauseSession(null, new DateTime(2026, 11, 4, 9, 30, 0), Now).Text;
+        }
+
+        Assert.Contains("on Wednesday, Nov 4 at 9:30 AM", In(region, Pause));
+    }
+}

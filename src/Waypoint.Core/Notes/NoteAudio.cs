@@ -1,3 +1,4 @@
+using System.Globalization;
 using Waypoint.Core.Data;
 using Waypoint.Core.Transcription;
 
@@ -154,7 +155,7 @@ public sealed class NoteAudio(WaypointDatabase database, string dataDirectory, F
     private async Task<string> CopyAsync(string source, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(_audioFolder);
-        var stem = $"{_clock():yyyy-MM-dd HHmm} {Path.GetFileNameWithoutExtension(source)}";
+        var stem = string.Create(CultureInfo.InvariantCulture, $"{_clock():yyyy-MM-dd HHmm} {Path.GetFileNameWithoutExtension(source)}");
         // Never ending in .part, so the start-up sweep of the audio folder can't take it for a copy cut short.
         var extension = Platform.PartFiles.FinishedExtension(Path.GetExtension(source));
         var target = Path.Combine(_audioFolder, stem + extension);

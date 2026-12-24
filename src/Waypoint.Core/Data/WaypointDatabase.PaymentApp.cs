@@ -151,8 +151,8 @@ public sealed partial class WaypointDatabase
         {
             using var count = connection.CreateCommand();
             count.CommandText = "SELECT COUNT(*) FROM repayments WHERE substr(same_money, 1, length($start)) = $start";
-            count.Parameters.AddWithValue("$start", $"{SameMoneyPrefix}{day}|{money.Cents}|");
-            sameMoney = $"{SameMoneyPrefix}{day}|{money.Cents}|{(long)count.ExecuteScalar()! + 1}";
+            count.Parameters.AddWithValue("$start", string.Create(CultureInfo.InvariantCulture, $"{SameMoneyPrefix}{day}|{money.Cents}|"));
+            sameMoney = string.Create(CultureInfo.InvariantCulture, $"{SameMoneyPrefix}{day}|{money.Cents}|{(long)count.ExecuteScalar()! + 1}");
         }
 
         using var insert = connection.CreateCommand();

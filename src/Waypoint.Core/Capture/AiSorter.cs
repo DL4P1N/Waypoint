@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -425,25 +426,25 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
         }
 
         var prompt = new StringBuilder();
-        prompt.Append($"Date of this note: {writtenAt:dddd, yyyy-MM-dd HH:mm}\n");
-        prompt.Append($"Time now: {context.Now:dddd, yyyy-MM-dd HH:mm}\n");
+        prompt.Append(CultureInfo.InvariantCulture, $"Date of this note: {writtenAt:dddd, yyyy-MM-dd HH:mm}\n");
+        prompt.Append(CultureInfo.InvariantCulture, $"Time now: {context.Now:dddd, yyyy-MM-dd HH:mm}\n");
 
         if (context.NextClass is { } next)
         {
             var leaveAt = next.Start.AddMinutes(-next.Meeting.TravelMinutes);
-            prompt.Append($"Next class: {next.Meeting.Course} on {next.Start:dddd, yyyy-MM-dd HH:mm}, leave by {leaveAt:HH:mm}\n");
+            prompt.Append(CultureInfo.InvariantCulture, $"Next class: {next.Meeting.Course} on {next.Start:dddd, yyyy-MM-dd HH:mm}, leave by {leaveAt:HH:mm}\n");
         }
 
         if (context.NextShift is { } shift)
         {
             prompt.Append(shift.IsRemote
-                ? $"Next work shift (works from home, no commute): {shift.Starts:dddd, yyyy-MM-dd HH:mm} to {shift.End:HH:mm}, work starts at {shift.Starts:HH:mm}\n"
-                : $"Next work shift: {shift.Starts:dddd, yyyy-MM-dd HH:mm} to {shift.End:HH:mm}, leave by {shift.LeaveAt:HH:mm}\n");
+                ? string.Create(CultureInfo.InvariantCulture, $"Next work shift (works from home, no commute): {shift.Starts:dddd, yyyy-MM-dd HH:mm} to {shift.End:HH:mm}, work starts at {shift.Starts:HH:mm}\n")
+                : string.Create(CultureInfo.InvariantCulture, $"Next work shift: {shift.Starts:dddd, yyyy-MM-dd HH:mm} to {shift.End:HH:mm}, leave by {shift.LeaveAt:HH:mm}\n"));
         }
 
         if (context.Bedtime is { } bedtime)
         {
-            prompt.Append($"Bedtime: {bedtime.Bedtime:dddd HH:mm}\n");
+            prompt.Append(CultureInfo.InvariantCulture, $"Bedtime: {bedtime.Bedtime:dddd HH:mm}\n");
         }
 
         if (context.SafeToSpendCents is { } cents)
@@ -493,7 +494,7 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
 
         if (context.Waiting is { Count: > 0 } waiting)
         {
-            prompt.Append($"Waiting on: {JsonSerializer.Serialize(waiting.Select(item => new { @ref = ItemRef.Format(ItemSource.Capture, item.ItemId), who = item.Who, follow_up = item.FollowUpOn.ToString("yyyy-MM-dd"), replied = item.RepliedAt is not null }))}\n");
+            prompt.Append($"Waiting on: {JsonSerializer.Serialize(waiting.Select(item => new { @ref = ItemRef.Format(ItemSource.Capture, item.ItemId), who = item.Who, follow_up = item.FollowUpOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), replied = item.RepliedAt is not null }))}\n");
         }
 
         prompt.Append($"\n<open_items>\n{Describe(context.OpenItems)}\n</open_items>\n");
@@ -565,9 +566,9 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
     public static string BuildNudgePrompt(IReadOnlyList<StoredItem> events, DateTime now, ClassSchedule? schedule)
     {
         var classes = (schedule?.Meetings ?? [])
-            .Select(meeting => $"{meeting.Course}: {string.Join(", ", meeting.Days)} {meeting.Start:HH:mm}-{meeting.End:HH:mm}");
+            .Select(meeting => string.Create(CultureInfo.InvariantCulture, $"{meeting.Course}: {string.Join(", ", meeting.Days)} {meeting.Start:HH:mm}-{meeting.End:HH:mm}"));
 
-        return $"""
+        return string.Create(CultureInfo.InvariantCulture, $"""
             Time now: {now:dddd, yyyy-MM-dd HH:mm}
 
             <classes>
@@ -577,13 +578,13 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
             <events>
             {Describe(events)}
             </events>
-            """;
+            """);
     }
 
     private static string DescribeConversation(IEnumerable<Exchange> exchanges) =>
         JsonSerializer.Serialize(exchanges.Select(exchange => new
         {
-            at = exchange.At.ToString("HH:mm"),
+            at = exchange.At.ToString("HH:mm", CultureInfo.InvariantCulture),
             note = exchange.Note,
             reply = exchange.Reply,
             refs = exchange.Refs,
@@ -600,7 +601,7 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
             parent = item.ParentRef,
             repeats = item.Recurs?.Label,
             dose = item.Dose ? true : (bool?)null,
-            due = item.DueAt is { } dueAt ? dueAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm") : item.DueDate?.ToString("yyyy-MM-dd"),
+            due = item.DueAt is { } dueAt ? dueAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : item.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             amount = item.Kind == ItemKind.Expense && item.AmountCents is { } cents ? Briefing.Money(cents) : null,
             account = item.Account,
         }));

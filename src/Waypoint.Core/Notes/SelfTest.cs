@@ -62,7 +62,7 @@ public static partial class SelfTest
         markdown.Append($"*Made from the headings of {(notes.Count == 1 ? "1 note" : $"{notes.Count} notes")} in {folderName}.*\n\n");
         if (exam.Date is { } date)
         {
-            markdown.Append($"**Exam:** {exam.Title.Trim()}, {date.ToString("dddd, MMM d", CultureInfo.CurrentCulture)}\n\n");
+            markdown.Append($"**Exam:** {exam.Title.Trim()}, {date.ToString("dddd, MMM d", CultureInfo.InvariantCulture)}\n\n");
         }
 
         markdown.Append("## Practice questions\n\n");

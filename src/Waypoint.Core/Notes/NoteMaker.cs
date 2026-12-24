@@ -1,3 +1,4 @@
+using System.Globalization;
 using Waypoint.Core.Data;
 using Waypoint.Core.Files;
 using Waypoint.Core.Schedule;
@@ -203,7 +204,7 @@ public sealed class NoteMaker(WaypointDatabase database, INoteWriter writer, Cla
         if (!generation.WasGenerated && !string.IsNullOrWhiteSpace(note.Body)
             && !database.GetNoteSources(noteId).Any(source => source.Kind == NoteSourceKind.Typed && source.Text == note.Body.Trim()))
         {
-            database.AddNoteSource(noteId, NoteSourceKind.Typed, $"Typed notes, {now:MMM d}", note.Body.Trim(), now);
+            database.AddNoteSource(noteId, NoteSourceKind.Typed, string.Create(CultureInfo.InvariantCulture, $"Typed notes, {now:MMM d}"), note.Body.Trim(), now);
         }
 
         var sources = database.GetNoteSources(noteId);
@@ -254,7 +255,7 @@ public sealed class NoteMaker(WaypointDatabase database, INoteWriter writer, Cla
 
             if (generation.EditedSince && !empty && !sources.Any(source => source.Kind == NoteSourceKind.Typed && source.Text == note.Body.Trim()))
             {
-                write.AddNoteSource(noteId, NoteSourceKind.Typed, $"Typed notes, {now:MMM d}", note.Body.Trim(), now);
+                write.AddNoteSource(noteId, NoteSourceKind.Typed, string.Create(CultureInfo.InvariantCulture, $"Typed notes, {now:MMM d}"), note.Body.Trim(), now);
             }
 
             var marks = sent is { Count: > 0 } ? sent : write.GetRecordingMarksForNote(noteId);
