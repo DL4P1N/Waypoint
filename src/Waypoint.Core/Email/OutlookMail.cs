@@ -10,6 +10,12 @@ public sealed record OutlookSettings(string ClientId);
 
 public sealed record DeviceCode(string UserCode, string VerificationUri, string Code, int IntervalSeconds, int ExpiresSeconds);
 
+/// <summary>
+/// Microsoft turned the sign-in down for a reason trying again won't fix, most often a setting of the app registered
+/// in Azure. The message is ready to show, and says what to change when that's known.
+/// </summary>
+public sealed class EmailSignInException(string message) : Exception(message);
+
 /// <summary>Keeps the sign-in between runs. The app encrypts it, so Core never touches the disk for it.</summary>
 public interface ITokenStore
 {
@@ -47,10 +53,19 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
     /// </summary>
     public bool NeedsSignIn => tokens.Load() is not null && database.GetPreference(SignedOutKey) == "1";
 
+    /// <summary>
+    /// Asks Microsoft for a code to sign in with. Throws <see cref="EmailSignInException"/> when Microsoft turns the
+    /// app itself down, which is how a registration with the wrong account types or an unknown app ID shows.
+    /// </summary>
     public async Task<DeviceCode> BeginSignInAsync(CancellationToken cancellationToken = default)
     {
-        using var document = await PostFormAsync($"{LoginBase}/devicecode", new() { ["client_id"] = settings.ClientId, ["scope"] = Scope }, cancellationToken);
+        using var document = await PostFormAsync($"{LoginBase}/devicecode", new() { ["client_id"] = settings.ClientId, ["scope"] = Scope }, cancellationToken, allowErrors: true);
         var root = document.RootElement;
+        if (Text(root, "error") is not null)
+        {
+            throw new EmailSignInException(SignInProblem(Text(root, "error_description")));
+        }
+
         return new DeviceCode(
             root.GetProperty("user_code").GetString()!,
             root.GetProperty("verification_uri").GetString()!,
@@ -59,7 +74,11 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
             root.GetProperty("expires_in").GetInt32());
     }
 
-    /// <summary>Waits for the user to approve on Microsoft's page. Returns false if it runs out of time.</summary>
+    /// <summary>
+    /// Waits for the user to approve on Microsoft's page. Returns false if they said no or it ran out of time. Throws
+    /// <see cref="EmailSignInException"/> when Microsoft turns it down for another reason, such as public client
+    /// flows left off in the app's registration, which only shows once the code has been entered.
+    /// </summary>
     public async Task<bool> FinishSignInAsync(DeviceCode code, CancellationToken cancellationToken = default)
     {
         var deadline = DateTime.UtcNow.AddSeconds(code.ExpiresSeconds);
@@ -81,14 +100,36 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
                 return true;
             }
 
-            var error = document.RootElement.TryGetProperty("error", out var value) ? value.GetString() : null;
-            if (error is not "authorization_pending" and not "slow_down")
+            switch (Text(document.RootElement, "error"))
             {
-                return false;
+                case "authorization_pending" or "slow_down":
+                    continue;
+                case "authorization_declined" or "expired_token" or "bad_verification_code" or null:
+                    return false;
+                default:
+                    throw new EmailSignInException(SignInProblem(Text(document.RootElement, "error_description")));
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Why Microsoft turned a sign-in down, in words that say what to change. Its own first line otherwise, without
+    /// the trace lines it adds. Sign-in here goes to Microsoft's personal-accounts address, so the app registered in
+    /// Azure has to take personal accounts, and signing in with a code needs public client flows allowed.
+    /// </summary>
+    public static string SignInProblem(string? description)
+    {
+        var said = (description ?? "").Split('\r', '\n')[0].Trim();
+        return said switch
+        {
+            _ when said.Contains("/consumers", StringComparison.OrdinalIgnoreCase) => NeedsPersonalAccounts,
+            _ when said.Contains("AADSTS7000218", StringComparison.OrdinalIgnoreCase) || said.Contains("client_secret", StringComparison.OrdinalIgnoreCase) => NeedsPublicClientFlows,
+            _ when said.Contains("AADSTS700016", StringComparison.OrdinalIgnoreCase) => UnknownAppId,
+            "" => "Microsoft turned the sign-in down without saying why.",
+            _ => $"Microsoft said: {said}",
+        };
     }
 
     /// <summary>Reads what came in since last time and notices replies. Returns how many messages were read.</summary>
@@ -199,6 +240,16 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
 
     /// <summary>Said when Microsoft no longer takes the kept sign-in.</summary>
     public const string SignInEnded = "Microsoft ended the sign-in, so email needs to be connected again.";
+
+    /// <summary>The app is registered for one organization, or for work and school accounts only. Sign-in here is for personal mailboxes.</summary>
+    public const string NeedsPersonalAccounts =
+        "The app registered in Azure doesn't take personal Microsoft accounts. Set its supported account types to personal accounts, then try Connect email again.";
+
+    /// <summary>Signing in with a code is a public client flow, which a new registration has turned off.</summary>
+    public const string NeedsPublicClientFlows =
+        "The app registered in Azure has public client flows turned off. Under Authentication, set Allow public client flows to Yes, then try Connect email again.";
+
+    public const string UnknownAppId = "Microsoft doesn't know that app ID. Check the Email app ID on the Settings page.";
 
     /// <summary>Said when an email came back in a shape that couldn't be read. It's passed over, and the rest are read.</summary>
     public const string UnreadableEmail = "An email couldn't be read, so it was skipped.";

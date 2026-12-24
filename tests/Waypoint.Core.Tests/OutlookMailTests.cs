@@ -161,6 +161,73 @@ public sealed class OutlookMailTests : IDisposable
         Assert.True(mail.IsConnected);
     }
 
+    /// <summary>Microsoft's sign-in pages, answering every request with one made-up error.</summary>
+    private sealed class Refusing(string error, string description) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { error, error_description = description })),
+            });
+    }
+
+    private OutlookMail Refused(string error, string description) =>
+        new(new HttpClient(new Refusing(error, description)), _database, new OutlookSettings("id"), new MemoryTokens(null));
+
+    private const string Trace = "\r\nTrace ID: 00000000-0000-0000-0000-000000000000\r\nCorrelation ID: 00000000-0000-0000-0000-000000000000\r\nTimestamp: 2026-11-02 18:00:00Z";
+
+    [Fact]
+    public async Task An_app_registered_for_one_organization_is_told_to_allow_personal_accounts()
+    {
+        var mail = Refused("invalid_request", "AADSTS9002332: Application 'id'(Made up app) is configured for use by Microsoft Entra users only. Please do not use the /consumers endpoint to serve this request." + Trace);
+
+        var problem = await Assert.ThrowsAsync<EmailSignInException>(() => mail.BeginSignInAsync());
+
+        Assert.Equal(OutlookMail.NeedsPersonalAccounts, problem.Message);
+        Assert.Contains("personal", problem.Message);
+    }
+
+    [Fact]
+    public async Task An_app_id_Microsoft_does_not_know_says_to_check_it()
+    {
+        var mail = Refused("unauthorized_client", "AADSTS700016: Application with identifier 'id' was not found in the directory 'Microsoft Accounts'." + Trace);
+
+        var problem = await Assert.ThrowsAsync<EmailSignInException>(() => mail.BeginSignInAsync());
+
+        Assert.Equal(OutlookMail.UnknownAppId, problem.Message);
+    }
+
+    [Fact]
+    public async Task Public_client_flows_left_off_is_named_when_the_sign_in_is_turned_down()
+    {
+        var mail = Refused("invalid_client", "AADSTS7000218: The request body must contain the following parameter: 'client_assertion' or 'client_secret'." + Trace);
+
+        var problem = await Assert.ThrowsAsync<EmailSignInException>(() => mail.FinishSignInAsync(new DeviceCode("ABC", "https://example.test", "code", 0, 60)));
+
+        Assert.Equal(OutlookMail.NeedsPublicClientFlows, problem.Message);
+        Assert.Contains("Allow public client flows", problem.Message);
+    }
+
+    [Fact]
+    public async Task Any_other_refusal_shows_what_Microsoft_said_without_its_trace_lines()
+    {
+        var mail = Refused("invalid_scope", "AADSTS70011: The provided value for the input parameter 'scope' is not valid." + Trace);
+
+        var problem = await Assert.ThrowsAsync<EmailSignInException>(() => mail.BeginSignInAsync());
+
+        Assert.Equal("Microsoft said: AADSTS70011: The provided value for the input parameter 'scope' is not valid.", problem.Message);
+    }
+
+    [Theory]
+    [InlineData("authorization_declined")]
+    [InlineData("expired_token")]
+    public async Task Saying_no_on_Microsofts_page_or_running_out_of_time_is_a_sign_in_that_did_not_finish(string error)
+    {
+        var mail = Refused(error, "Made up description.");
+
+        Assert.False(await mail.FinishSignInAsync(new DeviceCode("ABC", "https://example.test", "code", 0, 60)));
+    }
+
     [Fact]
     public async Task Nothing_runs_until_signed_in()
     {

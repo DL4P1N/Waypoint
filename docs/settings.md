@@ -66,7 +66,17 @@ Nothing is ever deleted, and money can only be read. Waypoint has to be open for
 
 ## Connections
 
-**Email app ID** connects an Outlook mailbox, read only to notice a reply from someone you're [waiting on](pc.md#waiting-on-someone). Money is never read from email. The app ID is the Application (client) ID of an app you register for Waypoint in Azure. Once it's saved, choose **Connect email** in the tray menu to sign in.
+**Email app ID** connects a personal Outlook mailbox (Outlook.com, Hotmail, or Live), read only to notice a reply from someone you're [waiting on](pc.md#waiting-on-someone). A work or school mailbox can't be connected. Money is never read from email.
+
+The app ID is the Application (client) ID of an app you register for Waypoint yourself with Microsoft. [Microsoft's steps](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) say what account that takes. Two settings have to differ from what Microsoft suggests:
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open **App registrations** and choose **New registration**. Any name will do.
+2. Under **Supported account types**, choose **Personal accounts only**. The single tenant choice Microsoft recommends can't sign in to a personal mailbox.
+3. Leave the redirect address empty and choose **Register**.
+4. Open **Authentication**, and under **Advanced settings** set **Allow public client flows** to **Yes**, then save. Waypoint signs in with a code you enter on Microsoft's page, and Microsoft only allows that with this on.
+5. Copy the **Application (client) ID** from **Overview** into **Email app ID** and choose **Save**.
+
+Then choose **Connect email** in the tray menu. A Microsoft page opens: enter the code Waypoint shows, sign in to the mailbox, and agree to Waypoint reading mail. If Microsoft turns the app down, Waypoint says which of these settings to change.
 
 ## settings.json
 
