@@ -36,7 +36,7 @@ object AffordCheck {
     val checking = request.checking
       ?: return AffordAnswer(null, null, false, "I don't have a checking balance yet. Type one, such as \"checking is at \$400\", and I can work it out.")
 
-    val card = request.cardName?.let { name -> request.cards.firstOrNull { it.name.contains(name.trim(), ignoreCase = true) } }
+    val card = request.cardName?.let { name -> BudgetAccount.named(request.cards, name) { it.name }.firstOrNull() }
     val outlook = BudgetMath.untilPayday(checking.balanceCents, request.today, request.schedule, request.cards, request.received)
     val (lowest, headline) = if (card == null) inCash(request, outlook) else onCard(request, checking, card)
 

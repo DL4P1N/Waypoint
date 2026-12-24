@@ -35,7 +35,20 @@ public sealed record BudgetAccount(
     int? CloseDay = null,
     int? AutopayDay = null,
     long? AlertCents = null,
-    DateTimeOffset? SetAt = null);
+    DateTimeOffset? SetAt = null)
+{
+    /// <summary>
+    /// The accounts a name could mean: the one it's the whole name of (case ignored), as a pick in a form always is,
+    /// or else every one whose name holds it, as in "visa is at $200". So Savings is never Vacation Savings.
+    /// </summary>
+    public static IReadOnlyList<BudgetAccount> Named(IReadOnlyList<BudgetAccount> accounts, string name)
+    {
+        var wanted = name.Trim();
+        return accounts.FirstOrDefault(account => string.Equals(account.Name.Trim(), wanted, StringComparison.OrdinalIgnoreCase)) is { } whole
+            ? [whole]
+            : accounts.Where(account => account.Name.Contains(wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+}
 
 /// <summary>How a scheduled item comes around. MonthDays covers both monthly and twice a month.</summary>
 public enum PayPattern

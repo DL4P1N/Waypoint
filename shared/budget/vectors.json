@@ -14,7 +14,8 @@
   "test runs with checking and brokerage wording turned off and the brokerage named 'brokerage', which the phone also says.",
   "All names, places and amounts are made up.",
   "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it.",
-  "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it."
+  "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it.",
+  "steps, when a case has them, are changes made from the Budget page before it's read, in order: balance (Set a balance), limit (Set a card limit), bill (a monthly bill) and afford (Can I afford this?). expected.replies then has what the app says to each."
  ],
  "cases": [
   {
@@ -9919,6 +9920,396 @@
     "wait_list": [],
     "default_wait_hours": 48,
     "searches": []
+   }
+  },
+  {
+   "name": "an_account_whose_name_is_inside_another",
+   "about": "Savings was added after Vacation Savings, and Contoso Card after Contoso Card Plus. Picking Savings sets Savings, and Contoso Card's limit, bill and Can I afford this? are Contoso Card's: a whole name always means that account. A part of a name only one account has still finds it, and a part two accounts have asks which, changing neither.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 90000,
+      "updated_on": "2026-12-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Vacation Savings",
+      "kind": "Savings",
+      "balance_cents": 120000,
+      "updated_on": "2026-12-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Savings",
+      "kind": "Savings",
+      "balance_cents": 30000,
+      "updated_on": "2026-12-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     },
+     {
+      "name": "Contoso Card Plus",
+      "kind": "Card",
+      "balance_cents": 40000,
+      "updated_on": "2026-12-01",
+      "limit_cents": 100000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 4
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 10000,
+      "updated_on": "2026-12-01",
+      "limit_cents": 50000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 5
+     }
+    ],
+    "items": [],
+    "preferences": {
+     "monthly_budget_cents": "100000"
+    }
+   },
+   "steps": [
+    {
+     "do": "balance",
+     "account": "Savings",
+     "cents": 35000
+    },
+    {
+     "do": "limit",
+     "card": "Contoso Card",
+     "cents": 60000
+    },
+    {
+     "do": "bill",
+     "name": "Phone plan",
+     "cents": 4500,
+     "day": "12",
+     "account": "Contoso Card"
+    },
+    {
+     "do": "afford",
+     "cents": 6500,
+     "card": "Contoso Card"
+    },
+    {
+     "do": "balance",
+     "account": "vacation",
+     "cents": 125000
+    },
+    {
+     "do": "balance",
+     "account": "contoso",
+     "cents": 100
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 4166,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card Plus (confirmed Dec 1)",
+        "$400.00 of $1,000.00, 40%",
+        true,
+        "Contoso Card Plus is at 40%. Paying $100.00 brings it down to 30%."
+       ],
+       [
+        "Contoso Card (confirmed Dec 1)",
+        "$100.00 of $600.00, 17%",
+        false,
+        "Contoso Card is at 17%."
+       ],
+       [
+        "All cards",
+        "$500.00 of $1,600.00, 31%",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 1)",
+        "$900.00",
+        false,
+        "Northwind Bank checking is at $900.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead",
+        "Nothing scheduled",
+        false,
+        null
+       ],
+       [
+        "Projected Jan 12",
+        "$900.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$2,500.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$500.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$2,000.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Phone plan on Contoso Card, Dec 12",
+        "-$45.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Contoso Card Plus is at 40%. Paying $100.00 brings it down to 30%."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      90000
+     ],
+     [
+      "Vacation Savings",
+      "Savings",
+      125000
+     ],
+     [
+      "Savings",
+      "Savings",
+      35000
+     ],
+     [
+      "Contoso Card Plus",
+      "Card",
+      40000
+     ],
+     [
+      "Contoso Card",
+      "Card",
+      10000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card Plus",
+      "$400.00"
+     ],
+     [
+      "Contoso Card",
+      "$100.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Phone plan"
+    ],
+    "bills_line": "Phone plan: $45.00 on the 12th of each month on Contoso Card, next Dec 12",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Savings is now $350.00",
+     "Contoso Card limit is now $600.00",
+     "Phone plan is $45.00 on the 12th of each month on Contoso Card, next due Dec 12",
+     "Yes, but it's tight. It's more than today's $41.66 safe to spend.\n• On Contoso Card it won't touch checking until you pay it. Checking stays at about $900.00 at its lowest.\n• On Contoso Card that's 28% of its limit, up from 17%.\n\nNothing else is scheduled before then. Checking was last confirmed Dec 1, and I only know the bills and purchases that reached me, so treat this as rough.",
+     "Vacation Savings is now $1,250.00",
+     "Which account: Contoso Card Plus, Contoso Card?"
+    ]
    }
   }
  ]

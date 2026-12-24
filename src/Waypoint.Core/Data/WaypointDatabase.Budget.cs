@@ -980,6 +980,9 @@ public sealed partial class WaypointDatabase
                 SaveBudgetAccount(card with { LimitCents = cents });
                 return $"{card.Name} limit is now {Briefing.Money(cents)}";
 
+            case BudgetOpKind.SetBalance or BudgetOpKind.SetLimit when op.AmountCents is not null && BudgetAccount.Named(GetBudgetAccounts(), op.Name) is { Count: > 1 } several:
+                return $"Which account: {string.Join(", ", several.Select(account => account.Name))}?";
+
             case BudgetOpKind.Reimburse when op.AmountCents is { } cents:
                 return Reimburse(op.Name, cents, today);
 
@@ -1032,8 +1035,8 @@ public sealed partial class WaypointDatabase
     /// <summary>When a typed balance was set, kept only when it's set for today, since a time on another day means nothing.</summary>
     private static DateTimeOffset? SetMoment(DateOnly day) => DateOnly.FromDateTime(DateTime.Now) == day ? DateTimeOffset.Now : null;
 
-    private BudgetAccount? FindAccount(string name) =>
-        GetBudgetAccounts().FirstOrDefault(account => account.Name.Contains(name.Trim(), StringComparison.OrdinalIgnoreCase));
+    /// <summary>The account a name means, or null when there's none, or more than one it could be.</summary>
+    private BudgetAccount? FindAccount(string name) => BudgetAccount.Named(GetBudgetAccounts(), name) is [var only] ? only : null;
 
     private string Reimburse(string merchant, long cents, DateOnly today)
     {

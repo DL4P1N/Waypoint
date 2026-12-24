@@ -365,9 +365,9 @@ class BudgetOps(
 
   // ---- Balances ----
 
-  /** Sets an account's balance as of today. The account is the first whose name holds [name]. */
+  /** Sets an account's balance as of today. The account is the one [name] means ([BudgetAccount.named]). */
   fun setBalance(name: String, cents: Long): OpResult {
-    val account = findAccount(name) ?: return OpResult("Couldn't update $name")
+    val account = findAccount(name) ?: return noAccount(name)
     return OpResult(OpReply("${account.name} is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(account.copy(balanceCents = cents, updatedOn = today.toString(), setAt = setMoment()))))
   }
 
@@ -394,7 +394,7 @@ class BudgetOps(
   fun setCardLimit(card: String?, cents: Long?): OpResult {
     if (card.isNullOrBlank()) return OpResult("Which card?", true)
     if (cents == null || cents <= 0) return OpResult("What's the card's limit?", true)
-    val account = findAccount(card) ?: return OpResult("Couldn't update $card")
+    val account = findAccount(card) ?: return noAccount(card)
     return OpResult(OpReply("${account.name} limit is now ${money(cents)}"), listOf(BudgetWrite.SaveAccount(account.copy(limitCents = cents))))
   }
 
@@ -649,7 +649,16 @@ class BudgetOps(
     return data.merchantRules.filter { lower.contains(it.match) }.maxByOrNull { it.match.length }?.category
   }
 
-  private fun findAccount(name: String): AccountRow? = data.accounts.sortedWith(accountOrder).firstOrNull { it.name.contains(name.trim(), ignoreCase = true) }
+  private fun accountsNamed(name: String): List<AccountRow> = BudgetAccount.named(data.accounts.sortedWith(accountOrder), name) { it.name }
+
+  /** The account a name means, or null when there's none, or more than one it could be. */
+  private fun findAccount(name: String): AccountRow? = accountsNamed(name).singleOrNull()
+
+  /** What's said when [findAccount] has none: which it could be, or that there isn't one. */
+  private fun noAccount(name: String): OpResult {
+    val several = accountsNamed(name)
+    return OpResult(if (several.size > 1) "Which account: ${several.joinToString(", ") { it.name }}?" else "Couldn't update $name")
+  }
 
   /** When a typed balance was set, kept only when it's set for today, since a time on another day means nothing. */
   private fun setMoment(): String? = if (now.date == today) offsetMoment(now) else null

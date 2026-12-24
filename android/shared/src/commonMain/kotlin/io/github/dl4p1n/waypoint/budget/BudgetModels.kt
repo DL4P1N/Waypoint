@@ -35,7 +35,19 @@ data class BudgetAccount(
   val autopayDay: Int? = null,
   val alertCents: Long? = null,
   val setAt: Instant? = null,
-)
+) {
+  companion object {
+    /**
+     * The accounts a name could mean (the PC's BudgetAccount.Named): the one it's the whole name of (case ignored), as
+     * a pick in a form always is, or else every one whose name holds it. So Savings is never Vacation Savings.
+     */
+    fun <T> named(accounts: List<T>, name: String, nameOf: (T) -> String): List<T> {
+      val wanted = name.trim()
+      val whole = accounts.firstOrNull { nameOf(it).trim().equals(wanted, ignoreCase = true) }
+      return if (whole != null) listOf(whole) else accounts.filter { nameOf(it).contains(wanted, ignoreCase = true) }
+    }
+  }
+}
 
 /** How a scheduled item comes around. MonthDays covers both monthly and twice a month. */
 enum class PayPattern { MonthDays, Weekly, Biweekly, Once }
