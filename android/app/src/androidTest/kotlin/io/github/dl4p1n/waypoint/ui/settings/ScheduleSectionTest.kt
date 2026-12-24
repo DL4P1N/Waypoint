@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.settings
 
+import androidx.compose.ui.test.assertIsNotEnabled
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.datetime.toKotlinDayOfWeek
 import kotlinx.datetime.toKotlinLocalTime
 import androidx.activity.ComponentActivity
@@ -158,6 +160,39 @@ class ScheduleSectionTest {
     assertEquals("Saved. Waypoint uses it straight away.", done)
     assertEquals(EventType.Event, saved.last().type)
     assertEquals(setOf(DayOfWeek.TUESDAY), saved.last().days)
+  }
+
+  @Test
+  fun save_tapped_twice_saves_once_and_closes_once() {
+    var saves = 0
+    var closed = 0
+    val written = CompletableDeferred<Unit>()
+    compose.setContent {
+      WaypointTheme {
+        ScheduleEntryForm(
+          initial = null,
+          onSave = {
+            saves++
+            written.await()
+            ScheduleReply("Saved. Waypoint uses it straight away.")
+          },
+          onDone = { closed++ },
+          onClose = {},
+        )
+      }
+    }
+    // Both taps land on the same frame, before the first save is written.
+    val tap = compose.onNodeWithTag(ScheduleFormTags.SAVE).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+    compose.runOnUiThread {
+      tap()
+      tap()
+    }
+    compose.onNodeWithTag(ScheduleFormTags.SAVE).assertIsNotEnabled()
+    written.complete(Unit)
+    compose.waitUntil(10_000) { closed > 0 }
+    compose.waitForIdle()
+    assertEquals(1, saves)
+    assertEquals(1, closed)
   }
 
   @Test

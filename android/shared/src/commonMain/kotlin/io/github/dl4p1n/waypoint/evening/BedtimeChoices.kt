@@ -88,6 +88,12 @@ data class BedtimeChoices(
   }
 
   companion object {
+    /**
+     * Hours of sleep as typed: "8", "7.5", or "7,5" from a number pad whose decimal key is a comma. Null when it
+     * isn't a number.
+     */
+    fun typedHours(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+
     const val MIN_SLEEP_HOURS = 5.0
     const val MAX_SLEEP_HOURS = 12.0
     const val MAX_READY_MINUTES = 240

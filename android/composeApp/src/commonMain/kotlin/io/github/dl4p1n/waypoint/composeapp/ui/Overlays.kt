@@ -34,7 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -198,9 +200,13 @@ fun SheetHeading(text: String, modifier: Modifier = Modifier) {
 
 /**
  * Keeps a tap on a panel from falling through to the scrim (or the page) behind it, without making the panel one
- * VoiceOver element, as a clickable would.
+ * VoiceOver element, as a clickable would. A tap on the panel beside a box it holds puts the keyboard away, as a tap
+ * on the page does (WaypointApp), since the panel keeps this tap from reaching the page.
  */
-fun Modifier.blockTaps(): Modifier = pointerInput(Unit) { detectTapGestures {} }
+fun Modifier.blockTaps(): Modifier = composed {
+  val focus = LocalFocusManager.current
+  pointerInput(focus) { detectTapGestures { focus.clearFocus() } }
+}
 
 /**
  * The scrim behind a sheet or form: a tap on it closes what's over it. VoiceOver reads it as a button named [label]

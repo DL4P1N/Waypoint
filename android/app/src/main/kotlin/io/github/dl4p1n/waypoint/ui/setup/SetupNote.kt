@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.ui.common.ButtonPair
 import io.github.dl4p1n.waypoint.ui.todo.TodoCard
+import kotlinx.coroutines.launch
 
 /** The only setup there is: asking, once and skippably, for what reminders need. */
 enum class SetupStep { Notifications, ExactAlarms }
@@ -49,11 +50,12 @@ fun setupStep(app: WaypointApp): SetupStep? =
   }
 
 /**
- * A card at the top of To do while something reminders need hasn't been asked for yet. Each one is a single plain
- * line, and Skip always works. If exact alarms stay off, that's said once, plainly, through [say].
+ * A card at the top of To do and Home while something reminders need hasn't been asked for yet. Each one is a single
+ * plain line, and Skip always works. If exact alarms stay off, that's said once, plainly, through [say]. [onAnswered]
+ * runs after each answer.
  */
 @Composable
-fun SetupNote(say: (String) -> Unit) {
+fun SetupNote(say: (String) -> Unit, onAnswered: () -> Unit = {}) {
   val context = LocalContext.current
   val app = WaypointApp.of(context)
   var refresh by remember { mutableIntStateOf(0) }
@@ -67,6 +69,9 @@ fun SetupNote(say: (String) -> Unit) {
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
       app.settings.notificationsAnswered = true
       refresh++
+      onAnswered()
+      // Allowed now: whatever was held goes out.
+      app.scope.launch { app.catchUp() }
     }
 
   // Said once, after the exact alarm question has been answered and they're still off.
@@ -78,7 +83,14 @@ fun SetupNote(say: (String) -> Unit) {
   }
 
   // A card fades and lifts in, gives way to the next as each is answered, and folds away after the last.
-  AppearWith(step) { shownStep -> CalmChange(shownStep) { current -> SetupStepCard(current, app, context, { askNotifications.launch(it) }) { refresh++ } } }
+  AppearWith(step) { shownStep ->
+    CalmChange(shownStep) { current ->
+      SetupStepCard(current, app, context, { askNotifications.launch(it) }) {
+        refresh++
+        onAnswered()
+      }
+    }
+  }
 }
 
 @Composable

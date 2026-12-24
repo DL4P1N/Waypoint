@@ -61,6 +61,8 @@ To update, install a newer `Waypoint.ipa` the same way. SideStore may add a suff
 
 The bottom bar has icons for **Home**, **To do**, **Week**, **Budget**, and **More**. A page's name shows briefly when you tap its icon or slide along the bar, and you can swipe between the first four pages. A small red dot on Budget means a payment needs an answer. **More** opens a sheet with Find, Waiting on, Bedtime, Lists, Notes, History, and Settings, with counts beside them.
 
+**The keyboard on the iPhone**: while it's up the bottom bar steps aside, and a strip over the keyboard has **Done**, which puts it away. That's the only key for it on the number pads. A tap beside the box does the same, and so does the keyboard's own Done or Search key. A box that takes one line after another (quick capture, a list's Add, a step) keeps the keyboard up while you add; press its key on the empty box, or Done, when you're finished. Find opens with the keyboard up, so it has **←** back to the page you came from.
+
 **Home** opens first: a greeting, what's left today and anything overdue, the next class, shift, or timed item (with "leave by" when it has one), Up next for the coming week, Money, Tonight on nights before an early start, Shopping, and the latest note.
 
 **Look**: five backgrounds (Black, Graphite, Midnight, Light, and Sepia) and five accents, under Settings, Look. The pick syncs with the PC and the other phone.
@@ -71,11 +73,11 @@ Both apps work with TalkBack or VoiceOver and larger text. Both also follow the 
 
 The pages work like the PC's, with the same words.
 
-- **To do** groups items by day: Overdue, Today, Tomorrow, the weekdays, later dates, and No date. The box beside a row checks it off, done items stay crossed out until **Hide done**, and every change has Undo. Checking off something that repeats moves it to its next date. On Android one that nobody checks off moves on by itself when its reminder comes at its time, or, with only an early **Remind me** such as the day before, once its day is over. A wait stays off the list until its follow-up day. On Android, an all-day calendar event of several days is one row under Today until its last day. **+** adds an item with every choice on one form: type, date, time (and end, for an event), repeat and how often, Remind me, and Keep reminding me until done. **Edit** in a row's ⋯ opens the same form for an item you have, with its steps.
+- **To do** groups items by day: Overdue, Today, Tomorrow, the weekdays, later dates, and No date. The date at the top and the groups move on at midnight, and are right when the app comes back to the front the next day; Week moves on to the new week the same way when it was left on this week. The box beside a row checks it off, done items stay crossed out until **Hide done**, and every change has Undo. Checking off something that repeats moves it to its next date. On Android one that nobody checks off moves on by itself when its reminder comes at its time, or, with only an early **Remind me** such as the day before, once its day is over. A wait stays off the list until its follow-up day. On Android, an all-day calendar event of several days is one row under Today until its last day. **+** adds an item with every choice on one form: type, date, time (and end, for an event), repeat and how often, Remind me, and Keep reminding me until done. **Edit** in a row's ⋯ opens the same form for an item you have, with its steps.
 - **Medicine**: **Mark as a dose** in a repeating row's ⋯ makes it a dose, and checking its box is **Took it**, kept once for its day. Just after midnight, with tonight's dose still ahead, Took it counts for last night's, and pressing it again changes nothing. It has no Undo on the bar; unchecking it in History takes it back. Each missed day goes to History as Past, even when the phone was off, and a day already marked taken on another device isn't asked about again. Ask "did I take my meds?" in the box at the bottom for what was marked. The PC's rules are in [pc.md](pc.md#medicine-reminders).
 - **Quick capture** at the bottom reads the day, time, kind, and repeat on the phone: "call mom at 4", "Dentist Friday at 3pm", "meeting 2-3pm tomorrow" (set for its start), "party saturday night at 9", "friday next week", "two weeks from today", "11/14", "every monday", "every other friday", "daily at 8", "1st of each month", "in 20 minutes", "keep reminding me". A line with a day it can't work out, such as "lunch next week at noon", or a repeat it can't hold, such as "the first monday of each month", stays in the box with a hint, so nothing is set for the wrong day.
 - **Week** shows the week as time blocks, with the same filters as To do. Swipe to change week. Tap a block to mark it done or edit it, or, on a calendar event, set **What is this?**, **Hide this series**, or **Remind me before**, which sync to every device.
-- **Budget** has the PC's sections (Overview, Balances, Purchases, Until payday, Spending review, Monthly summary, and Waiting purchases), the **+** forms, "Can I afford this?", the [payment app questions](budget.md#payment-app-money), and **Import card or bank CSV...** for a file on the phone. The phones never talk to a bank: bank rows come from the PC through sync.
+- **Budget** has the PC's sections (Overview, Balances, Purchases, Until payday, Spending review, Monthly summary, and Waiting purchases), the **+** forms, "Can I afford this?", the [payment app questions](budget.md#payment-app-money), and **Import card or bank CSV...** for a file on the phone. The phones never talk to a bank: bank rows come from the PC through sync. An amount can be typed with a point or a comma before the cents ("12.50" or "12,50"), which is what a number pad offers where the region writes decimals with a comma; the same goes for hourly pay and Hours of sleep. An amount that could be two, such as "1,250" (one thousand two hundred and fifty, or one and a quarter), isn't guessed: the form says both and how to type each, and saves nothing until it's clear.
 - **Waiting on** lists every wait, follow-ups first, with Copy follow-up draft, Still waiting, and Not waiting anymore.
 - **Lists** has Shopping first, then your lists in their order. Check off, edit, drag to reorder, and **Start over**.
 - **Notes** has folders (nested), search, and an editor with the same Markdown formatting as the PC. Notes save as you type.
@@ -86,14 +88,15 @@ The pages work like the PC's, with the same words.
 
 ## Reminders and notifications
 
-- **Android**: reminders are real notifications with **Done** and **Not now**. They're set with exact alarms when allowed, come back after a restart or a time zone change, and a missed one still goes out.
+- **Android**: reminders are real notifications with **Done** and **Not now**. They're set with exact alarms when allowed, come back after a restart or a time zone change, and a missed one still goes out. To do and Home ask once whether to allow notifications and exact alarms, and a reinstalled or new phone asks again.
 - **Doses**, on both: **Took it**, **Not now** (back once, ten minutes later, even just past midnight, when it's still for the night it was set), and **Skip**, which lets that day go.
 - **Not now**, on both: a plain reminder comes back once, ten minutes later, with no Not now the second time. One set to keep reminding comes back at its own rhythm.
 - **Morning summary**, on both, at 7:30: classes, what's scheduled and due today and tomorrow, **safe to spend** (with balances you haven't updated lately), a study window when an exam or deadline is near, and what the budget needs attention for. The **Sunday summary**, at 6 PM, has the week ahead, what the budget needs attention for, and the first two lines of the spending review. The iPhone sets them up to three days ahead and works them out again each time it refills. If one goes out on figures from an earlier day, it says which: "(as of Dec 24)".
 - **Waiting purchases**, on both: when a wait is over, "Wait's over" says what it was, why you wanted it, and its price, with **Bought it** and **Let it go**, which work without opening the app. It's said once across the PC and your phones, and goes away once it's answered on any of them. In a quiet night it waits for the morning. A tap opens Budget at Waiting purchases.
 - **Payment app money**, on both: when a payment comes in from the PC through sync, one notification asks what it was, and a tap opens the question on Budget. It has no buttons, since "paid me back" needs you to pick what for. It's asked once on each phone and goes away once it's answered anywhere. Payments from before you had this, over two weeks old, or read from a file on that phone aren't asked about, and a pile that comes at once asks about the newest three; Budget lists them all.
 - **Pay calendar**, on both: about a month before the pay dates you gave the PC run out, one notification says so, in the day. Whichever device says it first is the only one, once they've synced.
-- **iPhone**: reminders, calendar events, bedtime, the morning and Sunday summaries, and Budget's are local notifications with the same buttons, which work without opening the app. To do asks once whether to allow them. iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens or in background refresh. Budget's take only the places reminders leave free. A dose's next seven days are set ahead, so a missed day, or a few days without opening Waypoint, doesn't stop the next one.
+- **iPhone**: reminders, calendar events, bedtime, the morning and Sunday summaries, and Budget's are local notifications with the same buttons, which work without opening the app. To do, Home and Settings ask whether to allow them. Skip means not now: Home and Settings keep a button that asks. iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens or in background refresh. Budget's take only the places reminders leave free. A dose's next seven days are set ahead, so a missed day, or a few days without opening Waypoint, doesn't stop the next one.
+- **When notifications are off**, on both: Home and Settings say so for as long as they are, with a button that turns them on or opens the phone's settings. Reminders that come due meanwhile are kept. Once notifications are back, up to three still current (from the last two hours, or a dose for today) get a card each, and one note names the rest. The iPhone only notices when Waypoint is opened, so there it's the reminders since then.
 - **Time to leave**, on both: for a class, exam, or appointment with minutes to get there, a heads-up 15 minutes before it's time to leave, then "Time to leave". Work shifts never get one.
 
 Budget's notifications have amounts in them, and so do the summaries. What a locked screen shows is your phone's own setting: **Sensitive notifications** on Android, **Show Previews** on the iPhone.
@@ -103,7 +106,7 @@ When an Android phone is paired and you're at the PC, a reminder that comes due 
 ## Widgets and shortcuts
 
 - **Up next widget**, on both: the next few open items with their day and time, marked like To do. On Android, its boxes check items off. On the iPhone, tapping it opens Waypoint. On the iPhone it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
-- **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box.
+- **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box. If you were in the middle of **Save my spot**, what you typed is there when you open it again.
 
 ## Sync with the PC
 
@@ -123,7 +126,7 @@ How sync works is in [design/sync-design.md](design/sync-design.md).
 **Settings, Backup** on either phone:
 
 - **Back up now** saves a copy of everything where you pick (Downloads, a drive folder, or Files). Waypoint never sends it anywhere itself.
-- **Keep a daily copy on this phone** keeps the newest 14. They go if the app is uninstalled, so keep one somewhere else too.
+- **Keep a daily copy on this phone** keeps the newest 14. On the iPhone the day's copy is made when the app is first opened or brought back to the front that day, or when iOS refreshes it in the background. They go if the app is uninstalled, so keep one somewhere else too.
 - **Restore** saves how things are now under Copies first, so you can switch back, and keeps the phone paired. On a paired phone, what the backup holds is put back on your PC and other phones too. On a phone you haven't paired yet, nothing else changes, and when you pair it later the newer change wins, so an old backup doesn't undo what you did since.
 
 Both phones write the same file, so a backup moves between Android and iPhone. A PC backup can't be restored on a phone yet. The file format is in [android/docs/backup-format.md](../android/docs/backup-format.md).
@@ -134,12 +137,12 @@ Waypoint doesn't send your data to an account, but the phone's own backup can in
 
 **Android.** If Google's backup is on, Android copies Waypoint's data to your Google account by itself, up to 25 MB.
 
-- **What goes**: the database (To do, lists, notes, Budget, bedtime, and calendar events), the app's settings, and the daily copies kept on the phone.
+- **What goes**: the database (To do, lists, notes, Budget, bedtime, and calendar events) and the app's settings. The daily copies stay on the phone: with them the backup could pass Google's 25 MB, and then nothing would be backed up.
 - **What never goes**: calendar links, the PC's bank profiles, and the keys that pair the phone with the PC. A restored phone asks for the links again and has to be paired again.
 - **Only encrypted with your screen lock**: without a PIN, pattern, or password on the phone, nothing is sent. Android 8 can't promise that, so nothing is sent there either.
 - **To turn it off**: in the phone's Settings, search for **Backup** (usually under **System** or **Google**) and turn off backup to Google. This is for the whole phone. Your Google account's backups can be deleted in Google Drive, under **Storage, Backups**.
 
-Copying straight from an old phone to a new one while setting it up takes the same things, with or without Google's backup.
+Copying straight from an old phone to a new one while setting it up takes the same things, with or without Google's backup, and on Android 12 and later the daily copies too.
 
 **iPhone.** An iCloud or computer backup of the iPhone includes the same data as on Android, again without the pairing keys and bank profiles.
 

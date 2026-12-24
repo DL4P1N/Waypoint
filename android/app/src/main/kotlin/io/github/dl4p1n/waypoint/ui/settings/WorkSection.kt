@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.budget.TypedMoney
 import io.github.dl4p1n.waypoint.evening.EveningReply
 import io.github.dl4p1n.waypoint.evening.WeeklyHours
 import io.github.dl4p1n.waypoint.evening.Work
@@ -299,8 +300,9 @@ fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote:
         onClick = {
           rateHint = null
           // Something the box can't use is answered under it with an example, as on the PC.
-          run({ actions.setHourlyRate(Work.parseCents(rateText)) }, { workStatus = null }) { reply ->
-            if (reply.isAnswer) rateHint = Work.RATE_HINT else workStatus = reply.text
+          // A comma can be the decimal mark ("15,50"), and a rate that could be two ("1,000") is asked about.
+          run({ actions.setHourlyRate(TypedMoney.cents(rateText, Work::parseCents)) }, { workStatus = null }) { reply ->
+            if (reply.isAnswer) rateHint = TypedMoney.problem(rateText, Work.RATE_HINT, Work::parseCents) else workStatus = reply.text
           }
         },
         modifier = Modifier.testTag(WorkTags.RATE_SAVE).semantics { contentDescription = "Save hourly pay" },

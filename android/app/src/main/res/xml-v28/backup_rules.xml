@@ -7,7 +7,8 @@
      (docs/design/sync-design.md 1.5 and 2.9). Calendar links are secrets: they live in calendar_links.xml, which is left
      out, so a restored phone keeps the calendars' names and asks for their links again
      (docs/design/general-calendar-plan.md 2.8). The PC's bank profiles (sync_private.xml) never go either: a
-     restored phone gets them again at its next sync (docs/design/sync-design.md 1.9). -->
+     restored phone gets them again at its next sync (docs/design/sync-design.md 1.9). What was answered about
+     notifications, exact alarms and nearby devices (this_install.xml) is for this install only, so a new one asks. -->
 <full-backup-content>
     <include domain="database" path="." requireFlags="clientSideEncryption" />
     <include domain="database" path="." requireFlags="deviceToDeviceTransfer" />
@@ -15,6 +16,10 @@
     <include domain="sharedpref" path="." requireFlags="deviceToDeviceTransfer" />
     <include domain="file" path="." requireFlags="clientSideEncryption" />
     <include domain="file" path="." requireFlags="deviceToDeviceTransfer" />
+    <!-- The daily copies: Google keeps 25 MB for an app and stops backing it up at all once it has more. Leaving
+         something out can't depend on where it's going here, so they don't go to a new phone by cable either. -->
+    <exclude domain="file" path="backups/" />
     <exclude domain="sharedpref" path="calendar_links.xml" />
     <exclude domain="sharedpref" path="sync_private.xml" />
+    <exclude domain="sharedpref" path="this_install.xml" />
 </full-backup-content>

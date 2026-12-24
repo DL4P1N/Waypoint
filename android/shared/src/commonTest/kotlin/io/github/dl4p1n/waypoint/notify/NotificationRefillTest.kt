@@ -57,6 +57,75 @@ class NotificationRefillTest {
   }
 
   @Test
+  fun a_summary_due_while_notifications_are_off_is_not_used_up() = withRefill { db, center, refill, store ->
+    fill(db)
+    // Nine in the morning: the briefing is due, but nothing may show.
+    now = LocalDateTime(2026, 12, 7, 9, 0)
+    center.access = NotificationAccess.Denied
+    assertEquals(0, refill.refill().shownNow)
+    assertEquals(null, store.local.lastBriefing)
+
+    now = LocalDateTime(2026, 12, 7, 9, 30)
+    center.access = NotificationAccess.Allowed
+    assertEquals(1, refill.refill().shownNow)
+    assertEquals(listOf("briefing:2026-12-07"), center.shown.map { it.id })
+  }
+
+  @Test
+  fun what_was_set_ahead_and_came_due_while_notifications_were_off_was_not_sent() = withRefill { db, center, refill, store ->
+    fill(db)
+    now = LocalDateTime(2026, 12, 7, 20, 0)
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    center.access = NotificationAccess.Denied
+    refill.refill()
+
+    // Tomorrow's briefing came at its time with nothing shown: the phone only drops it.
+    now = LocalDateTime(2026, 12, 8, 9, 0)
+    center.pending.clear()
+    refill.refill()
+    assertEquals(null, store.local.lastBriefing)
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    assertTrue("briefing:2026-12-08" in center.shown.map { it.id })
+  }
+
+  @Test
+  fun reminders_missed_while_notifications_were_off_come_back_as_a_few_cards_and_one_note() = withRefill { db, center, refill, _ ->
+    suspend fun remind(title: String, time: String, day: String = "2026-12-07", repeat: Int? = null): Long {
+      val item = db.items().insert(ItemEntity(kind = "Reminder", title = title, dueDate = day, dueTime = time, repeatMinutes = repeat))
+      return db.reminders().insert(ReminderEntity(itemId = item, remindAt = "${day}T$time:00"))
+    }
+    // Came before they were seen to be off, so it was shown then.
+    remind("Made-up early call", "14:00")
+    val old = remind("Made-up letter", "15:00")
+    val recent = remind("Made-up errand", "18:30")
+    // One that keeps reminding comes again by itself.
+    remind("Made-up stretch", "15:30", repeat = 30)
+    val pill = pill(db)
+    val done = remind("Made-up done thing", "18:40")
+    val later = remind("Made-up later", "21:30")
+    center.access = NotificationAccess.Denied
+    refill.refill()
+    db.items().find(db.reminders().find(done)!!.itemId)!!.let { db.items().update(it.copy(done = true)) }
+
+    now = LocalDateTime(2026, 12, 7, 20, 10)
+    assertEquals(0, refill.refill().shownNow)
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    assertEquals(listOf("todo:$recent", card(pill, "07"), MissedReminders.ID), center.shown.filter { it.kind == PhoneKind.Todo }.map { it.id })
+    assertEquals("1 reminder came while notifications were off", center.shown.last().title)
+    assertEquals("Made-up letter. See To do.", center.shown.last().body)
+    assertTrue("todo:$later" in center.pending)
+    assertTrue(center.shown.none { it.id == "todo:$old" })
+
+    // Once only.
+    now = LocalDateTime(2026, 12, 7, 20, 20)
+    refill.refill()
+    assertEquals(3, center.shown.count { it.kind == PhoneKind.Todo })
+  }
+
+  @Test
   fun what_went_out_is_not_sent_again() = withRefill { db, center, refill, store ->
     fill(db)
     center.access = NotificationAccess.Allowed

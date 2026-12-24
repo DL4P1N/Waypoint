@@ -291,7 +291,7 @@ private fun Steps(model: EditModel) {
     )
   }
   Row(Sides.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Field(typed, { typed = it }, Modifier.weight(1f), hint = EditWords.ADD_A_STEP, onAction = add, minHeight = Target)
+    Field(typed, { typed = it }, Modifier.weight(1f), hint = EditWords.ADD_A_STEP, several = true, onAction = add, minHeight = Target)
     OutlinedButton(EditWords.ADD, add, Modifier.heightIn(min = Target), enabled = typed.isNotBlank(), description = EditWords.ADD_A_STEP)
   }
 }

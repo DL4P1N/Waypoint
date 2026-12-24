@@ -63,7 +63,7 @@ data class RefillReport(
   /** How many were handed to the phone, and how many it holds afterwards. */
   val set: Int,
   val pending: Int,
-  /** The evening's (EveningStore.checkDue) and the budget's (MoneyLook.due) due right now, shown straight away. */
+  /** Shown straight away: the evening's (EveningStore.checkDue) and the budget's (MoneyLook.due) due right now, and reminders missed while notifications were off. */
   val shownNow: Int,
   val problems: List<String> = emptyList(),
 ) {
@@ -90,7 +90,8 @@ data class RefillReport(
  * 6. Does the same for the budget's own ([MoneyNotices]): what's due and unsaid is shown (after a sync too), what was
  *    answered on any device leaves the phone's list, and the rest take only places reminders leave free.
  *
- * Nothing is set until notifications are allowed. Bedtime stays gentle: notifications only, nothing is locked, and
+ * Nothing is set until notifications are allowed, and what comes due while they're off isn't taken as sent: once they're
+ * back, the reminders missed are shown as [MissedReminders] says. Bedtime stays gentle: notifications only, nothing is locked, and
  * every stage has Skip tonight. [answer] runs a notification's button.
  */
 class NotificationRefill(
@@ -104,6 +105,7 @@ class NotificationRefill(
   private val money: MoneyNotices? = null,
 ) {
   private val lock = Mutex()
+  private val off = NotificationsOff(prefs)
 
   /** The last refill's report. */
   var last: RefillReport? = null
@@ -115,11 +117,13 @@ class NotificationRefill(
       // A dose whose day ended moves on first, so today's is there to be set. Nothing here may stop the rest.
       val caughtUp = runCatching { reminders.catchUp() }.exceptionOrNull()
       val access = center.access()
+      // Set when they've just come back on: since when they were off.
+      val offFrom = off.look(access == NotificationAccess.Allowed, now)
       val pending = center.pending()
       val delivered = center.delivered()
       val setBefore = remembered().toMap()
       // Set before, past their time and still waiting: going out right now, so left alone.
-      val going = settleDelivered(delivered, pending, now)
+      val going = settleDelivered(delivered, pending, now, offSince = off.since ?: offFrom)
       // A heads-up whose Time to leave has come goes from the phone's list, as Android's is replaced.
       if (access == NotificationAccess.Allowed && leave != null) {
         LeavePhoneNotifications.headsUpsToClear(delivered, setBefore, now, leave.zone()).takeIf { it.isNotEmpty() }?.let { center.removeDelivered(it) }
@@ -128,7 +132,9 @@ class NotificationRefill(
       val problems = ArrayList<String>()
       caughtUp?.let { problems += "doses didn't move on: $it" }
       var shownNow = 0
-      val immediate = if (checkDue) evening.checkDue().map { notice(it, now) } else emptyList()
+      // Looking marks the evening's as sent, so it's only done when they can be shown.
+      val due = if (checkDue && access == NotificationAccess.Allowed) evening.checkDue().map { notice(it, now) } else emptyList()
+      val immediate = due + (offFrom?.let { reminders.missed(it, now, delivered) } ?: emptyList())
       if (access == NotificationAccess.Allowed) {
         // The buttons first, so what's shown straight away has them too.
         center.setCategories(PhoneActions.categories(evening.bedtimeSettings()))
@@ -320,16 +326,17 @@ class NotificationRefill(
 
   /**
    * The evening ones that went out: those still in the phone's list, and those set before whose time has passed and
-   * that aren't waiting any more (shown, and maybe swiped away since). Returns those set before whose time has passed
-   * but that are still waiting, as the phone is about to show them.
+   * that aren't waiting any more (shown, and maybe swiped away since). One whose time came after [offSince] was dropped
+   * by the phone unseen, so it doesn't count. Returns those set before whose time has passed but that are still waiting,
+   * as the phone is about to show them.
    */
-  private suspend fun settleDelivered(delivered: List<String>, pending: List<String>, now: LocalDateTime): List<Pair<String, LocalDateTime>> {
+  private suspend fun settleDelivered(delivered: List<String>, pending: List<String>, now: LocalDateTime, offSince: LocalDateTime?): List<Pair<String, LocalDateTime>> {
     for (id in delivered) settle(id, now)
     val waiting = pending.toSet()
     val going = ArrayList<Pair<String, LocalDateTime>>()
     for ((id, at) in remembered()) {
       if (at.isAfter(now)) continue
-      if (id in waiting) going += id to at else settle(id, now)
+      if (id in waiting) going += id to at else if (offSince == null || !at.isAfter(offSince)) settle(id, now)
     }
     return going
   }

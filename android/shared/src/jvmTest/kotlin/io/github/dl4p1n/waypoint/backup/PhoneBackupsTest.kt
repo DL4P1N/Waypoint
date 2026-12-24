@@ -131,6 +131,29 @@ class PhoneBackupsTest {
   }
 
   @Test
+  fun a_chosen_file_that_is_gone_or_spoiled_by_the_time_restore_is_tapped_changes_nothing() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val before = db.dump()
+    val backups = backups(db)
+    val spoils =
+      listOf<(File) -> Unit>(
+        { it.delete() },
+        { it.writeBytes(ByteArray(0)) },
+        { it.writeBytes(it.readBytes().copyOf(3000)) },
+        { file -> file.writeBytes(ByteArray(4096)) },
+      )
+    for (spoil in spoils) {
+      val choice = backups.prepare(backups.backUp())
+      assertIs<BackupChoice.Ready>(choice)
+      // The phone cleared the app's temporary files while the question was up.
+      spoil(File(choice.chosen.path))
+      assertEquals(BackupWords.RESTORE_FAILED, backups.restore(choice.chosen))
+      assertEquals(before, db.dump())
+    }
+  }
+
+  @Test
   fun a_file_from_a_newer_app_is_turned_down() = runBlocking<Unit> {
     val db = database("phone")
     db.seed()

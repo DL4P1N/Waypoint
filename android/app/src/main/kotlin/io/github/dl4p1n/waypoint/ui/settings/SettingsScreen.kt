@@ -13,6 +13,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
 import io.github.dl4p1n.waypoint.ui.common.PageScaffold
+import io.github.dl4p1n.waypoint.ui.setup.NotificationsOffSection
 
 object SettingsTags {
   const val LIST = "settings-list"
@@ -23,10 +24,12 @@ object SettingsTags {
  * own file in this package, so several people can add rows at once without touching each other's work. Backup sits
  * before About: the PC has Back up now and Restore in its tray menu, and the phone has no tray. The PC's
  * Notes folder, Discord and Connections sections aren't here: the phone keeps notes inside the app. Sync with your
- * PC sits before Backup; it only talks to the PC the user pairs.
+ * PC sits before Backup; it only talks to the PC the user pairs. Over them all, while notifications are off, a line
+ * says so.
  */
 private val sections: List<@Composable () -> Unit> =
   listOf(
+    { NotificationsOffSection() },
     { LookSection() },
     { WorkSection() },
     { ScheduleSection() },

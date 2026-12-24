@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.session
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.listSaver
 import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import android.content.Context
@@ -58,24 +60,43 @@ object SaveSpotTags {
   const val NEXT_ANSWER = "next_answer"
 }
 
+/** What's typed so far, kept when Android ends the app while the form is open. */
+private val SpotFormSaver =
+  listSaver<SpotForm, String>(
+    save = { listOf(it.project, it.stopped, it.next, it.links, it.thoughts) },
+    restore = { SpotForm(it[0], it[1], it[2], it[3], it[4]) },
+  )
+
 /**
  * The Save my spot form, the PC's SaveSpotWindow: project, where it stopped, the next step, links and loose thoughts.
- * [save] returns the problem to show, or null once it's saved.
+ * [save] returns the problem to show, or null once it's saved. [draft] fills it in with what was typed before it was
+ * closed from outside, and [onTyped] hears each change.
  */
 @Composable
-fun SaveSpotForm(project: String?, save: suspend (SpotForm) -> String?, onCancel: () -> Unit, modifier: Modifier = Modifier) {
-  var form by remember { mutableStateOf(SpotForm(project.orEmpty(), "", "", "", "")) }
+fun SaveSpotForm(
+  project: String?,
+  save: suspend (SpotForm) -> String?,
+  onCancel: () -> Unit,
+  modifier: Modifier = Modifier,
+  draft: SpotForm? = null,
+  onTyped: (SpotForm) -> Unit = {},
+) {
+  var form by rememberSaveable(stateSaver = SpotFormSaver) { mutableStateOf(draft ?: SpotForm(project.orEmpty(), "", "", "", "")) }
   var problem by rememberSaveable { mutableStateOf<String?>(null) }
   var saving by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
+  fun type(typed: SpotForm) {
+    form = typed
+    onTyped(typed)
+  }
 
   Column(modifier.verticalScroll(rememberScrollState()).padding(18.dp)) {
     FormTitle(SavedSpots.TITLE)
-    SpotField(SavedSpots.PROJECT, form.project, SavedSpots.PROJECT_HINT) { form = form.copy(project = it) }
-    SpotField(SavedSpots.STOPPED, form.stopped, SavedSpots.STOPPED_HINT) { form = form.copy(stopped = it) }
-    SpotField(SavedSpots.NEXT, form.next, SavedSpots.NEXT_HINT) { form = form.copy(next = it) }
-    SpotField(SavedSpots.LINKS, form.links, null, lines = true) { form = form.copy(links = it) }
-    SpotField(SavedSpots.THOUGHTS, form.thoughts, null, lines = true) { form = form.copy(thoughts = it) }
+    SpotField(SavedSpots.PROJECT, form.project, SavedSpots.PROJECT_HINT) { type(form.copy(project = it)) }
+    SpotField(SavedSpots.STOPPED, form.stopped, SavedSpots.STOPPED_HINT) { type(form.copy(stopped = it)) }
+    SpotField(SavedSpots.NEXT, form.next, SavedSpots.NEXT_HINT) { type(form.copy(next = it)) }
+    SpotField(SavedSpots.LINKS, form.links, null, lines = true) { type(form.copy(links = it)) }
+    SpotField(SavedSpots.THOUGHTS, form.thoughts, null, lines = true) { type(form.copy(thoughts = it)) }
     AppearWith(problem) { ProblemLine(it) }
     ButtonPair(
       confirm = SavedSpots.SAVE,
@@ -204,7 +225,12 @@ class SaveSpotActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     applyBackground(WaypointApp.of(this).look.background.value)
     val app = WaypointApp.of(this)
+    fun leave() {
+      app.spotDraft = null
+      finish()
+    }
     setContent {
+      BackHandler { leave() }
       WaypointTheme(app.look) {
         Column(Modifier.fillMaxSize().background(WaypointTheme.colors.background).safeDrawingPadding().imePadding()) {
           var project by remember { mutableStateOf<String?>(null) }
@@ -236,6 +262,7 @@ class SaveSpotActivity : ComponentActivity() {
                   when (val checked = app.sessions.saveSpot(form)) {
                     is SpotCheck.Problem -> checked.text
                     is SpotCheck.Ready -> {
+                      app.spotDraft = null
                       val said = SavedSpots.savedReply(checked.project, checked.next)
                       if (SavedSpots.asksForNext(checked.next)) {
                         asked = said
@@ -247,7 +274,9 @@ class SaveSpotActivity : ComponentActivity() {
                     }
                   }
                 },
-                onCancel = ::finish,
+                onCancel = ::leave,
+                draft = app.spotDraft,
+                onTyped = { app.spotDraft = it },
               )
           }
         }

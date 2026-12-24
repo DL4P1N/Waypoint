@@ -1,5 +1,9 @@
 package io.github.dl4p1n.waypoint
 
+import io.github.dl4p1n.waypoint.alarms.ReminderRound
+import io.github.dl4p1n.waypoint.alarms.ReminderWork
+import io.github.dl4p1n.waypoint.core.session.SpotForm
+import io.github.dl4p1n.waypoint.notify.NotificationsOff
 import kotlin.time.toKotlinInstant
 import android.app.Application
 import android.content.Context
@@ -100,6 +104,13 @@ class WaypointApp : Application() {
   /** Start sessions and saved spots. Start them from anywhere with ui.session.Sessions. */
   val sessions: SessionRepository by lazy { SessionRepository(database, TodoRepository.systemNow, repository, alarms).also { it.suggestion = suggestion } }
 
+  /**
+   * What's typed in Save my spot while it's open. Sharing to Waypoint, the Quick Settings tile and most notifications
+   * bring To do forward and close whatever is over it, so the form fills itself in from here when it's opened again.
+   * Save, Cancel and Back let go of it.
+   */
+  var spotDraft: SpotForm? = null
+
   /** What the suggestion on To do remembers and learns from: reminder answers, Not now, and passes for today. */
   val suggestion: SuggestionStore by lazy { SuggestionStore(database.suggestion(), SuggestionMemory.Prefs(getSharedPreferences("settings", MODE_PRIVATE))) }
 
@@ -127,7 +138,7 @@ class WaypointApp : Application() {
 
   val notifier: ReminderNotifier by lazy { ReminderNotifier(this, soundOn = { look.cardSound.value }) }
 
-  val settings: Settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
+  val settings: Settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE), getSharedPreferences(Settings.THIS_INSTALL, MODE_PRIVATE)) }
 
   /**
    * The background and accent, which the whole app follows as soon as they change: picked here, or arriving from the
@@ -220,7 +231,12 @@ class WaypointApp : Application() {
     val notices =
       object : HandOffNotices {
         // Dose and waiting-on cards take the same path: the PC shows them while it's in use, and otherwise they ring here.
-        override suspend fun ring(fired: List<FiredReminder>, now: LocalDateTime) = notifier.show(fired, now, waitingAmong(fired))
+        override suspend fun ring(fired: List<FiredReminder>, now: LocalDateTime) {
+          // One the PC took just before notifications went off may only come back here long after.
+          val (cards, note) = reminderRound.split(fired, now)
+          notifier.missed(note)
+          notifier.show(cards, now, waitingAmong(cards))
+        }
 
         override suspend fun quiet(fired: List<FiredReminder>, now: LocalDateTime) = notifier.showOnPc(fired, now, waitingAmong(fired))
 
@@ -254,7 +270,11 @@ class WaypointApp : Application() {
   val eveningNotifier: EveningNotifier by lazy { EveningNotifier(this) }
 
   /** Posts the evening's due notices. A paired phone asks the PC before a bedtime stage buzzes: while it's in use, it shows its own. */
-  suspend fun checkEvening() = evening.checkDue(eveningNotifier) { sync.pairState() == PairState.PAIRED && sync.pcInUse() }
+  suspend fun checkEvening() {
+    // Looking marks them as sent, so while notifications are off nothing looks.
+    if (!notifier.allowed()) return
+    evening.checkDue(eveningNotifier) { sync.pairState() == PairState.PAIRED && sync.pcInUse() }
+  }
 
   /** The budget's notifications: a waiting purchase whose wait is over, payment app money to ask about, and a pay calendar about to run out. */
   val moneyNotices: MoneyNotices by lazy { MoneyNotices(budget, evening, KeyValues(this, "money_notices")) }
@@ -462,23 +482,41 @@ class WaypointApp : Application() {
   /** Work that outlives a screen or a broadcast, such as sending reminders. */
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+  /** The due reminders, and the ones held while notifications are off. */
+  private val reminderRound: ReminderRound by lazy {
+    val work =
+      object : ReminderWork {
+        override suspend fun takeDue() = repository.fireDue()
+
+        override suspend fun moveOnMissed() = repository.moveOnMissed()
+
+        override suspend fun shown(fired: FiredReminder) = cards.shown(fired)
+
+        override suspend fun deliver(fired: List<FiredReminder>, now: LocalDateTime) = handOff.deliver(fired, now)
+
+        override suspend fun checkHandedOver(now: LocalDateTime) = handOff.checkDue(now)
+
+        override suspend fun note(missed: List<FiredReminder>) = notifier.missed(missed)
+      }
+    ReminderRound(notifier::canRemind, NotificationsOff(KeyValues(this, Settings.THIS_INSTALL)), repository::now, work)
+  }
+
   /**
    * Sends any reminders that are due, missed ones included (asking a paired PC first), checks on the ones the PC is
    * showing, holds cards with Start that were left up for half an hour, and says when a two-minute try is up. Then
-   * the alarm is set for whichever comes next.
+   * the alarm is set for whichever comes next. While notifications are off, reminders and alerts are left as they are.
    */
   suspend fun catchUp() {
     // A dose whose day ended unanswered moves on first, so today's reminder is there to go out. Nothing here may
     // stop the reminders below from going out.
     runCatching { doses.catchUp() }
-    val fired = repository.fireDue()
-    fired.forEach { cards.shown(it) }
-    handOff.deliver(fired, repository.now())
-    handOff.checkDue(repository.now())
+    val canRemind = reminderRound.run()
     cards.holdUnanswered()
     sessions.takeDuePrompt()?.let(notifier::sessionPrompt)
-    runCatching { leaveAlerts() }
-    runCatching { calendarReminders() }
+    if (canRemind) {
+      runCatching { leaveAlerts() }
+      runCatching { calendarReminders() }
+    }
     runCatching { checkEvening() }
     runCatching { checkMoney() }
     alarms.rearm()
@@ -486,8 +524,13 @@ class WaypointApp : Application() {
   }
 
   /** The earliest of the next reminder, the next card to look at again, and the next session check-in. */
-  private suspend fun nextWake(): LocalDateTime? =
-    listOfNotNull(repository.nextReminderAt(), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { moneyNotices.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull()).minOrNull()
+  private suspend fun nextWake(): LocalDateTime? {
+    val canRemind = notifier.canRemind()
+    val now = repository.now()
+    val times =
+      listOf(if (canRemind) repository.nextReminderAt() else repository.nextReminderAfter(now), cards.nextCheckAt(), sessions.nextPromptAt(), handOff.nextCheckAt(), doses.nextMoveOnAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { moneyNotices.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull())
+    return ReminderRound.nextWake(times, canRemind, now)
+  }
 
   /** Which of these reminders' items wait on someone, so their cards offer Follow up and Still waiting. */
   private suspend fun waitingAmong(fired: List<FiredReminder>): Set<Long> =
@@ -501,8 +544,12 @@ class WaypointApp : Application() {
   }
 }
 
-/** The few choices the app remembers. Nothing here is tracked or sent anywhere. */
-class Settings(private val prefs: SharedPreferences) : ListPrefs {
+/**
+ * The few choices the app remembers. Nothing here is tracked or sent anywhere. [install] holds the answers about what
+ * Android allows this install to do. Android forgets those when the app is reinstalled or moved to a new phone, so the
+ * file is left out of backups and transfers (data_extraction_rules.xml, backup_rules.xml), and the app asks again.
+ */
+class Settings(private val prefs: SharedPreferences, private val install: SharedPreferences) : ListPrefs {
   override var hideDone: Boolean
     get() = prefs.getBoolean("hide_done", false)
     set(value) = prefs.edit().putBoolean("hide_done", value).apply()
@@ -519,21 +566,26 @@ class Settings(private val prefs: SharedPreferences) : ListPrefs {
 
   /** Set once the note asking to allow notifications has been answered or skipped. */
   var notificationsAnswered: Boolean
-    get() = prefs.getBoolean("notifications_answered", false)
-    set(value) = prefs.edit().putBoolean("notifications_answered", value).apply()
+    get() = install.getBoolean("notifications_answered", false)
+    set(value) = install.edit().putBoolean("notifications_answered", value).apply()
 
   /** Set once the note asking to allow exact alarms has been answered or skipped. */
   var exactAlarmsAnswered: Boolean
-    get() = prefs.getBoolean("exact_alarms_answered", false)
-    set(value) = prefs.edit().putBoolean("exact_alarms_answered", value).apply()
+    get() = install.getBoolean("exact_alarms_answered", false)
+    set(value) = install.edit().putBoolean("exact_alarms_answered", value).apply()
 
   /** Set when Nearby devices was refused, so the next ask sends them to the app's settings instead. */
   var nearbyDenied: Boolean
-    get() = prefs.getBoolean("nearby_denied", false)
-    set(value) = prefs.edit().putBoolean("nearby_denied", value).apply()
+    get() = install.getBoolean("nearby_denied", false)
+    set(value) = install.edit().putBoolean("nearby_denied", value).apply()
 
   /** Set once the note saying reminders may come a little late has been shown. */
   var inexactNoted: Boolean
-    get() = prefs.getBoolean("inexact_noted", false)
-    set(value) = prefs.edit().putBoolean("inexact_noted", value).apply()
+    get() = install.getBoolean("inexact_noted", false)
+    set(value) = install.edit().putBoolean("inexact_noted", value).apply()
+
+  companion object {
+    /** The [install] file's name. */
+    const val THIS_INSTALL = "this_install"
+  }
 }

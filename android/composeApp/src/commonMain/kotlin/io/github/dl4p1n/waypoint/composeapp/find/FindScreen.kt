@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.BackTopBar
 import io.github.dl4p1n.waypoint.composeapp.ui.GroupHeading
 import io.github.dl4p1n.waypoint.composeapp.ui.Input
 import io.github.dl4p1n.waypoint.composeapp.ui.LinkButton
@@ -49,13 +51,23 @@ import io.github.dl4p1n.waypoint.todo.TodoModel
  * tap opens it ([onOpen]: a To do item's Edit form, the list, the note, or History searched for it). The keyboard's search key opens the
  * first one. Purchases are searched too, read from the phone's Budget. The logic is the shared FindAnywhere and
  * FindStore, through [FindModel]. With [todo], what the Edit form did to an item found here is said at the bottom,
- * with Undo, and the results are looked up again.
+ * with Undo, and the results are looked up again. The keyboard is up as the page opens and the bottom bar away with
+ * it, so the top bar has ← to the page Find was opened from ([backTo], [onBack]).
  */
 @Composable
-fun FindScreen(model: FindModel, topBar: PageBar, onOpen: (FoundThing) -> Unit, focusBox: Boolean = true, todo: TodoModel? = null) {
+fun FindScreen(
+  model: FindModel,
+  topBar: PageBar,
+  onOpen: (FoundThing) -> Unit,
+  focusBox: Boolean = true,
+  todo: TodoModel? = null,
+  backTo: String? = null,
+  onBack: () -> Unit = {},
+) {
   val state by model.state.collectAsState()
   val colors = WaypointTheme.colors
   val focus = remember { FocusRequester() }
+  val keyboard = LocalFocusManager.current
   LaunchedEffect(model) {
     // Back from a found thing, the same words are searched again, so what changed meanwhile shows as it is now.
     model.refresh()
@@ -68,7 +80,14 @@ fun FindScreen(model: FindModel, topBar: PageBar, onOpen: (FoundThing) -> Unit, 
   LaunchedEffect(bar) { if (bar !== barAtOpen) model.refresh() }
 
   Column(Modifier.fillMaxSize().background(colors.background)) {
-    topBar(Page.Find.label) {}
+    if (backTo != null) {
+      BackTopBar(backTo, onBack = {
+        keyboard.clearFocus()
+        onBack()
+      })
+    } else {
+      topBar(Page.Find.label) {}
+    }
     PageTitle(FindAnywhere.TITLE)
     Row(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Input(

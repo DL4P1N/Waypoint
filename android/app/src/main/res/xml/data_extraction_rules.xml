@@ -5,14 +5,20 @@
      never leaves the phone, so a restored or transferred phone starts unpaired and asks to pair again
      (docs/design/sync-design.md 1.5 and 2.9). Calendar links (calendar_links.xml) never go either: they're secrets
      (docs/design/general-calendar-plan.md 2.8). The PC's bank profiles (sync_private.xml) never go either: a
-     restored phone gets them again at its next sync (docs/design/sync-design.md 1.9). -->
+     restored phone gets them again at its next sync (docs/design/sync-design.md 1.9). What was answered about
+     notifications, exact alarms and nearby devices (this_install.xml) is for this install only, so a new one asks. -->
 <data-extraction-rules>
     <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <!-- The daily copies: Google keeps 25 MB for an app and stops backing it up at all once it has more. The live
+             database goes, so they'd only be more of the same. A cable has no such limit, so there they go along. -->
+        <exclude domain="file" path="backups/" />
         <exclude domain="sharedpref" path="calendar_links.xml" />
         <exclude domain="sharedpref" path="sync_private.xml" />
+        <exclude domain="sharedpref" path="this_install.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="calendar_links.xml" />
         <exclude domain="sharedpref" path="sync_private.xml" />
+        <exclude domain="sharedpref" path="this_install.xml" />
     </device-transfer>
 </data-extraction-rules>

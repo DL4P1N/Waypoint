@@ -50,6 +50,26 @@ class PhoneReminders(
   }
 
   /**
+   * What to show for the reminders that came after [since] and by [now], while notifications were off
+   * ([MissedReminders]): each item's latest, leaving out those already [shown]. One that keeps reminding comes again by
+   * itself.
+   */
+  suspend fun missed(since: LocalDateTime, now: LocalDateTime, shown: Collection<String>): List<PhoneNotification> {
+    val (rows, items) = open()
+    val came =
+      (TodoNotifications.plan(rows, items.filterValues { it.repeatMinutes == null }, since) + DoseNotifications.plan(doses.open(), rows, since))
+        .filter { it.at <= now && it.id !in shown }
+        .sortedBy { it.at }
+        .associateBy { it.extras[PhoneActions.ITEM] }
+        .values
+        .toList()
+    val (cards, note) = MissedReminders.split(came, now, { it.at }, { DoseNotifications.cardOf(it.id)?.day == now.date })
+    if (note.isEmpty()) return cards
+    val extras = mapOf(PhoneActions.PAGE to TodoNotifications.PAGE)
+    return cards + PhoneNotification(MissedReminders.ID, now, MissedReminders.title(note.size), MissedReminders.body(note.map { it.title }), PhoneKind.Todo, extras = extras)
+  }
+
+  /**
    * A reminder's Done. Returns what to say, or null when the item was already done or gone. On a card that went out
    * before its item was marked as a dose, it's Took it.
    */

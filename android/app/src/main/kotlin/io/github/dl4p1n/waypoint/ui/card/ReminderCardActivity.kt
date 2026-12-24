@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.ui.card
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.dl4p1n.waypoint.ui.common.Appear
 import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import io.github.dl4p1n.waypoint.ui.common.dialogIn
@@ -89,10 +92,10 @@ private fun ReminderCardRoute(card: CardRef, pressed: CardButton?, onClosed: () 
   val scope = rememberCoroutineScope()
   var plan by remember(card) { mutableStateOf<CardPlan?>(null) }
   var saveSpotShown by remember(card) { mutableStateOf(false) }
-  var formOpen by remember { mutableStateOf(false) }
+  var formOpen by rememberSaveable { mutableStateOf(false) }
   var reply by remember(card) { mutableStateOf<String?>(null) }
   var askingNext by remember(card) { mutableStateOf(false) }
-  var project by remember { mutableStateOf<String?>(null) }
+  var project by rememberSaveable { mutableStateOf<String?>(null) }
   var busy by remember { mutableStateOf(false) }
 
   /** Every button but Start: answered here, then the card closes. Follow up also copies the draft and opens the mail app. */
@@ -121,7 +124,7 @@ private fun ReminderCardRoute(card: CardRef, pressed: CardButton?, onClosed: () 
   }
 
   Box(Modifier.fillMaxSize().background(WaypointTheme.colors.background)) {
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), contentAlignment = Alignment.TopCenter) {
       plan?.let { shown ->
         ReminderCard(
           plan = shown,

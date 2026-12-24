@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.dl4p1n.waypoint.budget.TypedMoney
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 
 /*
@@ -41,7 +42,9 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 /**
  * A labelled box in a form: [label] over it in secondary words, the box, and [problem] under it (the frame turns red
  * and VoiceOver reads it). [prefix] sits in the box before the words, quiet ("$"). The keyboard's action key runs
- * [onAction]. Turn [autoCorrect] off for a code, so the keyboard doesn't change what's typed.
+ * [onAction] and then puts the keyboard away, unless the box takes [several] lines one after another (a step), where
+ * it stays up until the key is pressed on an empty box. Turn [autoCorrect] off for a code, so the keyboard doesn't
+ * change what's typed.
  */
 @Composable
 fun Field(
@@ -61,9 +64,11 @@ fun Field(
   enabled: Boolean = true,
   autoCorrect: Boolean = true,
   minHeight: Dp = 44.dp,
+  several: Boolean = false,
   onAction: () -> Unit = {},
 ) {
   val colors = WaypointTheme.colors
+  val focus = LocalFocusManager.current
   var focused by remember { mutableStateOf(false) }
   Column(modifier) {
     if (label != null) Words(label, WaypointTheme.type.labelMedium, Modifier.padding(bottom = 6.dp), color = colors.secondaryText)
@@ -76,7 +81,7 @@ fun Field(
       textStyle = WaypointTheme.type.bodyLarge.copy(color = if (enabled) colors.text else colors.quiet),
       cursorBrush = SolidColor(colors.text),
       keyboardOptions = KeyboardOptions(capitalization = capitalization, autoCorrectEnabled = autoCorrect, keyboardType = keyboardType, imeAction = imeAction),
-      keyboardActions = KeyboardActions(onDone = { onAction() }, onSend = { onAction() }, onSearch = { onAction() }, onGo = { onAction() }, onNext = { onAction() }),
+      keyboardActions = keyboardActions(focus, several, value, onAction),
       modifier =
         Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics {
           if (description != null) contentDescription = description
@@ -91,7 +96,8 @@ fun Field(
 }
 
 /**
- * A money box: "$" before the amount, the number keyboard with a point, and only digits, one point and commas let in.
+ * A money box: "$" before the amount, the number keyboard with a point (a comma, where the iPhone's region writes
+ * decimals with one), and only digits, points and commas let in.
  * Read what's typed with [MoneyText.cents]; when that's null, pass [MoneyText.BAD_MONEY] as the [problem].
  */
 @Composable
@@ -122,41 +128,23 @@ fun MoneyField(
   )
 }
 
-/** Reading and writing a money box, as the Android app's BudgetOps.parseCents does. */
+/** Reading and writing a money box, as the shared TypedMoney does: a comma can be the decimal mark. */
 object MoneyText {
   /** What a form says when a money box holds something that isn't an amount. */
   const val BAD_MONEY = "Try an amount like 12.50."
 
-  /** Only what an amount can hold: digits, commas and at most one point ("$" is drawn, not typed). */
-  fun clean(typed: String): String {
-    val out = StringBuilder()
-    var point = false
-    for (c in typed) {
-      when {
-        c.isDigit() || c == ',' -> out.append(c)
-        c == '.' && !point -> {
-          point = true
-          out.append(c)
-        }
-      }
-    }
-    return out.toString()
-  }
+  /**
+   * Only what an amount can hold: digits, commas and points ("$" is drawn, not typed). Every mark is kept, since
+   * dropping a second point would turn "1.250.000" into one and a quarter; TypedMoney reads which mark is which.
+   */
+  fun clean(typed: String): String = typed.filter { it in '0'..'9' || it == ',' || it == '.' }
 
   /**
-   * The amount in cents, rounding half up past two places: "12.5" is 1250, "$1,200" is 120000, ".99" is 99. Null for
-   * blank or anything that isn't an amount.
+   * The amount in cents, rounding half up past two places: "12.5" and "12,5" are 1250, "$1,200.00" is 120000, ".99"
+   * is 99. Null for blank, anything that isn't an amount, and one that could be two ("1,200": say
+   * TypedMoney.problem then).
    */
-  fun cents(text: String): Long? {
-    val clean = text.trim().replace("$", "").replace(",", "")
-    if (!Regex("\\d+\\.?\\d*|\\.\\d+").matches(clean)) return null
-    val whole = clean.substringBefore('.').ifEmpty { "0" }
-    val fraction = clean.substringAfter('.', "")
-    if (whole.length > 15) return null
-    val cents = (fraction + "00").take(2).toLong()
-    val roundUp = fraction.length > 2 && fraction[2] >= '5'
-    return whole.toLong() * 100 + cents + if (roundUp) 1 else 0
-  }
+  fun cents(text: String): Long? = TypedMoney.cents(text)
 
   /** Cents as a box shows them: 1250 is "12.50", 120000 is "1200.00". */
   fun show(cents: Long): String {

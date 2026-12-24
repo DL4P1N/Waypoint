@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,12 +38,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Velocity
+import io.github.dl4p1n.waypoint.composeapp.notify.NotificationsOffNote
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalOverlayCount
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalReduceMotion
 import io.github.dl4p1n.waypoint.composeapp.ui.OverlayCount
 import io.github.dl4p1n.waypoint.nav.AfterSwipe
 import io.github.dl4p1n.waypoint.nav.BarGlide
+import io.github.dl4p1n.waypoint.nav.KeyboardWay
 import io.github.dl4p1n.waypoint.nav.PageSwipe
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,6 +95,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.Motion
 import io.github.dl4p1n.waypoint.composeapp.ui.OpenedOver
 import io.github.dl4p1n.waypoint.composeapp.ui.arrive
 import io.github.dl4p1n.waypoint.composeapp.ui.ignoringTaps
+import io.github.dl4p1n.waypoint.composeapp.ui.KeyboardStrip
 import io.github.dl4p1n.waypoint.composeapp.ui.pageSlidePx
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTopBar
@@ -116,7 +122,9 @@ import io.github.dl4p1n.waypoint.week.WeekModel
  * the bar's underline following; More's pages fade up and slide a little in from the right. The bar's highlighted icon lifts with its label for a
  * moment; the sheet slides up over a fading scrim. An open list or note fills the screen with its own ← and the
  * bar steps aside for it, and for the keyboard. The home indicator's room stays under the bar (or under the page when
- * the bar is away), and the keyboard's room under whatever is at the bottom.
+ * the bar is away), and the keyboard's room under whatever is at the bottom. While the keyboard is up a strip with
+ * Done sits over it, and a tap on the page beside a box puts it away too (see KeyboardWay): the iPhone has no back
+ * gesture for that, and the bar, the way between pages, is away until it's down.
  *
  * [startPage] picks the page, [startWithMore] opens More's sheet, and [openList] opens that list on Lists (a test
  * launch's screenshots; see Launch.kt). [waiting], [history] and [find] are the Waiting on, History and Find pages'
@@ -169,9 +177,13 @@ fun WaypointApp(
     val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val detailOpen = (page == Page.Lists && openListId != null) || (page == Page.Notes && editor != null) || editing != null
     val barShown = !detailOpen && !keyboardUp
+    val focus = LocalFocusManager.current
 
+    // Where Find was opened from, for its ←: its keyboard is up as it opens, so the bar isn't there to leave by.
+    var findFrom by remember { mutableStateOf(Page.Home) }
     val go: (Page) -> Unit = {
       moreOpen = false
+      if (it == Page.Find && page != Page.Find) findFrom = page
       page = it
     }
 
@@ -280,14 +292,19 @@ fun WaypointApp(
     Column(
       Modifier.fillMaxSize()
         .background(colors.background)
+        // A tap beside a box puts the keyboard away. Only taps nothing else took come here: a box, a button or a row
+        // keeps its own, and a sheet's or dialog's panel does this itself (blockTaps).
+        .pointerInput(focus) { detectTapGestures { focus.clearFocus() } }
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
       Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
         val pageContent: @Composable (Page) -> Unit = { shown ->
-          // To do has the notifications question under its top bar until it's answered, as on Android.
+          // To do, Home and Settings have the notifications question under their top bar until it's answered. After that
+          // Home and Settings say so for as long as they're off, as on Android.
           val topBar: PageBar = { title, trailing ->
             PageTopBar(title, trailing)
-            if (shown == Page.Todo && permission != null) NotificationsAsk(permission)
+            if (permission != null && (shown == Page.Todo || shown == Page.Home || shown == Page.Settings)) NotificationsAsk(permission)
+            if (permission != null && (shown == Page.Home || shown == Page.Settings)) NotificationsOffNote(permission)
           }
           PageContent(
             shown,
@@ -317,6 +334,7 @@ fun WaypointApp(
             onBedtime = { go(Page.Bedtime) },
             corrections = corrections,
             commitments = commitments,
+            findFrom = findFrom,
           )
         }
         // Home, To do, Week and Budget are one pager, swiped between; a page from More fades up over it, sliding a
@@ -355,6 +373,8 @@ fun WaypointApp(
           budgetAlert = money.needsAnswer,
         )
       }
+      // Done over the keyboard, for every page, form and sheet: the only key a number pad gets.
+      BarSlot(KeyboardWay.stripShown(keyboardUp)) { KeyboardStrip(onDone = { focus.clearFocus() }) }
       // The home indicator's room, or the keyboard's while it's up.
       Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.safeDrawing))
     }
@@ -415,7 +435,10 @@ private fun MoreOverlay(open: Boolean, onClose: () -> Unit, sheet: @Composable (
   }
 }
 
-/** The bottom bar, folding away (and back) when an open list or note, or the keyboard, needs the room. */
+/**
+ * The bottom bar, folding away (and back) when an open list or note, or the keyboard, needs the room; and the
+ * keyboard's Done strip, folding in over the keyboard.
+ */
 @Composable
 private fun BarSlot(shown: Boolean, bar: @Composable () -> Unit) {
   AnimatedVisibility(
@@ -458,6 +481,7 @@ private fun PageContent(
   onBedtime: () -> Unit,
   corrections: SeriesCorrections?,
   commitments: ((LocalDate) -> Flow<Commitments>)?,
+  findFrom: Page,
 ) {
   when (page) {
     Page.Home ->
@@ -480,7 +504,7 @@ private fun PageContent(
     Page.Lists -> ListsScreen(lists, topBar, openId = openListId, onOpen = onOpenList, openFirst = listAskedFor)
     Page.Notes -> NotesScreen(notes, topBar)
     Page.History -> HistoryScreen(history, topBar)
-    Page.Find -> FindScreen(find, topBar, openFound, todo = todo)
+    Page.Find -> FindScreen(find, topBar, openFound, todo = todo, backTo = findFrom.label, onBack = { openPage(findFrom) })
     Page.Settings -> SettingsScreen(settings, topBar, openPage)
   }
 }

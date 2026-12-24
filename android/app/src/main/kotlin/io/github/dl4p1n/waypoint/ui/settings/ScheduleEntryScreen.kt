@@ -104,9 +104,9 @@ fun ScheduleEntryScreen(key: ScheduleEntryKey) {
     },
     onDone = { message ->
       app.messages.say(io.github.dl4p1n.waypoint.ui.todo.UiMessage(message))
-      nav?.back()
+      nav?.close(key)
     },
-    onClose = { nav?.back() },
+    onClose = { nav?.close(key) },
   )
 }
 
@@ -118,6 +118,8 @@ fun ScheduleEntryForm(initial: ScheduleEntry?, onSave: suspend (ScheduleDraft) -
   var draft by remember { mutableStateOf(initial?.let(ScheduleDraft::of) ?: ScheduleDraft()) }
   var problem by remember { mutableStateOf<String?>(null) }
   var picking by remember { mutableStateOf<String?>(null) }
+  // Set while Save is being written, and once it's saved: the form is closing, so a second tap has nothing to do.
+  var saving by remember { mutableStateOf(false) }
   val colors = WaypointTheme.colors
   Scaffold(
     topBar = {
@@ -209,11 +211,21 @@ fun ScheduleEntryForm(initial: ScheduleEntry?, onSave: suspend (ScheduleDraft) -
       PrimaryButton(
         "Save",
         onClick = {
-          scope.launch {
-            val reply = onSave(draft)
-            if (reply.ok) onDone(reply.text) else problem = reply.text
+          if (!saving) {
+            saving = true
+            scope.launch {
+              var saved = false
+              try {
+                val reply = onSave(draft)
+                saved = reply.ok
+                if (reply.ok) onDone(reply.text) else problem = reply.text
+              } finally {
+                if (!saved) saving = false
+              }
+            }
           }
         },
+        enabled = !saving,
         modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp).testTag(ScheduleFormTags.SAVE),
       )
     }

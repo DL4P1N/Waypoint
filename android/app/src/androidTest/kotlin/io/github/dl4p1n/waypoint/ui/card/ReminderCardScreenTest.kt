@@ -6,8 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -173,6 +175,38 @@ class ReminderCardScreenTest {
     compose.waitForIdle()
     assertEquals(listOf("Write the topic sentence"), answers)
     assertEquals("Saved. Next time on Made up essay: Write the topic sentence", said)
+  }
+
+  @Test
+  fun save_my_spot_keeps_what_was_typed_when_the_screen_is_made_again() {
+    val restoring = StateRestorationTester(compose)
+    restoring.setContent { WaypointTheme { SaveSpotForm("Made up essay", save = { null }, onCancel = {}) } }
+    compose.onNodeWithTag("Stopped at").performTextInput("second paragraph")
+    compose.onNodeWithTag("Next step").performTextInput("write the ending")
+
+    restoring.emulateSavedInstanceStateRestore()
+
+    compose.onNodeWithTag("Stopped at").assertTextContains("second paragraph")
+    compose.onNodeWithTag("Next step").assertTextContains("write the ending")
+  }
+
+  @Test
+  fun save_my_spot_opens_with_what_was_typed_before_it_was_closed_from_outside() {
+    var draft: SpotForm? = null
+    var open by mutableStateOf(true)
+    compose.setContent {
+      WaypointTheme { if (open) SaveSpotForm("Made up essay", save = { null }, onCancel = {}, draft = draft, onTyped = { draft = it }) }
+    }
+    compose.onNodeWithTag("Stopped at").performTextInput("second paragraph")
+    compose.waitForIdle()
+
+    open = false
+    compose.waitForIdle()
+    open = true
+    compose.waitForIdle()
+
+    compose.onNodeWithTag("Stopped at").assertTextContains("second paragraph")
+    assertEquals("Made up essay", draft?.project)
   }
 
   @Test

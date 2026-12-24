@@ -43,11 +43,14 @@ class TodoModel(private val store: TodoStore, private val doses: DoseStore, priv
   private val bar = MutableStateFlow<TodoBar?>(null)
   private val editing = MutableStateFlow<EditModel?>(null)
 
+  // The day the groups were last worked out for. A new one has them worked out again, though no row changed.
+  private val checkedDay = MutableStateFlow(today())
+
   /** The add and edit form, while it's open. */
   val edit: StateFlow<EditModel?> = editing.asStateFlow()
 
   val state: StateFlow<TodoState> =
-    combine(store.observe(), hideDone, bar) { rows, hide, bar ->
+    combine(store.observe(), hideDone, bar, checkedDay) { rows, hide, bar, _ ->
         val day = today()
         TodoState(
           loaded = true,
@@ -59,6 +62,14 @@ class TodoModel(private val store: TodoStore, private val doses: DoseStore, priv
         )
       }
       .stateIn(scope, SharingStarted.Eagerly, TodoState())
+
+  /**
+   * Looks at the phone's date now. The rows are only read again when one changes, so an app left open past midnight,
+   * or brought back to the front the next morning, would keep yesterday as Today: its owner calls this then.
+   */
+  fun checkDay() {
+    checkedDay.value = today()
+  }
 
   /**
    * Adds a typed line, read for its day, time and repeat as the Android app reads it, and says what it made ("Added
