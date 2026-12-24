@@ -33,8 +33,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Waypoint">
+        <!-- Each screen redraws itself when the phone turns, the dark theme or text size changes, or the window is split,
+             instead of starting again, so a half-filled form stays as it is. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|fontScale|density|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
@@ -56,6 +59,7 @@
              answering it goes back to whatever was open. -->
         <activity
             android:name=".ui.card.ReminderCardActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|fontScale|density|keyboard|keyboardHidden|navigation"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
@@ -63,11 +67,13 @@
 
         <activity
             android:name=".ui.session.SessionActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|fontScale|density|keyboard|keyboardHidden|navigation"
             android:exported="false"
             android:launchMode="singleTop" />
 
         <activity
             android:name=".ui.session.SaveSpotActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|fontScale|density|keyboard|keyboardHidden|navigation"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 

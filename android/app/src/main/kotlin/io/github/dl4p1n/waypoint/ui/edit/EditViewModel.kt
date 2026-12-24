@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.edit
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.core.Item
@@ -13,6 +14,7 @@ import io.github.dl4p1n.waypoint.data.of
 import io.github.dl4p1n.waypoint.data.toItem
 import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.todo.ItemDraft
+import io.github.dl4p1n.waypoint.todo.ItemDraftText
 import io.github.dl4p1n.waypoint.todo.ItemForm
 import io.github.dl4p1n.waypoint.ui.todo.MessageBus
 import io.github.dl4p1n.waypoint.ui.todo.UiMessage
@@ -44,20 +46,42 @@ data class EditUiState(
   val canHaveSteps: Boolean get() = original != null && original.parentItemId == null && !original.done
 }
 
-/** The add and edit screen. A new item starts as a task with no date, as on the PC. */
-class EditViewModel(private val repository: TodoRepository, private val doses: DoseRepository, private val bus: MessageBus, private val itemId: Long) : ViewModel() {
+/**
+ * The add and edit screen. A new item starts as a task with no date, as on the PC. What's filled in is also kept in
+ * [saved], which Android gives back when it ended the app while the form was open.
+ */
+class EditViewModel(
+  private val repository: TodoRepository,
+  private val doses: DoseRepository,
+  private val bus: MessageBus,
+  private val itemId: Long,
+  private val saved: SavedStateHandle = SavedStateHandle(),
+) : ViewModel() {
   private val mutableState = MutableStateFlow(EditUiState(loaded = itemId == 0L))
   val state: StateFlow<EditUiState> = mutableState.asStateFlow()
 
   /** Set once a date is chosen by hand, so changing the kind doesn't quietly change it back. */
-  private var dateChosen = itemId != 0L
+  private var dateChosen = itemId != 0L || saved.get<Boolean>(DATE_CHOSEN) == true
 
   init {
-    if (itemId != 0L) {
+    val kept = ItemDraftText.read(saved[DRAFT])
+    if (itemId == 0L) {
+      if (kept != null) mutableState.update { it.copy(draft = kept) }
+    } else {
       viewModelScope.launch {
         val item = repository.find(itemId)
         mutableState.value =
-          if (item == null) EditUiState(closed = true) else EditUiState(ItemForm.draftOf(ItemEntity.of(item)), item, loaded = true)
+          if (item == null) {
+            EditUiState(closed = true)
+          } else {
+            val now = ItemForm.draftOf(ItemEntity.of(item))
+            val opened = ItemDraftText.read(saved[OPENED])
+            // The item may have changed on another device since, so only what was typed here goes back in.
+            val draft = if (kept != null && opened != null) ItemDraftText.carryOver(kept, opened, now) else now
+            saved[OPENED] = ItemDraftText.write(now)
+            saved[DRAFT] = ItemDraftText.write(draft)
+            EditUiState(draft, item, loaded = true)
+          }
       }
     }
   }
@@ -80,12 +104,16 @@ class EditViewModel(private val repository: TodoRepository, private val doses: D
     viewModelScope.launch { repository.add(Item(0, ItemKind.Task, clean, parentItemId = itemId)) }
   }
 
-  fun edit(change: (ItemDraft) -> ItemDraft) = mutableState.update { it.copy(draft = change(it.draft), problem = null) }
+  fun edit(change: (ItemDraft) -> ItemDraft) {
+    mutableState.update { it.copy(draft = change(it.draft), problem = null) }
+    saved[DRAFT] = ItemDraftText.write(mutableState.value.draft)
+  }
 
   fun setKind(kind: ItemKind) = edit { ItemForm.withKind(it, kind, today(), dateChosen) }
 
   fun setDate(date: LocalDate?) {
     dateChosen = true
+    saved[DATE_CHOSEN] = true
     edit { it.copy(date = date) }
   }
 
@@ -109,8 +137,8 @@ class EditViewModel(private val repository: TodoRepository, private val doses: D
         bus.say(UiMessage(Messages.added(added.kind, added.title, added.dueDate, added.dueTime, added.recurrence)) { repository.delete(added.id) })
       } else {
         // Only what was changed here goes on the item as it is now, and Undo goes back to just before this save.
-        val saved = repository.saveEdit(original.id, draft, base)
-        if (saved != null) bus.say(UiMessage(Messages.saved(saved.item.title)) { repository.restore(saved.before) })
+        val done = repository.saveEdit(original.id, draft, base)
+        if (done != null) bus.say(UiMessage(Messages.saved(done.item.title)) { repository.restore(done.before) })
       }
       mutableState.update { it.copy(closed = true) }
     }
@@ -151,5 +179,11 @@ class EditViewModel(private val repository: TodoRepository, private val doses: D
       bus.say(UiMessage(Messages.deleted(item.title)) { repository.undoDelete(deleted) })
       mutableState.update { it.copy(closed = true) }
     }
+  }
+
+  private companion object {
+    const val DRAFT = "draft"
+    const val OPENED = "opened"
+    const val DATE_CHOSEN = "date_chosen"
   }
 }

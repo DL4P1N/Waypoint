@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.session
 
+import androidx.compose.runtime.saveable.listSaver
 import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import android.content.Context
@@ -58,13 +59,20 @@ object SaveSpotTags {
   const val NEXT_ANSWER = "next_answer"
 }
 
+/** What's typed so far, kept when Android ends the app while the form is open. */
+private val SpotFormSaver =
+  listSaver<SpotForm, String>(
+    save = { listOf(it.project, it.stopped, it.next, it.links, it.thoughts) },
+    restore = { SpotForm(it[0], it[1], it[2], it[3], it[4]) },
+  )
+
 /**
  * The Save my spot form, the PC's SaveSpotWindow: project, where it stopped, the next step, links and loose thoughts.
  * [save] returns the problem to show, or null once it's saved.
  */
 @Composable
 fun SaveSpotForm(project: String?, save: suspend (SpotForm) -> String?, onCancel: () -> Unit, modifier: Modifier = Modifier) {
-  var form by remember { mutableStateOf(SpotForm(project.orEmpty(), "", "", "", "")) }
+  var form by rememberSaveable(stateSaver = SpotFormSaver) { mutableStateOf(SpotForm(project.orEmpty(), "", "", "", "")) }
   var problem by rememberSaveable { mutableStateOf<String?>(null) }
   var saving by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()

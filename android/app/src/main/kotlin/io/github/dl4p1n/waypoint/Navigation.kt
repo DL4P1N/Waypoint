@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
@@ -306,7 +307,7 @@ fun MainNavigation() {
               }
               // Screens any page can open.
               entry<Edit> { key ->
-                val edit = viewModel { EditViewModel(app.repository, app.doses, app.messages, key.itemId) }
+                val edit = viewModel { EditViewModel(app.repository, app.doses, app.messages, key.itemId, createSavedStateHandle()) }
                 EditRoute(edit, onClose = { if (backStack.lastOrNull() == key) nav.back() })
               }
             },

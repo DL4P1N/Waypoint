@@ -6,8 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -173,6 +175,19 @@ class ReminderCardScreenTest {
     compose.waitForIdle()
     assertEquals(listOf("Write the topic sentence"), answers)
     assertEquals("Saved. Next time on Made up essay: Write the topic sentence", said)
+  }
+
+  @Test
+  fun save_my_spot_keeps_what_was_typed_when_the_screen_is_made_again() {
+    val restoring = StateRestorationTester(compose)
+    restoring.setContent { WaypointTheme { SaveSpotForm("Made up essay", save = { null }, onCancel = {}) } }
+    compose.onNodeWithTag("Stopped at").performTextInput("second paragraph")
+    compose.onNodeWithTag("Next step").performTextInput("write the ending")
+
+    restoring.emulateSavedInstanceStateRestore()
+
+    compose.onNodeWithTag("Stopped at").assertTextContains("second paragraph")
+    compose.onNodeWithTag("Next step").assertTextContains("write the ending")
   }
 
   @Test
