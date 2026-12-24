@@ -61,7 +61,7 @@ public sealed record LocalCapture(
 /// - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
     ///   Morning, afternoon, evening or night after a day settles which half a bare hour is in ("saturday night at 9").
     ///   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
-/// - Repeats: daily, weekly, monthly, every day, every monday, every 2 weeks, every other week, "1st of each month".
+/// - Repeats: daily, weekly, biweekly, monthly (but not "weekly report", which is a name), every day, every monday, every 2 weeks, every other week, "1st of each month".
 ///   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
 ///   "every weekday" give a hint instead of dropping a day.
 /// - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
@@ -120,7 +120,10 @@ public static class LocalCaptureParser
     private static readonly Regex SaysDayOfMonth = Rx(@"^(?:on|the)\b|\d(?:st|nd|rd|th)\b|\bof\b");
     private static readonly Regex MonthOnNth = Rx(@"\b(?:(?:every|each)\s+month|monthly)\s+on\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b");
     private static readonly Regex EveryUnit = Rx(@"\b(?:every|each)\s+(day|morning|evening|night|week|month)\b");
-    private static readonly Regex Adverb = Rx(@"\b(daily|nightly|weekly|monthly)\b");
+    private static readonly Regex Adverb = Rx(@"\b(daily|nightly|weekly|monthly|bi-?weekly)\b");
+
+    /// <summary>What can follow "weekly" when it says how often. Any other word is what's weekly: "weekly report".</summary>
+    private static readonly Regex AfterAdverb = Rx($@"^\s*(?:$|[@,.;:!?)&]|\d{{1,2}}(?:[:.]\d{{2}})?\s*(?:[ap]\.?\s?m\b|[:\u2013-]\d)|(?:and|or)\b(?!\s+(?:daily|weekly|monthly|nightly|yearly)\b)|(?:at|on|by|in|with|to|for|but|until|till|before|after|starting|from|when|while|if|around|about|during|via|as|noon|midday|midnight|today|tonight|{Tomorrow}|next|this|the|an?|my|our|your|his|her|their|{FullDays}|{ShortDays})\b)");
 
     private static readonly Regex InHalfHour = Rx(@"\bin\s+half\s+an\s+hour\b");
     private static readonly Regex InSpan = Rx($@"\bin\s+({Numbers})\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)\b");
@@ -337,10 +340,10 @@ public static class LocalCaptureParser
             recurrence = new Recurrence(RecurrenceUnit.Month, 1, day);
             anchorDay = day;
         }
-        else if ((work.Take(EveryUnit) ?? work.Take(Adverb)) is { } unit)
+        else if ((work.Take(EveryUnit) ?? work.Take(Adverb, SaysHowOften)) is { } unit)
         {
             var word = unit.Groups[1].Value.ToLowerInvariant();
-            recurrence = new Recurrence(UnitOf(word));
+            recurrence = new Recurrence(UnitOf(word), word.StartsWith("bi", StringComparison.Ordinal) ? 2 : 1);
 
             // "every night at 10" is 10 at night, and "every morning at 8" is 8 in the morning.
             evening = word switch
@@ -685,6 +688,21 @@ public static class LocalCaptureParser
         return new LocalCapture(kind, title, null, date, time, recurrence, repeatMinutes);
     }
 
+    /// <summary>
+    /// Whether "weekly" is a repeat, not part of the thing's name. "Cancel monthly subscription" and "submit weekly
+    /// report friday" are done once, but "take my daily pill at 8am" and "weekly meeting friday 3pm" come back.
+    /// </summary>
+    private static bool SaysHowOften(Match match, string before, string after)
+    {
+        if (before.EndsWith('-') || after.StartsWith('-'))
+        {
+            return false;
+        }
+
+        return AfterAdverb.IsMatch(after)
+            || (HasTime(after) && (string.IsNullOrWhiteSpace(before) || IsWord(match, "daily") || IsWord(match, "nightly")));
+    }
+
     private static bool HasTime(string text) => TimeWord.IsMatch(text) || TimeHalf.IsMatch(text) || TimeColon.IsMatch(text) || TimeAt.IsMatch(text);
 
     /// <summary>Whether a day the parser can't read is left in the text, where it's when to do it rather than what to do.</summary>
@@ -982,7 +1000,7 @@ public static class LocalCaptureParser
 
     private static RecurrenceUnit UnitOf(string word) => word.ToLowerInvariant() switch
     {
-        "week" or "weekly" => RecurrenceUnit.Week,
+        "week" or "weekly" or "biweekly" or "bi-weekly" => RecurrenceUnit.Week,
         "month" or "monthly" => RecurrenceUnit.Month,
         _ => RecurrenceUnit.Day,
     };

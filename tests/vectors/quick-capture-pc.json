@@ -45,6 +45,8 @@
 
     { "in": "party 13/45", "reads": "Item", "kind": "Task", "title": "party 13/45", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14." },
     { "in": "gym every monday and wednesday", "reads": "Item", "kind": "Task", "title": "gym every monday and wednesday", "hint": "A repeat can be on one day of the week. Add one for each day, like gym every monday." },
-    { "in": "Call the made up bank tomorrow.\nAsk about the fee?", "reads": "Item", "kind": "Task", "title": "Call the made up bank", "date": "2026-11-03", "body": "Call the made up bank tomorrow.\nAsk about the fee?", "why": "More than one line is only ever added, whole." }
+    { "in": "Call the made up bank tomorrow.\nAsk about the fee?", "reads": "Item", "kind": "Task", "title": "Call the made up bank", "date": "2026-11-03", "body": "Call the made up bank tomorrow.\nAsk about the fee?", "why": "More than one line is only ever added, whole." },
+
+    { "in": "buy monthly bus pass", "reads": "Item", "kind": "Shopping", "title": "monthly bus pass" }
   ]
 }

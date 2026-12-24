@@ -364,6 +364,22 @@
     { "in": "pay $15 on the 1st of every month", "kind": "Reminder", "title": "Pay $15", "date": "2026-12-01", "recurs": "Month/1/1" },
     { "in": "pay the made up rent 15 of each month", "kind": "Reminder", "title": "Pay the made up rent", "date": "2026-11-15", "recurs": "Month/1/15" },
     { "in": "pay the made up rent on 15 every month", "kind": "Reminder", "title": "Pay the made up rent", "date": "2026-11-15", "recurs": "Month/1/15" },
-    { "in": "pay the made up rent 15th every month", "kind": "Reminder", "title": "Pay the made up rent", "date": "2026-11-15", "recurs": "Month/1/15" }
+    { "in": "pay the made up rent 15th every month", "kind": "Reminder", "title": "Pay the made up rent", "date": "2026-11-15", "recurs": "Month/1/15" },
+
+    { "in": "cancel monthly subscription", "kind": "Task", "title": "Cancel monthly subscription", "why": "Monthly says which subscription. Both used to make this a repeat a month away." },
+    { "in": "submit weekly report friday", "kind": "Task", "title": "Submit weekly report", "date": "2026-11-06" },
+    { "in": "submit weekly report friday 5pm", "kind": "Reminder", "title": "Submit weekly report", "date": "2026-11-06", "time": "17:00" },
+    { "in": "buy monthly bus pass", "kind": "Task", "title": "Buy monthly bus pass" },
+    { "in": "daily standup notes", "kind": "Task", "title": "Daily standup notes" },
+    { "in": "write daily and weekly goals", "kind": "Task", "title": "Write daily and weekly goals" },
+    { "in": "timesheet bi-weekly", "kind": "Reminder", "title": "Timesheet", "date": "2026-11-16", "recurs": "Week/2/" },
+    { "in": "timesheet biweekly on friday", "kind": "Reminder", "title": "Timesheet", "date": "2026-11-06", "recurs": "Week/2/" },
+    { "in": "plan bi-monthly review", "kind": "Task", "title": "Plan bi-monthly review" },
+    { "in": "take my daily pill at 8am", "kind": "Reminder", "title": "Take my pill", "date": "2026-11-03", "time": "08:00", "recurs": "Day/1/", "why": "A daily thing with a time still repeats." },
+    { "in": "weekly meeting friday 3pm", "kind": "Reminder", "title": "Meeting", "date": "2026-11-06", "time": "15:00", "recurs": "Week/1/" },
+    { "in": "call grandma weekly on thursday", "kind": "Reminder", "title": "Call grandma", "date": "2026-11-05", "recurs": "Week/1/" },
+    { "in": "water plants daily and feed the cat", "kind": "Reminder", "title": "Water plants and feed the cat", "date": "2026-11-03", "recurs": "Day/1/" },
+    { "in": "stretch daily 8am", "kind": "Reminder", "title": "Stretch", "date": "2026-11-03", "time": "08:00", "recurs": "Day/1/" },
+    { "in": "stretch daily for 10 minutes", "kind": "Reminder", "title": "Stretch for 10 minutes", "date": "2026-11-03", "recurs": "Day/1/" }
   ]
 }

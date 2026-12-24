@@ -58,7 +58,7 @@ sealed interface CaptureResult {
  * - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
  *   Morning, afternoon, evening or night after a day settles which half a bare hour is in ("saturday night at 9").
  *   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
- * - Repeats: daily, weekly, monthly, every day, every monday, every 2 weeks, every other week, "1st of each month".
+ * - Repeats: daily, weekly, biweekly, monthly (but not "weekly report", which is a name), every day, every monday, every 2 weeks, every other week, "1st of each month".
  *   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
  *   "every weekday" give a hint instead of dropping a day.
  * - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
@@ -112,7 +112,10 @@ object QuickCapture {
   private val saysDayOfMonth = rx("""^(?:on|the)\b|\d(?:st|nd|rd|th)\b|\bof\b""")
   private val monthOnNth = rx("""\b(?:(?:every|each)\s+month|monthly)\s+on\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b""")
   private val everyUnit = rx("""\b(?:every|each)\s+(day|morning|evening|night|week|month)\b""")
-  private val adverb = rx("""\b(daily|nightly|weekly|monthly)\b""")
+  private val adverb = rx("""\b(daily|nightly|weekly|monthly|bi-?weekly)\b""")
+
+  /** What can follow "weekly" when it says how often. Any other word is what's weekly: "weekly report". */
+  private val afterAdverb = rx("""^\s*(?:$|[@,.;:!?)&]|\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?\s?m\b|[:\u2013-]\d)|(?:and|or)\b(?!\s+(?:daily|weekly|monthly|nightly|yearly)\b)|(?:at|on|by|in|with|to|for|but|until|till|before|after|starting|from|when|while|if|around|about|during|via|as|noon|midday|midnight|today|tonight|$TOMORROW|next|this|the|an?|my|our|your|his|her|their|$FULL_DAYS|$SHORT_DAYS)\b)""")
 
   private val inHalfHour = rx("""\bin\s+half\s+an\s+hour\b""")
   private val inSpan = rx("""\bin\s+($NUMBERS)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)\b""")
@@ -301,9 +304,9 @@ object QuickCapture {
         recurrence = Recurrence(RecurrenceUnit.Month, 1, day)
         anchorDay = day
       }
-      ?: (work.take(everyUnit) ?: work.take(adverb))?.let { m ->
+      ?: (work.take(everyUnit) ?: work.take(adverb, ::saysHowOften))?.let { m ->
         val word = m.groupValues[1].lowercase()
-        recurrence = Recurrence(unitOf(word))
+        recurrence = Recurrence(unitOf(word), if (word.startsWith("bi")) 2 else 1)
         // "every night at 10" is 10 at night, and "every morning at 8" is 8 in the morning.
         evening =
           when (word) {
@@ -532,6 +535,15 @@ object QuickCapture {
 
   private val MIDNIGHT = LocalTime(0, 0)
 
+  /**
+   * Whether "weekly" is a repeat, not part of the thing's name. "Cancel monthly subscription" and "submit weekly report
+   * friday" are done once, but "take my daily pill at 8am" and "weekly meeting friday 3pm" come back.
+   */
+  private fun saysHowOften(match: MatchResult, before: String, after: String): Boolean {
+    if (before.endsWith('-') || after.startsWith('-')) return false
+    return afterAdverb.containsMatchIn(after) || (hasTime(after) && (before.isBlank() || match.value.lowercase() in setOf("daily", "nightly")))
+  }
+
   private fun hasTime(text: String): Boolean = listOf(timeWord, timeHalf, timeColon, timeAt).any { it.containsMatchIn(text) }
 
   /** Whether a day the parser can't read is left in the text, where it's when to do it rather than what to do. */
@@ -734,7 +746,7 @@ object QuickCapture {
 
   private fun unitOf(word: String): RecurrenceUnit =
     when (word.lowercase()) {
-      "week", "weekly" -> RecurrenceUnit.Week
+      "week", "weekly", "biweekly", "bi-weekly" -> RecurrenceUnit.Week
       "month", "monthly" -> RecurrenceUnit.Month
       else -> RecurrenceUnit.Day
     }
