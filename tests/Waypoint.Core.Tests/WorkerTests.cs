@@ -115,9 +115,12 @@ public sealed class WorkerTests : IDisposable
 
         public int Asked { get; private set; }
 
+        public bool InBackground { get; private set; }
+
         public Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default)
         {
             Asked++;
+            InBackground = Thread.CurrentThread.IsThreadPoolThread;
             return Away
                 ? throw new Ai.AiProviderException(Ai.AiProblem.NoCredit, "The account has no credit left.")
                 : Task.FromResult<CaptureResult?>(new CaptureResult([new SortedItem(ItemKind.Task, text, null, null)]));
@@ -140,15 +143,20 @@ public sealed class WorkerTests : IDisposable
 
         // Checked again straight away, it does nothing.
         worker.RetryCaptures();
-        await worker.Captures.SortsSettledAsync();
+        await worker.WorkSettledAsync();
         Assert.Equal(1, sorter.Asked);
 
         sorter.Away = false;
         _now = _now.AddMinutes(1);
-        worker.RetryCaptures();
-        await worker.Captures.SortsSettledAsync();
+
+        // From a thread of its own, as a window has. Nothing of the retry may hold it up.
+        var window = new Thread(worker.RetryCaptures);
+        window.Start();
+        window.Join();
+        await worker.WorkSettledAsync();
 
         Assert.Equal(2, sorter.Asked);
+        Assert.True(sorter.InBackground);
         Assert.Equal("Call the garage", _database.GetOpenItems().Single().Title);
         Assert.False(worker.Captures.RetryDue);
     }
