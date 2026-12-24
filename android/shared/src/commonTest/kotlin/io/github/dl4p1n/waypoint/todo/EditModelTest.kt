@@ -14,6 +14,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -203,7 +204,7 @@ class EditModelTest {
         try {
           block(store, model)
         } finally {
-          job.cancel()
+          job.cancelAndJoin()
         }
       }
     } finally {

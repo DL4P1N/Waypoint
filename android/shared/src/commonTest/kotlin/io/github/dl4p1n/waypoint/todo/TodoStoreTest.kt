@@ -20,6 +20,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
@@ -194,7 +195,7 @@ class TodoStoreTest {
       settled { model.undo() }
       assertEquals("Made-up old name", store.find(item.id)!!.title)
     } finally {
-      job.cancel()
+      job.cancelAndJoin()
     }
   }
 
