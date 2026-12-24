@@ -13,7 +13,7 @@ Budget has its own page: [budget.md](budget.md). Discord is in [discord.md](disc
 
 ## Installing and updating
 
-You need the .NET 10 SDK, which includes the .NET 10 Desktop Runtime the app runs on. Then run:
+You need the .NET 10 SDK, which includes the .NET 10 Desktop Runtime the app runs on. (On an ARM64 PC, add the Desktop Runtime for x64, since Waypoint is an x64 app.) Then run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
@@ -23,7 +23,9 @@ The installer:
 
 1. runs the Core tests and stops, changing nothing, if any fail (`-SkipTests` skips them);
 2. builds `Waypoint.exe` and `waypoint-mcp.exe` into `%LOCALAPPDATA%\Programs\Waypoint`;
-3. adds a Start Menu shortcut, starts the app, and sets it to run at sign-in the first time (later installs leave that as you set it).
+3. adds a Start Menu shortcut, starts the app, and the first time opens its window and sets it to run at sign-in (later installs leave that as you set it).
+
+If that folder already holds something that isn't Waypoint, it stops and changes nothing.
 
 Run it again after changing the code. To try changes without installing, use `dotnet run --project src/Waypoint.App`.
 

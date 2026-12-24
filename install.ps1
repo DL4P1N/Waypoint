@@ -33,27 +33,43 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Installing removes files the version doesn't have, so a folder with other things in it is never used. $ownEntries are
+# left by an install that didn't finish, so they're fine. In the usual folder another program could have the same name,
+# so there a Waypoint.exe only counts when it's this one, which is built from a Waypoint.dll.
+function Assert-OwnFolder([string]$root, [string[]]$ownEntries, [bool]$checkExe, [string]$advice) {
+    if (-not (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath (Join-Path $root 'current.txt'))) { return }
+    if (-not (Get-ChildItem -LiteralPath $root -Force | Where-Object { $ownEntries -notcontains $_.Name } | Select-Object -First 1)) { return }
+    $there = Join-Path $root 'Waypoint.exe'
+    if ((Test-Path -LiteralPath $there) -and (-not $checkExe -or (Get-Item -LiteralPath $there).VersionInfo.OriginalFilename -eq 'Waypoint.dll')) { return }
+    throw "$root already has other things in it and isn't a Waypoint install, so nothing was changed. $advice"
+}
+
+# The data folder this user has chosen for good. What only this session says doesn't count, since it may be left from
+# trying a copy out, and the copy the Start Menu opens never sees it.
+function Get-SavedDataDir([scriptblock]$read = { param($scope) [Environment]::GetEnvironmentVariable('WAYPOINT_DATA_DIR', $scope) }) {
+    foreach ($scope in @('User', 'Machine')) {
+        $folder = & $read $scope
+        if ($folder) { return $folder }
+    }
+}
+
 $realInstall = -not $InstallRoot
 if ($realInstall) {
     $InstallRoot = Join-Path $env:LOCALAPPDATA 'Programs\Waypoint'
+    Assert-OwnFolder $InstallRoot @('versions') $true 'Move what is in it somewhere else, or uninstall the program it belongs to, then run this again.'
 } else {
     $InstallRoot = [IO.Path]::GetFullPath($InstallRoot)
     if (-not $DataDir) { $DataDir = Join-Path $InstallRoot 'data' }
     $DataDir = [IO.Path]::GetFullPath($DataDir)
-    # Installing removes files the version doesn't have, so a folder with other things in it is never used. Its own
-    # versions folder, and its data folder when that's inside it, are left by a try that didn't finish, so they're fine.
     $ownEntries = @('versions')
     if ($DataDir -eq (Join-Path $InstallRoot 'data')) { $ownEntries += 'data' }
-    if ((Test-Path -LiteralPath $InstallRoot) -and
-        (Get-ChildItem -LiteralPath $InstallRoot -Force | Where-Object { $ownEntries -notcontains $_.Name } | Select-Object -First 1) -and
-        -not ((Test-Path -LiteralPath (Join-Path $InstallRoot 'Waypoint.exe')) -or (Test-Path -LiteralPath (Join-Path $InstallRoot 'current.txt')))) {
-        throw "$InstallRoot already has other things in it and isn't a Waypoint install, so nothing was changed. Give -InstallRoot an empty or new folder."
-    }
+    Assert-OwnFolder $InstallRoot $ownEntries $false 'Give -InstallRoot an empty or new folder.'
     New-Item -ItemType Directory -Force $DataDir | Out-Null
 }
 # Given only to the copy this starts (see Test-Start), never left in this session: a trial gets its own data folder,
-# its own single-instance name, and no alerts or sending, and a real install gets neither, even after a trial.
-$childEnvironment = if ($realInstall) { @{ WAYPOINT_DATA_DIR = $null; WAYPOINT_TRIAL = $null } } else { @{ WAYPOINT_DATA_DIR = $DataDir; WAYPOINT_TRIAL = '1' } }
+# its own single-instance name, and no alerts or sending. A real install gets the user's own data folder if they've
+# chosen one, as it does from the Start Menu, and nothing from a trial before it.
+$childEnvironment = if ($realInstall) { @{ WAYPOINT_DATA_DIR = (Get-SavedDataDir); WAYPOINT_TRIAL = $null } } else { @{ WAYPOINT_DATA_DIR = $DataDir; WAYPOINT_TRIAL = '1' } }
 
 $exe = Join-Path $InstallRoot 'Waypoint.exe'
 # Nothing installed here yet, so the sign-in entry is added rather than only kept up to date.
@@ -299,9 +315,7 @@ function Switch-To([string]$name, [bool]$restartAfterUndo = $true) {
     }
 }
 
-# Starts Waypoint.exe, or another copy given, and checks it's still running after a while. One that can't be started
-# at all, such as a file held back by antivirus, counts as not staying running, so the version before it goes back.
-function Test-Start([string]$path = $exe) {
+function Start-Copy([string]$path) {
     # Start-Process passes this session's environment on, so it's set for the moment of starting and then put back.
     $saved = @{}
     foreach ($variable in $childEnvironment.Keys) {
@@ -309,11 +323,17 @@ function Test-Start([string]$path = $exe) {
         [Environment]::SetEnvironmentVariable($variable, $childEnvironment[$variable], 'Process')
     }
     try {
-        try {
-            $process = Start-Process -FilePath $path -WorkingDirectory (Split-Path $path) -PassThru
-        } finally {
-            foreach ($variable in $saved.Keys) { [Environment]::SetEnvironmentVariable($variable, $saved[$variable], 'Process') }
-        }
+        Start-Process -FilePath $path -WorkingDirectory (Split-Path $path) -PassThru
+    } finally {
+        foreach ($variable in $saved.Keys) { [Environment]::SetEnvironmentVariable($variable, $saved[$variable], 'Process') }
+    }
+}
+
+# Starts Waypoint.exe, or another copy given, and checks it's still running after a while. One that can't be started
+# at all, such as a file held back by antivirus, counts as not staying running, so the version before it goes back.
+function Test-Start([string]$path = $exe) {
+    try {
+        $process = Start-Copy $path
         Start-Sleep -Seconds $StartCheckSeconds
         $process.Refresh()
         return -not $process.HasExited
@@ -412,24 +432,58 @@ if ($Rollback) {
     throw "Went back from version $current to $previous, but it didn't stay running. Run -Rollback again to return to $current."
 }
 
-if ($realInstall) {
-    # The Install profile builds one small exe that uses the installed .NET 10 Desktop runtime, so that runtime has
-    # to be here first. Checked before anything is built or stopped, so a missing runtime never leaves Waypoint
-    # stopped.
+# Whether there's a .NET SDK here that can build Waypoint.
+function Test-Sdk {
     # Anything dotnet writes to stderr, or dotnet not being found at all, would stop the script under 'Stop' in
-    # Windows PowerShell 5.1, so it's run with errors only counted as a missing runtime.
-    $desktopRuntime = & {
-        $ErrorActionPreference = 'Continue'
-        try { & dotnet --list-runtimes 2>$null } catch { }
-    } | Where-Object { $_ -match '^Microsoft\.WindowsDesktop\.App 10\.' }
-    if (-not $desktopRuntime) {
-        throw @'
-The .NET 10 Desktop Runtime isn't installed, and Waypoint needs it to run. Nothing was changed.
-Install ".NET Desktop Runtime 10" for x64 from https://dotnet.microsoft.com/download/dotnet/10.0
-(or run: winget install Microsoft.DotNet.DesktopRuntime.10), then run this again.
-'@
-    }
+    # Windows PowerShell 5.1, so it's run with errors only counted as a missing SDK.
+    $ErrorActionPreference = 'Continue'
+    $listed = try { & dotnet --list-sdks 2>$null } catch { }
+    [bool]($listed | Where-Object { $_ -match '^(\d+)\.' -and [int]$Matches[1] -ge 10 })
 }
+
+# Windows' own kind of processor, whatever this PowerShell runs as.
+function Get-Machine { [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine') }
+
+# Where Waypoint.exe looks for .NET. It's built for x64, so on an ARM64 PC that's not where the dotnet command is.
+function Get-X64DotnetFolders([string]$machine = (Get-Machine)) {
+    $env:DOTNET_ROOT_X64
+    if ($machine -ne 'ARM64') { $env:DOTNET_ROOT }
+    $registered = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\x64' -ErrorAction SilentlyContinue
+    if ($registered) { $registered.InstallLocation }
+    $programs = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+    Join-Path $programs $(if ($machine -eq 'ARM64') { 'dotnet\x64' } else { 'dotnet' })
+}
+
+function Test-DesktopRuntime([string[]]$folders) {
+    foreach ($folder in $folders | Where-Object { $_ }) {
+        $runtimes = Join-Path $folder 'shared\Microsoft.WindowsDesktop.App'
+        if (Get-ChildItem -Path $runtimes -Directory -Filter '10.*' -ErrorAction SilentlyContinue | Select-Object -First 1) { return $true }
+    }
+    $false
+}
+
+# What to install before this can go on, or nothing when it's all here.
+function Get-DotnetProblem([bool]$hasSdk, [bool]$hasRuntime, [string]$machine) {
+    $sdk = @'
+The .NET 10 SDK isn't installed, and Waypoint is built with it. Nothing was changed.
+Install the .NET 10 SDK from https://dotnet.microsoft.com/download/dotnet/10.0
+(or run: winget install Microsoft.DotNet.SDK.10), then run this again.
+'@
+    $runtime = @'
+The .NET 10 Desktop Runtime for x64 isn't installed, and Waypoint needs it to run. Nothing was changed.
+Install ".NET Desktop Runtime 10" for x64 from https://dotnet.microsoft.com/download/dotnet/10.0
+(or run: winget install Microsoft.DotNet.DesktopRuntime.10 --architecture x64), then run this again.
+'@
+    # The SDK brings the runtime for its own kind of processor, so only an ARM64 PC needs both.
+    if (-not $hasSdk -and -not $hasRuntime -and $machine -eq 'ARM64') { return "$sdk`n$runtime" }
+    if (-not $hasSdk) { return $sdk }
+    if (-not $hasRuntime) { return $runtime }
+}
+
+# The Install profile builds one small exe that uses the installed .NET 10 Desktop runtime. Checked before anything is
+# built or stopped, so something missing never leaves Waypoint stopped.
+$dotnetProblem = Get-DotnetProblem ([bool]$PublishedFolder -or (Test-Sdk)) (-not $realInstall -or (Test-DesktopRuntime (Get-X64DotnetFolders))) (Get-Machine)
+if ($dotnetProblem) { throw $dotnetProblem }
 
 # Build into a staging folder first, so the running app is only stopped for the moment it takes to switch.
 $staging = $PublishedFolder
@@ -527,6 +581,11 @@ Set-Launchers
 if (Test-Start) {
     Remove-OldVersions $previous
     Write-Host "Installed and started version $name from $exe"
+    if ($firstInstall) {
+        # Waypoint starts with no window. Starting it again asks the running copy to open its own.
+        try { [void](Start-Copy $exe) } catch { Write-Warning "Couldn't open the window: $_" }
+        Write-Host "Waypoint stays in the tray, by the clock, when its window is closed. Open it from there or from the Start Menu."
+    }
     exit 0
 }
 

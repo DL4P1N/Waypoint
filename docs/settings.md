@@ -154,7 +154,7 @@ The phones keep their own backups: see [phones.md](phones.md#backups).
 
 | Variable | Does |
 | --- | --- |
-| `WAYPOINT_DATA_DIR` | Use a different data folder. A copy with its own folder runs beside the installed one. |
+| `WAYPOINT_DATA_DIR` | Use a different data folder. A copy with its own folder runs beside the installed one. Set for your Windows user, it's the installed copy's folder too, and `install.ps1` keeps to it. |
 | `WAYPOINT_TRIAL=1` | With its own data folder, a rehearsal: notes stay in that folder, the start-with-Windows entry is left alone, and no reminders, alerts, Discord, email, calendar, bank sync, or record offers start. |
 | `WAYPOINT_TRIAL_ALERTS=1` | In a trial run, turns reminders and alerts back on, and nothing else |
 | `WAYPOINT_REDUCE_MOTION=1` | Turns off Waypoint's animations, as Windows' Animation effects being off does |
