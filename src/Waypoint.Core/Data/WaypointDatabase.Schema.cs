@@ -254,6 +254,7 @@ public sealed partial class WaypointDatabase
             CREATE INDEX IF NOT EXISTS item_history_item ON item_history (source, item_id, id);
             CREATE INDEX IF NOT EXISTS item_history_undoes ON item_history (undoes_id);
             """);
+        CreateLookupIndexes();
         BackfillHistory();
         KeepEventIdsUsed();
         SeparateBudgetPeriods();
@@ -264,6 +265,14 @@ public sealed partial class WaypointDatabase
         CreateAppChanges();
         KeepSyncCurrent();
     }
+
+    /// <summary>
+    /// What's looked up for every row of a page or a file, so it isn't found by reading a whole table each time. Made on
+    /// every open where missing, so a database from before one gets it too.
+    /// </summary>
+    private void CreateLookupIndexes() => Execute("""
+        CREATE INDEX IF NOT EXISTS calendar_events_event ON calendar_events (event_uid, occurrence);
+        """);
 
     private static string ConnectionStringFor(string path) =>
         new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ToString();
