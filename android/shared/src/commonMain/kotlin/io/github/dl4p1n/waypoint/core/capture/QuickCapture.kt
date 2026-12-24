@@ -62,7 +62,7 @@ sealed interface CaptureResult {
  *   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
  *   "every weekday" give a hint instead of dropping a day.
  * - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
- * - "due" or "by" before a date makes a Deadline, and "exam" or "midterm" with a date makes an Exam.
+ * - "due" or "by" before a date makes a Deadline, or a Reminder after "remind me", and "exam" or "midterm" with a date makes an Exam.
  * A date is never made up: with no date words there's no date, except a time alone, which means today, or
  * tomorrow once that time has passed. A time beside a day that can't be read ("next week at noon") gives a hint.
  */
@@ -107,6 +107,9 @@ object QuickCapture {
   private val everyN = rx("""\b(?:every|each)\s+(\d{1,2}|other)\s+(day|week|month)s?\b""")
   private val everyWeekday = rx("""\b(?:every|each)\s+($FULL_DAYS|$SHORT_DAYS)s?\b""")
   private val nthOfMonth = rx("""\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:each|every)\s+month\b""")
+
+  /** What makes the number a day: "the", "on", "of" or an ending, since "pay 25 every month" is an amount. */
+  private val saysDayOfMonth = rx("""^(?:on|the)\b|\d(?:st|nd|rd|th)\b|\bof\b""")
   private val monthOnNth = rx("""\b(?:(?:every|each)\s+month|monthly)\s+on\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b""")
   private val everyUnit = rx("""\b(?:every|each)\s+(day|morning|evening|night|week|month)\b""")
   private val adverb = rx("""\b(daily|nightly|weekly|monthly)\b""")
@@ -235,6 +238,11 @@ object QuickCapture {
     fun takeDay(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean = { _, _, _ -> true }): MatchResult? =
       take(regex, " $DAY_GAP ", accept)
 
+    /** Puts back a word that went with the day. */
+    fun keepBeforeDay(word: String) {
+      text = text.replace(DAY_GAP, "$word $DAY_GAP")
+    }
+
     /** Takes a match as the others do, leaving [gap] in its place. */
     fun take(regex: Regex, gap: String, accept: (match: MatchResult, before: String, after: String) -> Boolean): MatchResult? {
       var match = regex.find(text)
@@ -269,7 +277,8 @@ object QuickCapture {
     val work = Work(" $head ")
 
     val repeatMinutes = work.take(keepReminding)?.let { ReminderPlan.KEEP_REMINDING_MINUTES }
-    val wantsReminder = work.take(remindMe) != null || repeatMinutes != null
+    val asksToRemind = work.take(remindMe) != null
+    val wantsReminder = asksToRemind || repeatMinutes != null
 
     // Repeats come first, since "every monday" holds a weekday too.
     var recurrence: Recurrence? = null
@@ -286,7 +295,7 @@ object QuickCapture {
         recurrence = Recurrence(RecurrenceUnit.Week)
         anchorWeekday = weekdayOf(m.groupValues[1])
       }
-      ?: (work.take(nthOfMonth) ?: work.take(monthOnNth))?.let { m ->
+      ?: (work.take(nthOfMonth) { m, before, _ -> saysDayOfMonth.containsMatchIn(m.value) && before.last() !in "$.," } ?: work.take(monthOnNth))?.let { m ->
         val day = m.groupValues[1].toInt()
         if (day !in 1..31) throw Hint(CaptureWords.DATE_HINT)
         recurrence = Recurrence(RecurrenceUnit.Month, 1, day)
@@ -316,6 +325,8 @@ object QuickCapture {
 
     fun lead(m: MatchResult) {
       if (m.groupValues[1].isNotEmpty()) deadline = true
+      // "remind me rent is due friday" is a reminder that rent is due.
+      if (asksToRemind && m.groupValues[1].equals("due", true)) work.keepBeforeDay("due")
     }
 
     // "in 20 minutes" and "in 2 hours" are a moment; "in 3 days" is a day.
@@ -463,7 +474,7 @@ object QuickCapture {
 
     if (date == null && recurrence == null && clock != null && namesUnreadDay(work.text)) throw Hint(CaptureWords.DATE_HINT)
 
-    if (date != null && work.take(dueWord) != null) deadline = true
+    if (date != null && !asksToRemind && work.take(dueWord) != null) deadline = true
 
     val title = tidy(work.text.replace(DAY_GAP, " ").replace(TIME_GAP, " "), wantsReminder).ifEmpty { head.trim() }.let(::capitalize)
     val exam = examWord.containsMatchIn(title)
@@ -510,7 +521,7 @@ object QuickCapture {
     val kind =
       when {
         recurrence != null -> ItemKind.Reminder
-        deadline && date != null -> ItemKind.Deadline
+        deadline && date != null && !asksToRemind -> ItemKind.Deadline
         exam && date != null && !wantsReminder -> ItemKind.Exam
         wantsReminder && (date != null || repeatMinutes != null) -> ItemKind.Reminder
         time != null -> ItemKind.Reminder

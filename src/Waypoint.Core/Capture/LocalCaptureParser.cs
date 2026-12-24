@@ -65,7 +65,7 @@ public sealed record LocalCapture(
 ///   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
 ///   "every weekday" give a hint instead of dropping a day.
 /// - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
-/// - "due" or "by" before a date makes a Deadline, and "exam" or "midterm" with a date makes an Exam.
+/// - "due" or "by" before a date makes a Deadline, or a Reminder after "remind me", and "exam" or "midterm" with a date makes an Exam.
 /// A date is never made up: with no date words there's no date, except a time alone, which means today, or
 /// tomorrow once that time has passed. A time beside a day that can't be read ("next week at noon") gives a hint.
 /// </summary>
@@ -115,6 +115,9 @@ public static class LocalCaptureParser
     private static readonly Regex EveryN = Rx(@"\b(?:every|each)\s+(\d{1,2}|other)\s+(day|week|month)s?\b");
     private static readonly Regex EveryWeekday = Rx($@"\b(?:every|each)\s+({FullDays}|{ShortDays})s?\b");
     private static readonly Regex NthOfMonth = Rx(@"\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:each|every)\s+month\b");
+
+    /// <summary>What makes the number a day: "the", "on", "of" or an ending, since "pay 25 every month" is an amount.</summary>
+    private static readonly Regex SaysDayOfMonth = Rx(@"^(?:on|the)\b|\d(?:st|nd|rd|th)\b|\bof\b");
     private static readonly Regex MonthOnNth = Rx(@"\b(?:(?:every|each)\s+month|monthly)\s+on\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b");
     private static readonly Regex EveryUnit = Rx(@"\b(?:every|each)\s+(day|morning|evening|night|week|month)\b");
     private static readonly Regex Adverb = Rx(@"\b(daily|nightly|weekly|monthly)\b");
@@ -272,6 +275,9 @@ public static class LocalCaptureParser
         public Match? TakeDay(Regex regex, Func<Match, string, string, bool>? accept = null) =>
             Take(regex, accept ?? (static (_, _, _) => true), $" {DayGap} ");
 
+        /// <summary>Puts back a word that went with the day.</summary>
+        public void KeepBeforeDay(string word) => Text = Text.Replace(DayGap, $"{word} {DayGap}", StringComparison.Ordinal);
+
         /// <summary>Takes a match as the others do, leaving <paramref name="gap"/> in its place.</summary>
         public Match? Take(Regex regex, Func<Match, string, string, bool> accept, string gap)
         {
@@ -296,7 +302,8 @@ public static class LocalCaptureParser
         var work = new Work($" {head} ");
 
         int? repeatMinutes = work.Take(KeepReminding) is not null ? KeepRemindingMinutes : null;
-        var wantsReminder = work.Take(RemindMe) is not null || repeatMinutes is not null;
+        var remindMe = work.Take(RemindMe) is not null;
+        var wantsReminder = remindMe || repeatMinutes is not null;
 
         // Repeats come first, since "every monday" holds a weekday too.
         Recurrence? recurrence = null;
@@ -319,7 +326,7 @@ public static class LocalCaptureParser
             recurrence = new Recurrence(RecurrenceUnit.Week);
             anchorWeekday = WeekdayOf(everyWeekday.Groups[1].Value);
         }
-        else if ((work.Take(NthOfMonth) ?? work.Take(MonthOnNth)) is { } nth)
+        else if ((work.Take(NthOfMonth, (match, before, _) => SaysDayOfMonth.IsMatch(match.Value) && !"$.,".Contains(before[^1], StringComparison.Ordinal)) ?? work.Take(MonthOnNth)) is { } nth)
         {
             var day = Number(nth.Groups[1].Value);
             if (day is < 1 or > 31)
@@ -357,6 +364,12 @@ public static class LocalCaptureParser
             if (match.Groups[1].Value.Length > 0)
             {
                 deadline = true;
+            }
+
+            // "remind me rent is due friday" is a reminder that rent is due.
+            if (remindMe && IsWord(match.Groups[1], "due"))
+            {
+                work.KeepBeforeDay("due");
             }
         }
 
@@ -603,7 +616,7 @@ public static class LocalCaptureParser
             throw new HintException(DateHint);
         }
 
-        if (date is not null && work.Take(DueWord) is not null)
+        if (date is not null && !remindMe && work.Take(DueWord) is not null)
         {
             deadline = true;
         }
@@ -664,7 +677,7 @@ public static class LocalCaptureParser
 
         var kind =
             recurrence is not null ? ItemKind.Reminder
-            : deadline && date is not null ? ItemKind.Deadline
+            : deadline && date is not null && !remindMe ? ItemKind.Deadline
             : exam && date is not null && !wantsReminder ? ItemKind.Exam
             : wantsReminder && (date is not null || repeatMinutes is not null) ? ItemKind.Reminder
             : time is not null ? ItemKind.Reminder

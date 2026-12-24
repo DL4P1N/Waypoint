@@ -347,6 +347,23 @@
     { "in": "finish the 2nd draft", "kind": "Task", "title": "Finish the 2nd draft" },
     { "in": "work on 2-3 problems at 4pm", "kind": "Reminder", "title": "Work on 2-3 problems", "date": "2026-11-02", "time": "16:00" },
     { "in": "pick tomatoes at 3", "kind": "Reminder", "title": "Pick tomatoes", "date": "2026-11-02", "time": "15:00" },
-    { "in": "call tom at 3", "kind": "Reminder", "title": "Call tom", "date": "2026-11-02", "time": "15:00" }
+    { "in": "call tom at 3", "kind": "Reminder", "title": "Call tom", "date": "2026-11-02", "time": "15:00" },
+
+    { "in": "remind me to send the made up form by friday", "kind": "Reminder", "title": "Send the made up form", "date": "2026-11-06", "why": "Remind me asks for a pop-up, and only a Reminder has one. Both used to make this a Deadline that never popped up." },
+    { "in": "remind me to send the made up form by friday at 5pm", "kind": "Reminder", "title": "Send the made up form", "date": "2026-11-06", "time": "17:00" },
+    { "in": "remind me the made up rent is due friday", "kind": "Reminder", "title": "The made up rent is due", "date": "2026-11-06" },
+    { "in": "remind me the made up rent is due in 3 days", "kind": "Reminder", "title": "The made up rent is due", "date": "2026-11-05" },
+    { "in": "reminder: made up essay due 11/20", "kind": "Reminder", "title": "Made up essay due", "date": "2026-11-20" },
+    { "in": "keep reminding me to send the made up form by friday", "kind": "Deadline", "title": "Send the made up form", "date": "2026-11-06", "repeatMinutes": 30, "why": "This one already pops up, starting now rather than on Friday." },
+    { "in": "email jo to remind them of the form by friday", "kind": "Deadline", "title": "Email jo to remind them of the form", "date": "2026-11-06" },
+
+    { "in": "put $25 every month into savings", "kind": "Reminder", "title": "Put $25 into savings", "date": "2026-12-02", "recurs": "Month/1/2", "why": "A dollar amount is not a day of the month. Both used to repeat this on the 25th and drop the amount." },
+    { "in": "pay 15 each month for made up music", "kind": "Reminder", "title": "Pay 15 for made up music", "date": "2026-12-02", "recurs": "Month/1/2" },
+    { "in": "pay $45 every month to mom", "kind": "Reminder", "title": "Pay $45 to mom", "date": "2026-12-02", "recurs": "Month/1/2", "why": "Both used to refuse this as a day that can't be." },
+    { "in": "pay $9.99 every month for made up music", "kind": "Reminder", "title": "Pay $9.99 for made up music", "date": "2026-12-02", "recurs": "Month/1/2" },
+    { "in": "pay $15 on the 1st of every month", "kind": "Reminder", "title": "Pay $15", "date": "2026-12-01", "recurs": "Month/1/1" },
+    { "in": "pay the made up rent 15 of each month", "kind": "Reminder", "title": "Pay the made up rent", "date": "2026-11-15", "recurs": "Month/1/15" },
+    { "in": "pay the made up rent on 15 every month", "kind": "Reminder", "title": "Pay the made up rent", "date": "2026-11-15", "recurs": "Month/1/15" },
+    { "in": "pay the made up rent 15th every month", "kind": "Reminder", "title": "Pay the made up rent", "date": "2026-11-15", "recurs": "Month/1/15" }
   ]
 }
