@@ -118,9 +118,12 @@ public sealed class OpenAiCompatibleRunner(
     {
         using var document = JsonDocument.Parse(body);
         var root = document.RootElement;
+        AiUsage? usage = root.TryGetProperty("usage", out var counts) && counts.ValueKind == JsonValueKind.Object
+            ? new AiUsage(AiHttp.Count(counts, "prompt_tokens"), AiHttp.Count(counts, "completion_tokens"))
+            : null;
         if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
         {
-            throw new AiInvalidReplyException("there was no answer");
+            throw new AiInvalidReplyException("there was no answer") { Usage = usage };
         }
 
         var choice = choices[0];
@@ -129,25 +132,18 @@ public sealed class OpenAiCompatibleRunner(
         if (finish == "content_filter"
             || (message.ValueKind == JsonValueKind.Object && message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind == JsonValueKind.String && refusal.GetString() is { Length: > 0 }))
         {
-            throw new AiProviderException(AiProblem.Refused, "The AI declined to answer that one.", $"finish_reason {finish}");
+            throw new AiProviderException(AiProblem.Refused, "The AI declined to answer that one.", $"finish_reason {finish}") { Usage = usage };
         }
 
         if (finish == "length")
         {
-            throw new AiProviderException(AiProblem.CutOff, "The answer was too long and got cut off. A model with a larger context may help.", "finish_reason length");
+            throw new AiProviderException(AiProblem.CutOff, "The answer was too long and got cut off. A model with a larger context may help.", "finish_reason length") { Usage = usage };
         }
 
         var text = message.ValueKind == JsonValueKind.Object && message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String
             ? content.GetString()
             : null;
-        var answer = AiHttp.ReadAnswer(text, findObject: true);
-
-        AiUsage? usage = null;
-        if (root.TryGetProperty("usage", out var counts) && counts.ValueKind == JsonValueKind.Object)
-        {
-            usage = new AiUsage(AiHttp.Count(counts, "prompt_tokens"), AiHttp.Count(counts, "completion_tokens"));
-        }
-
+        var answer = AiHttp.ReadAnswer(text, findObject: true, usage);
         var answeredBy = root.TryGetProperty("model", out var named) && named.ValueKind == JsonValueKind.String && named.GetString() is { Length: > 0 } name ? name : model;
         return new AiReply(answer, answeredBy, usage);
     }

@@ -53,15 +53,30 @@ public sealed class AiGate(IPreferences preferences, IAiRunnerFactory runners, F
                 : throw new AiOffException(request.Feature);
     }
 
-    /// <summary>Adds each reply's tokens to this month's count.</summary>
+    /// <summary>Adds the tokens of each reply, and of each one that couldn't be used, to this month's count.</summary>
     private sealed class Counted(IAiRunner inner, IPreferences preferences, Func<DateTime>? clock) : IAiRunner
     {
         public AiProviderKind Kind => inner.Kind;
 
         public async Task<AiReply> RunAsync(AiRequest request, CancellationToken cancellationToken)
         {
-            var reply = await inner.RunAsync(request, cancellationToken);
-            if (reply.Usage is { } usage)
+            try
+            {
+                var reply = await inner.RunAsync(request, cancellationToken);
+                Add(reply.Usage);
+                return reply;
+            }
+            catch (Exception exception) when (exception is IUsedTokens { Usage: not null } used)
+            {
+                // Paid for all the same.
+                Add(used.Usage);
+                throw;
+            }
+        }
+
+        private void Add(AiUsage? used)
+        {
+            if (used is { } usage)
             {
                 try
                 {
@@ -72,8 +87,6 @@ public sealed class AiGate(IPreferences preferences, IAiRunnerFactory runners, F
                     // The count is only a guide. Losing one is better than losing the answer.
                 }
             }
-
-            return reply;
         }
     }
 

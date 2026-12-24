@@ -217,7 +217,8 @@ internal static class AiHttp
     /// <paramref name="text"/> read as the answer object. Anything that isn't a JSON object throws
     /// <see cref="AiInvalidReplyException"/>, so the guard asks once more.
     /// </summary>
-    public static JsonElement ReadAnswer(string? text, bool findObject)
+    /// <param name="usage">What the reply cost, kept with the exception so it's still counted.</param>
+    public static JsonElement ReadAnswer(string? text, bool findObject, AiUsage? usage = null)
     {
         var json = text?.Trim() ?? "";
         if (findObject && FirstObject(json) is { } found)
@@ -227,7 +228,7 @@ internal static class AiHttp
 
         if (json.Length == 0)
         {
-            throw new AiInvalidReplyException("there was no JSON answer");
+            throw new AiInvalidReplyException("there was no JSON answer") { Usage = usage };
         }
 
         try
@@ -235,11 +236,11 @@ internal static class AiHttp
             using var document = JsonDocument.Parse(json);
             return document.RootElement.ValueKind == JsonValueKind.Object
                 ? document.RootElement.Clone()
-                : throw new AiInvalidReplyException("the answer wasn't a JSON object");
+                : throw new AiInvalidReplyException("the answer wasn't a JSON object") { Usage = usage };
         }
         catch (JsonException exception)
         {
-            throw new AiInvalidReplyException("the answer wasn't valid JSON", exception);
+            throw new AiInvalidReplyException("the answer wasn't valid JSON", exception) { Usage = usage };
         }
     }
 

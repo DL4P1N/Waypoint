@@ -117,7 +117,7 @@ public sealed class AiProviderTests : IDisposable
         var expected = JsonNode.Parse($$$"""
             {
               "model": "claude-haiku-5-5",
-              "max_tokens": 4000,
+              "max_tokens": 16000,
               "system": [{"type": "text", "text": "You sort what's typed.", "cache_control": {"type": "ephemeral"}}],
               "messages": [{"role": "user", "content": "<typed>buy oat milk</typed>"}],
               "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": {{{Schema}}}}}

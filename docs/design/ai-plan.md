@@ -2,7 +2,7 @@
 
 Note (2026-12-09): server mode and `src/Waypoint.Server` have since been retired, so the server parts of this plan (server runs, `/api` routes, `WAYPOINT_AI` on the server, server-mode settings) no longer apply.
 
-Status (2026-12-20): the provider layer and typed capture with AI off (section 5, items 1 to 6) are built, and the Share budget numbers tick works. Still open: routines (section 8), notes, study and Break down with AI off (section 5, items 7 and 10 to 13, being built now), the sorting check in Test it, the 14-day date table, and provider-neutral wording. Branch `ai-plan`. Written 2026-12-08 against `main` at `0ae73d2`. The lasting item ids that `main` gained since (`dbffe50`) are what the MCP tools use as refs.
+Status (2026-12-20): the provider layer and typed capture with AI off (section 5, items 1 to 6) are built, and the Share budget numbers tick works. Still open: routines (section 8), notes, study and Break down with AI off (section 5, items 7 and 10 to 13, being built now), the scored sorting check in Test it (it sorts one made-up message for now), the 14-day date table, and provider-neutral wording. Branch `ai-plan`. Written 2026-12-08 against `main` at `0ae73d2`. The lasting item ids that `main` gained since (`dbffe50`) are what the MCP tools use as refs.
 
 ## 1. Decisions in one place
 
@@ -188,7 +188,7 @@ This is today's path, with guided setup added.
 
   The body is:
   - `model`
-  - `max_tokens`: 4,000 for Quick, 16,000 for Writing. This is non-streaming, which keeps it under the HTTP timeout.
+  - `max_tokens`: 16,000. Claude Haiku 5.5 thinks by default and that counts toward it, and a syllabus makes a long answer, so 4,000 for Quick cut answers off. Only what's used is paid for. This is non-streaming, which keeps it under the HTTP timeout.
   - `system`: one text block with `cache_control: {"type": "ephemeral"}`. The sorter's fixed 5,000-token prompt is then read from cache on later calls.
   - `messages`: one user turn holding `Input`.
   - `output_config: {"effort": "low", "format": {"type": "json_schema", "schema": ...}}`
@@ -197,8 +197,9 @@ This is today's path, with guided setup added.
 - **How the reply is handled:**
   - Check `stop_reason` before reading content. `refusal` and `max_tokens` become plain errors that are not retried.
   - Retry 429, 529 and 5xx twice, honouring `retry-after`.
-  - `usage` feeds the monthly token counter (section 4).
-- **Test it** lists models with `GET /v1/models` so the picker shows what the key can use. It then sends a tiny schema call and shows one of these:
+  - `usage` feeds the monthly token counter (section 4), for answers that couldn't be used too.
+- **Schema limits:** Claude 5.5 and earlier take at most 16 parameters with more than one type, and 24 optional ones ([earlier models](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models)). The sorter's schema has 28 nullable fields. `AnthropicSchema` sends nullable text as plain text where blank stands for null, and turns the blanks back into nulls in the reply. Other providers get the schema as it is.
+- **Test it** lists models with `GET /v1/models` so the picker shows what the key can use. It then sends a tiny schema call, has a made-up message sorted with Ask's own prompt and schema, and shows one of these:
   - "Working. Took 1 second."
   - "That key wasn't accepted."
   - "The account has no credit left."
@@ -226,7 +227,7 @@ This is today's path, with guided setup added.
     4. Press **Test it**.
   - **LM Studio:** load a model, start its local server with a context length of 16,000 or more, then press **Test it**.
 - **The request:** `POST {base}/chat/completions` with `Authorization: Bearer <key>` when there is a key. The body has only `model`, `messages` (system plus user) and `response_format`. No temperature or token cap is sent, because some reasoning models reject both.
-- **Structured output ladder.** The first rung that works is remembered for each base URL and model, and is found by Test it:
+- **Structured output ladder.** The first rung whose reply fits the schema is remembered for each base URL and model, and is found by Test it. A reply on rung 1 that misses the schema moves down to rung 2 in the same call, since OpenRouter passes a schema on to models that ignore it ([provider routing](https://openrouter.ai/docs/guides/routing/provider-selection)):
   1. `response_format: {"type": "json_schema", "json_schema": {"name": "reply", "strict": true, "schema": ...}}`
   2. `{"type": "json_object"}`, with the schema pasted into the system prompt
   3. plain text with "Reply with only the JSON object", taking the first balanced `{...}` from the reply
@@ -234,7 +235,7 @@ This is today's path, with guided setup added.
   1. It lists the models.
   2. It sends a tiny schema call to find the rung.
   3. It runs a **long-input check** on local presets: about 10,000 tokens of filler ending in a code word the model must echo. This catches a context window that silently cuts the prompt short, which is the usual reason a local model sorts badly.
-  4. It runs a **sorting check**: six cases from the shared golden vectors (section 6) go through the real sorter, and it shows "Sorted 6 of 6 as expected." This is lenient, comparing only kind and date. Below 4 of 6 it adds: "This model may sort poorly. A larger one, or a cloud provider, will do better."
+  4. It has one made-up message sorted with the real prompt and schema, and fails if nothing comes of it. Still to build, a **scored sorting check**: six cases from the shared golden vectors (section 6) go through the real sorter, and it shows "Sorted 6 of 6 as expected." This is lenient, comparing only kind and date. Below 4 of 6 it adds: "This model may sort poorly. A larger one, or a cloud provider, will do better."
 - **Secrets:** `<data>/ai-openai.key` through `ProtectedTokenStore`. Three rules guard the key:
   - The key is sent only to the host it was saved with. Changing the base URL host clears the key and asks for it again, so a changed URL can't send the key somewhere else.
   - Keys are never sent over `http://` unless the host is `localhost`, `127.0.0.1` or `::1`.
@@ -264,7 +265,7 @@ The page shows "A key is saved" and a **Remove** button, never the key itself, t
   3. Run the existing parsers (`SortedItemParser`, `NoteWriter.ParseResult`, `StudyGuide.ParseResult`).
   4. On any failure, make **one** retry that adds "Your last reply wasn't valid: <short error>. Reply with only the JSON object."
   5. If the retry fails too, throw a plain error. Today's failure handling then applies:
-     - captures stay pending and are parked after three failures (`CaptureService.cs:191-194`);
+     - captures stay pending, are tried again at growing waits, and are parked after three failures of their own (`CaptureService.Retry.cs`);
      - notes show Try again (`NotesView.Generation.cs:318-335`);
      - nudges wait for the next sync.
 - **Inputs that help small models:**

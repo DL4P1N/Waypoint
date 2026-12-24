@@ -40,7 +40,12 @@ public sealed record AiRequest(
 public sealed record AiReply(JsonElement Json, string Model, AiUsage? Usage);
 
 /// <summary>Tokens for one call. Input counts cached and uncached tokens together.</summary>
-public sealed record AiUsage(long InputTokens, long OutputTokens);
+public sealed record AiUsage(long InputTokens, long OutputTokens)
+{
+    /// <summary>Both together, for an answer that took more than one call. Null only when neither said.</summary>
+    public static AiUsage? Sum(AiUsage? one, AiUsage? other) =>
+        one is null ? other : other is null ? one : new(one.InputTokens + other.InputTokens, one.OutputTokens + other.OutputTokens);
+}
 
 /// <summary>Only one provider is active at a time. Stored in preferences as the text in <see cref="AiSettingsStore"/>.</summary>
 public enum AiProviderKind
@@ -96,7 +101,10 @@ public enum AiFeature
 }
 
 /// <summary>The reply couldn't be used: not JSON, not an object, no answer, or not the shape asked for.</summary>
-public sealed class AiInvalidReplyException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class AiInvalidReplyException(string message, Exception? inner = null) : Exception(message, inner), IUsedTokens
+{
+    public AiUsage? Usage { get; init; }
+}
 
 /// <summary>Thrown by <see cref="AiGate.Runner"/> when AI is off, or the feature isn't ticked, so the feature can fall back.</summary>
 public sealed class AiOffException(AiFeature feature)
