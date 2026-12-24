@@ -37,6 +37,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 
 /**
  * The Budget page's data on the shared database, for both phones: everything it reads as one [BudgetData], read again
@@ -223,12 +224,20 @@ class BudgetStore(
       workHours = evening.weekly().map { WorkHourRow(it.day, it.startTime, it.endTime) },
       workDates = evening.dates().map { WorkDateRow(it.workDate, it.startTime, it.endTime) },
       preferences = dao.preferences().filter { it.uid.startsWith(PREF) }.associate { it.uid.removePrefix(PREF) to it.value },
-      // Phone to-dos carry no amount, so none counts as a bill; the forecast reads them the PC's way all the same.
-      openItems = evening.openItems(OPEN_KINDS).map { OpenItemRow(it.id, it.title, it.kind, it.dueDate, null, it.recurrence, it.dueTime) },
+      // A to-do's amount lives on the PC, and sync holds it here to send back. The forecast reads it from there, so
+      // a repeating to-do with an amount is a bill on the phone as it is on the PC (GetForecastSchedule).
+      openItems = heldAmounts().let { amounts -> evening.openItems(OPEN_KINDS).map { OpenItemRow(it.id, it.title, it.kind, it.dueDate, amounts[it.uid], it.recurrence, it.dueTime) } },
       // The phone keeps no capture times, so "What's helping" starts from the first purchase written down.
       firstUsedOn = null,
     )
   }
+
+  /** The amount the PC keeps on each to-do that has one, by the to-do's uid. One that can't be read counts as none. */
+  private suspend fun heldAmounts(): Map<String, Long> =
+    dao.heldItemMoney().mapNotNull { row ->
+      val cents = runCatching { Json.parseToJsonElement(row.held).jsonObject["amount_cents"]?.jsonPrimitive?.longOrNull }.getOrNull()
+      cents?.let { row.uid to it }
+    }.toMap()
 
   /** Writes one change. Returns the new purchase's id when it adds one. */
   private suspend fun apply(write: BudgetWrite): Long? {

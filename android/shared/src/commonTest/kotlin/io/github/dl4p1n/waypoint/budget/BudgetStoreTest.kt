@@ -6,7 +6,9 @@ import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
 import io.github.dl4p1n.waypoint.find.FindStore
 import io.github.dl4p1n.waypoint.find.FoundPage
 import io.github.dl4p1n.waypoint.find.FoundTarget
+import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.lists.ListsStore
+import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.exec
 import io.github.dl4p1n.waypoint.testing.RepoFiles
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -134,6 +136,24 @@ class BudgetStoreTest {
     } finally {
       db.close()
     }
+  }
+
+  @Test
+  fun a_repeating_to_do_with_an_amount_on_the_pc_is_a_bill_in_the_phones_forecast() = withStore { db, store ->
+    store.change { addAccount("Northwind checking", AccountKind.Checking, 200000) }
+    db.items().insert(ItemEntity(kind = "Task", title = "Pay made-up rent", dueDate = "2026-12-15", recurrence = "Month/15/", uid = "made-up-rent"))
+    db.items().insert(ItemEntity(kind = "Task", title = "Water the plants", dueDate = "2026-12-10", recurrence = "Week/1/", uid = "made-up-plants"))
+    assertEquals(listOf<Long?>(null, null), store.snapshot().openItems.map { it.amountCents })
+    val before = store.ask { checkAffordable(120000, null) }.text
+
+    // The PC's amount arrives through sync, which holds it for the phone since items have no column for one.
+    db.exec("INSERT INTO sync_fields (table_name, uid, grp, stamp, base, held) VALUES ('items', 'made-up-rent', 'money', '0001765000000000-0000-a1a1a1a1', NULL, ?)", "{\"amount_cents\":90000,\"category\":null}")
+    db.exec("INSERT INTO sync_fields (table_name, uid, grp, stamp, base, held) VALUES ('items', 'made-up-plants', 'money', '0001765000000000-0000-a1a1a1a1', NULL, ?)", "{\"category\":null}")
+
+    assertEquals(listOf<Long?>(90000L, null), store.snapshot().openItems.sortedBy { it.id }.map { it.amountCents })
+    // The $900 due on the 15th now comes out of what the forecast has to spend.
+    val after = store.ask { checkAffordable(120000, null) }.text
+    assertTrue(before != after, "$before / $after")
   }
 
   @Test

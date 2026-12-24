@@ -167,4 +167,13 @@ interface BudgetDao {
 
   @Delete suspend fun deleteRepaymentShare(row: RepaymentShareEntity)
 
+  /**
+   * What sync holds of each item's money: the values the PC keeps that the phone's items have no column for, such
+   * as a to-do's amount, kept as JSON to send back unchanged (sync_fields.held).
+   */
+  @Query("SELECT uid, held FROM sync_fields WHERE table_name = 'items' AND grp = 'money' AND held IS NOT NULL")
+  suspend fun heldItemMoney(): List<HeldValuesRow>
 }
+
+/** One record's held values for a group, as JSON by field name. */
+data class HeldValuesRow(val uid: String, val held: String)

@@ -112,7 +112,9 @@ table, its groups, its references, and the columns that never leave a device.
   delete, someone typed in it on a phone afterwards, and phones go on showing it.
 - **A column the sender doesn't have is left out**, and the receiver keeps its own value for it.
 - **Held values.** A column the receiver has no place for (Android's `remind_before` on the PC, `amount_cents` on the
-  phone) is kept in `sync_fields.held` and sent on unchanged, so nothing is lost when it passes through. A record the
+  phone) is kept in `sync_fields.held` and sent on unchanged, so nothing is lost when it passes through. The phone's Budget
+  forecast reads a to-do's held `amount_cents` from there, so a repeating to-do with an amount is a bill on the phone
+  as it is on the PC. A record the
   receiver can't show yet (an Expense item on the phone, a table it doesn't have) is kept whole in `sync_held` and
   passed on. When a later version gains the column, table or kind, it takes the held values in, with their stamps.
   The phone does this as each merge starts (PhoneCodec.adoptHeldFields and SyncAdopt): a held field moves into its
