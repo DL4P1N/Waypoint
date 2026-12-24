@@ -23,7 +23,8 @@ public sealed class CalendarLinkSync(
     Func<DateTimeOffset>? clock = null,
     TimeZoneInfo? zone = null,
     EventGuesser? guesser = null,
-    TimeSpan? readTime = null)
+    TimeSpan? readTime = null,
+    TimeProvider? timers = null)
 {
     /// <summary>How long working out one calendar may take. A 5,000 event calendar takes well under a second.</summary>
     public static readonly TimeSpan ReadTime = TimeSpan.FromSeconds(30);
@@ -35,8 +36,8 @@ public sealed class CalendarLinkSync(
     private readonly EventGuesser _guesser = guesser ?? EventGuesser.Packed;
     private readonly SemaphoreSlim _reading = new(1, 1);
 
-    public CalendarLinkSync(HttpClient http, WaypointDatabase database, Func<DateTimeOffset>? clock = null, TimeZoneInfo? zone = null, EventGuesser? guesser = null, TimeSpan? readTime = null)
-        : this(() => http, database, clock, zone, guesser, readTime)
+    public CalendarLinkSync(HttpClient http, WaypointDatabase database, Func<DateTimeOffset>? clock = null, TimeZoneInfo? zone = null, EventGuesser? guesser = null, TimeSpan? readTime = null, TimeProvider? timers = null)
+        : this(() => http, database, clock, zone, guesser, readTime, timers)
     {
     }
 
@@ -226,9 +227,9 @@ public sealed class CalendarLinkSync(
     private async Task<(CalendarRead Read, IReadOnlyList<TypedOccurrence> Typed)> WorkOutAsync(
         string body, DateTimeOffset now, Func<CalendarRead, GuessCalendar> calendar, IReadOnlyList<TypeRule> rules, CancellationToken cancellationToken)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(_readTime);
-        var stop = limit.Token;
+        using var limit = new CancellationTokenSource(_readTime, timers ?? TimeProvider.System);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+        var stop = either.Token;
         try
         {
             return await Task.Run(

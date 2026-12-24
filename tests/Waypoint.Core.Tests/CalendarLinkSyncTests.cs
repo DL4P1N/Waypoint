@@ -172,13 +172,41 @@ public sealed class CalendarLinkSyncTests : IDisposable
     {
         var id = _database.AddCalendar("Made up", Link, EventType.Deadline, DateTime.Now);
         var feed = Ics(Enumerable.Range(0, 20_000).Select(index => AllDay($"made-up-{index}", $"Made up {index}", Tomorrow)).ToArray());
-        var sync = new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(feed))), _database, readTime: TimeSpan.FromMilliseconds(1));
+        var sync = new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(feed))), _database, readTime: TimeSpan.FromMilliseconds(1), timers: new OwnThreadTimers());
 
         // Whether it's still going when this line runs depends on the machine, so only the outcome is checked: the work
         // stopped at its limit and kept nothing.
         Assert.False((await sync.RefreshAsync(id)).Ok);
         Assert.Equal("It took too long to work out.", sync.LastError);
         Assert.Empty(Titles());
+    }
+
+    /// <summary>
+    /// Timers that ring from a thread of their own. The usual ones ring from the thread pool, which other tests can keep
+    /// so busy that a 1 ms limit only rang once the work was done.
+    /// </summary>
+    private sealed class OwnThreadTimers : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            new Thread(() =>
+            {
+                Thread.Sleep(dueTime);
+                callback(state);
+            }) { IsBackground = true }.Start();
+            return new Started();
+        }
+
+        private sealed class Started : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 
     [Fact]
