@@ -108,6 +108,15 @@ interface ReminderDao {
     """
   )
   suspend fun next(): String?
+
+  /** The next one strictly after [now], leaving out those already due, for a phone that's holding them. */
+  @Query(
+    """
+    SELECT MIN(r.remind_at) FROM reminders r JOIN items i ON i.id = r.item_id
+    WHERE i.done = 0 AND i.canceled = 0 AND r.remind_at > :now
+    """
+  )
+  suspend fun nextAfter(now: String): String?
 }
 
 @Dao

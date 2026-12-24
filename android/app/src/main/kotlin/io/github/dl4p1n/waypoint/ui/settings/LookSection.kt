@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Row
@@ -45,6 +41,7 @@ import io.github.dl4p1n.waypoint.ui.common.SettingsSectionTitle
 import androidx.compose.ui.graphics.Color
 import io.github.dl4p1n.waypoint.look.Background
 import io.github.dl4p1n.waypoint.look.Backgrounds
+import io.github.dl4p1n.waypoint.ui.setup.openNotificationSettings
 import io.github.dl4p1n.waypoint.ui.theme.AccentTheme
 import io.github.dl4p1n.waypoint.widget.UpNextWidget
 import kotlinx.coroutines.launch
@@ -107,7 +104,7 @@ fun LookSection() {
     sound,
     look::setCardSound,
     channelSound,
-    openChannel = { openReminderSettings(context) },
+    openChannel = { openNotificationSettings(context, ReminderNotifier.CHANNEL_REMINDERS) },
     background = background,
     onPickBackground = {
       look.setBackground(it)
@@ -181,18 +178,5 @@ fun LookSection(
         }
       }
     }
-  }
-}
-
-/** Android's own page for the Reminders channel, where its sound is picked or turned off. */
-private fun openReminderSettings(context: Context) {
-  val intent =
-    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-      .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-      .putExtra(Settings.EXTRA_CHANNEL_ID, ReminderNotifier.CHANNEL_REMINDERS)
-  try {
-    context.startActivity(intent)
-  } catch (_: ActivityNotFoundException) {
-    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
   }
 }

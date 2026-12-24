@@ -319,6 +319,14 @@ class TodoRepository(
     return reply
   }
 
+  /** Moves on repeating items whose early reminder went out and whose day is over, as [fireDue] does first. */
+  suspend fun moveOnMissed() {
+    if (shared.moveOnMissed().isNotEmpty()) sync.rearm()
+  }
+
+  /** When the next reminder after [now] is due, leaving out those held while they can't be shown. */
+  suspend fun nextReminderAfter(now: LocalDateTime): LocalDateTime? = Formats.readMoment(reminders.nextAfter(Formats.storeMoment(now)!!))
+
   /** When the next reminder is due, or null when nothing is waiting. */
   suspend fun nextReminderAt(): LocalDateTime? = Formats.readMoment(reminders.next())
 

@@ -86,14 +86,15 @@ The pages work like the PC's, with the same words.
 
 ## Reminders and notifications
 
-- **Android**: reminders are real notifications with **Done** and **Not now**. They're set with exact alarms when allowed, come back after a restart or a time zone change, and a missed one still goes out.
+- **Android**: reminders are real notifications with **Done** and **Not now**. They're set with exact alarms when allowed, come back after a restart or a time zone change, and a missed one still goes out. To do and Home ask once whether to allow notifications and exact alarms, and a reinstalled or new phone asks again.
 - **Doses**, on both: **Took it**, **Not now** (back once, ten minutes later, even just past midnight, when it's still for the night it was set), and **Skip**, which lets that day go.
 - **Not now**, on both: a plain reminder comes back once, ten minutes later, with no Not now the second time. One set to keep reminding comes back at its own rhythm.
 - **Morning summary**, on both, at 7:30: classes, what's scheduled and due today and tomorrow, **safe to spend** (with balances you haven't updated lately), a study window when an exam or deadline is near, and what the budget needs attention for. The **Sunday summary**, at 6 PM, has the week ahead, what the budget needs attention for, and the first two lines of the spending review. The iPhone sets them up to three days ahead and works them out again each time it refills. If one goes out on figures from an earlier day, it says which: "(as of Dec 24)".
 - **Waiting purchases**, on both: when a wait is over, "Wait's over" says what it was, why you wanted it, and its price, with **Bought it** and **Let it go**, which work without opening the app. It's said once across the PC and your phones, and goes away once it's answered on any of them. In a quiet night it waits for the morning. A tap opens Budget at Waiting purchases.
 - **Payment app money**, on both: when a payment comes in from the PC through sync, one notification asks what it was, and a tap opens the question on Budget. It has no buttons, since "paid me back" needs you to pick what for. It's asked once on each phone and goes away once it's answered anywhere. Payments from before you had this, over two weeks old, or read from a file on that phone aren't asked about, and a pile that comes at once asks about the newest three; Budget lists them all.
 - **Pay calendar**, on both: about a month before the pay dates you gave the PC run out, one notification says so, in the day. Whichever device says it first is the only one, once they've synced.
-- **iPhone**: reminders, calendar events, bedtime, the morning and Sunday summaries, and Budget's are local notifications with the same buttons, which work without opening the app. To do asks once whether to allow them. iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens or in background refresh. Budget's take only the places reminders leave free. A dose's next seven days are set ahead, so a missed day, or a few days without opening Waypoint, doesn't stop the next one.
+- **iPhone**: reminders, calendar events, bedtime, the morning and Sunday summaries, and Budget's are local notifications with the same buttons, which work without opening the app. To do, Home and Settings ask whether to allow them. Skip means not now: Home and Settings keep a button that asks. iOS keeps at most 64 waiting, so the soonest are set and the rest are refilled when the app opens or in background refresh. Budget's take only the places reminders leave free. A dose's next seven days are set ahead, so a missed day, or a few days without opening Waypoint, doesn't stop the next one.
+- **When notifications are off**, on both: Home and Settings say so for as long as they are, with a button that turns them on or opens the phone's settings. Reminders that come due meanwhile are kept. Once notifications are back, up to three still current (from the last two hours, or a dose for today) get a card each, and one note names the rest. The iPhone only notices when Waypoint is opened, so there it's the reminders since then.
 - **Time to leave**, on both: for a class, exam, or appointment with minutes to get there, a heads-up 15 minutes before it's time to leave, then "Time to leave". Work shifts never get one.
 
 Budget's notifications have amounts in them, and so do the summaries. What a locked screen shows is your phone's own setting: **Sensitive notifications** on Android, **Show Previews** on the iPhone.
@@ -103,7 +104,7 @@ When an Android phone is paired and you're at the PC, a reminder that comes due 
 ## Widgets and shortcuts
 
 - **Up next widget**, on both: the next few open items with their day and time, marked like To do. On Android, its boxes check items off. On the iPhone, tapping it opens Waypoint. On the iPhone it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
-- **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box.
+- **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box. If you were in the middle of **Save my spot**, what you typed is there when you open it again.
 
 ## Sync with the PC
 
@@ -134,12 +135,12 @@ Waypoint doesn't send your data to an account, but the phone's own backup can in
 
 **Android.** If Google's backup is on, Android copies Waypoint's data to your Google account by itself, up to 25 MB.
 
-- **What goes**: the database (To do, lists, notes, Budget, bedtime, and calendar events), the app's settings, and the daily copies kept on the phone.
+- **What goes**: the database (To do, lists, notes, Budget, bedtime, and calendar events) and the app's settings. The daily copies stay on the phone: with them the backup could pass Google's 25 MB, and then nothing would be backed up.
 - **What never goes**: calendar links, the PC's bank profiles, and the keys that pair the phone with the PC. A restored phone asks for the links again and has to be paired again.
 - **Only encrypted with your screen lock**: without a PIN, pattern, or password on the phone, nothing is sent. Android 8 can't promise that, so nothing is sent there either.
 - **To turn it off**: in the phone's Settings, search for **Backup** (usually under **System** or **Google**) and turn off backup to Google. This is for the whole phone. Your Google account's backups can be deleted in Google Drive, under **Storage, Backups**.
 
-Copying straight from an old phone to a new one while setting it up takes the same things, with or without Google's backup.
+Copying straight from an old phone to a new one while setting it up takes the same things, with or without Google's backup, and on Android 12 and later the daily copies too.
 
 **iPhone.** An iCloud or computer backup of the iPhone includes the same data as on Android, again without the pairing keys and bank profiles.
 

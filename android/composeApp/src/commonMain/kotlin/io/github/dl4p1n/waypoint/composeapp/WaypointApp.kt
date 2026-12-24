@@ -38,6 +38,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
+import io.github.dl4p1n.waypoint.composeapp.notify.NotificationsOffNote
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalOverlayCount
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalReduceMotion
 import io.github.dl4p1n.waypoint.composeapp.ui.OverlayCount
@@ -284,10 +285,12 @@ fun WaypointApp(
     ) {
       Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
         val pageContent: @Composable (Page) -> Unit = { shown ->
-          // To do has the notifications question under its top bar until it's answered, as on Android.
+          // To do, Home and Settings have the notifications question under their top bar until it's answered. After that
+          // Home and Settings say so for as long as they're off, as on Android.
           val topBar: PageBar = { title, trailing ->
             PageTopBar(title, trailing)
-            if (shown == Page.Todo && permission != null) NotificationsAsk(permission)
+            if (permission != null && (shown == Page.Todo || shown == Page.Home || shown == Page.Settings)) NotificationsAsk(permission)
+            if (permission != null && (shown == Page.Home || shown == Page.Settings)) NotificationsOffNote(permission)
           }
           PageContent(
             shown,

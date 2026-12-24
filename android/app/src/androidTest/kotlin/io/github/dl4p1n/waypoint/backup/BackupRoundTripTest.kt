@@ -223,6 +223,21 @@ class BackupRoundTripTest {
   }
 
   @Test
+  fun a_backup_gone_or_spoiled_by_the_time_restore_is_tapped_changes_nothing() = runTest {
+    fillIn()
+    backups.backUpIfDue()
+    val before = everything()
+    for (spoil in listOf<(File) -> Unit>({ it.delete() }, { it.writeBytes(ByteArray(0)) }, { it.writeBytes(it.readBytes().copyOf(3000)) })) {
+      val prepared = backups.prepare(backups.copies.value.first()) as Prepared.Ready
+      spoil(prepared.pending.file)
+      assertEquals(BackupWords.RESTORE_FAILED, backups.restore(prepared.pending))
+      assertEquals(before, everything())
+    }
+    assertEquals(0, rearmed)
+    assertEquals("Nothing was replaced, so there's no copy from before", 1, backups.copies.value.size)
+  }
+
+  @Test
   fun a_picked_file_is_checked_and_restored() = runTest {
     fillIn()
     val before = everything()

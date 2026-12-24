@@ -20,6 +20,17 @@ class CalendarLinkBackupTest {
   }
 
   @Test
+  fun the_daily_copies_stay_out_of_googles_backup_so_the_lists_fit_in_its_25_mb() {
+    val copies = Regex("<exclude domain=\"file\" path=\"backups/?\" />")
+    val rules = rules("data_extraction_rules.xml")
+    assertEquals(1, copies.findAll(rules.substringAfter("<cloud-backup").substringBefore("</cloud-backup>")).count())
+    // A cable has no such limit, so they still go straight to a new phone.
+    assertEquals(0, copies.findAll(rules.substringAfter("<device-transfer>")).count())
+    // Android 9 to 11 can't tell the two apart when leaving something out.
+    assertEquals(1, copies.findAll(rules("backup_rules.xml", "xml-v28")).count())
+  }
+
+  @Test
   fun a_cloud_backup_is_made_only_when_the_screen_lock_encrypts_it() {
     // Android 12 and up.
     assertTrue("<cloud-backup disableIfNoEncryptionCapabilities=\"true\">" in rules("data_extraction_rules.xml"))

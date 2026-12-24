@@ -43,6 +43,9 @@ interface AppNav {
   /** Closes the screen on top. */
   fun back()
 
+  /** Closes the screen [key] if it's still the one on top, so work that finishes after it was left closes nothing else. */
+  fun close(key: NavKey)
+
   /** Switches to another page, such as Route.History. Back from any page goes to Home. */
   fun goTo(page: NavKey)
 

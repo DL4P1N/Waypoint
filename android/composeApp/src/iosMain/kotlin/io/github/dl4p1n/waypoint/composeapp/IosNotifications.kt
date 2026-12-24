@@ -3,7 +3,9 @@ package io.github.dl4p1n.waypoint.composeapp
 import io.github.dl4p1n.waypoint.composeapp.notify.NotificationPermission
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.core.prefs.getBoolean
+import io.github.dl4p1n.waypoint.notify.AskForNotifications
 import io.github.dl4p1n.waypoint.notify.NotificationAccess
+import io.github.dl4p1n.waypoint.notify.NotificationsOffReason
 import io.github.dl4p1n.waypoint.notify.PhoneCategory
 import io.github.dl4p1n.waypoint.notify.PhoneNotification
 import io.github.dl4p1n.waypoint.notify.PhoneNotificationCenter
@@ -20,7 +22,10 @@ import platform.Foundation.NSCalendar
 import platform.Foundation.NSCalendarIdentifierGregorian
 import platform.Foundation.NSDateComponents
 import platform.Foundation.NSTimeZone
+import platform.Foundation.NSURL
 import platform.Foundation.timeZoneForSecondsFromGMT
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionSound
 import platform.UserNotifications.UNAuthorizationStatusAuthorized
@@ -162,9 +167,9 @@ class IosNotificationCenter : PhoneNotificationCenter {
 }
 
 /**
- * The question at the top of To do, once: it shows while the phone hasn't been asked and it hasn't been answered here.
- * Allow hands over to the phone's own question; Skip leaves it, and the phone's Settings can turn them on later. Each
- * answer sets the notifications again ([answered]).
+ * The question about notifications, and the line for as long as they're off ([AskForNotifications] says which). Allow
+ * hands over to the phone's own question. Skip only puts the question away: the line's button still asks. Each answer
+ * the phone gives sets the notifications again ([answered]).
  */
 class IosNotificationPermission(
   private val center: IosNotificationCenter,
@@ -174,10 +179,15 @@ class IosNotificationPermission(
 ) : NotificationPermission {
   private val ask = MutableStateFlow(false)
   override val shouldAsk: StateFlow<Boolean> = ask.asStateFlow()
+  private val offFor = MutableStateFlow<NotificationsOffReason?>(null)
+  override val off: StateFlow<NotificationsOffReason?> = offFor.asStateFlow()
 
   /** Looks again, as the app opens and comes back (the phone's Settings may have changed). */
   suspend fun check() {
-    ask.value = !prefs.getBoolean(ANSWERED, false) && center.access() == NotificationAccess.NotAsked
+    val access = center.access()
+    val shown = AskForNotifications.of(access, prefs.getBoolean(ANSWERED, false))
+    ask.value = shown.ask
+    offFor.value = shown.off
   }
 
   override fun allow() {
@@ -194,6 +204,13 @@ class IosNotificationPermission(
   override fun skip() {
     prefs.putBoolean(ANSWERED, true)
     ask.value = false
+    offFor.value = NotificationsOffReason.Skipped
+  }
+
+  override fun turnOn() {
+    if (AskForNotifications.asksThePhone(offFor.value)) return allow()
+    val settings = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
+    UIApplication.sharedApplication.openURL(settings, options = emptyMap<Any?, Any>(), completionHandler = null)
   }
 
   companion object {

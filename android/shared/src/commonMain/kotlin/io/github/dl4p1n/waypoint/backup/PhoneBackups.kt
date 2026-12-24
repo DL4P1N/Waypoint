@@ -154,15 +154,19 @@ class PhoneBackups(
 
   /**
    * Replaces everything with the backup. How things are right now is saved first as a copy on the phone, so the
-   * restore can be undone. Returns what to say.
+   * restore can be undone. The file is checked once more before anything is touched, and read through the same opening
+   * of it: the phone may have cleared it away while the question was up, and an empty one must never replace anything.
+   * Returns what to say.
    */
   suspend fun restore(chosen: ChosenBackup): String {
     val said =
       work {
         try {
-          saveCopy(beforeRestore = true)
+          if (!disk.exists(chosen.path)) return@work BackupWords.RESTORE_FAILED
           val backup = open(chosen.path)
           try {
+            if (BackupSql.check(backup, oldest) !is BackupVerdict.Ok) return@work BackupWords.RESTORE_FAILED
+            saveCopy(beforeRestore = true)
             db.useWriterConnection { it.immediateTransaction { BackupSql.replace(PooledSql(this), backup, syncSchema(), now().toEpochMilliseconds()) } }
           } finally {
             backup.close()

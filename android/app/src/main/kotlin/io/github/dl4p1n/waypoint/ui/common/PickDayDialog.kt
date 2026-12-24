@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -91,7 +93,8 @@ fun PickDayDialog(
 
   Dialog(onDismissRequest = onDismiss) {
     Surface(color = colors.background, contentColor = colors.text, shape = RectangleShape, modifier = Modifier.dialogIn().border(1.dp, colors.rule).testTag(PickDayTags.DIALOG)) {
-      Column(Modifier.widthIn(max = 360.dp).padding(18.dp)) {
+      // It scrolls when the window is short (the phone on its side, a split screen), so Choose can always be reached.
+      Column(Modifier.widthIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text(title, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, modifier = Modifier.padding(bottom = 12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 12.dp)) {
           PickDate.quickDates(today).forEach { (label, day) -> SecondaryButton(label, onClick = { pick(day) }, quiet = true) }

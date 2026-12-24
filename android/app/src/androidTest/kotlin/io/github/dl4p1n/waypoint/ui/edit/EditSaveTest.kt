@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.core.Item
@@ -63,6 +64,33 @@ class EditSaveTest {
 
     compose.waitUntil(5_000) { closed }
     assertEquals(listOf("Made up errand"), runBlocking { repo.observeList().first() }.map { it.title })
+  }
+
+  @Test
+  fun a_form_android_ended_the_app_over_is_filled_in_again() {
+    val saved = SavedStateHandle()
+    EditViewModel(repo, doses, MessageBus(), 0, saved).run {
+      edit { it.copy(title = "Made up errand") }
+      setDate(kotlinx.datetime.LocalDate(2026, 11, 5))
+    }
+    val back = EditViewModel(repo, doses, MessageBus(), 0, saved).state.value
+    assertEquals("Made up errand", back.draft.title)
+    assertEquals(kotlinx.datetime.LocalDate(2026, 11, 5), back.draft.date)
+  }
+
+  @Test
+  fun an_edit_android_ended_the_app_over_keeps_what_changed_elsewhere_too() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errand", today)) }
+    val saved = SavedStateHandle()
+    val first = EditViewModel(repo, doses, MessageBus(), item.id, saved)
+    compose.waitUntil(5_000) { first.state.value.loaded }
+    first.edit { it.copy(title = "Made up errand, longer") }
+    runBlocking { repo.reschedule(item.id, today.plusDays(3)) }
+
+    val second = EditViewModel(repo, doses, MessageBus(), item.id, saved)
+    compose.waitUntil(5_000) { second.state.value.loaded }
+    assertEquals("Made up errand, longer", second.state.value.draft.title)
+    assertEquals(kotlinx.datetime.LocalDate(2026, 11, 5), second.state.value.draft.date)
   }
 
   @Test

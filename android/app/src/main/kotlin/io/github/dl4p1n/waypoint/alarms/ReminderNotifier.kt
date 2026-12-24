@@ -19,6 +19,7 @@ import io.github.dl4p1n.waypoint.core.cards.CardRules
 import io.github.dl4p1n.waypoint.core.session.SessionPrompt
 import io.github.dl4p1n.waypoint.data.FiredReminder
 import io.github.dl4p1n.waypoint.data.cards.CardRef
+import io.github.dl4p1n.waypoint.notify.MissedReminders
 import io.github.dl4p1n.waypoint.ui.card.ReminderCardActivity
 import io.github.dl4p1n.waypoint.ui.session.SessionActivity
 import java.time.LocalDateTime
@@ -74,6 +75,13 @@ class ReminderNotifier(
       (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
+  /** The channel reminder cards go on now. */
+  val remindersChannel: String get() = if (soundOn()) CHANNEL_REMINDERS else CHANNEL_REMINDERS_QUIET
+
+  /** Whether a reminder's card can be shown: notifications are allowed, and the category it goes in isn't turned off. */
+  fun canRemind(): Boolean =
+    allowed() && context.getSystemService(NotificationManager::class.java).getNotificationChannel(remindersChannel)?.importance != NotificationManager.IMPORTANCE_NONE
+
   /** Whether Android lets the reminders channel make a sound, for Settings to say when it doesn't. */
   fun channelHasSound(): Boolean {
     val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_REMINDERS) ?: return true
@@ -87,7 +95,7 @@ class ReminderNotifier(
       val card = CardRef.of(reminder)
       val plan = CardRules.plan(reminder.item, card.message, card.followUp, card.dueOn, now.toLocalDate(), null, now, reminder.item.id in waiting)
       val builder =
-        NotificationCompat.Builder(context, if (soundOn()) CHANNEL_REMINDERS else CHANNEL_REMINDERS_QUIET)
+        NotificationCompat.Builder(context, remindersChannel)
           .setSmallIcon(R.drawable.ic_notification)
           .setSubText(plan.kind)
           .setContentTitle(plan.title)
@@ -125,6 +133,28 @@ class ReminderNotifier(
           .setSilent(true)
       plan.buttons.filter { it in quietButtons }.forEach { button -> builder.addAction(0, button.label, action(button, card)) }
       post(reminder.item.id, builder)
+    }
+  }
+
+  /** One silent note naming the reminders that came while notifications were off (MissedReminders). Tapping it opens the app. */
+  fun missed(fired: List<FiredReminder>) {
+    if (!allowed() || fired.isEmpty()) return
+    val text = MissedReminders.body(fired.map { it.item.title })
+    try {
+      manager.notify(
+        MISSED_NOTIFICATION,
+        NotificationCompat.Builder(context, remindersChannel)
+          .setSmallIcon(R.drawable.ic_notification)
+          .setContentTitle(MissedReminders.title(fired.size))
+          .setContentText(text)
+          .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+          .setContentIntent(openApp())
+          .setAutoCancel(true)
+          .setSilent(true)
+          .build(),
+      )
+    } catch (_: SecurityException) {
+      // Notifications were turned off just now. The items are still on To do.
     }
   }
 
@@ -300,6 +330,7 @@ class ReminderNotifier(
     const val ON_PC_CHANNEL = "Reminders shown on your PC"
     const val SHOWING_ON_PC = "Showing on your PC."
     const val SESSION_NOTIFICATION = Int.MAX_VALUE - 1
+    const val MISSED_NOTIFICATION = Int.MAX_VALUE - 2
     private const val REPLY_SHOWS_MILLIS = 5_000L
     // A broadcast button's slot is its place in CardButton plus one, so these come after them all.
     private const val SLOTS = 16
