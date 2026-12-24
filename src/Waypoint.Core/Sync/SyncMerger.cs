@@ -169,11 +169,19 @@ public sealed class MergeProfile(SyncSchema schema, string side)
         if (Side == SyncSides.Android && table.AndroidWhenField is { } field && record.Live)
         {
             var value = record.Text(field) ?? FieldDefault(table, field);
-            return value is null || table.AndroidWhen.Contains(value) || (field == "kind" && table.AndroidRoutes.ContainsKey(value));
+            return value is null || table.AndroidWhen.Contains(value) || (field == "kind" && table.AndroidRoutes.ContainsKey(value) && !IsDeletedNote(record));
         }
 
         return true;
     }
+
+    /// <summary>
+    /// A note deleted on the PC, which keeps it canceled for Undo. The phone's notes have no canceled, so it holds the
+    /// note whole. Words typed on a phone after the delete still show there.
+    /// </summary>
+    private static bool IsDeletedNote(MergeRecord record) =>
+        record.Text("kind") == "Note" && record.Field("canceled") is JsonValue canceled && canceled.TryGetValue<bool>(out var gone) && gone
+        && HlcStamp.Compare(record.Groups["close"].Stamp, record.Groups.GetValueOrDefault("text")?.Stamp) >= 0;
 
     /// <summary>Whether this device has a place for the field, so a change to it changes a row here.</summary>
     public bool HasPlace(SyncTableSpec table, SyncFieldSpec field, MergeRecord record)

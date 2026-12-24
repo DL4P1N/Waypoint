@@ -482,9 +482,23 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
   /**
    * Whether this app keeps the record in its own table. The PC keeps every one it has a table for, and holds the rest
    * whole (a table only the phone has so far, such as regular_schedule). The phone holds a record whole when it has no
-   * table for it, its kind or source isn't one the phone shows, or a reference it keeps names a held record.
+   * table for it, its kind or source isn't one the phone shows, a reference it keeps names a held record, or it's a
+   * note deleted on the PC.
    */
-  fun shows(r: SyncRecord, find: (String) -> SyncRecord?): Boolean {
+  fun shows(r: SyncRecord, find: (String) -> SyncRecord?): Boolean = hasTableFor(r, find) && !(app == SyncApp.PHONE && deletedNote(r))
+
+  /**
+   * A note deleted on the PC, which keeps it canceled for Undo. The phone's notes have no canceled. Words typed on a
+   * phone after the delete still show there, rather than going from under whoever typed them. Its History rows aren't
+   * held with it.
+   */
+  private fun deletedNote(r: SyncRecord): Boolean {
+    if (r.table != "items" || text(r.groups["kind"]?.value?.get("kind")) != "Note") return false
+    val close = r.groups["close"] ?: return false
+    return (close.value["canceled"] as? JsonPrimitive)?.booleanOrNull == true && close.stamp >= (r.groups["text"]?.stamp ?: "")
+  }
+
+  private fun hasTableFor(r: SyncRecord, find: (String) -> SyncRecord?): Boolean {
     if (app == SyncApp.PC) return schema.table(r.table)?.pc != null
     val table = schema.table(r.table) ?: return false
     if (table.android == null) return false
@@ -500,7 +514,7 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       if (field.androidColumn == null || field.name == "undoes") continue
       val uid = text(values[field.name]) ?: continue
       val target = field.targets(values).firstNotNullOfOrNull { t -> find("$t/$uid") } ?: continue
-      if (target.gone == null && !shows(target, find)) return false
+      if (target.gone == null && !hasTableFor(target, find)) return false
     }
     return true
   }

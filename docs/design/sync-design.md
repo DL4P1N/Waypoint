@@ -107,6 +107,9 @@ table, its groups, its references, and the columns that never leave a device.
   0/1), dates `yyyy-MM-dd`, times `HH:mm`, moments as local wall time `yyyy-MM-ddTHH:mm:ss`, and instants as UTC
   `...Z`. Moments stay local on purpose: a 9:00 reminder rings at 9:00 wherever each device is, as both apps already do.
 - A deleted record is `{"t", "u", "born", "gone": <stamp>}`.
+- **A note deleted on the PC** stays there canceled, so Undo can bring it back. The phone's notes have no `canceled`, so
+  the phone holds the note whole, out of its list, until `canceled` is false again. If its `text` is newer than the
+  delete, someone typed in it on a phone afterwards, and phones go on showing it.
 - **A column the sender doesn't have is left out**, and the receiver keeps its own value for it.
 - **Held values.** A column the receiver has no place for (Android's `remind_before` on the PC, `amount_cents` on the
   phone) is kept in `sync_fields.held` and sent on unchanged, so nothing is lost when it passes through. A record the

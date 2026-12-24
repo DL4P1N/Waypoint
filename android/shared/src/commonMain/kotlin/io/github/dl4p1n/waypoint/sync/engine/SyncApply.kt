@@ -45,7 +45,10 @@ class SyncApply(
     var seq = startSeq
     // A record held whole that this phone shows now (an update gave it a table) is written into that table too.
     val placed = held.filter { (k, h) -> h.waitingFor == null && k !in outcome.held && outcome.records[k]?.record?.gone == null }.keys
-    val changed = outcome.records.filter { (k, v) -> known[k] != v || k in placed }
+    // The other way round: one in a table that this phone holds whole from now on, such as a note the PC had deleted
+    // that an older version still showed, comes out of it.
+    val hidden = outcome.held.filter { (k, h) -> h.waitingFor == null && k !in held }.keys
+    val changed = outcome.records.filter { (k, v) -> known[k] != v || k in placed || k in hidden }
     val find = { k: String -> outcome.records[k]?.record }
     // Deletes go first, children before parents, so a joined list's name is free before the one that stays is written.
     for ((k, v) in changed.filter { it.value.record.gone != null }.entries.sortedByDescending { schema.order(it.value.record.table) }) {

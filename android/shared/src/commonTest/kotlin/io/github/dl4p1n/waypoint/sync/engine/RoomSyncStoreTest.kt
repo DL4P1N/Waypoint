@@ -215,6 +215,53 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun a_note_the_pc_deleted_goes_from_the_phone_and_undo_brings_it_back() = SyncDbTesting.withDatabase { db ->
+    val store = store(db)
+    store.turnOn(now)
+    val uid = "7a000000-0000-4000-8000-000000000045"
+    val born = "1796745960000-0000-3f2a9c1b"
+    fun group(stamp: String, vararg values: Pair<String, JsonPrimitive>) = SyncGroup(stamp, null, JsonObject(mapOf(*values)))
+    fun close(stamp: String, canceled: Boolean) = group(stamp, "done" to JsonPrimitive(canceled), "canceled" to JsonPrimitive(canceled))
+    val note =
+      SyncRecord(
+        "items",
+        uid,
+        born,
+        null,
+        mapOf(
+          "kind" to group(born, "kind" to JsonPrimitive("Note")),
+          "text" to group(born, "title" to JsonPrimitive("Made up note"), "body" to JsonPrimitive("Made up words")),
+          "made" to group(born, "created_at" to JsonPrimitive("2026-12-08T15:00:00.000Z")),
+          "close" to close(born, false),
+        ),
+      )
+    var seq = 0L
+    suspend fun take(record: SyncRecord?) {
+      store.stage(pc, listOfNotNull(record))
+      assertNull(store.mergeStaged(pc, SyncCursor("pc-epoch", ++seq), now).refused)
+    }
+    val deletedAt = "1796745970000-0000-3f2a9c1b"
+    val deleted = note.copy(groups = note.groups + ("close" to close(deletedAt, true)))
+    take(note)
+    assertEquals("Made up note", db.one("SELECT title FROM notes"))
+    take(deleted)
+    assertEquals("0", db.one("SELECT count(*) FROM notes"), "Deleted on the PC, it goes from the phone")
+    take(note.copy(groups = note.groups + ("close" to close("1796745980000-0000-3f2a9c1b", false))))
+    assertEquals("Made up note|Made up words", db.one("SELECT title || '|' || body FROM notes"), "Undo on the PC brings it back")
+
+    // An older version of the app put a deleted note in the phone's notes: the next merge takes it out.
+    db.write { sql ->
+      sql.exec("UPDATE sync_clock SET applying = 1")
+      PhoneCodec(VectorSchema.schema, TimeZone.UTC, SqlitePhoneDb(sql), "77d0e1aa").write(deleted, 9, pc, shown = true)
+      sql.exec("UPDATE sync_clock SET applying = 0")
+    }
+    assertEquals("1", db.one("SELECT count(*) FROM notes"))
+    take(null)
+    assertEquals("0", db.one("SELECT count(*) FROM notes"))
+    assertEquals("1", db.one("SELECT count(*) FROM sync_rows WHERE uid = ? AND gone IS NULL", uid), "It isn't sent as deleted, so the PC's Undo still works")
+  }
+
+  @Test
   fun the_pcs_bank_profiles_stay_out_of_the_database() = SyncDbTesting.withDatabase { db ->
     val kept = MemoryPrivateRows()
     val privateStore = store(db, kept)
