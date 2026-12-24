@@ -450,16 +450,24 @@ private fun EditBox(text: String, onEdited: (String) -> Unit, modifier: Modifier
   var draft by remember { mutableStateOf(TextFieldValue(text, TextRange(0, text.length))) }
   val focus = remember { FocusRequester() }
   var focused by remember { mutableStateOf(false) }
+  // Done puts the keyboard away, which leaves the box, so both come here: the words are saved once.
+  var saved by remember { mutableStateOf(false) }
+  val save = {
+    if (!saved) {
+      saved = true
+      onEdited(draft.text)
+    }
+  }
   LaunchedEffect(Unit) { focus.requestFocus() }
   Input(
     draft,
     { draft = it },
     modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).focusRequester(focus).onFocusChanged {
-      if (focused && !it.isFocused) onEdited(draft.text)
+      if (focused && !it.isFocused) save()
       focused = it.isFocused
     },
     description = draft.text,
-    onAction = { onEdited(draft.text) },
+    onAction = { save() },
   )
 }
 

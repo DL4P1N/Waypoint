@@ -61,6 +61,8 @@ To update, install a newer `Waypoint.ipa` the same way. SideStore may add a suff
 
 The bottom bar has icons for **Home**, **To do**, **Week**, **Budget**, and **More**. A page's name shows briefly when you tap its icon or slide along the bar, and you can swipe between the first four pages. A small red dot on Budget means a payment needs an answer. **More** opens a sheet with Find, Waiting on, Bedtime, Lists, Notes, History, and Settings, with counts beside them.
 
+**The keyboard on the iPhone**: while it's up the bottom bar steps aside, and a strip over the keyboard has **Done**, which puts it away. That's the only key for it on the number pads. A tap beside the box does the same, and so does the keyboard's own Done or Search key. A box that takes one line after another (quick capture, a list's Add, a step) keeps the keyboard up while you add; press its key on the empty box, or Done, when you're finished. Find opens with the keyboard up, so it has **←** back to the page you came from.
+
 **Home** opens first: a greeting, what's left today and anything overdue, the next class, shift, or timed item (with "leave by" when it has one), Up next for the coming week, Money, Tonight on nights before an early start, Shopping, and the latest note.
 
 **Look**: five backgrounds (Black, Graphite, Midnight, Light, and Sepia) and five accents, under Settings, Look. The pick syncs with the PC and the other phone.

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -41,7 +41,9 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 /**
  * A labelled box in a form: [label] over it in secondary words, the box, and [problem] under it (the frame turns red
  * and VoiceOver reads it). [prefix] sits in the box before the words, quiet ("$"). The keyboard's action key runs
- * [onAction]. Turn [autoCorrect] off for a code, so the keyboard doesn't change what's typed.
+ * [onAction] and then puts the keyboard away, unless the box takes [several] lines one after another (a step), where
+ * it stays up until the key is pressed on an empty box. Turn [autoCorrect] off for a code, so the keyboard doesn't
+ * change what's typed.
  */
 @Composable
 fun Field(
@@ -61,9 +63,11 @@ fun Field(
   enabled: Boolean = true,
   autoCorrect: Boolean = true,
   minHeight: Dp = 44.dp,
+  several: Boolean = false,
   onAction: () -> Unit = {},
 ) {
   val colors = WaypointTheme.colors
+  val focus = LocalFocusManager.current
   var focused by remember { mutableStateOf(false) }
   Column(modifier) {
     if (label != null) Words(label, WaypointTheme.type.labelMedium, Modifier.padding(bottom = 6.dp), color = colors.secondaryText)
@@ -76,7 +80,7 @@ fun Field(
       textStyle = WaypointTheme.type.bodyLarge.copy(color = if (enabled) colors.text else colors.quiet),
       cursorBrush = SolidColor(colors.text),
       keyboardOptions = KeyboardOptions(capitalization = capitalization, autoCorrectEnabled = autoCorrect, keyboardType = keyboardType, imeAction = imeAction),
-      keyboardActions = KeyboardActions(onDone = { onAction() }, onSend = { onAction() }, onSearch = { onAction() }, onGo = { onAction() }, onNext = { onAction() }),
+      keyboardActions = keyboardActions(focus, several, value, onAction),
       modifier =
         Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics {
           if (description != null) contentDescription = description

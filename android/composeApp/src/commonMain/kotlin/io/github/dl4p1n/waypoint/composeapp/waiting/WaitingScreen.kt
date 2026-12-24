@@ -263,6 +263,7 @@ private fun WaitingFormContent(item: ItemEntity, model: WaitingModel, onClose: (
   var problem by remember(item.id) { mutableStateOf<String?>(null) }
   var saving by remember(item.id) { mutableStateOf(false) }
   val focus = remember { FocusRequester() }
+  val emailFocus = remember { FocusRequester() }
   LaunchedEffect(item.id) { focus.requestFocus() }
   val save = {
     problem = WaitingOn.problem(who, email)
@@ -288,6 +289,8 @@ private fun WaitingFormContent(item: ItemEntity, model: WaitingModel, onClose: (
     problem = problem?.takeIf { it == WaitingOn.SAY_WHO },
     imeAction = ImeAction.Next,
     capitalization = KeyboardCapitalization.Words,
+    // Next goes on to the email box, past the choices between.
+    onAction = { emailFocus.requestFocus() },
   )
   Column {
     Words(WaitingOn.CHECK_BACK, WaypointTheme.type.labelMedium, Modifier.padding(bottom = 6.dp), color = WaypointTheme.colors.secondaryText)
@@ -299,7 +302,7 @@ private fun WaitingFormContent(item: ItemEntity, model: WaitingModel, onClose: (
       email = it
       problem = null
     },
-    Modifier.fillMaxWidth(),
+    Modifier.fillMaxWidth().focusRequester(emailFocus),
     label = WaitingOn.EMAIL,
     hint = "name@example.edu",
     problem = problem?.takeIf { it != WaitingOn.SAY_WHO },
