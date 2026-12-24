@@ -10311,6 +10311,300 @@
      "Which account: Contoso Card Plus, Contoso Card?"
     ]
    }
+  },
+  {
+   "name": "bank_sync_money_from_months_ago_still_counts",
+   "about": "The cushion and savings balances were typed on Sep 1 and not since, and bank sync on the PC kept the September rows that moved them, long past what the transfer check looks at. Both still hold that money. Fabrikam: $500.00 + $100.00 + $100.00. Northwind Savings: $1,000.00 + $200.00 - $50.00. Banks and amounts are made up.",
+   "profiles": "// Made-up banks for the shared budget cases.\n{\n  \"checking\": { \"name\": \"Northwind Bank checking\", \"shortName\": \"Checking\", \"savingsDescriptors\": [\"NORTHWIND SAVINGS\"] },\n  \"brokerage\": { \"name\": \"Fabrikam\", \"checkingDescriptors\": [\"FABRIKAM INV\"] },\n  \"paymentApp\": { \"name\": \"Tailspin Pay\" },\n}\n",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 60000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Northwind Savings",
+      "kind": "Savings",
+      "balance_cents": 100000,
+      "updated_on": "2026-09-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Fabrikam",
+      "kind": "Cushion",
+      "balance_cents": 50000,
+      "updated_on": "2026-09-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     }
+    ],
+    "items": [],
+    "preferences": {
+     "monthly_budget_cents": "100000",
+     "bank_transfers": "{\"through\":\"2026-12-07\",\"rows\":[{\"id\":\"txn_madeup_21\",\"on\":\"2026-09-03\",\"cents\":10000,\"description\":\"FABRIKAM INV 7788\",\"told\":true},{\"id\":\"txn_madeup_22\",\"on\":\"2026-09-04\",\"cents\":20000,\"description\":\"ONLINE TRANSFER TO NORTHWIND SAVINGS\",\"told\":false},{\"id\":\"txn_madeup_23\",\"on\":\"2026-09-05\",\"cents\":-5000,\"description\":\"ONLINE TRANSFER FROM NORTHWIND SAVINGS\",\"told\":false},{\"id\":\"txn_madeup_24\",\"on\":\"2026-11-03\",\"cents\":10000,\"description\":\"Fabrikam Inv 7788\",\"told\":true}]}"
+    }
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 4166,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 7)",
+        "$600.00",
+        false,
+        "Northwind Bank checking is at $600.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead",
+        "Nothing scheduled",
+        false,
+        null
+       ],
+       [
+        "Projected Jan 12",
+        "$600.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Fabrikam (as of Sep 1)",
+        "$700.00",
+        false,
+        "Cushion is -$200.00 short of $500.00."
+       ],
+       [
+        "$500.00 cushion goal",
+        "Met",
+        false,
+        null
+       ],
+       [
+        "Past $600.00, ready to invest",
+        "$100.00",
+        true,
+        "Cushion has $100.00 more than $600.00, ready to invest when you're ready."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$2,450.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$2,450.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Cushion has $100.00 more than $600.00, ready to invest when you're ready."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      60000
+     ],
+     [
+      "Northwind Savings",
+      "Savings",
+      115000
+     ],
+     [
+      "Fabrikam",
+      "Cushion",
+      70000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
+   }
   }
  ]
 }

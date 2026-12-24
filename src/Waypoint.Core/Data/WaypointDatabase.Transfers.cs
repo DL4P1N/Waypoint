@@ -64,12 +64,26 @@ public sealed partial class WaypointDatabase
         {
             // Written only when it changed, so a sync that saw nothing new sends the phone nothing.
             var before = GetPreference(BankTransfers.PreferenceKey);
-            var after = BankTransfers.Parse(before).With(rows, through).ToJson();
+            var after = BankTransfers.Parse(before).With(rows, through, BankTransfersMoveFrom()).ToJson();
             if (after != before)
             {
                 SetPreference(BankTransfers.PreferenceKey, after);
             }
         }
+    }
+
+    /// <summary>
+    /// The first day whose bank sync rows the cushion or the first savings account is still worked out from: the day
+    /// the older of their balances was set, less the days before it that <see cref="CushionCounted"/> and
+    /// <see cref="SavingsActivity"/> read to pair up the same money. Null with neither account.
+    /// </summary>
+    private DateOnly? BankTransfersMoveFrom()
+    {
+        var accounts = GetBudgetAccounts();
+        return accounts.Where(account => account.Kind == AccountKind.Cushion)
+            .Concat(accounts.Where(account => account.Kind == AccountKind.Savings).Take(1))
+            .Select(account => (DateOnly?)account.UpdatedOn.AddDays(-2 * CushionMatchDays))
+            .Min();
     }
 
     /// <summary>

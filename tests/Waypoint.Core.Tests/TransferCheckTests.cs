@@ -330,6 +330,41 @@ public sealed class TransferCheckTests : IDisposable
         Assert.Equal(Today, kept.Through);
     }
 
+    [Fact]
+    public void Money_bank_sync_saw_go_to_the_cushion_or_savings_months_ago_stays_in_their_balances()
+    {
+        var set = new DateOnly(2026, 9, 1);
+        _database.SaveBudgetAccount(new BudgetAccount("Fabrikam", AccountKind.Cushion, 50000, set));
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Savings", AccountKind.Savings, 100000, set));
+        _database.RecordBankTransfers(
+            [
+                new BankTransferRow("txn_a", new DateOnly(2026, 9, 3), 10000, "FABRIKAM INV TRANSFER"),
+                new BankTransferRow("txn_b", new DateOnly(2026, 9, 4), 20000, "ONLINE TRANSFER TO NORTHWIND SAVINGS"),
+                new BankTransferRow("txn_c", new DateOnly(2026, 9, 5), -5000, "ONLINE TRANSFER FROM NORTHWIND SAVINGS"),
+                new BankTransferRow("txn_rent", new DateOnly(2026, 9, 2), 90000, "RENT ACME APTS"),
+            ],
+            new DateOnly(2026, 9, 6));
+
+        // Syncs carry on for months, and neither balance is typed again.
+        _database.RecordBankTransfers([new BankTransferRow("txn_d", new DateOnly(2026, 11, 3), 10000, "Fabrikam Inv Transfer")], new DateOnly(2026, 11, 5));
+        _database.RecordBankTransfers([], Today);
+
+        long Balance(AccountKind kind) => _database.GetCurrentAccounts(Today).Single(account => account.Kind == kind).BalanceCents;
+        Assert.Equal(50000 + 10000 + 10000, Balance(AccountKind.Cushion));
+        Assert.Equal(100000 + 20000 - 5000, Balance(AccountKind.Savings));
+
+        // Only what still moves a balance is kept that long, and a balance typed again holds the rest.
+        IEnumerable<string> Kept() => BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey)).Rows.Select(row => row.Id).Order();
+        Assert.Equal(["txn_a", "txn_b", "txn_c", "txn_d"], Kept());
+        foreach (var account in _database.GetBudgetAccounts())
+        {
+            _database.SaveBudgetAccount(account with { UpdatedOn = new DateOnly(2026, 11, 10) });
+        }
+
+        _database.RecordBankTransfers([], Today);
+        Assert.Equal(["txn_d"], Kept());
+    }
+
     private static TransferSighting ToCushion(int day, long cents, string id) => new(new DateOnly(2026, 11, day), cents, "FABRIKAM INV TRANSFER", false, id);
 
     private static TransferSighting Email(int day, long cents) => new(new DateOnly(2026, 11, day), cents, "Fabrikam deposit", true);

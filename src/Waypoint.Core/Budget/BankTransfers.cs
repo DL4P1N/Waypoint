@@ -18,7 +18,10 @@ public sealed record BankTransfers(DateOnly? Through, IReadOnlyList<BankTransfer
 {
     public const string PreferenceKey = "bank_transfers";
 
-    /// <summary>Rows older than this are dropped, since the transfer check never looks back that far.</summary>
+    /// <summary>
+    /// Rows older than this are dropped, since the transfer check never looks back that far, except ones that still
+    /// move the cushion or savings (<see cref="With"/>).
+    /// </summary>
     public const int KeepDays = TransferCheck.LookBackDays + 14;
 
     public static readonly BankTransfers None = new(null, []);
@@ -83,9 +86,11 @@ public sealed record BankTransfers(DateOnly? Through, IReadOnlyList<BankTransfer
 
     /// <summary>
     /// These plus a sync's rows read through <paramref name="through"/>: a row already kept keeps whether it was told,
-    /// and rows too old to matter are dropped.
+    /// and rows too old to matter are dropped. Nothing else holds the money a row moved to the cushion or savings until
+    /// that balance is set again, so those rows stay from <paramref name="movesFrom"/> on, however old they are.
     /// </summary>
-    public BankTransfers With(IEnumerable<BankTransferRow> synced, DateOnly through)
+    /// <param name="movesFrom">The first day whose rows the cushion's or savings' balance is still worked out from, or null with neither.</param>
+    public BankTransfers With(IEnumerable<BankTransferRow> synced, DateOnly through, DateOnly? movesFrom = null)
     {
         var rows = Rows.ToDictionary(row => row.Id, StringComparer.Ordinal);
         foreach (var row in synced)
@@ -95,7 +100,9 @@ public sealed record BankTransfers(DateOnly? Through, IReadOnlyList<BankTransfer
 
         var last = Through is { } before && before > through ? before : through;
         var from = last.AddDays(-KeepDays);
-        return new BankTransfers(last, rows.Values.Where(row => row.On >= from).ToList());
+        return new BankTransfers(last, rows.Values
+            .Where(row => row.On >= from || (row.On >= movesFrom && (CheckingImport.IsBrokerageDeposit(row.Description) || CheckingImport.IsSavingsTransfer(row.Description))))
+            .ToList());
     }
 
     /// <summary>The rows of money out as sightings for the transfer check, from a day on.</summary>
