@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.composeapp
 
 import io.github.dl4p1n.waypoint.budget.BudgetModel
+import io.github.dl4p1n.waypoint.budget.BudgetSection
 import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeModel
 import io.github.dl4p1n.waypoint.composeapp.budget.BankProfilesSource
@@ -40,6 +41,7 @@ import io.github.dl4p1n.waypoint.notes.NoteStore
 import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.notify.CalendarPhoneReminders
 import io.github.dl4p1n.waypoint.notify.LeavePhoneReminders
+import io.github.dl4p1n.waypoint.notify.MoneyNotices
 import io.github.dl4p1n.waypoint.notify.NotificationRefill
 import io.github.dl4p1n.waypoint.notify.PhoneActions
 import io.github.dl4p1n.waypoint.notify.PhoneReminders
@@ -220,6 +222,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       prefs,
       calendar = CalendarPhoneReminders(db, calendarRules, leaveAlerts = true, zone = TimeZone::currentSystemDefault),
       leave = LeavePhoneReminders(db, TimeZone::currentSystemDefault),
+      money = MoneyNotices(budgetStore, evening),
     )
   val permission = IosNotificationPermission(center, prefs, scope, answered = { requestRefill(checkDue = true) })
   private val delegate = NotificationDelegate(this)
@@ -396,6 +399,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
         when (action) {
           UNNotificationDefaultActionIdentifier -> {
             refill.shown(id)
+            // One of the budget's opens Budget at what it's about.
+            extras[PhoneActions.SECTION]?.let { name -> BudgetSection.entries.firstOrNull { it.name == name } }?.let(budget::select)
             extras[PhoneActions.PAGE]?.let(Page::named)?.let { pageChannel.trySend(it) }
           }
           UNNotificationDismissActionIdentifier -> refill.shown(id)

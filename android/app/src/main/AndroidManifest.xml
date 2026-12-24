@@ -124,6 +124,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".alarms.MoneyReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".alarms.SystemEventsReceiver"
             android:exported="true">
             <intent-filter>

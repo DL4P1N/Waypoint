@@ -95,6 +95,22 @@ class BudgetStore(
     return FindPurchaseSearch { words, limit -> BudgetLinks.find(data, words, today, limit, zone) }
   }
 
+  /** Everything the budget reads as it is now, with the bank profiles the PC sent: for what's read outside the page, such as notifications. */
+  suspend fun current(): BudgetData {
+    BankProfiles.adopt(profiles.first())
+    return snapshot()
+  }
+
+  /**
+   * Marks the wait [uid] as checked in, as the PC's TakeWaitCheckIns, which syncs. True only for the call that marked it,
+   * so one wait is said to be over once.
+   */
+  suspend fun checkInWait(uid: String): Boolean = write {
+    val wait = dao.allWaits().firstOrNull { it.uid == uid && !it.checkedIn } ?: return@write false
+    dao.updateWait(wait.copy(checkedIn = true))
+    true
+  }
+
   /**
    * Makes one change: [op] reads the budget as it is now, and what it says to write is written in the same
    * transaction. The reply carries a purchase it added, so the page can offer to take it back.
@@ -164,7 +180,7 @@ class BudgetStore(
       categories = dao.allCategorys().map { CategoryRow(it.name, it.monthlyCents, it.period, it.position, it.id) },
       accounts = dao.allAccounts().map { AccountRow(it.name, it.kind, it.balanceCents, it.updatedOn, it.limitCents, it.closeDay, it.autopayDay, it.alertCents, it.setAt, it.position, it.id) },
       merchantRules = dao.allMerchantRules().map { MerchantRuleRow(it.match, it.category, it.id) },
-      waitList = dao.allWaits().map { WaitRow(it.id, it.description, it.priceCents, it.addedAt, it.hours, it.reason, it.decision, it.checkedIn) },
+      waitList = dao.allWaits().map { WaitRow(it.id, it.description, it.priceCents, it.addedAt, it.hours, it.reason, it.decision, it.checkedIn, it.uid) },
       otherIncome = dao.allOtherIncomes().map { OtherIncomeRow(it.id, it.receivedOn, it.source, it.amountCents) },
       checkingActivity = dao.allCheckingActivitys().map { CheckingActivityRow(it.importKey, it.postedOn, it.description, it.cents, it.id) },
       cardPayments = dao.allCardPayments().map { CardPaymentRow(it.importKey, it.account, it.paidOn, it.cents, it.id) },

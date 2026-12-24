@@ -53,6 +53,9 @@ enum class PhoneKind {
   /** Time to leave for a class, exam or appointment, or its heads-up 15 minutes before. */
   Leave,
 
+  /** The budget's: a waiting purchase whose wait is over. */
+  Money,
+
   /** Waypoint's own note, such as the one that says to open it when the list was cut short. */
   Notice,
 }
@@ -122,6 +125,15 @@ object PhoneActions {
   const val TODO_ONCE = "todo-once"
   const val TODO_PLAIN_ONCE = "todo-plain-once"
 
+  /** A waiting purchase whose wait is over: the Budget page's Bought it and Let it go. */
+  const val BOUGHT_IT = "Bought it"
+  const val LET_IT_GO = "Let it go"
+  const val WAIT_BOUGHT = "wait.bought"
+  const val WAIT_LET_GO = "wait.letgo"
+  const val WAIT = "wait"
+
+  val waitButtons = listOf(PhoneAction(WAIT_BOUGHT, BOUGHT_IT), PhoneAction(WAIT_LET_GO, LET_IT_GO))
+
   /** A dose: Took it, Not now and Skip. */
   const val DOSE = "dose"
 
@@ -149,6 +161,8 @@ object PhoneActions {
   const val MORNING = "morning"
   const val STEP = "step"
   const val PAGE = "page"
+  /** The section of Budget a tap opens, by its BudgetSection name. */
+  const val SECTION = "section"
 
   /** Every category, with the wind-down steps named as [settings] name them. */
   fun categories(settings: BedtimeSettings): List<PhoneCategory> {
@@ -163,6 +177,7 @@ object PhoneActions {
       PhoneCategory(DOSE, listOf(took, PhoneAction(DOSE_NOT_NOW, NOT_NOW), skipDose)),
       PhoneCategory(DOSE_ONCE, listOf(took, skipDose)),
       PhoneCategory(CALENDAR, listOf(PhoneAction(CALENDAR_GOT_IT, GOT_IT))),
+      PhoneCategory(WAIT, waitButtons),
       PhoneCategory(BEDTIME, listOf(skip)),
       PhoneCategory(BEDTIME_BED, listOf(PhoneAction(BEDTIME_NOT_NOW, NOT_NOW), skip)),
       PhoneCategory(bedtimeStep(BedtimeTask.EveningStep), listOf(PhoneAction(BEDTIME_DONE, doneLabel(settings.eveningStepLabel())), skip)),
@@ -511,7 +526,9 @@ object EveningPhoneNotifications {
 /**
  * The whole list to set: To do's, the evening's, the calendar's and Time to leave, soonest first, each counted alike, at most [MAX_PENDING] (the iPhone keeps no more
  * than 64 per app). When that cuts later ones off, the last place goes to a gentle note to open Waypoint, just after
- * the last one kept, so the list is set again before it runs out.
+ * the last one kept, so the list is set again before it runs out. The budget's own ([PhoneKind.Money]) never crowd a
+ * reminder out: they only take places the rest leave free, soonest first, and one with no place is shown when Waypoint
+ * next runs after its time.
  */
 object NotificationSchedule {
   const val MAX_PENDING = 64
@@ -525,6 +542,20 @@ object NotificationSchedule {
     calendar: List<PhoneNotification> = emptyList(),
     leave: List<PhoneNotification> = emptyList(),
     cap: Int = MAX_PENDING,
+    money: List<PhoneNotification> = emptyList(),
+  ): List<PhoneNotification> {
+    val first = mergeReminders(todo, evening, calendar, leave, cap)
+    val order = compareBy<PhoneNotification> { it.at }.thenBy { it.id }
+    val fits = money.distinctBy { it.id }.sortedWith(order).take((cap - first.size).coerceAtLeast(0))
+    return if (fits.isEmpty()) first else (first + fits).sortedWith(order)
+  }
+
+  private fun mergeReminders(
+    todo: List<PhoneNotification>,
+    evening: List<PhoneNotification>,
+    calendar: List<PhoneNotification>,
+    leave: List<PhoneNotification>,
+    cap: Int,
   ): List<PhoneNotification> {
     val all = (todo + evening + calendar + leave).distinctBy { it.id }.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
     if (cap <= 0) return emptyList()

@@ -424,6 +424,9 @@ class BudgetOps(
     return OpResult(OpReply("${wait.description} is off the wait list"), listOf(BudgetWrite.SetWaitDecision(id, decision)))
   }
 
+  /** [resolveWaitItem] by the wait's uid, as a notification names it: a row's id isn't the same after a restore. */
+  fun resolveWait(uid: String, decision: String): OpResult = resolveWaitItem(data.waitList.firstOrNull { it.uid == uid }?.id ?: -1, decision)
+
   fun setDefaultWaitHours(text: String?): OpResult {
     val hours = text?.trim()?.takeIf { signedDigits.matches(it) }?.toIntOrNull()?.takeIf { it > 0 } ?: return OpResult("How many hours should the wait list wait?", true)
     return OpResult(OpReply("New wait list items will wait $hours hours"), listOf(BudgetWrite.SetPreference(BudgetBook.WAIT_HOURS_KEY, hours.toString())))
