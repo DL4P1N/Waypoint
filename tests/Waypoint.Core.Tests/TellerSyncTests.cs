@@ -14,9 +14,9 @@ namespace Waypoint.Core.Tests;
 /// </summary>
 public sealed class TellerSyncTests : IDisposable
 {
-    private const string Bank = "Harborview Credit Union";
-    private const string Card = "Harborview Card";
-    private const string Token = "token_madeup_harborview";
+    private const string Bank = "Fabrikam Credit Union";
+    private const string Card = "Fabrikam Card";
+    private const string Token = "token_madeup_fabrikam";
     // 9:30 on this PC's own clock, whatever its time zone: bank sync takes the day from the local time, so a moment
     // pinned to one zone is already tomorrow on a PC far enough east, and the install's test run would fail there.
     private static readonly DateTimeOffset Now = new(new DateTime(2026, 11, 20, 9, 30, 0));
@@ -247,7 +247,7 @@ public sealed class TellerSyncTests : IDisposable
     {
         SetUp();
         _database.ImportTransactions(Card, [new(new DateOnly(2026, 11, 18), "BRIGHTWATER BISTRO", 2350, "AAMkAD-madeup-message-1")]);
-        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO #22 HARBORVIEW ZZ");
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO #22 FABRIKAM ZZ");
 
         await Link();
 
@@ -260,7 +260,7 @@ public sealed class TellerSyncTests : IDisposable
         SetUp();
         var day = new DateOnly(2026, 11, 18);
         _database.ImportTransactions(Card, [new(day, "BRIGHTWATER BISTRO #22", 2350)]);
-        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO #22 HARBORVIEW ZZ");
+        Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO #22 FABRIKAM ZZ");
         await Link();
 
         _database.ImportTransactions(Card, [new(day, "BRIGHTWATER BISTRO", 2350, "AAMkAD-madeup-message-1")]);
@@ -292,7 +292,7 @@ public sealed class TellerSyncTests : IDisposable
         Card_("txn_1", "2026-11-18", "-23.50", "BRIGHTWATER BISTRO #22");
         await Link();
 
-        Assert.Equal(0, _database.ImportTransactions(Card, [new(new DateOnly(2026, 11, 19), "BRIGHTWATER BISTRO #22 HARBORVIEW", 2350)]).Added);
+        Assert.Equal(0, _database.ImportTransactions(Card, [new(new DateOnly(2026, 11, 19), "BRIGHTWATER BISTRO #22 FABRIKAM", 2350)]).Added);
 
         Assert.Equal(2350, Spending().Sum(row => row.AmountCents));
     }
@@ -461,7 +461,7 @@ public sealed class TellerSyncTests : IDisposable
             {
                 id = "acc_two",
                 enrollment_id = "enr_1",
-                institution = new { id = "harborview_credit_union", name = Bank },
+                institution = new { id = "fabrikam_credit_union", name = Bank },
                 name = "Travel Visa",
                 type = "credit",
                 subtype = "credit_card",
@@ -536,10 +536,10 @@ public sealed class TellerSyncTests : IDisposable
     [Fact]
     public async Task A_card_payment_seen_from_both_checking_and_the_card_lowers_the_card_once()
     {
-        using var profiles = BankProfiles.Use(BankProfiles.Parse("""{ "card": { "name": "Harborview Card", "paymentDescriptors": ["HARBORVIEW CARD PMT"] } }"""));
+        using var profiles = BankProfiles.Use(BankProfiles.Parse("""{ "card": { "name": "Fabrikam Card", "paymentDescriptors": ["FABRIKAM CARD PMT"] } }"""));
         SetUp();
         Card_("txn_pay", "2026-11-15", "200.00", "PAYMENT THANK YOU", type: "payment");
-        _checkingTransactions.Add(FakeTeller.Transaction("txn_cp", "acc_chk", "2026-11-14", "-200.00", "HARBORVIEW CARD PMT 1234", type: "ach"));
+        _checkingTransactions.Add(FakeTeller.Transaction("txn_cp", "acc_chk", "2026-11-14", "-200.00", "FABRIKAM CARD PMT 1234", type: "ach"));
         _teller.Json("/accounts/acc_card/balances", FakeTeller.Balance("acc_card", null, "1567.90"));
 
         await Link();
@@ -800,10 +800,10 @@ public sealed class TellerSyncTests : IDisposable
     [Fact]
     public void A_teller_account_finds_the_budget_account_it_already_is()
     {
-        var account = new TellerAccount("acc_1", "enr_1", "The Harborview Credit Union", "Rewards Visa", "credit", "credit_card", "9876", true);
-        (string, AccountKind)[] existing = [("Harborview Card", AccountKind.Card), ("Lantern Street Card", AccountKind.Card), ("Harborview Checking", AccountKind.Checking)];
+        var account = new TellerAccount("acc_1", "enr_1", "The Fabrikam Credit Union", "Rewards Visa", "credit", "credit_card", "9876", true);
+        (string, AccountKind)[] existing = [("Fabrikam Card", AccountKind.Card), ("Lantern Street Card", AccountKind.Card), ("Fabrikam Checking", AccountKind.Checking)];
 
-        Assert.Equal("Harborview Card", TellerMapping.DefaultName(account, AccountKind.Card, existing, []));
+        Assert.Equal("Fabrikam Card", TellerMapping.DefaultName(account, AccountKind.Card, existing, []));
         Assert.Equal("Lantern Street Card", TellerMapping.DefaultName(account with { Institution = "Lantern Street Bank", LastFour = "0000" }, AccountKind.Card, existing, []));
         Assert.Equal("Card 9876 Plus", TellerMapping.DefaultName(account with { Institution = "Quillon Bank" }, AccountKind.Card, [("Card 9876 Plus", AccountKind.Card)], []));
         Assert.Equal("Quillon Bank Rewards Visa", TellerMapping.DefaultName(account with { Institution = "Quillon Bank", LastFour = "1111" }, AccountKind.Card, existing, []));
