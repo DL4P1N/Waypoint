@@ -133,7 +133,9 @@ public sealed partial class WaypointWorker
         Schedule = RegularSchedule.ToSchedule(database.GetRegularSchedule(), FileSchedule);
 
         // An entry that a calendar link also has counts once, as the calendar has it that day (plan 2.5).
+        // Its events are read once and kept until the database says a calendar or an event changed.
         Schedule.Calendar = database.GetCalendarSlots;
+        Schedule.CalendarStamp = database.CalendarChangeStamp;
         _briefingTime = settings.BriefingTime ?? DefaultBriefingTime;
         _weeklyResetTime = settings.WeeklyResetTime ?? DefaultWeeklyResetTime;
         database.DefaultCommuteMinutes = settings.WorkCommuteMinutes ?? WorkShift.DefaultCommuteMinutes;

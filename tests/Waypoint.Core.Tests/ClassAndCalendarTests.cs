@@ -453,4 +453,169 @@ public sealed class ClassAndCalendarTests : IDisposable
         _database.SetDone(_database.GetCalendarWeek(Day(1), Day(1)).Single(item => item.Title == "Made up advising"), true);
         Assert.Equal((tuesday.AddHours(15), tuesday.AddHours(16)), Window(tuesday.AddHours(14)));
     }
+
+    private int _reads;
+
+    /// <summary>The schedule as the running app has it: the calendars' events kept until the database says they changed.</summary>
+    private void KeepCalendar()
+    {
+        _schedule.Calendar = (first, last) =>
+        {
+            Interlocked.Increment(ref _reads);
+            return _database.GetCalendarSlots(first, last);
+        };
+        _schedule.CalendarStamp = _database.CalendarChangeStamp;
+    }
+
+    private string? ClassOn(int offset = 0) => _schedule.GetClasses(Day(offset)).SingleOrDefault()?.Meeting.Course;
+
+    private void Write(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={_path}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        Assert.Equal(1, command.ExecuteNonQuery());
+    }
+
+    [Fact]
+    public async Task The_calendars_events_are_read_once_for_every_schedule_question_until_something_changes()
+    {
+        await Read(Lecture());
+        KeepCalendar();
+
+        // What the top bar, the alert check, Week and bedtime ask, over and over.
+        for (var round = 0; round < 20; round++)
+        {
+            Assert.True(_schedule.IsInClass(_monday.AddHours(9).AddMinutes(10)));
+            Assert.Equal("CS 220 Lecture", _schedule.GetNextClass(_monday.AddHours(7))!.Meeting.Course);
+            Assert.Equal("CS 220 Lecture", ClassOn());
+            Assert.Equal("CS 220", _schedule.GetFirstClass(Day(2))!.Meeting.Course);
+            Assert.Single(WeekBlocks(Day()));
+            Assert.NotNull(Night(_monday).FirstClass);
+            Assert.Null(new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave).Check(_monday.AddHours(7)));
+        }
+
+        Assert.Equal(1, _reads);
+
+        // A change is read once more, and then kept again.
+        _database.RenameCalendar(_calendar, "Made up college");
+        Assert.Equal("CS 220 Lecture", ClassOn());
+        Assert.Equal("CS 220 Lecture", ClassOn(7));
+        Assert.Equal(2, _reads);
+    }
+
+    [Fact]
+    public async Task Week_reads_the_calendars_once_even_when_nothing_says_whether_they_changed()
+    {
+        await Read(Lecture());
+        KeepCalendar();
+        _schedule.CalendarStamp = null;
+
+        Assert.Equal("CS 220", Assert.Single(WeekLayout.ClassEntries(_schedule, WeekLayout.StartOf(Day()))).Title);
+        Assert.Equal(1, _reads);
+        Assert.Single(WeekLayout.StandIns(_schedule, WeekLayout.StartOf(Day())));
+        Assert.Equal(2, _reads);
+
+        // Nothing is kept on the word of a stamp that can't be read: each question reads for itself.
+        _schedule.CalendarStamp = () => null;
+        Assert.Equal("CS 220 Lecture", ClassOn());
+        Assert.Equal("CS 220 Lecture", ClassOn());
+        Assert.Equal(4, _reads);
+    }
+
+    [Fact]
+    public async Task Kept_calendar_events_are_never_old_after_a_read_a_correction_done_a_setting_or_a_sync()
+    {
+        await Read(Lecture());
+        KeepCalendar();
+        Assert.Equal("CS 220 Lecture", ClassOn());
+
+        // A calendar read: the lecture is renamed, and then called off that Monday.
+        await Read(Lecture().Replace("SUMMARY:CS 220 Lecture", "SUMMARY:CS 220 Lecture B", StringComparison.Ordinal));
+        Assert.Equal("CS 220 Lecture B", ClassOn());
+        await Read(Lecture($"EXDATE:{Local(_monday.AddHours(9).AddMinutes(5))}\r\n"));
+        Assert.Null(ClassOn());
+        Assert.Equal("CS 220 Lecture", ClassOn(7));
+        await Read(Lecture());
+        Assert.Equal("CS 220 Lecture", ClassOn());
+
+        // A correction, and taking it back.
+        var hidden = _database.CorrectSeries(EventId("cs220", _monday), null, hide: true, DateTime.Now)!;
+        Assert.Equal("CS 220", ClassOn());
+        _database.UndoCorrection(hidden, DateTime.Now);
+        Assert.Equal("CS 220 Lecture", ClassOn());
+
+        // Done, and not done after all.
+        _database.SetDone(_database.GetCalendarWeek(Day(), Day()).Single(), true);
+        Assert.Null(ClassOn());
+        Assert.False(_schedule.IsInClass(_monday.AddHours(9).AddMinutes(10)));
+        _database.SetDone(_database.GetCalendarWeek(Day(), Day()).Single(), false);
+        Assert.Equal("CS 220 Lecture", ClassOn());
+        Assert.True(_schedule.IsInClass(_monday.AddHours(9).AddMinutes(10)));
+
+        // Anything else that writes, as a sync from the phone does: straight to the tables on a connection of its own.
+        var id = EventId("cs220", _monday);
+        Write($"UPDATE calendar_events SET canceled = 1 WHERE id = {id}");
+        Assert.Null(ClassOn());
+        Write($"UPDATE calendar_events SET canceled = 0, title = 'CS 220 Lecture C' WHERE id = {id}");
+        Assert.Equal("CS 220 Lecture C", ClassOn());
+        Write($"DELETE FROM calendar_events WHERE id = {id}");
+        Assert.Null(ClassOn());
+
+        // The calendar taken away.
+        _database.RemoveCalendar(_calendar, DateTime.Now);
+        Assert.Equal("CS 220", ClassOn());
+        _database.RestoreCalendar(_calendar);
+        Assert.Null(ClassOn());
+    }
+
+    [Fact]
+    public async Task Kept_calendar_events_follow_the_calendars_settings_and_the_typed_schedule()
+    {
+        var at = _monday.AddDays(1).AddHours(15);
+        await Read(Once("physio", "Made up physio", at, at.AddMinutes(45)));
+        _database.CorrectSeries(EventId("physio", at), EventType.Appointment, hide: false, DateTime.Now);
+        KeepCalendar();
+        Assert.Empty(_schedule.GetClasses(Day(1)));
+
+        // Typed too, 20 minutes away: the kept events are matched to the schedule as it is now.
+        _database.AddRegularEntry(new ClassMeeting("Made up physio", "Made up clinic", [DayOfWeek.Tuesday], new TimeOnly(15, 0), new TimeOnly(15, 45), 20, EventType.Appointment), DateTime.Now);
+        _schedule.Use(RegularSchedule.ToSchedule(_database.GetRegularSchedule(), null));
+        var physio = Assert.Single(_schedule.GetClasses(Day(1)));
+        Assert.Equal((EventId("physio", at), 20), (physio.CalendarEvent, physio.Meeting.TravelMinutes));
+        Assert.Equal(1, _reads);
+
+        // The calendar's own, longer way there, with its Time to leave on.
+        _database.SetCalendarOptions(_calendar, EventType.Class, travelMinutes: 35, reminders: true, leaveAlerts: true);
+        Assert.Equal(35, Assert.Single(_schedule.GetClasses(Day(1))).Meeting.TravelMinutes);
+        _database.SetCalendarOptions(_calendar, EventType.Class, travelMinutes: 35, reminders: true, leaveAlerts: false);
+        Assert.Equal(20, Assert.Single(_schedule.GetClasses(Day(1))).Meeting.TravelMinutes);
+    }
+
+    [Fact]
+    public async Task Kept_calendar_events_answer_for_each_new_day_as_midnight_passes()
+    {
+        var far = _monday.AddDays(140);
+        await Read(Lecture() + Once("far", "CS 220 Lecture, made up extra", far.AddHours(9).AddMinutes(5), far.AddHours(9).AddMinutes(55)));
+        KeepCalendar();
+
+        // Monday, the night after it, and each day on: what's kept is asked about the day it is, never about the day it was read on.
+        Assert.True(_schedule.IsInClass(_monday.AddHours(9).AddMinutes(10)));
+        Assert.False(_schedule.IsInClass(_monday.AddDays(1).AddMinutes(1)));
+        Assert.Null(ClassOn(1));
+        Assert.Equal("CS 220", ClassOn(2));
+        Assert.Equal(_monday.AddDays(2).AddHours(9), _schedule.GetNextClass(_monday.AddDays(1).AddMinutes(1))!.Start);
+        Assert.Equal("CS 220 Lecture", ClassOn(7));
+        Assert.True(_schedule.IsInClass(_monday.AddDays(7).AddHours(9).AddMinutes(10)));
+        Assert.False(_schedule.IsInClass(_monday.AddDays(7).AddHours(9)));
+        Assert.Equal(1, _reads);
+
+        // Months on, past what the first question read: read once more, and both stretches are kept.
+        Assert.Equal("CS 220 Lecture, made up extra", ClassOn(140));
+        Assert.Equal("CS 220", ClassOn(142));
+        Assert.Equal("CS 220 Lecture", ClassOn());
+        Assert.Equal("CS 220 Lecture, made up extra", ClassOn(140));
+        Assert.Equal(2, _reads);
+    }
 }

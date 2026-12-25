@@ -4,12 +4,14 @@ using Microsoft.Data.Sqlite;
 namespace Waypoint.Core.Data;
 
 /// <summary>
-/// A count the database moves on itself whenever anything the notes folder sync or the Discord notes forum shows
-/// changes, so a round that finds it where it was can tell nothing changed without reading every note.
+/// Counts the database moves on itself. One moves whenever anything the notes folder sync or the Discord notes forum
+/// shows changes, so a round that finds it where it was can tell nothing changed without reading every note. The
+/// other moves whenever a calendar or one of its events changes, so the schedule can keep the events it read.
 /// </summary>
 public sealed partial class WaypointDatabase
 {
     private const string NotesStampName = "notes";
+    private const string CalendarStampName = "calendar";
 
     /// <summary>
     /// What changes a note's file or its forum post: the note, its capture's text, its folders, its sources, its
@@ -27,6 +29,16 @@ public sealed partial class WaypointDatabase
         ("preferences", null, $"{{0}}.key IN ('{NoteFilesRootKey}', '{NotesRestoredKey}', '{NotesRestoreHandledKey}') OR {{0}}.key LIKE '{NotesRestoreHandledKey}:%' OR {{0}}.key LIKE '{NoteFilesRootKey}:%'"),
     ];
 
+    /// <summary>
+    /// What changes the calendars' events as <see cref="GetCalendarSlots"/> gives them: any change to an event or to a
+    /// calendar, from anywhere. Every column counts, so a new one read there can't be forgotten here.
+    /// </summary>
+    private static readonly (string Table, string? Columns, string? When)[] CalendarStampTriggers =
+    [
+        ("calendar_events", null, null),
+        ("calendars", null, null),
+    ];
+
     /// <summary>Told apart from the counts of any other copy of the data this one held, such as before a restore.</summary>
     private string _stampEpoch = Guid.NewGuid().ToString("N");
 
@@ -38,7 +50,8 @@ public sealed partial class WaypointDatabase
     private void CreateChangeStamps()
     {
         var bodies = new List<(string Name, string Sql)>();
-        foreach (var (table, columns, when) in NotesStampTriggers)
+        foreach (var (stamp, table, columns, when) in NotesStampTriggers.Select(trigger => (NotesStampName, trigger.Table, trigger.Columns, trigger.When))
+            .Concat(CalendarStampTriggers.Select(trigger => (CalendarStampName, trigger.Table, trigger.Columns, trigger.When))))
         {
             foreach (var (verb, row) in new[] { ("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD") })
             {
@@ -51,9 +64,9 @@ public sealed partial class WaypointDatabase
                     ? $" WHEN ({string.Format(CultureInfo.InvariantCulture, when, "OLD")}) OR ({string.Format(CultureInfo.InvariantCulture, when, "NEW")})"
                     : $" WHEN {string.Format(CultureInfo.InvariantCulture, when, row)}";
                 var of = columns is null ? "" : $" OF {columns}";
-                bodies.Add(($"{NotesStampName}_{table}_{verb.ToLowerInvariant()}", $"""
+                bodies.Add(($"{stamp}_{table}_{verb.ToLowerInvariant()}", $"""
                     AFTER {verb}{of} ON {table}{condition}
-                    BEGIN UPDATE change_stamps SET stamp = stamp + 1 WHERE name = '{NotesStampName}'; END
+                    BEGIN UPDATE change_stamps SET stamp = stamp + 1 WHERE name = '{stamp}'; END
                     """));
             }
         }
@@ -67,6 +80,7 @@ public sealed partial class WaypointDatabase
                     stamp INTEGER NOT NULL
                 );
                 INSERT OR IGNORE INTO change_stamps (name, stamp) VALUES ('{NotesStampName}', 0);
+                INSERT OR IGNORE INTO change_stamps (name, stamp) VALUES ('{CalendarStampName}', 0);
                 """;
             create.ExecuteNonQuery();
         }
@@ -94,7 +108,7 @@ public sealed partial class WaypointDatabase
     /// caller to run in one write, or null when they're all in place already.
     /// Each is named with a hash of all their SQL, so a change to any of them gives new names: triggers with the prefix
     /// and any other name are dropped and missing ones made. Shared
-    /// by the notes stamp triggers (stamp_) and the sync triggers (sync_), which must never use each other's prefix.
+    /// by the stamp triggers (stamp_) and the sync triggers (sync_), which must never use each other's prefix.
     /// </summary>
     private static string? TriggerSwap(SqliteConnection connection, string prefix, IReadOnlyList<(string Name, string Sql)> bodies)
     {
@@ -134,13 +148,23 @@ public sealed partial class WaypointDatabase
     /// settings change, and is otherwise the same from one call to the next. Null when it can't be read, so nothing
     /// relying on it skips a round.
     /// </summary>
-    public string? NotesChangeStamp()
+    public string? NotesChangeStamp() => ChangeStamp(NotesStampName);
+
+    /// <summary>
+    /// Changes whenever a calendar or any of its events changes, from anywhere: a calendar read, a correction, Done,
+    /// a calendar's settings, a sync, a restore. Otherwise the same from one call to the next, so the schedule can keep
+    /// what <see cref="GetCalendarSlots"/> gave it. Null when it can't be read, and inside a single write, where what's
+    /// read may yet be undone, so nothing is kept on its word then.
+    /// </summary>
+    public string? CalendarChangeStamp() => _write is null ? ChangeStamp(CalendarStampName) : null;
+
+    private string? ChangeStamp(string name)
     {
         try
         {
             using var lease = Connect(out var connection);
             using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT stamp FROM change_stamps WHERE name = '{NotesStampName}'";
+            command.CommandText = $"SELECT stamp FROM change_stamps WHERE name = '{name}'";
             return command.ExecuteScalar() is long stamp ? $"{_root._stampEpoch}:{stamp.ToString(CultureInfo.InvariantCulture)}" : null;
         }
         catch (SqliteException)

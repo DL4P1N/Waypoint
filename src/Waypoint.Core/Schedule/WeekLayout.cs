@@ -95,8 +95,7 @@ public static class WeekLayout
     /// </summary>
     public static IReadOnlyList<WeekEntry> ClassEntries(ClassSchedule? schedule, DateOnly start) =>
         schedule is null ? []
-        : Enumerable.Range(0, 7)
-            .SelectMany(offset => schedule.GetClasses(start.AddDays(offset)))
+        : schedule.GetClasses(start, 7)
             .Where(occurrence => occurrence.CalendarEvent is null)
             .Select(occurrence => new WeekEntry(
                 DateOnly.FromDateTime(occurrence.Start),
@@ -120,8 +119,7 @@ public static class WeekLayout
     /// </summary>
     public static IReadOnlyDictionary<long, ClassOccurrence> StandIns(ClassSchedule? schedule, DateOnly start) =>
         schedule is null ? new Dictionary<long, ClassOccurrence>()
-        : Enumerable.Range(0, 7)
-            .SelectMany(offset => schedule.GetClasses(start.AddDays(offset)))
+        : schedule.GetClasses(start, 7)
             .Where(occurrence => occurrence is { CalendarEvent: not null, Regular: not null })
             .GroupBy(occurrence => occurrence.CalendarEvent!.Value)
             .ToDictionary(group => group.Key, group => group.First());

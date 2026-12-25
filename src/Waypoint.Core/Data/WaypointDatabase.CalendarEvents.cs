@@ -208,8 +208,7 @@ public sealed partial class WaypointDatabase
         // An appointment that stands in for a regular entry with Time to leave gets its heads-up and Time to leave
         // from the schedule (plan 2.5), so the calendar's reminder before it starts would be a second one.
         var leaveFromSchedule = schedule is null ? []
-            : Enumerable.Range(0, ReminderDaysAhead + 1)
-                .SelectMany(offset => schedule.GetClasses(today.AddDays(offset)))
+            : schedule.GetClasses(today, ReminderDaysAhead + 1)
                 .Where(occurrence => occurrence is { CalendarEvent: not null, Regular.GetsLeaveAlerts: true })
                 .Select(occurrence => occurrence.CalendarEvent!.Value)
                 .ToHashSet();
