@@ -508,8 +508,10 @@ public sealed class TellerSyncTests : IDisposable
         await Link();
         _sync.SetBudgetName("acc_two", Card);
 
-        // The other card's pending charges were never remembered, and from here on the bank won't list them.
-        _database.SetPreference(TellerSync.StateKey, _database.GetPreference(TellerSync.StateKey)!.Replace("\"Pending\":[]", "\"Pending\":null", StringComparison.Ordinal));
+        // A setup saved before pending charges were remembered, for either card, and from here on the bank won't list the
+        // other card's.
+        _database.SetPreference(TellerSync.StateKey, System.Text.RegularExpressions.Regex.Replace(_database.GetPreference(TellerSync.StateKey)!, "\"Pending\":\\[[^]]*\\]", "\"Pending\":null"));
+        Assert.All(_sync.State.Links.Single().Accounts, account => Assert.Null(account.Pending));
         _teller.Json("/accounts/acc_two/transactions", new { error = new { code = "made_up_problem", message = "Made up problem." } }, HttpStatusCode.InternalServerError);
         _cardTransactions.RemoveRange(1, 2);
         Card_("txn_q", "2026-11-19", "-40.00", "BLUE PLATE");
@@ -519,6 +521,39 @@ public sealed class TellerSyncTests : IDisposable
         // The hold may be the other card's, still pending there, so it stays. The one that posted counts once.
         Assert.Equal(["BLUE PLATE", "BRIGHTWATER BISTRO", "HARBOR FUEL"], Spending().Select(row => row.Title).Order());
         Assert.Equal(2350 + 4000 + 7500, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public async Task A_twin_card_that_can_never_be_read_doesnt_keep_a_dropped_charge_this_card_listed_itself()
+    {
+        SetUp();
+        _teller.Json("/accounts", new[]
+        {
+            FakeTeller.Account("acc_card", "enr_1", Bank, "Rewards Visa", "credit", "credit_card", "9876"),
+            FakeTeller.Account("acc_two", "enr_1", Bank, "Travel Visa", "credit", "credit_card", "1122"),
+        });
+        var travel = new List<object> { FakeTeller.Transaction("txn_t0", "acc_two", "2026-11-15", "-12.00", "LANTERN BOOKS") };
+        _teller.Routes["/accounts/acc_two/transactions"] = _ => FakeTeller.Answer(HttpStatusCode.OK, System.Text.Json.JsonSerializer.Serialize(travel));
+        _teller.Json("/accounts/acc_two/balances", FakeTeller.Balance("acc_two", "10.00", "900.00"));
+        Card_("txn_0", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        Card_("txn_h", "2026-11-18", "-75.00", "HARBOR FUEL", "pending");
+        await Link();
+        _sync.SetBudgetName("acc_two", Card);
+        travel.Add(FakeTeller.Transaction("txn_t1", "acc_two", "2026-11-18", "-61.07", "SUNFIELD MARKET #4", "pending"));
+        await _sync.SyncAsync();
+
+        // What the other card has pending isn't known, and it can't be read again. The bank drops this card's hold.
+        _database.SetPreference(TellerSync.StateKey, _database.GetPreference(TellerSync.StateKey)!.Replace("\"Pending\":[\"txn_t1\"]", "\"Pending\":null", StringComparison.Ordinal));
+        _teller.Json("/accounts/acc_two/transactions", new { error = new { code = "made_up_problem", message = "Made up problem." } }, HttpStatusCode.InternalServerError);
+        _cardTransactions.RemoveAt(1);
+        Card_("txn_n", "2026-11-19", "-30.00", "BLUE PLATE", "pending");
+        await _sync.SyncAsync();
+        Assert.Equal(["BLUE PLATE", "BRIGHTWATER BISTRO", "LANTERN BOOKS", "SUNFIELD MARKET #4"], Spending().Select(row => row.Title).Order());
+
+        // One first seen while the other card couldn't be read is known to be this card's too. The other's own stays.
+        _cardTransactions.RemoveAt(1);
+        await _sync.SyncAsync();
+        Assert.Equal(["BRIGHTWATER BISTRO", "LANTERN BOOKS", "SUNFIELD MARKET #4"], Spending().Select(row => row.Title).Order());
     }
 
     [Fact]

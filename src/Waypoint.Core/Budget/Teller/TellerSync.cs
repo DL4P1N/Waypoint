@@ -482,6 +482,20 @@ public sealed class TellerSync
             }).ToList(),
         });
 
+    /// <summary>
+    /// Remembers what one account has pending as soon as it's read, since the bank is only saved once every account in
+    /// it was read, and one that never can be would leave this one's pending charges unknown. An account that isn't
+    /// saved yet waits for its bank.
+    /// </summary>
+    private void SavePending(string accountId, IReadOnlyList<string> pending) =>
+        Update(state => state with
+        {
+            Links = state.Links.Select(link => link with
+            {
+                Accounts = link.Accounts.Select(account => account.Id == accountId ? account with { Pending = pending } : account).ToList(),
+            }).ToList(),
+        });
+
     /// <summary>One bank: its accounts, then each one's transactions and balance. Returns how many purchases were new.</summary>
     private async Task<int> SyncLinkAsync(TellerClient client, TellerLink link, string token, CancellationToken cancellationToken)
     {
@@ -521,12 +535,13 @@ public sealed class TellerSync
                         .Select(other => unlisted.Contains(other.Id) ? Array.Empty<string>() : (kept.FirstOrDefault(done => done.Id == other.Id) ?? other).Pending)
                         .ToList();
                     var elsewhere = others.Contains(null) ? null : others.SelectMany(ids => ids!).ToHashSet(StringComparer.Ordinal);
-                    added += _database.ImportBankPurchases(linked.BudgetName, mapped.Purchases, from, elsewhere).Added;
+                    added += _database.ImportBankPurchases(linked.BudgetName, mapped.Purchases, from, elsewhere, linked.Pending).Added;
 
                     // An empty answer drops nothing, so what was pending still is.
                     if (mapped.Purchases.Count > 0 || linked.Pending is null)
                     {
                         linked = linked with { Pending = mapped.Purchases.Where(row => row.Pending).Select(row => row.Id).ToList() };
+                        SavePending(account.Id, linked.Pending);
                     }
 
                     foreach (var card in mapped.CardPayments.GroupBy(payment => payment.Card, StringComparer.OrdinalIgnoreCase))

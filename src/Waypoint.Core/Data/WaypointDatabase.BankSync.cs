@@ -39,11 +39,12 @@ public sealed partial class WaypointDatabase
     /// </summary>
     /// <param name="elsewhere">
     /// The IDs of pending charges on other bank accounts that count as this same one, which this one's list never has.
-    /// Null when they aren't known, such as while one of those accounts can't be read. Then none is taken as dropped,
-    /// since one missing here may still be pending there, but a posted row still takes the place of a missing pending
-    /// one it fits, so it isn't counted twice.
+    /// Null when they aren't known, such as while one of those accounts can't be read. Then only one in
+    /// <paramref name="own"/> is taken as dropped, since any other missing here may still be pending there, but a posted
+    /// row still takes the place of a missing pending one it fits, so it isn't counted twice.
     /// </param>
-    public ImportResult ImportBankPurchases(string account, IReadOnlyList<BankRow> rows, DateOnly windowFrom, IReadOnlyCollection<string>? elsewhere)
+    /// <param name="own">The IDs of pending charges this same bank account listed last time, which are its own for certain.</param>
+    public ImportResult ImportBankPurchases(string account, IReadOnlyList<BankRow> rows, DateOnly windowFrom, IReadOnlyCollection<string>? elsewhere, IReadOnlyCollection<string>? own = null)
     {
         var waiting = GetWaitList().ToList();
         using var lease = Connect(out var connection);
@@ -136,8 +137,9 @@ public sealed partial class WaypointDatabase
         }
 
         // An empty answer drops nothing, so a bank that lists nothing for a moment can't take pending charges away.
-        // Nor is one dropped while another account's pending charges aren't known, since it may be one of those.
-        foreach (var dropped in rows.Count == 0 || elsewhere is null ? [] : vanished)
+        // Nor is one dropped while another account's pending charges aren't known, since it may be one of those, unless
+        // this account listed it itself: a charge is only ever on one bank account.
+        foreach (var dropped in rows.Count == 0 ? [] : vanished.Where(stored => elsewhere is not null || own?.Contains(stored.Key[BankPendingPrefix.Length..]) == true))
         {
             DropPending(connection, dropped);
         }
