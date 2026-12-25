@@ -284,7 +284,7 @@
       "phase": 1,
       "pc": "item_history",
       "android": "item_history",
-      "android_when": { "source": ["Capture"] },
+      "android_when": { "source": ["Capture"], "kind": ["Task", "Deadline", "Reminder", "Event", "Exam", "Shopping"] },
       "groups": [
         { "name": "entry", "fields": [
           { "name": "happened_at", "type": "moment", "required": true },

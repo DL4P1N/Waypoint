@@ -146,6 +146,8 @@ class SqlitePhoneDb(private val sql: SyncSql) : PhoneDb {
       }
     }
 
+  override suspend fun query(sql: String, vararg args: Any?): List<Map<String, Any?>> = this.sql.rows(sql, *args)
+
   private suspend fun write(verb: String, table: String, values: Map<String, Any?>) {
     if (values.isEmpty()) {
       sql.exec("$verb INTO `$table` DEFAULT VALUES")

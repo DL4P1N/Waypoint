@@ -92,10 +92,13 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     }
 
     // The general rule, rule 2, rule 5's delete against a change, and the parts of rules 3 and 6 that need both sides.
+    // Whenever the two copies are put together, born is the later of the two, as on the PC (vectors/merge/born.json),
+    // so it ends the same everywhere. A copy here that stays whole stays as it is.
     fun combine(l: SyncRecord, i: SyncRecord, collect: Boolean): SyncRecord {
-      if (l.gone != null && i.gone != null) return l.copy(gone = maxOf(l.gone, i.gone), groups = emptyMap())
-      if (i.gone != null) return if (i.gone > SyncJson.newest(l)) l.copy(gone = i.gone, groups = emptyMap()) else l
-      if (l.gone != null) return if (SyncJson.newest(i) > l.gone) i.copy(born = l.born) else l
+      val born = maxOf(l.born, i.born)
+      if (l.gone != null && i.gone != null) return l.copy(born = born, gone = maxOf(l.gone, i.gone), groups = emptyMap())
+      if (i.gone != null) return if (i.gone > SyncJson.newest(l)) l.copy(born = born, gone = i.gone, groups = emptyMap()) else l
+      if (l.gone != null) return if (SyncJson.newest(i) > l.gone) i.copy(born = born) else l
       val groups = LinkedHashMap(l.groups)
       var lostText: SyncGroup? = null
       for ((name, ig) in i.groups) {
@@ -111,7 +114,7 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         if (name == "schedule") schedules[key(l)] = lg to ig
         if (name == "text" && kindOf(l, i) == "Note" && lg.value["body"] != ig.value["body"]) lostText = if (incomingWins) lg else ig
       }
-      val result = l.copy(groups = groups)
+      val result = l.copy(born = born, groups = groups)
       lostText?.let { copies += noteCopy(result, it) }
       return result
     }
@@ -359,17 +362,6 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     /** Days since 1970 for a yyyy-MM-dd date, or null when it isn't one. */
     private fun dayNumber(date: String?): Long? = date?.let { runCatching { LocalDate.parse(it).toEpochDays().toLong() }.getOrNull() }
 
-    private fun joinKey(table: SyncTable, r: SyncRecord): String? {
-      val values = flat(r)
-      for ((i, join) in table.joins.withIndex()) {
-        if (!join.whenValues.all { (f, v) -> text(values[f]) in v }) continue
-        // As the PC's JoinSameKeys: a record without its first key field, such as a typed purchase with no import key, never joins.
-        if (text(values[join.key[0]]) == null) return null
-        return "$i:" + join.key.joinToString("\u0000") { f -> text(values[f])?.let { if (join.noCase) it.lowercase() else it } ?: "\u0001" }
-      }
-      return null
-    }
-
     // Rule 4: two current closes of one occurrence become one.
     private fun duplicateCloses() {
       val closes = currentCloses()
@@ -516,6 +508,27 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     if (r.table != "items" || text(r.groups["kind"]?.value?.get("kind")) != "Note") return false
     val close = r.groups["close"] ?: return false
     return (close.value["canceled"] as? JsonPrimitive)?.booleanOrNull == true && close.stamp >= (r.groups["text"]?.stamp ?: "")
+  }
+
+  /**
+   * Whether a record that points at [r] is held whole because of it: [r] is live and this app has no table for it.
+   * A record that starts or stops being one changes what its children show as, though they didn't change themselves.
+   */
+  fun keepsOut(r: SyncRecord, find: (String) -> SyncRecord?): Boolean = r.gone == null && !hasTableFor(r, find)
+
+  /** The join of [table] a record goes by (rule 7): the first whose when it meets, or null. */
+  fun joinFor(table: SyncTable, r: SyncRecord): SyncTable.Join? {
+    val values = flat(r)
+    return table.joins.firstOrNull { join -> join.whenValues.all { (f, v) -> text(values[f]) in v } }
+  }
+
+  /** What a record joins by (rule 7): two live records of [table] with the same key are one thing. Null when it never joins. */
+  fun joinKey(table: SyncTable, r: SyncRecord): String? {
+    val join = joinFor(table, r) ?: return null
+    val values = flat(r)
+    // As the PC's JoinSameKeys: a record without its first key field, such as a typed purchase with no import key, never joins.
+    if (text(values[join.key[0]]) == null) return null
+    return "${table.joins.indexOf(join)}:" + join.key.joinToString("\u0000") { f -> text(values[f])?.let { if (join.noCase) it.lowercase() else it } ?: "\u0001" }
   }
 
   private fun hasTableFor(r: SyncRecord, find: (String) -> SyncRecord?): Boolean {

@@ -20,6 +20,9 @@ class SyncSchema(json: JsonObject) {
   val tables: List<SyncTable> = json.getValue("tables").jsonArray.map { SyncTable(it.jsonObject) }
   private val byName = tables.associateBy { it.name }
 
+  /** Changes whenever the file does, so a phone can tell it was last looked over by a version with other rules. */
+  val fingerprint: String = json.toString().hashCode().toUInt().toString(16)
+
   fun table(name: String): SyncTable? = byName[name]
 
   /** The merge order: parents first, as listed. */

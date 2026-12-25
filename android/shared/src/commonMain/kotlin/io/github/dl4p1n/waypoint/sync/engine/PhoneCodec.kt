@@ -43,6 +43,12 @@ interface PhoneDb {
 
   suspend fun columns(table: String): List<PhoneColumn>
 
+  /**
+   * The rows a read-only SQL statement gives, or null where there is no SQL behind this (the tests' map), so the
+   * caller reads the long way round. Only for finding which records to read: values still go through [select].
+   */
+  suspend fun query(sql: String, vararg args: Any?): List<Map<String, Any?>>? = null
+
   /** Runs [block] so that, if it throws, nothing it changed stays. */
   suspend fun savepoint(block: suspend () -> Unit)
 }
@@ -210,7 +216,7 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
    */
   suspend fun adoptHeldFields(): List<String> {
     val adopted = ArrayList<String>()
-    val byRecord = db.select("sync_fields", emptyMap()).filter { it["held"] != null }.groupBy { (it["table_name"] as String) to (it["uid"] as String) }
+    val byRecord = (heldWithAPlace() ?: db.select("sync_fields", emptyMap()).filter { it["held"] != null }).groupBy { (it["table_name"] as String) to (it["uid"] as String) }
     for ((key, rows) in byRecord) {
       val (table, uid) = key
       val spec = schema.table(table) ?: continue
@@ -221,7 +227,7 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
       for (f in rows) {
         val held = heldOf(f) ?: continue
         val group = spec.group(f["grp"] as String) ?: continue
-        val takes = group.fields.filter { it.name in held && (columnFor(spec, route, it, columns) != null || (route == null && embeddedOnPhone(spec, it) != null)) }
+        val takes = group.fields.filter { it.name in held && !isEmptyMark(it, held) && (columnFor(spec, route, it, columns) != null || (route == null && embeddedOnPhone(spec, it) != null)) }
         if (takes.isNotEmpty()) taken[group.name] = takes.associate { it.name to held.getValue(it.name) }
       }
       if (taken.isEmpty()) continue
@@ -233,6 +239,37 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
       adopted += "$table/$uid"
     }
     return adopted
+  }
+
+  /**
+   * The mark [write] leaves for a field only the phone has that came back empty from another device: null in held,
+   * beside the empty column. There's nothing in it to take in, and it has to stay for the record to read as it came.
+   */
+  private fun isEmptyMark(field: SyncField, held: Map<String, JsonElement>): Boolean = field.pcHasNone && held[field.name] is JsonNull
+
+  /**
+   * The sync_fields rows whose held values may have a place on this phone now, found by SQL so a phone with ten
+   * thousand rows doesn't read every one to learn there are none: the row is in a table with a column (or child table)
+   * for a field its held text names. It may give a row too many, never one too few. Null where there's no SQL.
+   */
+  private suspend fun heldWithAPlace(): List<Map<String, Any?>>? {
+    val found = ArrayList<Map<String, Any?>>()
+    for (spec in schema.tables) {
+      val places = listOfNotNull(spec.android?.let { it to null as SyncTable.Route? }) + spec.androidRoutes.map { it.table to it }
+      for ((phoneTable, route) in places) {
+        val columns = db.columns(phoneTable).map { it.name }.toSet()
+        val fields = spec.fields.map { it.second }.filter { columnFor(spec, route, it, columns) != null || (route == null && embeddedOnPhone(spec, it) != null) }
+        if (fields.isEmpty()) continue
+        // A field only the phone has that holds null is the empty mark, not a value.
+        val named = fields.joinToString(" OR ") { if (it.pcHasNone) "(instr(f.held, ?) > 0 AND instr(f.held, ?) = 0)" else "instr(f.held, ?) > 0" }
+        val args = fields.flatMap { f -> if (f.pcHasNone) listOf("\"${f.name}\":", "\"${f.name}\":null") else listOf("\"${f.name}\":") }
+        val rows =
+          db.query("SELECT f.* FROM sync_fields f WHERE f.table_name = ? AND f.held IS NOT NULL AND ($named) AND EXISTS (SELECT 1 FROM `$phoneTable` t WHERE t.uid = f.uid)", spec.name, *args.toTypedArray())
+            ?: return null
+        found += rows
+      }
+    }
+    return found
   }
 
   /** Whether a row that stays gets another of what a same-name join goes by, such as a list's name. */

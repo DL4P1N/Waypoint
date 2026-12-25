@@ -16,7 +16,10 @@ using Waypoint.Core.Sync.Net;
 //                    127.0.0.1). A pairing uses up every code that was live, as in the app, so each phone needs its own.
 //   dump             the PC's items, preferences, and which preferences are in its change log
 //   item <title>     adds a made-up open task, as a capture would
+//   {"op": ...}      ordinary use of the PC for the random sync test (FuzzCommands.cs)
+//   mem              this process's memory, for the first-pairing timing
 //   quit             stops listening, removes the temp folder and exits
+// Started with --big items,purchases,notes, the database is filled with that many made-up rows first (BigData.cs).
 var folder = Path.Combine(Path.GetTempPath(), $"waypoint-sync-interop-{Guid.NewGuid():N}");
 Directory.CreateDirectory(folder);
 var dbPath = Path.Combine(folder, "waypoint.db");
@@ -35,13 +38,28 @@ try
         database.SetPreference(key, $"made-up-pc-{key}");
     }
 
+    // --big items,purchases,notes: a large made-up database, for timing a first pairing.
+    long? fillMs = null;
+    if (args is ["--big", var sizes])
+    {
+        var parts = sizes.Split(',').Select(int.Parse).ToArray();
+        fillMs = BigData.Fill(database, parts[0], parts[1], parts[2]);
+    }
+
+    // A copy from before sync was ever on, as a PC's daily backups from before its first pairing are.
+    var beforeSync = Path.Combine(folder, "kept-before-sync.db");
+    File.Copy(database.BackUpNow(new DateTime(2026, 12, 9, 8, 0, 0)), beforeSync);
+
+    var turnOn = System.Diagnostics.Stopwatch.StartNew();
     var device = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
     var store = new PcSyncStore(database, device, Path.Combine(folder, "sync-cursors.json")) { Log = Console.Error.WriteLine };
+    var turnOnMs = turnOn.ElapsedMilliseconds;
     await using var service = SyncService.Open(folder, new SyncKeyFile(Path.Combine(folder, SyncKeyFile.FileName), null), store,
         new NobodyHere(), "Made up desk PC", log: Console.Error.WriteLine);
     service.SessionEnded += (_, report) => Console.Error.WriteLine($"session ended: device={report.Device} refused={report.Refused}");
     var port = service.StartListening(IPAddress.Loopback, ["127.0.0.1"], port: 0);
-    Say(new JsonObject { ["port"] = port, ["pin"] = service.Identity.Self!.Pins[0], ["qr"] = service.NewQr() });
+    var fuzz = new FuzzCommands(database, dbPath, store, service, beforeSync);
+    Say(new JsonObject { ["port"] = port, ["pin"] = service.Identity.Self!.Pins[0], ["qr"] = service.NewQr(), ["fill_ms"] = fillMs, ["sync_on_ms"] = turnOnMs });
 
     while (Console.In.ReadLine() is { } line)
     {
@@ -51,7 +69,17 @@ try
             break;
         }
 
-        if (command == "dump")
+        if (command.StartsWith('{'))
+        {
+            // Ordinary use of the PC for the random sync test, as JSON (FuzzCommands).
+            Say(fuzz.Run(JsonNode.Parse(command)!.AsObject()));
+        }
+        else if (command == "mem")
+        {
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            Say(new JsonObject { ["peak_working_set_mb"] = process.PeakWorkingSet64 / 1048576, ["working_set_mb"] = process.WorkingSet64 / 1048576, ["managed_mb"] = GC.GetTotalMemory(false) / 1048576, ["db_mb"] = new FileInfo(dbPath).Length / 1048576 });
+        }
+        else if (command == "dump")
         {
             Say(Dump(dbPath));
         }

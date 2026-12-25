@@ -886,6 +886,316 @@
       "why": "The PC keeps a deleted note canceled, for Undo. The phone's notes table has no place for that, so the phone holds the note whole and doesn't show it."
     },
     {
+      "name": "a note deleted on the PC: the History row of it is held whole too",
+      "rule": "held",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "pc"
+      },
+      "now": 1796747460000,
+      "clock": {
+        "wall": 1796746500000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up note",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "done": false,
+                "done_at": null,
+                "canceled": false
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            }
+          },
+          "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+        }
+      ],
+      "incoming": [
+        {
+          "t": "items",
+          "u": "3c000000-0000-4000-8000-000000000041",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "kind": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "kind": "Note"
+              }
+            },
+            "text": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "title": "Made up note",
+                "body": "Made up words",
+                "edited_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T15:00:00.000Z"
+              }
+            },
+            "close": {
+              "s": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "done": true,
+                "done_at": "2026-12-08T10:10:00",
+                "canceled": true
+              }
+            },
+            "folder": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "folder": null
+              }
+            }
+          }
+        },
+        {
+          "t": "item_history",
+          "u": "2b000000-0000-4000-8000-000000000041",
+          "born": "1796746200000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "entry": {
+              "s": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "happened_at": "2026-12-08T10:10:00",
+                "action": "Canceled",
+                "source": "Capture",
+                "item": "3c000000-0000-4000-8000-000000000041",
+                "kind": "Note",
+                "title": "Made up note",
+                "course": null,
+                "due_date": null,
+                "next_due_date": null,
+                "usual_date": null,
+                "reminders": null,
+                "undoes": null
+              }
+            },
+            "shown": {
+              "s": "1796746200000-0000-3f2a9c1b",
+              "v": {
+                "hidden": false
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000041",
+            "born": "1796746200000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "entry": {
+                "s": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "happened_at": "2026-12-08T10:10:00",
+                  "action": "Canceled",
+                  "source": "Capture",
+                  "item": "3c000000-0000-4000-8000-000000000041",
+                  "kind": "Note",
+                  "title": "Made up note",
+                  "course": null,
+                  "due_date": null,
+                  "next_due_date": null,
+                  "usual_date": null,
+                  "reminders": null,
+                  "undoes": null
+                }
+              },
+              "shown": {
+                "s": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "hidden": false
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          },
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "kind": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "kind": "Note"
+                }
+              },
+              "text": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "title": "Made up note",
+                  "body": "Made up words",
+                  "edited_at": null
+                }
+              },
+              "made": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T15:00:00.000Z"
+                }
+              },
+              "close": {
+                "s": "1796746200000-0000-3f2a9c1b",
+                "v": {
+                  "done": true,
+                  "done_at": "2026-12-08T10:10:00",
+                  "canceled": true
+                }
+              },
+              "folder": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "folder": null
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [
+          {
+            "t": "item_history",
+            "u": "2b000000-0000-4000-8000-000000000041",
+            "waiting_for": null,
+            "record": {
+              "t": "item_history",
+              "u": "2b000000-0000-4000-8000-000000000041",
+              "born": "1796746200000-0000-3f2a9c1b",
+              "gone": null,
+              "g": {
+                "entry": {
+                  "s": "1796746200000-0000-3f2a9c1b",
+                  "v": {
+                    "happened_at": "2026-12-08T10:10:00",
+                    "action": "Canceled",
+                    "source": "Capture",
+                    "item": "3c000000-0000-4000-8000-000000000041",
+                    "kind": "Note",
+                    "title": "Made up note",
+                    "course": null,
+                    "due_date": null,
+                    "next_due_date": null,
+                    "usual_date": null,
+                    "reminders": null,
+                    "undoes": null
+                  }
+                },
+                "shown": {
+                  "s": "1796746200000-0000-3f2a9c1b",
+                  "v": {
+                    "hidden": false
+                  }
+                }
+              }
+            }
+          },
+          {
+            "t": "items",
+            "u": "3c000000-0000-4000-8000-000000000041",
+            "waiting_for": null,
+            "record": {
+              "t": "items",
+              "u": "3c000000-0000-4000-8000-000000000041",
+              "born": "1796742000000-0000-3f2a9c1b",
+              "gone": null,
+              "g": {
+                "kind": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "kind": "Note"
+                  }
+                },
+                "text": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "title": "Made up note",
+                    "body": "Made up words",
+                    "edited_at": null
+                  }
+                },
+                "made": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "created_at": "2026-12-08T15:00:00.000Z"
+                  }
+                },
+                "close": {
+                  "s": "1796746200000-0000-3f2a9c1b",
+                  "v": {
+                    "done": true,
+                    "done_at": "2026-12-08T10:10:00",
+                    "canceled": true
+                  }
+                },
+                "folder": {
+                  "s": "1796742000000-0000-3f2a9c1b",
+                  "v": {
+                    "folder": null
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "send_back": [],
+        "written": [
+          "items/3c000000-0000-4000-8000-000000000041"
+        ],
+        "clock": {
+          "wall": 1796747460000,
+          "counter": 0
+        }
+      },
+      "why": "The PC logs the delete in History, about a note. The phone's History rows point into its To do items, and a note isn't one, so it has no row to give this one. It holds it whole, as it holds the note, instead of trying to write it after every merge."
+    },
+    {
       "name": "a note deleted long ago comes in at the first sync and never shows",
       "rule": "held",
       "here": "phone",

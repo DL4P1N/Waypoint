@@ -1,0 +1,1193 @@
+{
+  "about": [
+    "born when both sides hold the record (docs/design/sync-design.md 2.7), in the same form as the other merge files.",
+    "Two devices can hold one uid with different births: a setting each made by itself (pref:<key>), or any row after a restore, which stamps what it brings back as born again.",
+    "Whenever the merge puts the two copies together (both live, both deleted, a delete that wins, a change that brings a deleted record back), born is the later of the two. When this device's copy stays whole because the incoming delete or change is older, it stays as it is, born too, and goes back.",
+    "So born ends the same everywhere. A group that was never changed is stamped by its own stamp on the wire, not by born, so born never picks a value.",
+    "Every value is made up."
+  ],
+  "cases": [
+    {
+      "name": "a setting made on two devices takes the later birth with the later value, on the pc",
+      "rule": "born",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "value": "blue"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796745000000-0000-5e7c0d22",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:theme",
+            "born": "1796745000000-0000-5e7c0d22",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796745000000-0000-5e7c0d22",
+                "v": {
+                  "value": "teal"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:theme"
+        ],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "Both hold pref:theme, each made by itself. The value group's newer stamp wins as always, and born is the later of the two, so every device ends with the same record and nothing goes back."
+    },
+    {
+      "name": "a setting made on two devices takes the later birth with the later value, on the phone",
+      "rule": "born",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "value": "blue"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796745000000-0000-5e7c0d22",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:theme",
+            "born": "1796745000000-0000-5e7c0d22",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796745000000-0000-5e7c0d22",
+                "v": {
+                  "value": "teal"
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "preferences/pref:theme"
+        ],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "Both hold pref:theme, each made by itself. The value group's newer stamp wins as always, and born is the later of the two, so every device ends with the same record and nothing goes back."
+    },
+    {
+      "name": "the later birth is taken even when the value here is newer, on the pc",
+      "rule": "born",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "b": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "value": "amber"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796745000000-0000-5e7c0d22",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:theme",
+            "born": "1796745000000-0000-5e7c0d22",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796745600000-0000-3f2a9c1b",
+                "b": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "value": "amber"
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "preferences/pref:theme"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "The value here is newer and stays, with its stamp and base. born is still the later of the two. The result differs from what came, so it goes back, and no row changes."
+    },
+    {
+      "name": "the later birth is taken even when the value here is newer, on the phone",
+      "rule": "born",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "b": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "value": "amber"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796745000000-0000-5e7c0d22",
+              "v": {
+                "value": "teal"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:theme",
+            "born": "1796745000000-0000-5e7c0d22",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796745600000-0000-3f2a9c1b",
+                "b": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "value": "amber"
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "preferences/pref:theme"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "The value here is newer and stays, with its stamp and base. born is still the later of the two. The result differs from what came, so it goes back, and no row changes."
+    },
+    {
+      "name": "an earlier birth from the peer changes nothing, on the pc",
+      "rule": "born",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796745000000-0000-5e7c0d22",
+              "v": {
+                "value": "teal"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "value": "blue"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:theme",
+            "born": "1796745000000-0000-5e7c0d22",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796745000000-0000-5e7c0d22",
+                "v": {
+                  "value": "teal"
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "preferences/pref:theme"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "born here is already the later one and the value here is newer. Nothing changes here, and the record goes back so the peer takes both."
+    },
+    {
+      "name": "an earlier birth from the peer changes nothing, on the phone",
+      "rule": "born",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796745000000-0000-5e7c0d22",
+              "v": {
+                "value": "teal"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "preferences",
+          "u": "pref:theme",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "value": "blue"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "preferences",
+            "u": "pref:theme",
+            "born": "1796745000000-0000-5e7c0d22",
+            "gone": null,
+            "g": {
+              "value": {
+                "s": "1796745000000-0000-5e7c0d22",
+                "v": {
+                  "value": "teal"
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "preferences/pref:theme"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "born here is already the later one and the value here is newer. Nothing changes here, and the record goes back so the peer takes both."
+    },
+    {
+      "name": "a record deleted on both sides keeps the later birth and the later delete, on the pc",
+      "rule": "born",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796745600000-0000-3f2a9c1b",
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": "1796745300000-0000-5e7c0d22"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-0000000000b1",
+            "born": "1796745000000-0000-5e7c0d22",
+            "gone": "1796745600000-0000-3f2a9c1b",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "lists/4d000000-0000-4000-8000-0000000000b1"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "A restore stamps every row it brings back as born again, so two devices can hold one uid with different births. Both deletes become one: the later born, the later gone."
+    },
+    {
+      "name": "a record deleted on both sides keeps the later birth and the later delete, on the phone",
+      "rule": "born",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796745600000-0000-3f2a9c1b",
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": "1796745300000-0000-5e7c0d22"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-0000000000b1",
+            "born": "1796745000000-0000-5e7c0d22",
+            "gone": "1796745600000-0000-3f2a9c1b",
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "lists/4d000000-0000-4000-8000-0000000000b1"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "A restore stamps every row it brings back as born again, so two devices can hold one uid with different births. Both deletes become one: the later born, the later gone."
+    },
+    {
+      "name": "a delete that wins takes the later birth, on the pc",
+      "rule": "born",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": "1796745300000-0000-5e7c0d22"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-0000000000b1",
+            "born": "1796745000000-0000-5e7c0d22",
+            "gone": "1796745300000-0000-5e7c0d22",
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "lists/4d000000-0000-4000-8000-0000000000b1"
+        ],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "The delete is newer than everything here, so the row goes. born is the later of the two, which is the sender's, so the result is what came and nothing goes back."
+    },
+    {
+      "name": "a delete that wins takes the later birth, on the phone",
+      "rule": "born",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": "1796745300000-0000-5e7c0d22"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-0000000000b1",
+            "born": "1796745000000-0000-5e7c0d22",
+            "gone": "1796745300000-0000-5e7c0d22",
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "lists/4d000000-0000-4000-8000-0000000000b1"
+        ],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "The delete is newer than everything here, so the row goes. born is the later of the two, which is the sender's, so the result is what came and nothing goes back."
+    },
+    {
+      "name": "a change after a delete brings the record back with the later birth, on the pc",
+      "rule": "born",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796745000000-0000-3f2a9c1b",
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796745300000-0000-5e7c0d22",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745300000-0000-5e7c0d22",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796745300000-0000-5e7c0d22",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796745300000-0000-5e7c0d22",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796745300000-0000-5e7c0d22",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-0000000000b1",
+            "born": "1796745300000-0000-5e7c0d22",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796745300000-0000-5e7c0d22",
+                "v": {
+                  "name": "Packing"
+                }
+              },
+              "position": {
+                "s": "1796745300000-0000-5e7c0d22",
+                "v": {
+                  "position": null
+                }
+              },
+              "archived": {
+                "s": "1796745300000-0000-5e7c0d22",
+                "v": {
+                  "archived_at": null
+                }
+              },
+              "made": {
+                "s": "1796745300000-0000-5e7c0d22",
+                "v": {
+                  "created_at": "2026-12-08T09:00:00"
+                }
+              }
+            },
+            "via": "77d0e1aa2b3c4d5e8f60718293a4b5c6"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "lists/4d000000-0000-4000-8000-0000000000b1"
+        ],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "The incoming record is newer than the delete here, so it comes back whole, as sent. born is the later of the two, the sender's."
+    },
+    {
+      "name": "a change after a delete brings the record back with the later birth, on the phone",
+      "rule": "born",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": "1796745000000-0000-3f2a9c1b",
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796745300000-0000-5e7c0d22",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745300000-0000-5e7c0d22",
+              "v": {
+                "name": "Packing"
+              }
+            },
+            "position": {
+              "s": "1796745300000-0000-5e7c0d22",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796745300000-0000-5e7c0d22",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796745300000-0000-5e7c0d22",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-0000000000b1",
+            "born": "1796745300000-0000-5e7c0d22",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796745300000-0000-5e7c0d22",
+                "v": {
+                  "name": "Packing"
+                }
+              },
+              "position": {
+                "s": "1796745300000-0000-5e7c0d22",
+                "v": {
+                  "position": null
+                }
+              },
+              "archived": {
+                "s": "1796745300000-0000-5e7c0d22",
+                "v": {
+                  "archived_at": null
+                }
+              },
+              "made": {
+                "s": "1796745300000-0000-5e7c0d22",
+                "v": {
+                  "created_at": "2026-12-08T09:00:00"
+                }
+              }
+            },
+            "via": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        ],
+        "held": [],
+        "send_back": [],
+        "written": [
+          "lists/4d000000-0000-4000-8000-0000000000b1"
+        ],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "The incoming record is newer than the delete here, so it comes back whole, as sent. born is the later of the two, the sender's."
+    },
+    {
+      "name": "a delete that loses changes nothing, birth included, on the pc",
+      "rule": "born",
+      "here": "pc",
+      "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "peer": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "b": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "name": "Packing list"
+              }
+            },
+            "position": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": "1796745300000-0000-5e7c0d22"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-0000000000b1",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796745600000-0000-3f2a9c1b",
+                "b": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "name": "Packing list"
+                }
+              },
+              "position": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "position": null
+                }
+              },
+              "archived": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "archived_at": null
+                }
+              },
+              "made": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T09:00:00"
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "lists/4d000000-0000-4000-8000-0000000000b1"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "The name here was changed after the delete, so the record stays exactly as it is here, born too, and goes back. The peer brings it back with the later born and returns it, and then both hold the later born."
+    },
+    {
+      "name": "a delete that loses changes nothing, birth included, on the phone",
+      "rule": "born",
+      "here": "phone",
+      "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+      "peer": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+      "devices": {
+        "3f2a9c1b": "pc",
+        "77d0e1aa": "phone",
+        "5e7c0d22": "phone"
+      },
+      "now": 1796745960000,
+      "clock": {
+        "wall": 1796745900000,
+        "counter": 0
+      },
+      "local": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796742000000-0000-3f2a9c1b",
+          "gone": null,
+          "g": {
+            "name": {
+              "s": "1796745600000-0000-3f2a9c1b",
+              "b": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "name": "Packing list"
+              }
+            },
+            "position": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "position": null
+              }
+            },
+            "archived": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "archived_at": null
+              }
+            },
+            "made": {
+              "s": "1796742000000-0000-3f2a9c1b",
+              "v": {
+                "created_at": "2026-12-08T09:00:00"
+              }
+            }
+          },
+          "via": null
+        }
+      ],
+      "incoming": [
+        {
+          "t": "lists",
+          "u": "4d000000-0000-4000-8000-0000000000b1",
+          "born": "1796745000000-0000-5e7c0d22",
+          "gone": "1796745300000-0000-5e7c0d22"
+        }
+      ],
+      "expect": {
+        "records": [
+          {
+            "t": "lists",
+            "u": "4d000000-0000-4000-8000-0000000000b1",
+            "born": "1796742000000-0000-3f2a9c1b",
+            "gone": null,
+            "g": {
+              "name": {
+                "s": "1796745600000-0000-3f2a9c1b",
+                "b": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "name": "Packing list"
+                }
+              },
+              "position": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "position": null
+                }
+              },
+              "archived": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "archived_at": null
+                }
+              },
+              "made": {
+                "s": "1796742000000-0000-3f2a9c1b",
+                "v": {
+                  "created_at": "2026-12-08T09:00:00"
+                }
+              }
+            },
+            "via": null
+          }
+        ],
+        "held": [],
+        "send_back": [
+          "lists/4d000000-0000-4000-8000-0000000000b1"
+        ],
+        "written": [],
+        "clock": {
+          "wall": 1796745960000,
+          "counter": 0
+        }
+      },
+      "why": "The name here was changed after the delete, so the record stays exactly as it is here, born too, and goes back. The peer brings it back with the later born and returns it, and then both hold the later born."
+    }
+  ]
+}

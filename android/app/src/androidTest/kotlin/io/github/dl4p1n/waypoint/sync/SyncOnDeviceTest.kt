@@ -33,6 +33,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -143,6 +144,21 @@ class SyncOnDeviceTest {
     other.seal(ByteArray(1))
     assertNull(other.open(sealed))
     other.forget()
+  }
+
+  /** The PC removed this phone, or Stop syncing: the Keystore key is deleted. Pairing again must seal and open a new one. */
+  @Test
+  fun after_the_key_is_forgotten_the_keystore_seals_and_opens_a_new_one() {
+    val first = PairCrypto.random(32)
+    val sealedFirst = KeystoreBox(alias).seal(first)
+    identity.forget("removed")
+    assertNull("The forgotten key opens nothing", KeystoreBox(alias).open(sealedFirst))
+    assertEquals(PairState.UNPAIRED, runBlocking { engine().refresh() }.state)
+
+    runBlocking { engine().pair(listener.invite(PairCrypto.random(8), PairCrypto.random(32))) }
+    val again = SyncIdentityFile(fileTextStorage(File(dir, "sync-identity.json").path), KeystoreBox(alias))
+    assertNotNull("The new device key opens from the file, with the Keystore's new key", again.credentials())
+    assertEquals(PairState.PAIRED, runBlocking { engine(again).refresh() }.state)
   }
 
   @Test

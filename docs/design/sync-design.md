@@ -648,6 +648,19 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
   one write once the last page is in. Merging needs the whole set: a parent and its child, an item and the History
   row that closed it, two lists to join. A session that breaks before the end merges nothing, and the next one starts
   again from the same cursor.
+- **What a merge reads.** The PC's merge asks its database for each record as a rule needs it. The phone's merge is
+  the same pure function over plain records, handed only what it can read or change (`MergeNeeds`): the records
+  that came in and everything waiting, every record they name, the children of a record that is deleted, comes
+  back or stops being shown, the records with the same join key, the History rows of the same item and due date, and
+  the rows that undo them. It is run, asked what else its rules could have read given what it decided, and run again
+  until nothing more is asked for. A name the phone keeps only as text (a held value, a record held whole) is found
+  by searching that text. So one changed row costs a few reads, however much the phone holds. When more than a
+  quarter of the phone's records come in at once (a first sync, a restore on the PC) it reads everything once
+  instead. Held values and records that a newer version has a place for, and rows it now keeps whole, are found only
+  by reading everything, so the first merge after an update or a restore does: the phone keeps what it last looked
+  over as (the feed's epoch, the database version, `schema.json`, and a number in the code for rules that change
+  without either) beside its database, where a restore doesn't reach. Tests decide every merge both ways and compare
+  (`RoomSyncStore.comparedWithAll`): the merge vectors, `MergeNeedsTest`, and every random run of `SyncFuzzTest`.
 - **Merge order.** Parent tables first, in `schema.json` order (`calendar_events`, `todo_filters`, `note_folders`,
   `lists`, `items`, `list_entries`, `item_history`, ...). Items that point at items go in two passes. Deletes go in
   reverse order, children first, since the PC's foreign keys never cascade.
@@ -685,6 +698,13 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
 **The general rule**: for each group, the higher stamp wins. Stamps are compared as strings, which orders them by
 time, then counter, then device, so every device picks the same winner. When the two values are equal, only the stamp
 moves up to the higher one, and the row itself isn't written. The rules below refine this.
+
+**`born`** can differ for one uid: a setting each device made by itself (`pref:<key>`), or any row after a restore,
+which stamps what it brings back as born again. Whenever the merge puts two copies of a record together (both live,
+both deleted, a delete that wins, a change that brings a deleted record back), `born` is the later of the two. A copy
+that stays whole, because the incoming delete or change is older, stays as it is and goes back. So `born` ends the
+same on every device. It never picks a value: each group carries its own stamp on the wire, and both apps keep a
+group's stamp in `sync_fields` whenever it isn't `born`. `vectors/merge/born.json` has the cases.
 
 **Concurrent** means neither change saw the other. Two values of a group are concurrent when their stamps differ,
 they were stamped by different devices, the incoming base isn't the local stamp, and the local base isn't the
@@ -779,7 +799,8 @@ for example `1765201509120-0000-3f2a9c1b`. Fixed widths make string order equal 
     each sync and merge (the phones' `ClockFix`; on the PC `RestampAhead`, when a phone logs in and in each merge):
     the clock row goes back to now, every stamp of its own (or the merge's) still past now is stamped again in the
     same order, and each record that changed gets a new `seq` with no `via`, so it's sent again. Other devices'
-    stamps are left alone. The phone shows the note on its sync status; the PC shows it under that phone's row
+    stamps are left alone. On a phone, a stamp more than a day ahead counts as its own whatever device it names: a
+    merge refuses those, so the phone made it under the id it had before it was removed and paired again. The phone shows the note on its sync status; the PC shows it under that phone's row
     until the next sync with it.
 - Stamps are only for ordering. Values the user sees (`done_at`, `happened_at`, reminder times) stay local wall time,
   as today.
