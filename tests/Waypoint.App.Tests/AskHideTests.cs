@@ -103,7 +103,9 @@ public sealed class AskHideTests
         {
             var window = Shown(ui);
             Assert.True(window.AskShown);
-            Assert.Equal(new Size(1280, 728), new Size(window.ActualWidth, window.ActualHeight));
+            // Windows itself keeps a window about as wide as the real screen, which is 1024 on GitHub's machines.
+            var widest = Math.Min(1280, SystemParameters.MaximumWindowTrackWidth);
+            Assert.Equal(new Size(widest, 728), new Size(window.ActualWidth, window.ActualHeight));
             Assert.Equal(ItemsWindow.AskOpenMinWidth, window.MinWidth);
             window.Close();
         }
