@@ -51,9 +51,9 @@ public static class NoteSaving
     /// new note and the note keeps the version saved elsewhere. With <paramref name="expectedTitle"/>, the title the
     /// editor loaded or last saved, the title counts too, field by field: a title or text changed only elsewhere is
     /// kept and the editor's change to the other one saved with it, and a copy is only made when the same one
-    /// changed in both places.
+    /// changed in both places. <paramref name="copied"/> runs for each copy made, which is one more note to show.
     /// </summary>
-    public static bool SaveKeepingOther(INotesData notes, long id, string title, string body, string? expectedBody, DateTime now, string? expectedTitle = null)
+    public static bool SaveKeepingOther(INotesData notes, long id, string title, string body, string? expectedBody, DateTime now, string? expectedTitle = null, Action? copied = null)
     {
         if (expectedBody is null)
         {
@@ -94,6 +94,7 @@ public static class NoteSaving
             {
                 notes.CreateNote(stored.Title + NoteDraft.ElsewhereSuffix, stored.Body, now, stored.FolderId);
                 kept[id] = (stored.Title, stored.Body);
+                copied?.Invoke();
             }
 
             // What changed only elsewhere stays as it is now.

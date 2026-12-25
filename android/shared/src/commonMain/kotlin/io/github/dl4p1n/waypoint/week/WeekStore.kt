@@ -82,16 +82,17 @@ class WeekStore(
   /** The regular schedule and the calendars' classes, shifts, appointments and exams, joined. */
   fun commitments(entries: List<ScheduleEntry>, calendars: List<CalendarInfo>, occurrences: List<StoredOccurrence>): Commitments {
     val byId = calendars.associateBy { it.id }
-    return Commitments(entries, occurrences.mapNotNull { it.toCommitment(byId[it.calendarId]) }, zone(), courseCode)
+    return Commitments.of(entries, occurrences, byId, zone(), courseCode)
   }
 
   /**
    * Everything the user has to be at from [from] on, as the Android app's ScheduleRepository.observeCommitments reads it
    * for Home's next figure: the regular schedule and the stored occurrences from the day before [from] to as far as a
-   * calendar is read ahead.
+   * calendar is read ahead, and the weeks before that tell whether a calendar canceled or moved a class
+   * ([Commitments.LOOK_DAYS]).
    */
   fun observeCommitments(from: LocalDate): Flow<Commitments> =
-    combine(observeEntries(), observeCalendars(), observeOccurrences(from.minus(1, DateTimeUnit.DAY), from.plus((IcsParser.WINDOW_DAYS_AFTER + 1).toInt(), DateTimeUnit.DAY))) {
+    combine(observeEntries(), observeCalendars(), observeOccurrences(from.minus(Commitments.LOOK_DAYS + 1, DateTimeUnit.DAY), from.plus((IcsParser.WINDOW_DAYS_AFTER + 1).toInt(), DateTimeUnit.DAY))) {
       entries,
       calendars,
       occurrences ->
@@ -101,14 +102,15 @@ class WeekStore(
   /**
    * The week from [start] (a Sunday), worked out again whenever a row changes or [times] gives a new time, under the
    * filter with id [filterId], or All when it's null or gone. A day either side is read too, so an event that crosses
-   * midnight in the user's zone isn't lost.
+   * midnight in the user's zone isn't lost, and the weeks either side that tell whether a calendar canceled or moved a
+   * class ([Commitments.LOOK_DAYS]); [WeekSources.build] draws only the week's own.
    */
   fun observeWeek(start: LocalDate, filterId: Long? = null, times: Flow<LocalDateTime> = flowOf(now())): Flow<WeekView> =
     observeWeek(start, flowOf(filterId), times)
 
   fun observeWeek(start: LocalDate, filterId: Flow<Long?>, times: Flow<LocalDateTime>): Flow<WeekView> {
     val parts =
-      combine(observeEntries(), observeCalendars(), observeOccurrences(start.minus(1, DateTimeUnit.DAY), start.plus(7, DateTimeUnit.DAY))) { entries, calendars, occurrences ->
+      combine(observeEntries(), observeCalendars(), observeOccurrences(start.minus(Commitments.LOOK_DAYS + 1, DateTimeUnit.DAY), start.plus(Commitments.LOOK_DAYS + 7, DateTimeUnit.DAY))) { entries, calendars, occurrences ->
         Triple(entries, calendars, occurrences)
       }
     return combine(observeItems(), parts, times, observeFilters(), filterId) { items, (entries, calendars, occurrences), time, filters, picked ->

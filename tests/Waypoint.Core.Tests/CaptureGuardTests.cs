@@ -131,6 +131,93 @@ public sealed class CaptureGuardTests : IDisposable
         Assert.DoesNotContain(title, _database.GetOpenItems().Select(open => open.Title));
     }
 
+    [Theory]
+    [InlineData("don't cancel the dentist", "")]
+    [InlineData("dont cancel the dentist", "")]
+    [InlineData("please don’t cancel my dentist appointment", "")]
+    [InlineData("I'm not going to cancel the dentist", "")]
+    [InlineData("don't cancel everything", "")]
+    [InlineData("don't skip the dentist, it matters", "")]
+    [InlineData("the dentist is back on, don't cancel it", "")]
+    [InlineData("the dentist is not cancelled", "")]
+    [InlineData("keep the dentist", "")]
+    [InlineData("don't cancel the dentist, cancel the gym", "Gym membership")]
+    [InlineData("cancel the gym but don't cancel the dentist", "Gym membership")]
+    [InlineData("don't cancel the dentist, just the gym", "Gym membership")]
+    [InlineData("cancel everything except the dentist", "Gym membership")]
+    [InlineData("don't forget to cancel the dentist", "Dentist appointment")]
+    [InlineData("why don't you cancel the dentist", "Dentist appointment")]
+    [InlineData("I don't need the dentist", "Dentist appointment")]
+    [InlineData("I can't keep the dentist appointment", "Dentist appointment")]
+    [InlineData("I don't want to keep getting asked about the gym, cancel it", "Gym membership")]
+    [InlineData("I can't make the dentist, cancel it", "Dentist appointment")]
+    [InlineData("I'm not going to the dentist or the gym", "Dentist appointment, Gym membership")]
+    public async Task What_the_message_says_not_to_cancel_stays(string typed, string gone)
+    {
+        var dentist = Add("Dentist appointment");
+        var gym = Add("Gym membership");
+
+        var outcome = await Say(typed, (_, _) => new CaptureResult([], [Cancel(dentist), Cancel(gym)]));
+
+        var open = _database.GetOpenItems().Select(item => item.Title).ToList();
+        Assert.Equal(gone, string.Join(", ", new[] { "Dentist appointment", "Gym membership" }.Except(open)));
+        Assert.Equal(gone.Contains(", "), outcome.Answer?.Contains("alone, since your message didn't ask") != true);
+    }
+
+    [Fact]
+    public async Task Of_two_with_a_word_in_common_only_the_one_asked_for_is_cancelled()
+    {
+        var dentist = Add("Dentist appointment");
+        var barber = Add("Barber appointment");
+
+        await Say("don't cancel the barber appointment, cancel the dentist appointment", (_, _) => new CaptureResult([], [Cancel(dentist), Cancel(barber)]));
+
+        Assert.Equal("Barber appointment", _database.GetOpenItems().Single().Title);
+    }
+
+    [Theory]
+    [InlineData("don't", true)]
+    [InlineData("no, keep it", true)]
+    [InlineData("yes", false)]
+    public async Task Answering_a_question_about_cancelling_with_dont_leaves_it(string typed, bool stays)
+    {
+        var dentist = Add("Dentist appointment");
+        await Say("is the dentist still on", (_, _) => new CaptureResult([], Answer: "Should I cancel Dentist appointment?"));
+
+        await Say(typed, (_, _) => new CaptureResult([], [Cancel(dentist)]));
+
+        Assert.Equal(stays, _database.GetOpenItems().Count > 0);
+    }
+
+    [Theory]
+    [InlineData("don't delete the rent bill", AssistantOpKind.BillRemove, "Rent", false)]
+    [InlineData("I'm not removing the rent bill", AssistantOpKind.BillRemove, "Rent", false)]
+    [InlineData("don't delete the rent bill, delete the phone bill", AssistantOpKind.BillRemove, "Rent", false)]
+    [InlineData("don't delete the rent bill, delete the phone bill", AssistantOpKind.BillRemove, "Phone", true)]
+    [InlineData("don't delete the rent bill, delete the phone bill", AssistantOpKind.BillRemove, "Phone bill", true)]
+    [InlineData("delete the rent bill", AssistantOpKind.BillRemove, "Rent", true)]
+    [InlineData("don't clear my savings goal", AssistantOpKind.SavingsGoalClear, null, false)]
+    [InlineData("clear my savings goal", AssistantOpKind.SavingsGoalClear, null, true)]
+    [InlineData("don't remove my work hours", AssistantOpKind.WorkHoursRemove, null, false)]
+    [InlineData("I quit my job", AssistantOpKind.WorkHoursRemove, null, true)]
+    public void A_bill_goal_or_shift_stays_when_the_message_says_so(string typed, AssistantOpKind kind, string? name, bool goes)
+    {
+        var (run, left) = AskedFor.Split(typed, new AssistantOp(kind, name), new AssistantContext(Now, [], []), []);
+
+        Assert.Equal(goes, run is not null);
+        Assert.Equal(!goes, left is not null);
+    }
+
+    [Theory]
+    [InlineData("Friday", false)]
+    [InlineData("Saturday", true)]
+    public void Only_the_shift_asked_for_goes(string day, bool goes)
+    {
+        var (run, _) = AskedFor.Split("don't remove friday's shift, remove saturday's shift", new AssistantOp(AssistantOpKind.WorkHoursRemove, Entries: [day]), new AssistantContext(Now, [], []), []);
+
+        Assert.Equal(goes, run is not null);
+    }
+
     [Fact]
     public async Task Cancelling_one_thing_by_name_does_not_take_others_with_it()
     {
@@ -227,6 +314,21 @@ public sealed class CaptureGuardTests : IDisposable
     [InlineData("the store was out of oat milk, got everything else", "socks, hat, almond milk, travel bag", "oat milk")]
     [InlineData("got the socks, not the hat", "socks", "hat, oat milk, almond milk, travel bag")]
     [InlineData("I got everything I needed", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("the store was out of socks, remove socks", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("I couldn't find the socks so take them off the list", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("they were out of oat milk, take it off the list", "oat milk", "socks, hat, almond milk, travel bag")]
+    [InlineData("can't find my hat, take the hat off the packing list", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("I didn't get the hat but take it off anyway", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("I couldn't find socks anywhere so forget the socks", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("we're out of socks so I bought some, take socks off", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("I never got around to removing the hat, please remove the hat", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("got the socks but couldn't find the hat, take it off too", "socks, hat", "oat milk, almond milk, travel bag")]
+    [InlineData("couldn't find the hat but I got the socks, take them off", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("couldn't find the oat milk, remove the milk", "almond milk", "socks, hat, oat milk, travel bag")]
+    [InlineData("couldn't find the socks, stop by the store for socks", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("couldn't find the hat, don't take it off", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("couldn't find the hat, take the socks off", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("the packing list is old, clear it but keep the hat", "socks, oat milk, almond milk, travel bag", "hat")]
     public async Task Only_what_the_message_names_or_covers_comes_off_a_list(string typed, string gone, string left)
     {
         string[] all = ["socks", "hat", "oat milk", "almond milk", "travel bag"];

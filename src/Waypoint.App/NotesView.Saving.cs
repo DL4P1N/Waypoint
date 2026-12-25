@@ -20,11 +20,17 @@ public partial class NotesView
 
     private void Save()
     {
+        var was = _draft.Id;
+        _copyKept = false;
         if (Flush())
         {
-            Refresh();
+            // Only this note changed, so the others aren't read again, which takes a moment once there are thousands.
+            Refresh(force: false, onlySaved: was == _draft.Id && !_copyKept ? was : null);
         }
     }
+
+    /// <summary>Set when a save kept another version of the note as a note of its own.</summary>
+    private bool _copyKept;
 
     /// <summary>Once typing stops.</summary>
     private void SaveSoon()
@@ -49,7 +55,7 @@ public partial class NotesView
         // any other version is kept as its own note first, as the file sync does. A note removed while it was being
         // typed in comes back as a new one, so the text isn't lost.
         long id;
-        if (_draft.Id is { } existing && NoteSaving.SaveKeepingOther(_notes, existing, _draft.Title, _draft.Body, _draft.ExpectedStoredBody, now, _draft.ExpectedStoredTitle))
+        if (_draft.Id is { } existing && NoteSaving.SaveKeepingOther(_notes, existing, _draft.Title, _draft.Body, _draft.ExpectedStoredBody, now, _draft.ExpectedStoredTitle, () => _copyKept = true))
         {
             id = existing;
         }

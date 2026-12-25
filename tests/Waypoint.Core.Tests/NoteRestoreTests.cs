@@ -86,7 +86,7 @@ public sealed class NoteRestoreTests : IDisposable
     }
 
     [Fact]
-    public void A_sync_held_while_restoring_runs_after_and_does_not_undo_it()
+    public async Task A_sync_held_while_restoring_runs_after_and_does_not_undo_it()
     {
         var id = _database.CreateNote("Groceries", "milk", Now);
         _files.Sync(Now);
@@ -101,7 +101,7 @@ public sealed class NoteRestoreTests : IDisposable
             Assert.False(during.Wait(200));
             Assert.True(_database.RestoreBackup(backup, Now.AddHours(1)).Restored);
         });
-        during.Wait();
+        await during;
 
         Assert.Equal("milk", _database.GetNote(id)!.Body);
         Assert.Equal("milk", File.ReadAllText(File_("Groceries.md")));

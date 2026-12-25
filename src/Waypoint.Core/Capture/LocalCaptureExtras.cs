@@ -63,6 +63,26 @@ public static partial class LocalCaptureExtras
             : new LocalReading(LocalReadingKind.Item, item, Hint: hint);
     }
 
+    /// <summary>The things in a message that holds several, each with its own day or time (<see cref="OneRequest.Apart"/>), or null.</summary>
+    public static IReadOnlyList<SortedItem>? ReadApart(string typed, DateTime writtenAt)
+    {
+        var text = typed.Trim();
+        if (ReadNote(text) is not null || ReadExpense(text, writtenAt) is not null || OneRequest.Apart(text) is not { } parts)
+        {
+            return null;
+        }
+
+        var readings = parts.Select(part => Read(part, writtenAt)).ToList();
+        return readings.All(reading => reading is { Kind: LocalReadingKind.Item, Hint: null, Item: not null }) ? readings.ConvertAll(reading => reading.Item!) : null;
+    }
+
+    /// <summary>
+    /// The item read from a message, with the whole of it kept as the body when it may hold more than that one thing. A
+    /// note's title has it all already.
+    /// </summary>
+    public static SortedItem WithAllWords(SortedItem item, string typed) =>
+        item.Body is null && item.Kind != ItemKind.Note && !OneRequest.Is(typed, item.Title) ? item with { Body = typed.Trim() } : item;
+
     /// <summary>
     /// "$12 lunch", "12.50 gas" or "spent 12 on lunch" as money spent the day it was written, under no category. Null for
     /// anything else, such as "$60 rent due friday", which is still to come, and an amount past <see cref="Cents.Max"/>.

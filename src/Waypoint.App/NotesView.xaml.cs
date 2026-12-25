@@ -202,7 +202,10 @@ public partial class NotesView : UserControl
         Column.DataDropped += OnColumnDataDropped;
     }
 
-    public void Refresh(bool force = false)
+    public void Refresh(bool force = false) => Refresh(force, onlySaved: null);
+
+    /// <param name="onlySaved">The one note that changed, when nothing else did: its row is brought up to date and no other note is read.</param>
+    private void Refresh(bool force, long? onlySaved)
     {
         if (_draft.Id is { } id)
         {
@@ -228,6 +231,11 @@ public partial class NotesView : UserControl
         if (_aiShown != (_notes.NotesUseAi, _notes.StudyUsesAi))
         {
             ShowNoteExtras();
+        }
+
+        if (onlySaved is { } saved && ShowSavedRow(saved))
+        {
+            return;
         }
 
         ShowFolders(force);

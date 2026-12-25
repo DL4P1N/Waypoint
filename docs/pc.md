@@ -70,7 +70,8 @@ Captures are saved before they're sorted, so nothing is lost offline. With [AI](
 
 | Type | Without AI |
 | --- | --- |
-| "dentist tomorrow at 3", "paper due friday", "water the plants every day at 9" | Adds one item with its date, time, or repeat. A time range such as "2-3pm" is set for its start. |
+| "dentist tomorrow at 3", "paper due friday", "water the plants every day at 9" | Adds one item with its date, time, or repeat. A time range such as "2-3pm" is set for its start. "The rent isn't due friday" is kept as typed, with no deadline. |
+| "take out the trash at 7pm, and the essay is due friday" | Adds one item for each when every one says its own day or time. When Waypoint can't tell them apart, it adds one item and keeps the whole message on it. |
 | "$12 lunch", "12.50 gas", "spent 12 on lunch" | Adds a purchase with no category |
 | "buy milk", "note: the wifi name" | Adds it to Shopping, or to Notes |
 | "done paper", "I finished the paper" | Checks the item off when exactly one open item's title has those words. History can undo it. |
@@ -185,7 +186,7 @@ Right-click a row, or press the menu key, to mark it done, start, reschedule, re
 
 ### Week view
 
-**Week view** on To do shows the week as time blocks: your regular schedule, work shifts, calendar events, and timed items, with free time shaded. **List view** goes back.
+**Week view** on To do shows the week as time blocks: your regular schedule, work shifts, calendar events, and timed items, with free time shaded. Two things at the same time are side by side, and in a small window their day gets wider so both can be read. **List view** goes back.
 
 ### Briefings
 
@@ -271,7 +272,7 @@ Add anything that happens every week (a class, practice, or shift) under **Regul
 
 Under **Calendar links** in Settings, add any number of calendar links (a `webcal://` link works). Each is read straight away and then every hour, and Settings only ever shows its host. A calendar's **Options** set what its events usually are, minutes to get there, its reminders, and Time to leave; it can also be renamed, refreshed, or deleted.
 
-Events show on To do and in Week view, an all-day event of several days through its last one. A deadline you haven't checked off stays under **Overdue** for 30 days, though nothing suggests starting on one from an earlier day. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
+Events show on To do and in Week view, an all-day event of several days through its last one. A deadline you haven't checked off stays under **Overdue** for 30 days, though nothing suggests starting on one from an earlier day. A class that is on your regular schedule and in a calendar shows and counts once, as the calendar has it that day: its title, time and place, with your minutes to get there. When the calendar cancels or moves it, it's gone or moved that day. Something you typed that a calendar also has (a paper, an appointment) is one row, yours; **Not the same** on its menu splits them. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
 
 ### Work hours
 

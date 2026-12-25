@@ -56,7 +56,9 @@ enum class CommitmentSource { Regular, Calendar, Typed }
 /**
  * Something the user has to be at: a regular entry on one day, a calendar event of a type that counts, or a typed
  * item such as an exam or a work shift. [ref] points back at where it came from (an entry id, "calendar:" and an
- * occurrence row id, or an item id). [planNight] says whether it counts for bedtime.
+ * occurrence row id, or an item id). [planNight] says whether it counts for bedtime. A calendar event that stands in
+ * for a regular entry that day has the entry's id as [entryId]. [leaveMinutes] is how long before the start Time to
+ * leave says to go, which is [travelMinutes] unless the entry and the calendar each have their own way there.
  */
 data class Commitment(
   val start: Instant,
@@ -70,10 +72,12 @@ data class Commitment(
   val travelMinutes: Int = 0,
   val leaveAlerts: Boolean = false,
   val planNight: Boolean = true,
+  val entryId: String? = null,
+  val leaveMinutes: Int = travelMinutes,
 ) {
   /** When to leave, for a commitment with leave alerts on and a way to get there. */
   val leaveBy: Instant?
-    get() = if (leaveAlerts && travelMinutes > 0) start - travelMinutes.minutes else null
+    get() = if (leaveAlerts && leaveMinutes > 0) start - leaveMinutes.minutes else null
 
   companion object {
     /** Calendar event types that are commitments: they set bedtime and show as the next thing (plan 2.6, 2.7). */
@@ -107,24 +111,57 @@ data class Commitment(
  * Everything the user has to be at, joined: regular entries, calendar events and typed items, in the user's [zone]
  * (plan 1.2: IsBusy, FirstOn, On, Next). The clock is passed in, never read.
  *
- * A regular entry gives way on a day when a calendar event is the same thing: same day, starting within
- * [SAME_START_MINUTES] minutes, and sharing a course code or a title (plan 2.5). The calendar's occurrence shows and
- * the entry fills in only where the calendar has nothing.
+ * A regular entry and a calendar event that are the same thing count once (plan 2.5), by the PC's rules
+ * (SameCommitment.cs), and both are held to shared/calendar/tests/schedule-vectors.json. They're the same on a day
+ * when the event starts that day, their times overlap or they start within [SAME_START_MINUTES] minutes of each
+ * other, and they share a course code, a title, or (for two classes, two shifts or two appointments) a place. The
+ * calendar's event is then what counts: it has that day's real title, time and place, and keeps what only the entry
+ * knows, its minutes to get there, Time to leave and Plan my night.
+ *
+ * On a day with no such event, the entry gives way all the same when the calendar has it on that weekday both in an
+ * earlier and in a later week, up to [LOOK_WEEKS] weeks off: leaving the day out is how a calendar says canceled or
+ * moved. Otherwise the entry fills in. So a caller reads the calendar [LOOK_DAYS] days either side of the days it asks
+ * about.
+ *
+ * [plain] holds the calendars' timed events that aren't commitments themselves (plain events), which an entry can
+ * still be the same as.
  */
-class Commitments(val entries: List<ScheduleEntry>, calendar: List<Commitment>, private val zone: TimeZone, private val courseCode: Regex) {
-  constructor(entries: List<ScheduleEntry>, calendar: List<Commitment>, zone: TimeZone, rules: GuessRules) :
-    this(entries, calendar, zone, Regex(rules.courseCode.pattern))
-
-  /** Calendar and typed commitments, soonest first. */
-  private val dated = calendar.sortedBy { it.start }
+class Commitments(
+  val entries: List<ScheduleEntry>,
+  calendar: List<Commitment>,
+  private val zone: TimeZone,
+  private val courseCode: Regex,
+  plain: List<Commitment> = emptyList(),
+) {
+  constructor(entries: List<ScheduleEntry>, calendar: List<Commitment>, zone: TimeZone, rules: GuessRules, plain: List<Commitment> = emptyList()) :
+    this(entries, calendar, zone, Regex(rules.courseCode.pattern), plain)
 
   private fun dayOf(moment: Instant): LocalDate = moment.toLocalDateTime(zone).date
 
-  /** A day's commitments in order. */
+  /** Calendar and typed commitments, soonest first, and by the day they start. */
+  private val dated = calendar.sortedBy { it.start }
+  private val datedOn: Map<LocalDate, List<Commitment>> = dated.groupBy { dayOf(it.start) }
+
+  /** What an entry can be the same as, by the day it starts: the calendars' commitments and plain events, in the order given. */
+  private val slotsOn: Map<LocalDate, List<Commitment>> = (calendar + plain).filter { it.source == CommitmentSource.Calendar }.groupBy { dayOf(it.start) }
+
+  /**
+   * A day's commitments in order. An entry shows as typed, as the calendar event that stands in for it, or not at all
+   * when the calendar canceled or moved it. An event stands in once: a second entry it also covers is left out.
+   */
   fun on(date: LocalDate): List<Commitment> {
-    val fromCalendar = dated.filter { dayOf(it.start) == date }
-    val regular = entries.filter { it.happensOn(date) }.map { regularOn(it, date) }.filter { entry -> fromCalendar.none { sameThing(entry, it) } }
-    return (fromCalendar + regular).sortedBy { it.start }
+    val slots = slotsOn[date].orEmpty()
+    val used = HashSet<String>()
+    val regular = ArrayList<Commitment>()
+    for (entry in entries) {
+      if (!entry.happensOn(date)) continue
+      val slot = standIn(entry, date, slots)
+      when {
+        slot != null -> if (used.add(slot.ref)) regular += asEntry(entry, date, slot)
+        !speaksFor(entry, date) -> regular += regularOn(entry, date)
+      }
+    }
+    return (datedOn[date].orEmpty().filter { it.ref !in used || it.source != CommitmentSource.Calendar } + regular).sortedBy { it.start }
   }
 
   /** The earliest commitment on a day, or only those that count for bedtime with [planNightOnly]. */
@@ -153,14 +190,18 @@ class Commitments(val entries: List<ScheduleEntry>, calendar: List<Commitment>, 
   /** Whether a calendar commitment is the same as a regular entry, for Settings: "CS 220 is also in Canvas". */
   fun sameAsEntry(entry: ScheduleEntry, commitment: Commitment): Boolean {
     val date = dayOf(commitment.start)
-    return entry.days.contains(date.dayOfWeek) && sameThing(regularOn(entry, date), commitment)
+    return entry.days.contains(date.dayOfWeek) && sameThing(entry, date, commitment)
   }
 
-  private fun regularOn(entry: ScheduleEntry, date: LocalDate): Commitment {
-    val endDate = if (entry.end > entry.start) date else date.plus(1, DateTimeUnit.DAY)
-    return Commitment(
-      start = LocalDateTime(date, entry.start).toInstant(zone),
-      end = LocalDateTime(endDate, entry.end).toInstant(zone),
+  private fun startOf(entry: ScheduleEntry, date: LocalDate): Instant = LocalDateTime(date, entry.start).toInstant(zone)
+
+  private fun endOf(entry: ScheduleEntry, date: LocalDate): Instant =
+    LocalDateTime(if (entry.end > entry.start) date else date.plus(1, DateTimeUnit.DAY), entry.end).toInstant(zone)
+
+  private fun regularOn(entry: ScheduleEntry, date: LocalDate): Commitment =
+    Commitment(
+      start = startOf(entry, date),
+      end = endOf(entry, date),
       title = entry.name,
       type = entry.type,
       source = CommitmentSource.Regular,
@@ -170,24 +211,87 @@ class Commitments(val entries: List<ScheduleEntry>, calendar: List<Commitment>, 
       leaveAlerts = entry.leaveAlerts,
       planNight = entry.planNight,
     )
+
+  /**
+   * The entry on a day a calendar event stands in for it: the event's title, time and place (the entry's place when
+   * the event has none, and the entry's length when the event has none), as an Exam when the event is one and
+   * otherwise as the entry's own type. Time to leave uses the longer of the entry's and the calendar's ways there, of
+   * those that have it on, and the night is planned around it when the entry says so or the event is a commitment.
+   */
+  private fun asEntry(entry: ScheduleEntry, date: LocalDate, slot: Commitment): Commitment {
+    val leave = listOfNotNull(entry.travelMinutes.takeIf { entry.leaveAlerts && it > 0 }, slot.leaveMinutes.takeIf { slot.leaveAlerts && it > 0 }).maxOrNull()
+    return slot.copy(
+      end = if (slot.end > slot.start) slot.end else slot.start + (endOf(entry, date) - startOf(entry, date)),
+      type = if (slot.type == EventType.Exam) EventType.Exam else entry.type,
+      place = slot.place?.trim()?.takeIf { it.isNotEmpty() } ?: entry.place,
+      travelMinutes = maxOf(entry.travelMinutes, slot.travelMinutes),
+      leaveAlerts = leave != null,
+      planNight = entry.planNight || slot.type in Commitment.calendarTypes,
+      entryId = entry.id,
+      leaveMinutes = leave ?: 0,
+    )
   }
 
-  private fun sameThing(regular: Commitment, calendar: Commitment): Boolean {
-    if (calendar.source != CommitmentSource.Calendar) return false
-    if ((regular.start - calendar.start).absoluteValue > SAME_START_MINUTES.minutes) return false
-    val codes = codes(regular.title, null)
-    val shared = codes.isNotEmpty() && codes.intersect(codes(calendar.title, calendar.group)).isNotEmpty()
-    return shared || normalTitle(regular.title) == normalTitle(calendar.title)
+  /** The event among [slots] that stands in for the entry that day: the one that starts closest to its start, and of two as close, the first given. */
+  private fun standIn(entry: ScheduleEntry, date: LocalDate, slots: List<Commitment>): Commitment? {
+    if (slots.isEmpty()) return null
+    val start = startOf(entry, date)
+    return slots.filter { sameThing(entry, date, it) }.minByOrNull { (it.start - start).absoluteValue }
   }
+
+  /** True when the calendar has the entry on this weekday in an earlier and in a later week, so a day it leaves out is one it canceled or moved. */
+  private fun speaksFor(entry: ScheduleEntry, date: LocalDate): Boolean {
+    if (slotsOn.isEmpty()) return false
+    fun has(direction: Int) =
+      (1..LOOK_WEEKS).any { week ->
+        val day = date.plus(7 * week * direction, DateTimeUnit.DAY)
+        slotsOn[day].orEmpty().any { sameThing(entry, day, it) }
+      }
+    return has(-1) && has(1)
+  }
+
+  /** Whether [slot] is [entry] as it happens on [date]. The entry's own first and last day aren't looked at. */
+  private fun sameThing(entry: ScheduleEntry, date: LocalDate, slot: Commitment): Boolean {
+    if (slot.source != CommitmentSource.Calendar || dayOf(slot.start) != date) return false
+    val start = startOf(entry, date)
+    val end = endOf(entry, date)
+    val overlaps = if (slot.end > slot.start) slot.start < end && slot.end > start else slot.start >= start && slot.start < end
+    if (!overlaps && (slot.start - start).absoluteValue > SAME_START_MINUTES.minutes) return false
+    val codes = codes(entry.name, null)
+    if (codes.isNotEmpty() && codes.intersect(codes(slot.title, slot.group)).isNotEmpty()) return true
+    val title = normal(entry.name)
+    if (title.isNotEmpty() && title == normal(slot.title)) return true
+    val place = normal(entry.place)
+    return placeCounts(entry.type, slot.type) && place.isNotEmpty() && place == normal(slot.place)
+  }
+
+  /** A shared place is enough for two classes (or a class and an exam), two shifts or two appointments, which can't be in one place twice. Two plain events can. */
+  private fun placeCounts(entry: EventType, slot: EventType): Boolean =
+    when (entry) {
+      EventType.Class -> slot == EventType.Class || slot == EventType.Exam
+      EventType.Shift -> slot == EventType.Shift
+      EventType.Appointment -> slot == EventType.Appointment
+      else -> false
+    }
 
   /** Course codes in a title or group, written without spaces or dashes: "CS 220" and "CS-220" are both "CS220". */
   private fun codes(title: String, group: String?): Set<String> =
     listOfNotNull(title, group).flatMap { text -> courseCode.findAll(text).map { it.value } }.map { it.replace(" ", "").replace("-", "") }.toSet()
 
-  private fun normalTitle(title: String) = EventGuesser.tokens(title).joinToString(" ")
+  private fun normal(text: String?) = EventGuesser.tokens(text.orEmpty()).joinToString(" ")
 
   companion object {
     const val SAME_START_MINUTES = 10L
     const val LOOK_AHEAD_DAYS = 366
+
+    /** How many weeks before and after a day the calendar is looked at, to tell whether it speaks for that weekday. */
+    const val LOOK_WEEKS = 5
+
+    /** The days either side of the ones asked about that a caller reads the calendar for. */
+    const val LOOK_DAYS = 7 * LOOK_WEEKS
+
+    /** The regular schedule joined with stored occurrences, each read with its calendar's settings. */
+    fun of(entries: List<ScheduleEntry>, occurrences: List<StoredOccurrence>, calendars: Map<Long, CalendarInfo>, zone: TimeZone, courseCode: Regex): Commitments =
+      Commitments(entries, occurrences.mapNotNull { it.toCommitment(calendars[it.calendarId]) }, zone, courseCode, occurrences.mapNotNull { it.toPlainEvent() })
   }
 }

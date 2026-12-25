@@ -372,7 +372,7 @@ public sealed partial class MarkdownBoxTests
         Assert.Equal("`one` ~~two~~ <u>three</u> four", Md(box));
         var again = Open(ui, box.Text);
         Assert.Equal(box.Text, again.Text);
-        Assert.True(MarkdownBox.AllRuns(again.Document.Blocks.OfType<Paragraph>().First().Inlines).Any(run => MarkdownBox.IsCode(run.FontFamily) && run.Text == "one"));
+        Assert.Contains(MarkdownBox.AllRuns(again.Document.Blocks.OfType<Paragraph>().First().Inlines), run => MarkdownBox.IsCode(run.FontFamily) && run.Text == "one");
     });
 
     [Fact]

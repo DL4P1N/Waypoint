@@ -101,11 +101,17 @@ public sealed partial class CaptureService
             return;
         }
 
+        if (reading.Kind == LocalReadingKind.Item && !LocalCaptureExtras.AsksToChange(capture.Text, open) && LocalCaptureExtras.ReadApart(capture.Text, writtenAt) is { } several)
+        {
+            FinishPlain(capture, round, [.. several.Select(item => Ready(item, capture, writtenAt))], [], null);
+            return;
+        }
+
         var asksToChange = reading.Kind == LocalReadingKind.Done || LocalCaptureExtras.AsksToChange(capture.Text, open);
 
         // Of the two ways to say it can't move something, the PC's own names the page to do it on.
         var hint = asksToChange && reading.Hint == LocalCaptureParser.MoveHint ? null : reading.Hint;
-        FinishPlain(capture, round, [Ready(reading.Item!, capture, writtenAt)], [], hint ?? (asksToChange ? ChangeNeedsAi : null));
+        FinishPlain(capture, round, [Ready(LocalCaptureExtras.WithAllWords(reading.Item!, capture.Text), capture, writtenAt)], [], hint ?? (asksToChange ? ChangeNeedsAi : null));
     }
 
     /// <summary>

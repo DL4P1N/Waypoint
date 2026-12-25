@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Waypoint.App;
+using Waypoint.Core.Budget;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 
@@ -303,6 +304,41 @@ public sealed class SortStatusTests
         window.Hide();
 
         static TextBlock Words(Button button) => UiTest.Descendants<TextBlock>(button).First();
+    });
+
+    [Fact]
+    public void A_typed_merchant_change_has_an_undo_under_its_reply() => Ui.Run(ui =>
+    {
+        var day = DateOnly.FromDateTime(DateTime.Now);
+        ui.Database.AddExpense("TARGET #12", 2500, "Fun", day, DateTime.Now);
+        var (text, moved) = ui.Database.ApplyTypedBudgetOp(new BudgetOp(BudgetOpKind.Categorize, "Target", null, "Groceries"), day);
+        var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { })
+        {
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+        };
+        window.Show();
+        window.ShowPrompt("buy milk");
+        window.ShowReply(text, [], [moved!]);
+        window.ShowPrompt("still sorting");
+        ui.Pump();
+        var chat = UiTest.Named<ItemsControl>(window, "Chat");
+        var undo = Assert.Single(UiTest.Descendants<Button>(chat));
+        Assert.Equal("Undo", UiTest.Descendants<TextBlock>(undo).First().Text);
+        Assert.Equal("Groceries", ui.Database.GetSpending(day, day).Single().Category);
+
+        undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, undo));
+
+        Assert.Equal("Fun", ui.Database.GetSpending(day, day).Single().Category);
+        Assert.Equal("Target is back as it was", UiTest.Prop<string>(chat.Items[^1]!, "Text"));
+        Assert.Contains(chat.Items.Cast<object>(), row => UiTest.Prop<string>(row, "Text") == ItemsWindow.WorkingText);
+
+        // Moved there again since, a second click leaves it.
+        ui.Database.ApplyTypedBudgetOp(new BudgetOp(BudgetOpKind.Categorize, "Target", null, "Groceries"), day);
+        undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, undo));
+        Assert.Equal("Groceries", ui.Database.GetSpending(day, day).Single().Category);
+        window.Hide();
     });
 
     private static void PointAt(Button button) => UiTest.PointAt(button);

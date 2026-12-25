@@ -10,7 +10,8 @@ namespace Waypoint.Core.Tests;
 /// <summary>
 /// The morning briefing, its study window and the Sunday summary against shared/evening/summary-vectors.json, which
 /// the phones run too (SummaryVectorsTest.kt). Everything in it is made up. A case's calendar events are stored in a
-/// real database and read back with GetOpenItems, so which of them the summaries list is the PC's own rule.
+/// real database and read back with GetOpenItems, so which of them the summaries list is the PC's own rule, and the
+/// schedule reads the same database's events as it does in the app, for the study window's busy time.
 /// </summary>
 public sealed class SummaryVectorsTests
 {
@@ -27,11 +28,15 @@ public sealed class SummaryVectorsTests
             var name = Text(testCase["name"])!;
             var now = DateTime.Parse(Text(testCase["now"])!, CultureInfo.InvariantCulture);
             var today = DateOnly.FromDateTime(now);
-            var items = ItemGroups.InDueOrder(testCase["items"]!.AsArray().Select(node => Item(node!)).Concat(CalendarItems(testCase["calendar"]?.AsArray(), now)));
+            var (calendarItems, slots) = Calendar(testCase["calendar"]?.AsArray(), now);
+            var items = ItemGroups.InDueOrder(testCase["items"]!.AsArray().Select(node => Item(node!)).Concat(calendarItems));
             var meetings = testCase["classes"]!.AsArray().Select(node => node!)
                 .Select(node => new ClassMeeting(Text(node["title"])!, "", [today.DayOfWeek], Time(node["start"])!.Value, Time(node["end"])!.Value, node["travel"]!.GetValue<int>(), Enum.Parse<EventType>(Text(node["type"]) ?? "Class")))
                 .ToArray();
-            var classes = new ClassSchedule(today, today, meetings, []);
+            var classes = new ClassSchedule(today, today, meetings, [])
+            {
+                Calendar = (first, last) => slots.Where(slot => DateOnly.FromDateTime(slot.Start) >= first && DateOnly.FromDateTime(slot.Start) <= last).ToList(),
+            };
             var shifts = testCase["shifts"]!.AsArray().Select(node => node!)
                 .Select(node => new WorkShift(today.AddDays(-(node["days_ago"]?.GetValue<int>() ?? 0)), Time(node["start"])!.Value, Time(node["end"])!.Value, node["commute"]!.GetValue<int>()))
                 .ToList();
@@ -57,12 +62,15 @@ public sealed class SummaryVectorsTests
         return new StoredItem(node["id"]!.GetValue<long>(), Enum.Parse<ItemKind>(Text(node["kind"])!), Text(node["title"])!, due, null, false, DueAt: at, ParentRef: parent);
     }
 
-    /// <summary>A case's calendar events as the open items list them on the case's day, read from a database that holds only them.</summary>
-    private static IReadOnlyList<StoredItem> CalendarItems(JsonArray? events, DateTime now)
+    /// <summary>
+    /// A case's calendar events as the open items list them on the case's day, and as the schedule reads them, both from
+    /// a database that holds only them.
+    /// </summary>
+    private static (IReadOnlyList<StoredItem> Items, IReadOnlyList<CalendarSlot> Slots) Calendar(JsonArray? events, DateTime now)
     {
         if (events is null)
         {
-            return [];
+            return ([], []);
         }
 
         var folder = Path.Combine(Path.GetTempPath(), $"waypoint-summary-vectors-{Guid.NewGuid()}");
@@ -86,7 +94,7 @@ public sealed class SummaryVectorsTests
                 database.SetDone(database.GetOpenItems(today).Single(item => item.Title == Text(done!["title"])), true);
             }
 
-            return database.GetOpenItems(today);
+            return (database.GetOpenItems(today), database.GetCalendarSlots(today.AddDays(-120), today.AddDays(120)));
         }
         finally
         {

@@ -240,6 +240,31 @@ public sealed class BudgetControlsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_typed_merchant_change_can_be_undone_as_the_menus_can()
+    {
+        Spend("TARGET #12", 2500, "Meals out");
+        var gone = _database.DeletePurchase(Spend("TARGET #13", 900, "Fun").Id, DateTime.Now);
+        CaptureOutcome? said = null;
+        var service = new CaptureService(_database, new Sorter(new CaptureResult([], BudgetOps: [new BudgetOp(BudgetOpKind.Categorize, "Target", null, "groceries")])));
+        service.Sorted += outcome => said = outcome;
+        service.Capture("Target was groceries");
+        await service.ProcessPendingAsync();
+
+        Assert.Equal("Groceries", Row("TARGET #12").Category);
+        var moved = Assert.Single(said!.Moved!);
+        Assert.Equal("Target is back as it was", _database.UndoCategorizeMerchant(moved).Text);
+
+        _database.UndoDelete(gone!, DateTime.Now);
+        Assert.Equal(["Meals out", "Fun"], new[] { "TARGET #12", "TARGET #13" }.Select(title => Row(title).Category));
+        Assert.Equal("Meals out", Spend("TARGET #14", 800, "Meals out").Category);
+    }
+
+    private sealed class Sorter(CaptureResult result) : ICaptureSorter
+    {
+        public Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default) => Task.FromResult<CaptureResult?>(result);
+    }
+
+    [Fact]
     public void A_merchants_rule_only_covers_names_where_a_word_starts_with_it()
     {
         // "art" is inside Walmart, Kmart and Party City, which have nothing to do with an art shop.

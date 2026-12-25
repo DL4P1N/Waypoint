@@ -54,12 +54,9 @@ public partial class NotesView
                 : search.Length == 0 ? _notes.GetNoteList() : _notes.SearchNotes(search);
 
         var names = _folders.ToDictionary(found => found.Folder.Id, found => found.Folder.Name);
-        var rows = notes.Select(note => new NoteRow(
-            note,
-            note.FolderId is { } id && id != folder?.Folder.Id ? names.GetValueOrDefault(id) : null,
-            _transcribing.TryGetValue(note.Id, out var job) ? TranscriptionQueue.ListLabel(job) : null)).ToList();
-        var signature = string.Join('\n', rows.Select(row => $"{row.Id}\t{row.Title}\t{row.Line}").Prepend($"{key}\t{search}"));
-        if (!_gate.ShouldRebuild(signature, !force && (NotesList.IsKeyboardFocusWithin || _noteMenuOpen || _draggingNote)))
+        var rows = notes.Select(note => RowOf(note, folder, names)).ToList();
+        _listHeld = !force && (NotesList.IsKeyboardFocusWithin || _noteMenuOpen || _draggingNote);
+        if (!_gate.ShouldRebuild(SignatureOf(rows, $"{key}\t{search}"), _listHeld))
         {
             return;
         }
@@ -71,13 +68,7 @@ public partial class NotesView
         var view = $"{key}\t{search}";
         var sameView = view == _notesView;
         _notesView = view;
-        Motion.Change(NotesList, rows, () =>
-        {
-            _loading = true;
-            NotesList.ItemsSource = rows;
-            NotesList.SelectedItem = rows.FirstOrDefault(row => row.Id == _draft.Id);
-            _loading = false;
-        }, animate: sameView);
+        DrawRows(rows, animate: sameView);
         NoNotes.Text = search.Length > 0 ? "No notes match that search." : folder is not null ? "No notes in this folder yet. Drag one here, or add one with +." : "No notes here.";
         NoNotes.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (Editor.Visibility != Visibility.Visible)
@@ -85,6 +76,52 @@ public partial class NotesView
             NothingOpen.Text = NothingOpenText;
         }
     }
+
+    /// <summary>Set when the list may be behind, as it was left alone while it was being used.</summary>
+    private bool _listHeld;
+
+    /// <summary>
+    /// Brings only this note's row up to date after a save. False when the list isn't one it's enough for, such as a
+    /// search, which the note may now be in or out of.
+    /// </summary>
+    private bool ShowSavedRow(long id)
+    {
+        var search = Column.SearchText.Trim();
+        var view = $"{Column.SelectedKey}\t{search}";
+        if (ListPicked is not null || ShowingSpots || _listHeld || search.Length > 0 || view != _notesView
+            || NotesList.ItemsSource is not List<NoteRow> rows || rows.FindIndex(row => row.Id == id) is not (>= 0 and var at)
+            || _notes.GetNote(id) is not { } note || note.FolderId != rows[at].FolderId)
+        {
+            return false;
+        }
+
+        var row = RowOf(NoteListing.Slim(note), SelectedFolder, _folders.ToDictionary(found => found.Folder.Id, found => found.Folder.Name));
+        if ((row.Title, row.Line) != (rows[at].Title, rows[at].Line))
+        {
+            var changed = rows.ToList();
+            changed[at] = row;
+            _gate.ShouldRebuild(SignatureOf(changed, view), busy: false);
+            DrawRows(changed, animate: true);
+        }
+
+        return true;
+    }
+
+    private NoteRow RowOf(NoteDetail note, ShownFolder? open, Dictionary<long, string> names) => new(
+        note,
+        note.FolderId is { } id && id != open?.Folder.Id ? names.GetValueOrDefault(id) : null,
+        _transcribing.TryGetValue(note.Id, out var job) ? TranscriptionQueue.ListLabel(job) : null);
+
+    private static string SignatureOf(List<NoteRow> rows, string view) =>
+        string.Join('\n', rows.Select(row => $"{row.Id}\t{row.Title}\t{row.Line}").Prepend(view));
+
+    private void DrawRows(List<NoteRow> rows, bool animate) => Motion.Change(NotesList, rows, () =>
+    {
+        _loading = true;
+        NotesList.ItemsSource = rows;
+        NotesList.SelectedItem = rows.FirstOrDefault(row => row.Id == _draft.Id);
+        _loading = false;
+    }, animate: animate);
 
     private void ShowSpots(bool force)
     {

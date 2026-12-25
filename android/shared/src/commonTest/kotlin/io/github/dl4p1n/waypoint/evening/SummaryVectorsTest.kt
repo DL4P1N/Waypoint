@@ -6,9 +6,7 @@ import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.time.minusDays
-import io.github.dl4p1n.waypoint.core.time.minusMinutes
 import io.github.dl4p1n.waypoint.core.time.plusDays
-import io.github.dl4p1n.waypoint.core.time.plusMinutes
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.testing.RepoFiles
 import kotlin.test.Test
@@ -54,10 +52,6 @@ class SummaryVectorsTest {
       val items = BriefingItems.open(case.getValue("items").jsonArray.map { item(it.jsonObject) }, occurrences, today, zone)
       val classes = case.getValue("classes").jsonArray.map { it.jsonObject }
       val shifts = case.getValue("shifts").jsonArray.map { it.jsonObject }.map { WorkShift(today.minusDays(it["days_ago"]?.jsonPrimitive?.long ?: 0), it.time("start")!!, it.time("end")!!, it.getValue("commute").jsonPrimitive.int) }
-      val scheduled = classes.map {
-        val travel = it.getValue("travel").jsonPrimitive.int.toLong()
-        BusyTime(today.atTime(it.time("start")!!).minusMinutes(travel), today.atTime(it.time("end")!!).plusMinutes(travel))
-      }
       val money = SummaryMoney(case["safe_to_spend_cents"]?.jsonPrimitive?.longOrNull, case.text("stale_balances"), emptyList())
       val dayEnd = today.atTime(case.time("day_end") ?: StudyWindows.DEFAULT_DAY_END)
 
@@ -65,7 +59,10 @@ class SummaryVectorsTest {
         classes.mapIndexed { index, it ->
           ScheduleEntry(index.toString(), it.text("title")!!, EventType.valueOf(it.text("type") ?: "Class"), setOf(today.dayOfWeek), it.time("start")!!, it.time("end")!!, travelMinutes = it.getValue("travel").jsonPrimitive.int)
         }
-      val schedule = Commitments(entries, occurrences.mapNotNull { it.toCommitment(null) }, zone, Regex(StoredEveningCalendar.COURSE_CODE)).briefingOn(today)
+      val commitments = Commitments.of(entries, occurrences, emptyMap(), zone, Regex(StoredEveningCalendar.COURSE_CODE))
+      val schedule = commitments.briefingOn(today, zone)
+      // What's busy is the regular schedule and the calendar's commitments, as the phones' EveningStore reads them.
+      val scheduled = commitments.busyOn(today, zone)
 
       val expected = case.getValue("expected").jsonObject
       assertEquals(expected.text("briefing"), Briefing.build(now, items, schedule, money), "$name: briefing")

@@ -195,6 +195,9 @@ public sealed class CalendarLinkSync(
             if (fetch.Outcome != CalendarFetchOutcome.Changed)
             {
                 database.SaveCalendarRead(calendarId, fetch.State, now);
+
+                // The calendar is as it was, but an item typed since the last read may be one of its events (plan 2.5).
+                database.MatchTypedItems(today);
                 return;
             }
 

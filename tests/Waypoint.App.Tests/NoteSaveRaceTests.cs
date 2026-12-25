@@ -52,11 +52,15 @@ public sealed class NoteSaveRaceTests
         /// <summary>When set, a reply lands before every save.</summary>
         public bool KeepsReplying { get; set; }
 
+        /// <summary>How many times every note was read for the list.</summary>
+        public int ListReads { get; private set; }
+
         private int _replies;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            if (targetMethod!.Name is nameof(INotesData.SaveNote) or nameof(INotesData.SaveNoteIfUnchanged)
+            ListReads += targetMethod!.Name == nameof(INotesData.GetNoteList) ? 1 : 0;
+            if (targetMethod.Name is nameof(INotesData.SaveNote) or nameof(INotesData.SaveNoteIfUnchanged)
                 && (Reply ?? (KeepsReplying ? $"reply {++_replies}" : null)) is { } reply)
             {
                 Reply = null;
@@ -96,6 +100,59 @@ public sealed class NoteSaveRaceTests
         var kept = Assert.Single(ui.Database.GetNotes(), note => note.Id != id);
         Assert.Equal(Kept, kept.Title);
         Assert.Equal("radish\n\nbeets too", kept.Body);
+    });
+
+    private static void SaveSoon(NotesView view) => typeof(NotesView).GetMethod("SaveSoon", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, null);
+
+    private static List<string> Rows(NotesView view) =>
+        UiTest.Named<ListBox>(view, "NotesList").Items.Cast<object>().Select(row => $"{UiTest.Prop<string>(row, "Title")}: {UiTest.Prop<string>(row, "Line")!.Split("  ·  ").Last()}").ToList();
+
+    [Fact]
+    public void A_save_while_typing_updates_its_own_row_without_reading_every_note() => Ui.Run(ui =>
+    {
+        var id = ui.Database.CreateNote("Seed list", "radish", DateTime.Now);
+        ui.Database.CreateNote("Kite plans", "red paper", DateTime.Now);
+        var notes = DispatchProxy.Create<INotesData, AppendBeforeSave>();
+        var line = (AppendBeforeSave)(object)notes;
+        line.Inner = new LocalNotesData(ui.Database);
+        line.Database = ui.Database;
+        var view = new NotesView();
+        view.Connect(notes);
+        var body = Open(ui, view, id);
+        var reads = line.ListReads;
+
+        Type(body, "kale");
+        SaveSoon(view);
+        ui.Pump();
+
+        Assert.Equal("kale", ui.Database.GetNote(id)!.Body.Trim());
+        Assert.Equal(["Kite plans: red paper", "Seed list: kale"], Rows(view));
+        Assert.Equal(reads, line.ListReads);
+
+        // Read whole again, it's the same list.
+        view.Refresh(force: true);
+        Assert.Equal(["Kite plans: red paper", "Seed list: kale"], Rows(view));
+        Assert.Equal(id, UiTest.Prop<long>(UiTest.Named<ListBox>(view, "NotesList").SelectedItem, "Id"));
+    });
+
+    [Fact]
+    public void A_copy_kept_by_a_save_while_typing_is_in_the_list_at_once() => Ui.Run(ui =>
+    {
+        var id = ui.Database.CreateNote("Seed list", "radish", DateTime.Now);
+        var notes = DispatchProxy.Create<INotesData, AppendBeforeSave>();
+        var line = (AppendBeforeSave)(object)notes;
+        line.Inner = new LocalNotesData(ui.Database);
+        line.Database = ui.Database;
+        var view = new NotesView();
+        view.Connect(notes);
+        var body = Open(ui, view, id);
+
+        Type(body, "radish, kale");
+        line.Reply = "beets too";
+        SaveSoon(view);
+        ui.Pump();
+
+        Assert.Equal([$"{Kept}: radish", "Seed list: radish, kale"], Rows(view));
     });
 
     private const string AllReplies = "radish\n\nreply 1\n\nreply 2\n\nreply 3";

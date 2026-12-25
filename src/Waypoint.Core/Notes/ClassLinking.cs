@@ -10,7 +10,11 @@ public static partial class ClassLinking
     /// <summary>A note started a little before class, while getting settled, still counts as that class's.</summary>
     public static readonly TimeSpan EarlyStart = TimeSpan.FromMinutes(10);
 
-    /// <summary>The class meeting now, from a few minutes before it starts until it ends. Null outside class.</summary>
+    /// <summary>
+    /// The class meeting now, from a few minutes before it starts until it ends. Null outside class. On a day a
+    /// calendar event stands in for the class, the times are the event's and the name is still the class's own, as it
+    /// was typed, since that's what its folder and notes are called.
+    /// </summary>
     public static ClassOccurrence? CurrentClass(ClassSchedule? schedule, DateTime now)
     {
         if (schedule is null)
@@ -18,10 +22,11 @@ public static partial class ClassLinking
             return null;
         }
 
-        return schedule.GetClasses(DateOnly.FromDateTime(now))
-            .Where(occurrence => occurrence.Meeting.Type == Calendar.EventType.Class && now >= occurrence.Start - EarlyStart && now < DateOnly.FromDateTime(now).ToDateTime(occurrence.Meeting.End))
+        var current = schedule.GetClasses(DateOnly.FromDateTime(now))
+            .Where(occurrence => (occurrence.Regular ?? occurrence.Meeting).Type == Calendar.EventType.Class && now >= occurrence.Start - EarlyStart && now < DateOnly.FromDateTime(now).ToDateTime(occurrence.Meeting.End))
             .OrderBy(occurrence => Math.Abs((occurrence.Start - now).Ticks))
             .FirstOrDefault();
+        return current is { Regular: { } typed } ? current with { Meeting = current.Meeting with { Course = typed.Course } } : current;
     }
 
     /// <summary>A class note's title: the course and the date, such as "CS 101, Tue Nov 3".</summary>

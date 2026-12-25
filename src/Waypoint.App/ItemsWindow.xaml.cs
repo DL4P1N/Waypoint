@@ -12,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shell;
 using Waypoint.Core.Background;
+using Waypoint.Core.Budget;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Notes;
@@ -109,6 +110,7 @@ public partial class ItemsWindow : Window
         }
 
         RestorePlace();
+        SourceInitialized += (_, _) => FitScreen();
         DpiChanged += (_, _) => FitMinimum();
         IsVisibleChanged += (_, _) => FitMinimum();
         TodayPage.Work = PageWork.Local;
@@ -595,6 +597,23 @@ public partial class ItemsWindow : Window
             Width = MinWidth;
         }
 
+        MoveOntoScreen();
+    }
+
+    /// <summary>
+    /// The place kept from last time may come from a bigger screen, or a smaller display scale. Once Windows says which
+    /// screen the window opens on, it's made no bigger than that one and moved left or up to be all on it.
+    /// </summary>
+    private void FitScreen()
+    {
+        var screen = ScreenSizeOf(this);
+        Width = Math.Min(Width, screen.Width);
+        Height = Math.Min(Height, screen.Height);
+        MoveOntoScreen();
+    }
+
+    private void MoveOntoScreen()
+    {
         var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
         if (handle == IntPtr.Zero)
         {
@@ -603,10 +622,12 @@ public partial class ItemsWindow : Window
 
         var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
         var scale = VisualTreeHelper.GetDpi(this);
-        Left = LeftOnScreen(Left, Math.Max(Width, MinWidth), area.Left / scale.DpiScaleX, area.Right / scale.DpiScaleX);
+        var (left, top, screen) = (area.Left / scale.DpiScaleX, area.Top / scale.DpiScaleY, ScreenSizeOf(this));
+        Left = LeftOnScreen(Left, Math.Max(Width, MinWidth), left, left + screen.Width);
+        Top = LeftOnScreen(Top, Math.Max(Height, MinHeight), top, top + screen.Height);
     }
 
-    /// <summary>The window's left edge moved just far enough that its right edge is on the screen, never past its left.</summary>
+    /// <summary>The window's left edge moved just far enough that its right edge is on the screen, never past its left. The same for its top and bottom.</summary>
     public static double LeftOnScreen(double left, double width, double screenLeft, double screenRight) =>
         left + width <= screenRight ? left : Math.Max(screenLeft, screenRight - width);
 
@@ -980,10 +1001,36 @@ public partial class ItemsWindow : Window
 
     /// <summary>
     /// A reply with a link under it for each thing it made, which opens that thing where it went: To do, the Shopping
-    /// list, Budget's purchases, or the note. Several things on Shopping or in Budget share one link.
+    /// list, Budget's purchases, or the note. Several things on Shopping or in Budget share one link. Each merchant in
+    /// <paramref name="moved"/> gets an Undo, as its Change category does on Budget.
     /// </summary>
-    public void ShowReply(string text, IReadOnlyList<StoredItem> made) =>
-        AddToChat(new ChatRow(text, ChatKind.Reply, ReplyLinks(made).Select(item => new ChatLink(LinkLabel(item), () => Reveal(item))).ToList()));
+    public void ShowReply(string text, IReadOnlyList<StoredItem> made, IReadOnlyList<MerchantMove>? moved = null) =>
+        AddToChat(new ChatRow(text, ChatKind.Reply,
+        [
+            .. ReplyLinks(made).Select(item => new ChatLink(LinkLabel(item), () => Reveal(item))),
+            .. (moved ?? []).Select(move => UndoLink(move, moved!.Count == 1 ? "Undo" : $"Undo {move.Merchant}")),
+        ]));
+
+    /// <summary>
+    /// Puts a merchant's purchases back where they were, once. A second click says it's done, since the merchant may have
+    /// been moved there again on purpose since.
+    /// </summary>
+    private ChatLink UndoLink(MerchantMove move, string label)
+    {
+        string? done = null;
+        return new ChatLink(label, async () =>
+        {
+            if (done is not null)
+            {
+                ShowNotice(done);
+                return;
+            }
+
+            done = (await _askWork.Run(() => _budget.UndoCategorizeMerchant(move))).Text;
+            ShowNotice(done);
+            OnDataChanged();
+        });
+    }
 
     /// <summary>One link per thing made, except Shopping and Budget, which each get one for all of theirs.</summary>
     public static IReadOnlyList<StoredItem> ReplyLinks(IEnumerable<StoredItem> made) =>

@@ -530,11 +530,14 @@ public sealed class TellerSync
                     var mapped = TellerMapping.Map(kind, linked.BudgetName, transactions);
 
                     // Purchases go in before the balance is set, so the balance, set after them, is taken to hold them.
+                    // An account that counted as this one until a Change may still have charges pending under its name.
                     var others = State.Links.SelectMany(other => other.Accounts)
-                        .Where(other => other.Id != account.Id && other.Kind != AccountKind.Savings && string.Equals(other.BudgetName, linked.BudgetName, StringComparison.OrdinalIgnoreCase))
-                        .Select(other => unlisted.Contains(other.Id) ? Array.Empty<string>() : (kept.FirstOrDefault(done => done.Id == other.Id) ?? other).Pending)
+                        .Where(other => other.Id != account.Id && other.Kind != AccountKind.Savings)
+                        .Select(other => (
+                            IsSame: string.Equals(other.BudgetName, linked.BudgetName, StringComparison.OrdinalIgnoreCase),
+                            Pending: unlisted.Contains(other.Id) ? Array.Empty<string>() : (kept.FirstOrDefault(done => done.Id == other.Id) ?? other).Pending))
                         .ToList();
-                    var elsewhere = others.Contains(null) ? null : others.SelectMany(ids => ids!).ToHashSet(StringComparer.Ordinal);
+                    var elsewhere = others.Any(other => other is { IsSame: true, Pending: null }) ? null : others.SelectMany(other => other.Pending ?? []).ToHashSet(StringComparer.Ordinal);
                     added += _database.ImportBankPurchases(linked.BudgetName, mapped.Purchases, from, elsewhere, linked.Pending).Added;
 
                     // An empty answer drops nothing, so what was pending still is.
