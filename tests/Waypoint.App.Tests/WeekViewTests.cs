@@ -133,6 +133,54 @@ public sealed class WeekViewTests
     });
 
     [Fact]
+    public void Two_things_at_the_same_time_are_side_by_side_and_readable_in_the_smallest_window() => Ui.Run(ui =>
+    {
+        // A dentist's appointment during a class, on the Wednesday of this week, in To do at its narrowest (650, the week about 440).
+        var wednesday = WeekLayout.StartOf(DateOnly.FromDateTime(DateTime.Now)).AddDays(3);
+        ui.Database.CompleteCapture(ui.Database.AddCapture("dentist"), [new SortedItem(ItemKind.Event, "Dentist", wednesday, null, new TimeOnly(9, 30))]);
+        var view = new TodayView { Width = 650 };
+        view.Connect(ui.Database, () => { }, _ => { }, _ => { }, () => { });
+        view.Classes = new ClassSchedule(wednesday.AddDays(-30), wednesday.AddDays(30),
+            [new ClassMeeting("CS 220", "ABC 100", [DayOfWeek.Wednesday], new TimeOnly(9, 0), new TimeOnly(10, 15), 0)], []);
+        ui.Host(view);
+        view.Refresh(null);
+        ui.Pump();
+        Click(UiTest.Named<Button>(view, "ViewToggle"));
+        ui.Pump();
+        var week = UiTest.Named<WeekView>(view, "WeekPage");
+
+        Border Block(string name) => UiTest.Descendants<Border>(week).Single(border => System.Windows.Automation.AutomationProperties.GetName(border).StartsWith(name, StringComparison.Ordinal));
+        var lecture = Block("CS 220");
+        var dentist = Block("Dentist");
+
+        // Side by side: the same day, one beside the other, neither over the other.
+        var left = lecture.TranslatePoint(new Point(0, 0), week).X;
+        var right = dentist.TranslatePoint(new Point(0, 0), week).X;
+        Assert.True(left + lecture.ActualWidth <= right + 0.5, $"The class ends at {left + lecture.ActualWidth:0.#} and the appointment starts at {right:0.#}");
+
+        // Readable: each has room for its name. "CS 220" is one line and "Dentist" may break in two, and neither is cut short.
+        foreach (var block in new[] { lecture, dentist })
+        {
+            var title = UiTest.Descendants<TextBlock>(block).First();
+            var room = block.ActualWidth - block.Padding.Left - block.Padding.Right - block.BorderThickness.Left;
+            Assert.True(room >= 22, $"{title.Text} has {room:0.#} to be read in");
+            Assert.Equal(TextWrapping.Wrap, title.TextWrapping);
+            Assert.True(title.ActualHeight <= block.ActualHeight, $"{title.Text} is {title.ActualHeight:0.#} tall in a block of {block.ActualHeight:0.#}");
+            Assert.Single(UiTest.Descendants<TextBlock>(block), text => text.IsVisible);
+        }
+
+        // The day took its room from the others, which keep their least width, and all seven still fit.
+        var header = UiTest.Named<Grid>(week, "Header");
+        var hours = UiTest.Named<Grid>(week, "Hours");
+        var widths = hours.ColumnDefinitions.Skip(1).Select(column => column.ActualWidth).ToList();
+        Assert.True(widths[3] >= widths[2] + 15, $"Wednesday is {widths[3]:0.#} wide beside a Tuesday of {widths[2]:0.#}");
+        Assert.All(widths, width => Assert.True(width >= 43.5, $"A day is {width:0.#} wide"));
+        Assert.Equal(widths.Select(width => Math.Round(width)), header.ColumnDefinitions.Skip(1).Select(column => Math.Round(column.ActualWidth)));
+        var end = header.TranslatePoint(new Point(header.ColumnDefinitions.Sum(column => column.ActualWidth), 0), week).X;
+        Assert.True(end <= week.ActualWidth, $"The last day ends at {end:0}, past the page's {week.ActualWidth:0}");
+    });
+
+    [Fact]
     public void The_week_moves_on_with_the_clock_unless_another_week_was_picked() => Ui.Run(ui =>
     {
         var now = new DateTime(2026, 12, 19, 23, 0, 0);

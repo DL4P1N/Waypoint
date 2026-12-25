@@ -319,6 +319,50 @@ public static class WeekLayout
         return new WeekPlan(start, days, first, Math.Min(last, 24));
     }
 
+    /// <summary>
+    /// How wide each day is drawn, out of <paramref name="width"/> for all of them. Days are the same width while every
+    /// block has <paramref name="readable"/> to itself. A day whose blocks side by side
+    /// (<paramref name="sideBySide"/>, 1 for a day with none) would be narrower than that takes the room it needs from
+    /// the other days, which never go under <paramref name="minimum"/>; when they can't spare enough, the crowded days
+    /// split what there is, more to the one with more side by side. With every day crowded, or no room to give, the
+    /// days stay even.
+    /// </summary>
+    public static double[] DayShares(IReadOnlyList<int> sideBySide, double width, double readable, double minimum)
+    {
+        var count = sideBySide.Count;
+        var even = width > 0 ? width / count : 1;
+        var shares = Enumerable.Repeat(even, count).ToArray();
+        var wants = sideBySide.Select(columns => columns * readable).ToArray();
+        var crowded = Enumerable.Range(0, count).Where(day => sideBySide[day] > 1 && wants[day] > even).ToList();
+        var others = count - crowded.Count;
+        if (width <= 0 || crowded.Count == 0 || others == 0 || even <= minimum)
+        {
+            return shares;
+        }
+
+        var wanted = crowded.Sum(day => wants[day]);
+        var left = (width - wanted) / others;
+        if (left >= minimum)
+        {
+            crowded.ForEach(day => shares[day] = wants[day]);
+        }
+        else
+        {
+            // Each crowded day starts from an even share and they split the rest by how much more each asked for.
+            left = minimum;
+            var spare = width - others * minimum - crowded.Count * even;
+            var asked = crowded.Sum(day => wants[day] - even);
+            crowded.ForEach(day => shares[day] = even + spare * (wants[day] - even) / asked);
+        }
+
+        foreach (var day in Enumerable.Range(0, count).Except(crowded))
+        {
+            shares[day] = left;
+        }
+
+        return shares;
+    }
+
     private static (TimeSpan From, TimeSpan To) Span(WeekEntry entry, TimeSpan markerLength)
     {
         var from = entry.Start.ToTimeSpan();

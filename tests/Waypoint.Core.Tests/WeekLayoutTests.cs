@@ -281,4 +281,45 @@ public sealed class WeekLayoutTests
 
         static (WeekBlockKind, TimeOnly?) Shape(StoredItem item) => WeekLayout.CalendarEntry(item) is { } entry ? (entry.Kind, entry.End) : default;
     }
+
+    [Fact]
+    public void Days_share_the_width_evenly_while_every_block_has_room_to_be_read()
+    {
+        // 150 a day: two side by side get 75 each, more than the 62 a block needs.
+        Assert.Equal([150, 150, 150, 150, 150, 150, 150], WeekLayout.DayShares([1, 1, 2, 1, 1, 1, 1], 1050, readable: 62, minimum: 44));
+        Assert.Equal([48, 48, 48, 48, 48, 48, 48], WeekLayout.DayShares([1, 1, 1, 1, 1, 1, 1], 336, readable: 62, minimum: 44));
+    }
+
+    [Fact]
+    public void A_day_with_blocks_side_by_side_takes_the_room_it_needs_from_the_others()
+    {
+        // 100 a day isn't enough for two blocks of 62, so that day gets 124 and the rest share what's left.
+        var shares = WeekLayout.DayShares([1, 1, 2, 1, 1, 1, 1], 700, readable: 62, minimum: 44);
+        Assert.Equal([96, 96, 124, 96, 96, 96, 96], shares);
+    }
+
+    [Fact]
+    public void In_the_smallest_window_the_other_days_keep_their_least_width_and_the_crowded_day_gets_the_rest()
+    {
+        // The smallest window leaves the seven days about 336: 48 each, so two side by side would be 24 wide.
+        var one = WeekLayout.DayShares([1, 1, 2, 1, 1, 1, 1], 336, readable: 62, minimum: 44);
+        Assert.Equal([44, 44, 72, 44, 44, 44, 44], one);
+
+        // Two crowded days split what the others can spare, the one with more side by side getting more of it.
+        var two = WeekLayout.DayShares([1, 2, 1, 3, 1, 1, 1], 336, readable: 62, minimum: 44);
+        Assert.Equal(336, two.Sum(), 6);
+        Assert.All(two, share => Assert.True(share >= 44));
+        Assert.True(two[3] > two[1] && two[1] > 48, $"{two[1]:0.#} and {two[3]:0.#}");
+        Assert.Equal([44d, 44d, 44d, 44d, 44d], new[] { two[0], two[2], two[4], two[5], two[6] });
+    }
+
+    [Fact]
+    public void Days_share_evenly_when_all_are_crowded_or_there_is_no_room_to_give()
+    {
+        Assert.Equal([48, 48, 48, 48, 48, 48, 48], WeekLayout.DayShares([2, 2, 2, 2, 2, 2, 2], 336, readable: 62, minimum: 44));
+
+        // Narrower than the least width for seven days: nothing to hand over.
+        Assert.Equal([40, 40, 40, 40, 40, 40, 40], WeekLayout.DayShares([1, 1, 2, 1, 1, 1, 1], 280, readable: 62, minimum: 44));
+        Assert.Equal([1, 1, 1, 1, 1, 1, 1], WeekLayout.DayShares([1, 1, 2, 1, 1, 1, 1], 0, readable: 62, minimum: 44));
+    }
 }
