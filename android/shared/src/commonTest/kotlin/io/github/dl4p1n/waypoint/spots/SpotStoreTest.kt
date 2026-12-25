@@ -13,7 +13,6 @@ import io.github.dl4p1n.waypoint.data.session.SessionEntity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
@@ -21,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -147,7 +147,7 @@ class SpotStoreTest {
     assertTrue(db.savedSpots().newestFirst().isEmpty())
   }
 
-  private suspend fun SpotModel.until(ready: (SpotUi) -> Boolean): SpotUi = assertNotNull(state.first(ready))
+  private suspend fun SpotModel.until(ready: (SpotUi) -> Boolean): SpotUi = withTimeout(30_000) { state.first(ready) }
 
   private fun session(item: Long, started: String, touched: String? = null) =
     SessionEntity(

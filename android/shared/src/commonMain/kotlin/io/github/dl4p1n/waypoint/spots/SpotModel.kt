@@ -57,11 +57,11 @@ class SpotModel(private val store: SpotStore, private val scope: CoroutineScope,
 
   fun save() = saving {
     when (val checked = store.save(ui.value.form)) {
-      is SpotCheck.Problem -> ui.update { it.copy(problem = checked.text) }
+      is SpotCheck.Problem -> { form -> form.copy(problem = checked.text) }
       is SpotCheck.Ready -> {
         saved()
         val reply = SavedSpots.savedReply(checked.project, checked.next)
-        if (SavedSpots.asksForNext(checked.next)) ui.update { it.copy(question = reply) } else finish(reply)
+        if (SavedSpots.asksForNext(checked.next)) { form -> form.copy(question = reply) } else finish(reply)
       }
     }
   }
@@ -75,20 +75,24 @@ class SpotModel(private val store: SpotStore, private val scope: CoroutineScope,
   /** Back, or Not now under the question. What was typed is forgotten; a spot already saved stays saved. */
   fun close() = ui.update { it.copy(open = false) }
 
-  private fun finish(reply: String) {
-    close()
+  private fun finish(reply: String): (SpotUi) -> SpotUi {
     say(reply)
+    return { it.copy(open = false) }
   }
 
-  /** One save at a time, so a second tap never keeps the spot twice. */
-  private fun saving(block: suspend () -> Unit) {
+  /**
+   * One save at a time, so a second tap never keeps the spot twice. What [block] makes of the form shows in the same
+   * step as saving ends, so a tap on what it shows always counts.
+   */
+  private fun saving(block: suspend () -> (SpotUi) -> SpotUi) {
     if (ui.value.saving || !ui.value.open) return
     ui.update { it.copy(saving = true) }
     scope.launch {
+      var after: (SpotUi) -> SpotUi = { it }
       try {
-        block()
+        after = block()
       } finally {
-        ui.update { it.copy(saving = false) }
+        ui.update { after(it).copy(saving = false) }
       }
     }
   }
