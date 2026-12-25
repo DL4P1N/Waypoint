@@ -74,7 +74,7 @@ class BudgetStoreAndroidTest {
     repo.change { addCategory("Food", 40000, BudgetPeriod.Month) }
     repo.change { addCategory("Treats", null, BudgetPeriod.Month) }
     val id = repo.change { addExpense("Made up market", 1250, "Food", today) }!!.itemId!!
-    repo.change { categorizePurchase(id, "Food") }
+    repo.change { categorizeMerchant(id, "Food") }
 
     assertEquals("Food is now Groceries", repo.change { renameCategory("Food", "Groceries") }!!.text)
     assertEquals(listOf("Groceries", "Treats"), db.budget().allCategorys().map { it.name })
