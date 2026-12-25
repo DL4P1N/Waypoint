@@ -60,7 +60,8 @@ enum class CommitmentSource { Regular, Calendar, Typed }
  * for a regular entry that day has the entry's id as [entryId]. [leaveMinutes] is how long before the start Time to
  * leave says to go, which is [travelMinutes] unless the entry and the calendar each have their own way there. [series]
  * is the same for every occurrence of one repeating calendar event, and [occurrence] is that occurrence's key: when
- * the series first had it, written as 20261207T090000 or 20261207T150000Z, which a moved occurrence keeps.
+ * the series first had it, written as 20261207T090000 or 20261207T150000Z, which a moved occurrence keeps. [done] is
+ * a calendar event the user checked off.
  */
 data class Commitment(
   val start: Instant,
@@ -78,6 +79,7 @@ data class Commitment(
   val leaveMinutes: Int = travelMinutes,
   val series: String? = null,
   val occurrence: String? = null,
+  val done: Boolean = false,
 ) {
   /** When to leave, for a commitment with leave alerts on and a way to get there. */
   val leaveBy: Instant?
@@ -154,9 +156,11 @@ class Commitments(
    * A day's commitments in order. An entry shows as typed, as the calendar event that stands in for it, or not at all
    * when the calendar canceled or moved it. An event stands in once: a second entry it also covers is left out. An
    * entry the calendar moved to this day or this time is here as that event, with the entry's own minutes to get
-   * there and Time to leave.
+   * there and Time to leave. A calendar event the user checked off counts for nothing, as on the PC: it isn't here,
+   * and the entry it stands in for doesn't come back in its place. [withDone] gives those too, for Week, which draws
+   * them crossed out.
    */
-  fun on(date: LocalDate): List<Commitment> {
+  fun on(date: LocalDate, withDone: Boolean = false): List<Commitment> {
     val slots = slotsOn[date].orEmpty()
     val used = HashSet<String>()
     val regular = ArrayList<Commitment>()
@@ -174,7 +178,7 @@ class Commitments(
       val entry = movedFrom(slot) ?: continue
       if (used.add(slot.ref)) regular += asEntry(entry, date, slot)
     }
-    return (datedOn[date].orEmpty().filter { it.ref !in used || it.source != CommitmentSource.Calendar } + regular).sortedBy { it.start }
+    return (datedOn[date].orEmpty().filter { it.ref !in used || it.source != CommitmentSource.Calendar } + regular).filter { withDone || !it.done }.sortedBy { it.start }
   }
 
   /** The earliest commitment on a day, or only those that count for bedtime with [planNightOnly]. */

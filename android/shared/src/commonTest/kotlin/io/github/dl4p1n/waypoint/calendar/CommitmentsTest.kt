@@ -160,6 +160,34 @@ class CommitmentsTest {
   }
 
   @Test
+  fun aCalendarEventTheUserCheckedOffCountsForNothingAndTheTypedClassStaysAway() {
+    val calendar = CalendarInfo(3, "c3", "Made-up school", "calendar.example.com", travelMinutes = 15, leaveAlerts = true)
+    fun stored(id: Long, title: String, type: EventType, hour: Int, done: Boolean) =
+      StoredOccurrence(
+        id = id, calendarId = 3, eventUid = "u$id", occurrence = "", title = title, group = null, allDay = false,
+        start = at(monday, hour), end = at(monday, hour) + 50.minutes, date = monday, endDate = null, location = null, repeats = false, type = type, done = done,
+      )
+    fun schedule(done: Boolean) =
+      Commitments.of(listOf(lecture), listOf(stored(1, "CS 220 Lecture", EventType.Class, 9, done), stored(2, "Made-up dentist", EventType.Appointment, 14, done)), mapOf(3L to calendar), zone, Regex(SharedFiles.rules.courseCode.pattern))
+
+    val on = schedule(done = false)
+    assertEquals(listOf("CS 220 Lecture", "Made-up dentist"), on.on(monday).map { it.title })
+    assertTrue(on.isBusy(at(monday, 9, 30)))
+
+    // Checked off, as on the PC: not busy, not what bedtime plans around, no Time to leave, not next, and the typed class doesn't fill in.
+    val off = schedule(done = true)
+    assertEquals(emptyList(), off.on(monday))
+    assertFalse(off.isBusy(at(monday, 9, 30)))
+    assertFalse(off.isBusy(at(monday, 14, 30)))
+    assertNull(off.firstOn(monday, planNightOnly = true))
+    assertEquals(emptyList(), TimeToLeave.stages(TimeToLeave.upcoming(off, monday)).filter { it.commitment.start < at(monday.days(1), 0) })
+    assertEquals(at(monday.days(2), 9), off.next(at(monday, 7))?.start)
+    // Week still draws them, crossed out.
+    assertEquals(listOf("CS 220 Lecture", "Made-up dentist"), off.on(monday, withDone = true).map { it.title })
+    assertTrue(off.on(monday, withDone = true).all { it.done })
+  }
+
+  @Test
   fun leaveByIsTheStartLessTheWayThere() {
     val first = commitments(listOf(lecture)).firstOn(monday)!!
     assertEquals(at(monday, 8, 40), first.leaveBy)

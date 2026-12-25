@@ -58,7 +58,7 @@ object WeekSources {
     // A hidden series isn't shown, and an event the user also typed in shows as the typed item (plan 2.5).
     val shownOccurrences = occurrences.filter { !it.hidden && !it.shownAsItem }
     val byId = occurrences.associateBy { it.id }
-    val onDays = days.flatMap { commitments.on(it) }
+    val onDays = days.flatMap { commitments.on(it, withDone = true) }
     val commitmentEntries = WeekLayout.commitmentEntries(onDays, zone, byId).filter { it.occurrence?.let { o -> o.hidden || o.shownAsItem } != true }
     // A plain event that stands in for a regular entry is drawn here, as long as the entry when it has no end of its own.
     val standInEnds = onDays.mapNotNull { c -> c.entryId?.let { c.ref.removePrefix(StoredOccurrence.REF_PREFIX).toLongOrNull()?.let { id -> id to c.end } } }.toMap()
@@ -96,7 +96,8 @@ object WeekSources {
     val strip = (calendarStrip + itemStrip).filter { inWeek(it.date) && passes(it) }
     val undated = tops.count { it.dueDate == null && !it.done }
     return WeekView(
-      plan = WeekLayout.build(start, shown, strip, all, now, options),
+      // A calendar event the user checked off is drawn, crossed out, but its time is free again, as on the PC.
+      plan = WeekLayout.build(start, shown, strip, all.filter { it.occurrence?.done != true }, now, options),
       label = WeekLayout.label(start),
       isThisWeek = WeekLayout.startOf(now.date) == start,
       undated = undated,

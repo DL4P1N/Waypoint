@@ -149,6 +149,22 @@ class WeekSourcesTest {
   }
 
   @Test
+  fun aCheckedOffCalendarClassIsStillDrawnButIsNotBusyTime() {
+    val typed = ScheduleEntry("4", "CS 220", EventType.Class, setOf(DayOfWeek.TUESDAY), LocalTime(9, 0), LocalTime(9, 50))
+    fun day(done: Boolean): WeekDay {
+      val all = listOf(stored(20, "CS 220 Lecture", EventType.Class, "09:05", 50).copy(done = done))
+      val commitments = Commitments.of(listOf(typed), all, mapOf(8L to calendar), zone, Regex(SharedFiles.rules.courseCode.pattern))
+      return WeekSources.build(sunday, emptyList(), commitments, all, now, zone).plan.days[2]
+    }
+
+    assertEquals(listOf("CS 220 Lecture" to false), day(done = false).blocks.map { it.entry.title to it.entry.done })
+    assertTrue(day(done = false).free.none { it.from <= 9 * 60 + 30 && it.to >= 9 * 60 + 40 })
+    // Checked off: drawn once, crossed out, the typed class doesn't come back, and its time is free.
+    assertEquals(listOf("CS 220 Lecture" to true), day(done = true).blocks.map { it.entry.title to it.entry.done })
+    assertTrue(day(done = true).free.any { it.from <= 9 * 60 + 30 && it.to >= 9 * 60 + 40 })
+  }
+
+  @Test
   fun blocksAndStripEntriesReadAloudWithTheirTypeTimeAndPlace() {
     val view = week()
     val tuesdayBlocks = view.plan.days[2].blocks.map { it.entry }.associateBy { it.title }
