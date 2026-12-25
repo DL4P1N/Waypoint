@@ -36,6 +36,13 @@ public sealed class MotionHelperTests
         ui.PumpUntil(() => DateTime.UtcNow - started > TimeSpan.FromMilliseconds(milliseconds), "the movement to settle");
     }
 
+    /// <summary>Waits for a movement to end. A busy PC can take longer than the movement itself, so it goes by where it ends up.</summary>
+    private static void Settle(UiTest ui, Func<bool> isThere)
+    {
+        Wait(ui, 400);
+        ui.PumpUntil(isThere, "the movement to settle");
+    }
+
     private static ItemsControl Lines(UiTest ui, params Line[] lines)
     {
         var words = new FrameworkElementFactory(typeof(TextBlock));
@@ -115,7 +122,7 @@ public sealed class MotionHelperTests
             var added = Rows(list).Last();
             Assert.True(added.HasAnimatedProperties, "the new row didn't fade in");
             Assert.False(Rows(list).First().HasAnimatedProperties, "a row that stayed moved");
-            Wait(ui, 400);
+            Settle(ui, () => added.Opacity == 1 && ((TranslateTransform)added.RenderTransform).Y == 0);
             Assert.Equal(1, added.Opacity);
             Assert.Equal(0, ((TranslateTransform)added.RenderTransform).Y);
         });
@@ -259,7 +266,7 @@ public sealed class MotionHelperTests
             Motion.Hide(part);
             Assert.Equal(Visibility.Visible, part.Visibility);
             Motion.Reveal(part);
-            Wait(ui, 400);
+            Settle(ui, () => part.Visibility == Visibility.Visible && part.Opacity == 1);
             Assert.Equal(Visibility.Visible, part.Visibility);
             Assert.Equal(1, part.Opacity);
 
@@ -286,7 +293,7 @@ public sealed class MotionHelperTests
         {
             Motion.Glide(bar, 0.9);
             Assert.True(bar.HasAnimatedProperties);
-            Wait(ui, 400);
+            Settle(ui, () => bar.Value == 0.9);
             Assert.Equal(0.9, bar.Value);
         });
     });
@@ -310,7 +317,7 @@ public sealed class MotionHelperTests
             Assert.False(figure.HasAnimatedProperties);
             Motion.Retext(figure, "$8.00");
             Assert.True(figure.HasAnimatedProperties);
-            Wait(ui, 400);
+            Settle(ui, () => figure.Opacity == 1);
             Assert.Equal(1, figure.Opacity);
         });
     });
@@ -359,10 +366,10 @@ public sealed class MotionHelperTests
         {
             Motion.SetLit(fill, false);
             Assert.True(fill.HasAnimatedProperties);
-            Wait(ui, 400);
+            Settle(ui, () => fill.Opacity == 0);
             Assert.Equal(0, fill.Opacity);
             Motion.SetLit(fill, true);
-            Wait(ui, 400);
+            Settle(ui, () => fill.Opacity == 1);
             Assert.Equal(1, fill.Opacity);
         });
     });
@@ -383,7 +390,7 @@ public sealed class MotionHelperTests
 
             part.Visibility = Visibility.Visible;
             Assert.True(part.HasAnimatedProperties, "it didn't fade in");
-            Wait(ui, 400);
+            Settle(ui, () => part.Opacity == 1 && ((TranslateTransform)part.RenderTransform).Y == 0);
             Assert.Equal(1, part.Opacity);
             Assert.Equal(0, ((TranslateTransform)part.RenderTransform).Y);
 
@@ -423,7 +430,7 @@ public sealed class MotionHelperTests
             var shift = (TranslateTransform)page.RenderTransform;
             Wait(ui, 30);
             Assert.True(shift.X < 0, "it didn't start on the left");
-            Wait(ui, 400);
+            Settle(ui, () => shift.X == 0 && page.Opacity == 1);
             Assert.Equal(0, shift.X);
             Assert.Equal(1, page.Opacity);
         });
