@@ -63,6 +63,9 @@ public sealed record ClassSchedule
     // How far ahead the next class is looked for, so a term with no end date still finishes looking.
     private const int LookAheadDays = 366;
 
+    /// <summary>How far ahead the top bar looks for a class only a calendar has.</summary>
+    private const int CalendarAheadDays = 28;
+
     private Values _values;
 
     public ClassSchedule(DateOnly TermStart, DateOnly TermEnd, ClassMeeting[] Meetings, DateOnly[] NoClassDates, int FirstWarningMinutes = 15) =>
@@ -164,6 +167,42 @@ public sealed record ClassSchedule
     }
 
     /// <summary>
+    /// The next thing the top bar names: the next meeting, or a class only a calendar has when that comes first within
+    /// <see cref="CalendarAheadDays"/> days. One that shows as a typed item is left to To do, as in the briefing.
+    /// </summary>
+    public ClassOccurrence? GetNextShown(DateTime now)
+    {
+        var next = GetNextClass(now);
+        if (Slots(always: true) is not { } slots)
+        {
+            return next;
+        }
+
+        var today = DateOnly.FromDateTime(now);
+        for (var offset = 0; offset <= CalendarAheadDays; offset++)
+        {
+            var date = today.AddDays(offset);
+            if (next is not null && DateOnly.FromDateTime(next.Start) < date)
+            {
+                return next;
+            }
+
+            // One at the same time as a meeting is most likely what stands in for it, so the meeting is kept.
+            var slot = slots.On(date)
+                .Where(slot => slot.Type == EventType.Class && !slot.Gone && !slot.ShownAsItem && slot.Start > now && (next is null || slot.Start < next.Start))
+                .MinBy(slot => slot.Start);
+            if (slot is not null)
+            {
+                var end = DateOnly.FromDateTime(slot.End) == date ? TimeOnly.FromDateTime(slot.End) : TimeOnly.MaxValue;
+                var meeting = new ClassMeeting(slot.Title, slot.Place?.Trim() ?? "", [date.DayOfWeek], TimeOnly.FromDateTime(slot.Start), end, slot.LeaveMinutes, StartsOn: date, EndsOn: date);
+                return new ClassOccurrence(meeting, slot.Start) { CalendarEvent = slot.EventId };
+            }
+        }
+
+        return next;
+    }
+
+    /// <summary>
     /// A day's meetings in order, each as it really is that day: as typed, as the calendar event that stands in for
     /// it, or left out when the calendar canceled or moved it, or the user marked that event done or canceled.
     /// An event stands in once: a second meeting it also covers is left out. A meeting the calendar moved to this day
@@ -221,9 +260,10 @@ public sealed record ClassSchedule
     /// last question, they're the ones read for that one. The stamp is read first, so what's kept under it was read no
     /// earlier than it: a change made in between is at worst read again by the next question, never missed.
     /// </summary>
-    private SlotBook? Slots()
+    private SlotBook? Slots(bool always = false)
     {
-        if (Calendar is not { } read || _values.Meetings.Length == 0)
+        // With nothing typed there's no meeting a calendar could stand in for, so only a question about the calendars' own needs them.
+        if (Calendar is not { } read || (!always && _values.Meetings.Length == 0))
         {
             return null;
         }

@@ -635,7 +635,7 @@ public partial class App : System.Windows.Application
             _worker.Calendar?.LastError,
             _worker.Nudges?.LastError,
             _worker.Discord?.LastError ?? _worker.Outlook?.LastError,
-            _schedule?.GetNextClass(DateTime.Now),
+            _schedule?.GetNextShown(DateTime.Now),
             _bedtimeSchedule is { } bedtime ? BedtimeRoutine.GetStatus(_database, bedtime, DateTime.Now) : null,
             notice,
             _captures.LastProblem);

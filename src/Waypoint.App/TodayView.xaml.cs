@@ -697,18 +697,19 @@ public partial class TodayView : UserControl
         var standIns = WeekLayout.StandIns(_classes, start);
         WeekEntry? FromCalendar(StoredItem item) => WeekLayout.CalendarEntry(item, standIns.GetValueOrDefault(item.Id));
         static bool FromCalendarWeek(StoredItem item) => item.Source == ItemSource.Calendar && item.EventType is not (null or Waypoint.Core.Calendar.EventType.Deadline);
-        var calendarWeek = _database.GetCalendarWeek(start, last).Where(item => !item.Done).ToList();
+        // One that's checked off is drawn crossed out, as on the phones, but its time is free again.
+        var calendarWeek = _database.GetCalendarWeek(start, last);
         var shownCalendar = calendarWeek.Where(item => WeekLayout.ShowsCalendar(filter, item, Shows, standIns) && MatchesSearch(search, item.Title, item.Course)).ToList();
         var weekItems = items.Where(item => InWeek(item) && !FromCalendarWeek(item)).ToList();
         var shown = weekItems.Select(Timed).OfType<WeekEntry>().Concat(shownCalendar.Select(FromCalendar).OfType<WeekEntry>()).Concat(shownClasses).Concat(shownShifts).ToList();
         var busy = everything.Where(item => InWeek(item) && !FromCalendarWeek(item)).Select(Timed).OfType<WeekEntry>()
-            .Concat(calendarWeek.Select(FromCalendar).OfType<WeekEntry>()).Concat(classes).Concat(shifts);
+            .Concat(calendarWeek.Where(item => !item.Done).Select(FromCalendar).OfType<WeekEntry>()).Concat(classes).Concat(shifts);
         var strip = weekItems.Where(WeekLayout.IsAllDay).Concat(shownCalendar.Where(item => item.DueAt is null)).ToList();
         var plan = WeekLayout.Build(start, shown, strip, busy, now, new WeekOptions(MinimumBlockLength: WeekView.ShortestBlock));
 
         var undated = items.Count(item => item.ParentRef is null && ItemGroups.IsToDo(item) && item.DueDate is null);
-        var signature = string.Join('\n', shown.Select(entry => $"{entry.Kind}\t{entry.Date}\t{entry.Start}\t{entry.End}\t{entry.Title}")
-            .Concat(strip.Select(item => $"{ItemRef.Format(item)}\t{item.DueDate}\t{item.LastDay}\t{item.Title}"))
+        var signature = string.Join('\n', shown.Select(entry => $"{entry.Kind}\t{entry.Date}\t{entry.Start}\t{entry.End}\t{entry.Title}\t{entry.Item?.Done}")
+            .Concat(strip.Select(item => $"{ItemRef.Format(item)}\t{item.DueDate}\t{item.LastDay}\t{item.Title}\t{item.Done}"))
             .Prepend($"week\t{start}\t{now:yyyy-MM-dd HH}:{now.Minute / 15}\t{undated}\t{itemSignature}"));
         if (!_rowsGate.ShouldRebuild(signature, busy: false))
         {

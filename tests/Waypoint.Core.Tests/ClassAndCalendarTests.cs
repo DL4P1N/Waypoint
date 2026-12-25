@@ -646,4 +646,29 @@ public sealed class ClassAndCalendarTests : IDisposable
         Assert.Equal("CS 220 Lecture, made up extra", ClassOn(140));
         Assert.Equal(2, _reads);
     }
+
+    [Fact]
+    public async Task The_next_class_shown_can_be_one_only_a_calendar_has()
+    {
+        var now = _monday.AddDays(-1).AddHours(12);
+        Assert.Equal("CS 220", _schedule.GetNextShown(now)?.Meeting.Course);
+
+        // The calendar's own class at 8 comes before the typed one at 9, which the calendar has at 9:05.
+        await Read(Lecture() + Once("art", "ART 110", _monday.AddHours(8), _monday.AddHours(8).AddMinutes(45)));
+        var next = _schedule.GetNextShown(now)!;
+        Assert.Equal(("ART 110", _monday.AddHours(8), "Made up place"), (next.Meeting.Course, next.Start, next.Meeting.Room));
+
+        // Then the typed class, once, as the calendar has it.
+        next = _schedule.GetNextShown(_monday.AddHours(8))!;
+        Assert.Equal(("CS 220 Lecture", _monday.AddHours(9).AddMinutes(5)), (next.Meeting.Course, next.Start));
+        Assert.NotNull(next.Regular);
+
+        // With nothing typed at all, the calendar's classes are still named, but not one checked off.
+        var none = RegularSchedule.ToSchedule([], null);
+        Assert.Null(none.GetNextShown(now));
+        none.Calendar = _database.GetCalendarSlots;
+        Assert.Equal("ART 110", none.GetNextShown(now)?.Meeting.Course);
+        _database.SetDone(_database.GetCalendarWeek(Day(), Day()).Single(item => item.Title == "ART 110"), true);
+        Assert.Equal("CS 220 Lecture", none.GetNextShown(now)?.Meeting.Course);
+    }
 }

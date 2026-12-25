@@ -186,7 +186,7 @@ Right-click a row, or press the menu key, to mark it done, start, reschedule, re
 
 ### Week view
 
-**Week view** on To do shows the week as time blocks: your regular schedule, work shifts, calendar events, and timed items, with free time shaded. Two things at the same time are side by side, and in a small window their day gets wider so both can be read. **List view** goes back.
+**Week view** on To do shows the week as time blocks: your regular schedule, work shifts, calendar events, and timed items, with free time shaded. What you've checked off stays, crossed out. Two things at the same time are side by side, and in a small window their day gets wider so both can be read. **List view** goes back.
 
 ### Briefings
 

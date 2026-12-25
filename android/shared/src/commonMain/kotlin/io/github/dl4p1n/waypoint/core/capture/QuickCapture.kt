@@ -313,6 +313,7 @@ object QuickCapture {
   private val partOfThing = rx("""\b(morning|evening|night)\s+(?:[a-z'\u2019-]+\s+)?(?:$PART_THINGS)(?=\s*(?:$|[,$DAY_GAP$TIME_GAP]|(?:with|at|in|for|and)\b))""")
   private val partFirstThing = rx("""^[\s,$DAY_GAP$TIME_GAP]*(?:(?:the|my|our|a|an)\s+)?(morning|evening|night)\s+(?!(?:lights?|stand|cream|guard|glory|gown|dress|owl|person|mode|notes?|before|after|of|and|or|to|in|at|with|on|for)\b)[a-z'\u2019-]+(?=\s*(?:$|[,$DAY_GAP$TIME_GAP]|(?:with|at|in|for|and)\b))""")
   private val thingNight = rx("""\b(?:game|movie|film|date|trivia|poker|quiz|bingo|karaoke|family|girls|guys|taco|pizza|opening|craft)\s+(night)(?=\s*(?:$|[,$DAY_GAP$TIME_GAP]|(?:with|at|in)\b))""")
+  private val isBreakfast = rx("""^\s*(?:(?:have|eat|make|cook|get|grab)\s+)?(?:(?:a|the|my|our|team|family|work|birthday)\s+)*breakfast(?=\s*(?:$|[,$DAY_GAP$TIME_GAP]|(?:with|at|in|and)\b))""")
   private val aboutThing = rx("""\b(?:for|about|before|after|until|till|from|during|of|good|last)\s+(?:(?:the|my|our|a|an|his|her|their)\s+)?(?:[a-z]+['\u2019]s\s+)?$""")
   private val goesFor = rx("""\b(?:go|going|went|out|head|heading|leave)\s+for\s+(?:(?:the|my|our|a|an)\s+)?$""")
 
@@ -793,6 +794,9 @@ object QuickCapture {
           evening = part != "morning"
         }
       }
+
+    // "breakfast at 8" is in the morning, even once today's 8 has gone.
+    if (evening == null && clock?.let { !it.exact && it.hour in 5..11 } == true && isBreakfast.containsMatchIn(work.text)) evening = false
     if (wraps) clock?.let { if (it.hour < 5 || (evening == null && it.hour <= 7)) throw Hint(CaptureWords.HALF_HINT) }
 
     // "tonight at 1" is after midnight, and 4 could be either. No evening is at 1.

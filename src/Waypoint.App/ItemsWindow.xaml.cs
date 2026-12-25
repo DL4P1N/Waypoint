@@ -85,13 +85,39 @@ public partial class ItemsWindow : Window
     /// </summary>
     internal void FitTextSize()
     {
+        var before = Width;
         FitMinimum();
         KeepOnScreen();
+        if (IsLoaded && WindowState == WindowState.Normal)
+        {
+            KeepWidthFrom(before);
+        }
+
         if (IsLoaded)
         {
             FitAsk();
             FitTopBar();
         }
+    }
+
+    /// <summary>The width the window had before bigger text widened it, and the one that gave it.</summary>
+    private (double Before, double Grown)? _widened;
+
+    /// <summary>
+    /// Trying a bigger text size can widen the window to fit it. Going back to a smaller one gives the width from before,
+    /// unless the window has been resized since.
+    /// </summary>
+    private void KeepWidthFrom(double before)
+    {
+        var usual = _widened is { } widened && Math.Abs(widened.Grown - before) < 1 ? widened.Before : before;
+        var wanted = Math.Max(usual, MinWidth);
+        if (Math.Abs(wanted - Width) >= 1)
+        {
+            Width = wanted;
+            MoveOntoScreen();
+        }
+
+        _widened = wanted > usual + 1 ? (usual, wanted) : null;
     }
 
     /// <summary>
@@ -1503,7 +1529,10 @@ public partial class ItemsWindow : Window
         var leaveAt = nextClass.Start.AddMinutes(-meeting.TravelMinutes);
 
         NextClassName.Text = $"{meeting.Course}, {day} {Time(nextClass.Start)}";
-        NextClassDetails.Text = $"{meeting.Room}  ·  Leave by {Time(leaveAt)}";
+        // Either part may be missing: a class only a calendar has may have no place, and no time to get there.
+        var details = new[] { string.IsNullOrWhiteSpace(meeting.Room) ? null : meeting.Room, meeting.TravelMinutes > 0 ? $"Leave by {Time(leaveAt)}" : null };
+        NextClassDetails.Text = string.Join("  ·  ", details.Where(part => part is not null));
+        NextClassDetails.Visibility = NextClassDetails.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnInputChanged(object sender, TextChangedEventArgs e)

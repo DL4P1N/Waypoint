@@ -114,6 +114,34 @@ public sealed class TextSizeTests
     }));
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Going_back_to_Normal_gives_the_width_from_before_unless_it_was_resized(bool resized) => Ui.Run(ui => Sized(ui, () =>
+    {
+        // Narrow enough for any screen: Ask is to the side, and even the widest here is under 1024.
+        ui.Database.SetPreference("ask_hidden", "1");
+        var window = Main(ui);
+        window.Width = 800;
+        ui.Pump();
+        TextScaling.Apply(TextSizes.Large);
+        TextScaling.Apply(TextSizes.Find("extra_large"));
+        ui.Pump();
+        Assert.Equal(Math.Round(window.MinWidth), Math.Round(window.Width));
+        Assert.True(window.Width > 1000);
+
+        if (resized)
+        {
+            window.Width = 1020;
+            ui.Pump();
+        }
+
+        TextScaling.Apply(TextSizes.Normal);
+        ui.Pump();
+        Assert.Equal(resized ? 1020 : 800, Math.Round(window.Width));
+        window.Close();
+    }));
+
+    [Theory]
     [InlineData("small")]
     [InlineData("large")]
     [InlineData("extra_large")]

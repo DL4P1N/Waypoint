@@ -230,4 +230,36 @@ public sealed class WeekViewTests
         ui.Pump();
         Assert.Equal([1, 2], Columns());
     });
+
+    [Fact]
+    public void A_calendar_event_checked_off_stays_crossed_out() => Ui.Run(ui =>
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var id = ui.Database.AddCalendar("Made up family", "", EventType.Event, DateTime.Now);
+        var noon = new DateTimeOffset(today.ToDateTime(new TimeOnly(12, 0)));
+        TypedOccurrence Event(string uid, string title, bool allDay) => new(
+            new CalendarOccurrence(uid, "", title, title, null, allDay, today, allDay ? null : noon, null, allDay ? null : noon.AddHours(1), null, null, false, null),
+            EventType.Event, EventType.Event, 100, TypeSource.User);
+        ui.Database.ReplaceCalendarEvents(id, [Event("lunch", "Made up lunch", false), Event("fair", "Made up fair", true)], CalendarWindow.For(DateTimeOffset.Now, TimeZoneInfo.Local));
+        var view = new TodayView();
+        view.Connect(ui.Database, () => { }, _ => { }, _ => { }, () => { });
+        ui.Host(view);
+        view.Refresh(null);
+        Click(UiTest.Named<Button>(view, "ViewToggle"));
+        ui.Pump();
+        var week = UiTest.Named<WeekView>(view, "WeekPage");
+        bool IsCrossedOut(string title) => UiTest.Descendants<TextBlock>(week).Single(text => text.Text.EndsWith(title, StringComparison.Ordinal)).TextDecorations is { Count: > 0 };
+        Assert.False(IsCrossedOut("Made up lunch"));
+        Assert.False(IsCrossedOut("Made up fair"));
+
+        foreach (var item in ui.Database.GetCalendarWeek(today, today))
+        {
+            ui.Database.SetDone(item, true);
+        }
+
+        view.Refresh(null);
+        ui.Pump();
+        Assert.True(IsCrossedOut("Made up lunch"));
+        Assert.True(IsCrossedOut("Made up fair"));
+    });
 }

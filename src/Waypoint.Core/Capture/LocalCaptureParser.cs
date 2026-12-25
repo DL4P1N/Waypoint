@@ -305,6 +305,7 @@ public static class LocalCaptureParser
     private static readonly Regex PartFirstThing = Rx(
         $@"^[\s,{DayGap}{TimeGap}]*(?:(?:the|my|our|a|an)\s+)?(morning|evening|night)\s+(?!(?:lights?|stand|cream|guard|glory|gown|dress|owl|person|mode|notes?|before|after|of|and|or|to|in|at|with|on|for)\b)[a-z'\u2019-]+(?=\s*(?:$|[,{DayGap}{TimeGap}]|(?:with|at|in|for|and)\b))");
     private static readonly Regex ThingNight = Rx($@"\b(?:game|movie|film|date|trivia|poker|quiz|bingo|karaoke|family|girls|guys|taco|pizza|opening|craft)\s+(night)(?=\s*(?:$|[,{DayGap}{TimeGap}]|(?:with|at|in)\b))");
+    private static readonly Regex IsBreakfast = Rx($@"^\s*(?:(?:have|eat|make|cook|get|grab)\s+)?(?:(?:a|the|my|our|team|family|work|birthday)\s+)*breakfast(?=\s*(?:$|[,{DayGap}{TimeGap}]|(?:with|at|in|and)\b))");
     private static readonly Regex AboutThing = Rx(@"\b(?:for|about|before|after|until|till|from|during|of|good|last)\s+(?:(?:the|my|our|a|an|his|her|their)\s+)?(?:[a-z]+['\u2019]s\s+)?$");
     private static readonly Regex GoesFor = Rx(@"\b(?:go|going|went|out|head|heading|leave)\s+for\s+(?:(?:the|my|our|a|an)\s+)?$");
 
@@ -874,6 +875,12 @@ public static class LocalCaptureParser
             }
 
             evening = !isMorning;
+        }
+
+        // "breakfast at 8" is in the morning, even once today's 8 has gone.
+        if (clock is { Exact: false, Hour: >= 5 and <= 11 } && evening is null && IsBreakfast.IsMatch(work.Text))
+        {
+            evening = false;
         }
 
         if (wraps && clock is { } wrapped && (wrapped.Hour < 5 || (evening is null && wrapped.Hour <= 7)))
