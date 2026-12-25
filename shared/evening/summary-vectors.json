@@ -1,5 +1,5 @@
 {
-  "about": "The morning briefing, its study window and the Sunday summary, the same on the PC and the phones. Everything here is made up. Dec 7 2026 is a Monday. Each case gives the open items, the day's regular schedule (classes, and entries with a type other than Class) and shifts (a shift with days_ago started that many days before), the budget's safe to spend and its stale balances, and when the day's suggestions stop (the wind-down, or 10 PM when it's null). A case may also give calendar events, each with its type as the calendar reads or the user corrected it: a timed one has start and end, an all-day one has neither and may run through a last day, and one may be hidden or checked off. They join the open items as To do lists them (a deadline always, an exam from 14 days before, an appointment or event today and tomorrow, a class or shift never; one of several days on today while it goes on), in due order: by day, then by time with timeless ones last. A calendar's classes never go on the Class line, which is the regular schedule's. A case with a calendar leaves the study window out.",
+  "about": "The morning briefing, its study window and the Sunday summary, the same on the PC and the phones. Everything here is made up. Dec 7 2026 is a Monday. Each case gives the open items, the day's regular schedule (classes, and entries with a type other than Class) and shifts (a shift with days_ago started that many days before), the budget's safe to spend and its stale balances, and when the day's suggestions stop (the wind-down, or 10 PM when it's null). A case may also give calendar events, each with its type as the calendar reads or the user corrected it: a timed one has start and end, an all-day one has neither and may run through a last day, and one may be hidden or checked off. They join the open items as To do lists them (a deadline always, an exam from 14 days before, an appointment or event today and tomorrow, a class or shift never; one of several days on today while it goes on), in due order: by day, then by time with timeless ones last. A calendar's classes never go on the Class line, which is the regular schedule's; a class that is on the regular schedule and in a calendar is one class, listed as the calendar has it that day (shared/calendar/tests/schedule-vectors.json has the rule). A calendar's timed classes, shifts, appointments and exams are busy time for the study window from start to end, whatever their length, unless hidden or checked off; a case with no study line leaves the study window out.",
   "cases": [
     {
       "name": "a day with a class, a shift and an exam this week",
@@ -196,7 +196,7 @@
       "stale_balances": null,
       "day_end": null,
       "expected": {
-        "briefing": "Class: CS 101 at 9:00 AM\nAlso on your schedule: Front desk at 1:00 PM\nScheduled today: Made-up dentist at 2:00 PM, Book club at 7:00 PM, Made-up fair\nDue today: Made-up problem set, Essay draft, Buy stamps, and 1 more\nScheduled tomorrow: Made-up quiz at 10:00 AM, Made-up picnic at 12:00 PM\nDue tomorrow: Lab report",
+        "briefing": "Class: CS 101 Lecture at 9:00 AM\nAlso on your schedule: Front desk at 1:00 PM\nScheduled today: Made-up dentist at 2:00 PM, Book club at 7:00 PM, Made-up fair\nDue today: Made-up problem set, Essay draft, Buy stamps, and 1 more\nScheduled tomorrow: Made-up quiz at 10:00 AM, Made-up picnic at 12:00 PM\nDue tomorrow: Lab report",
         "week": "Exams: Made-up quiz (Tue)\nDeadlines: 4\nBusiest day: Monday (3 due)"
       }
     },
@@ -241,6 +241,69 @@
       "expected": {
         "briefing": "Scheduled today: Made-up breakfast at 7:00 AM, Water the plants at 6:00 PM, Made-up conference, and 1 more\nScheduled tomorrow: Made-up retreat\nSafe to spend today: $25.00",
         "week": "Nothing due in the week ahead."
+      }
+    },
+    {
+      "name": "study waits for a calendar's class to end, and stops when the next one starts",
+      "now": "2026-12-07T10:15:00",
+      "items": [{ "id": 1, "kind": "Exam", "title": "Made-up midterm", "due": "2026-12-09" }],
+      "classes": [],
+      "calendar": [
+        { "title": "Made-up lecture", "type": "Class", "date": "2026-12-07", "start": "10:00", "end": "11:50" },
+        { "title": "Made-up lab", "type": "Class", "date": "2026-12-07", "start": "13:00", "end": "16:00" },
+        { "title": "Made-up advising", "type": "Appointment", "date": "2026-12-07", "start": "16:30", "end": "18:30" },
+        { "title": "Made-up evening shift", "type": "Shift", "date": "2026-12-07", "start": "19:00", "end": "21:30" }
+      ],
+      "shifts": [],
+      "safe_to_spend_cents": null,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": {
+        "briefing": "Scheduled today: Made-up advising at 4:30 PM",
+        "study": "Study window: 11:50 AM to 12:50 PM for Made-up midterm (Wed)",
+        "week": "Exams: Made-up midterm (Wed)"
+      }
+    },
+    {
+      "name": "study waits for a calendar's long lab, and fits before the appointment",
+      "now": "2026-12-07T13:30:00",
+      "items": [{ "id": 1, "kind": "Exam", "title": "Made-up midterm", "due": "2026-12-09" }],
+      "classes": [],
+      "calendar": [
+        { "title": "Made-up lecture", "type": "Class", "date": "2026-12-07", "start": "10:00", "end": "11:50" },
+        { "title": "Made-up lab", "type": "Class", "date": "2026-12-07", "start": "13:00", "end": "16:00" },
+        { "title": "Made-up advising", "type": "Appointment", "date": "2026-12-07", "start": "16:30", "end": "18:30" },
+        { "title": "Made-up evening shift", "type": "Shift", "date": "2026-12-07", "start": "19:00", "end": "21:30" }
+      ],
+      "shifts": [],
+      "safe_to_spend_cents": null,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": {
+        "briefing": "Scheduled today: Made-up advising at 4:30 PM",
+        "study": "Study window: 4:00 PM to 4:30 PM for Made-up midterm (Wed)",
+        "week": "Exams: Made-up midterm (Wed)"
+      }
+    },
+    {
+      "name": "study waits for a calendar's appointment to end, not an hour from its start, and stops at a calendar's shift",
+      "now": "2026-12-07T17:36:00",
+      "items": [{ "id": 1, "kind": "Exam", "title": "Made-up midterm", "due": "2026-12-09" }],
+      "classes": [],
+      "calendar": [
+        { "title": "Made-up lecture", "type": "Class", "date": "2026-12-07", "start": "10:00", "end": "11:50" },
+        { "title": "Made-up lab", "type": "Class", "date": "2026-12-07", "start": "13:00", "end": "16:00" },
+        { "title": "Made-up advising", "type": "Appointment", "date": "2026-12-07", "start": "16:30", "end": "18:30" },
+        { "title": "Made-up evening shift", "type": "Shift", "date": "2026-12-07", "start": "19:00", "end": "21:30" }
+      ],
+      "shifts": [],
+      "safe_to_spend_cents": null,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": {
+        "briefing": "Scheduled today: Made-up advising at 4:30 PM",
+        "study": "Study window: 6:30 PM to 7:00 PM for Made-up midterm (Wed)",
+        "week": "Exams: Made-up midterm (Wed)"
       }
     }
   ]

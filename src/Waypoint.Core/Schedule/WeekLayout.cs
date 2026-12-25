@@ -88,11 +88,15 @@ public static class WeekLayout
         return hours == 0 ? $"{minutes}m" : minutes == 0 ? $"{hours}h" : $"{hours}h {minutes}m";
     }
 
-    /// <summary>Every class meeting in the week starting on this day, skipping days with no class.</summary>
+    /// <summary>
+    /// Every class meeting in the week starting on this day, skipping days with no class. One that a calendar event
+    /// stands in for is left out: that event is drawn as the calendar's own block (plan 2.5).
+    /// </summary>
     public static IReadOnlyList<WeekEntry> ClassEntries(ClassSchedule? schedule, DateOnly start) =>
         schedule is null ? []
         : Enumerable.Range(0, 7)
             .SelectMany(offset => schedule.GetClasses(start.AddDays(offset)))
+            .Where(occurrence => occurrence.CalendarEvent is null)
             .Select(occurrence => new WeekEntry(
                 DateOnly.FromDateTime(occurrence.Start),
                 occurrence.Meeting.Start,
@@ -313,6 +317,50 @@ public static class WeekLayout
         var first = spans.Count == 0 ? options.FirstHour : Math.Min(options.FirstHour, spans.Min(block => (int)block.From.TotalHours));
         var last = spans.Count == 0 ? options.LastHour : Math.Max(options.LastHour, spans.Max(block => (int)Math.Ceiling(block.To.TotalHours)));
         return new WeekPlan(start, days, first, Math.Min(last, 24));
+    }
+
+    /// <summary>
+    /// How wide each day is drawn, out of <paramref name="width"/> for all of them. Days are the same width while every
+    /// block has <paramref name="readable"/> to itself. A day whose blocks side by side
+    /// (<paramref name="sideBySide"/>, 1 for a day with none) would be narrower than that takes the room it needs from
+    /// the other days, which never go under <paramref name="minimum"/>; when they can't spare enough, the crowded days
+    /// split what there is, more to the one with more side by side. With every day crowded, or no room to give, the
+    /// days stay even.
+    /// </summary>
+    public static double[] DayShares(IReadOnlyList<int> sideBySide, double width, double readable, double minimum)
+    {
+        var count = sideBySide.Count;
+        var even = width > 0 ? width / count : 1;
+        var shares = Enumerable.Repeat(even, count).ToArray();
+        var wants = sideBySide.Select(columns => columns * readable).ToArray();
+        var crowded = Enumerable.Range(0, count).Where(day => sideBySide[day] > 1 && wants[day] > even).ToList();
+        var others = count - crowded.Count;
+        if (width <= 0 || crowded.Count == 0 || others == 0 || even <= minimum)
+        {
+            return shares;
+        }
+
+        var wanted = crowded.Sum(day => wants[day]);
+        var left = (width - wanted) / others;
+        if (left >= minimum)
+        {
+            crowded.ForEach(day => shares[day] = wants[day]);
+        }
+        else
+        {
+            // Each crowded day starts from an even share and they split the rest by how much more each asked for.
+            left = minimum;
+            var spare = width - others * minimum - crowded.Count * even;
+            var asked = crowded.Sum(day => wants[day] - even);
+            crowded.ForEach(day => shares[day] = even + spare * (wants[day] - even) / asked);
+        }
+
+        foreach (var day in Enumerable.Range(0, count).Except(crowded))
+        {
+            shares[day] = left;
+        }
+
+        return shares;
     }
 
     private static (TimeSpan From, TimeSpan To) Span(WeekEntry entry, TimeSpan markerLength)

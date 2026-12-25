@@ -168,7 +168,9 @@ object WeekLayout {
 
   /**
    * Commitments of the week as blocks: regular entries and calendar classes in the regular color, shifts in the work
-   * color, appointments as events, and an exam as a block when it has an end, else a marker.
+   * color, appointments as events, and an exam as a block when it has an end, else a marker. A calendar event that
+   * stands in for a regular entry is drawn as the calendar's own block, as on the PC: in its own type, and by
+   * [calendarEntries] when it's a plain event.
    */
   fun commitmentEntries(commitments: List<Commitment>, zone: TimeZone, occurrences: Map<Long, StoredOccurrence>): List<WeekEntry> =
     commitments.mapNotNull { c ->
@@ -176,9 +178,11 @@ object WeekLayout {
       val start = c.start.toLocalDateTime(zone)
       val end = c.end.toLocalDateTime(zone)
       val occurrence = if (c.source == CommitmentSource.Calendar) occurrences[c.ref.removePrefix(StoredOccurrence.REF_PREFIX).toLongOrNull()] else null
+      if (occurrence != null && occurrence.type !in Commitment.calendarTypes) return@mapNotNull null
+      val type = if (c.entryId != null && occurrence != null) occurrence.type else c.type
       val timed = c.end > c.start
       val kind =
-        when (c.type) {
+        when (type) {
           EventType.Shift -> WeekBlockKind.Work
           EventType.Class -> WeekBlockKind.Regular
           EventType.Exam -> if (timed) WeekBlockKind.Event else WeekBlockKind.Marker
@@ -187,7 +191,7 @@ object WeekLayout {
       val endTime = if (kind == WeekBlockKind.Marker) null else end.time
       val title = if (c.type == EventType.Shift && c.source == CommitmentSource.Regular && c.title.isBlank()) "Work" else c.title
       val entryId = if (c.source == CommitmentSource.Regular) c.ref.toLongOrNull() else null
-      WeekEntry(start.date, start.time, endTime, title, kind, c.type, occurrence = occurrence, detail = c.place?.takeIf { it.isNotBlank() }, entryId = entryId)
+      WeekEntry(start.date, start.time, endTime, title, kind, type, occurrence = occurrence, detail = c.place?.takeIf { it.isNotBlank() }, entryId = entryId)
     }
 
   /**

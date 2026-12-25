@@ -79,7 +79,7 @@ data class StoredOccurrence(
 
   /**
    * This occurrence as a commitment, or null when it isn't one: all-day, or a Deadline or plain Event (plan 2.6).
-   * A work shift never gets Time to leave: the user works from home. A hidden series is never one. One shown as a
+   * A work shift has no way there and never gets Time to leave: the user works from home. A hidden series is never one. One shown as a
    * typed item stays a commitment, for bedtime and the top bar, but brings no Time to leave of its own: the typed item
    * stands in for it and has its own reminders, so one thing never alerts twice. A commitment holds instants, so
    * unlike Android's this needs no zone.
@@ -87,8 +87,8 @@ data class StoredOccurrence(
   fun toCommitment(calendar: CalendarInfo?): Commitment? {
     if (hidden || allDay || type !in Commitment.calendarTypes) return null
     val start = start ?: return null
-    val travel = calendar?.travelMinutes ?: 0
-    val leave = calendar?.leaveAlerts == true && travel > 0 && type != EventType.Shift && !shownAsItem
+    val travel = if (type == EventType.Shift) 0 else calendar?.travelMinutes ?: 0
+    val leave = calendar?.leaveAlerts == true && travel > 0 && !shownAsItem
     return Commitment(
       start = start,
       end = end ?: start,
@@ -102,6 +102,16 @@ data class StoredOccurrence(
       leaveAlerts = leave,
       planNight = true,
     )
+  }
+
+  /**
+   * This occurrence when it's a timed plain event that isn't hidden, or null: not a commitment by itself, but what a
+   * regular schedule entry can be the same as (plan 2.5), so the entry shows once, as the calendar has it.
+   */
+  fun toPlainEvent(): Commitment? {
+    if (hidden || allDay || type != EventType.Event) return null
+    val start = start ?: return null
+    return Commitment(start = start, end = end ?: start, title = title, type = type, source = CommitmentSource.Calendar, ref = "$REF_PREFIX$id", place = location, group = group, planNight = false)
   }
 
   companion object {

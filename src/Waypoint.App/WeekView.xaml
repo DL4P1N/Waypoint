@@ -28,7 +28,7 @@
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       ScrollChanged="OnGridScrolled">
-            <Grid x:Name="Hours" Margin="28,0,24,8" />
+            <Grid x:Name="Hours" Margin="28,0,24,8" SizeChanged="OnHoursSizeChanged" />
         </ScrollViewer>
     </DockPanel>
 </UserControl>

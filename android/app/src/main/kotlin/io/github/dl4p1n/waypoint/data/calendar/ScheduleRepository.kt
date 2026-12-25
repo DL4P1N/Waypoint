@@ -463,13 +463,14 @@ class ScheduleRepository(
   private suspend fun readCommitments(zone: ZoneId): Pair<Commitments, Boolean> {
     val from = LocalDateTime.ofInstant(clock(), zone).toLocalDate()
     val entries = db.regularSchedule().active().mapNotNull { row -> row.toEntry()?.copy(id = row.id.toString()) }
-    val occurrences = db.calendars().occurrencesBetween(from.minusDays(1).toString(), from.plusDays(IcsParser.WINDOW_DAYS_AFTER + 1).toString()).map { it.toStored() }
+    // The weeks before too, which tell whether a calendar canceled or moved a class (Commitments.LOOK_DAYS).
+    val occurrences = db.calendars().occurrencesBetween(from.minusDays(Commitments.LOOK_DAYS + 1L).toString(), from.plusDays(IcsParser.WINDOW_DAYS_AFTER + 1).toString()).map { it.toStored() }
     return commitments(entries, db.calendars().active().map { it.toInfo() }, occurrences, zone) to (entries.isNotEmpty() || occurrences.isNotEmpty())
   }
 
   fun commitments(entries: List<ScheduleEntry>, calendars: List<CalendarInfo>, occurrences: List<StoredOccurrence>, zone: ZoneId = zone()): Commitments {
     val byId = calendars.associateBy { it.id }
-    return Commitments(entries, occurrences.mapNotNull { it.toCommitment(byId[it.calendarId]) }, zone.toKotlinTimeZone(), rules)
+    return Commitments.of(entries, occurrences, byId, zone.toKotlinTimeZone(), Regex(rules.courseCode.pattern))
   }
 
   // Corrections (docs/design/general-calendar-plan.md 3.4).

@@ -106,12 +106,16 @@ public static class NextAction
         var today = DateOnly.FromDateTime(now);
         var found = new List<Commitment>();
         var listed = items.Where(item => item.Source == ItemSource.Calendar).Select(item => item.Id).ToHashSet();
+        var regular = classes is null ? [] : new[] { today, today.AddDays(1) }.SelectMany(day => classes.GetClasses(day).Select(occurrence => (Day: day, Occurrence: occurrence))).ToList();
+
+        // A calendar event that stands in for a regular entry is counted with the regular schedule below, once.
+        var standsIn = regular.Select(found => found.Occurrence.CalendarEvent).OfType<long>().ToHashSet();
 
         // Calendar classes, shifts, appointments and exams (plan 2.6) that To do doesn't list, from their start. A plain
         // event or a deadline isn't something to stop for.
         foreach (var item in calendar ?? [])
         {
-            if (item.Done || listed.Contains(item.Id) || item.DueAt is not { } dueAt
+            if (item.Done || listed.Contains(item.Id) || standsIn.Contains(item.Id) || item.DueAt is not { } dueAt
                 || item.EventType is not (Calendar.EventType.Class or Calendar.EventType.Shift or Calendar.EventType.Appointment) && item.Kind != ItemKind.Exam)
             {
                 continue;
@@ -128,16 +132,10 @@ public static class NextAction
             found.Add(new Commitment(starts, ends, label));
         }
 
-        if (classes is not null)
-        {
-            foreach (var day in new[] { today, today.AddDays(1) })
-            {
-                found.AddRange(classes.GetClasses(day).Select(occurrence => new Commitment(
-                    occurrence.Start.AddMinutes(-occurrence.Meeting.TravelMinutes),
-                    day.ToDateTime(occurrence.Meeting.End),
-                    "class")));
-            }
-        }
+        found.AddRange(regular.Select(entry => new Commitment(
+            entry.Occurrence.Start.AddMinutes(-entry.Occurrence.Meeting.TravelMinutes),
+            entry.Day.ToDateTime(entry.Occurrence.Meeting.End),
+            "class")));
 
         foreach (var shift in shifts)
         {

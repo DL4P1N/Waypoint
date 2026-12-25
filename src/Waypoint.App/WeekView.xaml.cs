@@ -28,6 +28,12 @@ public partial class WeekView : UserControl
     private const double MinimumDayWidth = 44;
     private const double MinimumTextHeight = 16;
 
+    // The least a block needs to be read when it's beside another: its bar, a little room, and six or seven letters.
+    private const double ReadableBlock = 62;
+
+    // Under this a block beside another has no room for a second line of time and place, so its title takes the lines instead.
+    private const double NarrowBlock = 76;
+
     // A free label: one line of 12 pixel text, with a little room above and below.
     private const double FreeLabelHeight = 20;
 
@@ -90,8 +96,10 @@ public partial class WeekView : UserControl
         Undated.Text = undated == 1 ? "1 item with no date is in the list." : $"{undated} items with no date are in the list.";
         UndatedLine.Visibility = undated > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        _sideBySide = plan.Days.Select(day => day.Blocks.Select(block => block.Columns).DefaultIfEmpty(1).Max()).ToArray();
         ShowHeader(plan, today);
         ShowHours(plan, now);
+        ShareDays();
 
         // Another week comes in like a page, from the right for a later week and the left for an earlier one.
         if (moved && IsVisible)
@@ -108,6 +116,40 @@ public partial class WeekView : UserControl
         }
 
         Dispatcher.InvokeAsync(() => GridScroll.ScrollToVerticalOffset(offset), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>How many blocks are side by side at most on each day of the week shown.</summary>
+    private int[] _sideBySide = [1, 1, 1, 1, 1, 1, 1];
+
+    /// <summary>
+    /// Gives a day with blocks side by side more of the width while they would be too narrow to read, in the day names
+    /// and the hours alike (<see cref="WeekLayout.DayShares"/>). In a wide window the days stay the same width.
+    /// </summary>
+    private void ShareDays()
+    {
+        if (Hours.ColumnDefinitions.Count != 8 || Header.ColumnDefinitions.Count != 8)
+        {
+            return;
+        }
+
+        var shares = WeekLayout.DayShares(_sideBySide, Hours.ActualWidth - TimeColumn, ReadableBlock, MinimumDayWidth);
+        for (var day = 0; day < 7; day++)
+        {
+            var width = new GridLength(shares[day], GridUnitType.Star);
+            if (Hours.ColumnDefinitions[day + 1].Width != width)
+            {
+                Hours.ColumnDefinitions[day + 1].Width = width;
+                Header.ColumnDefinitions[day + 1].Width = width;
+            }
+        }
+    }
+
+    private void OnHoursSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged)
+        {
+            ShareDays();
+        }
     }
 
     private static void Columns(Grid grid)
@@ -387,9 +429,10 @@ public partial class WeekView : UserControl
             title.SetResourceReference(TextBlock.ForegroundProperty, done ? "FinishedText" : "PrimaryText");
             lines.Children.Add(title);
 
+            TextBlock? detail = null;
             if (height >= 2 * MinimumTextHeight + 4)
             {
-                var detail = new TextBlock
+                detail = new TextBlock
                 {
                     Text = entry.Detail is { } room ? $"{time}  ·  {room}" : time,
                     FontSize = 12,
@@ -399,12 +442,14 @@ public partial class WeekView : UserControl
                 lines.Children.Add(detail);
             }
 
+            // Beside another block there's less room, so the edges are tighter.
+            var beside = block.Columns > 1;
             var box = new Border
             {
                 Height = height - 2,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(2, top + 1, 2, 0),
-                Padding = new Thickness(6, 2, 4, 2),
+                Margin = beside ? new Thickness(1, top + 1, 0, 0) : new Thickness(2, top + 1, 2, 0),
+                Padding = beside ? new Thickness(4, 2, 2, 2) : new Thickness(6, 2, 4, 2),
                 BorderThickness = new Thickness(3, 0, 0, 0),
                 BorderBrush = entry.Kind switch
                 {
@@ -416,6 +461,28 @@ public partial class WeekView : UserControl
                 ClipToBounds = true,
             };
             box.SetResourceReference(Border.BackgroundProperty, "SurfaceHover");
+            if (beside)
+            {
+                // A narrow one gives all its lines to the title, broken where it has to be, since a time cut to
+                // "9:05..." says less than where the block sits. The tooltip has the time and place.
+                var wide = title.TextWrapping;
+                box.SizeChanged += (_, e) =>
+                {
+                    if (!e.WidthChanged)
+                    {
+                        return;
+                    }
+
+                    var narrow = e.NewSize.Width < NarrowBlock;
+                    box.Padding = narrow ? new Thickness(3, 2, 1, 2) : new Thickness(4, 2, 2, 2);
+                    title.TextWrapping = narrow ? TextWrapping.Wrap : wide;
+                    if (detail is not null)
+                    {
+                        detail.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+                    }
+                };
+            }
+
             shown = box;
         }
 
@@ -493,9 +560,18 @@ public partial class WeekView : UserControl
         grid.Children.Add(element);
     }
 
-    /// <summary>Keeps the day names over their columns when the scroll bar comes and goes.</summary>
-    private void OnGridScrolled(object sender, ScrollChangedEventArgs e) =>
-        Header.Margin = new Thickness(28, 0, 24 + (GridScroll.ComputedVerticalScrollBarVisibility == Visibility.Visible ? SystemParameters.VerticalScrollBarWidth : 0), 0);
+    /// <summary>
+    /// Keeps the day names over their columns when the scroll bar comes and goes: the names give up the room the bar
+    /// really takes, which is the app's own narrow bar and not the system's width.
+    /// </summary>
+    private void OnGridScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        var bar = GridScroll.ComputedVerticalScrollBarVisibility == Visibility.Visible ? Math.Max(0, GridScroll.ActualWidth - GridScroll.ViewportWidth) : 0;
+        if (Header.Margin.Right != 24 + bar)
+        {
+            Header.Margin = new Thickness(28, 0, 24 + bar, 0);
+        }
+    }
 
     private void OnBackClicked(object sender, RoutedEventArgs e) => MoveTo(Start.AddDays(-7));
 

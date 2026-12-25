@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.filters.TodoFilter
+import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.week.WeekLayout
 import io.github.dl4p1n.waypoint.week.WeekSources
@@ -64,7 +65,7 @@ class WeekViewModel(
     start
       .flatMapLatest { week ->
         val parts =
-          combine(schedule.observeEntries(), schedule.observeCalendars(), schedule.observeOccurrences(week.toJavaLocalDate().minusDays(1), week.toJavaLocalDate().plusDays(7))) { entries, calendars, occurrences ->
+          combine(schedule.observeEntries(), schedule.observeCalendars(), schedule.observeOccurrences(week.toJavaLocalDate().minusDays(Commitments.LOOK_DAYS + 1L), week.toJavaLocalDate().plusDays(Commitments.LOOK_DAYS + 7L))) { entries, calendars, occurrences ->
             Triple(entries, calendars, occurrences)
           }
         combine(items, parts, clock, filters, picked) { list, (entries, calendars, occurrences), time, filterList, pickedId ->

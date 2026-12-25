@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "timeZone": "America/Chicago",
+  "note": "A regular schedule entry and a calendar event that are the same thing count once. All made up. Dec 7 2026 is a Monday. Times are local wall clock in timeZone.",
+  "cases": [
+    {
+      "id": "same-class-a-few-minutes-apart",
+      "note": "Monday: the calendar's lecture overlaps the entry and shares CS 220, so the calendar's title, time and place are used, with the entry's 20 minutes to get there. Wednesday: the calendar has nothing, so the entry is used as typed.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday", "Wednesday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 104", "type": "Class", "start": "2026-12-07T09:05:00", "end": "2026-12-07T09:55:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220 Lecture", "start": "09:05", "end": "09:55", "place": "ABC 104", "type": "Class", "leaveMinutes": 20, "planNight": true } ] },
+        { "date": "2026-12-09", "expect": [ { "entry": 1, "event": null, "title": "CS 220", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 20, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "course-code-in-the-group",
+      "note": "The event's title has no code, but its group CS 220-01 Fall 2026 does: CS220 both ways. The event has no place, so the entry's is kept.",
+      "entries": [
+        { "id": 1, "name": "CS-220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 0, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "Lecture", "group": "CS 220-01 Fall 2026", "place": null, "type": "Class", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "Lecture", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "starts-half-an-hour-later-but-overlaps",
+      "note": "9:30 to 10:20 overlaps 9:00 to 9:50 and shares CS 220: the same class, at the calendar's time.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 15, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-07T09:30:00", "end": "2026-12-07T10:20:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220 Lecture", "start": "09:30", "end": "10:20", "place": "ABC 100", "type": "Class", "leaveMinutes": 15, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "same-course-at-another-time",
+      "note": "A review session at 1 PM shares CS 220 but doesn't overlap the 9 AM class and doesn't start within 10 minutes of it: both stay, so the entry is used as typed.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 0, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Review", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-07T13:00:00", "end": "2026-12-07T14:00:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": null, "title": "CS 220", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "dentist-during-class",
+      "note": "A dentist appointment overlaps the class but shares no course, title or place: two different things, and both stay.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "Dentist", "group": null, "place": "412 Oak Ave", "type": "Appointment", "start": "2026-12-07T09:15:00", "end": "2026-12-07T10:00:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": null, "title": "CS 220", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 20, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "same-room-for-two-classes",
+      "note": "No shared code or title, but both are classes in Art 12 (art 12 once normalized) at overlapping times: one class.",
+      "entries": [
+        { "id": 1, "name": "Intro to painting", "type": "Class", "days": ["Monday"], "start": "13:00", "end": "14:50", "place": "Art 12", "travelMinutes": 0, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "ART 110 Studio", "group": null, "place": "ART 12", "type": "Class", "start": "2026-12-07T13:00:00", "end": "2026-12-07T14:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "ART 110 Studio", "start": "13:00", "end": "14:50", "place": "ART 12", "type": "Class", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "same-place-for-two-plain-events",
+      "note": "Two plain events on the same video call at overlapping times can be different things, so a shared place alone isn't enough for them: both stay.",
+      "entries": [
+        { "id": 1, "name": "Team check-in", "type": "Event", "days": ["Monday"], "start": "09:00", "end": "09:30", "place": "Video call", "travelMinutes": 0, "leaveAlerts": false, "planNight": false }
+      ],
+      "events": [
+        { "id": 11, "title": "Budget review", "group": null, "place": "Video call", "type": "Event", "start": "2026-12-07T09:15:00", "end": "2026-12-07T09:45:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": null, "title": "Team check-in", "start": "09:00", "end": "09:30", "place": "Video call", "type": "Event", "leaveMinutes": 0, "planNight": false } ] }
+      ]
+    },
+    {
+      "id": "same-title-plain-event",
+      "note": "Saturday practice is typed and in the calendar, with the same title once normalized (soccer practice). The calendar's plain event stands in and keeps the entry's type and its Plan my night choice (off).",
+      "entries": [
+        { "id": 1, "name": "Soccer practice", "type": "Event", "days": ["Saturday"], "start": "10:00", "end": "11:30", "place": null, "travelMinutes": 10, "leaveAlerts": true, "planNight": false }
+      ],
+      "events": [
+        { "id": 11, "title": "Soccer Practice!", "group": null, "place": "Made-up park", "type": "Event", "start": "2026-12-12T10:00:00", "end": "2026-12-12T11:30:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-12", "expect": [ { "entry": 1, "event": 11, "title": "Soccer Practice!", "start": "10:00", "end": "11:30", "place": "Made-up park", "type": "Event", "leaveMinutes": 10, "planNight": false } ] }
+      ]
+    },
+    {
+      "id": "exam-in-the-class-slot",
+      "note": "The calendar has the midterm where the class usually is. It shares CS 220 and overlaps, so the exam is what counts that day, as an Exam.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Midterm", "group": null, "place": "Hall B", "type": "Exam", "start": "2026-12-07T09:00:00", "end": "2026-12-07T10:30:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220 Midterm", "start": "09:00", "end": "10:30", "place": "Hall B", "type": "Exam", "leaveMinutes": 20, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "event-with-no-end",
+      "note": "The calendar gives only a start, 8:55, within 10 minutes of the entry's 9:00, and shares CS 220. It stands in from 8:55 and lasts as long as the entry does, 50 minutes.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 0, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": null, "type": "Class", "start": "2026-12-07T08:55:00", "end": "2026-12-07T08:55:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220 Lecture", "start": "08:55", "end": "09:45", "place": "ABC 100", "type": "Class", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "canceled-for-one-week",
+      "note": "The calendar has the Monday lecture on Nov 30 and Dec 14 but not Dec 7: it was canceled or moved, so the entry doesn't fill in on Dec 7. The calendar never has Wednesdays, so the entry is used there.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday", "Wednesday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-11-30T09:00:00", "end": "2026-11-30T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false },
+        { "id": 12, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-14T09:00:00", "end": "2026-12-14T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [] },
+        { "date": "2026-12-09", "expect": [ { "entry": 1, "event": null, "title": "CS 220", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 20, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "moved-to-the-afternoon",
+      "note": "The Dec 7 lecture was moved to 2 PM. It no longer overlaps the 9 AM entry, and the calendar has the 9 AM lecture the week before and the week after, so the entry gives way on Dec 7 and only the calendar's 2 PM lecture is left, as its own event.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-11-30T09:00:00", "end": "2026-11-30T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false },
+        { "id": 12, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-07T14:00:00", "end": "2026-12-07T14:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false },
+        { "id": 13, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-14T09:00:00", "end": "2026-12-14T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [] }
+      ]
+    },
+    {
+      "id": "calendar-starts-next-week",
+      "note": "The calendar has the lecture from Dec 14 on and nothing earlier, so on Dec 7 it says nothing either way and the entry fills in.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 0, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-14T09:00:00", "end": "2026-12-14T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false },
+        { "id": 12, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-21T09:00:00", "end": "2026-12-21T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": null, "title": "CS 220", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "five-weeks-either-side-and-no-further",
+      "note": "Dec 7: the calendar has the lecture 5 weeks before (Nov 2) and 5 weeks after (Jan 11), so it speaks for Mondays and the entry gives way. Dec 14: Nov 2 is 6 weeks back, too far, so the entry fills in.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 0, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-11-02T09:00:00", "end": "2026-11-02T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false },
+        { "id": 12, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2027-01-11T09:00:00", "end": "2027-01-11T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [] },
+        { "date": "2026-12-14", "expect": [ { "entry": 1, "event": null, "title": "CS 220", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "calendar-leaves-earlier",
+      "note": "The entry asks for 10 minutes to get there and the calendar, with Time to leave on, for 25. The longer one is used: 25.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 10, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:50:00", "calendarTravelMinutes": 25, "calendarLeaveAlerts": true }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220 Lecture", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 25, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "entry-leaves-earlier",
+      "note": "The entry asks for 30 minutes and the calendar for 15: 30 is used.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 30, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:50:00", "calendarTravelMinutes": 15, "calendarLeaveAlerts": true }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220 Lecture", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 30, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "only-the-calendar-has-time-to-leave",
+      "note": "Time to leave is off on the entry and on for the calendar, 15 minutes: the calendar's is used.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 0, "leaveAlerts": false, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:50:00", "calendarTravelMinutes": 15, "calendarLeaveAlerts": true }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220 Lecture", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 15, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "one-long-event-over-two-entries",
+      "note": "The calendar has one block from 9:00 to 11:50 where the lecture and the lab are typed apart. It overlaps both and shares CS 220 with both. It stands in once, for the first entry in the list, and the second gives way with nothing more: the block already covers it.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 0, "leaveAlerts": true, "planNight": true },
+        { "id": 2, "name": "CS 220 Lab", "type": "Class", "days": ["Monday"], "start": "10:00", "end": "11:50", "place": "ABC 12", "travelMinutes": 0, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-07T09:00:00", "end": "2026-12-07T11:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220", "start": "09:00", "end": "11:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "two-events-over-one-entry",
+      "note": "Two calendar events overlap the entry and share CS 220. The one that starts closest to the entry's start (9:00, against 9:40) stands in. The other stays the calendar's own.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 0, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Help room", "group": null, "place": "ABC 30", "type": "Class", "start": "2026-12-07T09:40:00", "end": "2026-12-07T10:40:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false },
+        { "id": 12, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 12, "title": "CS 220 Lecture", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "work-shift-by-place",
+      "note": "A typed shift and a calendar shift at the same made-up cafe at overlapping times are one shift. A work shift never gets Time to leave, whatever the minutes: the user works from home.",
+      "entries": [
+        { "id": 1, "name": "Work", "type": "Shift", "days": ["Tuesday"], "start": "16:00", "end": "20:00", "place": "Made-up cafe", "travelMinutes": 15, "leaveAlerts": false, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "Closing shift", "group": null, "place": "Made-up Cafe", "type": "Shift", "start": "2026-12-08T16:30:00", "end": "2026-12-08T20:30:00", "calendarTravelMinutes": 20, "calendarLeaveAlerts": true }
+      ],
+      "days": [
+        { "date": "2026-12-08", "expect": [ { "entry": 1, "event": 11, "title": "Closing shift", "start": "16:30", "end": "20:30", "place": "Made-up Cafe", "type": "Shift", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "plan-my-night-off-but-the-calendar-says-class",
+      "note": "Plan my night is off on the entry, but a calendar class always plans the night, as it would with no entry at all.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 0, "leaveAlerts": false, "planNight": false }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-12-07T09:00:00", "end": "2026-12-07T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220 Lecture", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    }
+  ]
+}
