@@ -541,6 +541,8 @@ object QuickCapture {
     fun takeDaysTo(year: Int?) {
       val start = date!!
       var isNextYear = false
+      var endMonth = 0
+      var endDay = 0
       val taken =
         work.takeDay(daysTo) { m, _, after ->
           fun group(number: Int) = m.groupValues[number]
@@ -559,12 +561,17 @@ object QuickCapture {
           val isTight = m.groups[1]?.value?.isEmpty() == true
           if (!isRange && isPlain && isTight) throw Hint(CaptureWords.DATE_HINT)
           isNextYear = month < start.month.number
+          endMonth = month
+          endDay = day
           isRange && (!isPlain || isTight || rangeCanEnd.containsMatchIn(after))
         } ?: return
       if (year == null && taken.groupValues[9].isNotEmpty()) {
         // "dec 30 - jan 2, 2027" starts the year before the one it ends in.
         val starts = taken.groupValues[9].toInt().let { if (isNextYear) it - 1 else it }
         date = makeDate(starts, start.month.number, start.day, today)
+      } else if (year == null && start > today) {
+        // "nov 20 - dec 28" on Dec 25 is still going on, so it began this November and not the next.
+        startedLastYear(start, isNextYear, endMonth, endDay, today)?.let { date = it }
       }
       askWhichIsDue()
     }
@@ -1197,7 +1204,29 @@ object QuickCapture {
     if (month !in 1..12 || day < 1 || chosen < 1) throw Hint(CaptureWords.DATE_HINT)
     if (day > YearMonth(chosen, month).lengthOfMonth()) throw Hint(CaptureWords.DATE_HINT)
     val date = LocalDate(chosen, month, day)
-    return if (year == null && date.isBefore(today.minusDays(PAST_DAYS_BEFORE_NEXT_YEAR))) date.plusYears(1) else date
+    if (year != null) return date
+
+    // A day just gone is the one meant, across the year's edge too: "dec 31" on Jan 1 was yesterday.
+    val gone = today.minusDays(PAST_DAYS_BEFORE_NEXT_YEAR)
+    val lastYear = if (chosen > 1 && day <= YearMonth(chosen - 1, month).lengthOfMonth()) LocalDate(chosen - 1, month, day) else null
+    return when {
+      date.isBefore(gone) -> date.plusYears(1)
+      date > today && lastYear != null && lastYear >= gone -> lastYear
+      else -> date
+    }
+  }
+
+  /**
+   * The first day of a range read as starting in the year to come, a year back, when that range holds today:
+   * "dec 1 - jan 15" on Jan 10. Null when it wouldn't, or the days don't exist that year.
+   */
+  private fun startedLastYear(start: LocalDate, endsNextYear: Boolean, endMonth: Int, endDay: Int, today: LocalDate): LocalDate? {
+    val year = start.year - 1
+    val endYear = if (endsNextYear) year + 1 else year
+    if (year < 1 || start.day > YearMonth(year, start.month.number).lengthOfMonth()) return null
+    if (endMonth !in 1..12 || endDay < 1 || endDay > YearMonth(endYear, endMonth).lengthOfMonth()) return null
+    val began = LocalDate(year, start.month.number, start.day)
+    return if (began <= today && LocalDate(endYear, endMonth, endDay) >= today) began else null
   }
 
   private fun tidy(text: String, wantsReminder: Boolean, keepsLast: Boolean): String {

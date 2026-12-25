@@ -927,6 +927,7 @@ public static class LocalCaptureParser
         {
             var start = date!.Value;
             var isNextYear = false;
+            var (endMonth, endDay) = (0, 0);
             var taken = work.TakeDay(DaysTo, (match, _, after) =>
             {
                 int Group(int number) => Number(match.Groups[number].Value);
@@ -946,6 +947,7 @@ public static class LocalCaptureParser
                 }
 
                 isNextYear = month < start.Month;
+                (endMonth, endDay) = (month, day);
                 return isRange && (!isPlain || isTight || RangeCanEnd.IsMatch(after));
             });
             if (taken is null)
@@ -958,6 +960,11 @@ public static class LocalCaptureParser
                 // "dec 30 - jan 2, 2027" starts the year before the one it ends in.
                 var starts = isNextYear ? Number(taken.Groups[9].Value) - 1 : Number(taken.Groups[9].Value);
                 date = MakeDate(starts, start.Month, start.Day, today);
+            }
+            else if (year is null && start > today && StartedLastYear(start, isNextYear, endMonth, endDay, today) is { } began)
+            {
+                // "nov 20 - dec 28" on Dec 25 is still going on, so it began this November and not the next.
+                date = began;
             }
 
             AskWhichIsDue();
@@ -1543,7 +1550,33 @@ public static class LocalCaptureParser
         }
 
         var date = new DateOnly(chosen, month, day);
-        return year is null && date < today.AddDays(-PastDaysBeforeNextYear) ? date.AddYears(1) : date;
+        if (year is not null)
+        {
+            return date;
+        }
+
+        // A day just gone is the one meant, across the year's edge too: "dec 31" on Jan 1 was yesterday.
+        var gone = today.AddDays(-PastDaysBeforeNextYear);
+        return date < gone ? date.AddYears(1)
+            : date > today && chosen > 1 && day <= DateTime.DaysInMonth(chosen - 1, month) && new DateOnly(chosen - 1, month, day) >= gone ? new DateOnly(chosen - 1, month, day)
+            : date;
+    }
+
+    /// <summary>
+    /// The first day of a range read as starting in the year to come, a year back, when that range holds today:
+    /// "dec 1 - jan 15" on Jan 10. Null when it wouldn't, or the days don't exist that year.
+    /// </summary>
+    private static DateOnly? StartedLastYear(DateOnly start, bool endsNextYear, int endMonth, int endDay, DateOnly today)
+    {
+        var year = start.Year - 1;
+        var endYear = endsNextYear ? year + 1 : year;
+        if (year < 1 || start.Day > DateTime.DaysInMonth(year, start.Month) || endMonth is < 1 or > 12 || endDay < 1 || endDay > DateTime.DaysInMonth(endYear, endMonth))
+        {
+            return null;
+        }
+
+        var began = new DateOnly(year, start.Month, start.Day);
+        return began <= today && new DateOnly(endYear, endMonth, endDay) >= today ? began : null;
     }
 
     private static string Tidy(string text, bool wantsReminder, bool keepsLast)

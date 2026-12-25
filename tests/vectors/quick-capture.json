@@ -661,6 +661,16 @@
     { "in": "dinner thanksgiving 2027 at 4pm", "kind": "Reminder", "title": "Dinner", "date": "2027-11-25", "time": "16:00" },
     { "in": "dinner christmas day 2019 at 6pm", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14.", "why": "It's long past." },
     { "in": "dinner easter 2027 at 4pm", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14." },
-    { "in": "plan christmas 2027", "kind": "Task", "title": "Plan christmas 2027" }
+    { "in": "plan christmas 2027", "kind": "Task", "title": "Plan christmas 2027" },
+    { "in": "paper due dec 31", "now": "2027-01-01T00:30:00", "kind": "Deadline", "title": "Paper", "date": "2026-12-31", "why": "A day just gone is the one meant across the year's edge too, as dec 24 is on dec 25." },
+    { "in": "party dec 20", "now": "2027-01-05T10:00:00", "kind": "Task", "title": "Party", "date": "2026-12-20" },
+    { "in": "party dec 20", "now": "2027-02-10T10:00:00", "kind": "Task", "title": "Party", "date": "2027-12-20", "why": "More than 30 days gone, so the next one." },
+    { "in": "dentist jan 4 at 3pm", "now": "2026-12-28T10:00:00", "kind": "Reminder", "title": "Dentist", "date": "2027-01-04", "time": "15:00" },
+    { "in": "trip dec 30 - jan 2", "now": "2027-01-02T10:00:00", "kind": "Task", "title": "Trip", "date": "2026-12-30", "why": "The trip is on now, so it began this December and not the next." },
+    { "in": "trip dec 30 - jan 2", "now": "2026-12-25T10:00:00", "kind": "Task", "title": "Trip", "date": "2026-12-30" },
+    { "in": "trip nov 20 - dec 28", "now": "2026-12-25T10:00:00", "kind": "Task", "title": "Trip", "date": "2026-11-20", "why": "Began more than 30 days ago and is still going on." },
+    { "in": "trip dec 1 - jan 15", "now": "2027-01-10T10:00:00", "kind": "Task", "title": "Trip", "date": "2026-12-01" },
+    { "in": "trip nov 20 - nov 28", "now": "2027-01-10T10:00:00", "kind": "Task", "title": "Trip", "date": "2027-11-20", "why": "Over for more than 30 days, so the next one." },
+    { "in": "trip dec 20 - dec 28", "now": "2026-12-25T10:00:00", "kind": "Task", "title": "Trip", "date": "2026-12-20" }
   ]
 }
