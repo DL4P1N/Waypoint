@@ -1,3 +1,5 @@
+import java.time.Duration
+
 // Waypoint's pure-Kotlin logic, shared by the Android app and the iPhone app (through :composeApp).
 // No Compose and no Android classes in commonMain: only the Kotlin standard library, kotlinx-serialization,
 // kotlinx-datetime and Room (the database, whose builder is the one platform-specific piece, in androidMain and iosMain).
@@ -120,6 +122,8 @@ providers.gradleProperty("iosSimulator").orNull?.let { simulator ->
 
 // The vector files live at the repo root, outside android/, so a change to them reruns the tests.
 tasks.withType<Test>().configureEach {
+  // A test that waits forever fails its own task, by name and with the reports so far, not the whole CI job.
+  timeout.set(Duration.ofMinutes(10))
   for (folder in listOf("sync", "shared/calendar", "shared/budget", "shared/evening", "shared/look", "shared/notes", "tests/vectors")) {
     inputs.dir(rootDir.resolve("../$folder").normalize()).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repo-$folder")
   }
@@ -132,6 +136,7 @@ tasks.withType<Test>().configureEach {
 providers.gradleProperty("syncInteropHost").orNull?.let { host ->
   tasks.named<Test>("jvmTest") {
     systemProperty("waypoint.syncInteropHost", host)
+    timeout.set(Duration.ofHours(2))
     // A live run checks the PC as it is now, so it never counts as up to date.
     outputs.upToDateWhen { false }
   }

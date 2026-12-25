@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -177,6 +179,8 @@ androidComponents { onVariants { variant -> variant.sources.assets?.addGenerated
 // The quick-capture and budget cases are shared with the PC at the repo root, outside android/. The JVM tests read
 // them there, so a change to them reruns the tests.
 tasks.withType<Test>().configureEach {
+  // A test that waits forever fails its own task, by name and with the reports so far, not the whole CI job.
+  timeout.set(Duration.ofMinutes(10))
   inputs.dir(rootDir.resolve("../tests/vectors").normalize()).withPathSensitivity(PathSensitivity.RELATIVE)
   inputs.dir(rootDir.resolve("../shared/budget").normalize()).withPathSensitivity(PathSensitivity.RELATIVE)
 }
