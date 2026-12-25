@@ -101,7 +101,7 @@ The pages work like the PC's, with the same words.
 - **Notes** has folders (nested), search, and an editor with the same Markdown formatting as the PC. Notes save as you type.
 - **History**, with its views and search; unchecking a row puts the item back.
 - **Find** searches To do, lists, notes, History, and purchases at once. A To do item opens in Edit.
-- **Bedtime** shows tonight's bed time and wind-down list, with Not now and Skip tonight (for this phone only), and holds the bedtime settings. It only ever sends notifications; nothing is locked.
+- **Bedtime** shows tonight's bed time and wind-down list, with Not now and Skip tonight (for this phone only), and holds the bedtime settings. **Bedtime reminders** there turns every bedtime notification off or on, on the PC and paired phones too. It only ever sends notifications; nothing is locked. An iPhone sets its notifications ahead, so when the switch is turned off on another device, it takes effect there once Waypoint has synced on that iPhone.
 - **Settings** has Look, Work hours, Bedtime, Morning and Sunday summaries, Sync, Backup, and About. Android adds the regular schedule and calendar links (each with its Time to leave) and Feedback. The iPhone gets its calendars and classes from the PC through sync, and has a Time to leave section for them.
 
 ## Reminders and notifications

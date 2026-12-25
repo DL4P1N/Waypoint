@@ -75,6 +75,8 @@ object BedtimeWords {
   const val TONIGHT_LIST = "Tonight's list"
   const val SETTINGS = "Times and steps"
   const val SAVED = "Bedtime saved."
+  const val REMINDERS = "Bedtime reminders"
+  const val REMINDERS_NOTE = "Off means nothing about bedtime is sent on any of your devices."
   const val SLEEP_HINT = "Hours of sleep should be a number, like 8 or 7.5."
   const val READY_HINT = "Minutes to get ready should be a whole number, like 45."
   const val STEPS_LABEL = "Wind-down steps, each with its own reminder. Tick to turn one on, and name it."
@@ -119,7 +121,8 @@ object BedtimeWords {
  * Settings says about tonight, and during the wind-down tonight's list to check off with Not now and Skip tonight, as
  * the Android app's Tonight card; then the Android app's Bedtime settings (BedtimeSection): hours of sleep, minutes to
  * get ready, the latest bedtime, the two wind-down steps (a tick turns each one's reminder on, and they're named),
- * Quiet evening, and extra routine steps. Ticks save straight away; the typed boxes wait for Save, as on the PC.
+ * Quiet evening, and extra routine steps. Bedtime reminders turns every one of them off or on, here and on the paired
+ * devices. Ticks save straight away; the typed boxes wait for Save, as on the PC.
  * Gentle only: nothing here locks anything. Save my spot is Android's only, as the iPhone has no sessions yet.
  */
 @Composable
@@ -139,6 +142,8 @@ fun BedtimeScreen(model: BedtimeModel, topBar: PageBar) {
             Appearing(state.schoolNight) { night -> NightFigures(night, Modifier.padding(top = 14.dp)) }
             TonightList(snapshot.tonight, state.schoolNight, model)
           }
+          CheckRow(BedtimeWords.REMINDERS, snapshot.settings.reminders, model::setReminders, last = true)
+          Note(BedtimeWords.REMINDERS_NOTE, Modifier.padding(top = 4.dp))
           Note(BedtimeWords.GENTLE, Modifier.padding(top = 16.dp))
           GroupHeading(BedtimeWords.SETTINGS)
           BedtimeForm(snapshot.settings, snapshot.choices, save = model::save)
@@ -182,7 +187,8 @@ private fun NightFigures(night: NightAhead, modifier: Modifier = Modifier) {
 
 /**
  * Tonight's list during the wind-down, each step a box to check off by hand (a notification never checks one), then
- * Not now and Skip tonight. Before the wind-down, on a night with a morning, [offerSkip] offers Skip tonight alone.
+ * Not now and Skip tonight. Before the wind-down, on a night with a morning and reminders on, [offerSkip] offers Skip
+ * tonight alone.
  * Once the night is skipped, it says so instead.
  */
 @Composable
@@ -205,7 +211,7 @@ private fun TonightList(status: BedtimeStatus?, night: NightAhead?, model: Bedti
       }
     }
   }
-  Appearing(night?.takeIf { status == null && offerSkip }) { shown ->
+  Appearing(night?.takeIf { status == null && offerSkip && it.windDownAt != null }) { shown ->
     Changing(shown.skipped) { skipped ->
       if (skipped) Note(BedtimeRoutine.SKIPPED, Modifier.padding(top = 12.dp))
       else Buttons { OutlinedButton(BedtimeWords.SKIP_TONIGHT, model::skipTonight, small = true) }

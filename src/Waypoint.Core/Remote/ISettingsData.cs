@@ -42,6 +42,9 @@ public interface ISettingsData
     /// <summary>Returns why they weren't saved, or null once they are and reminders use them.</summary>
     string? SetBedtimeChoices(BedtimeChoices choices);
 
+    /// <summary>Turns every bedtime reminder on or off, on the paired devices too.</summary>
+    OpReply SetBedtimeReminders(bool on);
+
     OpReply SetWeeklyHours(IReadOnlyList<string> days, string? hours);
 
     OpReply RemoveWeeklyHours(IReadOnlyList<string> days);
@@ -152,8 +155,15 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
         }
 
         // Reminders use the new choices straight away, without a restart.
-        worker.BedtimeSchedule.Settings = choices.ApplyTo(worker.FileBedtime);
+        worker.BedtimeSchedule.Settings = database.GetBedtime(worker.FileBedtime);
         return null;
+    }
+
+    public OpReply SetBedtimeReminders(bool on)
+    {
+        database.SetBedtimeReminders(on);
+        worker.BedtimeSchedule.Settings = database.GetBedtime(worker.FileBedtime);
+        return new OpReply(on ? "Bedtime reminders are on." : "Bedtime reminders are off.");
     }
 
     public OpReply SetWeeklyHours(IReadOnlyList<string> days, string? hours) => database.SetWeeklyHours(days, hours);

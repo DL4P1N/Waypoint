@@ -598,6 +598,23 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public void The_bedtime_reminders_switch_is_used_straight_away_and_after_a_restart()
+    {
+        var file = new WaypointSettings(Bedtime: new BedtimeSettings(SleepHours: 7));
+        var worker = Worker(file);
+        var settings = new Waypoint.Core.Remote.LocalSettingsData(_database, worker);
+        Assert.True(settings.GetBedtime().Reminders);
+
+        Assert.Equal("Bedtime reminders are off.", settings.SetBedtimeReminders(false).Text);
+        Assert.False(worker.BedtimeSchedule.Settings.Reminders);
+
+        // Saving the rest of the section leaves the switch as it is.
+        Assert.Null(settings.SetBedtimeChoices(new BedtimeChoices(SleepHours: 8.5)));
+        Assert.False(worker.BedtimeSchedule.Settings.Reminders);
+        Assert.False(Worker(file).BedtimeSchedule.Settings.Reminders);
+    }
+
+    [Fact]
     public void Saving_bedtime_while_the_settings_file_cant_be_read_keeps_only_what_was_changed()
     {
         _database.SetBedtimeChoices(new BedtimeChoices(ReadyMinutes: 45));

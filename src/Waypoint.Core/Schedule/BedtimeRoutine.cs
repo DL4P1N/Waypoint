@@ -113,6 +113,11 @@ public static class BedtimeRoutine
             return new OpReply(NothingTonight, true);
         }
 
+        if (!schedule.Settings.Reminders)
+        {
+            return new OpReply(BedtimeSwitch.OffReply, true);
+        }
+
         var minutes = schedule.Settings.SnoozeMinutes;
         database.BedtimeSnoozedUntil = now.AddMinutes(minutes);
         return new OpReply($"Bedtime reminder back in {minutes} minutes.");

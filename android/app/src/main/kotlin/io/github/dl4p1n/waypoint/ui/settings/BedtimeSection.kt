@@ -47,6 +47,7 @@ import kotlinx.datetime.toJavaLocalTime
 
 object BedtimeTags {
   const val TONIGHT = "bedtime-tonight"
+  const val REMINDERS = "bedtime-reminders"
   const val SLEEP = "bedtime-sleep"
   const val READY = "bedtime-ready"
   const val LATEST = "bedtime-latest"
@@ -63,6 +64,8 @@ object BedtimeTags {
 /** The PC's words for the Bedtime section. */
 object BedtimeWords {
   const val SAVED = "Bedtime saved."
+  const val REMINDERS = "Bedtime reminders"
+  const val REMINDERS_NOTE = "Off means nothing about bedtime is sent on any of your devices."
   const val SLEEP_HINT = "Hours of sleep should be a number, like 8 or 7.5."
   const val READY_HINT = "Minutes to get ready should be a whole number, like 45."
   const val STEPS_LABEL = "Wind-down steps, each with its own reminder. Tick to turn one on, and name it."
@@ -82,8 +85,9 @@ fun BedtimeSection(titled: Boolean = true) {
   val app = WaypointApp.of(LocalContext.current)
   val data = app.evening
   val choices by remember(data) { data.observeChoices() }.collectAsStateWithLifecycle(null)
+  val reminders by remember(data) { data.observeReminders() }.collectAsStateWithLifecycle(null)
   var tonight by remember { mutableStateOf("") }
-  LaunchedEffect(choices) {
+  LaunchedEffect(choices, reminders) {
     while (true) {
       tonight = data.describeTonight()
       delay(60_000)
@@ -91,10 +95,14 @@ fun BedtimeSection(titled: Boolean = true) {
   }
   val saved = choices ?: return
   BedtimeSectionContent(
-    settings = saved.applyTo(BedtimeSettings()),
+    settings = saved.applyTo(BedtimeSettings()).copy(reminders = reminders ?: return),
     saved = saved,
     tonight = tonight,
     titled = titled,
+    setReminders = { on ->
+      data.setReminders(on)
+      app.alarms.rearm()
+    },
     save = { next ->
       data.setChoices(next).also {
         if (it == null) {
@@ -108,7 +116,7 @@ fun BedtimeSection(titled: Boolean = true) {
 
 /** [save] returns why the choices weren't saved, or null once they are. */
 @Composable
-fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, tonight: String, titled: Boolean = true, save: suspend (BedtimeChoices) -> String?) {
+fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, tonight: String, titled: Boolean = true, setReminders: suspend (Boolean) -> Unit = {}, save: suspend (BedtimeChoices) -> String?) {
   val scope = rememberCoroutineScope()
   var sleep by remember { mutableStateOf(showHours(settings.sleepHours)) }
   var ready by remember { mutableStateOf(settings.readyMinutes.toString()) }
@@ -158,6 +166,8 @@ fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, toni
   Column {
     if (titled) SettingsSectionTitle("Bedtime") else Spacer(Modifier.height(14.dp))
     AppearWith(tonight.takeIf { it.isNotEmpty() }) { Note(it, Modifier.padding(bottom = 4.dp).testTag(BedtimeTags.TONIGHT)) }
+    CheckRow(BedtimeWords.REMINDERS, checked = settings.reminders, onCheckedChange = { on -> scope.launch { setReminders(on) } }, modifier = Modifier.testTag(BedtimeTags.REMINDERS))
+    Note(BedtimeWords.REMINDERS_NOTE)
     Note(BedtimeWords.GENTLE, Modifier.padding(bottom = 4.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Column(Modifier.weight(1f)) {

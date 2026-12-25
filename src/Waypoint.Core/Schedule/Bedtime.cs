@@ -3,7 +3,8 @@ namespace Waypoint.Core.Schedule;
 /// <summary>
 /// Sleep targets, in local time. The minutes on each stage count back from bedtime, and null turns that stage off.
 /// The two wind-down steps are named by the user, and each gets its own reminder and checklist line. Late-night
-/// check-ins are off unless turned on, in Settings or with <c>lateCheckIns</c> in the file.
+/// check-ins are off unless turned on, in Settings or with <c>lateCheckIns</c> in the file. With Reminders off nothing
+/// about bedtime is sent at all (<see cref="BedtimeSwitch"/>).
 /// </summary>
 public sealed record BedtimeSettings(
     double SleepHours = 8,
@@ -21,7 +22,8 @@ public sealed record BedtimeSettings(
     string[]? RoutineSteps = null,
     bool LateCheckIns = false,
     string? EveningStepName = BedtimeSettings.DefaultEveningStepName,
-    string? WindDownStepName = BedtimeSettings.DefaultWindDownStepName)
+    string? WindDownStepName = BedtimeSettings.DefaultWindDownStepName,
+    bool Reminders = true)
 {
     public const string DefaultEveningStepName = "Evening step";
     public const string DefaultWindDownStepName = "Wind-down step";
@@ -71,8 +73,8 @@ public sealed class BedtimeSchedule(BedtimeSettings settings, ClassSchedule? sch
         return now < plan.NightEnds ? plan : ForMorning(today.AddDays(1));
     }
 
-    /// <summary>A night's stages with the time each is due, earliest first. Anything turned off is left out.</summary>
-    public IReadOnlyList<(BedtimeTask Task, DateTime At)> Stages(BedtimePlan plan) =>
+    /// <summary>A night's stages with the time each is due, earliest first. Anything turned off is left out, and with Bedtime reminders off there are none.</summary>
+    public IReadOnlyList<(BedtimeTask Task, DateTime At)> Stages(BedtimePlan plan) => !Settings.Reminders ? [] :
         new (BedtimeTask Task, int? Minutes)[]
         {
             (BedtimeTask.HeadsUp, Settings.HeadsUpMinutes),
@@ -185,7 +187,7 @@ public sealed class BedtimeReminders(BedtimeSchedule schedule, IBedtimeLog? log 
     public BedtimeReminder? Check(DateTime now)
     {
         var plan = schedule.GetPlan(now);
-        if (!plan.IsSchoolNight)
+        if (!plan.IsSchoolNight || !schedule.Settings.Reminders)
         {
             return null;
         }

@@ -551,6 +551,34 @@ public sealed class SettingsViewTests
     });
 
     [Fact]
+    public void The_bedtime_reminders_switch_saves_at_once_and_touches_nothing_else() => Ui.Run(ui =>
+    {
+        var settings = new MemorySettings();
+        var view = new SettingsView();
+        view.Connect(settings, ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        ui.Host(view);
+        view.Load();
+        view.ShowSection("bedtime");
+        ui.Pump();
+        var reminders = UiTest.Named<CheckBox>(view, "BedtimeRemindersOn");
+        Assert.True(reminders.IsChecked);
+
+        UiTest.Named<TextBox>(view, "SleepHours").Text = "9";
+        reminders.IsChecked = false;
+        ui.Pump();
+        Assert.False(settings.Reminders);
+        Assert.Null(settings.SavedBedtime);
+        Assert.Equal("9", UiTest.Named<TextBox>(view, "SleepHours").Text);
+        Assert.Equal("Bedtime reminders are off.", UiTest.Named<TextBlock>(view, "BedtimeNote").Text);
+
+        view.Load();
+        Assert.False(reminders.IsChecked);
+        reminders.IsChecked = true;
+        ui.Pump();
+        Assert.True(settings.Reminders);
+    });
+
+    [Fact]
     public void Bedtime_ticks_save_as_soon_as_they_are_clicked_and_leave_unsaved_boxes_alone() => Ui.Run(ui =>
     {
         var settings = new MemorySettings();

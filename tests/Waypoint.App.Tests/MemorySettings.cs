@@ -23,7 +23,15 @@ internal sealed class MemorySettings : ISettingsData
 
     public decimal? GetHourlyRate() => 20.00m;
 
-    public BedtimeSettings GetBedtime() => new();
+    public BedtimeSettings GetBedtime() => new(Reminders: Reminders);
+
+    public bool Reminders { get; private set; } = true;
+
+    public OpReply SetBedtimeReminders(bool on)
+    {
+        Reminders = on;
+        return new(on ? "Bedtime reminders are on." : "Bedtime reminders are off.");
+    }
 
     public string DescribeTonight(DateTime now) => "";
 

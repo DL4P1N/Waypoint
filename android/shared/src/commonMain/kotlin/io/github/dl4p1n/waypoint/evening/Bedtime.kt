@@ -40,6 +40,8 @@ data class BedtimeSettings(
   val lateCheckIns: Boolean = false,
   val eveningStepName: String? = DEFAULT_EVENING_STEP_NAME,
   val windDownStepName: String? = DEFAULT_WIND_DOWN_STEP_NAME,
+  /** The Bedtime reminders switch ([BedtimeSwitch]). Off means no stage, snooze or wind-down list. */
+  val reminders: Boolean = true,
 ) {
   /** The evening step's name as the checklist and cards show it. A blank name falls back to the default. */
   fun eveningStepLabel(): String = label(eveningStepName, DEFAULT_EVENING_STEP_NAME)
@@ -116,9 +118,10 @@ class BedtimeSchedule(
     return if (now.isBefore(plan.nightEnds)) plan else forMorning(today.plusDays(1))
   }
 
-  /** A night's stages with the time each is due, earliest first. Anything turned off is left out. */
+  /** A night's stages with the time each is due, earliest first. Anything turned off is left out, and with Bedtime reminders off there are none. */
   fun stages(plan: BedtimePlan): List<Pair<BedtimeTask, LocalDateTime>> =
-    listOf(
+    if (!settings.reminders) emptyList()
+    else listOf(
         BedtimeTask.HeadsUp to settings.headsUpMinutes,
         BedtimeTask.SaveSpot to settings.saveSpotMinutes,
         BedtimeTask.Routine to settings.routineMinutes,
@@ -204,7 +207,7 @@ class BedtimeReminders(private val schedule: BedtimeSchedule, private val log: B
    */
   fun check(now: LocalDateTime): BedtimeReminder? {
     val plan = schedule.plan(now)
-    if (!plan.isSchoolNight) return null
+    if (!plan.isSchoolNight || !schedule.settings.reminders) return null
     if (takeSnooze(now)) return BedtimeReminder(BedtimeTask.Bed, plan)
     if (!now.isBefore(plan.bedtime.plusMinutes(BED_STAGE_WINDOW.inWholeMinutes))) return null
     val due =
@@ -222,6 +225,7 @@ class BedtimeReminders(private val schedule: BedtimeSchedule, private val log: B
    * have nothing. Looks at tonight and the next two nights, which is always enough to reach the next one.
    */
   fun nextAt(now: LocalDateTime): LocalDateTime? {
+    if (!schedule.settings.reminders) return null
     val times = ArrayList<LocalDateTime>()
     log.snoozedUntil?.takeIf { it.isAfter(now) }?.let(times::add)
     val today = now.date

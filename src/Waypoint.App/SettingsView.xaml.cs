@@ -522,6 +522,7 @@ public partial class SettingsView : UserControl
         }
 
         _loading = true;
+        BedtimeRemindersOn.IsChecked = settings.Reminders;
         EveningStepOn.IsChecked = settings.EveningStepMinutes is not null;
         WindDownStepOn.IsChecked = settings.WindDownStepMinutes is not null;
         QuietOn.IsChecked = settings.QuietAfterWrapUp;
@@ -1113,6 +1114,26 @@ public partial class SettingsView : UserControl
         }
     }
 
+    /// <summary>Bedtime reminders saves straight away, on its own, so the boxes and the other ticks stay as they are.</summary>
+    private async void OnBedtimeRemindersTicked(object sender, RoutedEventArgs e)
+    {
+        if (_loading || _settings is null)
+        {
+            return;
+        }
+
+        var on = BedtimeRemindersOn.IsChecked == true;
+        var (ok, reply) = await Change(() => _settings.SetBedtimeReminders(on), ShowBedtime);
+        if (!ok)
+        {
+            return;
+        }
+
+        ShowAfterChanges();
+        _changed();
+        ShowBedtime(reply.Text);
+    }
+
     /// <summary>Saves the bedtime choices and has reminders use them. False, with why shown, if they weren't saved.</summary>
     private async Task<bool> SaveBedtime(BedtimeChoices choices)
     {
@@ -1130,7 +1151,7 @@ public partial class SettingsView : UserControl
 
         if (_bedtime is not null)
         {
-            _bedtime.Settings = choices.ApplyTo(_fileBedtime);
+            _bedtime.Settings = BedtimeSwitch.Apply(_database.GetBedtimeReminders(), choices, _fileBedtime);
         }
 
         ShowAfterChanges();

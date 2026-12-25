@@ -288,6 +288,7 @@ The night before a class or shift that starts before noon, Waypoint walks you to
 
 - **Wind-down steps**: two of your own, named under Settings, Bedtime. They start as "Evening step" (75 minutes before bed) and "Wind-down step" (30 minutes before). Untick one to turn its reminder off.
 - A small checklist shows during the wind-down. Check steps off there, or say "done stretch". Nothing is ever checked off for you.
+- **Bedtime reminders**, at the top of Settings, Bedtime, turns every one off or on at once: the stages, the snooze and late-night check-ins, on this PC and on paired phones. While it's off there's no wind-down list, and Home still says when to be in bed.
 - "Snooze bedtime" brings the last reminder back once. "No more bedtime reminders tonight" ends them.
 - Once you've saved your spot, that reminder stays quiet.
 - If the PC wakes late, you get only the latest reminder, with anything you missed.

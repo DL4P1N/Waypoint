@@ -92,9 +92,9 @@ public partial class App
             _worker.CalendarRulesArrived(_database.CalendarsTouchedBySync(change.Written));
         }
 
-        if (change.Written.Any(row => row.EndsWith("/pref:bedtime_choices", StringComparison.Ordinal)) && _bedtimeSchedule is { } bedtime)
+        if (change.Written.Any(row => row is "preferences/pref:bedtime_choices" or "preferences/pref:" + BedtimeSwitch.PreferenceKey) && _bedtimeSchedule is { } bedtime)
         {
-            bedtime.Settings = _database.GetBedtimeChoices().ApplyTo(_worker.FileBedtime);
+            bedtime.Settings = _database.GetBedtime(_worker.FileBedtime);
         }
 
         RefreshStatus();

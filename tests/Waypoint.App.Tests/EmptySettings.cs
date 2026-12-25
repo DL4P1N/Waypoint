@@ -38,6 +38,8 @@ internal sealed class EmptySettings : ISettingsData
 
     public string? SetBedtimeChoices(BedtimeChoices choices) => NotSaved;
 
+    public OpReply SetBedtimeReminders(bool on) => new(NotSaved, true);
+
     public OpReply SetWeeklyHours(IReadOnlyList<string> days, string? hours) => new(NotSaved);
 
     public OpReply RemoveWeeklyHours(IReadOnlyList<string> days) => new(NotSaved);

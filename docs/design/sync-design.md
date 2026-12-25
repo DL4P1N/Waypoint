@@ -319,7 +319,9 @@ again later merges cleanly.
   bedtime have a base in it with the Settings page's choices laid over it in `preferences`. When sync is turned on,
   the PC writes the classes and bedtime in use into those preferences, so the phone gets them even if they were only
   ever in the file.
-- **Synced preference keys**: `class_schedule`, `bedtime_choices`, `work_commute_minutes`, `hourly_rate`,
+- **Synced preference keys**: `class_schedule`, `bedtime_choices`, `bedtime_reminders` (the Bedtime reminders switch,
+  `on` or `off`, no row until it's picked; a key of its own because an app from before it rewrites `bedtime_choices`
+  whole), `work_commute_minutes`, `hourly_rate`,
   `wait_hours`, and in phase 3 `monthly_budget_cents`, the `savings_goal_*` keys and `bank_profiles` (the PC's
   bank-profiles.json, sent one way, see 1.9), and `bank_transfers` (what bank sync on the PC saw leave checking, as
   JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`, where negative cents is money back from
