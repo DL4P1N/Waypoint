@@ -26,13 +26,21 @@ public sealed class BankSyncSettingsTests
     {
         public int Deletes;
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        /// <summary>When it's set, every answer waits for this.</summary>
+        public Task? Answers;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (Answers is { } answers)
+            {
+                await answers;
+            }
+
             var path = request.RequestUri!.AbsolutePath;
             if (request.Method == HttpMethod.Delete)
             {
                 Interlocked.Increment(ref Deletes);
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
             var body = path switch
@@ -41,7 +49,7 @@ public sealed class BankSyncSettingsTests
                 "/accounts/acc_q1/balances" => """{"account_id":"acc_q1","ledger":"410.00","available":"402.50"}""",
                 _ => "[]",
             };
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         }
     }
 
@@ -152,9 +160,28 @@ public sealed class BankSyncSettingsTests
     });
 
     [Fact]
-    public void Linking_opens_the_browser_on_this_pc_and_lists_the_bank_with_link_again_and_remove() => Ui.Run(ui =>
+    public void Sync_now_has_the_keyboard_again_once_the_bank_answers() => Ui.Run(ui =>
     {
         var teller = new QuietTeller();
+        var view = OpenAndLink(ui, teller);
+        var now = UiTest.Named<Button>(view, "TellerSyncNow");
+        ui.Focus(now);
+        var answers = new TaskCompletionSource();
+        teller.Answers = answers.Task;
+
+        now.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, now));
+        ui.Pump();
+        Assert.False(now.IsEnabled);
+        answers.SetResult();
+        Until(ui, () => now.IsEnabled);
+        ui.Pump();
+
+        Assert.Same(now, System.Windows.Input.Keyboard.FocusedElement);
+    });
+
+    /// <summary>Settings with the made-up bank linked, through the page and the browser's side of it.</summary>
+    private static SettingsView OpenAndLink(UiTest ui, QuietTeller teller)
+    {
         var sync = new TellerSync(ui.Database, new MemoryTokens(), () => teller);
         sync.SaveApplicationId("app_madeup42");
         var zip = TellerZip();
@@ -187,6 +214,15 @@ public sealed class BankSyncSettingsTests
 
         var note = UiTest.Named<TextBlock>(view, "TellerNote");
         Until(ui, () => note.Text.StartsWith("Linked Quillon Savings Bank.", StringComparison.Ordinal));
+        return view;
+    }
+
+    [Fact]
+    public void Linking_opens_the_browser_on_this_pc_and_lists_the_bank_with_link_again_and_remove() => Ui.Run(ui =>
+    {
+        var teller = new QuietTeller();
+        var view = OpenAndLink(ui, teller);
+        var note = UiTest.Named<TextBlock>(view, "TellerNote");
         var rows = UiTest.Named<ItemsControl>(view, "TellerLinks");
         Assert.Single(rows.ItemsSource.Cast<object>());
         Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "NoTellerLinks").Visibility);

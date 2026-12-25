@@ -106,7 +106,7 @@ public partial class SettingsView
 
         if (!sync.IsOn)
         {
-            SyncPair.IsEnabled = false;
+            using var busy = new BusyButton(SyncPair);
             ShowSyncNote(SyncWords.GettingReady);
             var name = PcSync.CleanName(SyncName.Text) ?? PcSync.DefaultName;
             var bedtime = _fileBedtime;
@@ -119,12 +119,7 @@ public partial class SettingsView
             {
                 PlainProblem.Log?.Invoke(exception);
                 ShowSyncNote($"Sync couldn't be turned on. {PlainProblem.Report(exception)}");
-                SyncPair.IsEnabled = true;
                 return;
-            }
-            finally
-            {
-                SyncPair.IsEnabled = true;
             }
 
             _syncNameWaits = false;

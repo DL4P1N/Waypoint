@@ -259,7 +259,7 @@ public partial class SettingsView : UserControl
 
     private async void OnDiscordTested(object sender, RoutedEventArgs e)
     {
-        DiscordTest.IsEnabled = false;
+        using var busy = new BusyButton(DiscordTest);
         ShowDiscord("Sending...");
         try
         {
@@ -267,7 +267,6 @@ public partial class SettingsView : UserControl
         }
         finally
         {
-            DiscordTest.IsEnabled = true;
             Refresh();
         }
     }
@@ -419,8 +418,7 @@ public partial class SettingsView : UserControl
     {
         var feedback = FeedbackData;
         IReadOnlyList<FeedbackEntry> cleared;
-        FeedbackClear.IsEnabled = false;
-        try
+        using (new BusyButton(FeedbackClear))
         {
             cleared = await Work.Run(() =>
             {
@@ -428,10 +426,6 @@ public partial class SettingsView : UserControl
                 feedback?.ClearFeedback();
                 return cleared;
             });
-        }
-        finally
-        {
-            FeedbackClear.IsEnabled = true;
         }
 
         NoFeedback.Text = "Nothing yet.";
@@ -644,23 +638,16 @@ public partial class SettingsView : UserControl
     {
         CalendarBar.Changed();
         var link = CalendarLink.Text;
-        CalendarAdd.IsEnabled = false;
+        using var busy = new BusyButton(CalendarAdd);
         ShowCalendar("Reading that calendar...");
-        try
+        var reply = await _settings.AddCalendarLinkAsync(link);
+        if (reply.StartsWith("Added", StringComparison.Ordinal))
         {
-            var reply = await _settings.AddCalendarLinkAsync(link);
-            if (reply.StartsWith("Added", StringComparison.Ordinal))
-            {
-                CalendarLink.Clear();
-                _feedEdits.Filled();
-            }
+            CalendarLink.Clear();
+            _feedEdits.Filled();
+        }
 
-            CalendarsChanged(reply);
-        }
-        finally
-        {
-            CalendarAdd.IsEnabled = true;
-        }
+        CalendarsChanged(reply);
     }
 
     /// <summary>Removed straight away, events and all, with an Undo that brings them back as they were.</summary>
@@ -1182,7 +1169,7 @@ public partial class SettingsView : UserControl
     /// </summary>
     private static (TimeOnly Start, TimeOnly End)? ReadRange(string text)
     {
-        var parts = System.Text.RegularExpressions.Regex.Split(text.Trim(), @"\s*(?:-|\u2013|\bto\b|\buntil\b|\btil\b)\s*", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var parts = System.Text.RegularExpressions.Regex.Split(text.Trim(), @"\s*(?:-|\u2013|\bto\b|\buntil\b|\btil\b)\s*", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         if (parts.Length != 2 || ReadClock(parts[0]) is not { } first || ReadClock(parts[1]) is not { } second)
         {
             return null;
@@ -1218,7 +1205,7 @@ public partial class SettingsView : UserControl
     /// <summary>One time from a range: "9", "9:30", "9am", "5 pm" or "17:00", and whether it said AM or PM.</summary>
     private static (TimeOnly Time, string? Meridiem)? ReadClock(string text)
     {
-        var match = System.Text.RegularExpressions.Regex.Match(text.Trim(), @"^(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var match = System.Text.RegularExpressions.Regex.Match(text.Trim(), @"^(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         if (!match.Success)
         {
             return null;

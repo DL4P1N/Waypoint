@@ -42,6 +42,16 @@ public sealed class AiSettingsTests
         }
     }
 
+    /// <summary>A made-up provider that only answers, with nothing, once it's let.</summary>
+    private sealed class SlowProvider(Task answers) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await answers;
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+        }
+    }
+
     /// <summary>Plain files in a test folder, standing in for the encrypted store, so Remove deletes them as it would.</summary>
     private sealed class PlainTokens(string path) : ITokenStore
     {
@@ -270,6 +280,26 @@ public sealed class AiSettingsTests
 
         Assert.Equal("Models it can use: claude-haiku-5-5, claude-sonnet-5-5.", UiTest.Named<TextBlock>(view, "AiModelsFound").Text);
         Assert.True(UiTest.Named<Button>(view, "AiTest").IsEnabled);
+    });
+
+    [Fact]
+    public void Test_it_has_the_keyboard_again_once_the_answer_is_in() => Ui.Run(ui =>
+    {
+        var answers = new TaskCompletionSource();
+        var view = Open(ui, new Parts(ui, new SlowProvider(answers.Task)).Setup());
+        UiTest.Named<RadioButton>(view, "AiUseAnthropic").IsChecked = true;
+        UiTest.Named<PasswordBox>(view, "AiKey").Password = MadeUpKey;
+        var test = UiTest.Named<Button>(view, "AiTest");
+        ui.Focus(test);
+
+        Click(test);
+        ui.Pump();
+        Assert.False(test.IsEnabled);
+        answers.SetResult();
+        Until(ui, () => test.IsEnabled);
+        ui.Pump();
+
+        Assert.Same(test, System.Windows.Input.Keyboard.FocusedElement);
     });
 
     [Fact]

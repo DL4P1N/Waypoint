@@ -294,9 +294,12 @@ public partial class SettingsView
             return;
         }
 
-        TellerSyncNow.IsEnabled = false;
-        ShowTeller("Syncing...");
-        ShowTeller(await Task.Run(() => bank.SyncAsync()));
+        using (new BusyButton(TellerSyncNow))
+        {
+            ShowTeller("Syncing...");
+            ShowTeller(await Task.Run(() => bank.SyncAsync()));
+        }
+
         ShowBankSync();
         _changed();
     }

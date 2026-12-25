@@ -256,7 +256,7 @@ public partial class SettingsView
         _aiTesting?.Cancel();
         using var testing = new CancellationTokenSource();
         _aiTesting = testing;
-        AiTest.IsEnabled = false;
+        using var busy = new BusyButton(AiTest);
         AiModelsFound.Visibility = Visibility.Collapsed;
         ShowAi("Testing...");
         try
@@ -279,8 +279,6 @@ public partial class SettingsView
             {
                 _aiTesting = null;
             }
-
-            AiTest.IsEnabled = true;
         }
     }
 

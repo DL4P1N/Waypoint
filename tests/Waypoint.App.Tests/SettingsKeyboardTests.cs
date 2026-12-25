@@ -240,4 +240,68 @@ public sealed class SettingsKeyboardTests
         Assert.Equal(SettingsView.NotSavedYet, status.Text);
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(status));
     });
+
+    [Fact]
+    public void Add_calendar_has_the_keyboard_again_once_the_calendar_is_read() => Ui.Run(ui =>
+    {
+        var answers = new TaskCompletionSource();
+        var settings = new MemorySettings { CalendarAnswers = answers.Task };
+        var view = Open(ui, settings, "classes", refreshes: true);
+        UiTest.Named<TextBox>(view, "CalendarLink").Text = "https://example.test/made-up.ics";
+        var add = UiTest.Named<Button>(view, "CalendarAdd");
+        ui.Focus(add);
+
+        Click(add);
+        ui.Pump();
+        Assert.False(add.IsEnabled);
+        answers.SetResult();
+        ui.Pump();
+
+        Assert.True(add.IsEnabled);
+        Assert.Same(add, Keyboard.FocusedElement);
+    });
+
+    [Fact]
+    public void A_button_that_was_busy_never_takes_the_keyboard_from_where_it_went_meanwhile() => Ui.Run(ui =>
+    {
+        var answers = new TaskCompletionSource();
+        var view = Open(ui, new MemorySettings { CalendarAnswers = answers.Task }, "classes", refreshes: true);
+        var link = UiTest.Named<TextBox>(view, "CalendarLink");
+        link.Text = "https://example.test/made-up.ics";
+        var add = UiTest.Named<Button>(view, "CalendarAdd");
+        ui.Focus(add);
+        Click(add);
+        ui.Pump();
+        ui.Focus(link);
+
+        answers.SetResult();
+        ui.Pump();
+
+        Assert.True(add.IsEnabled);
+        Assert.Same(link, Keyboard.FocusedElement);
+
+        // Pressed with the mouse from somewhere else, it doesn't take the keyboard either.
+        link.Text = "https://example.test/another.ics";
+        Click(add);
+        ui.Pump();
+        Assert.Same(link, Keyboard.FocusedElement);
+    });
+
+    [Fact]
+    public void Clearing_an_entrys_days_moves_the_keyboard_to_the_first_day() => Ui.Run(ui =>
+    {
+        var settings = new MemorySettings();
+        settings.Entries.Add(new ClassMeeting("Swim practice", "", [DayOfWeek.Monday], new(17, 0), new(18, 0)) { Id = 1, StartsOn = new(2026, 11, 2), EndsOn = new(2026, 12, 14) });
+        var view = Open(ui, settings, "classes");
+        Click(Called<Button>(view, "Change Swim practice"));
+        ui.Pump();
+        var clear = UiTest.Named<Button>(view, "EntryClearDays");
+        ui.Focus(clear);
+
+        Click(clear);
+        ui.Pump();
+
+        Assert.False(clear.IsVisible);
+        Assert.Same(UiTest.Named<Button>(view, "EntryFirstButton"), Keyboard.FocusedElement);
+    });
 }
