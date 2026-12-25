@@ -23,7 +23,7 @@ sealed interface BudgetWrite {
   /** A purchase typed on the Budget page. [category] is "" for Uncategorized. */
   data class AddExpense(val title: String, val dueDate: LocalDate, val amountCents: Long, val category: String, val createdAt: String) : BudgetWrite
 
-  data class SetExpenseCategory(val id: Long, val category: String) : BudgetWrite
+  data class SetExpenseCategory(val id: Long, val category: String?) : BudgetWrite
 
   /** Every purchase the merchant rule [match] (lower case) covers moves to [category] ([MerchantName.ruleCovers]). */
   data class CategorizeMatching(val match: String, val category: String) : BudgetWrite {
@@ -53,6 +53,9 @@ sealed interface BudgetWrite {
   data class RestoreAccount(val account: AccountRow) : BudgetWrite
 
   data class SaveMerchantRule(val match: String, val category: String) : BudgetWrite
+
+  /** A merchant rule forgotten, by its exact match: Undo for one that was new. */
+  data class DeleteMerchantRule(val match: String) : BudgetWrite
 
   data class AddWait(val description: String, val priceCents: Long, val addedAt: String, val hours: Int, val reason: String?) : BudgetWrite
 
@@ -178,8 +181,9 @@ class BudgetOps(
   /**
    * Moves every purchase from one purchase's merchant to a category and teaches the merchant, the same as typing
    * "Target was groceries" on the PC (CategorizeMerchant). It's the menu's Change category for every one of a
-   * merchant, and says how many moved. The rule uses the merchant's clean name when the raw name holds it, so later
-   * charges with new store numbers still match.
+   * merchant, and says how many moved. One that's deleted, or another copy of one already counted, moves too but
+   * isn't counted, since Budget doesn't show it. The rule uses the merchant's clean name when the raw name holds it,
+   * so later charges with new store numbers still match. Undo puts them all back.
    */
   fun categorizeMerchant(id: Long, category: String): OpResult {
     val target = data.categories.firstOrNull { same(it.name, category) } ?: return OpResult("There's no ${category.trim()} category")
@@ -187,11 +191,26 @@ class BudgetOps(
     val clean = MerchantName.clean(title)
     val match = if (title.contains(clean, ignoreCase = true)) clean else title
     val moving = BudgetWrite.CategorizeMatching(BudgetText.fold(match.trim()), target.name)
-    val moved = data.expenses.count { it.id == id || moving.covers(it.title) }
+    val covered = data.expenses.filter { it.id == id || moving.covers(it.title) }
+    val moved = covered.count { !it.canceled && book.counted(it) }
+    val rule = BudgetText.fold(match)
+    val oldRule = data.merchantRules.firstOrNull { it.match == rule }?.category
+    val before = covered.filter { it.category != target.name }.associate { it.id to it.category }
     return OpResult(
-      OpReply("$clean now counts as ${target.name} ($moved moved)"),
-      listOf(BudgetWrite.SaveMerchantRule(BudgetText.fold(match), target.name), moving, BudgetWrite.SetExpenseCategory(id, target.name)),
+      OpReply("$clean now counts as ${target.name} ($moved moved)", undo = { undoCategorizeMerchant(clean, target.name, rule, oldRule, before) }),
+      listOf(BudgetWrite.SaveMerchantRule(rule, target.name), moving, BudgetWrite.SetExpenseCategory(id, target.name)),
     )
+  }
+
+  /**
+   * Undo for [categorizeMerchant], as the PC's UndoCategorizeMerchant: each purchase in [before] goes back to its own
+   * category and the merchant to [oldRule], or to no rule. One moved somewhere else since then stays where it was put.
+   */
+  private fun undoCategorizeMerchant(clean: String, category: String, rule: String, oldRule: String?, before: Map<Long, String?>): OpResult {
+    val back = data.expenses.filter { it.id in before && it.category == category }.map { BudgetWrite.SetExpenseCategory(it.id, before[it.id]) }
+    val taught = data.merchantRules.any { it.match == rule && it.category == category }
+    val ruleBack = if (!taught) null else if (oldRule == null) BudgetWrite.DeleteMerchantRule(rule) else BudgetWrite.SaveMerchantRule(rule, oldRule)
+    return OpResult(OpReply("$clean is back as it was"), back + listOfNotNull(ruleBack))
   }
 
   /** A one-off doesn't count against the caps. Turning it off counts it again. */

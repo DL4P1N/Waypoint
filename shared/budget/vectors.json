@@ -16,7 +16,7 @@
   "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it.",
   "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it.",
   "steps, when a case has them, are changes made from the Budget page before it's read, in order: balance (Set a balance), limit (Set a card limit), bill (a monthly bill) and afford (Can I afford this?). expected.replies then has what the app says to each.",
-  "Two more steps: categorize moves the purchase with that id to a category, which teaches its merchant, and expense adds one typed in the form with no category picked."
+  "More steps: categorize moves the purchase with that id to a category, categorize_every moves every one of its merchant's and teaches it, undo takes back the last change that offered Undo, expense adds one typed in the form with no category picked, and remove_account is Set a balance's Remove an account."
  ],
  "cases": [
   {
@@ -12297,7 +12297,7 @@
   },
   {
    "name": "an_account_is_taken_off_the_budget",
-   "about": "Set a balance's Remove an account takes Contoso Card off: its Phone plan bill counts against checking on the 12th from then on, and its balance no longer leaves checking with an autopay. Lucerne savings, typed by mistake, goes too, and the savings goal still reads $100.00 saved, since taking an account off isn't money spent. A name that isn't an account changes nothing.",
+   "about": "Set a balance's Remove an account takes Contoso Card off: its Phone plan bill counts against checking on the 12th from then on, and its balance no longer leaves checking with an autopay. Lucerne savings, typed by mistake, goes too, and the savings goal still reads $100.00 saved, since taking an account off isn't money spent. A name that isn't an account changes nothing. Coming up and the bill's own line stop naming Contoso Card.",
    "today": "2026-12-08",
    "month": "2026-12-01",
    "tables": {
@@ -12554,7 +12554,7 @@
       "title": "COMING UP",
       "rows": [
        [
-        "Phone plan on Contoso Card, Dec 12",
+        "Phone plan, Dec 12",
         "-$45.00",
         false,
         null
@@ -12688,7 +12688,7 @@
     "bills": [
      "Phone plan"
     ],
-    "bills_line": "Phone plan: $45.00 on the 12th of each month on Contoso Card, next Dec 12",
+    "bills_line": "Phone plan: $45.00 on the 12th of each month, next Dec 12",
     "wait_list": [],
     "default_wait_hours": 48,
     "searches": [],
@@ -12696,6 +12696,895 @@
      "Removed Contoso Card. Its purchases stay. Phone plan now counts against checking.",
      "Removed Lucerne savings. Its purchases stay.",
      "There's no account called Elsewhere."
+    ]
+   }
+  },
+  {
+   "name": "a_card_with_no_limit_shows_what_is_owed",
+   "about": "No card here has a limit, so each shows only what's owed, with no share of a limit. Contoso Card says when it closes, and Fabrikam Card is over the amount it was set to be heard about.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 12000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": 10,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Fabrikam Card",
+      "kind": "Card",
+      "balance_cents": 8000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": 5000,
+      "set_at": null,
+      "position": 2
+     }
+    ],
+    "items": [],
+    "preferences": {}
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Dec 7)",
+        "$120.00 owed",
+        false,
+        null
+       ],
+       [
+        "  Closes Dec 10, in 2 days",
+        "",
+        false,
+        null
+       ],
+       [
+        "Fabrikam Card (confirmed Dec 7)",
+        "$80.00 owed",
+        true,
+        "Fabrikam Card is at $80.00, above the $50.00 you set to hear about."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$200.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "-$200.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Fabrikam Card is at $80.00, above the $50.00 you set to hear about."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Contoso Card",
+      "Card",
+      12000
+     ],
+     [
+      "Fabrikam Card",
+      "Card",
+      8000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$120.00"
+     ],
+     [
+      "Fabrikam Card",
+      "$80.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
+   }
+  },
+  {
+   "name": "a_merchants_purchases_change_category_and_undo_puts_them_back",
+   "about": "Picking Fun for every LANTERN CO moves four and counts two: the deleted one moves but isn't counted, and neither is the card's copy of the typed one. Undo gives each its own category back and the merchant its old rule, so the next one typed is Meals out again. PINE MARKET had no rule, so after Undo the next one typed isn't placed. A purchase moved again by itself before Undo stays where it was put.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Meals out",
+      "monthly_cents": 20000,
+      "period": "Month",
+      "position": 1
+     },
+     {
+      "name": "Fun",
+      "monthly_cents": 5000,
+      "period": "Month",
+      "position": 2
+     },
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 3
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-12-07",
+      "limit_cents": 200000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "merchant_rules": [
+     {
+      "match": "lantern co",
+      "category": "Meals out"
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "LANTERN CO #12",
+      "due_date": "2026-12-02",
+      "amount_cents": 1800,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-02|LANTERN CO #12|1800|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-02T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "Lantern Co",
+      "due_date": "2026-12-03",
+      "amount_cents": 2200,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-12-03T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Expense",
+      "title": "LANTERN CO #14",
+      "due_date": "2026-12-04",
+      "amount_cents": 2200,
+      "category": "Buffer",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-04|LANTERN CO #14|2200|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-04T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Expense",
+      "title": "LANTERN CO #12",
+      "due_date": "2026-12-04",
+      "amount_cents": 900,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-04|LANTERN CO #12|900|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-04T18:00:00",
+      "canceled": 1,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 5,
+      "kind": "Expense",
+      "title": "PINE MARKET",
+      "due_date": "2026-12-03",
+      "amount_cents": 1500,
+      "category": "",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-03|PINE MARKET|1500|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-03T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 6,
+      "kind": "Expense",
+      "title": "PINE MARKET",
+      "due_date": "2026-12-05",
+      "amount_cents": 2600,
+      "category": "Groceries",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-05|PINE MARKET|2600|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-05T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "import_matches": [
+     {
+      "import_key": "Contoso Card|2026-12-04|LANTERN CO #14|2200|1",
+      "item_id": 2,
+      "typed": 1,
+      "backfilled": 0
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "100000"
+    }
+   },
+   "steps": [
+    {
+     "do": "categorize_every",
+     "id": 1,
+     "category": "Fun"
+    },
+    {
+     "do": "undo"
+    },
+    {
+     "do": "expense",
+     "title": "Lantern Co",
+     "cents": 500
+    },
+    {
+     "do": "categorize_every",
+     "id": 5,
+     "category": "Fun"
+    },
+    {
+     "do": "categorize",
+     "id": 6,
+     "category": "Meals out"
+    },
+    {
+     "do": "undo"
+    },
+    {
+     "do": "expense",
+     "title": "Pine Market",
+     "cents": 700
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 2629,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $479.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 47900,
+    "categories": [
+     [
+      "Meals out",
+      20000,
+      "Month"
+     ],
+     [
+      "Fun",
+      5000,
+      "Month"
+     ],
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 4900,
+      "week_cap": null,
+      "week_cents": 500,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-02",
+        "LANTERN CO #12",
+        1800,
+        "Meals out",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-05",
+        "PINE MARKET",
+        2600,
+        "Meals out",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-08",
+        "Lantern Co",
+        500,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Fun",
+      "cap": 5000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     },
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 2200,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "Lantern Co",
+        2200,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Uncategorized",
+      "cap": null,
+      "month_cents": 2200,
+      "week_cap": null,
+      "week_cents": 700,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "PINE MARKET",
+        1500,
+        "Uncategorized",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-08",
+        "Pine Market",
+        700,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 4900,
+      "week_cap": null,
+      "week_cents": 500,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-02",
+        "LANTERN CO #12",
+        1800,
+        "Meals out",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-05",
+        "PINE MARKET",
+        2600,
+        "Meals out",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-08",
+        "Lantern Co",
+        500,
+        "Meals out",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Fun",
+      "cap": 5000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     },
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 2200,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "Lantern Co",
+        2200,
+        "Groceries",
+        false,
+        0,
+        "Typed",
+        "18:00:00"
+       ]
+      ]
+     },
+     {
+      "name": "Uncategorized",
+      "cap": null,
+      "month_cents": 2200,
+      "week_cap": null,
+      "week_cents": 700,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-03",
+        "PINE MARKET",
+        1500,
+        "Uncategorized",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2026-12-08",
+        "Pine Market",
+        700,
+        "Uncategorized",
+        false,
+        0,
+        "Typed",
+        "12:00:00"
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Meals out",
+        "$49.00 of $200.00, $151.00 left",
+        false,
+        "Meals out is -$151.00 over this month's $200.00 budget."
+       ],
+       [
+        "Fun",
+        "$0.00 of $50.00, $50.00 left",
+        false,
+        "Fun is -$50.00 over this month's $50.00 budget."
+       ],
+       [
+        "Groceries",
+        "$22.00 of $300.00, $278.00 left",
+        false,
+        "Groceries is -$278.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Dec 7)",
+        "$300.00 of $2,000.00, 15%",
+        false,
+        "Contoso Card is at 15%."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$300.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "-$300.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Pine Market (3)",
+       "$48.00",
+       false,
+       null
+      ],
+      [
+       "Lantern Co (3)",
+       "$45.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Contoso Card",
+      "Card",
+      30000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$300.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Meals out",
+        "$49.00  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Groceries",
+        "$22.00  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Uncategorized",
+        "$22.00  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$93.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Lantern Co now counts as Fun (2 moved)",
+     "Lantern Co is back as it was",
+     "Added $5.00 for Lantern Co",
+     "Pine Market now counts as Fun (2 moved)",
+     "Moved this Pine Market purchase to Meals out",
+     "Pine Market is back as it was",
+     "Added $7.00 for Pine Market"
     ]
    }
   }

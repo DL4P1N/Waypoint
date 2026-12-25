@@ -482,6 +482,38 @@ public sealed class BudgetViewTests
     });
 
     [Fact]
+    public void Changing_the_category_for_every_one_of_a_merchant_can_be_undone() => Ui.Run(ui =>
+    {
+        ui.Database.SaveCategory(new BudgetCategory("Fun", 5000));
+        ui.Database.SaveCategory(new BudgetCategory("Gifts", 5000));
+        ui.Database.AddExpense("Lantern Books", 1800, "Fun", Today, DateTime.Now);
+        ui.Database.AddExpense("LANTERN BOOKS #4", 900, "Gifts", Today, DateTime.Now);
+        string[] Categories() => ui.Database.GetSpending(Today, Today).Select(row => row.Category).ToArray();
+        var (view, _, entries, _) = Make(ui);
+        entries.SelectedItem = entries.Items.Cast<ColumnEntry>().Single(entry => entry.Key == "purchases");
+        ui.Pump();
+        foreach (var expander in UiTest.Descendants<Expander>(view))
+        {
+            expander.IsExpanded = true;
+        }
+
+        view.UpdateLayout();
+        var row = UiTest.Descendants<Grid>(view).First(grid => grid.DataContext?.GetType().Name == "PurchaseRow");
+        ui.Choose(ui.RightClick(row)!, "Change category for every Lantern Books", "Gifts");
+
+        Assert.Equal(["Gifts", "Gifts"], Categories());
+        var bar = UiTest.Named<UndoBar>(view, "Bar");
+        Assert.Equal("Lantern Books now counts as Gifts (2 moved)", UiTest.Named<TextBlock>(bar, "Message").Text);
+        var undo = UiTest.Named<Button>(bar, "UndoButton");
+        Assert.Equal(Visibility.Visible, undo.Visibility);
+
+        undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, undo));
+        ui.Pump();
+        Assert.Equal(["Fun", "Gifts"], Categories());
+        Assert.Equal("Lantern Books is back as it was", UiTest.Named<TextBlock>(bar, "Message").Text);
+    });
+
+    [Fact]
     public void A_purchase_shows_a_more_button_when_it_has_focus_that_opens_the_same_menu() => Ui.Run(ui =>
     {
         ui.Database.SaveCategory(new BudgetCategory("Fun", 5000));

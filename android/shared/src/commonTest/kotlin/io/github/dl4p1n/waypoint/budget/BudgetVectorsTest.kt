@@ -61,8 +61,11 @@ class BudgetVectorsTest {
   private fun read(case: JsonObject): JsonObject {
     var data = data(case.getValue("tables").jsonObject)
     val today = LocalDate.parse(case.string("today")!!)
+    var undo: (BudgetOps.() -> OpResult?)? = null
     val replies = case["steps"]?.jsonArray.orEmpty().map { step ->
-      val result = run(BudgetOps(data, today, today.atTime(12, 0), zone), step.jsonObject, today)
+      val ops = BudgetOps(data, today, today.atTime(12, 0), zone)
+      val result = if (step.jsonObject.string("do") == "undo") undo!!(ops)!! else run(ops, step.jsonObject, today)
+      result.reply.undo?.let { undo = it }
       data = apply(data, result.writes)
       JsonPrimitive(result.reply.text)
     }
@@ -102,6 +105,7 @@ class BudgetVectorsTest {
       is BudgetWrite.SetExpenseCategory -> rows.copy(expenses = rows.expenses.map { if (it.id == write.id) it.copy(category = write.category) else it })
       is BudgetWrite.CategorizeMatching -> rows.copy(expenses = rows.expenses.map { if (write.covers(it.title)) it.copy(category = write.category) else it })
       is BudgetWrite.SaveMerchantRule -> rows.copy(merchantRules = rows.merchantRules.filter { it.match != write.match } + MerchantRuleRow(write.match, write.category))
+      is BudgetWrite.DeleteMerchantRule -> rows.copy(merchantRules = rows.merchantRules.filter { it.match != write.match })
       else -> fail("These steps don't write $write")
     }
   }

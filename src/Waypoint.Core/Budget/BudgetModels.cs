@@ -56,6 +56,13 @@ public sealed record BudgetAccount(
 /// </summary>
 public sealed record RemovedAccount(BudgetAccount Account, int Position, long GoalStartCents);
 
+/// <summary>
+/// Every purchase of a merchant moved to a category, as Undo needs it to put them back: the merchant as it's shown,
+/// the category they went to, the rule that taught it and the category that rule had before (null for a new rule),
+/// and each purchase that changed with the category it had.
+/// </summary>
+public sealed record MerchantMove(string Merchant, string Category, string Rule, string? OldRuleCategory, IReadOnlyList<(long ItemId, string? Category)> Purchases);
+
 /// <summary>How a scheduled item comes around. MonthDays covers both monthly and twice a month.</summary>
 public enum PayPattern
 {
@@ -69,7 +76,8 @@ public enum PayPattern
 /// Money that moves on a schedule. Days are for MonthDays, and Anchor is any one date for Weekly and
 /// Biweekly, or the date for Once. Paydays land earlier when the day is on a weekend or bank holiday.
 /// Dates are exact ones from a pay calendar, which win over the pattern for the span they cover.
-/// A bill has a negative amount. Account is the card it's charged to, or null when it comes out of checking.
+/// A bill has a negative amount. Account is the card it's charged to, or null when it comes out of checking, which a
+/// bill whose card was taken off the budget does.
 /// Amounts are estimates for particular dates, such as a paycheck worked out from the shifts in its period,
 /// and AmountCents covers every other date.
 /// </summary>
@@ -469,7 +477,7 @@ public static class BudgetReport
         accounts.Select(account => account.Kind switch
         {
             AccountKind.Card => $"{account.Name}: {Briefing.Money(account.BalanceCents)} owed"
-                + (account.LimitCents is { } limit ? $" of {Briefing.Money(limit)}" : "")
+                + (account.LimitCents is > 0 and var limit ? $" of {Briefing.Money(limit)}" : "")
                 + $", confirmed {Short(account.UpdatedOn)} plus purchases since",
             _ => $"{account.Name}: {Briefing.Money(account.BalanceCents)} as of {Short(account.UpdatedOn)}",
         }).ToList();
@@ -790,8 +798,11 @@ public static class BudgetReport
                 ? $"{card.Name} is at {Briefing.Money(card.BalanceCents)}, above the {Briefing.Money(alert)} you set to hear about."
 
                 // Exactly at 30% there's nothing to pay to get there, and with no alert set there's none to name.
-                : $"{card.Name} is at {(int)Math.Round(used * 100)}%.";
-        yield return new ReportRow(label, $"{Briefing.Money(card.BalanceCents)} of {Briefing.Money(limit)}, {Percent(used)}", used >= 0.30m || card.BalanceCents > card.AlertCents, note);
+                : limit > 0 ? $"{card.Name} is at {(int)Math.Round(used * 100)}%." : null;
+
+        // With no limit set there's no share of it to show, only what's owed.
+        var value = limit > 0 ? $"{Briefing.Money(card.BalanceCents)} of {Briefing.Money(limit)}, {Percent(used)}" : $"{Briefing.Money(card.BalanceCents)} owed";
+        yield return new ReportRow(label, value, used >= 0.30m || card.BalanceCents > card.AlertCents, note);
 
         if (card.CloseDay is { } closeDay)
         {

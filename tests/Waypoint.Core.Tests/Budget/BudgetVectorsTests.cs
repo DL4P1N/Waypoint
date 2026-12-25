@@ -81,7 +81,8 @@ public sealed class BudgetVectorsTests
             Load(path, testCase["tables"]!.AsObject());
             var today = DateOnly.Parse(testCase["today"]!.GetValue<string>(), CultureInfo.InvariantCulture);
             var month = DateOnly.Parse(testCase["month"]!.GetValue<string>(), CultureInfo.InvariantCulture);
-            var replies = new JsonArray((testCase["steps"]?.AsArray() ?? []).Select(step => (JsonNode)Do(database, step!, today)).ToArray());
+            Func<string>? undo = null;
+            var replies = new JsonArray((testCase["steps"]?.AsArray() ?? []).Select(step => (JsonNode)Do(database, step!, today, ref undo)).ToArray());
             var page = BudgetPage.Read(database, month, today);
             var searches = new JsonArray();
             foreach (var query in testCase["searches"]!.AsArray())
@@ -105,9 +106,16 @@ public sealed class BudgetVectorsTests
         }
     }
 
-    /// <summary>One change made from the Budget page before it's read, as the phone's forms make it too. The reply is what the app says.</summary>
-    private static string Do(WaypointDatabase database, JsonNode step, DateOnly today)
+    /// <summary>One change made from the Budget page before it's read, as the phone's forms make it too. The reply is what the app says, and <paramref name="undo"/> takes back the last change that offered to.</summary>
+    private static string Do(WaypointDatabase database, JsonNode step, DateOnly today, ref Func<string>? undo)
     {
+        if (step["do"]!.GetValue<string>() == "categorize_every")
+        {
+            var (reply, moved) = database.CategorizeMerchant(step["id"]!.GetValue<long>(), step["category"]!.GetValue<string>());
+            undo = moved is null ? undo : () => database.UndoCategorizeMerchant(moved).Text;
+            return reply.Text;
+        }
+
         string? Text(string key) => step[key]?.GetValue<string>();
         long Cents() => step["cents"]!.GetValue<long>();
         long? MaybeCents() => step["cents"]?.GetValue<long>();
@@ -118,7 +126,7 @@ public sealed class BudgetVectorsTests
             "bill" => database.SetBill(Text("name"), Cents(), null, [Text("day")!], null, Text("account"), today).Text,
             "afford" => database.CheckAffordable(Cents(), Text("card"), today).Text,
             "categorize" => database.CategorizePurchase(step["id"]!.GetValue<long>(), Text("category")!).Text,
-            "categorize_every" => database.CategorizeMerchant(step["id"]!.GetValue<long>(), Text("category")!).Text,
+            "undo" => undo!(),
             "remove_account" => database.RemoveAccount(Text("name"), today).Reply.Text,
             "expense" => database.AddExpense(Text("title")!, Cents(), null, today, today.ToDateTime(new TimeOnly(12, 0))).Text,
             var other => throw new InvalidDataException($"No step called {other}."),

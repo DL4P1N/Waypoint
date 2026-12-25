@@ -68,8 +68,13 @@ public interface IBudgetData : IPreferences
     /// <summary>The purchase menu's Take back repayment.</summary>
     OpReply TakeBackRepayment(long itemId);
 
-    /// <summary>Every purchase from this purchase's merchant, and new ones, the menu's Change category for every one.</summary>
-    OpReply CategorizeMerchant(long itemId, string category);
+    /// <summary>
+    /// Every purchase from this purchase's merchant, and new ones, the menu's Change category for every one. Moved is
+    /// what <see cref="UndoCategorizeMerchant"/> puts back, null when nothing moved.
+    /// </summary>
+    (OpReply Reply, MerchantMove? Moved) CategorizeMerchant(long itemId, string category);
+
+    OpReply UndoCategorizeMerchant(MerchantMove moved);
 
     OpReply MarkPurchaseOneOff(long itemId, bool oneOff);
 
@@ -147,7 +152,9 @@ public sealed class LocalBudgetData(WaypointDatabase database) : IBudgetData
 
     public OpReply CategorizePurchase(long itemId, string category) => database.CategorizePurchase(itemId, category);
 
-    public OpReply CategorizeMerchant(long itemId, string category) => database.CategorizeMerchant(itemId, category);
+    public (OpReply Reply, MerchantMove? Moved) CategorizeMerchant(long itemId, string category) => database.CategorizeMerchant(itemId, category);
+
+    public OpReply UndoCategorizeMerchant(MerchantMove moved) => database.UndoCategorizeMerchant(moved);
 
     public (OpReply Reply, RemovedAccount? Removed) RemoveAccount(string? name, DateOnly today) => database.RemoveAccount(name, today);
 
