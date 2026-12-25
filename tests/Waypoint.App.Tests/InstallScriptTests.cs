@@ -214,23 +214,51 @@ public sealed class InstallScriptTests : IDisposable
             {
                 public static void Main()
                 {
-                    System.IO.File.AppendAllText(@"{{_folder}}\starts.txt", "started " + System.Environment.GetEnvironmentVariable("WAYPOINT_TRIAL") + "\n");
+                    for (var tries = 0; ; tries++)
+                    {
+                        try
+                        {
+                            System.IO.File.AppendAllText(@"{{_folder}}\starts.txt", "started " + System.Environment.GetEnvironmentVariable("WAYPOINT_TRIAL") + "\n");
+                            break;
+                        }
+                        catch (System.IO.IOException)
+                        {
+                            // Another start, or the test, has the file for a moment.
+                            if (tries == 100) throw;
+                            System.Threading.Thread.Sleep(20);
+                        }
+                    }
+
                     System.Threading.Thread.Sleep(3000);
                 }
             }
             '@
             """);
-        string[] Starts() => File.ReadAllLines(Path.Combine(_folder, "starts.txt"));
+        string[] Starts()
+        {
+            try
+            {
+                return File.ReadAllLines(Path.Combine(_folder, "starts.txt"));
+            }
+            catch (IOException)
+            {
+                // Not there yet, or being written just now.
+                return [];
+            }
+        }
+
+        void WaitForStarts(int count) => Assert.True(SpinWait.SpinUntil(() => Starts().Length >= count, TimeSpan.FromSeconds(30)), $"{Starts().Length} starts, not {count}");
 
         var (exitCode, output) = RunInstall("-PublishedFolder", build);
         Assert.True(exitCode == 0, output);
         Assert.Contains("in the tray", output);
-        Assert.True(SpinWait.SpinUntil(() => Starts().Length == 2, TimeSpan.FromSeconds(10)));
+        WaitForStarts(2);
         Assert.Equal(["started 1", "started 1"], Starts());
 
         (exitCode, output) = RunInstall("-PublishedFolder", build);
         Assert.True(exitCode == 0, output);
         Assert.DoesNotContain("in the tray", output);
+        WaitForStarts(3);
         Assert.Equal(3, Starts().Length);
     }
 
