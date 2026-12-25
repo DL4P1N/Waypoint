@@ -688,14 +688,16 @@ public partial class TodayView : UserControl
 
         var classes = WeekLayout.ClassEntries(_classes, start);
         var shifts = WeekLayout.ShiftEntries(Enumerable.Range(0, 7).SelectMany(offset => _database.GetShifts(start.AddDays(offset))));
-        var shownClasses = classes.Where(entry => (filter is null || (filter.Source == FilterSource.Group && filter.Course == entry.Title) || (filter.Source == FilterSource.Calendar && (filter.Groups ?? []).Contains(entry.Title))) && MatchesSearch(search, entry));
+        var shownClasses = classes.Where(entry => WeekLayout.ShowsClass(filter, entry.Title) && MatchesSearch(search, entry));
         var shownShifts = shifts.Where(entry => (filter is null || filter.Source == FilterSource.Personal) && MatchesSearch(search, entry));
 
         // Calendar classes, shifts, appointments, events and exams come for the whole week, repeats and all, rather
         // than only the days To do lists them on. With a filter picked, they follow it: a calendar shows its own and its groups', a group its own.
+        // One that stands in for a typed class also shows wherever that class does, so the class is under its own filter every day it meets.
+        var standIns = WeekLayout.StandInClasses(_classes, start);
         static bool FromCalendarWeek(StoredItem item) => item.Source == ItemSource.Calendar && item.EventType is not (null or Waypoint.Core.Calendar.EventType.Deadline);
         var calendarWeek = _database.GetCalendarWeek(start, last).Where(item => !item.Done).ToList();
-        var shownCalendar = calendarWeek.Where(item => (filter is null || Shows(filter, item)) && MatchesSearch(search, item.Title, item.Course)).ToList();
+        var shownCalendar = calendarWeek.Where(item => WeekLayout.ShowsCalendar(filter, item, Shows, standIns) && MatchesSearch(search, item.Title, item.Course)).ToList();
         var weekItems = items.Where(item => InWeek(item) && !FromCalendarWeek(item)).ToList();
         var shown = weekItems.Select(Timed).OfType<WeekEntry>().Concat(shownCalendar.Select(WeekLayout.CalendarEntry).OfType<WeekEntry>()).Concat(shownClasses).Concat(shownShifts).ToList();
         var busy = everything.Where(item => InWeek(item) && !FromCalendarWeek(item)).Select(Timed).OfType<WeekEntry>()

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Waypoint.Core.Capture;
+using Waypoint.Core.Data;
 
 namespace Waypoint.Core.Schedule;
 
@@ -105,6 +106,33 @@ public static class WeekLayout
                 occurrence.Meeting.Type == Calendar.EventType.Shift ? WeekBlockKind.Work : WeekBlockKind.Class,
                 Detail: string.IsNullOrWhiteSpace(occurrence.Meeting.Room) ? null : occurrence.Meeting.Room))
             .ToList();
+
+    /// <summary>Whether Week shows a typed class under a filter: under All, the class's own group, and a calendar that has that group under it.</summary>
+    public static bool ShowsClass(ToDoFilter? filter, string course) =>
+        filter is null
+        || (filter.Source == FilterSource.Group && filter.Course == course)
+        || (filter.Source == FilterSource.Calendar && (filter.Groups ?? []).Contains(course));
+
+    /// <summary>
+    /// The calendar events that stand in for a typed class in the week starting on this day, each with that class's
+    /// short name. Week shows such an event wherever it shows the class, so the class is under its own filter on
+    /// every day it meets, once (plan 2.5).
+    /// </summary>
+    public static IReadOnlyDictionary<long, string> StandInClasses(ClassSchedule? schedule, DateOnly start) =>
+        schedule is null ? new Dictionary<long, string>()
+        : Enumerable.Range(0, 7)
+            .SelectMany(offset => schedule.GetClasses(start.AddDays(offset)))
+            .Where(occurrence => occurrence is { CalendarEvent: not null, Regular: not null })
+            .GroupBy(occurrence => occurrence.CalendarEvent!.Value)
+            .ToDictionary(group => group.Key, group => ItemGroups.ShortCourse(group.First().Regular!.Course.Trim()));
+
+    /// <summary>
+    /// Whether Week shows a calendar's block or strip entry under a filter: when the filter holds it
+    /// (<paramref name="matches"/>), or it stands in for a typed class the filter shows (<paramref name="standIns"/>,
+    /// from <see cref="StandInClasses"/>).
+    /// </summary>
+    public static bool ShowsCalendar(ToDoFilter? filter, StoredItem item, Func<ToDoFilter, StoredItem, bool> matches, IReadOnlyDictionary<long, string> standIns) =>
+        filter is null || matches(filter, item) || (standIns.TryGetValue(item.Id, out var course) && ShowsClass(filter, course));
 
     public static IReadOnlyList<WeekEntry> ShiftEntries(IEnumerable<WorkShift> shifts) =>
         shifts.Select(shift => new WeekEntry(shift.Date, shift.Start, shift.End, "Work", WeekBlockKind.Work)).ToList();

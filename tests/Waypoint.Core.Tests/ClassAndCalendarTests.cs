@@ -92,6 +92,19 @@ public sealed class ClassAndCalendarTests : IDisposable
             .ToList();
     }
 
+    /// <summary>The same with a filter picked, as the Week page shows it.</summary>
+    private List<WeekEntry> WeekBlocks(DateOnly day, ToDoFilter filter)
+    {
+        var start = WeekLayout.StartOf(day);
+        var standIns = WeekLayout.StandInClasses(_schedule, start);
+        return WeekLayout.ClassEntries(_schedule, start).Where(entry => WeekLayout.ShowsClass(filter, entry.Title))
+            .Concat(_database.GetCalendarWeek(start, start.AddDays(6))
+                .Where(item => WeekLayout.ShowsCalendar(filter, item, (picked, shown) => ToDoFilters.Matches(picked, shown, null, _ => _calendar), standIns))
+                .Select(WeekLayout.CalendarEntry).OfType<WeekEntry>())
+            .Where(entry => entry.Date == day)
+            .ToList();
+    }
+
     private BedtimePlan Night(DateTime morning) =>
         new BedtimeSchedule(new BedtimeSettings(), _schedule, null, _database.GetFirstCalendarCommitment).GetPlan(morning.AddHours(-4));
 
@@ -125,6 +138,35 @@ public sealed class ClassAndCalendarTests : IDisposable
 
         // A note started in class still goes to the class as it was typed, which is what its folder is called.
         Assert.Equal("CS 220", ClassLinking.CurrentClass(_schedule, _monday.AddHours(9).AddMinutes(10))!.Meeting.Course);
+    }
+
+    [Fact]
+    public async Task Week_with_the_class_filter_picked_shows_the_class_once_on_every_day_it_meets()
+    {
+        // The calendar's lecture has no group of its own, so only the typed class ties it to "CS 220".
+        await Read(Lecture() + Once("fair", "Made up fair", _monday.AddHours(13), _monday.AddHours(14)));
+        var own = new ToDoFilter(1, "CS 220", FilterSource.Group, "CS 220", 0);
+        var school = new ToDoFilter(2, "Made up other school", FilterSource.Calendar, null, 1, Calendar: _calendar + 1, Groups: ["CS 220"]);
+        var other = new ToDoFilter(3, "MATH 221", FilterSource.Group, "MATH 221", 2);
+        var personal = new ToDoFilter(4, "Personal", FilterSource.Personal, null, 3);
+
+        foreach (var filter in new[] { own, school })
+        {
+            var monday = Assert.Single(WeekBlocks(Day(), filter));
+            Assert.Equal(("CS 220 Lecture", new TimeOnly(9, 5)), (monday.Title, monday.Start));
+            var wednesday = Assert.Single(WeekBlocks(Day(2), filter));
+            Assert.Equal(("CS 220", new TimeOnly(9, 0)), (wednesday.Title, wednesday.Start));
+        }
+
+        // Another class's filter and Personal show neither, as on the days the class is only typed.
+        Assert.Empty(WeekBlocks(Day(), other));
+        Assert.Empty(WeekBlocks(Day(2), other));
+        Assert.Empty(WeekBlocks(Day(), personal));
+
+        // An event that carries the group itself is still there once.
+        await Read(Lecture().Replace("SUMMARY:CS 220 Lecture", "SUMMARY:Lecture [CS 220]", StringComparison.Ordinal));
+        Assert.Equal("CS 220", _database.GetCalendarWeek(Day(), Day()).Single().Course);
+        Assert.Single(WeekBlocks(Day(), own));
     }
 
     [Fact]

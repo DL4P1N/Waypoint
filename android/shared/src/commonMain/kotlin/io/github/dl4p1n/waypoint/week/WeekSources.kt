@@ -58,8 +58,8 @@ object WeekSources {
     // A hidden series isn't shown, and an event the user also typed in shows as the typed item (plan 2.5).
     val shownOccurrences = occurrences.filter { !it.hidden && !it.shownAsItem }
     val byId = occurrences.associateBy { it.id }
-    val commitmentEntries =
-      WeekLayout.commitmentEntries(days.flatMap { commitments.on(it) }, zone, byId).filter { it.occurrence?.let { o -> o.hidden || o.shownAsItem } != true }
+    val onDays = days.flatMap { commitments.on(it) }
+    val commitmentEntries = WeekLayout.commitmentEntries(onDays, zone, byId).filter { it.occurrence?.let { o -> o.hidden || o.shownAsItem } != true }
     val (calendarBlocks, calendarStrip) = WeekLayout.calendarEntries(shownOccurrences, zone)
     val tops = items.filter { it.parentItemId == null && !it.canceled && it.itemKind != ItemKind.Shopping }
     val itemEntries = tops.mapNotNull { WeekLayout.itemEntry(it) }
@@ -67,7 +67,12 @@ object WeekSources {
 
     // A calendar filter shows that calendar's events and its groups', a group its events, and Personal typed items,
     // the regular schedule and work shifts (plan 2.4). A typed item that stands in for an event is under that event's
-    // calendar and group. Free time still counts everything.
+    // calendar and group. A regular entry also shows under its own course, and so does the calendar event that stands
+    // in for it that day, which is under Personal too: the class is there once on every day it meets. Free time still
+    // counts everything.
+    val entryNames = commitments.entries.associate { it.id to it.name }
+    val standsFor = onDays.mapNotNull { c -> c.entryId?.let { id -> c.ref.removePrefix(StoredOccurrence.REF_PREFIX).toLongOrNull()?.let { ref -> entryNames[id]?.let { name -> ref to name } } } }.toMap()
+    fun entryName(e: WeekEntry) = e.occurrence?.let { standsFor[it.id] } ?: e.entryId?.let { entryNames[it.toString()] }
     val calendarOrder = TodoFilters.ordered(filters).filter { it.source == FilterSource.Calendar }.withIndex().associate { it.value.calendarId to it.index }
     val standIns =
       TodoFilters.standIns(occurrences.mapNotNull { o -> o.matchedItemId?.let { StandInRow(it, o.calendarId, o.group, calendarOrder[o.calendarId] ?: Int.MAX_VALUE) } })
@@ -81,6 +86,7 @@ object WeekSources {
         regular = e.occurrence == null && e.item == null,
         shift = e.type == EventType.Shift,
         standIns = standIns,
+        entryName = if (e.item == null) entryName(e) else null,
       )
     fun passes(e: StripEntry) = TodoFilters.showsOnWeek(filter, filters, e.item, e.occurrence?.calendarId, e.occurrence?.group, shift = e.type == EventType.Shift, standIns = standIns)
     val all = (commitmentEntries + calendarBlocks + itemEntries).filter { inWeek(it.date) }

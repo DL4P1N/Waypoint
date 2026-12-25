@@ -101,6 +101,38 @@ class WeekSourcesTest {
   }
 
   @Test
+  fun aTypedClassShowsOnceUnderPersonalAndItsOwnCourseOnEveryDayItMeets() {
+    // Typed CS 220 on Tuesday and Thursday; the calendar has Tuesday's lecture, with no group of its own.
+    val typed = ScheduleEntry("4", "CS 220", EventType.Class, setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY), LocalTime(9, 0), LocalTime(9, 50))
+    val lecture = stored(20, "CS 220 Lecture", EventType.Class, "09:05", 50)
+    val grouped = stored(21, "Made-up paper", EventType.Deadline, "23:59", 0, group = "CS 220 - Fall 2026")
+    val other = stored(22, "Made-up lab", EventType.Class, "13:00", 50, group = "MATH 221")
+    val all = listOf(lecture, grouped, other)
+    val school = TodoFilter(-8, "Made-up school", FilterSource.Calendar, calendarId = 8, groups = setOf("CS 220", "MATH 221"))
+    val elsewhere = TodoFilter(-9, "Made-up other school", FilterSource.Calendar, calendarId = 9, groups = setOf("CS 220"))
+    val course = TodoFilter(-80, "CS 220", FilterSource.Group, calendarId = 8, group = "CS 220")
+    val math = TodoFilter(-81, "MATH 221", FilterSource.Group, calendarId = 8, group = "MATH 221")
+    val personal = TodoFilter(1, "Personal", FilterSource.Personal)
+    val own = TodoFilter(2, "Made-up list", FilterSource.Custom)
+    val filters = listOf(school, course, math, elsewhere, personal, own)
+    val commitments = Commitments(listOf(typed), all.mapNotNull { it.toCommitment(calendar) }, zone, SharedFiles.rules)
+
+    fun classes(filter: TodoFilter?) =
+      WeekSources.build(sunday, emptyList(), commitments, all, now, zone, filter = filter, filters = filters).plan.days.flatMap { day ->
+        day.blocks.map { it.entry }.filter { it.title.startsWith("CS 220") }.map { "${it.date.dayOfWeek.name.take(3)} ${it.title}" }
+      }
+
+    val both = listOf("TUE CS 220 Lecture", "THU CS 220")
+    assertEquals(both, classes(null))
+    assertEquals(both, classes(personal))
+    assertEquals(both, classes(course))
+    assertEquals(both, classes(elsewhere))
+    assertEquals(both, classes(school))
+    assertEquals(emptyList(), classes(math))
+    assertEquals(emptyList(), classes(own))
+  }
+
+  @Test
   fun blocksAndStripEntriesReadAloudWithTheirTypeTimeAndPlace() {
     val view = week()
     val tuesdayBlocks = view.plan.days[2].blocks.map { it.entry }.associateBy { it.title }
