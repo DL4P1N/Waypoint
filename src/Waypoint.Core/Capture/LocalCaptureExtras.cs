@@ -76,12 +76,35 @@ public static partial class LocalCaptureExtras
         return readings.All(reading => reading is { Kind: LocalReadingKind.Item, Hint: null, Item: not null }) ? readings.ConvertAll(reading => reading.Item!) : null;
     }
 
+    /// <summary>Said when a message kept as one item may hold more than one thing, each with its own day or time.</summary>
+    public const string MaybeSeveral = "This may be more than one thing. It has the first one's day and time.";
+
     /// <summary>
     /// The item read from a message, with the whole of it kept as the body when it may hold more than that one thing. A
     /// note's title has it all already.
     /// </summary>
     public static SortedItem WithAllWords(SortedItem item, string typed) =>
         item.Body is null && item.Kind != ItemKind.Note && !OneRequest.Is(typed, item.Title) ? item with { Body = typed.Trim() } : item;
+
+    /// <summary>
+    /// The same, for a message kept as one item. When it may hold several things that each say when
+    /// (<see cref="OneRequest.FirstOfSeveral"/>), the item has the first one's own day and time, never one thing's day
+    /// with another's time, and <see cref="MaybeSeveral"/> is what to say back.
+    /// </summary>
+    public static (SortedItem Item, string? Hint) AsOne(SortedItem item, string typed, DateTime writtenAt)
+    {
+        var whole = WithAllWords(item, typed);
+        if (ReferenceEquals(whole, item)
+            || item.Kind is ItemKind.Shopping
+            || item.AmountCents is not null
+            || OneRequest.FirstOfSeveral(typed.Trim()) is not { } first
+            || LocalCaptureParser.Parse(first, writtenAt) is not LocalCaptureResult.Added { Capture: var own })
+        {
+            return (whole, null);
+        }
+
+        return (whole with { Kind = own.Kind, DueDate = own.Date, DueTime = own.Time, Recurs = own.Recurs, RepeatMinutes = own.RepeatMinutes }, MaybeSeveral);
+    }
 
     /// <summary>
     /// "$12 lunch", "12.50 gas" or "spent 12 on lunch" as money spent the day it was written, under no category. Null for
