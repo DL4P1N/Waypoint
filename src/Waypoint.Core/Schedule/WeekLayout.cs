@@ -88,11 +88,15 @@ public static class WeekLayout
         return hours == 0 ? $"{minutes}m" : minutes == 0 ? $"{hours}h" : $"{hours}h {minutes}m";
     }
 
-    /// <summary>Every class meeting in the week starting on this day, skipping days with no class.</summary>
+    /// <summary>
+    /// Every class meeting in the week starting on this day, skipping days with no class. One that a calendar event
+    /// stands in for is left out: that event is drawn as the calendar's own block (plan 2.5).
+    /// </summary>
     public static IReadOnlyList<WeekEntry> ClassEntries(ClassSchedule? schedule, DateOnly start) =>
         schedule is null ? []
         : Enumerable.Range(0, 7)
             .SelectMany(offset => schedule.GetClasses(start.AddDays(offset)))
+            .Where(occurrence => occurrence.CalendarEvent is null)
             .Select(occurrence => new WeekEntry(
                 DateOnly.FromDateTime(occurrence.Start),
                 occurrence.Meeting.Start,

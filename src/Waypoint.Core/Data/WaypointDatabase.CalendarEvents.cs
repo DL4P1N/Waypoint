@@ -876,6 +876,52 @@ public sealed partial class WaypointDatabase
         return first;
     }
 
+    /// <summary>
+    /// The calendars' timed events from <paramref name="first"/> through <paramref name="last"/> that a regular
+    /// schedule entry could be the same as (plan 2.5, <see cref="Schedule.SameCommitment"/>): every type but a deadline,
+    /// from calendars still in use, leaving out hidden series. One the user marked done or canceled is still given,
+    /// marked gone, so the entry it stands in for doesn't come back in its place. The same event in two calendars comes
+    /// twice, the calendar higher in Settings first.
+    /// </summary>
+    public IReadOnlyList<Schedule.CalendarSlot> GetCalendarSlots(DateOnly first, DateOnly last)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        var day = EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal);
+        command.CommandText = $"""
+            SELECT e.id, e.title, e.course, e.location, e.type, {EventDueAt.Replace("due_", "e.due_", StringComparison.Ordinal)},
+                CASE WHEN e.due_override IS NULL THEN e.ends_at END, e.done, e.canceled
+            FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL
+            WHERE e.hidden = 0 AND e.type <> 'Deadline' AND {day} >= $first AND {day} <= $last
+            ORDER BY c.position, c.id, e.id
+            """;
+        command.Parameters.AddWithValue("$first", first.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$last", last.ToString("O", CultureInfo.InvariantCulture));
+        var slots = new List<Schedule.CalendarSlot>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (reader.IsDBNull(5) || !Enum.TryParse<EventType>(reader.GetString(4), out var type))
+            {
+                continue;
+            }
+
+            var start = DateTimeOffset.Parse(reader.GetString(5), CultureInfo.InvariantCulture).LocalDateTime;
+            var end = reader.IsDBNull(6) ? start : DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture).LocalDateTime;
+            slots.Add(new Schedule.CalendarSlot(
+                reader.GetInt64(0),
+                start,
+                end > start ? end : start,
+                reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3),
+                type,
+                Gone: reader.GetInt64(7) != 0 || reader.GetInt64(8) != 0));
+        }
+
+        return slots;
+    }
+
     /// <summary>Typed items shown as one row with a calendar event: item id to the name of that event's calendar.</summary>
     public IReadOnlyDictionary<long, string> GetCalendarMatches()
     {

@@ -36,13 +36,27 @@ public sealed record ClassMeeting(
     public bool GetsLeaveAlerts => LeaveAlerts && Type != EventType.Shift;
 }
 
-/// <summary>One specific occurrence of a class.</summary>
-public sealed record ClassOccurrence(ClassMeeting Meeting, DateTime Start);
+/// <summary>
+/// One specific occurrence of a class. On a day a calendar event stands in for a regular entry
+/// (<see cref="SameCommitment"/>), <see cref="Meeting"/> has the event's title, time and place,
+/// <see cref="Regular"/> is the entry as it was typed, and <see cref="CalendarEvent"/> is the event's id.
+/// </summary>
+public sealed record ClassOccurrence(ClassMeeting Meeting, DateTime Start)
+{
+    public ClassMeeting? Regular { get; init; }
+
+    public long? CalendarEvent { get; init; }
+}
 
 /// <summary>
 /// The term and its weekly classes. The running app keeps one of these and changes it in place with
 /// <see cref="Use"/> when classes are saved on the Settings page, so everything holding it sees the new classes
 /// without a restart. Its values are swapped all at once, so a reader never sees half of a change.
+/// <para>
+/// With <see cref="Calendar"/> set, a meeting that a calendar event is the same as that day comes back as that event
+/// (<see cref="SameCommitment.AsOccurrence"/>), and one the calendar canceled or moved that day doesn't come back at
+/// all, so a class that's typed here and also in a calendar link counts once everywhere this is read.
+/// </para>
 /// </summary>
 public sealed record ClassSchedule
 {
@@ -67,46 +81,35 @@ public sealed record ClassSchedule
 
     public int FirstWarningMinutes { get => _values.FirstWarningMinutes; init => _values = _values with { FirstWarningMinutes = value }; }
 
+    /// <summary>
+    /// The calendars' timed events from one day through another, for telling which meetings a calendar also has.
+    /// Null when there are no calendars to look at. <see cref="Use"/> leaves it as it is.
+    /// </summary>
+    public Func<DateOnly, DateOnly, IReadOnlyList<CalendarSlot>>? Calendar { get; set; }
+
     /// <summary>Takes on another schedule's term and classes, in place.</summary>
     public void Use(ClassSchedule other) => _values = other._values;
 
     public bool IsInClass(DateTime now)
     {
-        var values = _values;
         var date = DateOnly.FromDateTime(now);
-        var time = TimeOnly.FromDateTime(now);
-
-        return date >= values.TermStart
-            && date <= values.TermEnd
-            && !values.NoClassDates.Contains(date)
-            && values.Meetings.Any(meeting => meeting.HappensOn(date) && time >= meeting.Start && time < meeting.End);
+        return OnDay(_values, date, Slots()).Any(occurrence => now >= occurrence.Start && now < date.ToDateTime(occurrence.Meeting.End));
     }
 
     /// <summary>The earliest meeting on a day that bedtime plans around, or null if there's none.</summary>
     public ClassOccurrence? GetFirstClass(DateOnly date) => GetClasses(date).FirstOrDefault(occurrence => occurrence.Meeting.PlanNight);
 
     /// <summary>A day's classes in order.</summary>
-    public IReadOnlyList<ClassOccurrence> GetClasses(DateOnly date)
-    {
-        var values = _values;
-        if (date < values.TermStart || date > values.TermEnd || values.NoClassDates.Contains(date))
-        {
-            return [];
-        }
+    public IReadOnlyList<ClassOccurrence> GetClasses(DateOnly date) => OnDay(_values, date, Slots());
 
-        return values.Meetings
-            .Where(meeting => meeting.HappensOn(date))
-            .Select(meeting => new ClassOccurrence(meeting, date.ToDateTime(meeting.Start)))
-            .OrderBy(occurrence => occurrence.Start)
-            .ToList();
-    }
-
-    /// <summary>The next meeting that hasn't started yet, of those <paramref name="which"/> lets through, or null once there are none.</summary>
+    /// <summary>
+    /// The next meeting that hasn't started yet, of those <paramref name="which"/> lets through, or null once there are
+    /// none. <paramref name="which"/> is asked about the meeting as it was typed.
+    /// </summary>
     public ClassOccurrence? GetNextClass(DateTime now, Func<ClassMeeting, bool>? which = null)
     {
         var values = _values;
-        var meetings = which is null ? values.Meetings : values.Meetings.Where(which).ToArray();
-        if (meetings.Length == 0)
+        if (!values.Meetings.Any(meeting => which is null || which(meeting)))
         {
             return null;
         }
@@ -120,17 +123,11 @@ public sealed record ClassSchedule
         var last = first <= DateOnly.MaxValue.AddDays(-LookAheadDays) && first.AddDays(LookAheadDays) < values.TermEnd
             ? first.AddDays(LookAheadDays)
             : values.TermEnd;
+        var slots = Slots();
         for (var date = first; date <= last; date = date.AddDays(1))
         {
-            if (values.NoClassDates.Contains(date))
-            {
-                continue;
-            }
-
-            var next = meetings
-                .Where(meeting => meeting.HappensOn(date))
-                .Select(meeting => new ClassOccurrence(meeting, date.ToDateTime(meeting.Start)))
-                .Where(occurrence => occurrence.Start > now)
+            var next = OnDay(values, date, slots)
+                .Where(occurrence => occurrence.Start > now && (which is null || which(occurrence.Regular ?? occurrence.Meeting)))
                 .MinBy(occurrence => occurrence.Start);
 
             if (next is not null)
@@ -145,6 +142,75 @@ public sealed record ClassSchedule
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A day's meetings in order, each as it really is that day: as typed, as the calendar event that stands in for
+    /// it, or left out when the calendar canceled or moved it, or the user marked that event done or canceled.
+    /// An event stands in once: a second meeting it also covers is left out.
+    /// </summary>
+    private static IReadOnlyList<ClassOccurrence> OnDay(Values values, DateOnly date, SlotBook? slots)
+    {
+        if (date < values.TermStart || date > values.TermEnd || values.NoClassDates.Contains(date))
+        {
+            return [];
+        }
+
+        var found = new List<ClassOccurrence>();
+        var used = new HashSet<long>();
+        foreach (var meeting in values.Meetings.Where(meeting => meeting.HappensOn(date)))
+        {
+            if (slots is null)
+            {
+                found.Add(new ClassOccurrence(meeting, date.ToDateTime(meeting.Start)));
+            }
+            else if (SameCommitment.StandIn(meeting, date, slots.On(date)) is { } slot)
+            {
+                if (used.Add(slot.EventId) && !slot.Gone)
+                {
+                    found.Add(SameCommitment.AsOccurrence(meeting, date, slot));
+                }
+            }
+            else if (!SameCommitment.SpeaksFor(meeting, date, slots.On))
+            {
+                found.Add(new ClassOccurrence(meeting, date.ToDateTime(meeting.Start)));
+            }
+        }
+
+        return found.OrderBy(occurrence => occurrence.Start).ToList();
+    }
+
+    private SlotBook? Slots() => Calendar is { } read && _values.Meetings.Length > 0 ? new SlotBook(read) : null;
+
+    /// <summary>
+    /// The calendars' events by day, read a stretch at a time as days are asked for: the weeks either side of a day
+    /// that <see cref="SameCommitment.SpeaksFor"/> looks at, and a few weeks on, so looking ahead day by day reads
+    /// only now and then.
+    /// </summary>
+    private sealed class SlotBook(Func<DateOnly, DateOnly, IReadOnlyList<CalendarSlot>> read)
+    {
+        private const int Around = 7 * SameCommitment.LookWeeks;
+        private const int Ahead = 28;
+
+        private DateOnly _from = DateOnly.MaxValue;
+        private DateOnly _to = DateOnly.MinValue;
+        private ILookup<DateOnly, CalendarSlot>? _byDay;
+
+        public IEnumerable<CalendarSlot> On(DateOnly date)
+        {
+            if (_byDay is null || date < _from || date > _to)
+            {
+                _from = Add(date, -2 * Around);
+                _to = Add(date, 2 * Around + Ahead);
+                _byDay = read(_from, _to).ToLookup(slot => DateOnly.FromDateTime(slot.Start));
+            }
+
+            return _byDay[date];
+        }
+
+        private static DateOnly Add(DateOnly date, int days) =>
+            days < 0 ? (date.DayNumber + days < DateOnly.MinValue.DayNumber ? DateOnly.MinValue : date.AddDays(days))
+            : date.DayNumber + days > DateOnly.MaxValue.DayNumber ? DateOnly.MaxValue : date.AddDays(days);
     }
 
     private sealed record Values(DateOnly TermStart, DateOnly TermEnd, ClassMeeting[] Meetings, DateOnly[] NoClassDates, int FirstWarningMinutes);
