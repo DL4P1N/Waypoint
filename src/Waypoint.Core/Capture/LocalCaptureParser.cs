@@ -71,7 +71,8 @@ public sealed record LocalCapture(
 ///   "every weekday" give a hint instead of dropping a day.
 /// - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
 /// - "due" or "by" before a date makes a Deadline, or a Reminder after "remind me", and "exam" or "midterm" with a date makes an Exam when
-///   it's the exam itself, not "study for chem exam", "midterm grade" or "eye exam".
+///   it's the exam itself, not "study for chem exam", "midterm grade" or "eye exam". "Isn't due friday" is no deadline, and
+///   the words stay.
 /// A date is never made up: with no date words there's no date, except a time alone, which means today, or
 /// tomorrow once that time has passed. A time beside a day that can't be read ("next week at noon") gives a hint, and so do
 /// an hour that could be either half of the day ("tonight at 4") and a change to something else ("move dentist to 3pm").
@@ -128,8 +129,29 @@ public static class LocalCaptureParser
     /// <summary>A date with no year that's this far behind means next year's, as on the PC.</summary>
     private const int PastDaysBeforeNextYear = 30;
 
+    /// <summary>Marks where "isn't due friday" was taken out, until the title is made.</summary>
+    private const string DeniedGap = "\u0003";
+
+    /// <summary>
+    /// Marks where "daily" was taken out of "my daily pill", until the title is made. It's white space to every pattern, so
+    /// the words beside it read as if they were next to each other, and nobody types it.
+    /// </summary>
+    private const string NameGap = "\f";
+
+    /// <summary>A day or a time said not to be the one something is due.</summary>
+    private const string DeniedDay = $@"(?:(?:on|by)\s+)?(?:(?:(?:this|next)\s+)?(?:{FullDays}|{ShortDays}|today|tonight|{Tomorrow})\b(?!['\u2019])|the\s+\d{{1,2}}(?:st|nd|rd|th)\b|\d{{1,2}}/\d{{1,2}}(?:/\d{{2,4}})?\b|\d{{4}}-\d{{1,2}}-\d{{1,2}}\b|(?:{Months})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?\b(?:,?\s+\d{{4}}\b)?|(?:this|next)\s+(?:week|month)\b|in\s+(?:{Numbers})\s+(?:days?|weeks?)\b|(?:{Holidays})\b)";
+    private const string DeniedTime = @"(?:(?:at|by)\s+(?:noon|midnight|\d{1,2}(?::\d{2})?(?:\s*[ap]\.?\s?m\b\.?)?)|\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m\b\.?)";
+
+    /// <summary>"isn't due until friday" and "isn't due friday, it's due monday" say when it is due after all.</summary>
+    private static readonly Regex DueAfterAll = Rx($@"\s+(is|are)(?:n['\u2019]?t|\s+not|\s+no\s+longer)\s+(?:(?:actually|really|even)\s+)?due\s+(?:(?:until|till|til)\s+|{DeniedDay}(?:\s+{DeniedTime})?(?:\s*[,;.]\s*|\s+)(?:(?:but\s+)?(?:it['\u2019]?s|it\s+is)\s+(?:(?:actually|now)\s+)?|but\s+)(?:due\s+)?(?:(?:on|by)\s+)?)(?={DayAhead})");
+
+    /// <summary>"The rent isn't due friday" gives no deadline, so its words are left as they are.</summary>
+    private static readonly Regex NotDue = Rx($@"\b(?:(?:is|are|was|were)n['\u2019]?t|not|never|no\s+longer|nothing(?:['\u2019]s|\s+is)?|won['\u2019]?t\s+be)\s+(?:(?:actually|really|even|yet|all)\s+)?due\b(?:\s+(?:{DeniedDay}(?:\s+{DeniedTime})?|{DeniedTime}(?:\s+{DeniedDay})?))?");
+
     private static readonly Regex KeepReminding = Rx(@"\b(?:and\s+)?keep\s+reminding(?:\s+me)?(?:\s+(?:until|till|til)\s+(?:it'?s\s+|i'?m\s+)?done)?\b");
-    private static readonly Regex RemindMe = Rx(@"\b(?:please\s+)?remind\s+me(?:\s+(?:to|about|that))?\b|^\s*reminder\s*:?\s+");
+
+    /// <summary>"Can you remind me to", with the hello before it, is said to Waypoint.</summary>
+    private static readonly Regex RemindMe = Rx(@"(?:^[\s,]*(?:(?:hey|hi|hello|ok|okay|oh|so|um|uh|also|and|waypoint)[\s,.!]+)+)?(?:\b(?:can|could|would|will)\s+(?:you|u)\s+)?(?:\b(?:please|pls|just|also)\s+)*\bremind\s+me(?:\s+(?:to|about|that))?\b|^\s*reminder\s*:?\s+");
 
     /// <summary>"every monday and wednesday", "every mon, wed", "every weekday", "every weekend": more days than a repeat holds.</summary>
     private static readonly Regex EveryDays = Rx(
@@ -448,7 +470,12 @@ public static class LocalCaptureParser
     private static LocalCapture Read(string head, DateTime now)
     {
         var today = DateOnly.FromDateTime(now);
-        var work = new Work($" {head} ");
+        var work = new Work(DueAfterAll.Replace($" {head} ", " $1 due "));
+        var denied = new List<string>();
+        while (work.Take(NotDue, static (_, _, _) => true, $" {DeniedGap} ") is { } notDue)
+        {
+            denied.Add(notDue.Value);
+        }
 
         int? repeatMinutes = work.Take(KeepReminding) is not null ? KeepRemindingMinutes : null;
         var remindMe = work.Take(RemindMe) is not null;
@@ -458,6 +485,7 @@ public static class LocalCaptureParser
         Recurrence? recurrence = null;
         DayOfWeek? anchorWeekday = null;
         int? anchorDay = null;
+        var often = " ";
         bool? evening = null;
         var isAfternoon = false;
 
@@ -499,9 +527,10 @@ public static class LocalCaptureParser
             recurrence = new Recurrence(RecurrenceUnit.Month, 1, day);
             anchorDay = day;
         }
-        else if ((work.Take(EveryUnit) ?? work.Take(Adverb, SaysHowOften)) is { } unit)
+        else if ((work.Take(EveryUnit) ?? work.Take(Adverb, (match, before, after) => AfterAdverb.IsMatch(after) && SaysHowOften(match, before, after)) ?? work.Take(Adverb, SaysHowOften, $" {NameGap} ")) is { } unit)
         {
             var word = unit.Groups[1].Value.ToLowerInvariant();
+            often = unit.Value;
             recurrence = new Recurrence(UnitOf(word), word.StartsWith("bi", StringComparison.Ordinal) ? 2 : 1);
 
             // "every night at 10" is 10 at night, and "every morning at 8" is 8 in the morning.
@@ -990,7 +1019,13 @@ public static class LocalCaptureParser
 
         // "log on" and "stop by at 5" end in a word that was typed as part of it, not one left behind by a day.
         var keepsLast = visits || EndsInFiller.IsMatch(head) || (work.IsTimeLed && FillerBeforeTime.IsMatch(work.Text));
-        var left = work.Text.Replace(DayGap, " ", StringComparison.Ordinal).Replace(TimeGap, " ", StringComparison.Ordinal);
+        var left = work.Text.Replace(DayGap, " ", StringComparison.Ordinal).Replace(TimeGap, " ", StringComparison.Ordinal).Replace(NameGap, often, StringComparison.Ordinal);
+        foreach (var words in denied)
+        {
+            var at = left.IndexOf(DeniedGap, StringComparison.Ordinal);
+            left = left[..at] + words + left[(at + DeniedGap.Length)..];
+        }
+
         var title = Tidy(left, wantsReminder, keepsLast);
         title = Capitalize(title.Length == 0 ? head.Trim() : title);
         var exam = ExamItself.IsMatch(title) && !NotAnExam.IsMatch(title);
@@ -1058,7 +1093,8 @@ public static class LocalCaptureParser
 
     /// <summary>
     /// Whether "weekly" is a repeat, not part of the thing's name. "Cancel monthly subscription" and "submit weekly
-    /// report friday" are done once, but "take my daily pill at 8am" and "weekly meeting friday 3pm" come back.
+    /// report friday" are done once, but "take my daily pill at 8am" and "weekly meeting friday 3pm" come back, with the
+    /// word kept in the title since it's part of the name too.
     /// </summary>
     private static bool SaysHowOften(Match match, string before, string after)
     {

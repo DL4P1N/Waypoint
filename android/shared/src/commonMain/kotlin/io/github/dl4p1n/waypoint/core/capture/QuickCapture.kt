@@ -69,7 +69,8 @@ sealed interface CaptureResult {
  *   "every weekday" give a hint instead of dropping a day.
  * - "remind me" makes a Reminder; "keep reminding me" also repeats every 30 minutes until it's done.
  * - "due" or "by" before a date makes a Deadline, or a Reminder after "remind me", and "exam" or "midterm" with a date makes an Exam when
- *   it's the exam itself, not "study for chem exam", "midterm grade" or "eye exam".
+ *   it's the exam itself, not "study for chem exam", "midterm grade" or "eye exam". "Isn't due friday" is no deadline, and
+ *   the words stay.
  * A date is never made up: with no date words there's no date, except a time alone, which means today, or
  * tomorrow once that time has passed. A time beside a day that can't be read ("next week at noon") gives a hint, and so do
  * an hour that could be either half of the day ("tonight at 4") and a change to something else ("move dentist to 3pm").
@@ -112,8 +113,36 @@ object QuickCapture {
 
   private fun rx(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
+  /** Marks where "isn't due friday" was taken out, until the title is made. */
+  private const val DENIED_GAP = "\u0003"
+
+  /**
+   * Marks where "daily" was taken out of "my daily pill", until the title is made. It's white space to every pattern, so
+   * the words beside it read as if they were next to each other, and nobody types it.
+   */
+  private const val NAME_GAP = "\u000C"
+
+  /** A day or a time said not to be the one something is due. */
+  private const val DENIED_DAY =
+    """(?:(?:on|by)\s+)?(?:(?:(?:this|next)\s+)?(?:$FULL_DAYS|$SHORT_DAYS|today|tonight|$TOMORROW)\b(?!['\u2019])|the\s+\d{1,2}(?:st|nd|rd|th)\b|\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\d{4}-\d{1,2}-\d{1,2}\b|(?:$MONTHS)\.?\s+\d{1,2}(?:st|nd|rd|th)?\b(?:,?\s+\d{4}\b)?|(?:this|next)\s+(?:week|month)\b|in\s+(?:$NUMBERS)\s+(?:days?|weeks?)\b|(?:$HOLIDAYS)\b)"""
+  private const val DENIED_TIME = """(?:(?:at|by)\s+(?:noon|midnight|\d{1,2}(?::\d{2})?(?:\s*[ap]\.?\s?m\b\.?)?)|\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m\b\.?)"""
+
+  /** "isn't due until friday" and "isn't due friday, it's due monday" say when it is due after all. */
+  private val dueAfterAll =
+    rx(
+      """\s+(is|are)(?:n['\u2019]?t|\s+not|\s+no\s+longer)\s+(?:(?:actually|really|even)\s+)?due\s+(?:(?:until|till|til)\s+|$DENIED_DAY(?:\s+$DENIED_TIME)?(?:\s*[,;.]\s*|\s+)(?:(?:but\s+)?(?:it['\u2019]?s|it\s+is)\s+(?:(?:actually|now)\s+)?|but\s+)(?:due\s+)?(?:(?:on|by)\s+)?)(?=$DAY_AHEAD)"""
+    )
+
+  /** "The rent isn't due friday" gives no deadline, so its words are left as they are. */
+  private val notDue =
+    rx(
+      """\b(?:(?:is|are|was|were)n['\u2019]?t|not|never|no\s+longer|nothing(?:['\u2019]s|\s+is)?|won['\u2019]?t\s+be)\s+(?:(?:actually|really|even|yet|all)\s+)?due\b(?:\s+(?:$DENIED_DAY(?:\s+$DENIED_TIME)?|$DENIED_TIME(?:\s+$DENIED_DAY)?))?"""
+    )
+
   private val keepReminding = rx("""\b(?:and\s+)?keep\s+reminding(?:\s+me)?(?:\s+(?:until|till|til)\s+(?:it'?s\s+|i'?m\s+)?done)?\b""")
-  private val remindMe = rx("""\b(?:please\s+)?remind\s+me(?:\s+(?:to|about|that))?\b|^\s*reminder\s*:?\s+""")
+
+  /** "Can you remind me to", with the hello before it, is said to Waypoint. */
+  private val remindMe = rx("""(?:^[\s,]*(?:(?:hey|hi|hello|ok|okay|oh|so|um|uh|also|and|waypoint)[\s,.!]+)+)?(?:\b(?:can|could|would|will)\s+(?:you|u)\s+)?(?:\b(?:please|pls|just|also)\s+)*\bremind\s+me(?:\s+(?:to|about|that))?\b|^\s*reminder\s*:?\s+""")
 
   /** "every monday and wednesday", "every mon, wed", "every weekday", "every weekend": more days than a repeat holds. */
   private val everyDays =
@@ -425,7 +454,8 @@ object QuickCapture {
 
   private fun read(head: String, now: LocalDateTime): Capture {
     val today = now.date
-    val work = Work(" $head ")
+    val work = Work(dueAfterAll.replace(" $head ", " \$1 due "))
+    val denied = generateSequence { work.take(notDue, " $DENIED_GAP ") { _, _, _ -> true }?.value }.toList()
 
     val repeatMinutes = work.take(keepReminding)?.let { ReminderPlan.KEEP_REMINDING_MINUTES }
     val asksToRemind = work.take(remindMe) != null
@@ -435,6 +465,7 @@ object QuickCapture {
     var recurrence: Recurrence? = null
     var anchorWeekday: DayOfWeek? = null
     var anchorDay: Int? = null
+    var often = " "
     var evening: Boolean? = null
     var isAfternoon = false
 
@@ -458,8 +489,9 @@ object QuickCapture {
         recurrence = Recurrence(RecurrenceUnit.Month, 1, day)
         anchorDay = day
       }
-      ?: (work.take(everyUnit) ?: work.take(adverb, ::saysHowOften))?.let { m ->
+      ?: (work.take(everyUnit) ?: work.takeOften())?.let { m ->
         val word = m.groupValues[1].lowercase()
+        often = m.value
         recurrence = Recurrence(unitOf(word), if (word.startsWith("bi")) 2 else 1)
         // "every night at 10" is 10 at night, and "every morning at 8" is 8 in the morning.
         evening =
@@ -782,7 +814,8 @@ object QuickCapture {
 
     // "log on" and "stop by at 5" end in a word that was typed as part of it, not one left behind by a day.
     val keepsLast = visits || endsInFiller.containsMatchIn(head) || (work.isTimeLed && fillerBeforeTime.containsMatchIn(work.text))
-    val title = tidy(work.text.replace(DAY_GAP, " ").replace(TIME_GAP, " "), wantsReminder, keepsLast).ifEmpty { head.trim() }.let(::capitalize)
+    val left = denied.fold(work.text.replace(DAY_GAP, " ").replace(TIME_GAP, " ").replace(NAME_GAP, often)) { text, words -> text.replaceFirst(DENIED_GAP, words) }
+    val title = tidy(left, wantsReminder, keepsLast).ifEmpty { head.trim() }.let(::capitalize)
     val exam = examItself.containsMatchIn(title) && !notAnExam.containsMatchIn(title)
 
     // Which day and time it is, now that everything's been read.
@@ -874,6 +907,10 @@ object QuickCapture {
     if (before.endsWith('-') || after.startsWith('-')) return false
     return afterAdverb.containsMatchIn(after) || (hasTime(after) && (before.isBlank() || match.value.lowercase() in setOf("daily", "nightly")))
   }
+
+  /** Takes "weekly" when it says how often. Before the thing itself it is part of its name too, so [NAME_GAP] keeps its place. */
+  private fun Work.takeOften(): MatchResult? =
+    take(adverb) { m, before, after -> afterAdverb.containsMatchIn(after) && saysHowOften(m, before, after) } ?: take(adverb, " $NAME_GAP ", ::saysHowOften)
 
   private fun hasTime(text: String): Boolean = listOf(timeWord, timeHalf, timeColon, timeAt).any { it.containsMatchIn(text) }
 
