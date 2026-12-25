@@ -166,9 +166,11 @@ public sealed class SyncTableSpec
     /// <summary>Preferences: the only keys that sync, out or in (see <see cref="SyncSchema.Syncs"/>).</summary>
     public IReadOnlyList<string> OnlyKeys { get; init; } = [];
 
-    /// <summary>Kinds (items) or sources (item_history) the phone shows; any other is held whole there.</summary>
-    public string? AndroidWhenField { get; init; }
-    public IReadOnlyList<string> AndroidWhen { get; init; } = [];
+    /// <summary>
+    /// What the phone shows, each field with the values it takes: kinds (items), sources and kinds (item_history).
+    /// A record with any other value is held whole there.
+    /// </summary>
+    public IReadOnlyList<(string Field, IReadOnlyList<string> Values)> AndroidWhen { get; init; } = [];
 
     /// <summary>Items kind Note go to the phone's notes table, which has these wire fields as columns.</summary>
     public IReadOnlyDictionary<string, IReadOnlySet<string>> AndroidRoutes { get; init; } = new Dictionary<string, IReadOnlySet<string>>();
@@ -300,13 +302,10 @@ public sealed class SyncSchema
             uidFrom = made["from"]!.GetValue<string>();
         }
 
-        string? whenField = null;
-        var when = new List<string>();
-        if (json["android_when"] is JsonObject androidWhen && androidWhen.Count > 0)
+        var when = new List<(string, IReadOnlyList<string>)>();
+        foreach (var pair in json["android_when"] as JsonObject ?? [])
         {
-            var pair = androidWhen.First();
-            whenField = pair.Key;
-            when.AddRange(pair.Value!.AsArray().Select(value => value!.GetValue<string>()));
+            when.Add((pair.Key, pair.Value!.AsArray().Select(value => value!.GetValue<string>()).ToList()));
         }
 
         var routes = new Dictionary<string, IReadOnlySet<string>>();
@@ -352,7 +351,6 @@ public sealed class SyncSchema
             PcUidColumn = uidColumn,
             PcUidFrom = uidFrom,
             OnlyKeys = (json["only_keys"]?.AsArray() ?? []).Select(key => key!.GetValue<string>()).ToList(),
-            AndroidWhenField = whenField,
             AndroidWhen = when,
             AndroidRoutes = routes,
         };

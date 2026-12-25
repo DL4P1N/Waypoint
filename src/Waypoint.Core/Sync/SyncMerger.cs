@@ -166,10 +166,16 @@ public sealed class MergeProfile(SyncSchema schema, string side)
             return false;
         }
 
-        if (Side == SyncSides.Android && table.AndroidWhenField is { } field && record.Live)
+        if (Side == SyncSides.Android && record.Live)
         {
-            var value = record.Text(field) ?? FieldDefault(table, field);
-            return value is null || table.AndroidWhen.Contains(value) || (field == "kind" && table.AndroidRoutes.ContainsKey(value) && !IsDeletedNote(record));
+            foreach (var (field, values) in table.AndroidWhen)
+            {
+                var value = record.Text(field) ?? FieldDefault(table, field);
+                if (value is not null && !values.Contains(value) && !(field == "kind" && table.AndroidRoutes.ContainsKey(value) && !IsDeletedNote(record)))
+                {
+                    return false;
+                }
+            }
         }
 
         return true;
