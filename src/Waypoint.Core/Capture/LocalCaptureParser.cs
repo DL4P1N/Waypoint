@@ -206,8 +206,8 @@ public static class LocalCaptureParser
 
     private static readonly Regex DayAfterTomorrow = Rx($@"{Lead}\b(?:the\s+)?day\s+after\s+(?:{Tomorrow})\b");
 
-    /// <summary>"christmas eve" and "on thanksgiving", with the weekday if it's said too.</summary>
-    private static readonly Regex Holiday = Rx($@"{Lead}\b({Holidays})\b(?!['\u2019])(?:,?\s+(?:on\s+)?({FullDays}|{ShortDays})\b)?");
+    /// <summary>"christmas eve" and "on thanksgiving", with the weekday and the year if they're said too.</summary>
+    private static readonly Regex Holiday = Rx($@"{Lead}\b({Holidays})\b(?!['\u2019])(?:,?\s+(?:on\s+)?({FullDays}|{ShortDays})\b)?(?:,?\s+(20\d{{2}})\b)?");
 
     /// <summary>What comes after a holiday when it's still the day: "christmas eve dinner", but not "christmas eve pajamas".</summary>
     private static readonly Regex HolidayEvent = Rx(@"^\s+(?:dinner|lunch|brunch|breakfast|supper|party|mass|service|church|parade|fireworks|concert)\b");
@@ -217,7 +217,7 @@ public static class LocalCaptureParser
     private static readonly Regex AnotherDay = Rx($@"\b(?:{FullDays}|{ShortDays}|today|tonight|{Tomorrow}|(?:{Months})\.?\s+\d{{1,2}})\b|\d/\d");
 
     /// <summary>A holiday left in a line with a time: one that can't be dated ("easter at 4"), or one that may be another day ("christmas party at 8").</summary>
-    private static readonly Regex UnreadHoliday = Rx($@"\b(?:{Holidays}|new\s+year['\u2019]?s|easter(?:\s+(?:sunday|monday))?|good\s+friday|black\s+friday|cyber\s+monday|(?:mother|father|president|veteran)s?['\u2019]?s?\s+day|(?:labor|memorial|mlk|columbus|independence|earth|election)\s+day|st\.?\s+patrick['\u2019]?s\s+day|juneteenth)\b(?!['\u2019])");
+    private static readonly Regex UnreadHoliday = Rx($@"\b(?:{Holidays}|new\s+year['\u2019]?s|easter(?:\s+(?:sunday|monday))?|good\s+friday|black\s+friday|cyber\s+monday|(?:mother|father|president|veteran)s?['\u2019]?s?\s+day|(?:labor|memorial|mlk|columbus|independence|earth|election)\s+day|st\.?\s+patrick['\u2019]?s\s+day|juneteenth)\b(?!['\u2019])(?:,?\s+20\d{{2}}\b)?");
     private static readonly Regex EndsInHolidayFor = Rx(@"\bfor\s+(?:the\s+)?$");
 
     /// <summary>An errand for a holiday is done before it: "shop for christmas at 3".</summary>
@@ -634,7 +634,7 @@ public static class LocalCaptureParser
             if (work.TakeDay(Holiday, IsHoliday) is { } holiday)
             {
                 LeadWord(holiday);
-                var coming = ComingHoliday(holiday.Groups[2].Value, today);
+                var coming = ComingHoliday(holiday.Groups[2].Value, holiday.Groups[4].Length > 0 ? Number(holiday.Groups[4].Value) : null, today);
                 var weekdayToo = holiday.Groups[3].Length > 0 ? holiday.Groups[3] : work.Take(WeekdayBefore)?.Groups[1];
                 if (weekdayToo is not null && coming.DayOfWeek != WeekdayOf(weekdayToo.Value))
                 {
@@ -868,7 +868,7 @@ public static class LocalCaptureParser
         if (clock is { Exact: false } bare && evening is null && ThingsPart(work.Text) is { } thingsPart)
         {
             var isMorning = IsWord(thingsPart, "morning");
-            if (bare.Hour < (IsWord(thingsPart, "evening") ? 4 : 5) || (!isMorning && bare.Hour == 12))
+            if (bare.Hour < (IsWord(thingsPart, "evening") ? 4 : 5) || bare.Hour == 12)
             {
                 throw new HintException(HalfHint);
             }
@@ -926,6 +926,7 @@ public static class LocalCaptureParser
         void TakeDaysTo(int? year)
         {
             var start = date!.Value;
+            var isNextYear = false;
             var taken = work.TakeDay(DaysTo, (match, _, after) =>
             {
                 int Group(int number) => Number(match.Groups[number].Value);
@@ -944,6 +945,7 @@ public static class LocalCaptureParser
                     throw new HintException(DateHint);
                 }
 
+                isNextYear = month < start.Month;
                 return isRange && (!isPlain || isTight || RangeCanEnd.IsMatch(after));
             });
             if (taken is null)
@@ -953,7 +955,9 @@ public static class LocalCaptureParser
 
             if (year is null && taken.Groups[9].Length > 0)
             {
-                date = MakeDate(Number(taken.Groups[9].Value), start.Month, start.Day, today);
+                // "dec 30 - jan 2, 2027" starts the year before the one it ends in.
+                var starts = isNextYear ? Number(taken.Groups[9].Value) - 1 : Number(taken.Groups[9].Value);
+                date = MakeDate(starts, start.Month, start.Day, today);
             }
 
             AskWhichIsDue();
@@ -974,6 +978,7 @@ public static class LocalCaptureParser
             var isLed = LeadsToDay.IsMatch(match.Value) || match.Groups[1].Length > 0;
             var isDay = match.Groups[2].Value.EndsWith("eve", StringComparison.OrdinalIgnoreCase) || match.Groups[2].Value.EndsWith("day", StringComparison.OrdinalIgnoreCase);
             if (match.Value.StartsWith("for", StringComparison.OrdinalIgnoreCase)
+                || (match.Groups[4].Length > 0 && Number(match.Groups[4].Value) < today.Year)
                 || (!isLed && (NotOnHoliday.IsMatch(before) || WeekAsTopic.IsMatch(before) || DoesThing.IsMatch(before))))
             {
                 return false;
@@ -1485,13 +1490,13 @@ public static class LocalCaptureParser
         return weekday is null || date.DayOfWeek == weekday ? date : throw new HintException(DateHint);
     }
 
-    /// <summary>The next time a holiday comes round, which is today on the day itself.</summary>
-    private static DateOnly ComingHoliday(string name, DateOnly today)
+    /// <summary>A holiday in the year said, or the next time it comes round, which is today on the day itself.</summary>
+    private static DateOnly ComingHoliday(string name, int? year, DateOnly today)
     {
         var word = name.ToLowerInvariant();
         var isEve = word.EndsWith("eve", StringComparison.Ordinal);
-        var date = On(today.Year);
-        return date < today ? On(today.Year + 1) : date;
+        var date = On(year ?? today.Year);
+        return year is null && date < today ? On(today.Year + 1) : date;
 
         DateOnly On(int year) => word[0] switch
         {

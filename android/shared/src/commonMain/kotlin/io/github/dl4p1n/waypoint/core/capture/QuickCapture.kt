@@ -208,8 +208,8 @@ object QuickCapture {
 
   private val dayAfterTomorrow = rx("""$LEAD\b(?:the\s+)?day\s+after\s+(?:$TOMORROW)\b""")
 
-  /** "christmas eve" and "on thanksgiving", with the weekday if it's said too. */
-  private val holiday = rx("""$LEAD\b($HOLIDAYS)\b(?!['\u2019])(?:,?\s+(?:on\s+)?($FULL_DAYS|$SHORT_DAYS)\b)?""")
+  /** "christmas eve" and "on thanksgiving", with the weekday and the year if they're said too. */
+  private val holiday = rx("""$LEAD\b($HOLIDAYS)\b(?!['\u2019])(?:,?\s+(?:on\s+)?($FULL_DAYS|$SHORT_DAYS)\b)?(?:,?\s+(20\d{2})\b)?""")
 
   /** What comes after a holiday when it's still the day: "christmas eve dinner", but not "christmas eve pajamas". */
   private val holidayEvent = rx("""^\s+(?:dinner|lunch|brunch|breakfast|supper|party|mass|service|church|parade|fireworks|concert)\b""")
@@ -219,7 +219,7 @@ object QuickCapture {
   private val anotherDay = rx("""\b(?:$FULL_DAYS|$SHORT_DAYS|today|tonight|$TOMORROW|(?:$MONTHS)\.?\s+\d{1,2})\b|\d/\d""")
 
   /** A holiday left in a line with a time: one that can't be dated ("easter at 4"), or one that may be another day ("christmas party at 8"). */
-  private val unreadHoliday = rx("""\b(?:$HOLIDAYS|new\s+year['\u2019]?s|easter(?:\s+(?:sunday|monday))?|good\s+friday|black\s+friday|cyber\s+monday|(?:mother|father|president|veteran)s?['\u2019]?s?\s+day|(?:labor|memorial|mlk|columbus|independence|earth|election)\s+day|st\.?\s+patrick['\u2019]?s\s+day|juneteenth)\b(?!['\u2019])""")
+  private val unreadHoliday = rx("""\b(?:$HOLIDAYS|new\s+year['\u2019]?s|easter(?:\s+(?:sunday|monday))?|good\s+friday|black\s+friday|cyber\s+monday|(?:mother|father|president|veteran)s?['\u2019]?s?\s+day|(?:labor|memorial|mlk|columbus|independence|earth|election)\s+day|st\.?\s+patrick['\u2019]?s\s+day|juneteenth)\b(?!['\u2019])(?:,?\s+20\d{2}\b)?""")
   private val endsInHolidayFor = rx("""\bfor\s+(?:the\s+)?$""")
 
   /** An errand for a holiday is done before it: "shop for christmas at 3". */
@@ -540,6 +540,7 @@ object QuickCapture {
     // Takes the end of "nov 14-15", which no item holds.
     fun takeDaysTo(year: Int?) {
       val start = date!!
+      var isNextYear = false
       val taken =
         work.takeDay(daysTo) { m, _, after ->
           fun group(number: Int) = m.groupValues[number]
@@ -557,9 +558,14 @@ object QuickCapture {
           // "nov 14-12" is no range, but in "dec 12 - 20 people" and "nov 14 to 3 people" the number is something else.
           val isTight = m.groups[1]?.value?.isEmpty() == true
           if (!isRange && isPlain && isTight) throw Hint(CaptureWords.DATE_HINT)
+          isNextYear = month < start.month.number
           isRange && (!isPlain || isTight || rangeCanEnd.containsMatchIn(after))
         } ?: return
-      if (year == null && taken.groupValues[9].isNotEmpty()) date = makeDate(taken.groupValues[9].toInt(), start.month.number, start.day, today)
+      if (year == null && taken.groupValues[9].isNotEmpty()) {
+        // "dec 30 - jan 2, 2027" starts the year before the one it ends in.
+        val starts = taken.groupValues[9].toInt().let { if (isNextYear) it - 1 else it }
+        date = makeDate(starts, start.month.number, start.day, today)
+      }
       askWhichIsDue()
     }
 
@@ -600,9 +606,9 @@ object QuickCapture {
           !lasts(before) && (!m.groupValues[1].equals("the", true) || m.groupValues[2].equals("day", true))
         }
 
-      work.takeDay(holiday, ::isHoliday)?.let { m ->
+      work.takeDay(holiday) { m, before, after -> isHoliday(m, before, after, today) }?.let { m ->
         lead(m)
-        val coming = comingHoliday(m.groupValues[2], today)
+        val coming = comingHoliday(m.groupValues[2], m.groupValues[4].toIntOrNull(), today)
         val weekdayToo = m.groupValues[3].ifEmpty { work.take(weekdayBefore)?.groupValues?.get(1) }
         if (weekdayToo != null && coming.dayOfWeek != weekdayOf(weekdayToo)) throw Hint(CaptureWords.DATE_HINT)
         date = coming
@@ -776,7 +782,7 @@ object QuickCapture {
       ?.takeIf { !it.exact && evening == null }
       ?.let { bare ->
         thingsPart(work.text)?.let { part ->
-          if (bare.hour < (if (part == "evening") 4 else 5) || (part != "morning" && bare.hour == 12)) throw Hint(CaptureWords.HALF_HINT)
+          if (bare.hour < (if (part == "evening") 4 else 5) || bare.hour == 12) throw Hint(CaptureWords.HALF_HINT)
           evening = part != "morning"
         }
       }
@@ -871,10 +877,11 @@ object QuickCapture {
   }
 
   /** Whether a holiday's name is the day meant. A plain "christmas" may be the season, so it takes a time or "on" to be the day. */
-  private fun isHoliday(match: MatchResult, before: String, after: String): Boolean {
+  private fun isHoliday(match: MatchResult, before: String, after: String, today: LocalDate): Boolean {
     val isLed = leadsToDay.containsMatchIn(match.value) || match.groupValues[1].isNotEmpty()
     val isDay = match.groupValues[2].lowercase().let { it.endsWith("eve") || it.endsWith("day") }
     if (match.value.startsWith("for", true)) return false
+    if (match.groupValues[4].isNotEmpty() && match.groupValues[4].toInt() < today.year) return false
     if (!isLed && listOf(notOnHoliday, weekAsTopic, doesThing).any { it.containsMatchIn(before) }) return false
     val hasAnother = anotherDay.containsMatchIn(before + after)
     return if (dayCanEnd.containsMatchIn(after)) {
@@ -884,8 +891,8 @@ object QuickCapture {
     }
   }
 
-  /** The next time a holiday comes round, which is today on the day itself. */
-  private fun comingHoliday(name: String, today: LocalDate): LocalDate {
+  /** A holiday in the year said, or the next time it comes round, which is today on the day itself. */
+  private fun comingHoliday(name: String, inYear: Int?, today: LocalDate): LocalDate {
     val isEve = name.endsWith("eve", true)
     fun on(year: Int): LocalDate =
       when (name.first().lowercaseChar()) {
@@ -896,6 +903,7 @@ object QuickCapture {
         // Thanksgiving is the fourth Thursday of November.
         else -> nextWeekday(DayOfWeek.THURSDAY, false, LocalDate(year, 11, 22))
       }
+    if (inYear != null) return on(inYear)
     return on(today.year).takeUnless { it.isBefore(today) } ?: on(today.year + 1)
   }
 
