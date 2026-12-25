@@ -65,6 +65,18 @@ class PairFlowTest {
     assertEquals<PairStep>(PairStep.Problem(SyncWords.NOT_A_CODE), flow.step.value)
   }
 
+  @Test
+  fun a_scanner_that_keeps_looking_hears_why_a_code_wont_do() {
+    val start = flow.step.value
+    assertEquals(SyncWords.NOT_A_CODE, flow.offered("https://example.invalid/not-a-code"))
+    assertEquals(SyncWords.EXPIRED, flow.offered(DESK.replace("e=1796746500", "e=1796745900")))
+    assertEquals(SyncWords.UPDATE_PHONE, flow.offered(DESK.replace("v=1", "v=2")))
+    assertSame(start, flow.step.value)
+
+    assertEquals(null, flow.offered(DESK))
+    assertEquals("Desk PC", assertIs<PairStep.Confirm>(flow.step.value).pcName)
+  }
+
   private companion object {
     const val DESK =
       "waypoint://pair?v=1&g=EBESExQVFhcYGRobHB0eHw&d=3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b&n=Desk%20PC&f=UALqpJyj85wEmMy_64WYVvPlRF2Kr1Mdvc0E4ShfCqM&k=oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8&i=AQIDBAUGBwg&a=192.168.1.20,100.101.102.103&p=5281&e=1796746500"

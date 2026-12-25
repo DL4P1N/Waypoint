@@ -47,6 +47,17 @@ class PairFlow(private val pair: suspend (PairInvite) -> PairOutcome, private va
   }
 
   /**
+   * What a scanner that keeps looking read. A code to pair with is asked about, and this is null; for any other, the
+   * steps stay as they are and this is the line that says why.
+   */
+  fun offered(text: String): String? {
+    val next = read(text)
+    if (next is PairStep.Problem) return next.words
+    _step.value = next
+    return null
+  }
+
+  /**
    * A waypoint://pair link another app opened (docs/design/sync-design.md 2.3). One that comes while a pairing is being asked
    * about or is under way is ignored, so it can't change which PC the Pair button on screen is for.
    */
@@ -68,7 +79,7 @@ class PairFlow(private val pair: suspend (PairInvite) -> PairOutcome, private va
         )
     }
 
-  /** The scanner isn't on this phone (no Google Play services), so the code is typed. */
+  /** This phone has no camera to scan with, so the code is typed. */
   fun noScanner() {
     _step.value = PairStep.Typing(note = SyncWords.NO_SCANNER)
   }

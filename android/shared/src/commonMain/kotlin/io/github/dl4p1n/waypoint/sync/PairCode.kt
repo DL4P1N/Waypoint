@@ -108,7 +108,7 @@ object PairCode {
 }
 
 /**
- * The typed pairing code, for phones without Google's code scanner (decision 1 in docs/design/sync-design.md): 10 random
+ * The typed pairing code, for phones that can't scan (decision 1 in docs/design/sync-design.md): 10 random
  * bytes as 16 Crockford base32 characters, shown as four groups of four. Reading it ignores case, spaces and hyphens,
  * and takes O as 0 and I or L as 1.
  */

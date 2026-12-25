@@ -3,7 +3,7 @@ package io.github.dl4p1n.waypoint.ui.settings
 import io.github.dl4p1n.waypoint.ui.common.Appear
 import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import io.github.dl4p1n.waypoint.ui.common.PageSwap
-import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +19,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -30,10 +33,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
-import com.google.mlkit.common.MlKitException
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.sync.engine.PairStep
 import io.github.dl4p1n.waypoint.sync.engine.SyncWords
@@ -73,6 +72,10 @@ fun SyncPairScreen() {
   val step by flow.step.collectAsStateWithLifecycle()
   val link by app.pairLink.collectAsStateWithLifecycle()
   val nav = LocalAppNav.current
+  var scanning by remember { mutableStateOf(false) }
+  // What the scan page says: about the last code that couldn't be used, and about the camera itself, which comes first.
+  var codeNote by remember { mutableStateOf<String?>(null) }
+  var cameraNote by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(Unit) {
     flow.open()
     app.scope.launch { app.syncIdentity.openedPairing(System.currentTimeMillis()) }
@@ -80,17 +83,47 @@ fun SyncPairScreen() {
   LaunchedEffect(link) {
     link?.let {
       app.pairLink.value = null
+      scanning = false
       flow.linked(it)
     }
   }
   val nearby = rememberNearbyAccess()
-  PageScaffold(title = SyncWords.SECTION) { padding ->
-    Column(
+  val access =
+    rememberCameraAccess(
+      onAllowed = {
+        codeNote = null
+        cameraNote = null
+        scanning = true
+      },
+      onRefused = flow::typeInstead,
+    )
+  val picture =
+    rememberPairCamera(
+      on = scanning,
+      // The first code that can be paired with ends the scan; any other says why and the camera keeps looking.
+      onText = { text ->
+        if (scanning) {
+          codeNote = flow.offered(text)
+          if (codeNote == null) scanning = false
+        }
+      },
+      onTrouble = { cameraNote = it },
+      onNoCamera = {
+        scanning = false
+        flow.noScanner()
+      },
+    )
+  BackHandler(scanning) { scanning = false }
+  PageScaffold(title = SyncWords.SECTION) { padding -> PageSwap(scanning) { scan ->
+    if (scan) PairScanContent(cameraNote ?: codeNote, onCancel = { scanning = false }, Modifier.padding(padding)) { CameraPicture(picture) }
+    else Column(
       Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = PageMargins.Start, end = PageMargins.End, top = 20.dp, bottom = 28.dp)
     ) {
+      // Refused, the code is typed instead, so the note stands over the box for it.
+      CameraRefusedNote(access.refusal.takeIf { step is PairStep.Start || step is PairStep.Typing }) { context.startActivity(appSettingsIntent(context)) }
       SyncPairContent(
         step = step,
-        onScan = { scan(context, onRead = flow::scanned, onMissing = flow::noScanner) },
+        onScan = { if (hasCamera(context)) access.ask() else flow.noScanner() },
         onTypeInstead = flow::typeInstead,
         onEdit = flow::edit,
         onSubmitTyped = flow::submitTyped,
@@ -101,27 +134,8 @@ fun SyncPairScreen() {
       // Pairing has started, so say why the phone wants Nearby devices. Pairing by code works either way.
       Appear(step !is PairStep.Working && step !is PairStep.Done) { NearbyNote(nearby.state, nearby.allow, nearby.openSettings) }
     }
-  }
+  } }
 }
-
-/**
- * Google's code scanner: it shows its own camera screen, so the app needs no camera permission. Phones without
- * Google Play services can't run it, and type the code instead.
- */
-private fun scan(context: Context, onRead: (String) -> Unit, onMissing: () -> Unit) {
-  val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-  runCatching {
-      GmsBarcodeScanning.getClient(context, options)
-        .startScan()
-        .addOnSuccessListener { code -> code.rawValue?.let(onRead) }
-        .addOnFailureListener { e -> if (!closedByUser(e)) onMissing() }
-    }
-    .onFailure { onMissing() }
-}
-
-/** Closing the scanner, or tapping twice, isn't a missing scanner: the screen just stays as it was. */
-private fun closedByUser(e: Exception): Boolean =
-  (e as? MlKitException)?.errorCode in setOf(MlKitException.CANCELLED, MlKitException.CODE_SCANNER_CANCELLED, MlKitException.CODE_SCANNER_TASK_IN_PROGRESS)
 
 /** One step of pairing, with the words from docs/design/sync-design.md 6.4. */
 @Composable
@@ -162,7 +176,7 @@ fun SyncPairContent(
         ButtonPair(SyncWords.NEXT, onConfirm = onSubmitTyped, onDismiss = onCancel, confirmEnabled = step.text.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag(SyncPairTags.NEXT))
       }
       is PairStep.Confirm -> {
-        Words(SyncWords.confirm(step.pcName))
+        Words(SyncWords.confirm(step.pcName), live = true)
         ButtonPair(SyncWords.PAIR_BUTTON, onConfirm = onConfirm, onDismiss = onCancel, modifier = Modifier.fillMaxWidth().testTag(SyncPairTags.CONFIRM))
       }
       is PairStep.Working -> Words(SyncWords.pairing(step.pcName), live = true)
