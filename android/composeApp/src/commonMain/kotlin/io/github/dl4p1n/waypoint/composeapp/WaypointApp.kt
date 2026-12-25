@@ -105,6 +105,7 @@ import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingOnScreen
 import io.github.dl4p1n.waypoint.find.FoundTarget
 import io.github.dl4p1n.waypoint.find.FoundThing
+import io.github.dl4p1n.waypoint.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
@@ -274,7 +275,8 @@ fun WaypointApp(
     val money = remember(budgetState) { MoneyGlance.of(budgetState) }
     val openFound: (FoundThing) -> Unit = { thing ->
       when (val target = thing.target) {
-        is FoundTarget.TodoItem -> todo.openEdit(target.itemId)
+        // A calendar event has nothing to edit here, so it opens To do, which has its row.
+        is FoundTarget.TodoItem -> if (CalendarTodo.isCalendarRow(target.itemId)) go(Page.Todo) else todo.openEdit(target.itemId)
         is FoundTarget.ListEntry -> links.openList(target.listId)
         is FoundTarget.Note -> links.openNote(target.noteId)
         is FoundTarget.HistoryEntry -> {

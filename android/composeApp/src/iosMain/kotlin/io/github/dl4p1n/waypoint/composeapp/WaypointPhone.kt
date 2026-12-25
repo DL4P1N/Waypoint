@@ -20,9 +20,13 @@ import io.github.dl4p1n.waypoint.composeapp.history.HistoryModel
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.week.CalendarRulesFile
 import io.github.dl4p1n.waypoint.composeapp.week.WeekPicks
+import io.github.dl4p1n.waypoint.calendar.CalendarMatching
 import io.github.dl4p1n.waypoint.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.EventMatches
 import io.github.dl4p1n.waypoint.calendar.LeaveSettings
 import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
+import io.github.dl4p1n.waypoint.calendar.SyncedEvents
+import io.github.dl4p1n.waypoint.core.calendar.EventGuesser
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.data.DatabasePlace
@@ -48,6 +52,7 @@ import io.github.dl4p1n.waypoint.notify.NotificationRefill
 import io.github.dl4p1n.waypoint.notify.PhoneActions
 import io.github.dl4p1n.waypoint.notify.PhoneReminders
 import io.github.dl4p1n.waypoint.notify.RefillReport
+import io.github.dl4p1n.waypoint.todo.TodoCalendar
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
 import io.github.dl4p1n.waypoint.todo.WidgetSnapshot
@@ -56,7 +61,10 @@ import io.github.dl4p1n.waypoint.waiting.WaitingStore
 import io.github.dl4p1n.waypoint.week.WeekModel
 import io.github.dl4p1n.waypoint.week.WeekStore
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.channels.Channel
@@ -64,10 +72,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import platform.BackgroundTasks.BGAppRefreshTaskRequest
@@ -138,17 +151,24 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   val prefs: KeyValues = KeyValues()
   val todoStore = TodoStore(db, ::localNow)
   private val doseStore = DoseStore(db, ::localNow, todoStore)
-  val todo = TodoModel(todoStore, doseStore, scope) { localNow().date }
-  val listsStore = ListsStore(db, ::localNow)
-  val lists = ListsModel(listsStore, scope)
   // Week reads the calendar rules shared with the PC (CalendarRulesFile, written from
   // shared/calendar/runtime/rules.json at build time) and remembers its filter in [prefs].
   private val calendarRules = GuessRules.fromJson(CalendarRulesFile.RULES_JSON)
-  private val weekStore = WeekStore(db, calendarRules, ::localNow, TimeZone::currentSystemDefault)
+
+  /** What is this? and Remind me before for a calendar event's series, on Week and To do, synced to the PC and Android. */
+  val corrections = SeriesCorrections(db, calendarRules, ::localNow, afterChange = { requestRefill() })
+
+  // The iPhone reads no calendar links: its events are the PC's, which sync brings ([bringInEvents]).
+  private val events = SyncedEvents(db, corrections, { Clock.System.now() }, TimeZone::currentSystemDefault)
+  private val matches = EventMatches(db, CalendarMatching(EventGuesser(calendarRules)), ::localNow, TimeZone::currentSystemDefault)
+  private val weekStore = WeekStore(db, calendarRules, ::localNow, TimeZone::currentSystemDefault, sendDone = events::sendDone)
   val week = WeekModel(weekStore, scope, pickedFilterId = WeekPicks.filterId(prefs))
 
-  /** Week's What is this? and Remind me before for a calendar event's series, synced to the PC and Android. */
-  val corrections = SeriesCorrections(db, calendarRules, ::localNow, afterChange = { requestRefill() })
+  /** The calendars' events as To do has them, which Home, Up next's widget and Find show too. */
+  private val todoCalendar = TodoCalendar(weekStore, corrections, matches, TimeZone::currentSystemDefault)
+  val todo = TodoModel(todoStore, doseStore, scope, todoCalendar) { localNow().date }
+  val listsStore = ListsStore(db, ::localNow)
+  val lists = ListsModel(listsStore, scope)
 
   /** The regular schedule and calendar commitments from [day] on, for Home's next figure. */
   fun commitmentsFrom(day: LocalDate): Flow<Commitments> = weekStore.observeCommitments(day)
@@ -164,7 +184,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   // notifications refer to each other, which the compiler cannot work out by itself.
   val budgetStore: BudgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
   val budget = BudgetModel(budgetStore, scope)
-  val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch), scope)
+  val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch, events = { todoCalendar.rowsNow(localNow().date).map { it.toItem() } }), scope)
   private val spotStore = SpotStore(db, ::localNow)
   val evening: EveningStore =
     EveningStore(
@@ -192,6 +212,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       afterSync = { summary ->
         // Items finished or deleted on the PC: their reminders leave the phone's list now, as Android cancels them.
         if (summary.itemsClosed.isNotEmpty()) runCatching { refill.clearClosed() }.onFailure { CrashLog.record("Clearing finished reminders failed", it) }
+        // The PC's calendar events go in first, so the notifications (a background refresh's too) are set with them.
+        if (summary.written.any { it.substringBefore('/') in SyncedEvents.TABLES }) bringInEvents()
         requestRefill()
       },
       pairingChanged = { scope.launch { scheduleBackgroundRefresh() } },
@@ -273,6 +295,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       requestRefill(checkDue = true)
       scope.launch { NotificationRefill.changes(db).collect { requestRefill() } }
       scope.launch { step("the widget's rows") { watchWidget() } }
+      scope.launch { step("the PC's calendar events") { events.changes().conflate().collect { bringInEvents() } } }
+      scope.launch { step("matching typed items to calendar events") { db.invalidationTracker.createFlow("items").conflate().collect { matchEvents() } } }
       scope.launch { watchMidnight() }
       for (ignored in refills) {
         // Many changes in a row (a sync, a demo) set the list once.
@@ -382,6 +406,26 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     if (launch.leaveDemo) launch.applyLeaveDemo(db)
   }
 
+  /** Puts the PC's calendar events, as sync last brought them, where the pages and notifications read them. */
+  private suspend fun bringInEvents() {
+    guarded("Bringing in the PC's calendar events failed") { events.refresh() }
+    matchEvents()
+  }
+
+  /** A typed item and a calendar event that are the same show once, as the typed item, as on Android. */
+  private suspend fun matchEvents() = guarded("Matching typed items to calendar events failed") { matches.matchTypedItems() }
+
+  /** Runs [block] off the main thread; a failure is written down and what follows goes on. */
+  private suspend fun guarded(failed: String, block: suspend () -> Unit) {
+    try {
+      withContext(Dispatchers.Default) { block() }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      CrashLog.record(failed, e)
+    }
+  }
+
   /** Sets the notifications again soon; [checkDue] also sends what's due right now. */
   fun requestRefill(checkDue: Boolean = false) {
     if (checkDue) dueWanted = true
@@ -392,13 +436,17 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   private val widgetTicks = MutableStateFlow(0)
 
   /**
-   * The Up next widget's rows ([WidgetSnapshot]), worked out again whenever the items or the picked look change, and
-   * after each refill; [WidgetBridge] writes them for the widget when they differ.
+   * The Up next widget's rows ([WidgetSnapshot]), worked out again whenever the items, the calendars' events or the
+   * picked look change, and after each refill; [WidgetBridge] writes them for the widget when they differ.
    */
+  @OptIn(ExperimentalCoroutinesApi::class)
   private suspend fun watchWidget() {
     val look = settings.look
     val looks: Flow<Look> = if (look == null) flowOf(Look()) else combine(look.background, look.accent) { background, accent -> Look(background, accent) }
-    combine(todoStore.observe(), looks, widgetTicks) { rows, picked, _ -> WidgetSnapshot.of(rows, localNow().date, picked) }
+    // The events are picked for a day, so a new day reads its own.
+    val days = widgetTicks.map { localNow().date }.distinctUntilChanged()
+    days
+      .flatMapLatest { day -> combine(todoStore.observe(), todoCalendar.rows(day), looks) { rows, events, picked -> WidgetSnapshot.of(rows, day, picked, events) } }
       .collect { WidgetBridge.publish(it) }
   }
 

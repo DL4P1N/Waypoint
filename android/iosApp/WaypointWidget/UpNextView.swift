@@ -56,9 +56,10 @@ private struct HomeScreenUpNext: View {
     @ViewBuilder
     private func content(_ palette: WidgetPalette) -> some View {
         switch load {
-        case let .ready(snapshot) where !snapshot.rows.isEmpty:
-            let rows = snapshot.rows.prefix(maxRows).map { ShownRow.of($0, in: snapshot, on: date) }
-            let left = snapshot.rows.count - rows.count + snapshot.more
+        case let .ready(snapshot) where !snapshot.rows(on: date).isEmpty:
+            let shown = snapshot.rows(on: date)
+            let rows = shown.prefix(maxRows).map { ShownRow.of($0, in: snapshot, on: date) }
+            let left = shown.count - rows.count + snapshot.more
             VStack(alignment: .leading, spacing: oneLineRows ? 4 : 3) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     RowView(row: row, palette: palette, oneLine: oneLineRows)
@@ -158,8 +159,8 @@ private struct LockScreenUpNext: View {
                 .font(WidgetFonts.font(13, semibold: true))
                 .widgetAccentable()
             switch load {
-            case let .ready(snapshot) where !snapshot.rows.isEmpty:
-                ForEach(Array(snapshot.rows.prefix(2).enumerated()), id: \.offset) { _, item in
+            case let .ready(snapshot) where !snapshot.rows(on: date).isEmpty:
+                ForEach(Array(snapshot.rows(on: date).prefix(2).enumerated()), id: \.offset) { _, item in
                     let row = ShownRow.of(item, in: snapshot, on: date)
                     HStack(spacing: 4) {
                         Rectangle()

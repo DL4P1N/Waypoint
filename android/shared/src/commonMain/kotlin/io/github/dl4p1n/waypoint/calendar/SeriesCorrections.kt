@@ -158,14 +158,18 @@ class SeriesCorrections(
 
   /** Applies a calendar's live rules to the occurrences it has, straight away, as the next read would. */
   suspend fun applyNow(calendarId: Long) {
-    val live = db.typeRules().liveFor(calendarId).mapNotNull { it.toRule() }
     db.useWriterConnection {
       it.immediateTransaction {
         val rows = db.calendars().occurrencesOf(calendarId)
-        val typed = CalendarCorrections.apply(rows.map { row -> row.toTyping() }, live, ::stem, userRules)
-        val changed = rows.zip(typed).mapNotNull { (row, t) -> row.withTyping(t).takeIf { it != row } }
+        val changed = rows.zip(typed(calendarId, rows)).mapNotNull { (row, typed) -> typed.takeIf { it != row } }
         if (changed.isNotEmpty()) db.calendars().updateOccurrences(changed)
       }
     }
+  }
+
+  /** [rows], of one calendar, typed by its live rules. */
+  internal suspend fun typed(calendarId: Long, rows: List<OccurrenceEntity>): List<OccurrenceEntity> {
+    val live = db.typeRules().liveFor(calendarId).mapNotNull { it.toRule() }
+    return rows.zip(CalendarCorrections.apply(rows.map { it.toTyping() }, live, ::stem, userRules)) { row, typing -> row.withTyping(typing) }
   }
 }

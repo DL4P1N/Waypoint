@@ -52,6 +52,21 @@ final class UpNextRenderTests: XCTestCase {
         XCTAssertEqual(ShownRow.of(snapshot.rows[1], in: snapshot, on: after).mark, "overdue")
     }
 
+    /// Calendar events, as the shared WidgetSnapshot writes them: a trip over three days, and a deadline.
+    private let eventJson = """
+    {"version":1,"today":"2026-12-08","title":"Up next","colors":{"background":"#000000","text":"#FFFFFF","secondaryText":"#B8B8B8","rule":"#2A2A2A","urgent":"#FF7A70","soon":"#FFFFFF","dark":true},"rows":[{"title":"Made-up trip","day":"Today","time":null,"due":"2026-12-08","mark":null,"spoken":"Made-up trip, Today","tomorrow":null,"dueDay":null,"pastDue":null,"lastDay":"2026-12-10","leaves":true},{"title":"Made-up lab report","day":"Today","time":null,"due":"2026-12-08","mark":"today","spoken":"Made-up lab report, Today, Due today","tomorrow":null,"dueDay":null,"pastDue":{"day":"Overdue","mark":"overdue","spoken":"Made-up lab report, Overdue"},"lastDay":null,"leaves":false}],"more":0,"empty":"Nothing up next."}
+    """
+
+    func testACalendarEventLeavesAfterItsLastDayAndADeadlineTurnsOverdue() throws {
+        let snapshot = try JSONDecoder().decode(UpNextSnapshot.self, from: Data(eventJson.utf8))
+        let last = try XCTUnwrap(SnapshotDays.parse("2026-12-10"))
+        XCTAssertEqual(snapshot.rows(on: last).count, 2)
+        XCTAssertEqual(ShownRow.of(snapshot.rows[0], in: snapshot, on: last).when, "Today")
+        let after = try XCTUnwrap(SnapshotDays.parse("2026-12-11"))
+        XCTAssertEqual(snapshot.rows(on: after).map(\.title), ["Made-up lab report"])
+        XCTAssertEqual(ShownRow.of(snapshot.rows[1], in: snapshot, on: after).when, "Overdue")
+    }
+
     @MainActor
     func testRendersTheWidget() throws {
         let folder: URL

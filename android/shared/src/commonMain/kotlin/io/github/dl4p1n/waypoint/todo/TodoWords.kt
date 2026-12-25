@@ -56,6 +56,9 @@ object TodoWords {
 
   fun renamed(title: String) = "Renamed to $title"
 
+  /** After Copy title, as Android's Messages.copied. */
+  fun copied(title: String) = "Copied $title"
+
   /** After the Edit form saves an item. */
   fun saved(title: String) = "Saved $title"
 

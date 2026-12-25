@@ -1,22 +1,34 @@
 package io.github.dl4p1n.waypoint.todo
 
+import io.github.dl4p1n.waypoint.calendar.AlsoLikeIt
+import io.github.dl4p1n.waypoint.calendar.CalendarTodo
+import io.github.dl4p1n.waypoint.calendar.CalendarTodoRow
+import io.github.dl4p1n.waypoint.calendar.CorrectionReply
+import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.capture.CaptureResult
 import io.github.dl4p1n.waypoint.core.capture.QuickCapture
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.doses.DoseStore
 import io.github.dl4p1n.waypoint.doses.Doses
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
-/** The bar at the top of To do after a change: what happened, and Undo when it can be taken back. */
-data class TodoBar(val text: String, val undo: (suspend () -> Unit)? = null)
+/**
+ * The bar at the top of To do after a change: what happened, and Undo when it can be taken back. [also] is a second
+ * action, a correction's "Also for 2 like it".
+ */
+data class TodoBar(val text: String, val undo: (suspend () -> Unit)? = null, val also: AlsoLikeIt? = null)
 
 /** Everything To do shows, worked out from the rows and the phone's date. */
 data class TodoState(
@@ -26,6 +38,10 @@ data class TodoState(
   val hideDone: Boolean = false,
   val doneCount: Int = 0,
   val bar: TodoBar? = null,
+  /** The calendar events among the rows, by the row's id ([CalendarTodoRow.id]), for their type's name and course. */
+  val events: Map<Long, CalendarTodoRow> = emptyMap(),
+  /** Typed items that show for a calendar event too, whose menu has Not the same. */
+  val matched: Set<Long> = emptySet(),
 ) {
   val isEmpty: Boolean get() = loaded && groups.isEmpty()
   val topDate: String get() = today?.let(TodoWords::topDate).orEmpty()
@@ -37,8 +53,17 @@ data class TodoState(
  * and add, Done and its undo, rename and delete, each followed by the bar that says what happened (with Undo), as on
  * the Android app and the PC. A dose's box is its Took it ([doses]), and [edit] is the add and edit form while it's
  * open. Work runs in [scope], which the screen's owner keeps for as long as the screen lives.
+ *
+ * With [calendar], the calendars' events are rows here too, under the same days as the PC and Android list them. Their
+ * box is Done and their menu is their own ([correct], [remindBefore]); they can't be renamed, edited or deleted.
  */
-class TodoModel(private val store: TodoStore, private val doses: DoseStore, private val scope: CoroutineScope, private val today: () -> LocalDate) {
+class TodoModel(
+  private val store: TodoStore,
+  private val doses: DoseStore,
+  private val scope: CoroutineScope,
+  private val calendar: TodoCalendar? = null,
+  private val today: () -> LocalDate,
+) {
   private val hideDone = MutableStateFlow(false)
   private val bar = MutableStateFlow<TodoBar?>(null)
   private val editing = MutableStateFlow<EditModel?>(null)
@@ -49,9 +74,23 @@ class TodoModel(private val store: TodoStore, private val doses: DoseStore, priv
   /** The add and edit form, while it's open. */
   val edit: StateFlow<EditModel?> = editing.asStateFlow()
 
+  /** What To do is made of on one day: the typed items, the calendars' events and which typed items stand for one. */
+  private class Listed(val typed: List<ItemEntity>, val events: List<CalendarTodoRow> = emptyList(), val matched: Set<Long> = emptySet()) {
+    val rows: List<ItemEntity> = typed + events.map { it.toItem() }
+  }
+
+  /** The events are picked for a day, so a new day reads its own. */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  private val listed: Flow<Listed> =
+    checkedDay.flatMapLatest { day ->
+      if (calendar == null) store.observe().map { Listed(it) }
+      else combine(store.observe(), calendar.rows(day), calendar.matchedItems) { typed, events, matched -> Listed(typed, events, matched) }
+    }
+
   val state: StateFlow<TodoState> =
-    combine(store.observe(), hideDone, bar, checkedDay) { rows, hide, bar, _ ->
+    combine(listed, hideDone, bar) { listed, hide, bar ->
         val day = today()
+        val rows = listed.rows
         TodoState(
           loaded = true,
           today = day,
@@ -59,6 +98,8 @@ class TodoModel(private val store: TodoStore, private val doses: DoseStore, priv
           hideDone = hide,
           doneCount = TodoRows.doneCount(rows, day),
           bar = bar,
+          events = listed.events.associateBy { it.id },
+          matched = listed.matched,
         )
       }
       .stateIn(scope, SharingStarted.Eagerly, TodoState())
@@ -111,6 +152,7 @@ class TodoModel(private val store: TodoStore, private val doses: DoseStore, priv
   }
 
   internal suspend fun toggle(item: ItemEntity) {
+    if (CalendarTodo.isCalendarRow(item.id)) return toggleEvent(item)
     if (item.done) {
       val reopened = store.reopen(item.id) ?: return
       say(TodoWords.reopened(reopened.title))
@@ -124,18 +166,61 @@ class TodoModel(private val store: TodoStore, private val doses: DoseStore, priv
     say(TodoWords.markedDone(done.title)) { store.reopen(done.id) }
   }
 
+  /** Done on a calendar event, or open again, each with Undo, as on Android. */
+  private suspend fun toggleEvent(row: ItemEntity) {
+    val events = calendar ?: return
+    val id = CalendarTodo.occurrenceId(row.id)
+    val done = !row.done
+    events.setDone(id, done)
+    say(if (done) TodoWords.markedDone(row.title) else TodoWords.reopened(row.title)) { events.setDone(id, !done) }
+  }
+
+  // A calendar event's menu.
+
+  /** What is this?: every occurrence of the row's series is [type] from now on, or hidden when [type] is null. */
+  fun correct(row: ItemEntity, type: EventType?) = fix(row) { it.correct(CalendarTodo.occurrenceId(row.id), type) }
+
+  /** Remind me before: one reminder for every occurrence of the series, in place of its type's own, or none. */
+  fun remindBefore(row: ItemEntity, minutes: Int?) = fix(row) { it.remindBefore(CalendarTodo.occurrenceId(row.id), minutes) }
+
+  /** The series' own Remind me before, for the menu's No reminder. Null when it has none. */
+  suspend fun seriesRemindBefore(row: ItemEntity): Int? = calendar?.takeIf { CalendarTodo.isCalendarRow(row.id) }?.seriesRemindBefore(CalendarTodo.occurrenceId(row.id))
+
+  /** Not the same: the typed item and the calendar event it matched show on their own, for good. */
+  fun notTheSame(item: ItemEntity) {
+    scope.launch { calendar?.notTheSame(item.id, item.title)?.let(::say) }
+  }
+
+  private fun fix(row: ItemEntity, change: suspend (TodoCalendar) -> CorrectionReply?) {
+    val events = calendar?.takeIf { CalendarTodo.isCalendarRow(row.id) } ?: return
+    scope.launch { change(events)?.let(::say) }
+  }
+
+  private fun say(reply: CorrectionReply) {
+    bar.value = TodoBar(reply.text, reply.undo, reply.also)
+  }
+
+  /** The bar's second action: the bar goes, and what it did shows in its place. */
+  fun runAlso() {
+    val also = bar.value?.also ?: return
+    bar.value = null
+    scope.launch { say(also.run()) }
+  }
+
   /** Mark as a dose, or Not a dose. */
   fun setDose(item: ItemEntity, dose: Boolean) {
+    if (CalendarTodo.isCalendarRow(item.id)) return
     scope.launch { say(doses.setDose(item.id, dose)) }
   }
 
   /** Opens the add form, or the Edit form for the item with [id]. */
   fun openEdit(id: Long = 0) {
+    if (CalendarTodo.isCalendarRow(id)) return
     editing.value = EditModel(store, this, scope, id) { closed -> editing.compareAndSet(closed, null) }
   }
 
   fun rename(item: ItemEntity, title: String) {
-    if (title.isBlank() || title.trim() == item.title) return
+    if (CalendarTodo.isCalendarRow(item.id) || title.isBlank() || title.trim() == item.title) return
     scope.launch {
       val before = store.find(item.id) ?: return@launch
       // Saved twice (Done on the keyboard tapped twice): the bar's Undo stays the first one's, back to the old name.
@@ -146,6 +231,7 @@ class TodoModel(private val store: TodoStore, private val doses: DoseStore, priv
   }
 
   fun delete(item: ItemEntity) {
+    if (CalendarTodo.isCalendarRow(item.id)) return
     scope.launch {
       val deleted = store.delete(item.id) ?: return@launch
       say(TodoWords.deleted(deleted.item.title)) { store.undoDelete(deleted) }
